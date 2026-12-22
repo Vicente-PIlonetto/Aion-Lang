@@ -2,6 +2,12 @@
  * compiles it into every executable. Its functions are declared in
  * crates/aion-codegen/src/llvm.rs; keep the two in step. */
 
+#ifdef _WIN32
+/* The names of the C standard are not outdated. */
+#define _CRT_SECURE_NO_WARNINGS
+#endif
+
+#include <errno.h>
 #include <inttypes.h>
 #include <math.h>
 #include <stdint.h>
@@ -456,6 +462,325 @@ AionString *aion_rt_string_from_list(AionList *list) {
     }
     aion_rt_list_release(list);
     return aion_rt_string_append(text, new_string("]", 1, 1));
+}
+
+/* Errors of the runtime. A function that failed leaves its error here, and the
+ * program takes it right after the call. The result then has no references. */
+static AionString *failure = NULL;
+
+AionString *aion_rt_take_error(void) {
+    AionString *error = failure;
+    failure = NULL;
+    return error;
+}
+
+static AionString *text_of(const char *text) {
+    int64_t length = (int64_t)strlen(text);
+    return new_string(text, length, length);
+}
+
+/* Fails with `before "value" after`. */
+static void fail_about(const char *before, AionString *value, AionString *after) {
+    AionString *error = aion_rt_string_append(text_of(before), aion_rt_string_quote(value));
+    failure = aion_rt_string_append(error, after);
+}
+
+/* Conversions of text to numbers. Spaces and line breaks around the number are
+ * ignored, as they come along when reading files and the keyboard. */
+
+static int is_space(char byte) {
+    return byte == ' ' || byte == '\t' || byte == '\n' || byte == '\r';
+}
+
+static int is_digit(char byte) {
+    return byte >= '0' && byte <= '9';
+}
+
+static void trim(const char **start, const char **end) {
+    while (*start < *end && is_space(**start)) {
+        ++*start;
+    }
+    while (*start < *end && is_space((*end)[-1])) {
+        --*end;
+    }
+}
+
+static void fail_to_convert(AionString *string, const char *type, int64_t type_length) {
+    AionString *after = aion_rt_string_append(text_of(" to `"), new_string(type, type_length, type_length));
+    fail_about("cannot convert ", string, aion_rt_string_append(after, text_of("`")));
+}
+
+/* `max` is unsigned, for `u64`. The result has the bits of the number. */
+int64_t aion_rt_int_from_string(AionString *string, int64_t min, uint64_t max, const char *type,
+                                int64_t type_length) {
+    const char *at = string->bytes;
+    const char *end = at + string->length;
+    trim(&at, &end);
+    int negative = at < end && *at == '-';
+    if (at < end && (*at == '-' || *at == '+')) {
+        at++;
+    }
+    /* The distance from zero that is allowed on this side of it. */
+    uint64_t limit = negative ? 0 - (uint64_t)min : max;
+    uint64_t number = 0;
+    int is_valid = at < end;
+    for (; is_valid && at < end; at++) {
+        uint64_t digit = (uint64_t)(*at - '0');
+        is_valid = is_digit(*at) && number <= limit / 10 && digit <= limit - number * 10;
+        number = number * 10 + digit;
+    }
+    if (!is_valid) {
+        fail_to_convert(string, type, type_length);
+        return 0;
+    }
+    aion_rt_string_release(string);
+    return (int64_t)(negative ? 0 - number : number);
+}
+
+/* Takes what `format_float` writes, and what programs do. `strtod` alone would
+ * also take hexadecimal numbers and other names. */
+double aion_rt_float_from_string(AionString *string) {
+    const char *at = string->bytes;
+    const char *end = at + string->length;
+    trim(&at, &end);
+    size_t length = (size_t)(end - at);
+    char *text = malloc(length + 1);
+    if (text == NULL) {
+        static const char message[] = "out of memory";
+        aion_rt_panic(message, sizeof message - 1);
+    }
+    memcpy(text, at, length);
+    text[length] = 0;
+    const char *digits = *text == '-' || *text == '+' ? text + 1 : text;
+    int is_valid = strcmp(digits, "inf") == 0 || strcmp(digits, "nan") == 0 ||
+                   (*digits != 0 && strspn(digits, "0123456789.eE+-") == strlen(digits));
+    char *rest = text;
+    double number = is_valid ? strtod(text, &rest) : 0;
+    is_valid = is_valid && rest == text + length;
+    free(text);
+    if (!is_valid) {
+        fail_to_convert(string, "float", 5);
+        return 0;
+    }
+    aion_rt_string_release(string);
+    return number;
+}
+
+/* The functions of `std.io`, declared in std/io.aion. */
+
+/* Whether bytes are UTF-8, which every string is. */
+static int is_utf8(const char *bytes, int64_t length) {
+    const unsigned char *at = (const unsigned char *)bytes;
+    const unsigned char *end = at + length;
+    while (at < end) {
+        unsigned char first = *at++;
+        if (first < 0x80) {
+            continue;
+        }
+        int more = first >= 0xf0 ? 3 : first >= 0xe0 ? 2 : 1;
+        if (first < 0xc2 || first > 0xf4 || end - at < more) {
+            return 0;
+        }
+        /* The second byte also excludes long forms, surrogates and what is above
+         * U+10FFFF. */
+        unsigned char low = first == 0xe0 ? 0xa0 : first == 0xf0 ? 0x90 : 0x80;
+        unsigned char high = first == 0xed ? 0x9f : first == 0xf4 ? 0x8f : 0xbf;
+        if (*at < low || *at > high) {
+            return 0;
+        }
+        for (int i = 1; i < more; i++) {
+            if ((at[i] & 0xc0) != 0x80) {
+                return 0;
+            }
+        }
+        at += more;
+    }
+    return 1;
+}
+
+void aion_rt_io_write(AionString *text) {
+    fwrite(text->bytes, 1, (size_t)text->length, stdout);
+    aion_rt_string_release(text);
+}
+
+/* Makes room for at least one more byte in a string with a single reference. */
+static AionString *grow(AionString *string) {
+    if (string->length < string->capacity) {
+        return string;
+    }
+    if (string->capacity > MAX_STRING_LENGTH / 2) {
+        static const char message[] = "string is too long";
+        aion_rt_panic(message, sizeof message - 1);
+    }
+    return allocate(string, string->capacity * 2);
+}
+
+AionString *aion_rt_io_read_line(void) {
+    /* A question written without a line break must be visible by now. */
+    fflush(stdout);
+    AionString *line = new_string("", 0, 64);
+    int byte;
+    while ((byte = getc(stdin)) != EOF && byte != '\n') {
+        line = grow(line);
+        line->bytes[line->length++] = (char)byte;
+    }
+    const char *problem = NULL;
+    if (byte == EOF && ferror(stdin)) {
+        problem = "cannot read the input";
+    } else if (byte == EOF && line->length == 0) {
+        problem = "there is no more input";
+    } else if (!is_utf8(line->bytes, line->length)) {
+        problem = "the input is not UTF-8 text";
+    }
+    if (problem != NULL) {
+        aion_rt_string_release(line);
+        failure = text_of(problem);
+        return NULL;
+    }
+    if (byte == '\n' && line->length > 0 && line->bytes[line->length - 1] == '\r') {
+        line->length--;
+    }
+    return line;
+}
+
+/* Fails with `cannot read "path": reason`. */
+static void fail_with_file(const char *action, AionString *path, const char *reason) {
+    fail_about(action, path, aion_rt_string_append(text_of(": "), text_of(reason)));
+}
+
+/* Opens a file, or returns NULL with the reason in `reason`. */
+static FILE *open_file(AionString *path, const char *mode, const char **reason) {
+    if (memchr(path->bytes, 0, (size_t)path->length) != NULL) {
+        *reason = "a path cannot contain a zero byte";
+        return NULL;
+    }
+    FILE *file = NULL;
+    char *name = malloc((size_t)path->length + 1);
+    if (name != NULL) {
+        memcpy(name, path->bytes, (size_t)path->length);
+        name[path->length] = 0;
+#ifdef _WIN32
+        /* `fopen` would not read the name as UTF-8. */
+        wchar_t wide_mode[3] = {(wchar_t)mode[0], L'b', 0};
+        int size = MultiByteToWideChar(CP_UTF8, 0, name, -1, NULL, 0);
+        wchar_t *wide = malloc((size_t)size * sizeof(wchar_t));
+        if (wide != NULL) {
+            MultiByteToWideChar(CP_UTF8, 0, name, -1, wide, size);
+            file = _wfopen(wide, wide_mode);
+            int error = errno;
+            free(wide);
+            errno = error;
+        }
+#else
+        file = fopen(name, mode);
+#endif
+        int error = errno;
+        free(name);
+        errno = error;
+    }
+    if (file == NULL) {
+        *reason = strerror(errno);
+    }
+    return file;
+}
+
+AionString *aion_rt_io_read_file(AionString *path) {
+    const char *reason = NULL;
+    AionString *text = NULL;
+    FILE *file = open_file(path, "rb", &reason);
+    if (file != NULL) {
+        text = new_string("", 0, 4096);
+        size_t count;
+        do {
+            text = grow(text);
+            count = fread(text->bytes + text->length, 1, (size_t)(text->capacity - text->length), file);
+            text->length += (int64_t)count;
+        } while (count > 0);
+        if (ferror(file)) {
+            reason = strerror(errno);
+        } else if (!is_utf8(text->bytes, text->length)) {
+            reason = "it is not UTF-8 text";
+        }
+        fclose(file);
+    }
+    if (reason != NULL) {
+        aion_rt_string_release(text);
+        fail_with_file("cannot read ", path, reason);
+        return NULL;
+    }
+    aion_rt_string_release(path);
+    return text;
+}
+
+/* What the elements of a list of strings need, like the code the compiler emits. */
+static void retain_element(const char *slot) {
+    aion_rt_string_retain(*(AionString *const *)slot);
+}
+
+static void release_element(const char *slot) {
+    aion_rt_string_release(*(AionString *const *)slot);
+}
+
+static AionString *quote_element(const char *slot) {
+    retain_element(slot);
+    return aion_rt_string_quote(*(AionString *const *)slot);
+}
+
+static const AionElement STRING_ELEMENT = {sizeof(AionString *), retain_element, release_element,
+                                           quote_element};
+
+AionList *aion_rt_io_read_lines(AionString *path) {
+    AionString *text = aion_rt_io_read_file(path);
+    if (text == NULL) {
+        return NULL;
+    }
+    AionList *lines = &aion_rt_empty_list;
+    const char *at = text->bytes;
+    const char *end = at + text->length;
+    while (at < end) {
+        const char *stop = memchr(at, '\n', (size_t)(end - at));
+        const char *next = stop == NULL ? end : stop + 1;
+        stop = stop == NULL ? end : stop;
+        if (stop != end && stop > at && stop[-1] == '\r') {
+            stop--;
+        }
+        lines = aion_rt_list_reserve(lines, &STRING_ELEMENT, 1);
+        AionString **slot = (AionString **)element_at(lines, lines->length);
+        *slot = new_string(at, stop - at, stop - at);
+        lines->length++;
+        at = next;
+    }
+    aion_rt_string_release(text);
+    return lines;
+}
+
+static void write_to(AionString *path, AionString *text, const char *mode) {
+    const char *reason = NULL;
+    FILE *file = open_file(path, mode, &reason);
+    if (file != NULL) {
+        size_t length = (size_t)text->length;
+        if (fwrite(text->bytes, 1, length, file) != length) {
+            reason = strerror(errno);
+        }
+        /* A full disk may be noticed only here. */
+        if (fclose(file) != 0 && reason == NULL) {
+            reason = strerror(errno);
+        }
+    }
+    aion_rt_string_release(text);
+    if (reason != NULL) {
+        fail_with_file("cannot write ", path, reason);
+        return;
+    }
+    aion_rt_string_release(path);
+}
+
+void aion_rt_io_write_file(AionString *path, AionString *text) {
+    write_to(path, text, "wb");
+}
+
+void aion_rt_io_append_file(AionString *path, AionString *text) {
+    write_to(path, text, "ab");
 }
 
 /* The lowest address a function's frame may reach. Every function checks it on

@@ -513,12 +513,12 @@ fn numeric_types_never_mix() {
 fn conversions_need_one_number() {
     assert_eq!(
         errors_in_main(
-            "print(int(true))\nprint(u8())\nprint(float(\"1\"))\nprint(bool(1))\nprint(int)"
+            "print(int(true))\nprint(u8())\nprint(float([1]))\nprint(bool(1))\nprint(int)"
         ),
         [
             "cannot convert `bool` to `int`",
             "`u8` takes 1 argument, but 0 were given",
-            "cannot convert `string` to `float`",
+            "cannot convert `list[int]` to `float`",
             "cannot convert to `bool`",
             "type `int` is not a value",
         ]

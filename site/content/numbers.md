@@ -78,6 +78,21 @@ print(u8(200))
 
 Converting to a whole number cuts off the fraction. If the value does not fit the new type, the program stops, as with overflow.
 
+A text that holds a number can be converted too, such as what [someone types](std-io.md#read-line). If it does not hold one, that is an [error](errors.md) that `try` can handle:
+
+```aion
+for text in ["42", "forty-two"]:
+    try:
+        print(int(text) + 1)
+    except error:
+        print(error)
+```
+
+```output
+43
+cannot convert "forty-two" to `int`
+```
+
 Numbers written in the code adapt to what is around them, so `half: float = 1 / 2` is `0.5` and `items + 1` works for any whole number type.
 
 ## Ways to write them

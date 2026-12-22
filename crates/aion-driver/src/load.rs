@@ -11,6 +11,14 @@ use aion_sema::Module;
 
 use crate::{Error, Problem};
 
+/// The modules of the standard library, which are part of the compiler.
+const LIBRARY: [(&str, &str); 1] = [("std.io", include_str!("../../../std/io.aion"))];
+
+/// Whether a path starts with `std`, the name of the standard library.
+fn is_library(path: &ast::Path) -> bool {
+    path.segments[0].text == "std"
+}
+
 /// A program as written. `sources[i]` is the text of `modules[i]`, and the main
 /// file comes first.
 pub struct Loaded {
@@ -91,7 +99,15 @@ impl Loader {
             .map(|stem| stem.to_string_lossy().into_owned())
             .unwrap_or_default();
         if let Some(namespace) = &program.namespace {
-            if let Some(found) = root_of(input, namespace) {
+            if is_library(namespace) {
+                self.diagnostics.push((
+                    index,
+                    Diagnostic::error(
+                        namespace.span,
+                        "the namespace `std` belongs to the standard library",
+                    ),
+                ));
+            } else if let Some(found) = root_of(input, namespace) {
                 root = found;
                 name = namespace.to_string();
             } else if !program.imports.is_empty() {
@@ -120,6 +136,22 @@ impl Loader {
         let name = path.to_string();
         if let Some(index) = self.indices.get(&name) {
             return Ok(*index);
+        }
+        if is_library(path) {
+            let Some((_, text)) = LIBRARY.iter().find(|(known, _)| *known == name) else {
+                let known: Vec<_> = LIBRARY
+                    .iter()
+                    .map(|(name, _)| format!("`{name}`"))
+                    .collect();
+                return Err(Diagnostic::error(
+                    path.span,
+                    format!("the standard library has no module `{name}`"),
+                )
+                .with_help(format!("it has {}", known.join(", "))));
+            };
+            let index = self.add(&file_of(path), name.clone(), text.to_string());
+            self.indices.insert(name, index);
+            return Ok(index);
         }
         let file = self.root.join(file_of(path));
         let text = read(&file).map_err(|problem| match problem {
@@ -168,7 +200,8 @@ impl Loader {
     fn add(&mut self, path: &Path, name: String, text: String) -> usize {
         let index = self.loaded.modules.len();
         let source = SourceFile::new(path.display().to_string(), text);
-        let program = parse(&source).unwrap_or_else(|diagnostics| {
+        let is_library = LIBRARY.iter().any(|(known, _)| *known == name);
+        let program = parse(&source, is_library).unwrap_or_else(|diagnostics| {
             self.diagnostics
                 .extend(diagnostics.into_iter().map(|d| (index, d)));
             ast::Program::default()
@@ -185,12 +218,16 @@ impl Loader {
 
 /// Parsing runs only if lexing succeeded, so that one mistake does not cause a
 /// trail of unrelated errors.
-fn parse(source: &SourceFile) -> Result<ast::Program, Vec<Diagnostic>> {
+fn parse(source: &SourceFile, is_library: bool) -> Result<ast::Program, Vec<Diagnostic>> {
     let lexed = aion_lexer::lex(source.text());
     if !lexed.diagnostics.is_empty() {
         return Err(lexed.diagnostics);
     }
-    aion_parser::parse(&lexed.tokens, lexed.level)
+    if is_library {
+        aion_parser::parse_library(&lexed.tokens, lexed.level)
+    } else {
+        aion_parser::parse(&lexed.tokens, lexed.level)
+    }
 }
 
 enum Unreadable {

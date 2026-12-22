@@ -1,0 +1,23 @@
+levelDefine: low
+
+// The functions of `std.io`. They have no body because `runtime/aion_rt.c`
+// defines them, with the prefix `aion_rt_io_`. Document each change in
+// `site/content/std-io.md`.
+
+// Writes text to the screen without ending the line.
+public fn write(text: string);
+
+// Waits for a line from the keyboard and returns it without its line break.
+public fn read_line() -> string throws;
+
+// Returns the text of a file.
+public fn read_file(path: string) -> string throws;
+
+// Returns the lines of a file without their line breaks.
+public fn read_lines(path: string) -> list[string] throws;
+
+// Creates a file with a text, or replaces what the file held.
+public fn write_file(path: string, text: string) throws;
+
+// Adds text to the end of a file, which is created if it does not exist.
+public fn append_file(path: string, text: string) throws;

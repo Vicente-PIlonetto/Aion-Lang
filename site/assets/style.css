@@ -169,6 +169,11 @@ button { font: inherit; cursor: pointer; }
 
 .top nav a:hover { text-decoration: underline; }
 
+.top nav a[aria-current] {
+  color: var(--accent);
+  font-weight: 600;
+}
+
 #theme {
   padding: 0;
   border: 0;
@@ -240,7 +245,7 @@ button { font: inherit; cursor: pointer; }
 
 .code pre { padding: 1rem 1.15rem; }
 
-.code:has(+ .output) { margin-bottom: 0; border-radius: 4px 4px 0 0; }
+.code:has(+ .output), .code:has(+ .typed) { margin-bottom: 0; border-radius: 4px 4px 0 0; }
 
 .output {
   margin: 0 0 1.25rem;
@@ -251,6 +256,14 @@ button { font: inherit; cursor: pointer; }
   border-radius: 0 0 4px 4px;
   color: var(--muted);
 }
+
+.typed {
+  background: var(--deep);
+  border: 1px solid var(--line);
+  border-top: 0;
+}
+
+.typed pre { padding: .85rem 1.15rem; }
 
 .file {
   padding: .4rem 1.15rem;

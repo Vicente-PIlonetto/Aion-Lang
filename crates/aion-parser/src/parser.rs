@@ -19,9 +19,24 @@ const COMPARISON: u8 = 3;
 ///
 /// The deepest nesting it accepts takes up to 3 MiB of stack in debug builds.
 pub fn parse(tokens: &[Token], level: Level) -> Result<Program, Vec<Diagnostic>> {
+    parse_file(tokens, level, false)
+}
+
+/// Like `parse`, for a file of the standard library. Its functions end with a `;`
+/// in place of a body if the runtime defines them.
+pub fn parse_library(tokens: &[Token], level: Level) -> Result<Program, Vec<Diagnostic>> {
+    parse_file(tokens, level, true)
+}
+
+fn parse_file(
+    tokens: &[Token],
+    level: Level,
+    is_library: bool,
+) -> Result<Program, Vec<Diagnostic>> {
     let mut parser = Parser {
         tokens,
         level,
+        is_library,
         pos: 0,
         diagnostics: Vec::new(),
         nesting: 0,
@@ -44,6 +59,7 @@ type Parse<T> = Result<T, Diagnostic>;
 struct Parser<'a> {
     tokens: &'a [Token],
     level: Level,
+    is_library: bool,
     pos: usize,
     diagnostics: Vec<Diagnostic>,
     /// Current expression recursion depth.
@@ -208,6 +224,7 @@ impl<'a> Parser<'a> {
                 statements,
                 close: self.peek().span,
             },
+            is_native: false,
             is_script: true,
             throws: false,
         });
@@ -497,7 +514,15 @@ impl<'a> Parser<'a> {
                     .with_help("remove `throws`; the compiler finds out by itself"));
             }
         }
-        let body = self.block()?;
+        let is_native = self.is_library && self.at(&TokenKind::Semicolon);
+        let body = if is_native {
+            Block {
+                statements: Vec::new(),
+                close: self.peek().span,
+            }
+        } else {
+            self.block()?
+        };
         Ok(Function {
             is_public,
             name,
@@ -505,6 +530,7 @@ impl<'a> Parser<'a> {
             result,
             throws,
             body,
+            is_native,
             is_script: false,
         })
     }

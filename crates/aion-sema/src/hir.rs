@@ -138,6 +138,8 @@ pub struct Function {
     pub result: Type,
     /// Whether it can end with an error instead of a result.
     pub throws: bool,
+    /// Whether the runtime defines it, so that its body means nothing.
+    pub is_native: bool,
     /// Every path returns, unless `result` is `Void`. May contain statements
     /// that no path reaches.
     pub body: Vec<Stmt>,
@@ -272,7 +274,7 @@ pub enum ExprKind {
     Element(Box<Expr>, Index),
     /// How many elements a list has.
     Length(Box<Expr>),
-    /// Converts a number to the expression's type. Fractions are cut off when
+    /// Converts a string to the number it holds, which can fail, or a number to the expression's type. Fractions are cut off when
     /// converting to an integer. Panics if the result does not fit.
     Convert(Box<Expr>),
     /// The text of a number, `bool` or list, as `print` writes it.

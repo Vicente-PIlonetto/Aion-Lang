@@ -1,0 +1,39 @@
+# ADR 0019: The standard library starts with `std.io`
+
+Status: accepted, 2026-12-22
+
+## Decision
+
+- Modules whose name starts with `std` belong to the standard library. They are part of the
+  compiler and imported like any other: `import std.io`. A program cannot use that name for
+  its own.
+- `print`, `len` and conversions such as `int(x)` stay built in. Everything that touches
+  files or the keyboard needs the import.
+- `std.io` has `write`, `read_line`, `read_file`, `read_lines`, `write_file` and
+  `append_file`. All but `write` can fail, and report it as an error (ADR 0018).
+- Text is UTF-8. Input that is not is an error, so that every string stays valid.
+- `int`, the other integer types and `float` also convert a `string`. Since the text may not
+  hold a number, that is an error and not a panic: it depends on who types it.
+
+## Implementation
+
+- `std/io.aion` declares the functions, and `aion-driver` embeds it. A function that ends
+  with `;` in place of a body is defined by `runtime/aion_rt.c`, as `aion_rt_io_NAME`. Only
+  files of the library can do that; calling C from programs waits for its own ADR (0014).
+- A function of the runtime that fails leaves its error in a variable, which the program
+  takes right after the call. The place in the message is that of the call, in the program.
+
+## Why
+
+- Declaring the functions in AION gives them types, errors and imports without special cases
+  in the type checker.
+- One function that returns an error replaces the two that were planned, one that stops the
+  program and one that returns a result: without a `try`, the error stops it too.
+
+## Consequences
+
+- Files are read whole. Reading piece by piece, bytes, directories and arguments of the
+  program are left for later.
+- The reasons in messages come from the C library, so they can differ between systems.
+- On Windows, letters outside ASCII that are typed in the console may be refused as not being
+  UTF-8. Files and redirected input are not affected.

@@ -34,7 +34,7 @@ REPOSITORY = "https://github.com/Vicente-PIlonetto/Aion-Lang"
 ADRS = sorted((ROOT / "docs/architecture/adr").glob("*.md"))
 
 # The pages in reading order. Titles come from the files.
-SECTIONS = [
+DOCS = [
     ("Start here", ["install", "first-program"]),
     ("The language", ["variables", "numbers", "strings", "functions", "control-flow",
                       "lists", "structs", "enums", "modules", "errors"]),
@@ -42,6 +42,12 @@ SECTIONS = [
     ("Reference", ["command-line", "grammar"]),
     ("The project", ["name", "roadmap", "changelog", "decisions"]),
 ]
+LIBRARIES = [
+    ("Start here", ["libraries"]),
+    ("Standard library", ["std-io"]),
+]
+# The tabs at the top. Each has its own list of pages at the side.
+TABS = {"docs": DOCS, "libraries": LIBRARIES}
 
 
 class Failure(Exception):
@@ -51,8 +57,8 @@ class Failure(Exception):
 # ---- Examples ----
 
 
-def run_example(files, kind):
-    """Compiles and runs a program. Returns what it prints."""
+def run_example(files, kind, typed):
+    """Compiles and runs a program that reads `typed`. Returns what it prints."""
     with tempfile.TemporaryDirectory() as directory:
         for name, text in files:
             path = Path(directory) / name
@@ -60,7 +66,7 @@ def run_example(files, kind):
             path.write_text(text, encoding="utf-8")
         command = "check" if kind == "error" else "run"
         result = subprocess.run([AION, command, files[0][0]], cwd=directory, text=True,
-                                encoding="utf-8", capture_output=True, timeout=60)
+                                encoding="utf-8", capture_output=True, timeout=60, input=typed)
     wanted = {"error": 1, "panic": 101}.get(kind, 0)
     printed = result.stdout + result.stderr
     if result.returncode != wanted:
@@ -91,8 +97,12 @@ def check_examples(path, bless):
             files = [("main.aion", code)]
         else:
             raise Failure(f"{path.name}: unknown kind of example `{kind}`")
+        typed = ""
+        if following and following[1] == "input":
+            typed = following[2]
+            following = blocks[index + 2] if index + 2 < len(blocks) else None
         try:
-            printed = run_example(files, kind)
+            printed = run_example(files, kind, typed)
         except Failure as failure:
             raise Failure(f"{path.name}: {failure}\n---\n{code}") from None
         files = []
@@ -156,6 +166,9 @@ def code_block(info, code):
     kind = words[1] if len(words) > 1 else ""
     if language == "output":
         return f'<pre class="output" tabindex="0" aria-label="Output">{html.escape(code)}</pre>'
+    if language == "input":
+        return ('<div class="typed"><div class="file">Typed</div>'
+                f'<pre tabindex="0">{html.escape(code)}</pre></div>')
     name = f'<div class="file">{html.escape(kind[5:])}</div>' if kind.startswith("file=") else ""
     return (f'<div class="code">{name}<pre tabindex="0"><code>{highlight(code, language)}'
             "</code></pre></div>")
@@ -318,18 +331,17 @@ def title_of(text):
 def sources():
     """The Markdown and the file to edit for each page."""
     pages = {}
-    for _, names in SECTIONS:
-        for name in names:
-            path = CONTENT / f"{name}.md"
-            if name == "grammar":
-                pages[name] = (grammar_page(), "docs/grammar/aion.ebnf")
-            elif name == "decisions":
-                pages[name] = (decisions_page(), None)
-            elif name in ("roadmap", "changelog"):
-                file = f"{name.upper()}.md"
-                pages[name] = ((ROOT / file).read_text(encoding="utf-8"), file)
-            else:
-                pages[name] = (path.read_text(encoding="utf-8"), f"site/content/{name}.md")
+    for name in (name for tab in TABS for name in names_of(tab)):
+        path = CONTENT / f"{name}.md"
+        if name == "grammar":
+            pages[name] = (grammar_page(), "docs/grammar/aion.ebnf")
+        elif name == "decisions":
+            pages[name] = (decisions_page(), None)
+        elif name in ("roadmap", "changelog"):
+            file = f"{name.upper()}.md"
+            pages[name] = ((ROOT / file).read_text(encoding="utf-8"), file)
+        else:
+            pages[name] = (path.read_text(encoding="utf-8"), f"site/content/{name}.md")
     for path in ADRS:
         pages[path.stem] = (path.read_text(encoding="utf-8"), str(path.relative_to(ROOT)))
     return pages
@@ -344,16 +356,34 @@ LOGO = ('<svg viewBox="0 0 168 112" width="30" height="20" aria-hidden="true">'
         '<rect x="140" y="84" width="28" height="28" rx="2"/></g></svg>')
 
 
-def layout(title, description, body, kind):
+def names_of(tab):
+    return [name for _, names in TABS[tab] for name in names]
+
+
+def tab_of(name):
+    """The tab a page is in. Decisions are not listed and belong to the docs."""
+    return next((tab for tab in TABS if name in names_of(tab)), "docs")
+
+
+def layout(title, description, body, kind, tab=""):
     template = (ROOT / "site" / "template.html").read_text(encoding="utf-8")
     values = {"title": html.escape(title), "description": html.escape(description, quote=True),
-              "logo": LOGO, "repository": REPOSITORY, "body": body, "kind": kind}
+              "logo": LOGO, "repository": REPOSITORY, "body": body, "kind": kind,
+              "tabs": tabs(tab)}
     return re.sub(r"\{\{(\w+)\}\}", lambda m: values[m[1]], template)
+
+
+def tabs(current):
+    links = []
+    for tab in TABS:
+        state = ' aria-current="true"' if tab == current else ""
+        links.append(f'<a href="{names_of(tab)[0]}.html"{state}>{tab.capitalize()}</a>')
+    return "\n    ".join(links)
 
 
 def navigation(current):
     out = []
-    for section, names in SECTIONS:
+    for section, names in TABS[tab_of(current)]:
         links = []
         for name in names:
             here = name == current or (name == "decisions" and current[:4].isdigit())
@@ -366,7 +396,7 @@ def navigation(current):
 def page(name, text, source):
     headings = []
     content = markdown(text, headings)
-    order = [name for _, names in SECTIONS for name in names]
+    order = names_of(tab_of(name))
     if name not in order:
         order = [path.stem for path in ADRS]
     at = order.index(name)
@@ -389,7 +419,8 @@ def page(name, text, source):
             f'<nav class="turns" aria-label="Nearby pages">{"".join(turns)}</nav></main>{aside}</div>')
     first = re.search(r"<p>(.*?)</p>", content, re.S)
     description = re.sub(r"<[^>]*>", "", first[1]) if first else TITLES[name]
-    return layout(f"{TITLES[name]} | AION", html.unescape(description), body, "inner"), headings
+    return layout(f"{TITLES[name]} | AION", html.unescape(description), body, "inner",
+                  tab_of(name)), headings
 
 
 def search_entries(name, content):

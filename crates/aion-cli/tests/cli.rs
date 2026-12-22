@@ -13,9 +13,13 @@ fn aion(dir: &Path, args: &[&str]) -> Output {
         .unwrap()
 }
 
+fn workdir_of(test: &str) -> PathBuf {
+    Path::new(env!("CARGO_TARGET_TMPDIR")).join(test)
+}
+
 /// An empty directory of this test's own, inside Cargo's target directory.
 fn workdir(test: &str) -> PathBuf {
-    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(test);
+    let dir = workdir_of(test);
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     dir
@@ -2040,4 +2044,244 @@ fn the_errors_example_works() {
     let expected = "10 for 2: 5.0 each\n10 for 0: nobody to share with\n\
                     7 for 2: 3.5 each\n7 for 0: nobody to share with\n";
     assert_eq!(stdout(&out), expected);
+}
+
+#[test]
+fn the_input_example_works() {
+    let text = fs::read_to_string(repo_root().join("examples/input.aion")).unwrap();
+    let out = run_with_input("inputexample", &text, b"Ana\n10\nten\n7.5\n\n");
+    assert_eq!(
+        stdout(&out),
+        "Your name: Grades of Ana, one on each line. An empty line ends them.\n\
+         cannot convert \"ten\" to `float`\nAverage: 8.75\n",
+        "{}",
+        stderr(&out)
+    );
+    let saved = fs::read_to_string(workdir_of("inputexample").join("grades.txt")).unwrap();
+    assert_eq!(saved, "Ana: 8.75\n");
+}
+
+/// Runs a program that reads `input` from the keyboard.
+fn run_with_input(test: &str, text: &str, input: &[u8]) -> Output {
+    let dir = workdir(test);
+    fs::write(dir.join("a.aion"), text).unwrap();
+    fs::write(dir.join("input"), input).unwrap();
+    Command::new(env!("CARGO_BIN_EXE_aion"))
+        .current_dir(&dir)
+        .args(["run", "a.aion"])
+        .stdin(fs::File::open(dir.join("input")).unwrap())
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn lines_are_read_from_the_keyboard() {
+    let text = "levelDefine: high\nimport std.io\nio.write(\"Name: \")\nname = io.read_line()\n\
+                print(\"<{name}>\")\ncount = 0\ntry:\n    loop:\n        print(io.read_line())\n        \
+                count += 1\nexcept error:\n    print(\"{count} {error}\")\n";
+    let input = "José\r\n\nlong ".to_string() + &"x".repeat(5000);
+    let out = run_with_input("readline", text, input.as_bytes());
+    let expected = format!(
+        "Name: <José>\n\nlong {}\n2 there is no more input\n",
+        "x".repeat(5000)
+    );
+    assert_eq!(stdout(&out), expected, "{}", stderr(&out));
+    let out = run_with_input("readline", text, b"a\n\xff\xfe\n");
+    assert_eq!(stdout(&out), "Name: <a>\n0 the input is not UTF-8 text\n");
+}
+
+#[test]
+fn files_are_written_and_read() {
+    let text = r#"levelDefine: low
+import std.io.{read_file, read_lines, write_file, append_file}
+fn main() throws {
+    write_file("ação.txt", "one\r\n\ntwo\0{1}");
+    append_file("ação.txt", "\nthree\n");
+    append_file("new.txt", "x");
+    print(read_file("new.txt"));
+    let lines: list[string] = read_lines("ação.txt");
+    print(lines);
+    print(read_file("ação.txt") == "one\r\n\ntwo\0{1}\nthree\n");
+    write_file("ação.txt", "");
+    print(read_lines("ação.txt"));
+    print(read_file("ação.txt") == "");
+    var more: list[string] = read_lines("new.txt");
+    more.append("y");
+    print(more);
+}
+"#;
+    let out = with_files("files", &[("a.aion", text)], &["run", "a.aion"]);
+    assert_eq!(
+        stdout(&out),
+        "x\n[\"one\", \"\", \"two\\01\", \"three\"]\ntrue\n[]\ntrue\n[\"x\", \"y\"]\n",
+        "{}",
+        stderr(&out)
+    );
+}
+
+#[test]
+fn problems_with_files_are_errors() {
+    let text = "levelDefine: high\nimport std.io\nfor path in [\"none.txt\", \"bad.txt\", \"a\\0b\"]:\n    \
+                try: print(io.read_file(path))\n    except error: print(error)\n\
+                try: io.write_file(\"none/a.txt\", \"\")\nexcept error: print(error)\n\
+                try: io.read_file(\".\")\nexcept: print(\"a directory\")\n\
+                io.read_lines(\"none.txt\")\n";
+    let dir = workdir("fileerrors");
+    fs::write(dir.join("a.aion"), text).unwrap();
+    fs::write(dir.join("bad.txt"), b"a\xc3(").unwrap();
+    let out = aion(&dir, &["run", "a.aion"]);
+    assert_eq!(
+        stdout(&out),
+        "cannot read \"none.txt\": No such file or directory\n\
+         cannot read \"bad.txt\": it is not UTF-8 text\n\
+         cannot read \"a\\0b\": a path cannot contain a zero byte\n\
+         cannot write \"none/a.txt\": No such file or directory\na directory\n"
+    );
+    assert_eq!(
+        stderr(&out),
+        "unhandled error: cannot read \"none.txt\": No such file or directory at a.aion:10:1\n"
+    );
+    assert_eq!(out.status.code(), Some(101));
+}
+
+#[test]
+fn text_is_converted_to_numbers() {
+    let text = r#"levelDefine: high
+for text in ["42", " -7\n", "+3", "", "-", "4 2", "1.5", "9223372036854775807", "-9223372036854775808", "9223372036854775808", "99999999999999999999", "x\0", "7\0"]:
+    try: print(int(text))
+    except error: print(error)
+for text in ["0", "255", "256", "-1", "-0"]:
+    try: print(u8(text))
+    except error: print(error)
+try: print(u64("18446744073709551615"))
+except: pass
+try: print(i8("-129"))
+except error: print(error)
+for text in ["1.5", " 2 ", "-1e3", ".5", "5.", "1e999", "inf", "-inf", "nan", "0x10", "e5", "", "1,5", "infinity", "1e", "1.2.3"]:
+    try: print(float(text))
+    except error: print(error)
+"#;
+    let out = with_files("parse", &[("a.aion", text)], &["run", "a.aion"]);
+    let bad = |text: &str, ty: &str| format!("cannot convert \"{text}\" to `{ty}`");
+    let mut expected: Vec<String> = ["42", "-7", "3"].map(String::from).to_vec();
+    expected.extend(["", "-", "4 2", "1.5"].map(|text| bad(text, "int")));
+    expected.extend(["9223372036854775807", "-9223372036854775808"].map(String::from));
+    expected.extend(
+        [
+            "9223372036854775808",
+            "99999999999999999999",
+            "x\\0",
+            "7\\0",
+        ]
+        .map(|text| bad(text, "int")),
+    );
+    expected.extend(["0", "255"].map(String::from));
+    expected.extend(["256", "-1"].map(|text| bad(text, "u8")));
+    expected.extend(["0", "18446744073709551615"].map(String::from));
+    expected.push(bad("-129", "i8"));
+    expected.extend(
+        [
+            "1.5", "2.0", "-1000.0", "0.5", "5.0", "inf", "inf", "-inf", "nan",
+        ]
+        .map(String::from),
+    );
+    expected.extend(
+        ["0x10", "e5", "", "1,5", "infinity", "1e", "1.2.3"].map(|text| bad(text, "float")),
+    );
+    assert_eq!(stderr(&out), "");
+    assert_eq!(stdout(&out), expected.join("\n") + "\n");
+    let out = with_files(
+        "parseplace",
+        &[("a.aion", "levelDefine: high\nprint(1 + int(\"a\"))\n")],
+        &["run", "a.aion"],
+    );
+    assert_eq!(
+        stderr(&out),
+        "unhandled error: cannot convert \"a\" to `int` at a.aion:2:11\n"
+    );
+}
+
+#[test]
+fn the_library_frees_what_it_uses() {
+    let dir = workdir("ioleaks");
+    let path = dir.join("f.txt").to_str().unwrap().replace('\\', "/");
+    let text = r#"import std.io
+    fn main() throws {
+        let path = "PATH"
+        for i in 0..5 {
+            io.write_file(path, "a{i}\nb{i}")
+            io.append_file(path, "c{i}")
+            io.write(io.read_file(path) + "\n")
+            print(io.read_lines(path))
+            try { print("x{i}" + io.read_file("none{i}")) } catch { }
+            try { io.write_file("none/{i}", "a{i}") } catch error { io.write("") }
+            try { print(["y{i}", string(int("z{i}"))]) } catch { }
+            try { print(float("{i}.5") + float("q{i}")) } catch { }
+            try { print(int("{i}") + int("-{i}")) } catch { }
+            try { io.read_line() } catch { }
+        }
+    }"#
+    .replace("PATH", &path);
+    let rounds = [0, 1, 2, 3, 4];
+    let expected = rounds
+        .map(|i| format!("a{i}\nb{i}c{i}\n[\"a{i}\", \"b{i}c{i}\"]\n0\n"))
+        .concat();
+    assert_eq!(output_without_leaks("ioleaks_run", &text), expected);
+}
+
+#[test]
+fn the_name_std_belongs_to_the_library() {
+    let error = |files: &[(&str, &str)]| {
+        let out = with_files("stdname", files, &["check", files[0].0]);
+        assert_eq!(out.status.code(), Some(1));
+        stderr(&out).lines().next().unwrap().to_string()
+    };
+    assert_eq!(
+        error(&[("a.aion", "import std.net\n")]),
+        "error: the standard library has no module `std.net`"
+    );
+    assert_eq!(
+        error(&[("a.aion", "import std\n"), ("std.aion", "")]),
+        "error: the standard library has no module `std`"
+    );
+    assert_eq!(
+        error(&[(
+            "std/io.aion",
+            "levelDefine: high\nnamespace std.io\nprint(1)\n"
+        )]),
+        "error: the namespace `std` belongs to the standard library"
+    );
+    assert_eq!(
+        error(&[("a.aion", "levelDefine: high\nimport std.io\nio.write(1)\n")]),
+        "error: expected `string`, found `int`"
+    );
+    assert_eq!(
+        error(&[(
+            "a.aion",
+            "levelDefine: high\npublic fn f(a: string) -> string throws;\n"
+        )]),
+        "error: high-level functions do not declare that they can fail"
+    );
+    assert_eq!(
+        error(&[(
+            "a.aion",
+            "levelDefine: medium\npublic fn f(a: string) -> string throws;\n"
+        )]),
+        "error: expected `{`, found `;`"
+    );
+    // What the library reads can fail.
+    assert_eq!(
+        error(&[(
+            "a.aion",
+            "levelDefine: medium\nimport std.io\nfn main() { print(io.read_line()) }\n"
+        )]),
+        "error: `read_line` can fail, but nothing handles its error"
+    );
+    assert_eq!(
+        error(&[(
+            "a.aion",
+            "levelDefine: medium\nfn main() { print(int(\"1\")) }\n"
+        )]),
+        "error: a string may not hold a number, and nothing handles that error"
+    );
 }

@@ -300,7 +300,7 @@ impl<'a> Checker<'a> {
         let (statements, completes) = self.block(&function.body);
         self.finish_result(function);
         let result = self.result.unwrap_or(Type::Void);
-        if result != Type::Void && completes {
+        if result != Type::Void && completes && !function.is_native {
             let name = self.function;
             let result = self.show(result);
             self.error(
@@ -317,6 +317,7 @@ impl<'a> Checker<'a> {
             param_count: function.params.len(),
             result,
             throws: function.throws,
+            is_native: function.is_native,
             body: statements,
         }
     }
@@ -1329,7 +1330,7 @@ impl<'a> Checker<'a> {
         if ty == Type::String {
             return Some((self.text_of(value)?.kind, ty));
         }
-        if !value.ty.is_number() {
+        if !value.ty.is_number() && value.ty != Type::String {
             let (found, ty) = (self.show(value.ty), self.show(ty));
             self.error(value.span, format!("cannot convert `{found}` to `{ty}`"));
             return None;
