@@ -76,7 +76,8 @@ Each step works on its own, and the whole version ends in one pull request:
 
 ### 0.9 Ecosystem
 
-- Packaged releases, so that installing needs no Rust.
+- Packaged releases, so that installing needs no Rust, with a graphical installer for Windows
+  made with Inno Setup.
 - Packages, and a build system that also builds the C and Rust code of a project.
 - A language server, a formatter and a test runner.
 - Optimized builds, and information for debuggers.
