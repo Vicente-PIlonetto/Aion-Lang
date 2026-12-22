@@ -1,5 +1,6 @@
-/* Colors, radii and fonts are the design tokens of Vytra UI
-   (https://github.com/Vicente-PIlonetto/VytraUI), as in the README images. */
+/* The components and tokens come from Vytra UI
+   (https://github.com/Vicente-PIlonetto/VytraUI), in vytra.css. This file has the
+   layout and what only this site needs. */
 
 @font-face {
   font-family: Inter;
@@ -16,59 +17,13 @@
 }
 
 :root {
-  color-scheme: dark;
-  --bg: #10141c;
-  --panel: #1a1f29;
-  --deep: #0b0e14;
-  --text: #f1f5f9;
-  --muted: #a3aec2;
-  --accent: #8bbcea;
-  --logo: #8bbcea;
-  --on-accent: #10141c;
-  --line: rgb(255 255 255 / 14%);
-  --string: #b5d6a0;
-  --number: #e8c08a;
-  --keyword: #8bbcea;
-  --type: #a9d8d8;
-  --danger: #f2a7a0;
-}
-
-@media (prefers-color-scheme: light) {
-  :root:not([data-theme="dark"]) {
-    color-scheme: light;
-    --bg: #eef2f7;
-    --panel: #fff;
-    --deep: #e2e8f1;
-    --text: #10141c;
-    --muted: #4a5568;
-    --accent: #2f6ea8;
-    --logo: #10141c;
-    --on-accent: #fff;
-    --line: rgb(16 20 28 / 14%);
-    --string: #3b6e22;
-    --number: #8a5410;
-    --keyword: #2a6297;
-    --type: #1f6b6b;
-    --danger: #b4382c;
-  }
-}
-
-:root[data-theme="light"] {
-  color-scheme: light;
-  --bg: #eef2f7;
-  --panel: #fff;
-  --deep: #e2e8f1;
-  --text: #10141c;
-  --muted: #4a5568;
-  --accent: #2f6ea8;
-  --logo: #10141c;
-  --on-accent: #fff;
-  --line: rgb(16 20 28 / 14%);
-  --string: #3b6e22;
-  --number: #8a5410;
-  --keyword: #2a6297;
-  --type: #1f6b6b;
-  --danger: #b4382c;
+  --deep: color-mix(in srgb, var(--vytra-muted) 9%, var(--vytra-bg));
+  --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+  --top: 3.75rem;
+  /* Vytra UI has no colors for code. */
+  --string: light-dark(#3b6e22, #b5d6a0);
+  --number: light-dark(#8a5410, #e8c08a);
+  --type: light-dark(#1f6b6b, #a9d8d8);
 }
 
 * { box-sizing: border-box; }
@@ -78,15 +33,20 @@ html {
   text-size-adjust: 100%;
 }
 
-body {
+/* Above the class of Vytra UI, whose text is smaller than a long read needs. */
+body.vytra-root {
   margin: 0;
-  background: var(--bg);
-  color: var(--text);
-  font: 400 1rem/1.65 Inter, "Segoe UI", system-ui, sans-serif;
+  background:
+    radial-gradient(40rem 26rem at 8% 0, color-mix(in srgb, var(--vytra-accent) 16%, transparent), transparent 70%) fixed,
+    var(--vytra-bg);
+  font-size: 1rem;
+  line-height: 1.65;
 }
 
+[data-vytra-theme="oled"] body.vytra-root { background: var(--vytra-bg); }
+
 a {
-  color: var(--accent);
+  color: var(--vytra-accent);
   text-decoration-thickness: 1px;
   text-underline-offset: .2em;
 }
@@ -94,12 +54,12 @@ a {
 a:hover { text-decoration-thickness: 2px; }
 
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--vytra-accent);
   outline-offset: 2px;
   border-radius: 2px;
 }
 
-code, pre, .file { font-family: "JetBrains Mono", ui-monospace, Consolas, monospace; }
+code, pre, .file { font-family: var(--mono); }
 
 pre {
   margin: 0;
@@ -125,12 +85,10 @@ button { font: inherit; cursor: pointer; }
   left: 1rem;
   top: -4rem;
   z-index: 3;
-  padding: .5rem 1rem;
-  background: var(--accent);
-  color: var(--on-accent);
+  text-decoration: none;
 }
 
-.skip:focus { top: 1rem; }
+.skip:focus { top: .5rem; }
 
 /* Header */
 
@@ -141,109 +99,78 @@ button { font: inherit; cursor: pointer; }
   display: flex;
   align-items: center;
   gap: 1.5rem;
-  padding: .75rem clamp(1rem, 3vw, 2.5rem);
-  background: var(--bg);
-  border-bottom: 1px solid var(--line);
+  min-height: var(--top);
+  padding: .5rem clamp(1rem, 3vw, 2.5rem);
+  /* More solid than other surfaces, as text scrolls behind it. */
+  background: color-mix(in srgb, var(--vytra-glass-solid) 82%, transparent);
+  border-width: 0 0 1px;
+  border-radius: 0;
+  box-shadow: none;
 }
 
 .brand {
   display: flex;
   align-items: center;
   gap: .6rem;
-  color: var(--text);
-  font-weight: 700;
-  font-size: 1.125rem;
+  color: var(--vytra-text);
   text-decoration: none;
 }
 
-.brand svg { color: var(--logo); }
+.brand svg { color: light-dark(var(--vytra-text), var(--vytra-accent)); }
 
 .top nav {
   display: flex;
   align-items: center;
-  gap: 1.25rem;
+  gap: .25rem;
   margin-left: auto;
 }
 
-.top nav a {
-  color: var(--text);
-  text-decoration: none;
-}
+#theme { margin-left: .5rem; font-size: .8125rem; cursor: pointer; }
 
-.top nav a:hover { text-decoration: underline; }
-
-.top nav a[aria-current] {
-  color: var(--accent);
-  font-weight: 600;
-}
-
-#theme {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--muted);
-  white-space: nowrap;
-}
-
-#theme:hover { color: var(--text); }
+#theme option { background: var(--vytra-glass-solid); color: var(--vytra-text); }
 
 .search {
   position: relative;
   flex: 0 1 22rem;
 }
 
-.search input {
-  width: 100%;
-  padding: .45rem .75rem;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  background: var(--panel);
-  color: var(--text);
-  font: inherit;
-}
+.search input { width: 100%; }
 
-.search input::placeholder { color: var(--muted); opacity: 1; }
+.search input::placeholder { opacity: 1; }
 
 #results {
   max-height: 70vh;
   overflow-y: auto;
   position: absolute;
   inset: calc(100% + .4rem) 0 auto;
-  margin: 0;
-  padding: .25rem;
-  list-style: none;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  box-shadow: 0 12px 32px rgb(0 0 0 / 30%);
+  background: var(--vytra-glass-solid);
 }
+
+#results[hidden] { display: none; }
 
 #results a {
-  display: block;
-  padding: .4rem .6rem;
-  border-radius: 2px;
-  color: var(--text);
-  text-decoration: none;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+  font-size: .9375rem;
+  line-height: 1.4;
 }
 
-#results a span {
-  display: block;
-  color: var(--muted);
-  font-size: .8125rem;
-}
+#results a span { color: var(--vytra-muted); font-size: .8125rem; }
 
-#results a:hover, #results [aria-selected="true"] a { background: var(--deep); }
+#results [aria-selected="true"] a { background: var(--vytra-glass); border-color: var(--vytra-accent); }
 
-#results .none { padding: .4rem .6rem; color: var(--muted); }
+#results .none { padding: .4rem .6rem; color: var(--vytra-muted); }
 
 /* Code */
 
 .code {
   position: relative;
   margin: 1.25rem 0;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 4px;
+  /* A page has many of these. The blur and shadow of each would slow it down. */
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
 }
 
 .code pre { padding: 1rem 1.15rem; }
@@ -254,15 +181,15 @@ button { font: inherit; cursor: pointer; }
   margin: 0 0 1.25rem;
   padding: .85rem 1.15rem;
   background: var(--deep);
-  border: 1px solid var(--line);
+  border: 1px solid var(--vytra-border);
   border-top: 0;
   border-radius: 0 0 4px 4px;
-  color: var(--muted);
+  color: var(--vytra-muted);
 }
 
 .typed {
   background: var(--deep);
-  border: 1px solid var(--line);
+  border: 1px solid var(--vytra-border);
   border-top: 0;
 }
 
@@ -270,8 +197,8 @@ button { font: inherit; cursor: pointer; }
 
 .file {
   padding: .4rem 1.15rem;
-  border-bottom: 1px solid var(--line);
-  color: var(--muted);
+  border-bottom: 1px solid var(--vytra-border);
+  color: var(--vytra-muted);
   font-size: .8125rem;
 }
 
@@ -279,35 +206,33 @@ button { font: inherit; cursor: pointer; }
   position: absolute;
   top: .5rem;
   right: .5rem;
-  padding: .15rem .55rem;
-  border: 1px solid var(--line);
-  border-radius: 2px;
-  background: var(--panel);
-  color: var(--muted);
-  font-size: .8125rem;
+  min-height: 1.75rem;
+  padding: 0 .6rem;
+  background: var(--vytra-glass-solid);
+  color: var(--vytra-muted);
 }
 
 .file ~ .copy { top: .3rem; }
 
-.copy:hover { color: var(--text); }
+.copy:hover { color: var(--vytra-text); }
 
 @media (hover: hover) {
   .copy { opacity: 0; }
   .code:hover .copy, .copy:focus-visible { opacity: 1; }
 }
 
-.comment { color: var(--muted); }
+.comment { color: var(--vytra-muted); }
 .string { color: var(--string); }
 .number { color: var(--number); }
-.keyword { color: var(--keyword); }
+.keyword { color: var(--vytra-accent); }
 .type { color: var(--type); }
 
 /* Documentation */
 
 .docs {
   display: grid;
-  gap: 0 3.5rem;
-  max-width: 82rem;
+  gap: 0 3rem;
+  max-width: 86rem;
   margin: 0 auto;
   padding: 0 clamp(1rem, 3vw, 2.5rem) 4rem;
 }
@@ -321,19 +246,19 @@ article {
 
 article h1 {
   margin: 0 0 1rem;
-  font-size: 2.25rem;
-  font-weight: 750;
+  font-size: 2.5rem;
+  font-weight: 300;
   letter-spacing: -.02em;
 }
 
 article h2 {
   margin: 2.75rem 0 .75rem;
-  font-size: 1.4375rem;
-  font-weight: 650;
+  font-size: 1.5rem;
+  font-weight: 400;
   letter-spacing: -.01em;
 }
 
-article h3 { margin: 2rem 0 .5rem; font-size: 1.125rem; }
+article h3 { margin: 2rem 0 .5rem; font-size: 1.125rem; font-weight: 500; }
 
 article h2 a, article h3 a { color: inherit; text-decoration: none; }
 
@@ -357,7 +282,7 @@ article :not(pre) > code {
 
 article figure { margin: 2rem 0; }
 
-figcaption { color: var(--muted); font-size: .875rem; line-height: 1.5; }
+figcaption { color: var(--vytra-muted); font-size: .875rem; line-height: 1.5; }
 
 article figcaption { margin-top: .6rem; }
 
@@ -369,79 +294,79 @@ table { width: 100%; border-collapse: collapse; font-size: .9375rem; }
 
 th, td {
   padding: .55rem .9rem .55rem 0;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--vytra-border);
   text-align: left;
   vertical-align: top;
 }
 
-th { color: var(--muted); font-weight: 500; }
+th { color: var(--vytra-muted); font-weight: 500; }
 
 .edit { margin-top: 3rem; font-size: .875rem; }
 
 .turns {
-  display: flex;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1rem;
   max-width: 44rem;
   margin-top: 1rem;
-  padding-top: 1.25rem;
-  border-top: 1px solid var(--line);
 }
 
-.turns a { font-weight: 600; text-decoration: none; }
+.turns a { gap: 0; color: var(--vytra-text); text-decoration: none; }
 
-.turns a:hover { text-decoration: underline; }
+.turns span { color: var(--vytra-muted); font-size: .8125rem; }
 
-.turns span { display: block; color: var(--muted); font-weight: 400; font-size: .875rem; }
-
-.turns .next { margin-left: auto; text-align: right; }
-
-.pages h2, .contents h2 {
-  margin: 1.5rem 0 .4rem;
-  font-size: .9375rem;
-  font-weight: 650;
-}
+.turns .next { grid-column: 2; text-align: right; }
 
 .pages ul, .contents ul { margin: 0; padding: 0; list-style: none; }
 
-.pages a, .contents a {
-  display: block;
-  padding: .25rem 0;
-  color: var(--muted);
-  font-size: .9375rem;
-  text-decoration: none;
+.pages { width: auto; margin-top: 1rem; }
+
+.pages summary { padding: .5rem .75rem; cursor: pointer; font-weight: 500; }
+
+/* Sentence case and a little tighter than the component: these lists are long. */
+.pages .vytra-sidebar__label {
+  color: var(--vytra-text);
+  font-size: .8125rem;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
-.pages a:hover, .contents a:hover { color: var(--text); }
-
-.pages a[aria-current] { color: var(--accent); font-weight: 600; }
-
-.pages summary { padding: .75rem 0; cursor: pointer; font-weight: 600; }
-
-.pages { border-bottom: 1px solid var(--line); }
+.pages .vytra-sidebar__item { min-height: 2.125rem; }
 
 .contents { display: none; }
 
-@media (min-width: 56rem) {
-  .docs { grid-template-columns: 13rem minmax(0, 1fr); }
+.contents h2 { margin: 0 0 .4rem; font-size: .8125rem; font-weight: 500; }
+
+.contents a {
+  display: block;
+  padding: .25rem 0;
+  color: var(--vytra-muted);
+  font-size: .875rem;
+  line-height: 1.45;
+  text-decoration: none;
+}
+
+.contents a:hover { color: var(--vytra-text); }
+
+@media (min-width: 60rem) {
+  .docs { grid-template-columns: 15.5rem minmax(0, 1fr); }
 
   .pages, .contents {
     position: sticky;
-    top: 3.75rem;
+    top: calc(var(--top) + 1rem);
     align-self: start;
-    max-height: calc(100vh - 3.75rem);
+    max-height: calc(100vh - var(--top) - 2rem);
     overflow-y: auto;
-    padding: 1.25rem 0 2rem;
-    border: 0;
+    scrollbar-width: thin;
   }
 
   .pages summary { display: none; }
 }
 
-@media (min-width: 76rem) {
-  .docs { grid-template-columns: 13rem minmax(0, 1fr) 13rem; }
+@media (min-width: 80rem) {
+  .docs { grid-template-columns: 15.5rem minmax(0, 1fr) 12rem; }
 
-  .contents { display: block; }
+  .contents { display: block; margin-top: 2.75rem; }
 }
 
 .missing { max-width: 40rem; margin: 0 auto; padding: 5rem 1.5rem; }
@@ -460,27 +385,18 @@ th { color: var(--muted); font-weight: 500; }
 .intro h1 {
   margin: 0 0 1.25rem;
   font-size: clamp(2.75rem, 6.5vw, 5rem);
-  font-weight: 800;
-  line-height: 1;
-  letter-spacing: -.04em;
+  font-weight: 300;
+  line-height: 1.02;
+  letter-spacing: -.03em;
 }
 
 .intro p { max-width: 34rem; margin: 0 0 1.25rem; font-size: 1.125rem; }
 
-.intro .status { color: var(--muted); font-size: 1rem; }
+.intro .status { color: var(--vytra-muted); font-size: 1rem; }
 
-.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 1.5rem; }
+.actions { display: flex; flex-wrap: wrap; gap: .75rem; }
 
-.button {
-  padding: .6rem 1.2rem;
-  border-radius: 4px;
-  background: var(--accent);
-  color: var(--on-accent);
-  font-weight: 650;
-  text-decoration: none;
-}
-
-.button:hover { text-decoration: underline; }
+.actions a { text-decoration: none; }
 
 .intro figure { margin: 0; }
 
@@ -495,18 +411,17 @@ th { color: var(--muted); font-weight: 500; }
 .descent figure {
   min-width: 0;
   margin: 0;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 4px;
+  /* Solid, as each step covers the edge of the one before. */
+  background: var(--vytra-glass-solid);
 }
 
-.descent figcaption { padding: .85rem 1.15rem; border-bottom: 1px solid var(--line); }
+.descent figcaption { padding: .85rem 1.15rem; border-bottom: 1px solid var(--vytra-border); }
 
-.descent strong { display: block; color: var(--text); font-size: 1.0625rem; }
+.descent strong { display: block; color: var(--vytra-text); font-size: 1.0625rem; font-weight: 500; }
 
 .descent pre { max-height: 19rem; overflow: auto; padding: 1rem 1.15rem; }
 
-@media (min-width: 56rem) {
+@media (min-width: 60rem) {
   .intro { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
 
   .descent { grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 0; }
@@ -518,22 +433,22 @@ th { color: var(--muted); font-weight: 500; }
   .descent figure:nth-child(3) { grid-column: 6 / 13; margin-top: -1px; background: var(--deep); }
 }
 
-.facts { display: grid; gap: 2rem 3rem; margin-top: 5rem; }
+.facts { display: grid; gap: 1rem; margin-top: 4rem; }
 
-.facts h2 { margin: 0 0 .5rem; font-size: 1.1875rem; letter-spacing: -.01em; }
-
-.facts p { margin: 0; color: var(--muted); }
-
-@media (min-width: 56rem) {
-  .facts { grid-template-columns: repeat(3, 1fr); }
+@media (min-width: 40rem) {
+  .facts { grid-template-columns: repeat(2, 1fr); }
 }
 
 @media (max-width: 40rem) {
-  .top { flex-wrap: wrap; gap: .75rem 1rem; }
+  .top { flex-wrap: wrap; gap: .5rem 1rem; padding-bottom: .75rem; }
 
   .search { order: 1; flex: 1 0 100%; }
 
-  .top nav { gap: 1rem; font-size: .9375rem; }
+  .top nav { gap: 0; }
+
+  .top nav .vytra-nav__link { padding: .4rem .5rem; }
+
+  .brand { font-size: 0; gap: 0; }
 
   article h1 { font-size: 1.875rem; }
 }

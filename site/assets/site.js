@@ -1,29 +1,22 @@
-const root = document.documentElement;
-
 // Theme
 
-const themeButton = document.getElementById("theme");
-const systemLight = matchMedia("(prefers-color-scheme: light)");
-const isLight = () => (root.dataset.theme ?? (systemLight.matches ? "light" : "dark")) === "light";
-const nameTheme = () => { themeButton.textContent = isLight() ? "Dark theme" : "Light theme"; };
-
-themeButton.addEventListener("click", () => {
-  root.dataset.theme = isLight() ? "dark" : "light";
+const root = document.documentElement;
+const theme = document.getElementById("theme");
+theme.value = root.dataset.vytraTheme;
+theme.addEventListener("change", () => {
+  root.dataset.vytraTheme = theme.value;
   try {
-    localStorage.setItem("theme", root.dataset.theme);
+    localStorage.setItem("theme", theme.value);
   } catch {
     // The choice lasts for this page only.
   }
-  nameTheme();
 });
-systemLight.addEventListener("change", nameTheme);
-nameTheme();
 
 // The list of pages is closed on small screens, where it would push the text away.
 
 const pages = document.querySelector(".pages details");
 if (pages) {
-  const wide = matchMedia("(min-width: 56rem)");
+  const wide = matchMedia("(min-width: 60rem)");
   const fit = () => { pages.open = wide.matches; };
   wide.addEventListener("change", fit);
   fit();
@@ -34,7 +27,7 @@ if (pages) {
 for (const block of document.querySelectorAll(".code")) {
   const button = document.createElement("button");
   button.type = "button";
-  button.className = "copy";
+  button.className = "copy vytra-btn";
   button.textContent = "Copy";
   button.addEventListener("click", async () => {
     try {
@@ -119,6 +112,7 @@ async function search() {
     item.role = "option";
     const link = document.createElement("a");
     link.href = entry.url;
+    link.className = "vytra-list__item";
     link.tabIndex = -1;
     link.textContent = entry.title;
     if (entry.page !== entry.title) {
@@ -154,7 +148,7 @@ document.addEventListener("click", (event) => {
   if (!event.target.closest(".search")) close();
 });
 document.addEventListener("keydown", (event) => {
-  if (event.key === "/" && !event.target.closest("input, textarea")) {
+  if (event.key === "/" && !event.target.closest("input, select, textarea")) {
     event.preventDefault();
     input.focus();
   }

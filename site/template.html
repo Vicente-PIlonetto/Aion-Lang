@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-vytra-theme="auto">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -10,21 +10,27 @@
 <meta name="color-scheme" content="dark light">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="vytra.css">
 <link rel="stylesheet" href="style.css">
 <script src="theme.js"></script>
 </head>
-<body class="{{kind}}">
-<a class="skip" href="#main">Skip to content</a>
-<header class="top">
-  <a class="brand" href="index.html">{{logo}}AION</a>
+<body class="vytra-root {{kind}}">
+<a class="skip vytra-btn vytra-btn--primary" href="#main">Skip to content</a>
+<header class="top vytra-surface">
+  <a class="brand vytra-nav__brand" href="index.html">{{logo}}AION</a>
   <div class="search">
-    <input id="search" type="search" placeholder="Search the docs" aria-label="Search the docs" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="results">
-    <ul id="results" role="listbox" aria-label="Search results" hidden></ul>
+    <input id="search" class="vytra-input" type="search" placeholder="Search the docs" aria-label="Search the docs" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="results">
+    <ul id="results" class="vytra-surface vytra-list" role="listbox" aria-label="Search results" hidden></ul>
   </div>
   <nav aria-label="Site">
     {{tabs}}
-    <a href="{{repository}}">GitHub</a>
-    <button id="theme" type="button">Light theme</button>
+    <a class="vytra-nav__link" href="{{repository}}">GitHub</a>
+    <select id="theme" class="vytra-input" aria-label="Theme">
+      <option value="auto">Auto</option>
+      <option value="dark">Dark</option>
+      <option value="light">Light</option>
+      <option value="oled">OLED</option>
+    </select>
   </nav>
 </header>
 {{body}}
