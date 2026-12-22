@@ -1504,11 +1504,46 @@ impl<'a> Checker<'a> {
         span: Span,
     ) -> Option<(hir::ExprKind, Type)> {
         let signature = self.signatures[id.0].clone();
+        let args = &self.with_defaults(self.bodies[id.0].function, name, args, span)?;
         let args = self.typed_arguments(name, args, &signature.params, span)?;
         Some((
             hir::ExprKind::Call(id, args),
             self.result_of(id, name, span)?,
         ))
+    }
+
+    /// The arguments of a call, with the defaults of the parameters it leaves out.
+    fn with_defaults(
+        &mut self,
+        function: &ast::Function,
+        name: &str,
+        args: &[ast::Arg],
+        span: Span,
+    ) -> Option<Vec<ast::Arg>> {
+        let mut all = args.to_vec();
+        let params = &function.params;
+        let needed = params.iter().filter(|p| p.default.is_none()).count();
+        if needed == params.len() || args.len() == params.len() {
+            // `expect_args` reports a wrong number.
+            return Some(all);
+        }
+        if args.len() < needed || args.len() > params.len() {
+            self.unused_arguments(args);
+            let (given, most) = (args.len(), params.len());
+            let verb = if given == 1 { "was" } else { "were" };
+            self.error(
+                span,
+                format!("`{name}` takes {needed} to {most} arguments, but {given} {verb} given"),
+            );
+            return None;
+        }
+        for param in &params[args.len()..] {
+            let mut value = param.default.clone()?;
+            // Errors about it belong to this call.
+            value.span = span;
+            all.push(ast::Arg { name: None, value });
+        }
+        Some(all)
     }
 
     /// Checks the arguments of something that takes values of these types.

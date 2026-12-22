@@ -3040,3 +3040,31 @@ fn maps_are_freed_exactly_once() {
     }
     assert_eq!(output_without_leaks("mapleaks", text), expected);
 }
+
+#[test]
+fn calls_can_leave_out_parameters_with_a_default() {
+    let files = [
+        (
+            "a.aion",
+            "levelDefine: high\nimport lib\nfn both(a, b = \"x\", c: f32 = -1.5): println(\"{a} {b} {c}\")\n\
+             both(1)\nboth(\"y\", 2)\nboth(true, false, 0.5)\nprintln(lib.add())\nprintln(lib.add(5))\n",
+        ),
+        (
+            "lib.aion",
+            "levelDefine: low\npublic fn add(a: i64 = 2, b: i64 = -3) -> i64 { return a * b; }\n",
+        ),
+    ];
+    let out = with_files("defaults", &files, &["run", "a.aion"]);
+    let expected = "1 x -1.5\ny 2 -1.5\ntrue false 0.5\n-6\n-15\n";
+    assert_eq!(stdout(&out), expected, "{}", stderr(&out));
+}
+
+#[test]
+fn input_asks_and_reads_the_answer() {
+    let text = "levelDefine: high\nimport std.io\nname = io.input(\"Name: \")\n\
+                println(\"<{name}> <{io.input()}>\")\n\
+                try: io.input(\"More? \")\nexcept error: println(error)\n";
+    let out = run_with_input("askinput", text, "José\n\n".as_bytes());
+    let expected = "Name: <José> <>\nMore? there is no more input\n";
+    assert_eq!(stdout(&out), expected, "{}", stderr(&out));
+}

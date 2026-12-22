@@ -470,9 +470,17 @@ impl<'a> Parser<'a> {
 
     fn param(&mut self) -> Parse<Param> {
         let name = self.name("a parameter name")?;
-        let is_last = matches!(self.peek().kind, TokenKind::Comma | TokenKind::RParen);
+        let is_last = matches!(
+            self.peek().kind,
+            TokenKind::Comma | TokenKind::RParen | TokenKind::Assign
+        );
         if is_last && self.level == Level::High {
-            return Ok(Param { name, ty: None });
+            let default = self.default()?;
+            return Ok(Param {
+                name,
+                ty: None,
+                default,
+            });
         }
         if let Err(diagnostic) = self.expect(&TokenKind::Colon) {
             return Err(if is_last {
@@ -490,7 +498,16 @@ impl<'a> Parser<'a> {
             });
         }
         let ty = Some(self.type_ref()?);
-        Ok(Param { name, ty })
+        let default = self.default()?;
+        Ok(Param { name, ty, default })
+    }
+
+    fn default(&mut self) -> Parse<Option<Expr>> {
+        if self.eat(&TokenKind::Assign) {
+            self.expr(0).map(Some)
+        } else {
+            Ok(None)
+        }
     }
 
     fn variant_value(&mut self) -> Parse<VariantValue> {

@@ -107,6 +107,8 @@ pub struct Param {
     pub name: Name,
     /// High-level functions may leave it out, to take values of any type.
     pub ty: Option<TypeRef>,
+    /// The value it takes in calls that leave it out.
+    pub default: Option<Expr>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

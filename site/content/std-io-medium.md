@@ -4,6 +4,7 @@ Reads what is typed, and reads and writes files. Import it with `import std.io`.
 
 | Function | Gives |
 | --- | --- |
+| [`io.input(prompt)`](std-io-medium.md#input) | `string` |
 | [`io.read_line()`](std-io-medium.md#read-line) | `string` |
 | [`io.read_file(path)`](std-io-medium.md#read-file) | `string` |
 | [`io.read_lines(path)`](std-io-medium.md#read-lines) | `list[string]` |
@@ -13,6 +14,32 @@ Reads what is typed, and reads and writes files. Import it with `import std.io`.
 | [`io.list_folder(path)`](std-io-medium.md#list-folder) | `list[string]` |
 
 All of them can fail, which throws an [error](errors.md). Handle it with `try` and `catch`, or write `throws` in the function that calls it, as some examples here do in `main`. The functions are the same at the [high](std-io-high.md) and [low](std-io-low.md) levels. A file that keeps a text in a variable also needs [`std.string`](std-string-medium.md).
+
+## input
+
+`io.input(prompt: string = "") -> string` writes a question and returns the line typed as the answer. It is `print` and [`read_line`](std-io-medium.md#read-line) in one call:
+
+```aion
+levelDefine: medium
+
+import std.io
+import std.string
+
+fn main() throws {
+    let name = io.input("Your name: ")
+    println("Hello, {name}!")
+}
+```
+
+```input
+Ana
+```
+
+```output
+Your name: Hello, Ana!
+```
+
+The question can be left out, as in `io.input()`.
 
 ## read_line
 

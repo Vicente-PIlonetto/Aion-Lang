@@ -7,6 +7,9 @@ levelDefine: low
 // Waits for a line from the keyboard and returns it without its line break.
 public fn read_line() -> string throws;
 
+// Writes a question, without ending the line, and waits for the answer.
+public fn input(prompt: string = "") -> string throws;
+
 // Returns the text of a file.
 public fn read_file(path: string) -> string throws;
 

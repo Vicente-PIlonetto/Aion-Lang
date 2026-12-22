@@ -50,6 +50,7 @@
 - [x] Sizes in the names of low-level numbers, `as` and `parse` (ADR 0022)
 - [x] Join lists with `+`
 - [x] Maps (ADR 0024)
+- [x] Parameters with a default (ADR 0025), and `io.input` as in Python
 
 ## 0.4 Memory and C
 
@@ -60,6 +61,8 @@ ADR 0023 describes it.
 - [ ] `defer`
 - [ ] `std.memory`: `alloc`, `free`, `resize`, `copy` and `size_of`
 - [ ] Arrays of a fixed size, `[T; N]`, and views, `[]T`
+- [ ] `std.io` for the low level: read and write bytes in memory of the program, piece by piece,
+  without a new string for each line
 
 ## Tools
 

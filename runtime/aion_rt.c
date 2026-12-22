@@ -1406,6 +1406,12 @@ AionString *aion_rt_io_read_line(void) {
     return line;
 }
 
+AionString *aion_rt_io_input(AionString *prompt) {
+    fwrite(prompt->bytes, 1, (size_t)prompt->length, stdout);
+    aion_rt_string_release(prompt);
+    return aion_rt_io_read_line();
+}
+
 /* Fails with `cannot read "path": reason`. */
 static void fail_with_file(const char *action, AionString *path, const char *reason) {
     fail_about(action, path, aion_rt_string_append(text_of(": "), text_of(reason)));

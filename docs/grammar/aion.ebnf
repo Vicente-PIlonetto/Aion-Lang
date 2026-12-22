@@ -22,7 +22,8 @@ path           = identifier, { ".", identifier } ;
 
 function       = [ "public" ], "fn", identifier, "(", [ parameters ], ")", [ "->", type ], [ "throws" ], block ;
 parameters     = parameter, { ",", parameter }, [ "," ] ;
-parameter      = identifier, ":", type ;
+parameter      = identifier, ":", type, [ default ] ;
+default        = "=", expression ;    (* a number, "true", "false" or a string *)
 type           = [ identifier, "." ], identifier | "list", "[", type, "]" ;
 struct         = [ "public" ], "struct", identifier, "{", { ";" },
                  { field, field end, { ";" } }, "}" ;
@@ -103,7 +104,7 @@ struct         = [ "public" ], "struct", identifier, ":", indent,
                  { field, field end, { ";" } }, dedent ;
 enum           = [ "public" ], "enum", identifier, ":", indent,
                  { variant, field end, { ";" } }, dedent ;
-parameter      = identifier, [ ":", type ] ;
+parameter      = identifier, [ ":", type ], [ default ] ;
 assignment     = place, ( "=" | "+=" | "-=" | "*=" | "/=" | "//=" | "%=" ), expression ;
 block          = ":", indent, { statement, { ";" } }, dedent
                | ":", simple statement, { ";", simple statement } ;

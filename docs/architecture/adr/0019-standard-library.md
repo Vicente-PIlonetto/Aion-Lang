@@ -9,7 +9,7 @@ Status: accepted, 2026-12-22
   its own.
 - `print`, `println`, `len` and conversions such as `int(x)` stay built in. Everything that touches
   files or the keyboard needs the import.
-- `std.io` has `read_line`, `read_file`, `read_lines`, `write_file`, `append_file`,
+- `std.io` has `input`, which writes a question first, `read_line`, `read_file`, `read_lines`, `write_file`, `append_file`,
   `delete_file` and `list_folder`, which sorts the names, as systems do not. All can fail, and report it as an error (ADR 0018).
 - `println` writes a value and ends the line, and `print` leaves it open, as in Rust. At the
   high level this differs from Python, where `print` ends the line, so that each word means

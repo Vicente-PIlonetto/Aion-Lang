@@ -461,6 +461,7 @@ impl<'a> Checker<'a> {
             .iter()
             .map(|param| self.value_type(param.ty.as_ref()?))
             .collect();
+        self.check_defaults(function, &params);
         let result = match &function.result {
             Some(ty) => self.resolve_type(ty),
             None => Some(Type::Void),
@@ -493,6 +494,36 @@ impl<'a> Checker<'a> {
             params,
             result: result.filter(|_| !is_pending),
             is_pending,
+        }
+    }
+
+    /// Checks the values that parameters take when a call leaves them out.
+    fn check_defaults(&mut self, function: &ast::Function, params: &[Option<Type>]) {
+        let mut had_default = false;
+        for (param, ty) in function.params.iter().zip(params) {
+            let Some(default) = &param.default else {
+                if had_default {
+                    let message = format!(
+                        "`{}` needs a default too, since the parameter before it has one",
+                        param.name.text
+                    );
+                    self.error(param.name.span, message);
+                }
+                continue;
+            };
+            had_default = true;
+            if !is_literal(default) {
+                self.diagnostics.push(
+                    Diagnostic::error(default.span, "a default has to be a plain value")
+                        .with_help("write a number, `true`, `false` or a string"),
+                );
+                continue;
+            }
+            // Without its own type, the parameter takes that of the default.
+            let value = self.expr(default, *ty);
+            if ty.is_some() {
+                self.expect(value, *ty);
+            }
         }
     }
 
@@ -640,5 +671,23 @@ impl<'a> Checker<'a> {
                 format!("{}.{}", self.modules[found.module].name, found.name.text)
             }
         }
+    }
+}
+
+/// Whether a value is the same wherever it is written.
+fn is_literal(value: &ast::Expr) -> bool {
+    match &value.kind {
+        ast::ExprKind::Int(_)
+        | ast::ExprKind::Float(_)
+        | ast::ExprKind::Bool(_)
+        | ast::ExprKind::Str(_) => true,
+        ast::ExprKind::Unary {
+            op: ast::UnaryOp::Neg,
+            operand,
+        } => matches!(
+            operand.kind,
+            ast::ExprKind::Int(_) | ast::ExprKind::Float(_)
+        ),
+        _ => false,
     }
 }

@@ -81,6 +81,27 @@ fn digits(n: int) -> int:
 4
 ```
 
+## Parameters with a default
+
+Give a parameter a default with `=`, and calls can leave it out:
+
+```aion
+fn greet(name: string, greeting: string = "Hello", times: int = 1):
+    for i in 0..times:
+        println("{greeting}, {name}!")
+
+greet("Ana")
+greet("Bia", "Hi", 2)
+```
+
+```output
+Hello, Ana!
+Hi, Bia!
+Hi, Bia!
+```
+
+A default is a number, `true`, `false` or a string. The parameters with one come last. This works at all [levels](levels.md).
+
 ## Parameters without a type
 
 Leave out the type of a parameter, and the function takes values of any type that its body can work with:

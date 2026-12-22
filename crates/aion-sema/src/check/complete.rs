@@ -330,9 +330,15 @@ impl Checker<'_> {
             .params
             .iter()
             .zip(types)
-            .map(|(param, ty)| match ty {
-                Some(ty) => format!("{}: {}", param.name.text, self.show(*ty)),
-                None => param.name.text.clone(),
+            .map(|(param, ty)| {
+                let mut shown = param.name.text.clone();
+                if let Some(ty) = ty {
+                    shown += &format!(": {}", self.show(*ty));
+                }
+                if let Some(default) = &param.default {
+                    shown += &format!(" = {}", show_literal(default));
+                }
+                shown
             })
             .collect();
         let result = match signature.result {
@@ -340,5 +346,17 @@ impl Checker<'_> {
             _ => String::new(),
         };
         format!("({}){result}", params.join(", "))
+    }
+}
+
+/// The default of a parameter, as it is written.
+fn show_literal(value: &ast::Expr) -> String {
+    match &value.kind {
+        ast::ExprKind::Int(value) => value.to_string(),
+        ast::ExprKind::Float(value) => format!("{value:?}"),
+        ast::ExprKind::Bool(value) => value.to_string(),
+        ast::ExprKind::Str(value) => format!("{value:?}"),
+        ast::ExprKind::Unary { operand, .. } => format!("-{}", show_literal(operand)),
+        _ => "...".to_string(),
     }
 }

@@ -1896,3 +1896,36 @@ fn maps_are_checked() {
     let text = "levelDefine: medium\nfn main() { let m = {\"a\": 1} }";
     assert_eq!(check_exactly(&[("main", text)]).unwrap_err().len(), 1);
 }
+
+#[test]
+fn defaults_of_parameters_are_checked() {
+    for (text, error) in [
+        (
+            "fn f(a: int = 1, b: int) { }",
+            "`b` needs a default too, since the parameter before it has one",
+        ),
+        (
+            "fn f(a: u8 = 300) { }",
+            "integer literal does not fit in `u8`",
+        ),
+        ("fn f(a: int = \"x\") { }", "expected `int`, found `string`"),
+        (
+            "fn f(a: int = 1 + 1) { }",
+            "a default has to be a plain value",
+        ),
+        (
+            "fn f(a: int, b: int = 1) { f() }",
+            "`f` takes 1 to 2 arguments, but 0 were given",
+        ),
+        (
+            "fn f(a: int, b: int = 1) { f(1, 2, 3) }",
+            "`f` takes 1 to 2 arguments, but 3 were given",
+        ),
+    ] {
+        assert_eq!(
+            errors(&format!("{text}\nfn main() {{ }}")),
+            [error],
+            "{text}"
+        );
+    }
+}

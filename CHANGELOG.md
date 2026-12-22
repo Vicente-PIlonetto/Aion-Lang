@@ -8,7 +8,9 @@
   variants, modules, types and keywords. They come from the new command `aion complete`.
 - Maps, as in `{"ana": 30}`, with the type `map[string, int]`: `m[key]`, `get`, `contains`,
   `remove`, `clear`, `keys`, `values`, `len` and `for key in m`.
-- `std.io`: `delete_file` and `list_folder`.
+- Parameters with a default, as in `fn greet(name: string, greeting: string = "Hello")`.
+- `std.io`: `input`, which writes a question and reads the answer, `delete_file` and
+  `list_folder`.
 - `f32`, `i128` and `u128`.
 - `aion` without arguments shows the emblem, the version, the system and the commands, and
   `aion about` shows the license and links. Both adapt to the width, the colors and the encoding

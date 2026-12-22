@@ -4,6 +4,7 @@ Reads what is typed, and reads and writes files. Import it with `import std.io`.
 
 | Function | Gives |
 | --- | --- |
+| [`io.input(prompt)`](std-io-high.md#input) | `string` |
 | [`io.read_line()`](std-io-high.md#read-line) | `string` |
 | [`io.read_file(path)`](std-io-high.md#read-file) | `string` |
 | [`io.read_lines(path)`](std-io-high.md#read-lines) | `list[string]` |
@@ -14,20 +15,18 @@ Reads what is typed, and reads and writes files. Import it with `import std.io`.
 
 All of them can fail, which raises an [error](errors.md). Handle it with `try`, or the program stops and says what happened. The functions are the same at the [medium](std-io-medium.md) and [low](std-io-low.md) levels.
 
-## read_line
+## input
 
-`io.read_line() -> string` waits for a line from the keyboard and returns it, without the line break. To get a number, convert the text:
+`io.input(prompt: string = "") -> string` writes a question and returns the line typed as the answer, without the line break. As in Python, the answer is always text. Convert it to get a number:
 
 ```aion
 levelDefine: high
 
 import std.io
 
-print("Your name: ")
-name = io.read_line()
-print("Your age: ")
+name = io.input("Your name: ")
 try:
-    age = int(io.read_line())
+    age = int(io.input("Your age: "))
     println("{name} turns {age + 1} next year")
 except error:
     println(error)
@@ -44,7 +43,32 @@ Your name: Your age: Ana turns 30 next year
 
 The output does not show what was typed, `Ana` and `29`.
 
-It is an error if there is no more input, as at the end of a file sent to the program with `<`.
+Without a question, `io.input()` only waits for the line. It is an error if there is no more input, as at the end of a file sent to the program with `<`.
+
+## read_line
+
+`io.read_line() -> string` does the same as `io.input()`, with no question:
+
+```aion
+levelDefine: high
+
+import std.io
+
+total = 0
+for i in 0..3:
+    total += int(io.read_line())
+println(total)
+```
+
+```input
+10
+20
+12
+```
+
+```output
+42
+```
 
 ## read_file
 
