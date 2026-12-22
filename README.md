@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Vicente-PIlonetto/Aion-Lang/actions/workflows/ci.yml"><img alt="CI status" src="https://img.shields.io/github/actions/workflow/status/Vicente-PIlonetto/Aion-Lang/ci.yml?branch=main&style=flat-square&label=CI&labelColor=10141c&color=8bbcea"></a>
+  <a href="https://github.com/Vicente-PIlonetto/Aion-Lang/actions/workflows/ci.yml"><img alt="CI status" src="https://img.shields.io/github/actions/workflow/status/Vicente-PIlonetto/Aion-Lang/ci.yml?branch=main&style=flat-square&label=CI&labelColor=10141c"></a>
   <img alt="Version 0.1.0-dev" src="https://img.shields.io/badge/version-0.1.0--dev-8bbcea?style=flat-square&labelColor=10141c">
   <img alt="Written in Rust 1.85 or newer" src="https://img.shields.io/badge/Rust-1.85+-8bbcea?style=flat-square&labelColor=10141c&logo=rust&logoColor=f1f5f9">
   <img alt="LLVM backend" src="https://img.shields.io/badge/backend-LLVM-8bbcea?style=flat-square&labelColor=10141c&logo=llvm&logoColor=f1f5f9">
