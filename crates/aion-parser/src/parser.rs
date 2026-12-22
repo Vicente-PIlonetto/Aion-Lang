@@ -1,6 +1,7 @@
 use aion_ast::{
-    Arg, BinaryOp, Block, Branch, Expr, ExprKind, Field, Function, Import, ImportKind, Name, Param,
-    Path, Place, Program, Stmt, Struct, TemplatePart, TypeRef, UnaryOp,
+    Arg, BinaryOp, Block, Branch, Case, Enum, Expr, ExprKind, Field, Function, Import, ImportKind,
+    Name, Param, Path, Pattern, Place, Program, Stmt, Struct, TemplatePart, TypeRef, UnaryOp,
+    Variant,
 };
 use aion_diagnostics::{Diagnostic, Span};
 use aion_lexer::{Token, TokenKind};
@@ -119,6 +120,7 @@ impl<'a> Parser<'a> {
             namespace: None,
             imports: Vec::new(),
             structs: Vec::new(),
+            enums: Vec::new(),
             functions: Vec::new(),
         };
         loop {
@@ -138,10 +140,7 @@ impl<'a> Parser<'a> {
         let token = self.peek();
         match token.kind {
             TokenKind::Namespace => {
-                let is_first = program.namespace.is_none()
-                    && program.imports.is_empty()
-                    && program.structs.is_empty()
-                    && program.functions.is_empty();
+                let is_first = *program == Program::default();
                 self.bump();
                 let path = self.path()?;
                 self.end_of_line()?;
@@ -158,10 +157,13 @@ impl<'a> Parser<'a> {
                 let import = self.import_after_keyword()?;
                 self.end_of_line()?;
                 let span = token.span.to(import.path.span);
-                if !(program.functions.is_empty() && program.structs.is_empty()) {
+                let is_after_items = !(program.functions.is_empty()
+                    && program.structs.is_empty()
+                    && program.enums.is_empty());
+                if is_after_items {
                     return Err(Diagnostic::error(
                         span,
-                        "imports must come before functions and structs",
+                        "imports must come before functions and types",
                     ));
                 }
                 program.imports.push(import);
@@ -174,11 +176,19 @@ impl<'a> Parser<'a> {
                 let declaration = self.structure()?;
                 program.structs.push(declaration);
             }
+            TokenKind::Enum => {
+                let declaration = self.enumeration()?;
+                program.enums.push(declaration);
+            }
+            TokenKind::Public if self.tokens[self.pos + 1].kind == TokenKind::Enum => {
+                let declaration = self.enumeration()?;
+                program.enums.push(declaration);
+            }
             TokenKind::Fn | TokenKind::Public => {
                 let function = self.function()?;
                 program.functions.push(function);
             }
-            _ => return Err(self.unexpected("a function or struct")),
+            _ => return Err(self.unexpected("a function, struct or enum")),
         }
         Ok(())
     }
@@ -191,7 +201,7 @@ impl<'a> Parser<'a> {
             self.expect(&TokenKind::LBrace)?;
             let mut names = Vec::new();
             loop {
-                names.push(self.name("a function or struct name")?);
+                names.push(self.name("a function or type name")?);
                 if !self.eat(&TokenKind::Comma) || self.at(&TokenKind::RBrace) {
                     break;
                 }
@@ -262,14 +272,75 @@ impl<'a> Parser<'a> {
                 name,
                 ty,
             });
-            let next = self.peek();
-            let ends = self.eat(&TokenKind::Comma)
-                || next.newline_before
-                || matches!(next.kind, TokenKind::Semicolon | TokenKind::RBrace);
-            if !ends {
-                return Err(self.unexpected("a line break or `,`"));
-            }
+            self.end_of_entry()?;
         }
+    }
+
+    /// Checks that a field, variant or case of a `match` ends here.
+    fn end_of_entry(&mut self) -> Parse<()> {
+        let next = self.peek();
+        let ends = self.eat(&TokenKind::Comma)
+            || next.newline_before
+            || matches!(
+                next.kind,
+                TokenKind::Semicolon | TokenKind::RBrace | TokenKind::Eof
+            );
+        if ends {
+            Ok(())
+        } else {
+            Err(self.unexpected("a line break or `,`"))
+        }
+    }
+
+    fn enumeration(&mut self) -> Parse<Enum> {
+        let is_public = self.eat(&TokenKind::Public);
+        self.expect(&TokenKind::Enum)?;
+        let name = self.name("an enum name")?;
+        self.expect(&TokenKind::LBrace)?;
+        let mut variants = Vec::new();
+        loop {
+            while self.eat(&TokenKind::Semicolon) {}
+            if self.eat(&TokenKind::RBrace) {
+                return Ok(Enum {
+                    is_public,
+                    name,
+                    variants,
+                });
+            }
+            let name = self.name("a variant name")?;
+            let values = if self.eat(&TokenKind::LParen) {
+                let first = self.param()?;
+                self.params_after(vec![first])?
+            } else {
+                Vec::new()
+            };
+            variants.push(Variant { name, values });
+            self.end_of_entry()?;
+        }
+    }
+
+    fn param(&mut self) -> Parse<Param> {
+        let name = self.name("a parameter name")?;
+        self.expect(&TokenKind::Colon)?;
+        let ty = self.type_ref()?;
+        Ok(Param { name, ty })
+    }
+
+    /// Parses the parameters after `params`, up to the `)`.
+    fn params_after(&mut self, mut params: Vec<Param>) -> Parse<Vec<Param>> {
+        while !self.at(&TokenKind::RParen) {
+            if !params.is_empty() {
+                if !self.eat(&TokenKind::Comma) {
+                    break;
+                }
+                if self.at(&TokenKind::RParen) {
+                    break;
+                }
+            }
+            params.push(self.param()?);
+        }
+        self.expect_list_end()?;
+        Ok(params)
     }
 
     fn function(&mut self) -> Parse<Function> {
@@ -277,17 +348,7 @@ impl<'a> Parser<'a> {
         self.expect(&TokenKind::Fn)?;
         let name = self.name("a function name")?;
         self.expect(&TokenKind::LParen)?;
-        let mut params = Vec::new();
-        while !self.at(&TokenKind::RParen) {
-            let name = self.name("a parameter name")?;
-            self.expect(&TokenKind::Colon)?;
-            let ty = self.type_ref()?;
-            params.push(Param { name, ty });
-            if !self.eat(&TokenKind::Comma) {
-                break;
-            }
-        }
-        self.expect_list_end()?;
+        let params = self.params_after(Vec::new())?;
         let result = if self.eat(&TokenKind::Arrow) {
             Some(self.type_ref()?)
         } else {
@@ -321,6 +382,11 @@ impl<'a> Parser<'a> {
     /// Parses a block. A statement cannot start with `follower`, a token that
     /// may come after the block, so finding it means the `}` is missing.
     fn block_ending_at(&mut self, follower: Option<&TokenKind>) -> Parse<Block> {
+        self.in_braces(|parser, open| parser.block_after(open, follower))
+    }
+
+    /// Runs `parse` after a `{`, whose span it receives.
+    fn in_braces<T>(&mut self, parse: impl FnOnce(&mut Self, Span) -> Parse<T>) -> Parse<T> {
         if self.at(&TokenKind::LBrace) && self.blocks == MAX_BLOCKS {
             return Err(
                 Diagnostic::error(self.peek().span, "blocks are nested too deeply")
@@ -329,9 +395,19 @@ impl<'a> Parser<'a> {
         }
         let open = self.expect(&TokenKind::LBrace)?.span;
         self.blocks += 1;
-        let block = self.block_after(open, follower);
+        let parsed = parse(self, open);
         self.blocks -= 1;
-        block
+        parsed
+    }
+
+    /// Handles a file that ends inside braces. Only the innermost ones are
+    /// reported, as the rest is a consequence.
+    fn unclosed(&mut self, open: Span) -> Parse<()> {
+        if self.unclosed_block {
+            return Ok(());
+        }
+        self.unclosed_block = true;
+        Err(Diagnostic::error(open, "this block is never closed"))
     }
 
     /// Parses a block whose opening brace was just consumed.
@@ -356,13 +432,9 @@ impl<'a> Parser<'a> {
                 });
             }
             if self.at(&TokenKind::Eof) {
-                if self.unclosed_block {
-                    // An inner block was reported; this is a consequence.
-                    let close = self.peek().span;
-                    return Ok(Block { statements, close });
-                }
-                self.unclosed_block = true;
-                return Err(Diagnostic::error(open, "this block is never closed"));
+                self.unclosed(open)?;
+                let close = self.peek().span;
+                return Ok(Block { statements, close });
             }
             let start = self.pos;
             match self.statement() {
@@ -376,8 +448,15 @@ impl<'a> Parser<'a> {
     }
 
     fn statement(&mut self) -> Parse<Stmt> {
+        let statement = self.unended_statement()?;
+        self.end_of_line()?;
+        Ok(statement)
+    }
+
+    /// Parses a statement without checking what follows it.
+    fn unended_statement(&mut self) -> Parse<Stmt> {
         let token = self.peek();
-        let statement = match token.kind {
+        Ok(match token.kind {
             TokenKind::Let => self.declaration(false)?,
             TokenKind::Var => self.declaration(true)?,
             TokenKind::Return => {
@@ -414,10 +493,90 @@ impl<'a> Parser<'a> {
             TokenKind::For => self.for_statement()?,
             TokenKind::Break => Stmt::Break(self.bump().span),
             TokenKind::Continue => Stmt::Continue(self.bump().span),
+            TokenKind::Match => self.match_statement()?,
             _ => self.assignment_or_expression()?,
-        };
-        self.end_of_line()?;
-        Ok(statement)
+        })
+    }
+
+    fn match_statement(&mut self) -> Parse<Stmt> {
+        self.bump();
+        let subject = self.expression()?;
+        let (cases, otherwise) = self.in_braces(Self::cases)?;
+        Ok(Stmt::Match {
+            subject,
+            cases,
+            otherwise,
+        })
+    }
+
+    /// Parses the cases of a `match`, whose opening brace was just consumed.
+    fn cases(&mut self, open: Span) -> Parse<(Vec<Case>, Option<Block>)> {
+        let mut cases = Vec::new();
+        let mut otherwise = None;
+        loop {
+            while self.eat(&TokenKind::Semicolon) {}
+            if self.eat(&TokenKind::RBrace) {
+                return Ok((cases, otherwise));
+            }
+            if self.at(&TokenKind::Eof) {
+                self.unclosed(open)?;
+                return Ok((cases, otherwise));
+            }
+            if otherwise.is_some() {
+                return Err(Diagnostic::error(
+                    self.peek().span,
+                    "`else` must be the last case of a `match`",
+                ));
+            }
+            if self.eat(&TokenKind::Else) {
+                otherwise = Some(self.case_body()?);
+            } else {
+                let mut patterns = vec![self.pattern()?];
+                while self.eat(&TokenKind::Comma) {
+                    patterns.push(self.pattern()?);
+                }
+                let body = self.case_body()?;
+                cases.push(Case { patterns, body });
+            }
+            self.end_of_entry()?;
+        }
+    }
+
+    /// Parses `=>` and the block or single statement after it.
+    fn case_body(&mut self) -> Parse<Block> {
+        self.expect(&TokenKind::FatArrow)?;
+        if self.at(&TokenKind::LBrace) {
+            return self.block();
+        }
+        let statements = vec![self.unended_statement()?];
+        let close = self.tokens[self.pos - 1].span;
+        Ok(Block { statements, close })
+    }
+
+    fn pattern(&mut self) -> Parse<Pattern> {
+        if !matches!(self.peek().kind, TokenKind::Ident(_)) {
+            return Ok(Pattern::Literal(self.expression()?));
+        }
+        let name = self.name("a variant name")?;
+        if self.at(&TokenKind::Dot) {
+            return Err(Diagnostic::error(
+                name.span,
+                "the variants of a `match` are written without the name of the enum",
+            ));
+        }
+        let mut values = None;
+        if self.eat(&TokenKind::LParen) {
+            let mut names = Vec::new();
+            while !self.at(&TokenKind::RParen) {
+                names.push(self.name("a name")?);
+                if !self.eat(&TokenKind::Comma) {
+                    break;
+                }
+            }
+            self.expect_list_end()?;
+            values = Some(names);
+        }
+        Ok(Pattern::Variant { name, values })
     }
 
     /// Parses the block of an `if` that may be followed by `else`.
@@ -558,7 +717,7 @@ impl<'a> Parser<'a> {
         loop {
             match self.peek().kind {
                 TokenKind::Eof => return,
-                TokenKind::Fn | TokenKind::Struct | TokenKind::Public
+                TokenKind::Fn | TokenKind::Struct | TokenKind::Enum | TokenKind::Public
                     if braces == 0 && self.pos > start && self.pos >= error =>
                 {
                     return;
@@ -728,7 +887,7 @@ impl<'a> Parser<'a> {
     fn name_or_call(&mut self) -> Parse<Expr> {
         let name = self.name("a name")?;
         if self.continues_with(&TokenKind::LParen) {
-            return self.call(None, name);
+            return self.call(Vec::new(), name);
         }
         Ok(Expr {
             span: name.span,
@@ -748,14 +907,15 @@ impl<'a> Parser<'a> {
             self.bump();
             let name = self.name("a name")?;
             if self.continues_with(&TokenKind::LParen) {
-                let ExprKind::Name(text) = expr.kind else {
+                let path = place(expr).map(|place| {
+                    let mut path = vec![place.variable];
+                    path.extend(place.fields);
+                    path
+                });
+                let Some(path) = path.filter(|path| path.len() <= 2) else {
                     return Err(unsupported(name.span, "methods are"));
                 };
-                let module = Name {
-                    text,
-                    span: expr.span,
-                };
-                expr = self.call(Some(module), name)?;
+                expr = self.call(path, name)?;
             } else {
                 expr = Expr {
                     span: expr.span.to(name.span),
@@ -770,8 +930,8 @@ impl<'a> Parser<'a> {
     }
 
     /// Parses the arguments of a call, from its `(`.
-    fn call(&mut self, module: Option<Name>, callee: Name) -> Parse<Expr> {
-        let start = module.as_ref().map_or(callee.span, |module| module.span);
+    fn call(&mut self, path: Vec<Name>, callee: Name) -> Parse<Expr> {
+        let start = path.first().map_or(callee.span, |first| first.span);
         self.expect(&TokenKind::LParen)?;
         self.parens += 1;
         let mut args = Vec::new();
@@ -795,11 +955,7 @@ impl<'a> Parser<'a> {
         self.parens -= 1;
         Ok(Expr {
             span: start.to(close.span),
-            kind: ExprKind::Call {
-                module,
-                callee,
-                args,
-            },
+            kind: ExprKind::Call { path, callee, args },
         })
     }
 }

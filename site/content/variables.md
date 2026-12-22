@@ -56,7 +56,7 @@ print("{age}, {height}, {is_member}, {city}")
 | `bool` | `true` or `false` |
 | `string` | Text |
 
-You can add your own types with [structs](structs.md).
+You can add your own types with [structs](structs.md) and [enums](enums.md).
 
 ## Where a name is visible
 

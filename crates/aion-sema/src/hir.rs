@@ -49,7 +49,7 @@ impl Type {
         Type::Int(IntType { bits, signed: true })
     }
 
-    const fn unsigned(bits: u32) -> Type {
+    pub const fn unsigned(bits: u32) -> Type {
         Type::Int(IntType {
             bits,
             signed: false,
@@ -94,7 +94,7 @@ impl std::fmt::Display for IntType {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct StructId(pub usize);
 
-/// A struct never contains itself.
+/// A struct, or an enum in the form of one. It never contains itself.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Struct {
     /// The type of each field, in order. Never empty.
@@ -172,6 +172,8 @@ pub enum Stmt {
         inclusive: bool,
         body: Vec<Stmt>,
     },
+    /// Runs statements in order.
+    Block(Vec<Stmt>),
     /// Leaves the innermost loop.
     Break,
     /// Starts the next round of the innermost loop.
@@ -210,8 +212,9 @@ pub enum ExprKind {
     Or(Box<Expr>, Box<Expr>),
     /// The arguments match the parameters and run from left to right.
     Call(FunctionId, Vec<Expr>),
-    /// Creates a struct. Gives each field, by index, a value once. The values
-    /// run in this order, which may differ from that of the fields.
+    /// Creates a struct from values for its fields, by index, each at most once.
+    /// They run in this order, which may differ from that of the fields. Fields
+    /// without a value are zero, which for strings means that there is none.
     Struct(Vec<(usize, Expr)>),
     /// The field of a struct with this index.
     Field(Box<Expr>, usize),

@@ -55,6 +55,15 @@ impl Checker<'_> {
     ) -> Option<(hir::ExprKind, Type)> {
         let ty = Type::Struct(id);
         let shown = self.show(ty);
+        if let Some(variants) = &self.structs[id.0].variants {
+            let example = variants.first().map_or("...", |variant| &variant.name.text);
+            let help = format!("write one, as in `{shown}.{example}`");
+            let message = format!("`{shown}` is an enum, so one of its variants must be named");
+            self.diagnostics
+                .push(Diagnostic::error(span, message).with_help(help));
+            self.unused_arguments(args);
+            return None;
+        }
         let count = self.structs[id.0].fields.len();
         let mut given = vec![false; count];
         let mut is_unnamed = false;
@@ -134,7 +143,30 @@ impl Checker<'_> {
         &mut self,
         base: &ast::Expr,
         name: &ast::Name,
+        span: Span,
     ) -> Option<(hir::ExprKind, Type)> {
+        let path = match &base.kind {
+            ast::ExprKind::Name(text) => Some((None, text)),
+            ast::ExprKind::Field { base, name } => match &base.kind {
+                ast::ExprKind::Name(module) => Some((Some((module, base.span)), &name.text)),
+                _ => None,
+            },
+            _ => None,
+        };
+        if let Some((module, text)) = path {
+            let owner = ast::Name {
+                text: text.clone(),
+                span: base.span,
+            };
+            let module = module.map(|(text, span)| ast::Name {
+                text: text.clone(),
+                span,
+            });
+            let path: Vec<_> = module.iter().chain([&owner]).collect();
+            if let Some(variant) = self.variant(&path, name, None, span) {
+                return variant;
+            }
+        }
         let base = self.expr(base, None)?;
         let (index, ty) = self.field_of(base.ty, name)?;
         Some((hir::ExprKind::Field(Box::new(base), index), ty))
@@ -143,9 +175,17 @@ impl Checker<'_> {
     /// Finds a field that the current module can use.
     fn field_of(&mut self, ty: Type, name: &ast::Name) -> Option<(usize, Type)> {
         let shown = self.show(ty);
-        let Type::Struct(id) = ty else {
-            self.error(name.span, format!("`{shown}` has no fields"));
-            return None;
+        let id = match ty {
+            Type::Struct(id) if self.structs[id.0].variants.is_none() => id,
+            _ => {
+                let mut diagnostic =
+                    Diagnostic::error(name.span, format!("`{shown}` has no fields"));
+                if matches!(ty, Type::Struct(_)) {
+                    diagnostic = diagnostic.with_help("use `match` to get the values of an enum");
+                }
+                self.diagnostics.push(diagnostic);
+                return None;
+            }
         };
         let index = self.field_index(id, name)?;
         let info = &self.structs[id.0];

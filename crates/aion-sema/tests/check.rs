@@ -744,9 +744,9 @@ fn public_items_cannot_use_private_structs() {
             fn own(h: Hidden) -> Hidden { return h }"
         ),
         [
-            "struct `Hidden` is not public, but this field is",
-            "struct `Hidden` is not public, but function `f` is",
-            "struct `Hidden` is not public, but function `f` is",
+            "`Hidden` is not public, but this field is",
+            "`Hidden` is not public, but function `f` is",
+            "`Hidden` is not public, but function `f` is",
         ]
     );
 }
@@ -850,6 +850,199 @@ fn other_modules_see_only_public_structs_and_fields() {
             "expected `Open`, found `m.Open`",
             "module `m` is not a value",
             "unknown module `n`",
+        ]
+    );
+}
+
+#[test]
+fn enum_declarations_are_checked() {
+    assert_eq!(
+        errors(
+            "fn main() {}
+            enum None {}
+            enum Twice { A, A, B(x: int, x: int) }
+            struct Twice { a: int }
+            enum Bad { A(x: Missing), B(y: void) }
+            enum Itself { End, More(rest: Itself) }
+            enum E { A(s: S) }
+            struct S { e: E }
+            struct Hidden { a: int }
+            public enum Shown { A(h: Hidden) }"
+        ),
+        [
+            "`Twice` is already defined",
+            "an enum needs at least one variant",
+            "variant `A` is already declared",
+            "value `x` is already declared",
+            "unknown type `Missing`",
+            "`void` can only be used as a result type",
+            "`Hidden` is not public, but variant `A` is",
+            "struct `S` contains itself",
+            "enum `Itself` contains itself",
+        ]
+    );
+}
+
+#[test]
+fn enum_values_are_checked() {
+    assert_eq!(
+        errors(
+            "enum E { A, B(x: int, y: u8) }
+            struct P { x: int }
+            fn main() {
+                var e = E.A
+                e = E.B(1, 2)
+                e = E.B
+                e = E.A()
+                e = E.B(1)
+                e = E.B(true, 300)
+                e = E.B(x: 1, y: 2)
+                e = E.C
+                e = E.C(1)
+                e = E
+                e = E(1)
+                e = 1
+                e = P.x
+                e = P.x(1)
+                e.x = 1
+                print(e.x)
+                print(e)
+                print(e == e)
+                E.A = e
+                e.f()
+                e.x.f()
+            }"
+        ),
+        [
+            "variant `B` of `E` needs its values",
+            "variant `A` of `E` holds no values",
+            "`B` takes 2 arguments, but 1 was given",
+            "integer literal does not fit in `u8`",
+            "expected `int`, found `bool`",
+            "only the fields of a struct are given by name",
+            "enum `E` has no variant `C`",
+            "enum `E` has no variant `C`",
+            "type `E` is not a value",
+            "`E` is an enum, so one of its variants must be named",
+            "expected `E`, found `int`",
+            "struct `P` has no variants",
+            "struct `P` has no variants",
+            "`E` has no fields",
+            "`E` has no fields",
+            "cannot print a value of type `E`",
+            "operator `==` cannot be applied to `E` and `E`",
+            "type `E` cannot be assigned to",
+            "`e` is a variable, not a module",
+            "methods are not supported yet",
+        ]
+    );
+}
+
+#[test]
+fn match_must_cover_every_case() {
+    assert_eq!(
+        errors(
+            "enum E { A, B(x: int), C }
+            fn main() {
+                let e = E.A
+                match e { A => {} }
+                match e { A, C => {}; B(_) => {} }
+                match e { A => {}; else => {} }
+                match e { }
+                match true { true => {} }
+                match true { true, false => {} }
+                match 1 { 1 => {} }
+                match \"\" { \"a\" => {} }
+            }
+            fn f(e: E) -> int { match e { A => return 1; B(x) => return x; C => {} } }
+            fn g(e: E) -> int { match e { A => return 1; else => loop {} } }"
+        ),
+        [
+            "this `match` does not cover `B` and `C`",
+            "this `match` does not cover `A`, `B` and `C`",
+            "this `match` does not cover `false`",
+            "a `match` on `int` needs an `else`",
+            "a `match` on `string` needs an `else`",
+            "function `f` can end without returning `int`",
+        ]
+    );
+}
+
+#[test]
+fn patterns_are_checked() {
+    assert_eq!(
+        errors(
+            "enum E { A, B(x: int, y: int) }
+            struct P { x: int }
+            fn main() {
+                let e = E.A
+                let n: u8 = 1
+                match e { A => {}; D => {}; else => {} }
+                match e { A => {}; A => {}; else => {} }
+                match e { A() => {}; B => {} }
+                match e { A => {}; B(x) => print(x) }
+                match e { A => {}; B(e, x) => {} }
+                match e { A => {}; B(x, x) => {} }
+                match e { A, B(x, _) => {} }
+                match e { A => {}; B(x, _) => x = 2 }
+                match e { 1 => {}; else => {} }
+                match n { A => {}; else => {} }
+                match n { 300 => {}; else => {} }
+                match n { 1, 1 => {}; \"a\" => {}; else => {} }
+                match n { 1 + 1 => {}; else => {} }
+                match \"\" { \"{n}\" => {}; else => {} }
+                match 1.5 { 1.5 => {}; else => {} }
+                match P(x: 1) { else => {} }
+                match missing { A => {}; B(x, y) => print(x) }
+                match e { A => {}; B(x, _) => {} }
+                print(x)
+            }"
+        ),
+        [
+            "enum `E` has no variant `D`",
+            "`A` is already covered",
+            "variant `A` of `E` holds no values",
+            "variant `B` of `E` holds 2 values, but the pattern has 0",
+            "variant `B` of `E` holds 2 values, but the pattern has 1",
+            "`e` is already declared",
+            "`x` is already declared",
+            "a case with several patterns cannot name values",
+            "`x` comes from a `match` and cannot change",
+            "expected `E`, found `int`",
+            "`A` is a variant of an enum, but this `match` is on `u8`",
+            "integer literal does not fit in `u8`",
+            "`1` is already covered",
+            "expected `u8`, found `string`",
+            "a pattern must be a variant or a literal",
+            "a pattern must be a variant or a literal",
+            "a `match` cannot be on `float`",
+            "a `match` cannot be on `P`",
+            "unknown name `missing`",
+            "unknown name `x`",
+        ]
+    );
+}
+
+#[test]
+fn a_module_and_an_enum_cannot_share_a_name() {
+    let state = ("state", "public enum other { A }\npublic enum E { A }");
+    let errors = check_modules(&[
+        (
+            "main",
+            "import state\nimport state as E\nimport state as other\nimport state.{other}
+            enum E { A }\nfn main() { let e = state.Nope.A\nlet f = state.E.B }",
+        ),
+        state,
+    ])
+    .unwrap_err();
+    let messages: Vec<_> = errors.iter().map(|(_, e)| e.message.as_str()).collect();
+    assert_eq!(
+        messages,
+        [
+            "`E` is already defined or imported",
+            "`other` is already defined or imported",
+            "module `state` has no `Nope`",
+            "enum `state.E` has no variant `B`",
         ]
     );
 }

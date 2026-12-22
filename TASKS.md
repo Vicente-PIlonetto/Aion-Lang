@@ -30,8 +30,8 @@
 
 - [x] `import`, `public` and one module per file (ADR 0010)
 - [x] Structs, copied by value (ADR 0011)
-- [ ] Compare structs with `==`
-- [ ] Enums and `match`
+- [x] Enums and `match` (ADR 0012)
+- [ ] Compare structs and enums with `==`
 - [ ] Collections
 
 ## Tools
