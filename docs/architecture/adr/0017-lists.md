@@ -33,7 +33,7 @@ counting never frees. Without shared changes there can be no cycles.
 - Lists inside lists are freed by a loop, not by recursion, as they nest without limit.
 - For `items = []` the checker notes the first use that tells the type and checks the body of
   the function again.
-- An index with `+=` is evaluated once, before the value. In a plain assignment the value
+- The indexes of a `+=` or an `append` are evaluated once, before the value. In a plain assignment the value
   comes first, as in Python.
 
 ## Consequences

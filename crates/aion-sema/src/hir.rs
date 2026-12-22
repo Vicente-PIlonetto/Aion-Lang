@@ -136,6 +136,8 @@ pub struct Function {
     pub locals: Vec<Local>,
     pub param_count: usize,
     pub result: Type,
+    /// Whether it can end with an error instead of a result.
+    pub throws: bool,
     /// Every path returns, unless `result` is `Void`. May contain statements
     /// that no path reaches.
     pub body: Vec<Stmt>,
@@ -188,6 +190,15 @@ pub enum Stmt {
         end: Expr,
         inclusive: bool,
         body: Vec<Stmt>,
+    },
+    /// Ends the innermost `Try` around it, or else the function, with an error.
+    Throw(Expr),
+    /// Runs the body. If something in it ends with an error, that becomes the value
+    /// of the variable, a string, and the handler runs.
+    Try {
+        body: Vec<Stmt>,
+        error: LocalId,
+        handler: Vec<Stmt>,
     },
     /// Runs statements in order.
     Block(Vec<Stmt>),

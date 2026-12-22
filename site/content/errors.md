@@ -1,6 +1,6 @@
 # Errors and panics
 
-AION has two kinds of trouble. An error is found by the compiler, before the program exists. A panic happens while the program runs.
+Three things can go wrong. The compiler finds mistakes before the program exists. While it runs, a function can report an error that its caller handles, such as a wrong password. A panic stops the program because of a mistake in it, such as an index that does not exist.
 
 ## Compiler errors
 
@@ -39,6 +39,100 @@ error: unknown name `live`
 
 `aion check` reports the errors of a program without building it, which is quicker.
 
+## Handle an error
+
+`raise` ends a function with an error, which is a text. `try` runs a block, and `except` takes over if something in it fails:
+
+```aion
+for text in ["ana", ""]:
+    try:
+        print(greeting(text))
+    except error:
+        print("Sorry: {error}")
+
+fn greeting(name: string):
+    if name == "": raise "the name is empty"
+    return "Hello, {name}!"
+```
+
+```output
+Hello, ana!
+Sorry: the name is empty
+```
+
+- The error goes through every function on the way until a `try` handles it.
+- `except:` without a name works when the text does not matter.
+- `raise error` inside `except` passes the error on.
+- What the block did before the error stays done.
+
+An error that nothing handles stops the program, with exit code 101:
+
+```aion panic
+print("start")
+open_door(3)
+
+fn open_door(number: int):
+    raise "door {number} is locked"
+```
+
+```output
+start
+unhandled error: door 3 is locked at main.aion:5:5
+```
+
+## Errors at the medium and low levels
+
+There the words are `throw` and `catch`, and a function that can fail says so with `throws`:
+
+```aion
+levelDefine: medium
+
+fn main() {
+    try {
+        print(half(10))
+        print(half(7))
+    } catch error {
+        print("Sorry: {error}")
+    }
+}
+
+fn half(n: int) -> int throws {
+    if n % 2 != 0 { throw "{n} is odd" }
+    return n / 2
+}
+```
+
+```output
+5
+Sorry: 7 is odd
+```
+
+The compiler points at each error that could be forgotten:
+
+```aion error
+levelDefine: medium
+
+fn main() {
+    print(half(7))
+}
+
+fn half(n: int) -> int throws {
+    if n % 2 != 0 { throw "{n} is odd" }
+    return n / 2
+}
+```
+
+```output
+error: `half` can fail, but nothing handles its error
+ --> main.aion:4:11
+  |
+4 |     print(half(7))
+  |           ^^^^^^^
+  = help: put it inside a `try`, or write `throws` before the `{` of this function
+```
+
+A function that writes `throws` can call others that fail without a `try`, and passes their errors on. High-level functions do not write it, as the compiler finds out which ones can fail.
+
 ## Panics
 
 A panic stops the program when going on would mean a wrong result:
@@ -62,8 +156,10 @@ These cause a panic:
 - a conversion whose value does not fit, such as `u8(300 + n)`
 - calls nested too deep for the stack
 
+`try` does not handle a panic. Check first what could cause it, as in `if count == 0: raise "nothing to count"`.
+
 Everything printed before the panic is still written. The message goes to standard error, and the program ends with exit code 101.
 
 ## Not there yet
 
-A program cannot recover from a panic, and there is no way yet for a function to report a failure that its caller handles.
+Errors have no types of their own, only a text, and there is no `finally`.

@@ -1483,3 +1483,70 @@ fn calls_after_an_expression_are_not_methods_yet() {
         assert_eq!(found, ["methods are not supported yet"], "{text}");
     }
 }
+
+#[test]
+fn functions_that_can_fail_are_declared_below_the_high_level() {
+    let fail = "fn f() -> int throws { throw \"a\" }\n";
+    let message = "`f` can fail, but nothing handles its error";
+    for (text, found) in [
+        ("fn main() { f() }", vec![message]),
+        ("fn main() { let a = 1 + f() }", vec![message]),
+        ("fn main() { try { f() } catch { f() } }", vec![message]),
+        ("fn main() { try { f() } catch e { print(e) } }", vec![]),
+        ("fn main() throws { f() }", vec![]),
+        (
+            "fn main() { throw \"b\" }",
+            vec!["nothing handles this error"],
+        ),
+        ("fn main() { try { throw \"b\" } catch { } }", vec![]),
+        (
+            "fn main() throws { throw 1 }",
+            vec!["an error is a `string`, but this is `int`"],
+        ),
+        (
+            "fn g() -> int throws { try { return 1 } catch { } }\nfn main() { }",
+            vec!["function `g` can end without returning `int`"],
+        ),
+        (
+            "fn g() -> int throws { try { return f() } catch e { throw e } }\nfn main() { }",
+            vec![],
+        ),
+        (
+            "fn main() { try { let a = 1 } catch e { print(a) } print(e) }",
+            vec!["unknown name `a`", "unknown name `e`"],
+        ),
+        (
+            "fn main() { try { } catch e { e = \"\" } }",
+            vec!["`e` comes from a `catch` and cannot change"],
+        ),
+    ] {
+        let text = format!("{fail}{text}").replace("} print(e)", "}\nprint(e)");
+        let messages: Vec<_> = check(&text)
+            .err()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|e| e.message)
+            .collect();
+        assert_eq!(messages, found, "{text}");
+    }
+}
+
+#[test]
+fn high_level_functions_that_can_fail_are_found() {
+    let high = "levelDefine: high\npublic fn a(n):\n    if n > 0: b(n - 1)\npublic fn b(n: int):\n    if n == 5: raise \"five\"\n    a(n)\npublic fn c():\n    try: b(1)\n    except: pass\n";
+    let main = |body: &str| format!("levelDefine: medium\nimport m\nfn main() {{ {body} }}");
+    let found = |body: &str| {
+        check_modules(&[("", &main(body)), ("m", high)])
+            .err()
+            .unwrap_or_default()
+            .len()
+    };
+    assert_eq!(found("m.a(1)"), 1);
+    assert_eq!(found("m.b(1)"), 1);
+    assert_eq!(found("m.c()"), 0);
+    // A variable has a value after `try` if both ways give it one.
+    let text = "levelDefine: high\ntry:\n    a = 1\n    b = 1\nexcept: a = 2\nprint(a)\nprint(b)";
+    let errors = check(text).unwrap_err();
+    assert_eq!(errors.len(), 1);
+    assert_eq!(errors[0].message, "`b` may have no value here");
+}

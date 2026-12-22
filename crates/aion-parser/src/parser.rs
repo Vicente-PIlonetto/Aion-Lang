@@ -209,6 +209,7 @@ impl<'a> Parser<'a> {
                 close: self.peek().span,
             },
             is_script: true,
+            throws: false,
         });
     }
 
@@ -487,12 +488,22 @@ impl<'a> Parser<'a> {
         } else {
             None
         };
+        let throws = self.at(&TokenKind::Throws);
+        if throws {
+            let span = self.bump().span;
+            if self.is_high() {
+                let message = "high-level functions do not declare that they can fail";
+                return Err(Diagnostic::error(span, message)
+                    .with_help("remove `throws`; the compiler finds out by itself"));
+            }
+        }
         let body = self.block()?;
         Ok(Function {
             is_public,
             name,
             params,
             result,
+            throws,
             body,
             is_script: false,
         })
@@ -538,6 +549,7 @@ impl<'a> Parser<'a> {
                     | TokenKind::Loop
                     | TokenKind::For
                     | TokenKind::Match
+                    | TokenKind::Try
             );
             if has_block {
                 return Err(Diagnostic::error(
@@ -661,60 +673,105 @@ impl<'a> Parser<'a> {
                 self.bump();
                 return Ok(());
             }
-            TokenKind::Indent => {
-                return Err(Diagnostic::error(token.span, "unexpected indentation")
-                    .with_help("only the lines of a block, after a `:`, have more indentation"));
-            }
+            TokenKind::Indent => Err(Diagnostic::error(token.span, "unexpected indentation")
+                .with_help("only the lines of a block, after a `:`, have more indentation")),
             TokenKind::Let | TokenKind::Var if self.is_high() => {
                 let keyword = token.kind.describe();
-                return Err(Diagnostic::error(
+                Err(Diagnostic::error(
                     token.span,
                     "variables are declared by giving them a value in high-level files",
                 )
-                .with_help(format!("remove {keyword}")));
+                .with_help(format!("remove {keyword}")))
             }
-            _ if self.at_level() => return Err(misplaced_level(token.span)),
-            TokenKind::Let => self.declaration(false)?,
-            TokenKind::Var => self.declaration(true)?,
-            TokenKind::Return => {
-                self.bump();
-                let next = self.peek();
-                let is_bare = next.newline_before
-                    || matches!(
-                        next.kind,
-                        TokenKind::Semicolon | TokenKind::RBrace | TokenKind::Eof
-                    );
-                Stmt::Return {
-                    span: token.span,
-                    value: if is_bare {
-                        None
-                    } else {
-                        Some(self.expression()?)
-                    },
-                }
-            }
-            TokenKind::If => self.if_statement()?,
-            TokenKind::While => {
-                self.bump();
-                Stmt::While {
-                    condition: self.expression()?,
-                    body: self.block()?,
-                }
-            }
-            TokenKind::Loop => {
-                self.bump();
-                Stmt::Loop {
-                    body: self.block()?,
-                }
-            }
-            TokenKind::For => self.for_statement()?,
-            TokenKind::Break => Stmt::Break(self.bump().span),
-            TokenKind::Continue => Stmt::Continue(self.bump().span),
-            TokenKind::Match => self.match_statement()?,
-            _ => self.assignment_or_expression()?,
+            _ if self.at_level() => Err(misplaced_level(token.span)),
+            TokenKind::Let => self.declaration(false),
+            TokenKind::Var => self.declaration(true),
+            TokenKind::Return => self.return_statement(),
+            TokenKind::If => self.if_statement(),
+            TokenKind::While => self.while_statement(),
+            TokenKind::Loop => self.loop_statement(),
+            TokenKind::For => self.for_statement(),
+            TokenKind::Break => Ok(Stmt::Break(self.bump().span)),
+            TokenKind::Continue => Ok(Stmt::Continue(self.bump().span)),
+            TokenKind::Match => self.match_statement(),
+            TokenKind::Try => self.try_statement(),
+            TokenKind::Throw | TokenKind::Raise => self.throw_statement(),
+            _ => self.assignment_or_expression(),
         };
-        statements.push(statement);
+        statements.push(statement?);
         Ok(())
+    }
+
+    // Blocks nest through `unended_statement`, so what each statement needs on the
+    // stack is kept out of it.
+
+    fn while_statement(&mut self) -> Parse<Stmt> {
+        self.bump();
+        Ok(Stmt::While {
+            condition: self.expression()?,
+            body: self.block()?,
+        })
+    }
+
+    fn loop_statement(&mut self) -> Parse<Stmt> {
+        self.bump();
+        Ok(Stmt::Loop {
+            body: self.block()?,
+        })
+    }
+
+    fn return_statement(&mut self) -> Parse<Stmt> {
+        let span = self.bump().span;
+        let next = self.peek();
+        let is_bare = next.newline_before
+            || matches!(
+                next.kind,
+                TokenKind::Semicolon | TokenKind::RBrace | TokenKind::Eof
+            );
+        Ok(Stmt::Return {
+            span,
+            value: if is_bare {
+                None
+            } else {
+                Some(self.expression()?)
+            },
+        })
+    }
+
+    fn throw_statement(&mut self) -> Parse<Stmt> {
+        Ok(Stmt::Throw {
+            span: self.bump().span,
+            error: self.expression()?,
+        })
+    }
+
+    fn try_statement(&mut self) -> Parse<Stmt> {
+        self.bump();
+        let keyword = if self.is_high() {
+            TokenKind::Except
+        } else {
+            TokenKind::Catch
+        };
+        let body = self.block_ending_at(Some(&keyword))?;
+        if !self.eat(&keyword) {
+            let keyword = keyword.describe();
+            return Err(self.unexpected(&format!("{keyword} after the block of `try`")));
+        }
+        let error = if matches!(self.peek().kind, TokenKind::Ident(_)) {
+            Some(self.name("a name")?)
+        } else {
+            None
+        };
+        if self.at(&TokenKind::As) {
+            return Err(self.unexpected("the name of the error").with_help(
+                "errors have no types yet, so write only a name, as in `except error:`",
+            ));
+        }
+        Ok(Stmt::Try {
+            body,
+            error,
+            handler: self.block()?,
+        })
     }
 
     fn match_statement(&mut self) -> Parse<Stmt> {
@@ -956,7 +1013,11 @@ impl<'a> Parser<'a> {
             // These belong to the broken statement even on a line of their own.
             let continues = matches!(
                 token.kind,
-                TokenKind::Else | TokenKind::Elif | TokenKind::Indent
+                TokenKind::Else
+                    | TokenKind::Elif
+                    | TokenKind::Except
+                    | TokenKind::Catch
+                    | TokenKind::Indent
             );
             let may_start = token.newline_before && !continues;
             if matches!(token.kind, TokenKind::Indent | TokenKind::Dedent) {

@@ -93,6 +93,8 @@ pub struct Function {
     pub params: Vec<Param>,
     /// The type after `->`, if written.
     pub result: Option<TypeRef>,
+    /// Whether it says that it can fail. High-level functions never do.
+    pub throws: bool,
     pub body: Block,
     /// Whether this is the `main` made of the statements outside functions.
     pub is_script: bool,
@@ -221,6 +223,18 @@ pub enum Stmt {
         subject: Expr,
         cases: Vec<Case>,
         otherwise: Option<Block>,
+    },
+    /// Ends the function with an error, unless a `Try` around it handles it.
+    Throw {
+        /// The keyword.
+        span: Span,
+        error: Expr,
+    },
+    Try {
+        body: Block,
+        /// The variable for the error, if it has a name.
+        error: Option<Name>,
+        handler: Block,
     },
     Break(Span),
     Continue(Span),
