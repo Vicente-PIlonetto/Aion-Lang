@@ -30,7 +30,6 @@ Recorded as ADRs, linked from `ARCHITECTURE.md`. In addition:
 
 ## Known problems
 
-- Endless recursion crashes with a segmentation fault instead of a clear error.
 - Tested on x86_64 Linux, and in CI on macOS. Windows is untested.
 - The minimum clang version (15) is reasoned, not tested.
 

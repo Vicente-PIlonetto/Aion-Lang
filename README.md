@@ -79,8 +79,8 @@ reports several mistakes in one go and suggests a fix when it knows one.
   </picture>
 </p>
 
-Integer overflow, division by zero and conversions that do not fit stop the program
-with a location too, instead of giving a wrong result.
+Integer overflow, division by zero, endless recursion and conversions that do not fit
+stop the program with a location too, instead of giving a wrong result.
 
 ## What works today
 
@@ -93,9 +93,8 @@ with a location too, instead of giving a wrong result.
 | **Output** | `print` for one value | Files, input, formatting |
 | **Platforms** | x86_64 Linux, macOS in CI | Windows and everything else is untested |
 
-The compiler rejects what is missing with an error. Two more limits to know about:
-endless recursion crashes the program, and executables are built without optimization
-or debug information.
+The compiler rejects what is missing with an error. Executables are still built without
+optimization or debug information.
 
 ## How it compiles
 

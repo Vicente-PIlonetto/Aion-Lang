@@ -24,4 +24,4 @@
 - [x] Decide when the MIR arrives (ADR 0005: with ownership)
 - [x] Compound assignment (`+=` and friends) and `for` over ranges
 - [x] Strings built at run time: reference counting, `+`, comparison, interpolation
-- [ ] A clear error for stack overflow
+- [x] A clear error for stack overflow

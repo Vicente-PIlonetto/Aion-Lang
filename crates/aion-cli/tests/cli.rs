@@ -766,3 +766,55 @@ fn appending_in_a_loop_takes_linear_time() {
     // Copying the whole string each time would take minutes.
     assert!(start.elapsed().as_secs() < 20);
 }
+
+/// Runs a whole program that must end with this panic, after this output.
+fn assert_program_panics(test: &str, text: &str, output: &str, message: &str) {
+    let dir = workdir(test);
+    fs::write(dir.join("t.aion"), text).unwrap();
+    let out = aion(&dir, &["run", "t.aion"]);
+    assert_eq!(stderr(&out), format!("panic: {message}\n"));
+    assert_eq!(out.status.code(), Some(101));
+    assert_eq!(stdout(&out), output);
+}
+
+#[test]
+fn endless_recursion_panics_and_names_the_function() {
+    assert_program_panics(
+        "endless",
+        "fn main() {\n    print(\"before\")\n    print(down(1))\n}\nfn down(n: int) -> int { return down(n) + 1 }",
+        "before\n",
+        "stack overflow in `down` at t.aion:5:4",
+    );
+    assert_program_panics(
+        "endless_main",
+        "fn main() { main() }",
+        "",
+        "stack overflow in `main` at t.aion:1:4",
+    );
+}
+
+#[test]
+fn endless_recursion_through_large_frames_and_strings_panics() {
+    // Each call takes far more stack than the runtime keeps in reserve.
+    let variables: Vec<_> = (0..30000).map(|i| format!("let v{i} = n\n")).collect();
+    let variables = variables.concat();
+    assert_program_panics(
+        "large_frames",
+        &format!("fn main() {{ large(1) }}\nfn large(n: int) {{\n{variables}large(n)\n}}"),
+        "",
+        "stack overflow in `large` at t.aion:2:4",
+    );
+    assert_program_panics(
+        "endless_strings",
+        "fn main() { print(grow(\"a\")) }\nfn grow(s: string) -> string { return grow(\"{s == s}{1.5}\") + s }",
+        "",
+        "stack overflow in `grow` at t.aion:2:4",
+    );
+}
+
+#[test]
+fn deep_recursion_that_ends_still_works() {
+    let text = "fn main() { print(depth(5000)) }
+    fn depth(n: int) -> int { if n == 0 { return 0 }; return depth(n - 1) + 1 }";
+    assert_eq!(output_of_program("deep", text), "5000\n");
+}

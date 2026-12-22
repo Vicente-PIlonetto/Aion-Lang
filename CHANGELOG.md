@@ -4,6 +4,7 @@
 
 ### Added
 
+- Endless recursion panics and names the function instead of crashing.
 - Strings built at run time: `+`, `+=`, `==`, `!=`, `string(x)` and interpolation, as in
   `"Hello, {name}"`. Their memory is managed by reference counting.
 - `float`, integers from 8 to 64 bits, signed and unsigned, and explicit conversions.
