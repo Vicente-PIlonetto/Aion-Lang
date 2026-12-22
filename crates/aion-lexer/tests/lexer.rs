@@ -226,7 +226,14 @@ fn interpolation_splits_a_string_around_its_values() {
 
 #[test]
 fn an_interpolation_must_close_on_its_line() {
-    for text in ["\"a{x", "\"a{x\"", "\"a{x\ny", "\"a{x /*\n*/ y"] {
+    for text in [
+        "\"a{x",
+        "\"a{x\"",
+        "\"a{x\ny",
+        "\"a{x /*\n*/ y",
+        "\"a{x\n}\"",
+        "\"a{1\n+ 2}\" + \"b\")",
+    ] {
         assert_eq!(
             error(text),
             (
@@ -236,4 +243,20 @@ fn an_interpolation_must_close_on_its_line() {
             "{text}"
         );
     }
+}
+
+#[test]
+fn an_unclosed_interpolation_hides_only_the_error_it_causes() {
+    let messages: Vec<_> = lex("\"a{x\n}\"\n\"b")
+        .diagnostics
+        .into_iter()
+        .map(|d| d.message)
+        .collect();
+    assert_eq!(
+        messages,
+        [
+            "string interpolation is never closed",
+            "unterminated string"
+        ]
+    );
 }

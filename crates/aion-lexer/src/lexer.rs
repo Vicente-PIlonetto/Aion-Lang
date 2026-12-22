@@ -14,6 +14,7 @@ pub fn lex(text: &str) -> LexOutput {
         pos: 0,
         newline: false,
         interpolations: Vec::new(),
+        stray_quote: false,
         tokens: Vec::new(),
         diagnostics: Vec::new(),
     };
@@ -33,6 +34,9 @@ struct Lexer<'a> {
     newline: bool,
     /// The interpolations around the current position, innermost last.
     interpolations: Vec<Interpolation>,
+    /// Whether a line break cut an interpolation short. The quote that was meant
+    /// to end its string then seems to open an unterminated one.
+    stray_quote: bool,
     tokens: Vec<Token>,
     diagnostics: Vec<Diagnostic>,
 }
@@ -48,8 +52,8 @@ impl Lexer<'_> {
     fn run(&mut self) {
         loop {
             self.skip_trivia();
-            if self.newline || self.peek().is_none() {
-                self.unclosed_interpolation();
+            if (self.newline || self.peek().is_none()) && self.unclosed_interpolation() {
+                self.stray_quote = true;
             }
             let start = self.pos;
             let Some(c) = self.peek() else {
@@ -305,7 +309,8 @@ impl Lexer<'_> {
             match self.peek() {
                 None | Some('\n') => {
                     // A quote after a forgotten `}` seems to open a string.
-                    if !self.unclosed_interpolation() {
+                    let is_stray = std::mem::take(&mut self.stray_quote);
+                    if !self.unclosed_interpolation() && !is_stray {
                         self.error(start, "unterminated string");
                     }
                     break;
