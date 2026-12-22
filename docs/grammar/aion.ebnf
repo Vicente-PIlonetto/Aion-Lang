@@ -39,8 +39,7 @@ throw          = "throw", expression ;
 try            = "try", block, "catch", [ identifier ], block ;
 declaration    = ( "let" | "var" ), identifier, [ ":", type ], "=", expression ;
 assignment     = place, ( "=" | "+=" | "-=" | "*=" | "/=" | "%=" ), expression ;
-place          = identifier, { ".", identifier | "[", ( expression | slice ), "]" } ;
-slice          = [ expression ], "..", [ expression ] ;
+place          = identifier, { ".", identifier | "[", expression, "]" } ;
 return         = "return", [ expression ] ;
 if             = "if", expression, block, { "else", "if", expression, block },
                  [ "else", block ] ;
@@ -67,7 +66,8 @@ comparison operator = "==" | "!=" | "<" | "<=" | ">" | ">=" ;
 sum            = product, { ( "+" | "-" ), product } ;
 product        = unary, { ( "*" | "/" | "%" ), unary } ;
 unary          = { "-" | "!" }, postfix ;
-postfix        = primary, { ".", identifier, [ arguments ] | "[", expression, "]" } ;
+postfix        = primary, { ".", identifier, [ arguments ] | "[", ( expression | slice ), "]" } ;
+slice          = [ expression ], "..", [ expression ] ;
 primary        = integer | float | string | "true" | "false" | identifier | call
                | "(", expression, ")" | list ;
 list           = "[", [ expression, { ",", expression }, [ "," ] ], "]" ;
