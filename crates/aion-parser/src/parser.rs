@@ -454,8 +454,13 @@ impl<'a> Parser<'a> {
         }
         if let Err(diagnostic) = self.expect(&TokenKind::Colon) {
             return Err(if is_last {
+                let example = if self.level == Level::Low {
+                    "i32"
+                } else {
+                    "int"
+                };
                 diagnostic.with_help(format!(
-                    "parameters need a type, as in `{}: int`; only high-level files can leave it out",
+                    "parameters need a type, as in `{}: {example}`; only high-level files can leave it out",
                     name.text
                 ))
             } else {

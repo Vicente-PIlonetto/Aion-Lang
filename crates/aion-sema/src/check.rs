@@ -886,7 +886,7 @@ impl<'a> Checker<'a> {
                 diagnostic =
                     diagnostic.with_help("`/` gives a `float`; for a whole number, use `//`");
             } else if wanted.is_number() && found.is_number() {
-                diagnostic = diagnostic.with_help(format!("convert it with `{shown}(...)`"));
+                diagnostic = diagnostic.with_help(self.how_to_convert(wanted));
             } else if wanted == Type::String && self.has_text(found) {
                 diagnostic = diagnostic.with_help("convert it with `string(...)`");
             }
@@ -896,6 +896,15 @@ impl<'a> Checker<'a> {
         Some(value)
     }
 
+    fn how_to_convert(&self, ty: Type) -> String {
+        let shown = self.show(ty);
+        if self.is_low() {
+            format!("convert it with `x as {shown}`")
+        } else {
+            format!("convert it with `{shown}(...)`")
+        }
+    }
+
     fn integer(&mut self, value: Option<hir::Expr>) -> Option<hir::Expr> {
         let value = value?;
         if !matches!(value.ty, Type::Int(_)) {
@@ -903,7 +912,7 @@ impl<'a> Checker<'a> {
             let mut diagnostic =
                 Diagnostic::error(value.span, format!("expected an integer, found `{found}`"));
             if value.ty == Type::Float {
-                diagnostic = diagnostic.with_help("convert it with `int(...)`");
+                diagnostic = diagnostic.with_help(self.how_to_convert(self.default_int()));
             }
             self.diagnostics.push(diagnostic);
             return None;

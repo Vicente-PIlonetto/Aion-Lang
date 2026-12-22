@@ -2515,3 +2515,37 @@ fn low_files_convert_like_rust() {
         "panic: value does not fit in `u8` at a.aion:13:13\n"
     );
 }
+
+#[test]
+fn hints_for_low_files_work_in_low_files() {
+    for (text, help) in [
+        (
+            "fn main() { let x: i64 = 1; let y: i32 = x; }",
+            "convert it with `x as i32`",
+        ),
+        (
+            "fn main() { let x: list[i32] = [1]; println(x[1.0]); }",
+            "convert it with `x as i32`",
+        ),
+        (
+            "fn main() { let x: list = [1]; }",
+            "write it in brackets, as in `list[i32]`",
+        ),
+        (
+            "fn main() { println([]); }",
+            "write it, as in `items: list[i32] = []`",
+        ),
+        (
+            "fn main() { println(1 as i64 + 1.5 as f64); }",
+            "convert one side, as in `x as i64`",
+        ),
+        (
+            "fn main() { }\nfn f(x) { }",
+            "parameters need a type, as in `x: i32`; only high-level files can leave it out",
+        ),
+    ] {
+        let text = format!("levelDefine: low\n{text}\n");
+        let found = errors_with_files("lowhints", &[("a.aion", &text)], "a.aion");
+        assert!(found.contains(&format!("= help: {help}\n")), "{found}");
+    }
+}

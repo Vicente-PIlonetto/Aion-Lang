@@ -111,7 +111,9 @@ impl<'a> Checker<'a> {
     }
 
     fn unknown_elements(&mut self, span: Span, what: &str) {
-        self.diagnostics.push(unknown_elements(span, what));
+        let example = self.show(self.default_int());
+        self.diagnostics
+            .push(unknown_elements(span, what, &example));
     }
 
     /// Checks an expression such as `items[0]`.
@@ -605,7 +607,7 @@ impl<'a> Checker<'a> {
             return true;
         }
         for (name, span, is_missed) in untyped {
-            let error = unknown_elements(span, &format!("`{name}`"));
+            let error = unknown_elements(span, &format!("`{name}`"), "int");
             if is_missed {
                 self.diagnostics.push(error);
             } else if self.current.is_some()
@@ -618,9 +620,10 @@ impl<'a> Checker<'a> {
     }
 }
 
-fn unknown_elements(span: Span, what: &str) -> Diagnostic {
+fn unknown_elements(span: Span, what: &str, example: &str) -> Diagnostic {
     let message = format!("nothing tells the type of the elements of {what}");
-    Diagnostic::error(span, message).with_help("write it, as in `items: list[int] = []`")
+    Diagnostic::error(span, message)
+        .with_help(format!("write it, as in `items: list[{example}] = []`"))
 }
 
 /// The variable an expression is a part of and the way there.

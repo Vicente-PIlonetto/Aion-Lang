@@ -521,9 +521,10 @@ impl<'a> Checker<'a> {
             return Some(self.list_of(element));
         }
         if is_list {
+            let example = self.show(self.default_int());
             self.diagnostics.push(
                 Diagnostic::error(name.span, "a `list` needs the type of its elements")
-                    .with_help("write it in brackets, as in `list[int]`"),
+                    .with_help(format!("write it in brackets, as in `list[{example}]`")),
             );
             return None;
         }

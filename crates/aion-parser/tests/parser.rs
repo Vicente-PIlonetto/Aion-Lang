@@ -928,7 +928,7 @@ fn only_high_level_parameters_can_leave_out_their_types() {
     assert_eq!(written, [false, true, false]);
     let errors = parse_high("levelDefine: low\nfn f(a, b: int) { }").unwrap_err();
     assert_eq!(errors[0].message, "expected `:`, found `,`");
-    let help = "parameters need a type, as in `a: int`; only high-level files can leave it out";
+    let help = "parameters need a type, as in `a: i32`; only high-level files can leave it out";
     assert_eq!(errors[0].help.as_deref(), Some(help));
     assert!(parse_high("enum E:\n  A(x)").is_err());
 }
