@@ -1,6 +1,14 @@
 # Strings
 
-A string is text in UTF-8, between double quotes. Put any expression between `{` and `}` to write its value inside. At the medium and low levels, a file needs [`import std.string`](std-string-medium.md) to use strings.
+<!-- high -->
+
+A string is text in UTF-8, between double quotes. Put any expression between `{` and `}` to write its value inside.
+
+<!-- medium low -->
+
+A string is text in UTF-8, between double quotes. Put any expression between `{` and `}` to write its value inside. To print a text, a file needs nothing else. For every other use, such as a variable that holds one, it needs `import std.string`.
+
+<!-- high -->
 
 ```aion
 name = "Ana"
@@ -12,9 +20,93 @@ println("Hello, {name}! Next year is {year + 1}.")
 Hello, Ana! Next year is 2027.
 ```
 
+<!-- medium -->
+
+```aion
+levelDefine: medium
+
+import std.string
+
+fn main() {
+    let name = "Ana"
+    let year = 2026
+    println("Hello, {name}! Next year is {year + 1}.")
+}
+```
+
+```output
+Hello, Ana! Next year is 2027.
+```
+
+<!-- low -->
+
+```aion
+levelDefine: low
+
+import std.string
+
+fn main() {
+    let name: string = "Ana"
+    let year: i32 = 2026
+    println("Hello, {name}! Next year is {year + 1}.")
+}
+```
+
+```output
+Hello, Ana! Next year is 2027.
+```
+
+<!-- medium low -->
+
+Without the import, the compiler says what is missing:
+
+<!-- medium -->
+
+```aion error
+levelDefine: medium
+
+fn main() {
+    let name = "Ana"
+    println(name)
+}
+```
+
+```output
+error: strings need `import std.string` at this level
+ --> main.aion:4:9
+  |
+4 |     let name = "Ana"
+  |         ^^^^
+  = help: without it, text can only be printed, thrown or passed on
+```
+
+<!-- low -->
+
+```aion error
+levelDefine: low
+
+fn main() {
+    let name: string = "Ana"
+    println(name)
+}
+```
+
+```output
+error: strings need `import std.string` at this level
+ --> main.aion:4:15
+  |
+4 |     let name: string = "Ana"
+  |               ^^^^^^
+  = help: without it, text can only be printed, thrown or passed on
+```
+
+<!-- all -->
+
 ## Join and compare
 
 `+` joins two strings, `+=` appends to one, and `==` and `!=` compare them:
+
+<!-- high -->
 
 ```aion
 line = "="
@@ -31,7 +123,59 @@ println(line == "========")
 true
 ```
 
+<!-- medium -->
+
+```aion
+levelDefine: medium
+
+import std.string
+
+fn main() {
+    var line = "="
+    for i in 0..3 {
+        line += line
+    }
+    println(line)
+    println(line + ">")
+    println(line == "========")
+}
+```
+
+```output
+========
+========>
+true
+```
+
+<!-- low -->
+
+```aion
+levelDefine: low
+
+import std.string
+
+fn main() {
+    var line: string = "="
+    for i in 0..3 {
+        line += line
+    }
+    println(line)
+    println(line + ">")
+    println(line == "========")
+}
+```
+
+```output
+========
+========>
+true
+```
+
+<!-- all -->
+
 Only strings can be joined to strings. Turn other values into text with `string(...)`, or put them between braces:
+
+<!-- high -->
 
 ```aion
 println("Total: " + string(42))
@@ -43,6 +187,44 @@ Total: 42
 Total: 42
 ```
 
+<!-- medium -->
+
+```aion
+levelDefine: medium
+
+import std.string
+
+fn main() {
+    println("Total: " + string(42))
+    println("Total: {42}")
+}
+```
+
+```output
+Total: 42
+Total: 42
+```
+
+<!-- low -->
+
+```aion
+levelDefine: low
+
+import std.string
+
+fn main() {
+    println("Total: " + string(42))
+    println("Total: {42}")
+}
+```
+
+```output
+Total: 42
+Total: 42
+```
+
+<!-- all -->
+
 ## Special characters
 
 | Written | Means |
@@ -53,6 +235,8 @@ Total: 42
 | `\0` | The character with code zero |
 | `\u{1F980}` | Any Unicode character, by its code |
 
+<!-- high -->
+
 ```aion
 println("A brace: \{ and a crab: \u{1F980}")
 ```
@@ -60,6 +244,36 @@ println("A brace: \{ and a crab: \u{1F980}")
 ```output
 A brace: { and a crab: 🦀
 ```
+
+<!-- medium -->
+
+```aion
+levelDefine: medium
+
+fn main() {
+    println("A brace: \{ and a crab: \u{1F980}")
+}
+```
+
+```output
+A brace: { and a crab: 🦀
+```
+
+<!-- low -->
+
+```aion
+levelDefine: low
+
+fn main() {
+    println("A brace: \{ and a crab: \u{1F980}")
+}
+```
+
+```output
+A brace: { and a crab: 🦀
+```
+
+<!-- all -->
 
 ## Memory
 
@@ -69,7 +283,15 @@ A string never changes in place as far as your program can tell. After `b = a`, 
 
 ## Search, cut and change
 
-[`std.string`](std-string-high.md) has functions for that:
+<!-- high -->
+
+[`std.string`](std-string.md) has functions for that:
+
+<!-- medium low -->
+
+[`std.string`](std-string.md) also has functions for that:
+
+<!-- high -->
 
 ```aion
 import std.string
@@ -77,6 +299,44 @@ import std.string
 name = "ana"
 println(string.length(name))
 println(string.upper(string.slice(name, 0, 1)) + string.slice(name, 1, 3))
+```
+
+```output
+3
+Ana
+```
+
+<!-- medium -->
+
+```aion
+levelDefine: medium
+
+import std.string
+
+fn main() {
+    let name = "ana"
+    println(string.length(name))
+    println(string.upper(string.slice(name, 0, 1)) + string.slice(name, 1, 3))
+}
+```
+
+```output
+3
+Ana
+```
+
+<!-- low -->
+
+```aion
+levelDefine: low
+
+import std.string
+
+fn main() {
+    let name: string = "ana"
+    println(string.length(name))
+    println(string.upper(string.slice(name, 0, 1)) + string.slice(name, 1, 3))
+}
 ```
 
 ```output

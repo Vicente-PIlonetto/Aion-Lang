@@ -4,6 +4,8 @@
 
 ### Added
 
+- The documentation teaches each level on its own: every lesson exists for high, medium and low,
+  with its examples written and run at that level.
 - The VS Code extension suggests what fits while you type: variables, functions, fields, methods,
   variants, modules, types and keywords. They come from the new command `aion complete`.
 - Maps, as in `{"ana": 30}`, with the type `map[string, int]`: `m[key]`, `get`, `contains`,

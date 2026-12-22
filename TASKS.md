@@ -51,6 +51,7 @@
 - [x] Join lists with `+`
 - [x] Maps (ADR 0024)
 - [x] Parameters with a default (ADR 0025), and `io.input` as in Python
+- [x] Lessons of the documentation for each level
 
 ## 0.4 Memory and C
 

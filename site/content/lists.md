@@ -2,6 +2,8 @@
 
 A list holds any number of values of one type, in order:
 
+<!-- high -->
+
 ```aion
 primes = [2, 3, 5]
 primes.append(7)
@@ -21,11 +23,79 @@ for prime in primes:
 70
 ```
 
+<!-- medium -->
+
+```aion
+levelDefine: medium
+
+fn main() {
+    var primes = [2, 3, 5]
+    primes.append(7)
+    println(primes)
+    println(len(primes))
+
+    for prime in primes {
+        println(prime * 10)
+    }
+}
+```
+
+```output
+[2, 3, 5, 7]
+4
+20
+30
+50
+70
+```
+
+<!-- low -->
+
+```aion
+levelDefine: low
+
+fn main() {
+    var primes: list[i32] = [2, 3, 5]
+    primes.append(7)
+    println(primes)
+    println(len(primes))
+
+    for prime in primes {
+        println(prime * 10)
+    }
+}
+```
+
+```output
+[2, 3, 5, 7]
+4
+20
+30
+50
+70
+```
+
+<!-- high -->
+
 `append` adds a value to the end, and `len` tells how many there are.
+
+<!-- medium low -->
+
+`append` adds a value to the end, and `len` tells how many there are. A list that changes has to be in a `var`.
+
+<!-- all -->
 
 ## Elements
 
+<!-- high -->
+
 The first element has the index 0. A negative index counts from the end:
+
+<!-- medium low -->
+
+The first element has the index 0, and the last one `len(list) - 1`:
+
+<!-- high -->
 
 ```aion
 names = ["Ana", "Bia", "Caio"]
@@ -42,7 +112,57 @@ Caio
 ["Ana", "Bruna", "Caio!"]
 ```
 
+<!-- medium -->
+
+```aion
+levelDefine: medium
+
+fn main() {
+    var scores = [70, 95, 82]
+    println(scores[0])
+    println(scores[len(scores) - 1])
+    scores[1] = 90
+    scores[2] += 5
+    println(scores)
+}
+```
+
+```output
+70
+82
+[70, 90, 87]
+```
+
+<!-- low -->
+
+```aion
+levelDefine: low
+
+fn main() {
+    var scores: list[i32] = [70, 95, 82]
+    println(scores[0])
+    println(scores[len(scores) - 1])
+    scores[1] = 90
+    scores[2] += 5
+    println(scores)
+}
+```
+
+```output
+70
+82
+[70, 90, 87]
+```
+
+<!-- high -->
+
 An index that is not in the list stops the program:
+
+<!-- medium low -->
+
+An index that is not in the list stops the program, and so does a negative one:
+
+<!-- high -->
 
 ```aion panic
 names = ["Ana", "Bia"]
@@ -53,7 +173,37 @@ println(names[2])
 panic: index out of range at main.aion:2:15
 ```
 
-In [medium and low files](levels.md), a negative index stops the program too.
+<!-- medium -->
+
+```aion panic
+levelDefine: medium
+
+fn main() {
+    let scores = [70, 95]
+    println(scores[2])
+}
+```
+
+```output
+panic: index out of range at main.aion:5:20
+```
+
+<!-- low -->
+
+```aion panic
+levelDefine: low
+
+fn main() {
+    let scores: list[i32] = [70, 95]
+    println(scores[2])
+}
+```
+
+```output
+panic: index out of range at main.aion:5:20
+```
+
+<!-- all -->
 
 ## Add and remove
 
@@ -65,6 +215,8 @@ In [medium and low files](levels.md), a negative index stops the program too.
 | `items.pop(position)` | Removes the element at a position and gives it |
 | `items.remove(value)` | Removes the first element equal to a value |
 | `items.clear()` | Removes everything |
+
+<!-- high -->
 
 ```aion
 queue = ["Ana", "Bia", "Caio"]
@@ -81,11 +233,57 @@ Davi
 ["Ana"]
 ```
 
+<!-- medium -->
+
+```aion
+levelDefine: medium
+
+fn main() {
+    var queue = [10, 20, 30]
+    queue.insert(0, 5)
+    println(queue.pop())
+    println(queue.pop(0))
+    queue.remove(20)
+    println(queue)
+}
+```
+
+```output
+30
+5
+[10]
+```
+
+<!-- low -->
+
+```aion
+levelDefine: low
+
+fn main() {
+    var queue: list[i32] = [10, 20, 30]
+    queue.insert(0, 5)
+    println(queue.pop())
+    println(queue.pop(0))
+    queue.remove(20)
+    println(queue)
+}
+```
+
+```output
+30
+5
+[10]
+```
+
+<!-- all -->
+
 The program stops if `pop` finds no element there, or if `remove` does not find the value. The calls change a variable, so the list must be in one.
 
 ## Sort
 
 `sort` puts numbers and strings in order, and `reverse` turns a list around:
+
+<!-- high -->
 
 ```aion
 scores = [70, 95, 82]
@@ -100,11 +298,53 @@ println(scores)
 [95, 82, 70]
 ```
 
+<!-- medium -->
+
+```aion
+levelDefine: medium
+
+fn main() {
+    var scores = [70, 95, 82]
+    scores.sort()
+    println(scores)
+    scores.reverse()
+    println(scores)
+}
+```
+
+```output
+[70, 82, 95]
+[95, 82, 70]
+```
+
+<!-- low -->
+
+```aion
+levelDefine: low
+
+fn main() {
+    var scores: list[i32] = [70, 95, 82]
+    scores.sort()
+    println(scores)
+    scores.reverse()
+    println(scores)
+}
+```
+
+```output
+[70, 82, 95]
+[95, 82, 70]
+```
+
+<!-- all -->
+
 Strings follow the codes of their characters: capital letters come before small ones, and letters with accents after both.
 
 ## Join
 
 `+` makes a new list out of two of the same type, and `+=` adds all the elements of one to a variable:
+
+<!-- high -->
 
 ```aion
 morning = ["coffee", "bread"]
@@ -119,9 +359,51 @@ println(morning)
 ["coffee", "bread"]
 ```
 
+<!-- medium -->
+
+```aion
+levelDefine: medium
+
+fn main() {
+    let morning = [1, 2]
+    var day = morning + [3]
+    day += [4, 5]
+    println(day)
+    println(morning)
+}
+```
+
+```output
+[1, 2, 3, 4, 5]
+[1, 2]
+```
+
+<!-- low -->
+
+```aion
+levelDefine: low
+
+fn main() {
+    let morning: list[i32] = [1, 2]
+    var day: list[i32] = morning + [3]
+    day += [4, 5]
+    println(day)
+    println(morning)
+}
+```
+
+```output
+[1, 2, 3, 4, 5]
+[1, 2]
+```
+
+<!-- all -->
+
 ## Search and compare
 
 `contains` tells whether a value is in a list. `find` gives its position, or `-1`. `==` and `!=` compare whole lists:
+
+<!-- high -->
 
 ```aion
 colors = ["red", "green", "blue"]
@@ -138,9 +420,61 @@ true
 true
 ```
 
+<!-- medium -->
+
+```aion
+levelDefine: medium
+
+fn main() {
+    let sizes = [38, 40, 42]
+    println(sizes.contains(40))
+    println(sizes.find(42))
+    println(sizes.find(50))
+    println(sizes == [38, 40, 42])
+}
+```
+
+```output
+true
+2
+-1
+true
+```
+
+<!-- low -->
+
+```aion
+levelDefine: low
+
+fn main() {
+    let sizes: list[i32] = [38, 40, 42]
+    println(sizes.contains(40))
+    println(sizes.find(42))
+    println(sizes.find(50))
+    println(sizes == [38, 40, 42])
+}
+```
+
+```output
+true
+2
+-1
+true
+```
+
+<!-- all -->
+
 ## Take a part
 
+<!-- high -->
+
 `items[a:b]` is a new list with the elements from `a` up to `b`, without `b`. Either end can be left out:
+
+<!-- medium low -->
+
+`items[a..b]` is a new list with the elements from `a` up to `b`, without `b`. `a..=b` includes it, and either end can be left out:
+
+<!-- high -->
 
 ```aion
 items = [10, 20, 30, 40, 50]
@@ -155,9 +489,57 @@ println(items[-2:])
 [40, 50]
 ```
 
-Medium and low files write `items[1..3]`, which also works here. In them a position outside the list, or a negative one, stops the program. In high-level files it stands for the nearest end.
+<!-- medium -->
+
+```aion
+levelDefine: medium
+
+fn main() {
+    let items = [10, 20, 30, 40, 50]
+    println(items[1..3])
+    println(items[..2])
+    println(items[len(items) - 2..])
+}
+```
+
+```output
+[20, 30]
+[10, 20]
+[40, 50]
+```
+
+<!-- low -->
+
+```aion
+levelDefine: low
+
+fn main() {
+    let items: list[i32] = [10, 20, 30, 40, 50]
+    println(items[1..3])
+    println(items[..2])
+    println(items[len(items) - 2..])
+}
+```
+
+```output
+[20, 30]
+[10, 20]
+[40, 50]
+```
+
+<!-- high -->
+
+A position outside the list stands for the nearest end. `items[1..3]`, as the other levels write it, also works.
+
+<!-- medium low -->
+
+A position outside the list, or a negative one, stops the program.
+
+<!-- all -->
 
 ## Empty lists
+
+<!-- high -->
 
 An empty list takes its type from what the function does with it:
 
@@ -172,7 +554,17 @@ println(squares)
 [1, 4, 9, 16]
 ```
 
-Where nothing tells, write the type: `list[int]` is a list of `int`. Medium and low files always need it for an empty list.
+Where nothing tells, write the type: `list[int]` is a list of `int`.
+
+<!-- medium -->
+
+An empty list needs its type: `list[int]` is a list of `int`.
+
+<!-- low -->
+
+An empty list takes the type of the variable, as any other:
+
+<!-- high -->
 
 ```aion
 scores: list[float] = []
@@ -183,9 +575,49 @@ println(len(scores))
 0
 ```
 
+<!-- medium -->
+
+```aion
+levelDefine: medium
+
+fn main() {
+    var squares: list[int] = []
+    for i in 1..=4 {
+        squares.append(i * i)
+    }
+    println(squares)
+}
+```
+
+```output
+[1, 4, 9, 16]
+```
+
+<!-- low -->
+
+```aion
+levelDefine: low
+
+fn main() {
+    var squares: list[i32] = []
+    for i in 1..=4 {
+        squares.append(i * i)
+    }
+    println(squares)
+}
+```
+
+```output
+[1, 4, 9, 16]
+```
+
+<!-- all -->
+
 ## Lists are copied
 
 Like [structs](structs.md), lists are values. Changing a copy leaves the original alone:
+
+<!-- high -->
 
 ```aion
 a = [1, 2]
@@ -198,7 +630,45 @@ println("{a} {b}")
 [1, 2] [1, 2, 3]
 ```
 
+<!-- medium -->
+
+```aion
+levelDefine: medium
+
+fn main() {
+    let a = [1, 2]
+    var b = a
+    b.append(3)
+    println("{a} {b}")
+}
+```
+
+```output
+[1, 2] [1, 2, 3]
+```
+
+<!-- low -->
+
+```aion
+levelDefine: low
+
+fn main() {
+    let a: list[i32] = [1, 2]
+    var b: list[i32] = a
+    b.append(3)
+    println("{a} {b}")
+}
+```
+
+```output
+[1, 2] [1, 2, 3]
+```
+
+<!-- all -->
+
 The same goes for functions. One that changes a list has to return it:
+
+<!-- high -->
 
 ```aion
 items = with_total([10, 20])
@@ -215,6 +685,52 @@ fn with_total(items):
 [10, 20, 30]
 ```
 
+<!-- medium -->
+
+```aion
+levelDefine: medium
+
+fn main() {
+    println(with_total([10, 20]))
+}
+
+fn with_total(items: list[int]) -> list[int] {
+    var result = items
+    var total = 0
+    for item in items { total += item }
+    result.append(total)
+    return result
+}
+```
+
+```output
+[10, 20, 30]
+```
+
+<!-- low -->
+
+```aion
+levelDefine: low
+
+fn main() {
+    println(with_total([10, 20]))
+}
+
+fn with_total(items: list[i32]) -> list[i32] {
+    var result: list[i32] = items
+    var total: i32 = 0
+    for item in items { total += item }
+    result.append(total)
+    return result
+}
+```
+
+```output
+[10, 20, 30]
+```
+
+<!-- all -->
+
 The elements are only copied when a list changes while something else still uses the same one, so passing a long list to a function that reads it costs nothing.
 
 For the same reason, `for` goes through the list as it was at the start, even if the loop changes the variable.
@@ -222,6 +738,8 @@ For the same reason, `for` goes through the list as it was at the start, even if
 ## Lists inside other types
 
 The elements can be of any type, such as structs or other lists. A struct or enum can hold lists of itself, which makes a tree:
+
+<!-- high -->
 
 ```aion
 enum Tree:
@@ -247,6 +765,78 @@ println(grid)
 6
 [[0, 0], [5, 0]]
 ```
+
+<!-- medium -->
+
+```aion
+levelDefine: medium
+
+enum Tree {
+    Leaf(value: int)
+    Branch(parts: list[Tree])
+}
+
+fn main() {
+    println(sum(Tree.Branch([Tree.Leaf(1), Tree.Branch([Tree.Leaf(2), Tree.Leaf(3)])])))
+
+    var grid = [[0, 0], [0, 0]]
+    grid[1][0] = 5
+    println(grid)
+}
+
+fn sum(tree: Tree) -> int {
+    match tree {
+        Leaf(value) => return value
+        Branch(parts) => {
+            var total = 0
+            for part in parts { total += sum(part) }
+            return total
+        }
+    }
+}
+```
+
+```output
+6
+[[0, 0], [5, 0]]
+```
+
+<!-- low -->
+
+```aion
+levelDefine: low
+
+enum Tree {
+    Leaf(value: i32)
+    Branch(parts: list[Tree])
+}
+
+fn main() {
+    println(sum(Tree.Branch([Tree.Leaf(1), Tree.Branch([Tree.Leaf(2), Tree.Leaf(3)])])))
+
+    var grid: list[list[i32]] = [[0, 0], [0, 0]]
+    grid[1][0] = 5
+    println(grid)
+}
+
+fn sum(tree: Tree) -> i32 {
+    match tree {
+        Leaf(value) => return value
+        Branch(parts) => {
+            var total: i32 = 0
+            for part in parts { total += sum(part) }
+            return total
+        }
+    }
+}
+```
+
+```output
+6
+[[0, 0], [5, 0]]
+```
+
+<!-- all -->
 
 ## Not there yet
 

@@ -80,7 +80,7 @@ println("Hello, AION!")
 Hello, AION!
 ```
 
-Then run it with `aion run hello.aion`. Next, [write a first program](first-program.md).
+Then run it with `aion run hello.aion`. Next, [choose a level](levels.md#choose-one-to-learn) and write a first program.
 
 ## What the installer changes
 

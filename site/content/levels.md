@@ -12,7 +12,15 @@ AION can be written in three ways. The first line of a file chooses one:
 
 The level changes how a file is written and how it divides and counts from the end of a list. Checks are the same, so choosing one costs no safety.
 
-For everything you can write at a level, see the syntax of [high](syntax-high.md), [medium](syntax-medium.md) and [low](syntax-low.md).
+## Choose one to learn
+
+Each level has its own lessons, with every example written for it. You need only one to start, and can switch at the top of any lesson:
+
+| Level | Choose it if you | Lessons | In short |
+| --- | --- | --- | --- |
+| High | Are new to programming, or like Python | [Start](first-program-high.md) | [Syntax](syntax-high.md) |
+| Medium | Want to say what can change and see where each block ends | [Start](first-program-medium.md) | [Syntax](syntax-medium.md) |
+| Low | Know Rust or C, or need the size of every value | [Start](first-program-low.md) | [Syntax](syntax-low.md) |
 
 ## The same program three times
 

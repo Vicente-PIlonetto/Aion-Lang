@@ -2,6 +2,8 @@
 
 A struct groups values under one name. Create one by giving every field a value, in any order:
 
+<!-- high -->
+
 ```aion
 struct Point:
     x: int
@@ -15,9 +17,61 @@ println("{start.x}, {start.y}")
 1, 2
 ```
 
+<!-- medium -->
+
+```aion
+levelDefine: medium
+
+struct Point {
+    x: int
+    y: int
+}
+
+fn main() {
+    let start = Point(x: 1, y: 2)
+    println("{start.x}, {start.y}")
+}
+```
+
+```output
+1, 2
+```
+
+<!-- low -->
+
+```aion
+levelDefine: low
+
+struct Point {
+    x: i32
+    y: i32
+}
+
+fn main() {
+    let start: Point = Point(x: 1, y: 2)
+    println("{start.x}, {start.y}")
+}
+```
+
+```output
+1, 2
+```
+
+<!-- medium -->
+
+Fields can also go on one line, with commas between them: `struct Point { x: int, y: int }`.
+
+<!-- low -->
+
+Fields can also go on one line, with commas between them: `struct Point { x: i32, y: i32 }`.
+
+<!-- all -->
+
 ## Structs are copied
 
 Assigning a struct, passing it to a function or returning it makes a copy. Changing the copy leaves the original alone:
+
+<!-- high -->
 
 ```aion
 struct Point:
@@ -34,9 +88,55 @@ println("a.x is {a.x} and b.x is {b.x}")
 a.x is 1 and b.x is 10
 ```
 
+<!-- medium -->
+
+```aion
+levelDefine: medium
+
+struct Point { x: int, y: int }
+
+fn main() {
+    let a = Point(x: 1, y: 2)
+    var b = a
+    b.x = 10
+    println("a.x is {a.x} and b.x is {b.x}")
+}
+```
+
+```output
+a.x is 1 and b.x is 10
+```
+
+<!-- low -->
+
+```aion
+levelDefine: low
+
+struct Point { x: i32, y: i32 }
+
+fn main() {
+    let a: Point = Point(x: 1, y: 2)
+    var b: Point = a
+    b.x = 10
+    println("a.x is {a.x} and b.x is {b.x}")
+}
+```
+
+```output
+a.x is 1 and b.x is 10
+```
+
+<!-- medium low -->
+
+Only the fields of a `var` can change.
+
+<!-- all -->
+
 ## Structs inside structs
 
 A field can be another struct. Reach into it with more dots:
+
+<!-- high -->
 
 ```aion
 struct Point:
@@ -61,11 +161,69 @@ fn describe(c: Circle) -> string:
 sun! at (2.5, 0.0)
 ```
 
+<!-- medium -->
+
+```aion
+levelDefine: medium
+
+struct Point { x: float, y: float }
+
+struct Circle {
+    center: Point
+    radius: float
+}
+
+fn main() {
+    var sun = Circle(center: Point(x: 0, y: 0), radius: 5)
+    sun.center.x += 2.5
+    describe(sun)
+}
+
+fn describe(c: Circle) {
+    println("({c.center.x}, {c.center.y}), radius {c.radius}")
+}
+```
+
+```output
+(2.5, 0.0), radius 5.0
+```
+
+<!-- low -->
+
+```aion
+levelDefine: low
+
+struct Point { x: f64, y: f64 }
+
+struct Circle {
+    center: Point
+    radius: f64
+}
+
+fn main() {
+    var sun: Circle = Circle(center: Point(x: 0, y: 0), radius: 5)
+    sun.center.x += 2.5
+    describe(sun)
+}
+
+fn describe(c: Circle) {
+    println("({c.center.x}, {c.center.y}), radius {c.radius}")
+}
+```
+
+```output
+(2.5, 0.0), radius 5.0
+```
+
+<!-- all -->
+
 A struct cannot contain itself, as it would never end. It can hold a [list](lists.md) or [map](maps.md) of itself.
 
 ## Compare
 
 `==` tells whether all the fields are equal, and `!=` whether any is not:
+
+<!-- high -->
 
 ```aion
 struct Point:
@@ -86,6 +244,54 @@ false
 true
 ```
 
+<!-- medium -->
+
+```aion
+levelDefine: medium
+
+struct Point { x: int, y: int }
+
+fn main() {
+    let start = Point(x: 1, y: 2)
+    var end = Point(x: 1, y: 2)
+    println(start == end)
+    end.x = 5
+    println(start == end)
+    println([start, end].contains(Point(x: 5, y: 2)))
+}
+```
+
+```output
+true
+false
+true
+```
+
+<!-- low -->
+
+```aion
+levelDefine: low
+
+struct Point { x: i32, y: i32 }
+
+fn main() {
+    let start: Point = Point(x: 1, y: 2)
+    var end: Point = Point(x: 1, y: 2)
+    println(start == end)
+    end.x = 5
+    println(start == end)
+    println([start, end].contains(Point(x: 5, y: 2)))
+}
+```
+
+```output
+true
+false
+true
+```
+
+<!-- all -->
+
 Both sides must be of the same struct. There is no order, so `<` does not work.
 
 ## Used from other files
@@ -94,7 +300,15 @@ Put `public` before a struct to use it in other files, and before each field the
 
 ## Print
 
+<!-- high -->
+
 `print`, `println` and `string` write a struct with the names of its fields, which helps to find mistakes:
+
+<!-- medium low -->
+
+`print` and `println` write a struct with the names of its fields, which helps to find mistakes. So does `string`, with [`std.string`](std-string.md):
+
+<!-- high -->
 
 ```aion
 struct Point:
@@ -109,6 +323,44 @@ println("from {Point(x: 0, y: 0)}")
 Point(x: 1, y: 2)
 from Point(x: 0, y: 0)
 ```
+
+<!-- medium -->
+
+```aion
+levelDefine: medium
+
+struct Point { x: int, y: int }
+
+fn main() {
+    println(Point(x: 1, y: 2))
+    println("from {Point(x: 0, y: 0)}")
+}
+```
+
+```output
+Point(x: 1, y: 2)
+from Point(x: 0, y: 0)
+```
+
+<!-- low -->
+
+```aion
+levelDefine: low
+
+struct Point { x: i32, y: i32 }
+
+fn main() {
+    println(Point(x: 1, y: 2))
+    println("from {Point(x: 0, y: 0)}")
+}
+```
+
+```output
+Point(x: 1, y: 2)
+from Point(x: 0, y: 0)
+```
+
+<!-- all -->
 
 An [enum](enums.md) is written as its variant, as in `Circle(radius: 2.0)`.
 

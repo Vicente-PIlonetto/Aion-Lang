@@ -1,6 +1,14 @@
 # Numbers
 
+<!-- high medium -->
+
 `int` is the usual type for whole numbers and `float` for numbers with a fraction. An `int` has 64 bits on every system.
+
+<!-- low -->
+
+Every type of number says its size: `i8`, `i16`, `i32`, `i64` and `i128` for whole numbers, the same with `u` for those without a sign, and `f32` and `f64` for numbers with a fraction. A whole number that nothing else decides is an `i32`.
+
+<!-- high -->
 
 ```aion
 println(7 + 3 * 2)
@@ -18,13 +26,65 @@ println((7 + 3) * 2)
 20
 ```
 
+<!-- medium -->
+
+```aion
+levelDefine: medium
+
+fn main() {
+    println(7 + 3 * 2)
+    println(7 / 2)
+    println(7.0 / 2)
+    println(7 % 2)
+    println(-7 / 2)
+}
+```
+
+```output
+13
+3
+3.5
+1
+-3
+```
+
+<!-- low -->
+
+```aion
+levelDefine: low
+
+fn main() {
+    println(7 + 3 * 2)
+    println(7 / 2)
+    println(7.0 / 2)
+    println(7 % 2)
+    println(-7 / 2)
+}
+```
+
+```output
+13
+3
+3.5
+1
+-3
+```
+
+<!-- high -->
+
 `/` divides and always gives a `float`. `//` divides and rounds down to a whole number, and `%` gives the remainder. They work as in Python, so `-7 // 2` is `-4` and `-7 % 2` is `1`.
 
-The [medium and low levels](levels.md) divide as Rust and C do: there, `/` between whole numbers cuts off the fraction.
+<!-- medium low -->
+
+`/` between whole numbers cuts off the fraction, and `%` gives the remainder, with the sign of the left side. They work as in Rust and C, so `-7 % 2` is `-1`. Use numbers with a fraction to keep it.
+
+<!-- all -->
 
 ## Overflow stops the program
 
 A result that does not fit its type never wraps around. The program stops and names the line:
+
+<!-- high -->
 
 ```aion panic
 level: u8 = 254
@@ -39,11 +99,65 @@ println(level)
 panic: integer overflow at main.aion:4:1
 ```
 
+<!-- medium -->
+
+```aion panic
+levelDefine: medium
+
+fn main() {
+    var level: u8 = 254
+    level += 1
+    println(level)
+    level += 1
+    println(level)
+}
+```
+
+```output
+255
+panic: integer overflow at main.aion:7:5
+```
+
+<!-- low -->
+
+```aion panic
+levelDefine: low
+
+fn main() {
+    var level: u8 = 254
+    level += 1
+    println(level)
+    level += 1
+    println(level)
+}
+```
+
+```output
+255
+panic: integer overflow at main.aion:7:5
+```
+
+<!-- high -->
+
 Dividing by a whole number that is zero stops the program too. Dividing by a `float` follows the IEEE 754 standard instead: it never stops, and `1.0 / 0.0` is infinity.
+
+<!-- medium low -->
+
+Dividing by a whole number that is zero stops the program too. Dividing by a number with a fraction follows the IEEE 754 standard instead: it never stops, and `1.0 / 0.0` is infinity.
+
+<!-- all -->
 
 ## Types do not mix by themselves
 
+<!-- high -->
+
 Both sides of an operator must have the same type. Only `/` takes any two numbers.
+
+<!-- medium low -->
+
+Both sides of an operator must have the same type.
+
+<!-- high -->
 
 ```aion error
 items = 3
@@ -60,7 +174,57 @@ error: operator `*` cannot be applied to `int` and `float`
   = help: convert one side, as in `int(...)`
 ```
 
+<!-- medium -->
+
+```aion error
+levelDefine: medium
+
+fn main() {
+    let items = 3
+    let price = 2.5
+    println(items * price)
+}
+```
+
+```output
+error: operator `*` cannot be applied to `int` and `float`
+ --> main.aion:6:13
+  |
+6 |     println(items * price)
+  |             ^^^^^^^^^^^^^
+  = help: convert one side, as in `int(...)`
+```
+
+<!-- low -->
+
+```aion error
+levelDefine: low
+
+fn main() {
+    let items: i32 = 3
+    let price: f64 = 2.5
+    println(items * price)
+}
+```
+
+```output
+error: operator `*` cannot be applied to `i32` and `f64`
+ --> main.aion:6:13
+  |
+6 |     println(items * price)
+  |             ^^^^^^^^^^^^^
+  = help: convert one side, as in `x as i32`
+```
+
+<!-- high medium -->
+
 Convert one side by using the type like a function:
+
+<!-- low -->
+
+Convert one side with `as`:
+
+<!-- high -->
 
 ```aion
 items = 3
@@ -76,9 +240,63 @@ println(u8(200))
 200
 ```
 
+<!-- medium -->
+
+```aion
+levelDefine: medium
+
+fn main() {
+    let items = 3
+    let price = 2.5
+    println(float(items) * price)
+    println(int(7.9))
+    println(u8(200))
+}
+```
+
+```output
+7.5
+7
+200
+```
+
+<!-- low -->
+
+```aion
+levelDefine: low
+
+fn main() {
+    let items: i32 = 3
+    let price: f64 = 2.5
+    println(items as f64 * price)
+    println(7.9 as i32)
+    println(200 as u8)
+}
+```
+
+```output
+7.5
+7
+200
+```
+
+<!-- high medium -->
+
 Converting to a whole number cuts off the fraction. If the value does not fit the new type, the program stops, as with overflow.
 
-A text that holds a number can be converted too, such as what [someone types](std-io-high.md#read-line). If it does not hold one, that is an [error](errors.md) that `try` can handle:
+<!-- low -->
+
+Converting to a whole number cuts off the fraction. If the value does not fit the new type, the program stops, as with overflow. In Rust and C, it would change instead.
+
+<!-- high medium -->
+
+A text that holds a number can be converted too, such as what [someone types](std-io.md#read-line). If it does not hold one, that is an [error](errors.md) that `try` can handle:
+
+<!-- low -->
+
+`parse` reads a number from a text, such as what [someone types](std-io.md#read-line). If the text does not hold one, that is an [error](errors.md) that `try` can handle:
+
+<!-- high -->
 
 ```aion
 for text in ["42", "forty-two"]:
@@ -93,13 +311,92 @@ for text in ["42", "forty-two"]:
 cannot convert "forty-two" to `int`
 ```
 
+<!-- medium -->
+
+```aion
+levelDefine: medium
+
+import std.string
+
+fn main() {
+    for text in ["42", "forty-two"] {
+        try {
+            println(int(text) + 1)
+        } catch error {
+            println(error)
+        }
+    }
+}
+```
+
+```output
+43
+cannot convert "forty-two" to `int`
+```
+
+<!-- low -->
+
+```aion
+levelDefine: low
+
+import std.string
+
+fn main() {
+    for text in ["42", "forty-two"] {
+        try {
+            println(text.parse::<i32>() + 1)
+        } catch error {
+            println(error)
+        }
+    }
+}
+```
+
+```output
+43
+cannot convert "forty-two" to `i32`
+```
+
+<!-- high -->
+
 Numbers written in the code adapt to what is around them, so `half: float = 1 / 2` is `0.5` and `items + 1` works for any whole number type.
 
+<!-- medium -->
+
+Numbers written in the code adapt to what is around them, so `let half: float = 1` works and `items + 1` does for any whole number type.
+
+<!-- low -->
+
+Numbers written in the code adapt to what is around them, so `let half: f64 = 1` works and `items + 1` does for any whole number type.
+
+<!-- all -->
+
 ## Other sizes
+
+<!-- high medium -->
 
 `i8`, `i16`, `i32`, `i64` and `i128` hold whole numbers of that many bits, and `u8` to `u128` those without a sign. `int` is `i64` by another name, and `uint` is `u64`.
 
 `f32` takes half the memory of a `float` and keeps about 7 digits instead of 15. Dividing two of them gives an `f32`:
+
+<!-- low -->
+
+| Type | Smallest | Largest |
+| --- | --- | --- |
+| `i8` | -128 | 127 |
+| `i16` | -32,768 | 32,767 |
+| `i32` | -2,147,483,648 | 2,147,483,647 |
+| `i64` | About -9.2 × 10¹⁸ | About 9.2 × 10¹⁸ |
+| `i128` | About -1.7 × 10³⁸ | About 1.7 × 10³⁸ |
+| `u8` | 0 | 255 |
+| `u16` | 0 | 65,535 |
+| `u32` | 0 | 4,294,967,295 |
+| `u64` | 0 | About 1.8 × 10¹⁹ |
+| `u128` | 0 | About 3.4 × 10³⁸ |
+
+`f32` takes half the memory of an `f64` and keeps about 7 digits instead of 15:
+
+<!-- high -->
 
 ```aion
 println(u128(340282366920938463463374607431768211455))
@@ -115,9 +412,59 @@ println(1.0 / 3)
 0.3333333333333333
 ```
 
+<!-- medium -->
+
+```aion
+levelDefine: medium
+
+fn main() {
+    println(u128(340282366920938463463374607431768211455))
+    var third: f32 = 1.0
+    third /= 3
+    println(third)
+    println(1.0 / 3)
+}
+```
+
+```output
+340282366920938463463374607431768211455
+0.33333334
+0.3333333333333333
+```
+
+<!-- low -->
+
+```aion
+levelDefine: low
+
+fn main() {
+    println(340282366920938463463374607431768211455 as u128)
+    var third: f32 = 1.0
+    third /= 3
+    println(third)
+    println(1.0 / 3)
+}
+```
+
+```output
+340282366920938463463374607431768211455
+0.33333334
+0.3333333333333333
+```
+
+<!-- all -->
+
 Multiplying and dividing 128-bit numbers takes several times longer than with 64 bits.
 
+<!-- low -->
+
+High and medium files call `i64` and `f64` by the names `int` and `float`. They are the same types, so values pass between files without converting.
+
+<!-- all -->
+
 ## Ways to write them
+
+<!-- high -->
 
 ```aion
 println(1_000_000)
@@ -135,8 +482,50 @@ println(1.5e3)
 1500.0
 ```
 
+<!-- medium -->
+
+```aion
+levelDefine: medium
+
+fn main() {
+    println(1_000_000)
+    println(0xff)
+    println(0b1010)
+    println(0o755)
+    println(1.5e3)
+}
+```
+
+```output
+1000000
+255
+10
+493
+1500.0
+```
+
+<!-- low -->
+
+```aion
+levelDefine: low
+
+fn main() {
+    println(1_000_000)
+    println(0xff)
+    println(0b1010)
+    println(0o755)
+    println(1.5e3)
+}
+```
+
+```output
+1000000
+255
+10
+493
+1500.0
+```
+
+<!-- all -->
+
 `_` separates digits and has no effect on the value.
-
-## At the low level
-
-Low-level files name the size of every number: `i32`, `i64` or `f64`, but not `int` or `float`. They convert with `x as u8` and `text.parse::<i32>()`. See the [syntax of the low level](syntax-low.md#numbers).

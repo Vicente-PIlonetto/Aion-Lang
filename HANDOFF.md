@@ -12,7 +12,8 @@ From 0.2: variables, assignment, function parameters, results, `return`,
 `if`, loops, `for` over ranges, compound assignment, block scopes,
 `float`, sized integers and conversions.
 
-From 0.3: modules, structs, enums, `match` and levels.
+0.3 is done: modules, structs, enums, `match`, levels, lists, maps, errors with types and the
+first libraries.
 
 ## Decisions
 
@@ -26,6 +27,9 @@ Recorded as ADRs, linked from `ARCHITECTURE.md`. In addition:
   `.github/workflows/pages.yml` from `main`.
   `site/assets/vytra.css` is a copy of `packages/css/dist/vytra.css` of Vytra UI at `6ad68ad`.
   Do not edit it; `style.css` has what differs.
+- The owner wants the documentation apart for each level. A lesson in `LESSONS` of
+  `site/build.py` is one file that makes three pages: `<!-- medium low -->` starts text for those
+  levels and `<!-- all -->` ends it. A new lesson needs examples for each level.
 - `install.sh` and `install.ps1` build from source and set up `PATH`. Their tests in
   `scripts/` run in CI; the Windows one changes the PATH of the user while it runs.
 - A file is high-level unless it declares another level (ADR 0013). `lex_at` gives tests
@@ -84,6 +88,6 @@ Recorded as ADRs, linked from `ARCHITECTURE.md`. In addition:
 
 ## Next
 
-The owner asked to finish what is left of 0.2 and 0.3 first: maps,
-types of errors and fuzzing. Then come the pointers of ADR 0023, which is approved. See
-`ROADMAP.md` and `TASKS.md`.
+The owner wants everything up to 0.6 finished, with one pull request for each finished version.
+0.4 comes next and starts with the pointers of ADR 0023, which is approved. Fuzzing is left from
+0.1. See `ROADMAP.md` and `TASKS.md`.

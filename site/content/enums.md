@@ -2,6 +2,8 @@
 
 An enum is a type whose value is one of a few variants. Each variant can hold values of its own:
 
+<!-- high -->
+
 ```aion
 enum Shape:
     Circle(radius: float)
@@ -25,6 +27,72 @@ fn area(shape: Shape) -> float:
 0.0
 ```
 
+<!-- medium -->
+
+```aion
+levelDefine: medium
+
+enum Shape {
+    Circle(radius: float)
+    Rect(width: float, height: float)
+    Empty
+}
+
+fn main() {
+    println(area(Shape.Circle(2)))
+    println(area(Shape.Rect(3, 4)))
+    println(area(Shape.Empty))
+}
+
+fn area(shape: Shape) -> float {
+    match shape {
+        Circle(r) => return 3.14 * r * r
+        Rect(w, h) => return w * h
+        Empty => return 0
+    }
+}
+```
+
+```output
+12.56
+12.0
+0.0
+```
+
+<!-- low -->
+
+```aion
+levelDefine: low
+
+enum Shape {
+    Circle(radius: f64)
+    Rect(width: f64, height: f64)
+    Empty
+}
+
+fn main() {
+    println(area(Shape.Circle(2)))
+    println(area(Shape.Rect(3, 4)))
+    println(area(Shape.Empty))
+}
+
+fn area(shape: Shape) -> f64 {
+    match shape {
+        Circle(r) => return 3.14 * r * r
+        Rect(w, h) => return w * h
+        Empty => return 0
+    }
+}
+```
+
+```output
+12.56
+12.0
+0.0
+```
+
+<!-- all -->
+
 Create a variant with the name of the enum, a dot, and its values in order. A variant without values takes no parentheses.
 
 `match` runs the case that fits. `Circle(r)` gives the name `r` to the value inside, for that case only. Use `_` for a value you do not need, as in `Rect(w, _)`.
@@ -32,6 +100,8 @@ Create a variant with the name of the enum, a dot, and its values in order. A va
 ## No case is forgotten
 
 A `match` has to handle every variant. When you add one to an enum, the compiler shows each place that must learn about it:
+
+<!-- high -->
 
 ```aion error
 enum Light:
@@ -54,11 +124,79 @@ error: this `match` does not cover `Yellow`
   = help: add what is missing, or an `else`
 ```
 
+<!-- medium -->
+
+```aion error
+levelDefine: medium
+
+enum Light {
+    Red
+    Yellow
+    Green
+}
+
+fn main() {
+    let light = Light.Red
+    match light {
+        Red => println("stop")
+        Green => println("go")
+    }
+}
+```
+
+```output
+error: this `match` does not cover `Yellow`
+  --> main.aion:11:11
+   |
+11 |     match light {
+   |           ^^^^^
+   = help: add what is missing, or an `else`
+```
+
+<!-- low -->
+
+```aion error
+levelDefine: low
+
+enum Light {
+    Red
+    Yellow
+    Green
+}
+
+fn main() {
+    let light: Light = Light.Red
+    match light {
+        Red => println("stop")
+        Green => println("go")
+    }
+}
+```
+
+```output
+error: this `match` does not cover `Yellow`
+  --> main.aion:11:11
+   |
+11 |     match light {
+   |           ^^^^^
+   = help: add what is missing, or an `else`
+```
+
+<!-- all -->
+
 Use `else` to handle all the others at once.
 
 ## Match on other values
 
+<!-- high -->
+
 `match` also works on whole numbers, strings and `bool`. One case can list several values, and a case with more than one statement has them on lines of their own:
+
+<!-- medium low -->
+
+`match` also works on whole numbers, strings and `bool`. One case can list several values, and a case with more than one statement has them between braces:
+
+<!-- high -->
 
 ```aion
 for day in 5..=8:
@@ -80,6 +218,70 @@ fn kind(day: int) -> string:
 8: no such day
 ```
 
+<!-- medium -->
+
+```aion
+levelDefine: medium
+
+fn main() {
+    for day in 5..=8 {
+        println("{day}: {hours(day)}")
+    }
+}
+
+fn hours(day: int) -> int {
+    match day {
+        1, 7 => return 0
+        2, 3, 4, 5, 6 => return 8
+        else => {
+            println("There is no day {day}")
+            return 0
+        }
+    }
+}
+```
+
+```output
+5: 8
+6: 8
+7: 0
+There is no day 8
+8: 0
+```
+
+<!-- low -->
+
+```aion
+levelDefine: low
+
+fn main() {
+    for day in 5..=8 {
+        println("{day}: {hours(day)}")
+    }
+}
+
+fn hours(day: i32) -> i32 {
+    match day {
+        1, 7 => return 0
+        2, 3, 4, 5, 6 => return 8
+        else => {
+            println("There is no day {day}")
+            return 0
+        }
+    }
+}
+```
+
+```output
+5: 8
+6: 8
+7: 0
+There is no day 8
+8: 0
+```
+
+<!-- all -->
+
 Numbers and strings always need an `else`, as nobody can list them all.
 
 ## Copied like structs
@@ -91,6 +293,8 @@ Put `public` before an enum to use it in other files. All its variants come alon
 ## Compare
 
 `==` tells whether two values are of the same variant and hold equal values:
+
+<!-- high -->
 
 ```aion
 enum Shape:
@@ -108,6 +312,56 @@ true
 false
 true
 ```
+
+<!-- medium -->
+
+```aion
+levelDefine: medium
+
+enum Shape {
+    Empty
+    Circle(radius: float)
+}
+
+fn main() {
+    let shape = Shape.Circle(1.5)
+    println(shape == Shape.Circle(1.5))
+    println(shape == Shape.Circle(2.0))
+    println(shape != Shape.Empty)
+}
+```
+
+```output
+true
+false
+true
+```
+
+<!-- low -->
+
+```aion
+levelDefine: low
+
+enum Shape {
+    Empty
+    Circle(radius: f64)
+}
+
+fn main() {
+    let shape: Shape = Shape.Circle(1.5)
+    println(shape == Shape.Circle(1.5))
+    println(shape == Shape.Circle(2.0))
+    println(shape != Shape.Empty)
+}
+```
+
+```output
+true
+false
+true
+```
+
+<!-- all -->
 
 ## Not there yet
 

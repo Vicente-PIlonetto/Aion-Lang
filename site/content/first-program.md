@@ -2,6 +2,8 @@
 
 Create a file called `hello.aion`:
 
+<!-- high -->
+
 ```aion
 println("Hello, AION!")
 ```
@@ -10,17 +12,57 @@ println("Hello, AION!")
 Hello, AION!
 ```
 
+<!-- medium -->
+
+```aion
+levelDefine: medium
+
+fn main() {
+    println("Hello, AION!")
+}
+```
+
+```output
+Hello, AION!
+```
+
+<!-- low -->
+
+```aion
+levelDefine: low
+
+fn main() {
+    println("Hello, AION!")
+}
+```
+
+```output
+Hello, AION!
+```
+
+<!-- all -->
+
 Run it:
 
 ```bash
 aion run hello.aion
 ```
 
+<!-- high -->
+
 The statements of a file run from top to bottom. `println` writes one value and ends the line. `print` does the same without ending it.
+
+<!-- medium low -->
+
+The first line chooses the [level](levels.md) of the file. The program starts in `main`, and everything else goes inside functions too. `println` writes one value and ends the line. `print` does the same without ending it.
+
+<!-- all -->
 
 ## Something with more to it
 
 This program counts the primes up to 30:
+
+<!-- high -->
 
 ```aion
 count = 0
@@ -42,10 +84,100 @@ fn is_prime(n: int) -> bool:
 Found 10 primes
 ```
 
+<!-- medium -->
+
+```aion
+levelDefine: medium
+
+fn main() {
+    var count = 0
+    for n in 2..=30 {
+        if is_prime(n) {
+            count += 1
+        }
+    }
+    println("Found {count} primes")
+}
+
+fn is_prime(n: int) -> bool {
+    var divisor = 2
+    while divisor * divisor <= n {
+        if n % divisor == 0 {
+            return false
+        }
+        divisor += 1
+    }
+    return n > 1
+}
+```
+
+```output
+Found 10 primes
+```
+
+<!-- low -->
+
+```aion
+levelDefine: low
+
+fn main() {
+    var count: i32 = 0
+    for n in 2..=30 {
+        if is_prime(n) {
+            count += 1
+        }
+    }
+    println("Found {count} primes")
+}
+
+fn is_prime(n: i32) -> bool {
+    var divisor: i32 = 2
+    while divisor * divisor <= n {
+        if n % divisor == 0 {
+            return false
+        }
+        divisor += 1
+    }
+    return n > 1
+}
+```
+
+```output
+Found 10 primes
+```
+
+<!-- all -->
+
 A few things to notice:
+
+<!-- high -->
 
 - A line that ends with `:` starts a block, and the lines of the block have more indentation.
 - `count = 0` creates a variable. No declaration is needed.
+
+<!-- medium low -->
+
+- A block goes between `{` and `}`. The indentation is only for whoever reads it.
+
+<!-- medium -->
+
+- `var` declares a variable that can change, and `let` one that cannot.
+
+<!-- low -->
+
+- `var` declares a variable that can change, and `let` one that cannot. Both have their type written.
+- `i32` is a whole number of 32 bits. Numbers at this level always say their size.
+
+<!-- medium -->
+
+- Parameters and results have their types written: `n: int` and `-> bool`.
+
+<!-- low -->
+
+- Parameters and results have their types written: `n: i32` and `-> bool`.
+
+<!-- all -->
+
 - `2..=30` includes 30. Written `2..30`, it would stop at 29.
 - `"Found {count} primes"` puts a value inside a string.
 - `is_prime` can be used before the line that declares it.
