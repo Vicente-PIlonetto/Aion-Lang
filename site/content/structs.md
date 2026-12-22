@@ -8,7 +8,7 @@ struct Point:
     y: int
 
 start = Point(x: 1, y: 2)
-print("{start.x}, {start.y}")
+println("{start.x}, {start.y}")
 ```
 
 ```output
@@ -27,7 +27,7 @@ struct Point:
 a = Point(x: 1, y: 2)
 b = a
 b.x = 10
-print("a.x is {a.x} and b.x is {b.x}")
+println("a.x is {a.x} and b.x is {b.x}")
 ```
 
 ```output
@@ -51,7 +51,7 @@ struct Circle:
 sun = Circle(name: "sun", center: Point(x: 0, y: 0), radius: 5)
 sun.center.x += 2.5
 sun.name += "!"
-print(describe(sun))
+println(describe(sun))
 
 fn describe(c: Circle) -> string:
     return "{c.name} at ({c.center.x}, {c.center.y})"
@@ -69,4 +69,4 @@ Put `public` before a struct to use it in other files, and before each field the
 
 ## Not there yet
 
-Structs cannot have methods, and `==` and `print` do not accept them. Print the fields instead.
+Structs cannot have methods, and `==`, `print` and `println` do not accept them. Print the fields instead.

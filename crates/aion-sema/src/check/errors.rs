@@ -189,13 +189,14 @@ impl Failures {
             | ExprKind::Float(_)
             | ExprKind::Bool(_)
             | ExprKind::Str(_)
+            | ExprKind::Print(None, _)
             | ExprKind::Local(_) => {}
             ExprKind::Neg(operand)
             | ExprKind::Not(operand)
             | ExprKind::Field(operand, _)
             | ExprKind::Length(operand)
             | ExprKind::ToString(operand)
-            | ExprKind::Print(operand) => self.expr(operand),
+            | ExprKind::Print(Some(operand), _) => self.expr(operand),
             ExprKind::Convert(operand) => {
                 self.expr(operand);
                 if operand.ty == Type::String {

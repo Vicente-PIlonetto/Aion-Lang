@@ -9,7 +9,7 @@ levelDefine: medium
 
 fn main() {
     let final_grade = average(10, 8, 6);
-    print("The final grade is {final_grade}");
+    println("The final grade is {final_grade}");
 }
 
 fn average(a: float, b: float, c: float) -> float {
@@ -25,7 +25,7 @@ The final grade is 8.0
 - `let` declares a variable that stays the same, and `var` one that can change. The type is found from the value.
 - Parameters need a type and no `let`. They cannot change.
 - The type of a result comes after `->`. Without it, the function returns nothing.
-- `print` ends the line. `{ }` inside a string shows a value.
+- `println` writes a value and ends the line, and `print` leaves it open. `{ }` inside a string shows a value.
 - A `;` at the end of a line is optional.
 
 ## Variables
@@ -38,7 +38,7 @@ fn main() {
     var count = fixed
     count += 1
     let small: u8 = 200
-    print("{count} {small}")
+    println("{count} {small}")
 }
 ```
 
@@ -54,11 +54,11 @@ levelDefine: medium
 fn main() {
     for n in 1..=4 {
         if n == 1 {
-            print("one")
+            println("one")
         } else if n == 2 || n == 3 {
-            print("some")
+            println("some")
         } else {
-            print("many")
+            println("many")
         }
     }
 
@@ -71,7 +71,7 @@ fn main() {
         left += 1
         if !(left < 3) { break }
     }
-    print(left)
+    println(left)
 }
 ```
 
@@ -102,7 +102,7 @@ enum Move {
 
 fn main() {
     let p = apply(Point(x: 1, y: 2), Move.By(Point(x: 3, y: 4)))
-    print("{p.x} {p.y}")
+    println("{p.x} {p.y}")
 }
 
 fn apply(p: Point, move_by: Move) -> Point {
@@ -132,9 +132,9 @@ fn main() {
     var items = [1, 2]
     items.append(3)
     items[0] = 10
-    for item in items { print(item) }
+    for item in items { println(item) }
     let empty: list[int] = []
-    print(len(empty))
+    println(len(empty))
 }
 ```
 
@@ -152,10 +152,10 @@ levelDefine: medium
 
 fn main() {
     try {
-        print(half(10))
-        print(half(7))
+        println(half(10))
+        println(half(7))
     } catch error {
-        print("Sorry: {error}")
+        println("Sorry: {error}")
     }
 }
 

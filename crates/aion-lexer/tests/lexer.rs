@@ -269,8 +269,8 @@ fn an_unclosed_interpolation_hides_only_the_error_it_causes() {
 fn a_file_declares_its_level() {
     let level = |text| lex(text).level;
     assert_eq!(level(""), Level::High);
-    assert_eq!(level("print(1)"), Level::High);
-    assert_eq!(level("levelDefine: high\nprint(1)"), Level::High);
+    assert_eq!(level("println(1)"), Level::High);
+    assert_eq!(level("levelDefine: high\nprintln(1)"), Level::High);
     assert_eq!(
         level("\u{feff}\n// a\n# b\n levelDefine: medium // c\nfn"),
         Level::Medium

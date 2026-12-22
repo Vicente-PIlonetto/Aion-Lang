@@ -2,9 +2,9 @@ levelDefine: high
 
 import std.io
 
-io.write("Your name: ")
+print("Your name: ")
 name = io.read_line()
-print("Grades of {name}, one on each line. An empty line ends them.")
+println("Grades of {name}, one on each line. An empty line ends them.")
 
 grades = []
 loop:
@@ -13,11 +13,11 @@ loop:
     try:
         grades.append(float(line))
     except error:
-        print(error)
+        println(error)
 
 if len(grades) > 0:
     total = 0.0
     for grade in grades: total += grade
     average = total / len(grades)
-    print("Average: {average}")
+    println("Average: {average}")
     io.append_file("grades.txt", "{name}: {average}\n")

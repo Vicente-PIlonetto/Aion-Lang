@@ -68,10 +68,11 @@ fn a_program_needs_main() {
 #[test]
 fn function_names_are_unique_and_cannot_shadow_print() {
     assert_eq!(
-        errors("fn main() {}\nfn a() {}\nfn a() {}\nfn print() {}"),
+        errors("fn main() {}\nfn a() {}\nfn a() {}\nfn print() {}\nfn println() {}"),
         [
             "`a` is already defined",
-            "`print` is a built-in function and cannot be redefined"
+            "`print` is a built-in function and cannot be redefined",
+            "`println` is a built-in function and cannot be redefined"
         ]
     );
 }
@@ -96,10 +97,10 @@ fn naming_a_function_without_calling_it_is_an_error() {
 #[test]
 fn argument_counts_are_checked() {
     assert_eq!(
-        errors_in_main("print()\nprint(1, 2)\nmain(1)"),
+        errors_in_main("print()\nprintln(1, 2)\nmain(1)"),
         [
             "`print` takes 1 argument, but 0 were given",
-            "`print` takes 1 argument, but 2 were given",
+            "`println` takes 1 argument, but 2 were given",
             "`main` takes 0 arguments, but 1 was given",
         ]
     );
@@ -108,7 +109,7 @@ fn argument_counts_are_checked() {
 #[test]
 fn print_rejects_void() {
     assert_eq!(
-        errors_in_main("print(main())"),
+        errors_in_main("println(main())"),
         ["cannot print a value of type `void`"]
     );
 }
@@ -131,7 +132,10 @@ fn operators_check_their_operands() {
 
 #[test]
 fn one_mistake_gives_one_error() {
-    assert_eq!(errors_in_main("print(-(1 + x) * 2)"), ["unknown name `x`"]);
+    assert_eq!(
+        errors_in_main("println(-(1 + x) * 2)"),
+        ["unknown name `x`"]
+    );
 }
 
 #[test]
@@ -150,7 +154,7 @@ fn variables_and_functions_type_check() {
         var b: string = \"x\"
         b = \"y\"
         let c = twice(a) == 2 && same(true)
-        print(c)
+        println(c)
     }
     fn twice(n: int) -> int { return n * 2 }
     fn same(b: bool) -> bool { return b }
@@ -189,7 +193,7 @@ fn a_name_is_declared_once_per_function() {
 #[test]
 fn a_variable_exists_only_after_its_declaration() {
     assert_eq!(
-        errors_in_main("print(a)\nlet a = a"),
+        errors_in_main("println(a)\nlet a = a"),
         ["unknown name `a`", "unknown name `a`"]
     );
 }
@@ -197,7 +201,7 @@ fn a_variable_exists_only_after_its_declaration() {
 #[test]
 fn variables_do_not_leak_between_functions() {
     assert_eq!(
-        errors("fn main() { let a = 1 }\nfn f() { print(a) }"),
+        errors("fn main() { let a = 1 }\nfn f() { println(a) }"),
         ["unknown name `a`"]
     );
 }
@@ -205,7 +209,7 @@ fn variables_do_not_leak_between_functions() {
 #[test]
 fn a_variable_hides_a_function_of_the_same_name() {
     assert_eq!(
-        errors("fn main() { let f = 1; print(f); f() }\nfn f() {}"),
+        errors("fn main() { let f = 1; println(f); f() }\nfn f() {}"),
         ["`f` is a variable, not a function"]
     );
 }
@@ -233,7 +237,7 @@ fn types_must_match_everywhere() {
 fn type_names_are_checked_once() {
     assert_eq!(
         errors(
-            "fn main() { let a: decimal = 1; print(a); print(f(1)) }
+            "fn main() { let a: decimal = 1; println(a); println(f(1)) }
             fn f(p: foo) -> bar { return p }"
         ),
         [
@@ -262,7 +266,7 @@ fn returns_match_the_signature() {
             "fn main() { return 1 }
             fn a() -> int {}
             fn b() -> int { return }
-            fn c() -> int { return 1; print(2) }"
+            fn c() -> int { return 1; println(2) }"
         ),
         [
             "function `main` does not return a value",
@@ -282,7 +286,7 @@ fn main_has_a_fixed_signature() {
 #[test]
 fn a_broken_variable_causes_no_further_errors() {
     assert_eq!(
-        errors_in_main("var a = x\nprint(a + 1)\na = true"),
+        errors_in_main("var a = x\nprintln(a + 1)\na = true"),
         ["unknown name `x`"]
     );
 }
@@ -318,7 +322,7 @@ fn conditions_must_be_bool() {
 #[test]
 fn a_block_keeps_its_variables_to_itself() {
     assert_eq!(
-        errors_in_main("if true { let a = 1 }\nprint(a)"),
+        errors_in_main("if true { let a = 1 }\nprintln(a)"),
         ["unknown name `a`"]
     );
     assert!(
@@ -355,7 +359,7 @@ fn every_path_must_return() {
         errors(
             "fn main() {}
             fn no_else(b: bool) -> int { if b { return 1 } }
-            fn one_path(b: bool) -> int { if b { return 1 } else { print(1) } }
+            fn one_path(b: bool) -> int { if b { return 1 } else { println(1) } }
             fn may_skip(b: bool) -> int { while b { return 1 } }
             fn breaks() -> int { loop { break } }"
         ),
@@ -400,9 +404,9 @@ fn for_loops_check_their_range_and_variable() {
     assert_eq!(
         errors_in_main(
             "for i in 0..true {}
-            for i in \"a\"..=x { print(i) }
+            for i in \"a\"..=x { println(i) }
             for i in 0..3 { i = 1 }
-            print(i)
+            println(i)
             for j in j..3 {}
             let k = 1
             for k in 0..3 {}
@@ -459,8 +463,8 @@ fn literals_take_the_type_that_is_expected() {
 fn literals_that_do_not_fit_are_rejected() {
     assert_eq!(
         errors_in_main(
-            "let a: u8 = 256\nlet b: i8 = -129\nlet c: u32 = -1\nlet d: i8 = 100\nprint(d + 200)
-            print(18446744073709551615)\nlet e: float = 9007199254740993\nprint(u8(300))"
+            "let a: u8 = 256\nlet b: i8 = -129\nlet c: u32 = -1\nlet d: i8 = 100\nprintln(d + 200)
+            println(18446744073709551615)\nlet e: float = 9007199254740993\nprintln(u8(300))"
         ),
         [
             "integer literal does not fit in `u8`",
@@ -481,9 +485,9 @@ fn numeric_types_never_mix() {
             let a: i32 = 1
             let b = 2
             let c = 1.5
-            print(a + b)
-            print(c * b)
-            print(a == b)
+            println(a + b)
+            println(c * b)
+            println(a == b)
             let d: int = a
             let e: int = c
             let f: u8 = 1.0
@@ -513,7 +517,7 @@ fn numeric_types_never_mix() {
 fn conversions_need_one_number() {
     assert_eq!(
         errors_in_main(
-            "print(int(true))\nprint(u8())\nprint(float([1]))\nprint(bool(1))\nprint(int)"
+            "println(int(true))\nprintln(u8())\nprintln(float([1]))\nprintln(bool(1))\nprintln(int)"
         ),
         [
             "cannot convert `bool` to `int`",
@@ -528,7 +532,7 @@ fn conversions_need_one_number() {
 #[test]
 fn unsigned_values_cannot_be_negated() {
     assert_eq!(
-        errors_in_main("let a: u8 = 1\nprint(-a)"),
+        errors_in_main("let a: u8 = 1\nprintln(-a)"),
         ["operator `-` cannot be applied to `u8`"]
     );
 }
@@ -560,16 +564,16 @@ fn strings_join_compare_and_convert() {
 fn strings_never_mix_with_other_types() {
     let diagnostics = check(
         "fn main() {
-            print(\"a\" + 1)
-            print(true + \"a\")
-            print(\"a\" == 1)
-            print(\"a\" < \"b\")
-            print(\"a\" - \"b\")
+            println(\"a\" + 1)
+            println(true + \"a\")
+            println(\"a\" == 1)
+            println(\"a\" < \"b\")
+            println(\"a\" - \"b\")
             var s = \"a\"
             s += 1
             let t: string = 1
-            print(\"{main()} {nothing}\")
-            print(string(main()))
+            println(\"{main()} {nothing}\")
+            println(string(main()))
         }",
     )
     .unwrap_err();
@@ -641,7 +645,7 @@ fn imports_are_checked() {
                 let math = 1
                 math.open(1)
                 closed()
-                math.print(1)
+                math.println(1)
             }",
         ),
         (
@@ -771,15 +775,15 @@ fn struct_values_are_checked() {
             q.p = q
             let r = q
             r.p.x = 1
-            print(q)
-            print(\"{q.p}\")
-            print(q == q)
-            print(q.p.x.y)
-            print(P)
+            println(q)
+            println(\"{q.p}\")
+            println(q == q)
+            println(q.p.x.y)
+            println(P)
             P = 1
             let n: P = 1
             let s: string = q
-            print(string(q) + \"\" + q)
+            println(string(q) + \"\" + q)
             f = 1
         }",
     )
@@ -825,10 +829,10 @@ fn other_modules_see_only_public_structs_and_fields() {
             fn main() {
                 let h: m.Hidden = m.open()
                 let o = m.open()
-                print(o.shown + o.secret)
+                println(o.shown + o.secret)
                 let p = m.Open(shown: 1, secret: 2)
                 let q: Open = o
-                print(m.shown)
+                println(m.shown)
                 let r: n.Open = o
             }",
         ),
@@ -906,9 +910,9 @@ fn enum_values_are_checked() {
                 e = P.x
                 e = P.x(1)
                 e.x = 1
-                print(e.x)
-                print(e)
-                print(e == e)
+                println(e.x)
+                println(e)
+                println(e == e)
                 E.A = e
                 e.f()
                 e.x.f()
@@ -981,7 +985,7 @@ fn patterns_are_checked() {
                 match e { A => {}; D => {}; else => {} }
                 match e { A => {}; A => {}; else => {} }
                 match e { A() => {}; B => {} }
-                match e { A => {}; B(x) => print(x) }
+                match e { A => {}; B(x) => println(x) }
                 match e { A => {}; B(e, x) => {} }
                 match e { A => {}; B(x, x) => {} }
                 match e { A, B(x, _) => {} }
@@ -994,9 +998,9 @@ fn patterns_are_checked() {
                 match \"\" { \"{n}\" => {}; else => {} }
                 match 1.5 { 1.5 => {}; else => {} }
                 match P(x: 1) { else => {} }
-                match missing { A => {}; B(x, y) => print(x) }
+                match missing { A => {}; B(x, y) => println(x) }
                 match e { A => {}; B(x, _) => {} }
-                print(x)
+                println(x)
             }"
         ),
         [
@@ -1077,7 +1081,7 @@ fn accepts_high(text: &str) {
 fn high_level_variables_keep_their_type() {
     assert_eq!(
         high(
-            "x = 1\nx = 2.5\nx = \"a\"\ny: u8 = 1\ny = 300\ny: u8 = 2\nz += 1\nprint = 1\nint = 2\nw = print(1)"
+            "x = 1\nx = 2.5\nx = \"a\"\ny: u8 = 1\ny = 300\ny: u8 = 2\nz += 1\nprint = 1\nint = 2\nw = println(1)"
         ),
         [
             "expected `int`, found `float`",
@@ -1106,13 +1110,13 @@ else:
     if a == 0: b = 3
     else: b = 4
     c = \"z\"
-print(b)
-print(c)
+println(b)
+println(c)
 match a:
     1: d = 1.5
     2: d = 2
     else: d = 3
-print(d + 1)
+println(d + 1)
 fn f(a: int):
     if a > 1:
         r = 1
@@ -1124,17 +1128,17 @@ fn f(a: int):
         high(
             "a = 1
 if a > 0: b = 1
-print(b)
+println(b)
 while a > 0:
     c = 1
-    print(c)
-print(c)
+    println(c)
+println(c)
 if a > 0: d = 1
 else: d = \"x\"
 if a > 0: b = \"x\"
 for i in 0..2:
     pass
-print(i)"
+println(i)"
         ),
         [
             "`b` may have no value here",
@@ -1151,8 +1155,8 @@ fn results_of_high_level_functions_are_found_out() {
     accepts_high(
         "a = area(2)
 a = 1.5
-print(factorial(5) + 1)
-if is_even(4): print(late() + \"!\")
+println(factorial(5) + 1)
+if is_even(4): println(late() + \"!\")
 nothing()
 fn area(r: float): return r * r
 fn factorial(n: int):
@@ -1183,7 +1187,7 @@ fn first(n: int):
     return 1.5
 fn some(n: int):
     if n > 0: return 1
-fn none(): return print(1)
+fn none(): return println(1)
 fn broken(): return missing
 fn uses(): return broken() + 1
 fn mixed(n: int):
@@ -1205,7 +1209,7 @@ fn mixed(n: int):
 
 #[test]
 fn long_chains_of_results_are_found_out() {
-    let mut text = String::from("print(a0() + 1)\n");
+    let mut text = String::from("println(a0() + 1)\n");
     for i in 0..20_000 {
         text += &format!("fn a{i}(): return a{}()\n", i + 1);
     }
@@ -1254,18 +1258,8 @@ fn an_inferred_result_cannot_be_private() {
 
 #[test]
 fn capitalized_bools_are_explained() {
-    let found = check("levelDefine: high\nprint(True)").unwrap_err();
+    let found = check("levelDefine: high\nprintln(True)").unwrap_err();
     assert_eq!(found[0].help.as_deref(), Some("it is written `true`"));
-}
-
-#[test]
-fn println_is_explained() {
-    for text in ["println(1)", "fn f(): println(1)"] {
-        let found = check(&format!("levelDefine: high\n{text}")).unwrap_err();
-        assert_eq!(found[0].message, "unknown function `println`");
-        let help = "it is written `print`, which also ends the line";
-        assert_eq!(found[0].help.as_deref(), Some(help));
-    }
 }
 
 #[test]
@@ -1276,13 +1270,13 @@ fn errors_in_functions_without_parameter_types_name_the_types() {
     };
     // Once, though two calls cause it.
     assert_eq!(
-        found("f(true, 1)\nf(\"a\", 2)\nfn f(a, b: int): print(a + b)"),
+        found("f(true, 1)\nf(\"a\", 2)\nfn f(a, b: int): println(a + b)"),
         [(
             "operator `+` cannot be applied to `bool` and `int`".to_string(),
             Some("here `a` is `bool`".to_string())
         )]
     );
-    let errors = found("f(1, \"a\")\nfn f(a, b): print(a + b)");
+    let errors = found("f(1, \"a\")\nfn f(a, b): println(a + b)");
     let help = errors[0].1.as_deref().unwrap();
     assert!(
         help.ends_with("(here `a` is `int` and `b` is `string`)"),
@@ -1295,11 +1289,11 @@ fn errors_in_functions_without_parameter_types_name_the_types() {
     );
     assert_eq!(found("fn f(a): return a + missing\nf(1)").len(), 1);
     assert_eq!(found("fn f(a): return a\nf(1, 2)").len(), 1);
-    assert_eq!(found("fn f(a): return a\nf(print(1))").len(), 1);
+    assert_eq!(found("fn f(a): return a\nf(println(1))").len(), 1);
     assert_eq!(found("fn f(a): return f(a)\nx = f(1)").len(), 1);
     assert_eq!(found("fn g(a: missing, b): return b\ng(1, 2)").len(), 1);
     // An error that all versions share does not hide those of one.
-    let errors = found("fn f(a):\n  print(missing)\n  print(a + true)\nf(1)\nf(1.5)");
+    let errors = found("fn f(a):\n  println(missing)\n  println(a + true)\nf(1)\nf(1.5)");
     let messages: Vec<_> = errors.iter().map(|(message, _)| message.as_str()).collect();
     let expected = "operator `+` cannot be applied to `int` and `bool`";
     assert_eq!(messages, ["unknown name `missing`", expected]);
@@ -1356,10 +1350,10 @@ fn high_level_division_gives_a_float() {
         "-(1 / 2) < 0",
         "1 / 2 // 1 == 0",
     ] {
-        check(&format!("levelDefine: high\nprint({text})"))
+        check(&format!("levelDefine: high\nprintln({text})"))
             .unwrap_or_else(|e| panic!("{text}: {e:?}"));
     }
-    let found = check("levelDefine: high\nprint(\"a\" / 2)").unwrap_err();
+    let found = check("levelDefine: high\nprintln(\"a\" / 2)").unwrap_err();
     assert_eq!(
         found[0].message,
         "operator `/` cannot be applied to `string` and `int`"
@@ -1396,7 +1390,7 @@ fn lists_have_elements_of_one_type() {
         // Only the cause is reported.
         ("a = []\na.append(c)", "unknown name `c`"),
         (
-            "print([])",
+            "println([])",
             "nothing tells the type of the elements of this list",
         ),
         ("a: list = [1]", "a `list` needs the type of its elements"),
@@ -1414,19 +1408,19 @@ fn lists_have_elements_of_one_type() {
         ("a = 1\na.append(2)", "`int` has no `append`"),
         ("a = [1]\na.sort()", "methods are not supported yet"),
         ("[1].append(2)", "`append` needs a variable to change"),
-        ("a = 1\nprint(a[0])", "cannot take an element of `int`"),
+        ("a = 1\nprintln(a[0])", "cannot take an element of `int`"),
         (
-            "a = [1]\nprint(a[1.5])",
+            "a = [1]\nprintln(a[1.5])",
             "expected an integer, found `float`",
         ),
         (
-            "a = [1]\nprint(a == a)",
+            "a = [1]\nprintln(a == a)",
             "operator `==` cannot be applied to `list[int]` and `list[int]`",
         ),
-        ("for i in 3: print(i)", "cannot go through `int`"),
-        ("print(len(3))", "`len` takes a list, found `int`"),
+        ("for i in 3: println(i)", "cannot go through `int`"),
+        ("println(len(3))", "`len` takes a list, found `int`"),
         (
-            "struct P:\n    x: int\nprint([P(x: 1)])",
+            "struct P:\n    x: int\nprintln([P(x: 1)])",
             "cannot print a value of type `list[P]`",
         ),
     ] {
@@ -1492,7 +1486,7 @@ fn functions_that_can_fail_are_declared_below_the_high_level() {
         ("fn main() { f() }", vec![message]),
         ("fn main() { let a = 1 + f() }", vec![message]),
         ("fn main() { try { f() } catch { f() } }", vec![message]),
-        ("fn main() { try { f() } catch e { print(e) } }", vec![]),
+        ("fn main() { try { f() } catch e { println(e) } }", vec![]),
         ("fn main() throws { f() }", vec![]),
         (
             "fn main() { throw \"b\" }",
@@ -1512,7 +1506,7 @@ fn functions_that_can_fail_are_declared_below_the_high_level() {
             vec![],
         ),
         (
-            "fn main() { try { let a = 1 } catch e { print(a) } print(e) }",
+            "fn main() { try { let a = 1 } catch e { println(a) } println(e) }",
             vec!["unknown name `a`", "unknown name `e`"],
         ),
         (
@@ -1520,7 +1514,7 @@ fn functions_that_can_fail_are_declared_below_the_high_level() {
             vec!["`e` comes from a `catch` and cannot change"],
         ),
     ] {
-        let text = format!("{fail}{text}").replace("} print(e)", "}\nprint(e)");
+        let text = format!("{fail}{text}").replace("} println(e)", "}\nprintln(e)");
         let messages: Vec<_> = check(&text)
             .err()
             .unwrap_or_default()
@@ -1545,7 +1539,8 @@ fn high_level_functions_that_can_fail_are_found() {
     assert_eq!(found("m.b(1)"), 1);
     assert_eq!(found("m.c()"), 0);
     // A variable has a value after `try` if both ways give it one.
-    let text = "levelDefine: high\ntry:\n    a = 1\n    b = 1\nexcept: a = 2\nprint(a)\nprint(b)";
+    let text =
+        "levelDefine: high\ntry:\n    a = 1\n    b = 1\nexcept: a = 2\nprintln(a)\nprintln(b)";
     let errors = check(text).unwrap_err();
     assert_eq!(errors.len(), 1);
     assert_eq!(errors[0].message, "`b` may have no value here");

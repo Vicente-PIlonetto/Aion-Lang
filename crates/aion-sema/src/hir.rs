@@ -281,9 +281,9 @@ pub enum ExprKind {
     ToString(Box<Expr>),
     /// Joins two or more strings.
     Concat(Vec<Expr>),
-    /// The built-in `print`: writes a number, `bool` or `string`, and
-    /// a newline.
-    Print(Box<Expr>),
+    /// The built-in functions `print` and `println`: writes a number, `bool` or
+    /// `string` if there is one, and ends the line if the second part is true.
+    Print(Option<Box<Expr>>, bool),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

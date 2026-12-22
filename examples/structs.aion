@@ -15,8 +15,8 @@ large.name = "large"
 large.radius *= 4.0
 large.center.x += 10.0
 
-print(describe(small))
-print(describe(large))
+println(describe(small))
+println(describe(large))
 
 fn describe(c: Circle) -> string:
     return "{c.name}: radius {c.radius} at ({c.center.x}, {c.center.y})"

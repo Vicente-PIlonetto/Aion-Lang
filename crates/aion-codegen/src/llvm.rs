@@ -15,6 +15,8 @@ declare void @aion_rt_print_uint(i64)
 declare void @aion_rt_print_float(double)
 declare void @aion_rt_print_bool(i32)
 declare void @aion_rt_print_string(ptr)
+declare void @aion_rt_end_line()
+declare void @aion_rt_show()
 declare void @aion_rt_string_retain(ptr)
 declare void @aion_rt_string_release(ptr)
 declare ptr @aion_rt_string_append(ptr, ptr)
@@ -1190,9 +1192,13 @@ impl<'m, 'a> Body<'m, 'a> {
                 }
                 joined
             }
-            ExprKind::Print(arg) => {
-                let (kind, argument) = self.runtime_argument(arg);
-                self.line(&format!("call void @aion_rt_print_{kind}({argument})"));
+            ExprKind::Print(arg, ends_line) => {
+                if let Some(arg) = arg {
+                    let (kind, argument) = self.runtime_argument(arg);
+                    self.line(&format!("call void @aion_rt_print_{kind}({argument})"));
+                }
+                let end = if *ends_line { "end_line" } else { "show" };
+                self.line(&format!("call void @aion_rt_{end}()"));
                 return None;
             }
         })

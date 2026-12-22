@@ -441,7 +441,7 @@ def search_entries(name, content):
 
 
 HOME_PROGRAM = """\
-print(area(6, 7))
+println(area(6, 7))
 
 fn area(width: int, height: int):
     return width * height

@@ -5,7 +5,7 @@ A string is text in UTF-8, between double quotes. Put any expression between `{`
 ```aion
 name = "Ana"
 year = 2026
-print("Hello, {name}! Next year is {year + 1}.")
+println("Hello, {name}! Next year is {year + 1}.")
 ```
 
 ```output
@@ -20,9 +20,9 @@ Hello, Ana! Next year is 2027.
 line = "="
 for i in 0..3:
     line += line
-print(line)
-print(line + ">")
-print(line == "========")
+println(line)
+println(line + ">")
+println(line == "========")
 ```
 
 ```output
@@ -34,8 +34,8 @@ true
 Only strings can be joined to strings. Turn other values into text with `string(...)`, or put them between braces:
 
 ```aion
-print("Total: " + string(42))
-print("Total: {42}")
+println("Total: " + string(42))
+println("Total: {42}")
 ```
 
 ```output
@@ -54,7 +54,7 @@ Total: 42
 | `\u{1F980}` | Any Unicode character, by its code |
 
 ```aion
-print("A brace: \{ and a crab: \u{1F980}")
+println("A brace: \{ and a crab: \u{1F980}")
 ```
 
 ```output

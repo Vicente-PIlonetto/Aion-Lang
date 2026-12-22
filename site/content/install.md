@@ -73,7 +73,7 @@ aion --version
 This prints `aion 0.1.0-dev`. Now save this as `hello.aion`:
 
 ```aion
-print("Hello, AION!")
+println("Hello, AION!")
 ```
 
 ```output

@@ -38,8 +38,11 @@
 - [x] Lists, copied by value (ADR 0017)
 - [x] Errors that a program can handle, at every level (ADR 0018)
 - [ ] Types of errors, `finally` and a shorter way to pass an error on
-- [x] `std.io` (ADR 0019): read lines and files, write files and text without a line break
+- [x] `std.io` (ADR 0019): read lines and files, write files
 - [x] A part of the documentation for libraries, apart from the language
+- [x] `println` ends the line and `print` does not
+- [ ] `std.string`: at the medium and low levels, strings need this library (the owner asked
+  for it; needs an ADR)
 - [ ] Letters outside ASCII typed in the Windows console (needs `ReadConsoleW`)
 - [ ] Arguments of the program, and listing and deleting files
 - [ ] Remove, sort, search and slice lists

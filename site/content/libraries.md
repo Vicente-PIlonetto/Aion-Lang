@@ -4,7 +4,7 @@ A library is a set of functions that a program can import. The standard library 
 
 | Module | For | How to use it |
 | --- | --- | --- |
-| `std.io` | The keyboard, the screen and files | [High](std-io-high.md), [medium](std-io-medium.md), [low](std-io-low.md) |
+| `std.io` | The keyboard and files | [High](std-io-high.md), [medium](std-io-medium.md), [low](std-io-low.md) |
 
 Each library has one page for each [level](levels.md), with the examples written in the syntax of that level.
 
@@ -17,8 +17,8 @@ More modules will come. Libraries written by others need a package manager, whic
 ```aion
 import std.io
 
-io.write("Hello, ")
-io.write("AION!\n")
+io.write_file("greeting.txt", "Hello, AION!")
+println(io.read_file("greeting.txt"))
 ```
 
 ```output
@@ -28,9 +28,10 @@ Hello, AION!
 Name the functions to use them without the module:
 
 ```aion
-import std.io.{write}
+import std.io.{write_file, read_file}
 
-write("Hello!\n")
+write_file("greeting.txt", "Hello!")
+println(read_file("greeting.txt"))
 ```
 
 ```output
@@ -45,7 +46,8 @@ These need no import:
 
 | | |
 | --- | --- |
-| `print(value)` | Writes a value and ends the line |
+| `println(value)` | Writes a value and ends the line. `println()` only ends it |
+| `print(value)` | Writes a value and leaves the line open |
 | `len(list)` | How many elements a [list](lists.md) has |
 | `list.append(value)` | Adds an element to the end of a list |
 | `string(value)` | The [text](strings.md) of a value |

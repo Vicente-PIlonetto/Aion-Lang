@@ -26,14 +26,36 @@
 #include <windows.h>
 #else
 #include <sys/resource.h>
+#include <unistd.h>
 #endif
 
+/* Called after what `println` writes. */
+void aion_rt_end_line(void) {
+    putchar('\n');
+}
+
+/* Called after what `print` writes. A terminal shows text only once its line ends or
+ * the buffer is written out, so that happens here. */
+void aion_rt_show(void) {
+    static int is_terminal = -1;
+    if (is_terminal < 0) {
+#ifdef _WIN32
+        is_terminal = _isatty(_fileno(stdout)) != 0;
+#else
+        is_terminal = isatty(STDOUT_FILENO);
+#endif
+    }
+    if (is_terminal) {
+        fflush(stdout);
+    }
+}
+
 void aion_rt_print_int(int64_t value) {
-    printf("%" PRId64 "\n", value);
+    printf("%" PRId64, value);
 }
 
 void aion_rt_print_uint(uint64_t value) {
-    printf("%" PRIu64 "\n", value);
+    printf("%" PRIu64, value);
 }
 
 /* Enough for any `float`: a sign, 17 digits, a point and "e-324", or up to four
@@ -108,11 +130,10 @@ static int format_float(double value, char *out) {
 void aion_rt_print_float(double value) {
     char text[FLOAT_TEXT_SIZE];
     fwrite(text, 1, (size_t)format_float(value, text), stdout);
-    putchar('\n');
 }
 
 void aion_rt_print_bool(int32_t value) {
-    puts(value ? "true" : "false");
+    fputs(value ? "true" : "false", stdout);
 }
 
 /* The remainder that goes with rounding down, with the sign of `right`. */
@@ -275,7 +296,6 @@ AionString *aion_rt_string_from_bool(int32_t value) {
 
 void aion_rt_print_string(AionString *string) {
     fwrite(string->bytes, 1, (size_t)string->length, stdout);
-    putchar('\n');
     aion_rt_string_release(string);
 }
 
@@ -598,11 +618,6 @@ static int is_utf8(const char *bytes, int64_t length) {
     return 1;
 }
 
-void aion_rt_io_write(AionString *text) {
-    fwrite(text->bytes, 1, (size_t)text->length, stdout);
-    aion_rt_string_release(text);
-}
-
 /* Makes room for at least one more byte in a string with a single reference. */
 static AionString *grow(AionString *string) {
     if (string->length < string->capacity) {
@@ -616,7 +631,7 @@ static AionString *grow(AionString *string) {
 }
 
 AionString *aion_rt_io_read_line(void) {
-    /* A question written without a line break must be visible by now. */
+    /* Even if the output is not a terminal, a question comes before its answer. */
     fflush(stdout);
     AionString *line = new_string("", 0, 64);
     int byte;

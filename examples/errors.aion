@@ -5,9 +5,9 @@ levelDefine: high
 for total in [10, 7]:
     for people in [2, 0]:
         try:
-            print("{total} for {people}: {share(total, people)} each")
+            println("{total} for {people}: {share(total, people)} each")
         except error:
-            print("{total} for {people}: {error}")
+            println("{total} for {people}: {error}")
 
 fn share(total: int, people: int):
     if people == 0: raise "nobody to share with"

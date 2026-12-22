@@ -18,6 +18,7 @@ use results::Body;
 use structs::StepRef;
 
 const PRINT: &str = "print";
+const PRINTLN: &str = "println";
 const LEN: &str = "len";
 const MAIN: &str = "main";
 
@@ -232,7 +233,7 @@ impl<'a> Checker<'a> {
     }
 
     fn is_function(&self, name: &str) -> bool {
-        name == PRINT
+        is_print(name)
             || matches!(
                 self.item_named(name),
                 Some(Item::Function(_) | Item::Generic(_))
@@ -1183,14 +1184,8 @@ impl<'a> Checker<'a> {
         if name == LEN {
             return self.length(args, span);
         }
-        if conversion.is_none() && name != PRINT {
-            let mut diagnostic =
-                Diagnostic::error(callee.span, format!("unknown function `{name}`"));
-            if name == "println" {
-                diagnostic =
-                    diagnostic.with_help("it is written `print`, which also ends the line");
-            }
-            self.diagnostics.push(diagnostic);
+        if conversion.is_none() && !is_print(name) {
+            self.error(callee.span, format!("unknown function `{name}`"));
             self.unused_arguments(args);
             return None;
         }
@@ -1200,6 +1195,10 @@ impl<'a> Checker<'a> {
         let checked = self.arguments(args, &[wanted]);
         if let Some(ty) = conversion {
             return self.conversion(ty, callee, checked, span);
+        }
+        let ends_line = name == PRINTLN;
+        if ends_line && args.is_empty() {
+            return Some((hir::ExprKind::Print(None, ends_line), Type::Void));
         }
         self.expect_args(name, 1, args.len(), span)?;
         let arg = checked.into_iter().next()??;
@@ -1213,7 +1212,10 @@ impl<'a> Checker<'a> {
         } else {
             arg
         };
-        Some((hir::ExprKind::Print(Box::new(arg)), Type::Void))
+        Some((
+            hir::ExprKind::Print(Some(Box::new(arg)), ends_line),
+            Type::Void,
+        ))
     }
 
     fn template(&mut self, parts: &[ast::TemplatePart], span: Span) -> Option<hir::ExprKind> {
@@ -1363,6 +1365,11 @@ impl<'a> Checker<'a> {
         );
         None
     }
+}
+
+/// Whether a name is one of the built-in functions that write a value.
+fn is_print(name: &str) -> bool {
+    name == PRINT || name == PRINTLN
 }
 
 fn fits(value: i128, ty: Type) -> bool {

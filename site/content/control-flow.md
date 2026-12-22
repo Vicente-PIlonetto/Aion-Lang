@@ -7,11 +7,11 @@ A condition is always a `bool`; numbers do not count as true or false.
 ```aion
 temperature = 18
 if temperature < 10:
-    print("cold")
+    println("cold")
 elif temperature < 25:
-    print("mild")
+    println("mild")
 else:
-    print("hot")
+    println("hot")
 ```
 
 ```output
@@ -26,9 +26,9 @@ Combine conditions with `and`, `or` and `not`. `and` and `or` skip the right sid
 
 ```aion
 for i in 0..3:
-    print(i)
+    println(i)
 for i in 1..=2:
-    print("included: {i}")
+    println("included: {i}")
 ```
 
 ```output
@@ -52,7 +52,7 @@ while n != 1:
     else:
         n = 3 * n + 1
     steps += 1
-print("Reached 1 after {steps} steps")
+println("Reached 1 after {steps} steps")
 ```
 
 ```output
@@ -69,7 +69,7 @@ loop:
     n += 1
     if n % 3 != 0:
         continue
-    print(n)
+    println(n)
     if n >= 9:
         break
 ```

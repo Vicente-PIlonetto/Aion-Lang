@@ -32,9 +32,9 @@
 count = 0
 for n in 2..=30:
     if is_prime(n):
-        print(n)
+        println(n)
         count += 1
-print(count)
+println(count)
 
 fn is_prime(n: int) -> bool:
     divisor = 2
@@ -91,7 +91,7 @@ stop the program with a location too, instead of giving a wrong result.
 | **Operators** | `+ - * / %`, comparisons, `&& \|\| !`, joining and interpolating strings | Indexing and searching strings, slices |
 | **Statements** | `let`, `var`, assignment, `return`, `if`, `while`, `loop`, `for` over ranges and lists, `match`, `try` | `finally`, types of errors |
 | **Modules** | One per file, `import`, `public` functions and types | Packages |
-| **Library** | `print`, and `std.io` for the keyboard and files | Everything else, such as time, math and networks |
+| **Library** | `print`, `println`, and `std.io` for the keyboard and files | Everything else, such as time, math and networks |
 | **Platforms** | x86_64 Linux; macOS and Windows in CI | Everything else is untested |
 
 The compiler rejects what is missing with an error. Executables are still built without

@@ -7,7 +7,7 @@ use std::ops::Range;
 use super::enums::TAG;
 use super::generics::{Generic, GenericId, is_generic};
 use super::results::Body;
-use super::{Checker, MAIN, Module, PRINT};
+use super::{Checker, MAIN, Module, is_print};
 
 use crate::hir::{self, FunctionId, StructId, Type};
 use aion_ast as ast;
@@ -179,10 +179,10 @@ impl<'a> Checker<'a> {
         items.sort_by_key(|(name, _)| name.span.start);
         for (name, item) in items {
             let text = name.text.as_str();
-            if text == PRINT {
+            if is_print(text) {
                 self.error(
                     name.span,
-                    "`print` is a built-in function and cannot be redefined",
+                    format!("`{text}` is a built-in function and cannot be redefined"),
                 );
             } else if Type::from_name(text).is_some() {
                 self.type_name_reused(name);

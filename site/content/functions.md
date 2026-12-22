@@ -3,14 +3,14 @@
 A function lists its parameters, here with their types. `return` gives its result:
 
 ```aion
-print(area(6, 7))
+println(area(6, 7))
 greet("Ana")
 
 fn area(width: int, height: int):
     return width * height
 
 fn greet(name: string):
-    print("Hello, {name}!")
+    println("Hello, {name}!")
 ```
 
 ```output
@@ -25,8 +25,8 @@ The order of the functions in a file does not matter.
 The first `return` decides the type of the result, and the others must agree. You can also write it after `->`, which helps whoever reads the function and lets it return whole numbers as `float`:
 
 ```aion
-print(half(0))
-print(half(5))
+println(half(0))
+println(half(5))
 
 fn half(n: int) -> float:
     if n == 0: return 0
@@ -45,7 +45,7 @@ A function without a `return` that gives a value returns nothing. If the type of
 A function with a result has to return one whichever way it runs. The compiler checks that:
 
 ```aion error
-print(sign(5))
+println(sign(5))
 
 fn sign(n: int) -> int:
     if n > 0:
@@ -67,7 +67,7 @@ error: function `sign` can end without returning `int`
 A function can change its parameters. That never affects the caller, which keeps its own values:
 
 ```aion
-print(digits(2026))
+println(digits(2026))
 
 fn digits(n: int) -> int:
     count = 1
@@ -89,9 +89,9 @@ Leave out the type of a parameter, and the function takes values of any type tha
 fn add(a, b):
     return a + b
 
-print(add(1, 2))
-print(add(0.5, 0.25))
-print(add("ship", "yard"))
+println(add(1, 2))
+println(add(0.5, 0.25))
+println(add("ship", "yard"))
 ```
 
 ```output
@@ -106,7 +106,7 @@ The types are still checked before the program runs. When a call does not fit, t
 fn add(a, b):
     return a + b
 
-print(add(1, "yard"))
+println(add(1, "yard"))
 ```
 
 ```output
@@ -125,7 +125,7 @@ The compiler makes one version of the function for each combination of types it 
 A function can call itself. If it never stops, the program ends with a clear message instead of a crash:
 
 ```aion panic
-print(endless(1))
+println(endless(1))
 
 fn endless(n: int) -> int:
     return endless(n) + 1

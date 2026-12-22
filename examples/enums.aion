@@ -3,9 +3,9 @@ enum Shape:
     Rect(width: float, height: float)
     Empty
 
-print(describe(Shape.Circle(1.5)))
-print(describe(Shape.Rect(2, 3)))
-print(describe(Shape.Empty))
+println(describe(Shape.Circle(1.5)))
+println(describe(Shape.Rect(2, 3)))
+println(describe(Shape.Empty))
 
 fn describe(shape: Shape) -> string:
     match shape:
