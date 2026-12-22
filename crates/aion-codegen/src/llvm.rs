@@ -786,10 +786,22 @@ impl<'m, 'a> Body<'m, 'a> {
                     };
                     return self.divide(name, ty, lhs, rhs, span);
                 }
+                let quotient = if op == ArithOp::FloorDiv {
+                    self.divide("div", ty, lhs, rhs, span)
+                } else {
+                    let is_zero = self.assign(&format!("icmp eq {ty_name} {rhs}, 0"));
+                    self.panic_if(&is_zero, "division by zero", span);
+                    String::new()
+                };
+                // The remainder of -1 is always zero, but LLVM leaves it undefined for
+                // the smallest value. That of 1 is the same.
+                let is_minus_one = self.assign(&format!("icmp eq {ty_name} {rhs}, -1"));
+                let divisor = self.assign(&format!(
+                    "select i1 {is_minus_one}, {ty_name} 1, {ty_name} {rhs}"
+                ));
+                let rest = self.assign(&format!("srem {ty_name} {lhs}, {divisor}"));
                 // Where the remainder has the other sign than the right side, the
                 // result was cut off upwards.
-                let quotient = self.divide("div", ty, lhs, rhs, span);
-                let rest = self.assign(&format!("srem {ty_name} {lhs}, {rhs}"));
                 let signs = self.assign(&format!("xor {ty_name} {rest}, {rhs}"));
                 let differs = self.assign(&format!("icmp slt {ty_name} {signs}, 0"));
                 let has_rest = self.assign(&format!("icmp ne {ty_name} {rest}, 0"));

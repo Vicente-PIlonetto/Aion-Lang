@@ -117,7 +117,8 @@ public fn mix(a: u8, b: u8) -> u8 {
 | And, or, not | `and`, `or`, `not` | `&&`, `\|\|`, `!` |
 | Comment | `#` | `//` and `/* */` |
 | `7 / 2` | `3.5` | `3` |
-| `-7 // 2`, or `-7 / 2` | `-4`, rounded down | `-3`, cut off |
+| `-7 / 2` | `-3.5` | `-3`, cut off |
+| `-7 // 2` | `-4`, rounded down | `//` starts a comment |
 | `-7 % 2` | `1` | `-1` |
 | New variable | `x = 1`, `x: u8 = 1` | `var x = 1`, `let x = 1` |
 | Start of the program | Statements outside functions, or `main` | `main` |

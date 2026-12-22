@@ -1669,6 +1669,8 @@ print(7 // -2)
 print(-7 % 3)
 print(7 % -3)
 print(-6 % 3)
+print((-9223372036854775807 - 1) % -1)
+print(5 % -1)
 print(u8(200) / u8(100))
 print(3 / 1.5)
 print(7.5 // 2.0)
@@ -1692,7 +1694,7 @@ fn average(a, b, c): return (a + b + c) / 3
 ";
     let out = with_files("pydiv", &[("a.aion", text)], &["run", "a.aion"]);
     assert_eq!(stderr(&out), "");
-    let expected = "3.5\n3.0\n3\n-4\n-4\n2\n-2\n0\n2.0\n2.0\n3.0\n-4.0\n0.5\n-1.0\n9.0\ninf\n3.5\n4\n8.333333333333334\n1\n0.5\n";
+    let expected = "3.5\n3.0\n3\n-4\n-4\n2\n-2\n0\n0\n0\n2.0\n2.0\n3.0\n-4.0\n0.5\n-1.0\n9.0\ninf\n3.5\n4\n8.333333333333334\n1\n0.5\n";
     assert_eq!(stdout(&out), expected);
     let low = "levelDefine: low\nfn main() {\n    print(-7 / 2) // cut off\n    print(-7 % 3)\n}\n";
     let out = with_files("lowdiv", &[("a.aion", low)], &["run", "a.aion"]);
