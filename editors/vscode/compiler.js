@@ -85,9 +85,41 @@ function editorColumn(line, column) {
 /// The level a file declares. The compiler decides; this only picks the comments
 /// that the editor writes.
 function levelOf(text) {
-  const start = /^\uFEFF?(?:\s|(?:\/\/|#)[^\n]*|\/\*[\s\S]*?\*\/)*(?:levelDefine|level_define|LevelDefine|defineLevel|define_level|DefineLevel)[ \t]*:[ \t]*<?[ \t]*(\w+)/;
-  const found = start.exec(text.slice(0, 10000));
+  const declaration =
+    /(?:levelDefine|level_define|LevelDefine|defineLevel|define_level|DefineLevel)[ \t]*:[ \t]*<?[ \t]*(\w+)/y;
+  declaration.lastIndex = afterComments(text);
+  const found = declaration.exec(text);
   return found && ["medium", "low"].includes(found[1]) ? found[1] : "high";
+}
+
+/// Where the first text that is neither space nor a comment starts.
+function afterComments(text) {
+  let at = 0;
+  while (at < text.length) {
+    if (/\s/.test(text[at])) {
+      at++;
+    } else if (text[at] === "#" || text.startsWith("//", at)) {
+      const end = text.indexOf("\n", at);
+      at = end < 0 ? text.length : end;
+    } else if (text.startsWith("/*", at)) {
+      // They can contain others.
+      let depth = 0;
+      do {
+        if (text.startsWith("/*", at)) {
+          depth++;
+          at += 2;
+        } else if (text.startsWith("*/", at)) {
+          depth--;
+          at += 2;
+        } else {
+          at++;
+        }
+      } while (depth > 0 && at < text.length);
+    } else {
+      break;
+    }
+  }
+  return at;
 }
 
 module.exports = { findCompiler, check, parseErrors, editorColumn, levelOf };
