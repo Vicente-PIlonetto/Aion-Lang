@@ -41,6 +41,7 @@ pub struct Program {
     pub imports: Vec<Import>,
     pub structs: Vec<Struct>,
     pub enums: Vec<Enum>,
+    pub links: Vec<Link>,
     pub functions: Vec<Function>,
 }
 
@@ -89,7 +90,11 @@ pub enum ImportKind {
 pub struct Function {
     /// Whether other files may use it.
     pub is_public: bool,
+    /// Whether calls need an `unsafe` block, which its own body then is.
+    pub is_unsafe: bool,
     pub name: Name,
+    /// The names of the types it takes, as in `fn alloc<T>`. Only in the library.
+    pub types: Vec<Name>,
     pub params: Vec<Param>,
     /// The type after `->`, if written.
     pub result: Option<TypeRef>,
@@ -98,8 +103,28 @@ pub struct Function {
     pub body: Block,
     /// Whether the runtime defines it, so that it has no body. Only in the library.
     pub is_native: bool,
+    pub linkage: Linkage,
     /// Whether this is the `main` made of the statements outside functions.
     pub is_script: bool,
+}
+
+/// How a function is called and by what name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Linkage {
+    Aion,
+    /// `extern "C" fn`: called as C calls functions. If public, C can use its name.
+    C,
+    /// Declared in a block `extern "C"`, and defined somewhere else. It has no body.
+    Foreign {
+        is_variadic: bool,
+    },
+}
+
+/// What a block `extern "C" from "name"` needs: a file or a library.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Link {
+    pub name: String,
+    pub span: Span,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -151,20 +176,55 @@ pub struct VariantValue {
 /// The name of a type, such as `int`, `geometry.Point` or `list[int]`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TypeRef {
+    /// How many `*` are before it. The type of `**u8` is a pointer to a pointer.
+    pub pointers: usize,
     pub module: Option<Name>,
     pub name: Name,
     /// The first of two types in brackets, as in `map[string, int]`.
     pub key: Option<Box<TypeRef>>,
-    /// The only or last type in brackets after the name.
+    /// The only or last type in brackets after the name, or that of the elements of an
+    /// array or a view.
     pub element: Option<Box<TypeRef>>,
+    pub shape: Shape,
+    /// The types of the parameters of a function.
+    pub params: Vec<TypeRef>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Shape {
+    /// A type with a name.
+    Named,
+    /// `[T; 4]`. The name is empty and stands where the bracket is.
+    Array(u64),
+    /// `[]T`. The name is empty too.
+    View,
+    /// `fn T(A, B)`, a pointer to a function. The name is empty, and the element is the type
+    /// of the result, if there is one.
+    Function,
 }
 
 impl std::fmt::Display for TypeRef {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&"*".repeat(self.pointers))?;
         if let Some(module) = &self.module {
             write!(f, "{}.", module.text)?;
         }
         f.write_str(&self.name.text)?;
+        if self.shape == Shape::Function {
+            f.write_str("fn")?;
+            if let Some(result) = &self.element {
+                write!(f, " {result}")?;
+            }
+            let params: Vec<_> = self.params.iter().map(TypeRef::to_string).collect();
+            return write!(f, "({})", params.join(", "));
+        }
+        if let Some(element) = &self.element {
+            match self.shape {
+                Shape::Named | Shape::Function => {}
+                Shape::Array(length) => return write!(f, "[{element}; {length}]"),
+                Shape::View => return write!(f, "[]{element}"),
+            }
+        }
         match (&self.key, &self.element) {
             (Some(key), Some(element)) => write!(f, "[{key}, {element}]"),
             (_, Some(element)) => write!(f, "[{element}]"),
@@ -246,6 +306,10 @@ pub enum Stmt {
     },
     Break(Span),
     Continue(Span),
+    /// A block that can use what pointers point to.
+    Unsafe(Block),
+    /// Runs the block when the one around the statement ends.
+    Defer(Block),
     Expr(Expr),
 }
 
@@ -293,6 +357,8 @@ pub struct Place {
 pub enum Step {
     Field(Name),
     Index(Expr),
+    /// To what a pointer points to, as in `*p`. Covers the expression.
+    Deref(Span),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -314,7 +380,11 @@ pub enum ExprKind {
     Int(u128),
     Float(f64),
     Bool(bool),
+    /// The pointer to nothing.
+    Null,
     Str(String),
+    /// `b"text"`
+    Bytes(String),
     /// A string with interpolated values.
     Template(Vec<TemplatePart>),
     Name(String),
@@ -332,6 +402,8 @@ pub enum ExprKind {
         /// are at most two.
         path: Vec<Name>,
         callee: Name,
+        /// The types given to it, as in `alloc::<u8>(4)`.
+        types: Vec<TypeRef>,
         args: Vec<Arg>,
     },
     Field {
@@ -340,6 +412,11 @@ pub enum ExprKind {
     },
     /// `[1, 2]`
     List(Vec<Expr>),
+    /// `[0; 64]`
+    Repeat {
+        value: Box<Expr>,
+        length: u64,
+    },
     /// `{"a": 1}`. There are as many keys as values.
     Map {
         keys: Vec<Expr>,
@@ -388,6 +465,10 @@ pub enum TemplatePart {
 pub enum UnaryOp {
     Neg,
     Not,
+    /// `*p`, what a pointer points to.
+    Deref,
+    /// `&x`, a pointer to a variable or to a part of one.
+    Address,
 }
 
 impl UnaryOp {
@@ -395,6 +476,8 @@ impl UnaryOp {
         match self {
             UnaryOp::Neg => "-",
             UnaryOp::Not => "!",
+            UnaryOp::Deref => "*",
+            UnaryOp::Address => "&",
         }
     }
 }

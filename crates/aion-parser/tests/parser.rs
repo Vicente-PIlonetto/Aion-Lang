@@ -20,7 +20,10 @@ fn show(e: &Expr) -> String {
         ExprKind::Int(n) => n.to_string(),
         ExprKind::Float(n) => format!("{n:?}"),
         ExprKind::Bool(b) => b.to_string(),
+        ExprKind::Null => "null".to_string(),
         ExprKind::Str(s) => format!("{s:?}"),
+        ExprKind::Bytes(s) => format!("b{s:?}"),
+        ExprKind::Repeat { value, length } => format!("[{}; {length}]", show(value)),
         ExprKind::Template(parts) => {
             let parts: Vec<_> = parts
                 .iter()
@@ -36,7 +39,9 @@ fn show(e: &Expr) -> String {
         ExprKind::Binary { op, lhs, rhs } => {
             format!("({} {} {})", op.symbol(), show(lhs), show(rhs))
         }
-        ExprKind::Call { path, callee, args } => {
+        ExprKind::Call {
+            path, callee, args, ..
+        } => {
             let args: Vec<String> = args
                 .iter()
                 .map(|arg| match &arg.name {
@@ -116,9 +121,10 @@ fn show_stmt(s: &Stmt) -> String {
             let op = op.map_or("", |op| op.symbol());
             let mut place = target.variable.text.clone();
             for step in &target.steps {
-                place += &match step {
-                    Step::Field(name) => format!(".{}", name.text),
-                    Step::Index(index) => format!("[{}]", show(index)),
+                place = match step {
+                    Step::Field(name) => format!("{place}.{}", name.text),
+                    Step::Index(index) => format!("{place}[{}]", show(index)),
+                    Step::Deref(_) => format!("(*{place})"),
                 };
             }
             format!("{place} {op}= {}", show(value))
@@ -194,6 +200,8 @@ fn show_stmt(s: &Stmt) -> String {
             }
             text
         }
+        Stmt::Unsafe(body) => format!("unsafe {}", show_block(body)),
+        Stmt::Defer(body) => format!("defer {}", show_block(body)),
         Stmt::Break(_) => "break".to_string(),
         Stmt::Continue(_) => "continue".to_string(),
     }
@@ -342,7 +350,7 @@ fn reports_every_bad_statement_and_function() {
         errors("fn a() {\n f(,\n)\n *\n ok()\n}\nfn () {}\nfn b() { 1 + }"),
         [
             "expected an expression, found `,`",
-            "expected an expression, found `*`",
+            "pointers exist only in low-level files",
             "expected a function name, found `(`",
             "expected an expression, found `}`",
         ]
@@ -356,7 +364,7 @@ fn unimplemented_features_say_so_once() {
         [
             "`class` is not supported yet",
             "`const` is not supported yet",
-            "`defer` is not supported yet",
+            "`defer` exists only in low-level files",
         ]
     );
 }
@@ -422,7 +430,7 @@ fn parses_declarations_assignments_and_returns() {
 
 #[test]
 fn parses_parameters_and_results() {
-    let program = parse("fn f(a: int, b: bool,) -> string { return a }\nfn g(\n) {}").unwrap();
+    let program = parse("fn string f(a: int, b: bool,) { return a }\nfn g(\n) {}").unwrap();
     let f = &program.functions[0];
     let params: Vec<_> = f
         .params
@@ -479,7 +487,7 @@ fn an_error_in_control_flow_does_not_spread() {
         ),
         [
             "expected an expression, found `{`",
-            "expected an expression, found `*`",
+            "pointers exist only in low-level files",
             "expected an expression, found `else`",
             "expected a line break or `;`, found name `c`",
         ]
@@ -986,7 +994,7 @@ fn parses_error_handling() {
             "try {f[]} finally {}"
         ]
     );
-    let program = parse("fn f() -> int throws { }\nfn g() throws { }\nfn h() { }").unwrap();
+    let program = parse("fn int f() throws { }\nfn g() throws { }\nfn h() { }").unwrap();
     let throws: Vec<_> = program.functions.iter().map(|f| f.throws).collect();
     assert_eq!(throws, [true, true, false]);
     assert_eq!(
@@ -1059,4 +1067,146 @@ fn low_files_convert_with_as_and_parse() {
     // The other levels call the type instead.
     let found = errors("fn main() { let a = b as u8 }");
     assert_eq!(found, ["`as` converts numbers only at the low level"]);
+}
+
+#[test]
+fn the_type_of_a_result_goes_where_the_level_writes_it() {
+    let help = |text: &str| {
+        let errors = parse(text).unwrap_err();
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        (errors[0].message.clone(), errors[0].help.clone().unwrap())
+    };
+    for level in ["medium", "low"] {
+        let start = format!("levelDefine: {level}\n");
+        let program = parse(&format!(
+            "{start}fn m.P a() {{ }}\nfn list[int] b() throws {{ }}\nfn c() {{ }}"
+        ))
+        .unwrap();
+        let results: Vec<_> = program
+            .functions
+            .iter()
+            .map(|f| f.result.as_ref().map(TypeRef::to_string))
+            .collect();
+        assert_eq!(
+            results,
+            [Some("m.P".into()), Some("list[int]".into()), None]
+        );
+        assert_eq!(
+            help(&format!("{start}fn f() -> list[u8] {{ }}")),
+            (
+                "the type of the result goes before the name of the function".into(),
+                "write `fn list[u8] f(...)`".into()
+            )
+        );
+    }
+    parse("levelDefine: high\nfn f() -> int: return 1").unwrap();
+    assert_eq!(
+        help("levelDefine: high\nfn int f(): return 1"),
+        (
+            "high-level files write the type of the result after the parameters".into(),
+            "write `fn f(...) -> int`".into()
+        )
+    );
+}
+
+#[test]
+fn declarations_are_private_unless_public() {
+    let program = parse(
+        "public struct A { private x: int, public y: int, z: int }\nprivate enum B { C }\n\
+         private fn f() { }\npublic fn g() { }\nfn h() { }",
+    )
+    .unwrap();
+    let fields: Vec<_> = program.structs[0]
+        .fields
+        .iter()
+        .map(|f| f.is_public)
+        .collect();
+    assert_eq!(fields, [false, true, false]);
+    assert!(program.structs[0].is_public && !program.enums[0].is_public);
+    let functions: Vec<_> = program.functions.iter().map(|f| f.is_public).collect();
+    assert_eq!(functions, [false, true, false]);
+    assert_eq!(
+        errors("public private fn f() { }"),
+        ["a declaration is either `public` or `private`, written once"]
+    );
+}
+
+#[test]
+fn pointers_are_only_for_the_low_level() {
+    let low = |text: &str| parse(&format!("levelDefine: low\nfn main() {{ {text} }}"));
+    let value = |text: &str| {
+        let program = low(text).unwrap();
+        match &program.functions[0].body.statements[0] {
+            Stmt::Expr(value) => show(value),
+            other => panic!("{other:?}"),
+        }
+    };
+    assert_eq!(value("f(*p.x + -*q[1])"), "f[(+ (* p.x) (- (* (q)[1])))]");
+    assert_eq!(
+        value("f(&a.b == null, a && *b)"),
+        "f[(== (& a.b) null) (&& a (* b))]"
+    );
+    let program = low("let p: **m.Point = null").unwrap();
+    let Stmt::Let { ty: Some(ty), .. } = &program.functions[0].body.statements[0] else {
+        panic!("a variable was expected");
+    };
+    assert_eq!(ty.to_string(), "**m.Point");
+    let program =
+        low("*p = 1; (*p).x = 1; **p += 1; p.x[1] = 2; *p[1].x = 1; defer unsafe { f() }");
+    let program = program.unwrap();
+    let statements = &program.functions[0].body.statements;
+    let shown: Vec<_> = statements.iter().map(show_stmt).collect();
+    assert_eq!(
+        shown,
+        [
+            "(*p) = 1",
+            "(*p).x = 1",
+            "(*(*p)) += 1",
+            "p.x[1] = 2",
+            "(*p[1].x) = 1",
+            "defer {unsafe {f[]}}",
+        ]
+    );
+    assert!(low("f(1).x = 1").is_err());
+
+    for (text, message) in [
+        ("let a: *u8 = 1", "pointers exist only in low-level files"),
+        ("f(&a)", "pointers exist only in low-level files"),
+        ("*a = 1", "pointers exist only in low-level files"),
+        ("f(null)", "`null` exists only in low-level files"),
+        ("unsafe { }", "`unsafe` exists only in low-level files"),
+        ("defer f()", "`defer` exists only in low-level files"),
+    ] {
+        assert_eq!(
+            errors(&format!("fn main() {{ {text} }}")),
+            [message],
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn functions_can_be_unsafe_and_take_types() {
+    let program = parse("levelDefine: low\npublic unsafe fn i32 f() { }\nunsafe fn g() { }\nfn main() { h(m.a::<*u8>(1), b::<u8>()) }").unwrap();
+    let is_unsafe: Vec<_> = program.functions.iter().map(|f| f.is_unsafe).collect();
+    assert_eq!(is_unsafe, [true, true, false]);
+    let Stmt::Expr(Expr {
+        kind: ExprKind::Call { args, .. },
+        ..
+    }) = &program.functions[2].body.statements[0]
+    else {
+        panic!("a call was expected");
+    };
+    let types: Vec<_> = args
+        .iter()
+        .map(|arg| match &arg.value.kind {
+            ExprKind::Call { types, .. } => types[0].to_string(),
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    assert_eq!(types, ["*u8", "u8"]);
+    assert_eq!(
+        errors("unsafe fn f() { }"),
+        ["`unsafe` exists only in low-level files"]
+    );
 }

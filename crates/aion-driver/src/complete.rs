@@ -55,7 +55,7 @@ pub fn complete(
     let endings: &[&str] = if lexed.level == Level::High {
         &["", ": pass", " = 0"]
     } else {
-        &["", " {}", " = 0", " => {}"]
+        &["", " {}", " = 0", " => {}", " f() {}"]
     };
     let closed = place.closers();
     // What follows on the line may belong to what is written or get in its way.
@@ -70,7 +70,7 @@ pub fn complete(
             break;
         }
     }
-    if *place.previous(1) != TokenKind::Arrow {
+    if !matches!(place.previous(1), TokenKind::Arrow | TokenKind::Fn) {
         // Only a function can give nothing.
         found.retain(|item| item.label != "void");
     }
@@ -131,17 +131,20 @@ impl<'a> Place<'a> {
 
     /// Whether the word is a name that the program gives to something.
     fn names_something_new(&self) -> bool {
-        !self.starts_line
-            && matches!(
-                self.previous(1),
-                TokenKind::Let
-                    | TokenKind::Var
-                    | TokenKind::Fn
-                    | TokenKind::Struct
-                    | TokenKind::Enum
-                    | TokenKind::For
-                    | TokenKind::Namespace
-            )
+        if self.starts_line {
+            return false;
+        }
+        match self.previous(1) {
+            // Below the high level, the type of a result comes before the name.
+            TokenKind::Fn => self.level == Level::High,
+            TokenKind::Let
+            | TokenKind::Var
+            | TokenKind::Struct
+            | TokenKind::Enum
+            | TokenKind::For
+            | TokenKind::Namespace => true,
+            _ => false,
+        }
     }
 
     /// The names before the word if it belongs to the path of an import.
@@ -205,13 +208,24 @@ impl<'a> Place<'a> {
         let mut words = Vec::new();
         if starts_statement {
             match self.block {
-                TokenKind::Struct => return vec!["public"],
+                TokenKind::Struct => return vec!["private", "public"],
                 TokenKind::Enum | TokenKind::Import => return words,
                 TokenKind::Match => return vec!["else", "false", "true"],
                 _ => {}
             }
             if *self.block == TokenKind::Eof {
-                words.extend(["enum", "fn", "import", "namespace", "public", "struct"]);
+                words.extend([
+                    "enum",
+                    "fn",
+                    "import",
+                    "namespace",
+                    "private",
+                    "public",
+                    "struct",
+                ]);
+                if self.level == Level::Low {
+                    words.push("extern");
+                }
                 if !is_high {
                     return words;
                 }
@@ -224,16 +238,23 @@ impl<'a> Place<'a> {
             } else {
                 &["catch", "finally", "let", "throw", "var"][..]
             });
+            if self.level == Level::Low {
+                words.extend(["defer", "unsafe"]);
+            }
         }
         if starts_statement || !found.is_empty() && !is_type_list(found) {
             words.extend(["false", "true"]);
             words.extend(is_high.then_some("not"));
+            words.extend((self.level == Level::Low).then_some("null"));
         }
         if starts_statement || !found.is_empty() {
             return words;
         }
         match previous {
-            TokenKind::Public => words.extend(["enum", "fn", "struct"]),
+            TokenKind::Public | TokenKind::Private => {
+                words.extend(["enum", "fn", "struct"]);
+                words.extend((self.level == Level::Low).then_some("extern"));
+            }
             TokenKind::Else => words.extend((!is_high).then_some("if")),
             TokenKind::Ident(_) if *self.previous(2) == TokenKind::For => words.push("in"),
             TokenKind::RParen if !is_high && self.is_after_parameters() => words.push("throws"),
@@ -243,6 +264,7 @@ impl<'a> Place<'a> {
             | TokenKind::Int(_)
             | TokenKind::Float(_)
             | TokenKind::Str(_)
+            | TokenKind::Bytes(_)
             | TokenKind::StrEnd(_)
             | TokenKind::True
             | TokenKind::False => match self.level {
@@ -250,6 +272,7 @@ impl<'a> Place<'a> {
                 Level::Medium => {}
                 Level::Low => words.push("as"),
             },
+            TokenKind::Defer => words.push("unsafe"),
             _ => {}
         }
         words
@@ -260,7 +283,12 @@ impl<'a> Place<'a> {
         let start = line.find(|token| {
             token.newline_before || matches!(token.kind, TokenKind::Fn | TokenKind::Eof)
         });
-        start.is_some_and(|token| matches!(token.kind, TokenKind::Fn | TokenKind::Public))
+        start.is_some_and(|token| {
+            matches!(
+                token.kind,
+                TokenKind::Fn | TokenKind::Public | TokenKind::Private
+            )
+        })
     }
 }
 

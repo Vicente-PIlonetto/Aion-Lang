@@ -59,6 +59,9 @@ impl<'a> Checker<'a> {
             ty = match ty {
                 Type::List(id) => self.lists[id.0],
                 Type::Map(id) => self.maps[id.0].1,
+                Type::Pointer(id) => self.pointers[id.0],
+                Type::Array(id) => self.arrays[id.0].0,
+                Type::View(id) => self.views[id.0],
                 _ => return ty,
             };
         }
@@ -71,6 +74,9 @@ impl<'a> Checker<'a> {
         wanted: Option<Type>,
         span: Span,
     ) -> Option<(hir::ExprKind, Type)> {
+        if let Some(Type::Array(id)) = wanted {
+            return self.array(elements, id, span);
+        }
         let mut element = match wanted {
             Some(Type::List(id)) => Some(self.lists[id.0]),
             _ => None,
@@ -146,8 +152,12 @@ impl<'a> Checker<'a> {
     }
 
     pub(super) fn element_of(&mut self, ty: Type, span: Span) -> Option<Type> {
-        if let Type::List(id) = ty {
-            return Some(self.lists[id.0]);
+        if let Type::Pointer(id) = ty {
+            self.needs_unsafe(span, "using what a pointer points to");
+            return Some(self.pointers[id.0]);
+        }
+        if let Some(element) = self.elements_of(ty) {
+            return Some(element);
         }
         let ty = self.show(ty);
         self.diagnostics.push(
@@ -174,7 +184,7 @@ impl<'a> Checker<'a> {
         let mut args_checked = self.arguments(args, &[]);
         self.expect_args("len", 1, args.len(), span)?;
         let list = args_checked.remove(0)?;
-        if !matches!(list.ty, Type::List(_) | Type::Map(_)) {
+        if self.elements_of(list.ty).is_none() && !matches!(list.ty, Type::Map(_)) {
             let found = self.show(list.ty);
             let mut error = Diagnostic::error(
                 list.span,
@@ -193,7 +203,9 @@ impl<'a> Checker<'a> {
     /// expression is something else.
     pub(super) fn append(&mut self, expr: &ast::Expr) -> Option<Option<hir::Stmt>> {
         let (variable, steps, args) = match &expr.kind {
-            ast::ExprKind::Call { path, callee, args } if callee.text == APPEND => {
+            ast::ExprKind::Call {
+                path, callee, args, ..
+            } if callee.text == APPEND => {
                 let (variable, fields) = path.split_first()?;
                 let steps = fields.iter().map(StepRef::Field).collect();
                 (variable.clone(), steps, args)
@@ -256,12 +268,17 @@ impl<'a> Checker<'a> {
         base: &ast::Expr,
         start: Option<&ast::Expr>,
         end: Option<&ast::Expr>,
+        span: Span,
     ) -> Option<(hir::ExprKind, Type)> {
         let list = self.expr(base, None);
         let start = start.map(|start| self.index(start));
         let end = end.map(|end| self.index(end));
         let list = list?;
         let ty = list.ty;
+        if matches!(ty, Type::Array(_) | Type::View(_) | Type::Pointer(_)) {
+            let (start, end) = (or_wrong(start)?, or_wrong(end)?);
+            return self.view(base, list, start, end, span);
+        }
         if !matches!(ty, Type::List(_)) {
             let shown = self.show(ty);
             let help = if ty == Type::String {
@@ -321,7 +338,12 @@ impl<'a> Checker<'a> {
                 Diagnostic::error(name.span, "`parse` needs the type to convert to")
                     .with_help("write it, as in `text.parse::<i32>()`"),
             ),
-            _ => self.error(name.span, "methods are not supported yet"),
+            _ => {
+                if let Some(function) = self.callable_field(base, name) {
+                    return self.call_pointer(function, args, span);
+                }
+                self.error(name.span, "methods are not supported yet");
+            }
         }
         self.unused_arguments(args);
         None
@@ -513,9 +535,8 @@ impl<'a> Checker<'a> {
         }
         let mut element = None;
         if let Some(list) = &list {
-            if let Type::List(id) = list.ty {
-                element = Some(self.lists[id.0]);
-            } else {
+            element = self.elements_of(list.ty);
+            if element.is_none() {
                 let ty = self.show(list.ty);
                 let mut error = Diagnostic::error(span, format!("cannot go through `{ty}`"));
                 error = error.with_help(if matches!(list.ty, Type::Int(_)) {
@@ -551,7 +572,7 @@ impl<'a> Checker<'a> {
         let next = expr(hir::ExprKind::Element(read(), index), element);
         let mut rounds = vec![set(variable, next)];
         rounds.extend(body);
-        Some(hir::Stmt::Block(vec![
+        let mut statements = vec![
             set(whole, list),
             hir::Stmt::For {
                 variable: position,
@@ -560,9 +581,12 @@ impl<'a> Checker<'a> {
                 inclusive: false,
                 body: rounds,
             },
+        ];
+        if matches!(ty, Type::List(_)) {
             // Without this, changing the list later would copy it.
-            set(whole, expr(hir::ExprKind::List(Vec::new()), ty)),
-        ]))
+            statements.push(set(whole, expr(hir::ExprKind::List(Vec::new()), ty)));
+        }
+        Some(hir::Stmt::Block(statements))
     }
 
     /// Adds a variable that the program cannot name.
@@ -580,7 +604,7 @@ impl<'a> Checker<'a> {
         let mut statements = Vec::new();
         for (step, _) in &mut place.steps {
             let expr = match step {
-                Step::Field(_) => continue,
+                Step::Field(_) | Step::Deref(_) => continue,
                 Step::Index(index) => &mut *index.value,
                 Step::Key(key) => key,
             };
@@ -708,6 +732,13 @@ pub(super) fn parts(mut expr: &ast::Expr) -> Option<(ast::Name, Vec<StepRef<'_>>
             ast::ExprKind::Index { base, index } => {
                 steps.push(StepRef::Index(index));
                 expr = base;
+            }
+            ast::ExprKind::Unary {
+                op: ast::UnaryOp::Deref,
+                operand,
+            } => {
+                steps.push(StepRef::Deref(expr.span));
+                expr = operand;
             }
             ast::ExprKind::Name(text) => {
                 steps.reverse();

@@ -12,7 +12,7 @@ fn main() {
     println("The final grade is {final_grade}");
 }
 
-fn average(a: f64, b: f64, c: f64) -> f64 {
+fn f64 average(a: f64, b: f64, c: f64) {
     return (a + b + c) / 3;
 }
 ```
@@ -24,7 +24,8 @@ The final grade is 8.0
 - Everything goes inside functions, and the program starts in `main`.
 - `let` declares a variable that stays the same, and `var` one that can change. Both need a type.
 - Parameters need a type and no `let`. They cannot change.
-- The type of a result comes after `->`. Without it, the function returns nothing.
+- The type of a result comes before the name of the function, as in C. Without it, the function returns nothing.
+- Other files can use only what is `public`. Writing `private` is optional.
 - `println` writes a value and ends the line, and `print` leaves it open. `{ }` inside a string shows a value.
 - Printing a text needs nothing else. Other uses of strings need [`import std.string`](std-string-low.md).
 - A `;` at the end of a line is optional.
@@ -156,14 +157,14 @@ fn main() {
     println("{p.x} {p.y}")
 }
 
-fn apply(p: Point, move_by: Move) -> Point {
+fn Point apply(p: Point, move_by: Move) {
     match move_by {
         Stay => return p
         By(offset) => return add(p, offset)
     }
 }
 
-fn add(a: Point, b: Point) -> Point {
+fn Point add(a: Point, b: Point) {
     return Point(x: a.x + b.x, y: a.y + b.y)
 }
 ```
@@ -241,7 +242,7 @@ fn main() {
     }
 }
 
-fn half(n: i32) -> i32 throws {
+fn i32 half(n: i32) throws {
     if n % 2 != 0 { throw "the number is odd"; }
     return n / 2;
 }
@@ -254,6 +255,88 @@ Sorry: the number is odd
 
 A function that can fail says so with `throws`. [Errors and panics](errors.md) explains them.
 
+## Pointers
+
+```aion
+levelDefine: low
+
+fn void add(total: *i32, value: i32) {
+    unsafe { *total += value; }
+}
+
+fn main() {
+    var total: i32 = 40;
+    defer println(0);
+    add(&total, 2);
+    println(total);
+    let nothing: *i32 = null;
+    println(nothing == null);
+}
+```
+
+```output
+42
+true
+0
+```
+
+`defer` runs a statement when its block ends. [Pointers](pointers.md) explains both.
+
+## Arrays and views
+
+`[T; n]` holds `n` values and `[]T` leads to any number of them. `b"text"` is a view of bytes:
+
+```aion
+levelDefine: low
+
+fn main() {
+    var data: [u8; 4] = [0; 4];
+    data[1] = 7;
+    unsafe {
+        let view: []u8 = data[1..3];
+        view[1] = 8;
+    }
+    println(data);
+    println(b"hi");
+}
+```
+
+```output
+[0, 7, 8, 0]
+[104, 105]
+```
+
+[Arrays and views](arrays.md) explains them.
+
+## Functions of C
+
+A block `extern "C"` declares functions of C, and `extern "C" fn` makes one that C can call. `fn i32(i32)` is the type of a pointer to a function:
+
+```aion
+levelDefine: low
+
+extern "C" {
+    fn i32 abs(x: i32);
+}
+
+extern "C" fn i32 twice(x: i32) { return x * 2; }
+
+fn main() {
+    let change: fn i32(i32) = &twice;
+    unsafe {
+        println(abs(-4));
+        println(change(4));
+    }
+}
+```
+
+```output
+4
+8
+```
+
+[C and Rust](c-and-rust.md) explains them.
+
 ## Operators
 
 From the one that binds tightest to the loosest:
@@ -261,8 +344,8 @@ From the one that binds tightest to the loosest:
 | Operators | Meaning |
 | --- | --- |
 | `a.b`, `a[i]`, `f(x)` | Field, element, call |
-| `-a`, `!a` | Negative, not |
-| `a as i32` | Convert a number |
+| `-a`, `!a`, `*p`, `&a` | Negative, not, what a pointer points to, address |
+| `a as i32` | Convert a number or a pointer |
 | `*`, `/`, `%` | Multiply, divide, remainder. Between whole numbers, `/` cuts off the fraction |
 | `+`, `-` | Add, or join strings with `std.string`, subtract |
 | `==`, `!=`, `<`, `<=`, `>`, `>=` | Compare. They cannot be chained |

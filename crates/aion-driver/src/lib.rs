@@ -4,15 +4,17 @@ mod complete;
 mod link;
 mod load;
 
+use std::ffi::OsString;
 use std::fs;
 use std::path::Path;
 
 use aion_diagnostics::{Diagnostic, SourceFile};
-use aion_sema::hir;
+use aion_sema::{Module, hir};
 
 pub use aion_diagnostics::json_string;
 pub use aion_sema::Completion;
 pub use complete::complete;
+pub use link::Kind;
 
 /// Why a command failed, ready to show to the user.
 #[derive(Debug)]
@@ -55,7 +57,7 @@ pub struct CheckOptions {
 pub fn check(input: &Path, options: CheckOptions) -> Result<(), Error> {
     let load::Loaded { sources, modules } = load::load(input, options.text)?;
     let result = if options.is_module {
-        aion_sema::check_library(&modules)
+        aion_sema::check_library(&modules).map(|_| ())
     } else {
         aion_sema::check(&modules).map(|_| ())
     };
@@ -64,14 +66,29 @@ pub fn check(input: &Path, options: CheckOptions) -> Result<(), Error> {
 
 /// Compiles a source file to textual LLVM IR.
 pub fn emit_llvm(input: &Path) -> Result<String, Error> {
-    let (sources, program) = front_end(input)?;
+    let (sources, _, program) = front_end(input, Kind::Program)?;
     Ok(aion_codegen::generate(&program, &sources))
 }
 
-/// Compiles a source file to a native executable at `output`.
-pub fn build(input: &Path, output: &Path) -> Result<(), Error> {
-    let (sources, program) = front_end(input)?;
+/// Compiles a source file to a native executable at `output`, or to a shared library with
+/// its `public extern "C"` functions.
+pub fn build(input: &Path, output: &Path, kind: Kind) -> Result<(), Error> {
+    let (sources, modules, program) = front_end(input, kind)?;
+    if kind == Kind::Library && !program.functions.iter().any(|f| f.is_exported) {
+        return Err(Error::Environment(format!(
+            "`{}` has no `public extern \"C\" fn`, so the library would be empty",
+            input.display()
+        )));
+    }
+    let links = link::links(&modules, &sources)?;
     let ir = aion_codegen::generate(&program, &sources);
+    let is_link = |link: &OsString| is_same_file(Path::new(link), output);
+    if links.iter().any(is_link) {
+        return Err(Error::Environment(format!(
+            "output `{}` would overwrite a file it is made of",
+            output.display()
+        )));
+    }
     if sources
         .iter()
         .any(|source| is_same_file(Path::new(source.name()), output))
@@ -86,18 +103,20 @@ pub fn build(input: &Path, output: &Path) -> Result<(), Error> {
             Error::Environment(format!("cannot create `{}`: {e}", parent.display()))
         })?;
     }
-    link::link(&ir, output, &link::TempDir::new()?)
+    link::link(&ir, &links, kind, output, &link::TempDir::new()?)
 }
 
 /// Compiles a source file to a temporary executable, runs it and returns its
 /// exit code. The program gets `args`.
 pub fn run(input: &Path, args: &[String]) -> Result<i32, Error> {
-    let ir = emit_llvm(input)?;
+    let (sources, modules, program) = front_end(input, Kind::Program)?;
+    let links = link::links(&modules, &sources)?;
+    let ir = aion_codegen::generate(&program, &sources);
     let temp = link::TempDir::new()?;
     let program = temp
         .path()
         .join(format!("program{}", std::env::consts::EXE_SUFFIX));
-    link::link(&ir, &program, &temp)?;
+    link::link(&ir, &links, Kind::Program, &program, &temp)?;
     let status = std::process::Command::new(&program)
         .args(args)
         .status()
@@ -107,10 +126,21 @@ pub fn run(input: &Path, args: &[String]) -> Result<i32, Error> {
 
 /// Checking runs only if every file was parsed, so that one mistake does not
 /// cause a trail of unrelated errors.
-fn front_end(input: &Path) -> Result<(Vec<SourceFile>, hir::Program), Error> {
+fn front_end(
+    input: &Path,
+    kind: Kind,
+) -> Result<(Vec<SourceFile>, Vec<Module>, hir::Program), Error> {
     let load::Loaded { sources, modules } = load::load(input, None)?;
-    match aion_sema::check(&modules) {
-        Ok(program) => Ok((sources, program)),
+    let checked = match kind {
+        Kind::Program => aion_sema::check(&modules),
+        // Who uses it has the `main`.
+        Kind::Library => aion_sema::check_library(&modules).map(|program| hir::Program {
+            main: None,
+            ..program
+        }),
+    };
+    match checked {
+        Ok(program) => Ok((sources, modules, program)),
         Err(diagnostics) => Err(load::program_error(diagnostics, &sources)),
     }
 }

@@ -12,7 +12,7 @@ level          = "high" | "medium" | "low" ;
 (* ---- Syntax ------------------------------------------------------------ *)
 
 program        = { ";" }, [ namespace, { ";" } ], { import, { ";" } },
-                 { ( function | struct | enum ), { ";" } }, end of file ;
+                 { ( function | struct | enum | extern block ), { ";" } }, end of file ;
 
 namespace      = "namespace", path, terminator ;
 import         = "import", path,
@@ -20,22 +20,37 @@ import         = "import", path,
                  | ".", "{", identifier, { ",", identifier }, [ "," ], "}" ], terminator ;
 path           = identifier, { ".", identifier } ;
 
-function       = [ "public" ], "fn", identifier, "(", [ parameters ], ")", [ "->", type ], [ "throws" ], block ;
+(* A function without a type gives nothing. *)
+function       = [ visibility ], [ "extern", '"C"' ], [ "unsafe" ], "fn", [ type ], identifier, "(", [ parameters ], ")", [ "throws" ], block ;
+
+(* "extern" only at the low level. The strings after "from" name files and libraries. *)
+extern block   = "extern", '"C"', [ "from", string, { ",", string } ],
+                 "{", { ";" }, { foreign function, terminator, { ";" } }, "}" ;
+foreign function = [ visibility ], [ "unsafe" ], "fn", [ type ], identifier,
+                 "(", [ parameters | [ parameter, { ",", parameter }, "," ], "..." ], ")" ;
+
+(* What is private, as everything is by default, can only be used in its own file. *)
+visibility     = "public" | "private" ;
 parameters     = parameter, { ",", parameter }, [ "," ] ;
 parameter      = identifier, ":", type, [ default ] ;
 default        = "=", expression ;    (* a number, "true", "false" or a string *)
-type           = [ identifier, "." ], identifier | "list", "[", type, "]" ;
-struct         = [ "public" ], "struct", identifier, "{", { ";" },
+type           = { "*" }, plain type ;                     (* "*" only at the low level *)
+plain type     = [ identifier, "." ], identifier | "list", "[", type, "]"
+               | "[", type, ";", integer, "]" | "[", "]", type    (* only at the low level *)
+               | "fn", [ type ], "(", [ type, { ",", type }, [ "," ] ], ")" ;    (* same *)
+struct         = [ visibility ], "struct", identifier, "{", { ";" },
                  { field, field end, { ";" } }, "}" ;
-field          = [ "public" ], identifier, ":", type ;
+field          = [ visibility ], identifier, ":", type ;
 field end      = "," | terminator ;
-enum           = [ "public" ], "enum", identifier, "{", { ";" },
+enum           = [ visibility ], "enum", identifier, "{", { ";" },
                  { variant, field end, { ";" } }, "}" ;
 variant        = identifier, [ "(", value, { ",", value }, [ "," ], ")" ] ;
 value          = identifier, ":", type ;
 block          = "{", { ";" }, { statement, { ";" } }, "}" ;
 statement      = ( declaration | assignment | return | if | while | loop
-                 | for | match | try | throw | "break" | "continue" | expression ), terminator ;
+                 | for | match | try | throw | unsafe | defer | "break" | "continue" | expression ), terminator ;
+unsafe         = "unsafe", block ;                         (* only at the low level *)
+defer          = "defer", ( block | statement without its terminator ) ;   (* same *)
 throw          = "throw", expression ;
 try            = "try", block,
                  ( catch, { catch }, [ "finally", block ] | "finally", block ) ;
@@ -43,6 +58,7 @@ catch          = "catch", [ identifier | type, [ "as", identifier ] ], block ;
 declaration    = ( "let" | "var" ), identifier, [ ":", type ], "=", expression ;
 assignment     = place, ( "=" | "+=" | "-=" | "*=" | "/=" | "%=" ), expression ;
 place          = identifier, { ".", identifier | "[", expression, "]" } ;
+                                     (* and at the low level also "*" and "(" *p ")" *)
 return         = "return", [ expression ] ;
 if             = "if", expression, block, { "else", "if", expression, block },
                  [ "else", block ] ;
@@ -69,18 +85,20 @@ comparison operator = "==" | "!=" | "<" | "<=" | ">" | ">=" ;
 sum            = product, { ( "+" | "-" ), product } ;
 product        = converted, { ( "*" | "/" | "%" ), converted } ;
 converted      = unary, { "as", type } ;                  (* "as" only at the low level *)
-unary          = { "-" | "!" }, postfix ;
+unary          = { "-" | "!" | "*" | "&" }, postfix ;      (* "*" and "&" only at the low level *)
 postfix        = primary, { ".", identifier, [ arguments ] | parse | "[", ( expression | slice ), "]" } ;
 slice          = [ expression ], "..", [ expression ] ;
 parse          = ".", "parse", ":", ":", "<", type, ">", "(", ")" ;   (* only at the low level *)
-primary        = integer | float | string | "true" | "false" | identifier | call
+primary        = integer | float | string | bytes | "true" | "false" | "null" | identifier | call
                | "(", expression, ")" | list | map ;
-list           = "[", [ expression, { ",", expression }, [ "," ] ], "]" ;
+list           = "[", [ expression, { ",", expression }, [ "," ] ], "]"
+               | "[", expression, ";", integer, "]" ;     (* an array, only at the low level *)
 map            = "{", [ entry, { ",", entry }, [ "," ] ], "}" ;
                                      (* not directly after "if", "while", "match" or "in",
                                         except in high-level files *)
 entry          = expression, ":", expression ;
-call           = [ identifier, ".", [ identifier, "." ] ], identifier, arguments ;
+call           = [ identifier, ".", [ identifier, "." ] ], identifier,
+                 [ ":", ":", "<", type, ">" ], arguments ;       (* types only at the low level *)
 arguments      = "(", [ argument, { ",", argument }, [ "," ] ], ")" ;
 argument       = [ identifier, ":" ], expression ;
 
@@ -101,9 +119,10 @@ argument       = [ identifier, ":" ], expression ;
    keyword that begins a statement. Every line of a block has the same indentation. *)
 program        = { ";" }, [ namespace, { ";" } ], { import, { ";" } },
                  { ( function | struct | enum | statement ), { ";" } }, end of file ;
-struct         = [ "public" ], "struct", identifier, ":", indent,
+function       = [ visibility ], "fn", identifier, "(", [ parameters ], ")", [ "->", type ], block ;
+struct         = [ visibility ], "struct", identifier, ":", indent,
                  { field, field end, { ";" } }, dedent ;
-enum           = [ "public" ], "enum", identifier, ":", indent,
+enum           = [ visibility ], "enum", identifier, ":", indent,
                  { variant, field end, { ";" } }, dedent ;
 parameter      = identifier, [ ":", type ], [ default ] ;
 assignment     = place, ( "=" | "+=" | "-=" | "*=" | "/=" | "//=" | "%=" ), expression ;
@@ -145,22 +164,23 @@ word           = word start, { word part } ;
 word start     = "_" | ? Unicode Alphabetic character ? ;
 word part      = "_" | ? Unicode Alphabetic or Numeric character ? ;
 
-keyword        = "namespace" | "import" | "as" | "public" | "fn" | "struct" | "enum" | "match" | "let" | "var" | "return"
+keyword        = "namespace" | "import" | "as" | "public" | "private" | "fn" | "struct" | "enum" | "match" | "let" | "var" | "return"
                | "if" | "else" | "while" | "loop" | "for" | "in"
                | "break" | "continue"
                | "true" | "false"
                | "and" | "or" | "not" | "elif" | "pass"
                | "try" | "catch" | "throw" | "throws" | "except" | "raise"
-               | "finally" ;
+               | "finally"
+               | "null" | "unsafe" | "defer" | "extern" ;
 
 (* Reserved for later versions; using one is an error today. *)
 reserved word  = "abstract" | "any" | "async" | "await" | "borrow"
                | "class" | "comptime" | "const" | "constructor"
-               | "defer" | "destructor" | "export" | "extern" | "file"
+               | "destructor" | "export" | "file"
                | "include" | "interface" | "internal" | "macro"
-               | "move" | "never" | "null" | "private" | "protected"
+               | "move" | "never" | "protected"
                | "self" | "static" | "super"
-               | "trait" | "type" | "union" | "unsafe" ;
+               | "trait" | "type" | "union" ;
 
 (* "_" separates digits anywhere after the first digit or base prefix, and at
    least one digit is required. The value must fit in 64 bits unsigned here, and
@@ -179,6 +199,7 @@ digits         = decimal digit, { decimal digit | "_" } ;
 exponent       = ( "e" | "E" ), [ "+" | "-" ], digits ;
 
 string         = '"', { character | escape | interpolation }, '"' ;
+bytes          = 'b"', { character | "{" | escape }, '"' ;   (* only at the low level *)
 interpolation  = "{", expression, "}" ;   (* on a single line *)
 character      = ? any character except line feed, '"', "\" and "{" ? ;
 escape         = "\", ( "n" | "r" | "t" | "0" | "\" | '"' | "{" | "}" )

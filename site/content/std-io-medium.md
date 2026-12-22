@@ -17,7 +17,7 @@ All of them can fail, which throws an [error](errors.md). Handle it with `try` a
 
 ## input
 
-`io.input(prompt: string = "") -> string` writes a question and returns the line typed as the answer. It is `print` and [`read_line`](std-io-medium.md#read-line) in one call:
+`string io.input(prompt: string = "")` writes a question and returns the line typed as the answer. It is `print` and [`read_line`](std-io-medium.md#read-line) in one call:
 
 ```aion
 levelDefine: medium
@@ -43,7 +43,7 @@ The question can be left out, as in `io.input()`.
 
 ## read_line
 
-`io.read_line() -> string` waits for a line from the keyboard and returns it, without the line break. To get a number, convert the text:
+`string io.read_line()` waits for a line from the keyboard and returns it, without the line break. To get a number, convert the text:
 
 ```aion
 levelDefine: medium
@@ -79,7 +79,7 @@ It is an error if there is no more input, as at the end of a file sent to the pr
 
 ## read_file
 
-`io.read_file(path: string) -> string` returns the whole text of a file:
+`string io.read_file(path: string)` returns the whole text of a file:
 
 ```aion
 levelDefine: medium
@@ -103,7 +103,7 @@ A path starts from the directory where the program runs. `/` works on every syst
 
 ## read_lines
 
-`io.read_lines(path: string) -> list[string]` returns the lines of a file, without the line breaks:
+`list[string] io.read_lines(path: string)` returns the lines of a file, without the line breaks:
 
 ```aion
 levelDefine: medium
@@ -194,7 +194,7 @@ cannot delete "old.txt": No such file or directory
 
 ## list_folder
 
-`io.list_folder(path: string) -> list[string]` returns the names of the files and folders in a folder, sorted, with capital letters before small ones. Use `"."` for the folder where the program runs.
+`list[string] io.list_folder(path: string)` returns the names of the files and folders in a folder, sorted, with capital letters before small ones. Use `"."` for the folder where the program runs.
 
 ```aion
 levelDefine: medium

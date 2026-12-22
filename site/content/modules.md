@@ -49,11 +49,11 @@ public struct Shape {
     border: int
 }
 
-public fn square(side: int) -> Shape {
+public fn Shape square(side: int) {
     return Shape(side: side, border: 1)
 }
 
-public fn area(shape: Shape) -> int {
+public fn int area(shape: Shape) {
     let whole = shape.side + 2 * shape.border
     return whole * whole
 }
@@ -84,11 +84,11 @@ public struct Shape {
     border: i32
 }
 
-public fn square(side: i32) -> Shape {
+public fn Shape square(side: i32) {
     return Shape(side: side, border: 1)
 }
 
-public fn area(shape: Shape) -> i32 {
+public fn i32 area(shape: Shape) {
     let whole: i32 = shape.side + 2 * shape.border
     return whole * whole
 }
@@ -107,6 +107,8 @@ Other files see only what is `public`. Here `main.aion` can read `garden.name`, 
 Other files see only what is `public`. Here `main.aion` can read `garden.side`, but not `garden.border`, and it must call `square` to create a `Shape`.
 
 <!-- all -->
+
+Without `public`, everything is private: functions, structs, enums and fields. You can also write `private`, which changes nothing and shows that it is on purpose.
 
 The files of a program can be of different [levels](levels.md#use-them-together).
 
@@ -166,7 +168,7 @@ levelDefine: medium
 
 namespace app.math
 
-public fn square(n: int) -> int {
+public fn int square(n: int) {
     return n * n
 }
 ```
@@ -194,7 +196,7 @@ levelDefine: low
 
 namespace app.math
 
-public fn square(n: i32) -> i32 {
+public fn i32 square(n: i32) {
     return n * n
 }
 ```

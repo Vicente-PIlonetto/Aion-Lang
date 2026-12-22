@@ -52,6 +52,9 @@
     "code": {
       "patterns": [
         {
+          "include": "#bytes"
+        },
+        {
           "include": "#string"
         },
         {
@@ -92,7 +95,7 @@
         },
         {
           "name": "storage.modifier.aion",
-          "match": "\\bpublic\\b"
+          "match": "\\b(public|private|extern)\\b"
         },
         {
           "name": "storage.type.aion",
@@ -104,7 +107,7 @@
         },
         {
           "name": "keyword.control.aion",
-          "match": "\\b(return|if|elif|else|while|loop|for|in|break|continue|match|pass|try|catch|throw|throws|except|raise|finally)\\b"
+          "match": "\\b(return|if|elif|else|while|loop|for|in|break|continue|match|pass|try|catch|throw|throws|except|raise|finally|unsafe|defer)\\b"
         },
         {
           "name": "keyword.operator.logical.aion",
@@ -112,7 +115,7 @@
         },
         {
           "name": "constant.language.aion",
-          "match": "\\b(true|false)\\b"
+          "match": "\\b(true|false|null)\\b"
         },
         {
           "name": "support.type.aion",
@@ -154,6 +157,21 @@
       "patterns": [
         {
           "include": "#block-comment"
+        }
+      ]
+    },
+    "bytes": {
+      "name": "string.quoted.double.aion",
+      "begin": "\\bb\"",
+      "end": "\"|$",
+      "patterns": [
+        {
+          "name": "constant.character.escape.aion",
+          "match": "\\\\(u\\{[0-9a-fA-F]+\\}|[nrt0\\\\\"{}])"
+        },
+        {
+          "name": "invalid.illegal.escape.aion",
+          "match": "\\\\."
         }
       ]
     },

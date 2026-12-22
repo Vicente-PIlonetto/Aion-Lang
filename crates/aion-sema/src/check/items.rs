@@ -11,7 +11,7 @@ use super::{Checker, MAIN, MARKER, Module, is_print};
 
 use crate::hir::{self, FunctionId, StructId, Type};
 use aion_ast as ast;
-use aion_diagnostics::Diagnostic;
+use aion_diagnostics::{Diagnostic, Span};
 
 /// The name of the type of lists, unless a file gives it to something else.
 const LIST: &str = "list";
@@ -28,6 +28,8 @@ pub(super) enum Item {
     Function(FunctionId),
     /// A function that leaves out the type of a parameter.
     Generic(GenericId),
+    /// A function of the library that takes a type, by its place there.
+    Memory(usize, usize),
     Struct(StructId),
 }
 
@@ -149,6 +151,13 @@ impl<'a> Checker<'a> {
         for index in 0..self.structs.len() {
             self.size_of(StructId(index), 0);
         }
+        self.has_fields = true;
+        for (module, span, ty) in std::mem::take(&mut self.unchecked_pointers) {
+            self.module = module;
+            self.check_pointee(ty, span);
+            let errors = self.diagnostics.drain(..);
+            self.reported.extend(errors.map(|error| (module, error)));
+        }
         for index in 0..self.bodies.len() {
             self.signatures[index] = self.resolve_signature(self.bodies[index]);
         }
@@ -167,7 +176,9 @@ impl<'a> Checker<'a> {
                 function,
                 version: None,
             };
-            let item = if is_generic(function) {
+            let item = if !function.types.is_empty() {
+                Item::Memory(self.module, position)
+            } else if is_generic(function) {
                 self.generics.push(Generic::new(body));
                 Item::Generic(GenericId(self.generics.len() - 1))
             } else {
@@ -320,6 +331,7 @@ impl<'a> Checker<'a> {
         match item {
             Item::Function(id) => self.bodies[id.0].function.is_public,
             Item::Generic(id) => self.generics[id.0].body.function.is_public,
+            Item::Memory(..) => true,
             Item::Struct(id) => self.structs[id.0].is_public,
         }
     }
@@ -431,7 +443,7 @@ impl<'a> Checker<'a> {
         let mut total = 1usize;
         for index in 0..self.structs[id.0].fields.len() {
             let field = self.structs[id.0].fields[index];
-            let Some(Type::Struct(inner)) = field.ty else {
+            let Some(Type::Struct(inner)) = field.ty.map(|ty| self.repeated(ty)) else {
                 total = total.saturating_add(1);
                 continue;
             };
@@ -483,6 +495,7 @@ impl<'a> Checker<'a> {
             Some(ty) => self.resolve_type(ty),
             None => Some(Type::Void),
         };
+        self.check_linkage(function, &params, result);
         let is_main = self.module == 0 && function.name.text == MAIN;
         // High-level functions may leave the type for `check_functions` to find.
         let is_pending = self.is_high() && function.result.is_none() && !is_main;
@@ -568,6 +581,49 @@ impl<'a> Checker<'a> {
     }
 
     pub(super) fn resolve_type(&mut self, ty: &ast::TypeRef) -> Option<Type> {
+        if ty.pointers == 0 {
+            return self.resolve_direct(ty);
+        }
+        let mut found = self.value_type(&ast::TypeRef {
+            pointers: 0,
+            ..ty.clone()
+        })?;
+        self.check_later(found, ty.name.span)?;
+        for _ in 0..ty.pointers {
+            found = self.pointer_to(found);
+        }
+        Some(found)
+    }
+
+    /// Checks that a type can be in plain memory, once the fields of structs are known.
+    fn check_later(&mut self, ty: Type, span: Span) -> Option<()> {
+        if self.has_fields {
+            return self.check_pointee(ty, span);
+        }
+        // A struct may point to one whose fields are not known yet, such as itself.
+        self.unchecked_pointers.push((self.module, span, ty));
+        Some(())
+    }
+
+    /// Resolves a type without looking at the `*` before it.
+    fn resolve_direct(&mut self, ty: &ast::TypeRef) -> Option<Type> {
+        if ty.shape == ast::Shape::Function {
+            return self.function_type(ty);
+        }
+        if let (Some(element), true) = (&ty.element, ty.shape != ast::Shape::Named) {
+            let found = self.value_type(element)?;
+            let ty = match ty.shape {
+                ast::Shape::Array(length) => self.array_of(found, length),
+                _ => self.view_of(found),
+            };
+            self.check_later(ty, element.name.span)?;
+            return Some(ty);
+        }
+        if let Some((name, given)) = self.type_argument {
+            if ty.name.text == name {
+                return Some(given);
+            }
+        }
         let name = &ty.name;
         if name.text == MARKER {
             self.complete_types(ty.module.as_ref());
@@ -636,7 +692,7 @@ impl<'a> Checker<'a> {
         };
         match item {
             Item::Struct(id) => Some(Type::Struct(id)),
-            Item::Function(_) | Item::Generic(_) => {
+            Item::Function(_) | Item::Generic(_) | Item::Memory(..) => {
                 self.error(
                     name.span,
                     format!("`{}` is a function, not a type", name.text),
@@ -681,6 +737,21 @@ impl<'a> Checker<'a> {
                 let (key, value) = self.maps[id.0];
                 format!("{MAP}[{}, {}]", self.show(key), self.show(value))
             }
+            Type::Pointer(id) => format!("*{}", self.show(self.pointers[id.0])),
+            Type::Array(id) => {
+                let (element, length) = self.arrays[id.0];
+                format!("[{}; {length}]", self.show(element))
+            }
+            Type::View(id) => format!("[]{}", self.show(self.views[id.0])),
+            Type::Function(id) => {
+                let (params, result) = &self.callables[id.0];
+                let result = match result {
+                    Type::Void => String::new(),
+                    ty => format!(" {}", self.show(*ty)),
+                };
+                let params: Vec<_> = params.iter().map(|ty| self.show(*ty)).collect();
+                format!("fn{result}({})", params.join(", "))
+            }
             Type::Struct(id) => {
                 let found = &self.structs[id.0];
                 if found.module == self.module {
@@ -698,7 +769,9 @@ fn is_literal(value: &ast::Expr) -> bool {
         ast::ExprKind::Int(_)
         | ast::ExprKind::Float(_)
         | ast::ExprKind::Bool(_)
-        | ast::ExprKind::Str(_) => true,
+        | ast::ExprKind::Null
+        | ast::ExprKind::Str(_)
+        | ast::ExprKind::Bytes(_) => true,
         ast::ExprKind::Unary {
             op: ast::UnaryOp::Neg,
             operand,

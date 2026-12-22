@@ -1,6 +1,6 @@
 # ADR 0023: Manual memory at the low level
 
-Status: accepted, 2026-12-22. Not implemented yet.
+Status: accepted and implemented, 2026-12-22.
 
 ## Decision
 
@@ -30,7 +30,8 @@ println(count);        // 2
   need a block `unsafe { }`. Making a pointer and comparing it do not.
 - Reading through `null` stops the program with its line, as other mistakes do. Nothing
   detects a pointer to memory that is already gone.
-- A function that contains `unsafe` can be called normally. It answers for being safe.
+- A function that contains `unsafe` can be called normally. It answers for being safe. One that
+  cannot is declared as `unsafe fn`, and its calls need `unsafe` too.
 
 ### Taking and giving back memory
 
@@ -62,6 +63,12 @@ fn main() {
 - `[]u8` is a view: a pointer together with a length, so its indexes are checked too. It is
   how low-level code passes text and buffers around. `b"text"` is a view of bytes in the
   program itself, which needs no `std.string`.
+
+- Making a view needs `unsafe`, since nothing detects its use after the values are gone. Using
+  one does not. `p[0..n]` makes one from a pointer and `a[..]` one from an array in a variable.
+- The bytes of `b"text"` can be changed, as a view does not tell which ones cannot. The program
+  holds them once.
+- Arrays are kept in the stack, so one takes at most 256 KiB.
 
 ### What pointers may point to
 

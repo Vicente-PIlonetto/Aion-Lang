@@ -12,7 +12,7 @@ The words after "```aion" say what an example is:
   (nothing)     a program
   error         a program the compiler must reject
   panic         a program that must panic
-  file=NAME     one file of a program; the first is the main one
+  file=NAME     one file of a program; the first is the main one. A block "```c" can be one too
 
 A lesson is one file that makes a page for each level. A line such as `<!-- medium low -->`
 says which levels the text after it is for, and `<!-- all -->` ends that.
@@ -46,19 +46,24 @@ DOCS = [
     ("Reference", ["command-line", "grammar"]),
     ("The project", ["name", "branding", "roadmap", "changelog", "decisions"]),
 ]
-LIBRARIES = [
-    ("Start here", ["libraries"]),
-    ("High level", ["std-env-high", "std-io-high", "std-string-high"]),
-    ("Medium level", ["std-env-medium", "std-io-medium", "std-string-medium"]),
-    ("Low level", ["std-env-low", "std-io-low", "std-string-low"]),
-]
+# Files that hold a page for each level, with markers for what is not in all.
+BY_LEVEL = [*LESSONS, "libraries"]
+# Lessons about what the other levels do not have.
+ONLY_LOW = ["pointers", "arrays", "c-and-rust"]
+LIBRARIES = ["std-env", "std-io", "std-string"]
+ONLY_LOW_LIBRARIES = ["std-memory"]
 # The tabs at the top. Each has its own list of pages at the side.
 TABS = {
     "docs": DOCS,
-    **{level: [("Start here", [f"first-program-{level}"]),
-               ("The language", [f"{name}-{level}" for name in LESSONS[1:]]),
-               ("In short", [f"syntax-{level}"])] for level in LEVELS},
-    "libraries": LIBRARIES,
+    "learn": [section for level in LEVELS for section in (
+        ("Start here", [f"first-program-{level}"]),
+        ("The language", [f"{name}-{level}" for name in
+                          LESSONS[1:] + (ONLY_LOW if level == "low" else [])]),
+        ("In short", [f"syntax-{level}"]))],
+    "libraries": [section for level in LEVELS for section in (
+        ("Start here", [f"libraries-{level}"]),
+        ("Standard library", [f"{name}-{level}" for name in sorted(
+            LIBRARIES + (ONLY_LOW_LIBRARIES if level == "low" else []))]))],
 }
 
 
@@ -113,20 +118,25 @@ def check_examples(path, bless):
     files = []
     for index, block in enumerate(blocks):
         info, code = block[1].split(), block[2]
-        if not info or info[0] != "aion":
+        is_c = info[:1] == ["c"] and files
+        if not is_c and info[:1] != ["aion"]:
             continue
         kind = info[1] if len(info) > 1 else ""
         following = blocks[index + 1] if index + 1 < len(blocks) else None
         if kind.startswith("file="):
             files.append((kind.removeprefix("file="), code))
-            if following and following[1].startswith("aion file="):
+            if following and re.match(r"(aion|c) file=", following[1]):
                 continue
+            if is_c:
+                code = files[0][1]
         elif kind in ("", "error", "panic"):
             files = [("main.aion", code)]
         else:
             raise Failure(f"{path.name}: unknown kind of example `{kind}`")
         level = path.stem.rpartition("-")[2] if path.stem.startswith("std-") else None
-        if path.stem in LESSONS:
+        if path.stem in ONLY_LOW:
+            level = "low"
+        if path.stem in BY_LEVEL:
             markers = MARKER.findall(text, 0, block.start())
             level = markers[-1] if markers else "all"
             if level not in LEVELS:
@@ -167,13 +177,13 @@ def check_examples(path, bless):
 
 # ---- Highlighting ----
 
-KEYWORDS = ("namespace import as public fn struct enum match let var return if else while loop for in "
+KEYWORDS = ("namespace import as public private fn struct enum match let var return if else while loop for in "
             "break continue true false and or not elif pass try catch throw throws "
-            "except raise finally levelDefine").split()
+            "except raise finally null unsafe defer levelDefine").split()
 TYPES = "int uint i8 i16 i32 i64 u8 u16 u32 u64 i128 u128 float f32 f64 bool string void list map".split()
 AION_TOKEN = re.compile(
     r"(?P<comment>(?://|#)[^\n]*|/\*.*?\*/)"
-    r"|(?P<string>\"(?:\\.|\{[^{}\n]*\}|[^\"\\\n])*\")"
+    r"|(?P<string>(?:\bb)?\"(?:\\.|\{[^{}\n]*\}|[^\"\\\n])*\")"
     r"|(?P<number>\b\d[\w]*(?:\.\d[\w]*)?)"
     rf"|(?P<keyword>\b(?:{'|'.join(KEYWORDS)})\b)"
     rf"|(?P<type>\b(?:{'|'.join(TYPES)}|[A-Z]\w*)\b)"
@@ -231,9 +241,9 @@ def slug(text):
 
 
 def level_of(name):
-    """The level of a page that exists once for each, or `None`."""
+    """The level that a page is about, or `None`."""
     subject, _, level = name.rpartition("-")
-    return level if all(f"{subject}-{other}" in PAGES for other in LEVELS) else None
+    return level if subject in {*BY_LEVEL, *ONLY_LOW, *LIBRARIES, *ONLY_LOW_LIBRARIES, "syntax"} else None
 
 
 def link_target(target):
@@ -246,7 +256,7 @@ def link_target(target):
     if name.endswith(".md"):
         if stem not in PAGES:
             at_level = f"{stem}-{level_of(CURRENT[-1]) or 'high'}"
-            stem = at_level if at_level in PAGES else stem
+            stem = next((n for n in (at_level, f"{stem}-low") if n in PAGES), stem)
         if stem in PAGES:
             return f"{stem}.html" + (f"#{anchor}" if anchor else "")
         if stem.lower() in PAGES:
@@ -392,7 +402,7 @@ def sources():
     for name in (name for tab in TABS for name in names_of(tab)):
         path = CONTENT / f"{name}.md"
         lesson, _, level = name.rpartition("-")
-        if lesson in LESSONS:
+        if lesson in {*BY_LEVEL, *ONLY_LOW}:
             text = (CONTENT / f"{lesson}.md").read_text(encoding="utf-8")
             pages[name] = (text_for(level, text), f"site/content/{lesson}.md")
         elif name == "grammar":
@@ -423,6 +433,18 @@ def names_of(tab):
     return [name for _, names in TABS[tab] for name in names]
 
 
+def nearby(name):
+    """The sections of the tab of a page, only with the pages of its level."""
+    level = level_of(name)
+    return [(section, names) for section, names in TABS[tab_of(name)]
+            if all(level_of(other) in (None, level) for other in names)]
+
+
+def short_title(name):
+    """The title of a page where its level is known."""
+    return TITLES[name].removesuffix(f" at the {level_of(name)} level")
+
+
 def tab_of(name):
     """The tab a page is in. Decisions are not listed and belong to the docs."""
     return next((tab for tab in TABS if name in names_of(tab)), "docs")
@@ -440,15 +462,14 @@ def tabs(current):
     links = []
     for tab in TABS:
         state = ' aria-current="page"' if tab == current else ""
-        label = tab.capitalize() + ('<span class="wide"> level</span>' if tab in LEVELS else "")
-        links.append(f'<a class="vytra-nav__link" href="{names_of(tab)[0]}.html"{state}>{label}</a>')
+        links.append(f'<a class="vytra-nav__link" href="{names_of(tab)[0]}.html"{state}>{tab.capitalize()}</a>')
     return "\n    ".join(links)
 
 
 def full_title(name):
     """The title of a page where nothing around it tells its level."""
     title = TITLES[name]
-    if name.rpartition("-")[0] in LESSONS:
+    if name.rpartition("-")[0] in {*BY_LEVEL, *ONLY_LOW}:
         return f"{title} at the {level_of(name)} level"
     return title
 
@@ -462,19 +483,23 @@ def level_switch(name):
     links = []
     for other in LEVELS:
         state = ' aria-current="page"' if other == level else ""
-        links.append(f'<a href="{subject}-{other}.html"{state}>{other.capitalize()}</a>')
+        # What only one level has leads to the first page of the others.
+        page = f"{subject}-{other}"
+        first = "libraries" if subject.startswith("std-") else LESSONS[0]
+        page = page if page in PAGES else f"{first}-{other}"
+        links.append(f'<a href="{page}.html"{state}>{other.capitalize()}</a>')
     return f'<nav class="levels" aria-label="Level of this page">{"".join(links)}</nav>'
 
 
 def navigation(current):
     out = []
-    for section, names in TABS[tab_of(current)]:
+    for section, names in nearby(current):
         links = []
         for name in names:
             here = name == current or (name == "decisions" and current[:4].isdigit())
             state = ' aria-current="page"' if here else ""
             links.append(f'<li><a class="vytra-sidebar__item" href="{name}.html"{state}>'
-                         f"{html.escape(TITLES[name])}</a></li>")
+                         f"{html.escape(short_title(name))}</a></li>")
         out.append(f'<h2 class="vytra-sidebar__label">{section}</h2><ul>{"".join(links)}</ul>')
     return "".join(out)
 
@@ -483,7 +508,7 @@ def page(name, text, source):
     headings = []
     CURRENT.append(name)
     content = markdown(text, headings)
-    order = names_of(tab_of(name))
+    order = [other for _, names in nearby(name) for other in names]
     if name not in order:
         order = [path.stem for path in ADRS]
     at = order.index(name)
@@ -492,7 +517,7 @@ def page(name, text, source):
         if 0 <= index < len(order):
             other = order[index]
             turns.append(f'<a class="{label.lower()} vytra-surface vytra-card vytra-card--interactive" '
-                         f'href="{other}.html"><span>{label}</span>{html.escape(TITLES[other])}</a>')
+                         f'href="{other}.html"><span>{label}</span>{html.escape(short_title(other))}</a>')
     edit = (f'<p class="edit"><a href="{REPOSITORY}/blob/main/{source}">View the source of this '
             "page</a></p>" if source else "")
     contents = [h for h in headings if h[0] == 2]
@@ -587,8 +612,8 @@ def main():
         "inner").replace('<head>', '<head><base href="/Aion-Lang/">'), encoding="utf-8")
     (OUT / "search.json").write_text(json.dumps(search, ensure_ascii=False), encoding="utf-8")
 
-    # The lessons had these addresses before there was one for each level.
-    for name in LESSONS:
+    # These pages had these addresses before there was one for each level.
+    for name in BY_LEVEL:
         target = f"{name}-high.html"
         (OUT / f"{name}.html").write_text(
             f'<!doctype html><html lang="en"><meta charset="utf-8"><title>{TITLES[f"{name}-high"]} | AION</title>'

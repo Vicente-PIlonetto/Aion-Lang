@@ -4,6 +4,28 @@
 
 ### Added
 
+- `aion update` gets the newest version and installs it, on Linux, macOS and Windows. `aion update
+  --check` only looks for one.
+- Low-level files call functions of C, declared in a block `extern "C"`, and pass them pointers to
+  functions. `from "shapes.c"` builds that C file with the program, and also takes built libraries,
+  such as one written in Rust, and names of libraries of the system.
+- `public extern "C" fn` makes a function that C can call, and `aion build --shared` makes a library
+  of them.
+- Pointers in low-level files: `*T`, `&x`, `*p`, `p[i]` and `null`. Using what they lead to needs an
+  `unsafe` block, and doing so through `null` stops the program with its line.
+- `std.memory` for low-level files, to take memory and give it back: `alloc::<T>(count)`,
+  `try_alloc`, `free`, `resize`, `copy` and `size_of::<T>()`.
+- Arrays of a fixed size, `[T; n]`, and views, `[]T`, in low-level files. Both check their indexes.
+  `b"text"` is a view of the bytes of a text.
+- `std.io` reads and writes files piece by piece in low-level files, with bytes in memory of the
+  program: `open`, `create`, `append`, `read`, `write`, `close`, `stdin` and `stdout`.
+- `unsafe fn` for functions that only an `unsafe` block can call.
+- `defer` in low-level files, which runs a statement when its block ends, however it ends.
+- The site has one tab to learn the language and one for the libraries. Both only list the pages of
+  the level chosen at the top.
+- Medium and low files write the type of a result before the name of the function, as in
+  `fn int area(side: int)`, instead of `-> int` after it.
+- `private` before functions, structs, enums and fields, which is what they are without `public`.
 - The documentation teaches each level on its own: every lesson exists for high, medium and low,
   with its examples written and run at that level.
 - The VS Code extension suggests what fits while you type: variables, functions, fields, methods,

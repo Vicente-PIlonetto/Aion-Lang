@@ -253,6 +253,8 @@ impl<'a> Lexer<'a> {
             };
             let kind = if c == '"' {
                 self.string()
+            } else if self.at_bytes() {
+                self.bytes()
             } else if matches!(c, '{' | '}') {
                 self.brace(c == '{')
             } else if c.is_ascii_digit() {
@@ -431,6 +433,7 @@ impl<'a> Lexer<'a> {
             (">=", TokenKind::GtEq),
             ("&&", TokenKind::AndAnd),
             ("||", TokenKind::OrOr),
+            ("&", TokenKind::Amp),
             ("(", TokenKind::LParen),
             (")", TokenKind::RParen),
             ("[", TokenKind::LBracket),
@@ -584,6 +587,49 @@ impl<'a> Lexer<'a> {
         } else {
             TokenKind::StrEnd(value)
         }
+    }
+
+    /// Whether `b"text"` begins here. Inside an interpolation, a quote that nothing closes
+    /// on its line more likely ends the string around a variable `b`.
+    fn at_bytes(&self) -> bool {
+        let Some(rest) = self.text[self.pos..].strip_prefix("b\"") else {
+            return false;
+        };
+        let line = rest.split('\n').next().unwrap_or_default();
+        self.interpolations.is_empty() || line.contains('"')
+    }
+
+    /// Lexes `b"text"`, where braces have no meaning.
+    fn bytes(&mut self) -> TokenKind {
+        let start = self.pos;
+        self.bump();
+        self.bump();
+        let mut value = String::new();
+        loop {
+            let at = self.pos;
+            match self.peek() {
+                None | Some('\n') => {
+                    let is_stray = std::mem::take(&mut self.stray_quote);
+                    if !self.unclosed_interpolation() && !is_stray {
+                        self.error(start, "unterminated string");
+                    }
+                    break;
+                }
+                Some('"') => {
+                    self.bump();
+                    break;
+                }
+                Some('\\') => {
+                    self.bump();
+                    value.extend(self.escape(at));
+                }
+                Some(c) => {
+                    self.bump();
+                    value.push(c);
+                }
+            }
+        }
+        TokenKind::Bytes(value)
     }
 
     /// Reports the innermost open interpolation, if any, and leaves them all.

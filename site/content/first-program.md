@@ -99,7 +99,7 @@ fn main() {
     println("Found {count} primes")
 }
 
-fn is_prime(n: int) -> bool {
+fn bool is_prime(n: int) {
     var divisor = 2
     while divisor * divisor <= n {
         if n % divisor == 0 {
@@ -130,7 +130,7 @@ fn main() {
     println("Found {count} primes")
 }
 
-fn is_prime(n: i32) -> bool {
+fn bool is_prime(n: i32) {
     var divisor: i32 = 2
     while divisor * divisor <= n {
         if n % divisor == 0 {
@@ -170,11 +170,11 @@ A few things to notice:
 
 <!-- medium -->
 
-- Parameters and results have their types written: `n: int` and `-> bool`.
+- Parameters have their type after the name, as variables do, and functions before it: `fn bool is_prime(n: int)`.
 
 <!-- low -->
 
-- Parameters and results have their types written: `n: i32` and `-> bool`.
+- Parameters have their type after the name, as variables do, and functions before it: `fn bool is_prime(n: i32)`.
 
 <!-- all -->
 

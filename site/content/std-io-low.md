@@ -12,12 +12,20 @@ Reads what is typed, and reads and writes files. Import it with `import std.io`.
 | [`io.append_file(path, text)`](std-io-low.md#append-file) | |
 | [`io.delete_file(path)`](std-io-low.md#delete-file) | |
 | [`io.list_folder(path)`](std-io-low.md#list-folder) | `list[string]` |
+| [`io.open(path)`](std-io-low.md#open) | `io.File` |
+| [`io.create(path)`](std-io-low.md#create) | `io.File` |
+| [`io.append(path)`](std-io-low.md#append) | `io.File` |
+| [`io.stdin()`](std-io-low.md#stdin) | `io.File` |
+| [`io.stdout()`](std-io-low.md#stdout) | `io.File` |
+| [`io.read(file, into)`](std-io-low.md#read) | `i64` |
+| [`io.write(file, bytes)`](std-io-low.md#write) | |
+| [`io.close(file)`](std-io-low.md#close) | |
 
-All of them can fail, which throws an [error](errors.md). Handle it with `try` and `catch`, or write `throws` in the function that calls it, as some examples here do in `main`. The functions are the same at the [high](std-io-high.md) and [medium](std-io-medium.md) levels. They need the C library and an operating system, so they are not for a kernel. A file that keeps a text in a variable also needs [`std.string`](std-string-low.md).
+All of them but `stdin` and `stdout` can fail, which throws an [error](errors.md). Handle it with `try` and `catch`, or write `throws` in the function that calls it, as some examples here do in `main`. The functions up to `list_folder` are the same at the [high](std-io-high.md) and [medium](std-io-medium.md) levels. The others work with [views](arrays.md#views) of bytes, which only this level has. They need the C library and an operating system, so they are not for a kernel. A file that keeps a text in a variable also needs [`std.string`](std-string-low.md).
 
 ## input
 
-`io.input(prompt: string = "") -> string` writes a question and returns the line typed as the answer. It is `print` and [`read_line`](std-io-low.md#read-line) in one call:
+`string io.input(prompt: string = "")` writes a question and returns the line typed as the answer. It is `print` and [`read_line`](std-io-low.md#read-line) in one call:
 
 ```aion
 levelDefine: low
@@ -43,7 +51,7 @@ The question can be left out, as in `io.input()`.
 
 ## read_line
 
-`io.read_line() -> string` waits for a line from the keyboard and returns it, without the line break. To get a number, convert the text:
+`string io.read_line()` waits for a line from the keyboard and returns it, without the line break. To get a number, convert the text:
 
 ```aion
 levelDefine: low
@@ -79,7 +87,7 @@ It is an error if there is no more input, as at the end of a file sent to the pr
 
 ## read_file
 
-`io.read_file(path: string) -> string` returns the whole text of a file:
+`string io.read_file(path: string)` returns the whole text of a file:
 
 ```aion
 levelDefine: low
@@ -103,7 +111,7 @@ A path starts from the directory where the program runs. `/` works on every syst
 
 ## read_lines
 
-`io.read_lines(path: string) -> list[string]` returns the lines of a file, without the line breaks:
+`list[string] io.read_lines(path: string)` returns the lines of a file, without the line breaks:
 
 ```aion
 levelDefine: low
@@ -194,7 +202,7 @@ cannot delete "old.txt": No such file or directory
 
 ## list_folder
 
-`io.list_folder(path: string) -> list[string]` returns the names of the files and folders in a folder, sorted, with capital letters before small ones. Use `"."` for the folder where the program runs.
+`list[string] io.list_folder(path: string)` returns the names of the files and folders in a folder, sorted, with capital letters before small ones. Use `"."` for the folder where the program runs.
 
 ```aion
 levelDefine: low
@@ -219,6 +227,99 @@ cannot list "photos": No such file or directory
 
 The names come without the path of the folder. To open one of them, put it back, as in `"photos/{name}"`.
 
+## open
+
+`io.File io.open(path: string)` opens a file to read it piece by piece, from its start. Unlike [`read_file`](std-io-low.md#read-file), this works for files that do not fit in memory or that are not text. This program copies one with a buffer of 4 KiB:
+
+```aion
+levelDefine: low
+
+import std.io
+import std.string
+
+fn void copy(source: string, target: string) throws {
+    let from: io.File = io.open(source);
+    defer io.close(from);
+    let to: io.File = io.create(target);
+    defer io.close(to);
+    var buffer: [u8; 4096] = [0; 4096];
+    while true {
+        unsafe {
+            let count: i64 = io.read(from, buffer[..]);
+            if count == 0 {
+                break;
+            }
+            io.write(to, buffer[..count]);
+        }
+    }
+}
+
+fn main() throws {
+    io.write_file("notes.txt", "Buy bread\n");
+    copy("notes.txt", "copy.txt");
+    print(io.read_file("copy.txt"));
+}
+```
+
+```output
+Buy bread
+```
+
+A copy of an `io.File` is the same open file. Using it after it was closed is an error, and nothing worse.
+
+## create
+
+`io.File io.create(path: string)` creates a file to write it piece by piece. If the file exists, all it held is lost.
+
+## append
+
+`io.File io.append(path: string)` opens a file to write after its end, and creates it if it does not exist.
+
+## stdin
+
+`io.File io.stdin()` is what is typed, or what is sent to the program with `<` or `|`.
+
+## stdout
+
+`io.File io.stdout()` is where `print` writes. What both write stays in order.
+
+## read
+
+`i64 io.read(from: io.File, into: []u8)` puts the next bytes of a file in a view and returns how many. That can be fewer than fit in the view. Zero means that the file ended. From `stdin` it gives at most one line at a time, with its line break.
+
+```aion
+levelDefine: low
+
+import std.io
+
+fn main() throws {
+    var line: [u8; 80] = [0; 80];
+    unsafe {
+        let count: i64 = io.read(io.stdin(), line[..]);
+        io.write(io.stdout(), b"You wrote: ");
+        io.write(io.stdout(), line[..count]);
+    }
+}
+```
+
+```input
+hello
+```
+
+```output
+You wrote: hello
+```
+
+The bytes can be anything, also half a letter at the end of the view. Nothing checks that they are text.
+
+## write
+
+`io.write(to: io.File, bytes: []u8)` writes all bytes of a view. They may reach the disk only when the file is closed.
+
+## close
+
+`io.close(opened: io.File)` closes a file. It can fail if the disk is full, since this is when the last bytes are written. Use `defer io.close(file)` right after opening it, so that it runs however the function ends.
+
 ## Not there yet
 
-Files are read and written whole and as text. There is no way yet to read them piece by piece, or to create, move and delete folders.
+There is no way yet to go to another place in an open file, or to create, move and delete folders.

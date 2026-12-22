@@ -89,5 +89,4 @@ Recorded as ADRs, linked from `ARCHITECTURE.md`. In addition:
 ## Next
 
 The owner wants everything up to 0.6 finished, with one pull request for each finished version.
-0.4 comes next and starts with the pointers of ADR 0023, which is approved. Fuzzing is left from
-0.1. See `ROADMAP.md` and `TASKS.md`.
+0.4 is finished. 0.5 comes next: programs without an operating system. Fuzzing is left from 0.1. See `ROADMAP.md` and `TASKS.md`.

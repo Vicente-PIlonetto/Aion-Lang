@@ -1,25 +1,31 @@
 //! The `aion` command line tool.
 
+mod update;
 mod welcome;
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use aion_driver::Kind;
+
 const HELP: &str = "\
 The AION compiler
 
 Usage:
   aion build <file> [-o <path>]   Compile to a native executable
+  aion build <file> --shared      Compile to a library that C can use
   aion build <file> --emit-llvm   Print the generated LLVM IR instead
   aion run <file> [arguments]     Compile and run with these arguments
   aion check <file> [options]     Report errors without compiling
   aion complete <file> --at <line>:<column> [--stdin]
                                   List what fits there, for editors
+  aion update [--check]           Get the newest version, or only look for one
   aion about                      Show the version, system and links
 
 Options:
   -o <path>       Where to write the executable (default: build/<name>)
+  --check         For update: only say whether there is a newer version
   --module        For check: the file needs no `main`
   --stdin         For check and complete: read the text of the file from standard input
   --json          For check: print each error as a line of JSON
@@ -34,18 +40,22 @@ Environment:
 /// Commands of the planned tool. Naming them gives a better error than
 /// "unknown command".
 const PLANNED: &[&str] = &[
-    "new", "init", "test", "bench", "fmt", "lint", "add", "remove", "update", "doc", "repl",
-    "debug", "publish", "clean",
+    "new", "init", "test", "bench", "fmt", "lint", "add", "remove", "doc", "repl", "debug",
+    "publish", "clean",
 ];
 
 enum Command {
     Welcome,
     About,
+    Update {
+        only_check: bool,
+    },
     Help,
     Version,
     Build {
         input: PathBuf,
         output: PathBuf,
+        kind: Kind,
     },
     EmitLlvm {
         input: PathBuf,
@@ -126,6 +136,11 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
         }
         "check" => parse_check(rest),
         "complete" => parse_complete(rest),
+        "update" => match rest {
+            [] => Ok(Command::Update { only_check: false }),
+            [option] if option == "--check" => Ok(Command::Update { only_check: true }),
+            [.., extra] => Err(format!("unexpected argument `{extra}`")),
+        },
         "about" => match rest.first() {
             None => Ok(Command::About),
             Some(extra) => Err(format!("unexpected argument `{extra}`")),
@@ -193,6 +208,7 @@ fn parse_build(args: &[String]) -> Result<Command, String> {
     let mut positional = Vec::new();
     let mut output = None;
     let mut emit_llvm = false;
+    let mut kind = Kind::Program;
     let mut args = args.iter();
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -201,16 +217,21 @@ fn parse_build(args: &[String]) -> Result<Command, String> {
                 output = Some(PathBuf::from(path));
             }
             "--emit-llvm" => emit_llvm = true,
+            "--shared" => kind = Kind::Library,
             _ => positional.push(arg.clone()),
         }
     }
     let input = only_input(&positional)?;
+    if emit_llvm && kind == Kind::Library {
+        return Err("`--shared` cannot be combined with `--emit-llvm`".to_string());
+    }
     match (emit_llvm, output) {
         (true, Some(_)) => Err("`-o` cannot be combined with `--emit-llvm`".to_string()),
         (true, None) => Ok(Command::EmitLlvm { input }),
         (false, output) => Ok(Command::Build {
-            output: output.unwrap_or_else(|| default_output(&input)),
+            output: output.unwrap_or_else(|| default_output(&input, kind)),
             input,
+            kind,
         }),
     }
 }
@@ -226,9 +247,14 @@ fn only_input(args: &[String]) -> Result<PathBuf, String> {
     }
 }
 
-fn default_output(input: &Path) -> PathBuf {
-    let mut name = input.file_stem().unwrap_or_default().to_os_string();
-    name.push(std::env::consts::EXE_SUFFIX);
+fn default_output(input: &Path, kind: Kind) -> PathBuf {
+    let (prefix, suffix) = match kind {
+        Kind::Program => ("", std::env::consts::EXE_SUFFIX),
+        Kind::Library => (std::env::consts::DLL_PREFIX, std::env::consts::DLL_SUFFIX),
+    };
+    let mut name = std::ffi::OsString::from(prefix);
+    name.push(input.file_stem().unwrap_or_default());
+    name.push(suffix);
     Path::new("build").join(name)
 }
 
@@ -236,6 +262,9 @@ fn execute(command: Command) -> ExitCode {
     let result = match command {
         Command::Welcome => Ok(write_stdout(&welcome::welcome(welcome::Look::of_stdout()))),
         Command::About => Ok(write_stdout(&welcome::about(welcome::Look::of_stdout()))),
+        Command::Update { only_check } => update::update(only_check)
+            .map(|()| ExitCode::SUCCESS)
+            .map_err(aion_driver::Error::Environment),
         Command::Help => Ok(write_stdout(HELP)),
         Command::Version => Ok(write_stdout(concat!(
             "aion ",
@@ -255,7 +284,11 @@ fn execute(command: Command) -> ExitCode {
             uses_stdin,
         } => complete(&input, line, column, uses_stdin),
         Command::EmitLlvm { input } => aion_driver::emit_llvm(&input).map(|ir| write_stdout(&ir)),
-        Command::Build { input, output } => aion_driver::build(&input, &output).map(|()| {
+        Command::Build {
+            input,
+            output,
+            kind,
+        } => aion_driver::build(&input, &output, kind).map(|()| {
             eprintln!("Built {}", output.display());
             ExitCode::SUCCESS
         }),

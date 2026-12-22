@@ -50,7 +50,7 @@ fn main() {
     println(sum(4))
 }
 
-fn sum(limit: int) -> int {
+fn int sum(limit: int) {
     var total = 0
     for i in 1..=limit {
         if i != 3 && i > 0 {
@@ -74,7 +74,7 @@ fn main() {
     println(sum(4))
 }
 
-fn sum(limit: i32) -> i32 {
+fn i32 sum(limit: i32) {
     var total: i32 = 0
     for i in 1..=limit {
         if i != 3 && i > 0 {
@@ -89,7 +89,7 @@ fn sum(limit: i32) -> i32 {
 7
 ```
 
-Pointers and manual memory are planned for the low level. They do not exist yet.
+The low level also has [pointers](pointers.md) and [arrays of a fixed size](arrays.md). With [`std.memory`](std-memory-low.md), a program takes memory and gives it back itself. It can also call [C and Rust](c-and-rust.md).
 
 ## Use them together
 
@@ -104,7 +104,7 @@ println(colors.mix(200, 100))
 ```aion file=colors.aion
 levelDefine: low
 
-public fn mix(a: u8, b: u8) -> u8 {
+public fn u8 mix(a: u8, b: u8) {
     let total: u16 = a as u16 + b as u16
     return (total / 2) as u8
 }
@@ -138,7 +138,7 @@ public fn mix(a: u8, b: u8) -> u8 {
 | New variable | `x = 1`, `x: u8 = 1` | `var x = 1`, `let x = 1` |
 | Start of the program | Statements outside functions, or `main` | `main` |
 | Parameters | Can change, and can leave out their type | Cannot change, and need a type |
-| Type of a result | Found from the first `return` | Written after `->` |
+| Type of a result | Found from the first `return`, or written at the end, as in `fn half(n: int) -> int:` | Written before the name, as in `fn int half(n: int)` |
 
 `!` binds tighter than a comparison, and `not` does not: `not a == b` means `not (a == b)`.
 

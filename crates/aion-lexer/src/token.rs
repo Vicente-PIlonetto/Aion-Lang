@@ -16,6 +16,8 @@ pub enum TokenKind {
     Float(f64),
     /// A string literal with its escapes already decoded.
     Str(String),
+    /// `b"text"`, with its escapes already decoded.
+    Bytes(String),
     /// The parts of an interpolated string, `"start{a}middle{b}end"`. The tokens
     /// of each value come between them.
     StrStart(String),
@@ -28,6 +30,7 @@ pub enum TokenKind {
     Import,
     As,
     Public,
+    Private,
     Struct,
     Enum,
     Match,
@@ -82,6 +85,8 @@ pub enum TokenKind {
     LtEq,
     Gt,
     GtEq,
+    /// `&`, which gives the address of a variable.
+    Amp,
     AndAnd,
     OrOr,
     And,
@@ -97,6 +102,10 @@ pub enum TokenKind {
     Finally,
     Throw,
     Throws,
+    Null,
+    Unsafe,
+    Defer,
+    Extern,
 
     /// Only in high-level files: more indentation than the line before.
     Indent,
@@ -117,10 +126,8 @@ const RESERVED: &[&str] = &[
     "comptime",
     "const",
     "constructor",
-    "defer",
     "destructor",
     "export",
-    "extern",
     "file",
     "include",
     "interface",
@@ -128,8 +135,6 @@ const RESERVED: &[&str] = &[
     "macro",
     "move",
     "never",
-    "null",
-    "private",
     "protected",
     "self",
     "static",
@@ -137,7 +142,6 @@ const RESERVED: &[&str] = &[
     "trait",
     "type",
     "union",
-    "unsafe",
 ];
 
 impl TokenKind {
@@ -160,6 +164,7 @@ impl TokenKind {
             "import" => TokenKind::Import,
             "as" => TokenKind::As,
             "public" => TokenKind::Public,
+            "private" => TokenKind::Private,
             "struct" => TokenKind::Struct,
             "enum" => TokenKind::Enum,
             "match" => TokenKind::Match,
@@ -189,6 +194,10 @@ impl TokenKind {
             "throw" => TokenKind::Throw,
             "throws" => TokenKind::Throws,
             "false" => TokenKind::False,
+            "null" => TokenKind::Null,
+            "unsafe" => TokenKind::Unsafe,
+            "defer" => TokenKind::Defer,
+            "extern" => TokenKind::Extern,
             _ => match RESERVED.iter().find(|r| **r == word) {
                 Some(reserved) => TokenKind::Reserved(reserved),
                 None => TokenKind::Ident(word.to_string()),
@@ -204,6 +213,7 @@ impl TokenKind {
             TokenKind::Namespace
                 | TokenKind::Import
                 | TokenKind::Public
+                | TokenKind::Private
                 | TokenKind::Struct
                 | TokenKind::Enum
                 | TokenKind::Fn
@@ -225,6 +235,9 @@ impl TokenKind {
                 | TokenKind::Raise
                 | TokenKind::Catch
                 | TokenKind::Throw
+                | TokenKind::Unsafe
+                | TokenKind::Defer
+                | TokenKind::Extern
         )
     }
 
@@ -235,6 +248,7 @@ impl TokenKind {
             TokenKind::Int(_) => return "an integer".to_string(),
             TokenKind::Float(_) => return "a floating-point number".to_string(),
             TokenKind::Str(_) | TokenKind::StrStart(_) => return "a string".to_string(),
+            TokenKind::Bytes(_) => return "text as bytes".to_string(),
             // What the source shows where these begin.
             TokenKind::StrMiddle(_) | TokenKind::StrEnd(_) => "}",
             TokenKind::Eof => return "end of file".to_string(),
@@ -245,6 +259,7 @@ impl TokenKind {
             TokenKind::Import => "import",
             TokenKind::As => "as",
             TokenKind::Public => "public",
+            TokenKind::Private => "private",
             TokenKind::Struct => "struct",
             TokenKind::Enum => "enum",
             TokenKind::Match => "match",
@@ -262,6 +277,10 @@ impl TokenKind {
             TokenKind::Continue => "continue",
             TokenKind::True => "true",
             TokenKind::False => "false",
+            TokenKind::Null => "null",
+            TokenKind::Unsafe => "unsafe",
+            TokenKind::Defer => "defer",
+            TokenKind::Extern => "extern",
             TokenKind::LParen => "(",
             TokenKind::RParen => ")",
             TokenKind::LBracket => "[",
@@ -296,6 +315,7 @@ impl TokenKind {
             TokenKind::LtEq => "<=",
             TokenKind::Gt => ">",
             TokenKind::GtEq => ">=",
+            TokenKind::Amp => "&",
             TokenKind::AndAnd => "&&",
             TokenKind::OrOr => "||",
             TokenKind::And => "and",

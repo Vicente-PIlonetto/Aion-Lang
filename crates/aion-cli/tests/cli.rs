@@ -275,27 +275,27 @@ fn functions_take_and_return_values_of_every_type() {
         println(second(true, \"no\", \"yes\"))
         println(flip(false))
     }
-    fn sub(a: int, b: int) -> int { return a - b }
-    fn second(flag: bool, a: string, b: string) -> string {
+    fn int sub(a: int, b: int) { return a - b }
+    fn string second(flag: bool, a: string, b: string) {
         let kept = b
         return kept
     }
-    fn flip(b: bool) -> bool { return !b }";
+    fn bool flip(b: bool) { return !b }";
     assert_eq!(output_of_program("functions", text), "6\nyes\ntrue\n");
 }
 
 #[test]
 fn recursion_stops_through_short_circuit() {
     let text = "fn main() { println(even(10)); println(even(7)) }
-    fn even(n: int) -> bool { return n == 0 || n > 1 && even(n - 2) }";
+    fn bool even(n: int) { return n == 0 || n > 1 && even(n - 2) }";
     assert_eq!(output_of_program("recursion", text), "true\nfalse\n");
 }
 
 #[test]
 fn operands_and_arguments_run_from_left_to_right() {
     let text = "fn main() { println(add(say(1), say(2)) + say(3)) }
-    fn say(n: int) -> int { println(n); return n }
-    fn add(a: int, b: int) -> int { return a + b }";
+    fn int say(n: int) { println(n); return n }
+    fn int add(a: int, b: int) { return a + b }";
     assert_eq!(output_of_program("order", text), "1\n2\n3\n6\n");
 }
 
@@ -353,7 +353,7 @@ fn break_and_continue_act_on_the_innermost_loop() {
 fn a_block_that_only_leaves_is_valid_everywhere() {
     let text =
         "fn main() { println(f(true)); println(f(false)); loop { return; break }; println(9) }
-    fn f(b: bool) -> int {
+    fn int f(b: bool) {
         loop {
             if b { return 1 } else { break }
             println(8)
@@ -474,7 +474,7 @@ fn small_and_unsigned_types_pass_through_functions_and_loops() {
         for i in n..=255 { println(half(i)) }
         for i in i8(-128)..-126 { println(i) }
     }
-    fn half(n: u8) -> float { return float(n) / 2 }";
+    fn float half(n: u8) { return float(n) / 2 }";
     assert_eq!(
         output_of_program("small_types", text),
         "125.0\n125.5\n126.0\n126.5\n127.0\n127.5\n-128\n-127\n"
@@ -522,7 +522,7 @@ fn for_evaluates_its_bounds_once_in_order() {
         var end = 2
         for i in say(0)..say(end) { end += 1; println(end) }
     }
-    fn say(n: int) -> int { println(n); return n }";
+    fn int say(n: int) { println(n); return n }";
     assert_eq!(output_of_program("for_bounds", text), "0\n2\n3\n4\n");
 }
 
@@ -922,12 +922,12 @@ fn every_string_is_freed_exactly_once() {
         s = "literal"
         println(s)
     }
-    fn pick(first: bool, a: string, b: string) -> string {
+    fn string pick(first: bool, a: string, b: string) {
         if first { return a }
         let copy = b
         return copy
     }
-    fn early(s: string) -> int {
+    fn int early(s: string) {
         let t = s + "!"
         while true {
             let u = t + t
@@ -936,7 +936,7 @@ fn every_string_is_freed_exactly_once() {
         }
         return 0
     }
-    fn repeat(s: string, times: int) -> string {
+    fn string repeat(s: string, times: int) {
         if times == 0 { return "" }
         return s + repeat(s, times - 1)
     }"#;
@@ -973,11 +973,11 @@ fn strings_in_structs_are_freed_exactly_once() {
         println(make(7).plain.n + early(o, make(8).inner))
         if false { let unused = make(9) }
     }
-    fn make(n: int) -> Outer {
+    fn Outer make(n: int) {
         let inner = Inner(text: "t{n}", n: n)
         return Outer(label: "l{n}", inner: inner, plain: Plain(n: n))
     }
-    fn early(o: Outer, i: Inner) -> int {
+    fn int early(o: Outer, i: Inner) {
         let copy = Outer(inner: i, label: o.label, plain: o.plain)
         if copy.inner.n == 8 { return copy.inner.n }
         let later = copy
@@ -1014,9 +1014,9 @@ fn assert_program_panics(test: &str, text: &str, output: &str, message: &str) {
 fn endless_recursion_panics_and_names_the_function() {
     assert_program_panics(
         "endless",
-        "fn main() {\n    println(\"before\")\n    println(down(1))\n}\nfn down(n: int) -> int { return down(n) + 1 }",
+        "fn main() {\n    println(\"before\")\n    println(down(1))\n}\nfn int down(n: int) { return down(n) + 1 }",
         "before\n",
-        "stack overflow in `down` at t.aion:5:4",
+        "stack overflow in `down` at t.aion:5:8",
     );
     assert_program_panics(
         "endless_main",
@@ -1039,16 +1039,16 @@ fn endless_recursion_through_large_frames_and_strings_panics() {
     );
     assert_program_panics(
         "endless_strings",
-        "fn main() { println(grow(\"a\")) }\nfn grow(s: string) -> string { return grow(\"{s == s}{1.5}\") + s }",
+        "fn main() { println(grow(\"a\")) }\nfn string grow(s: string) { return grow(\"{s == s}{1.5}\") + s }",
         "",
-        "stack overflow in `grow` at t.aion:2:4",
+        "stack overflow in `grow` at t.aion:2:11",
     );
 }
 
 #[test]
 fn deep_recursion_that_ends_still_works() {
     let text = "fn main() { println(depth(5000)) }
-    fn depth(n: int) -> int { if n == 0 { return 0 }; return depth(n - 1) + 1 }";
+    fn int depth(n: int) { if n == 0 { return 0 }; return depth(n - 1) + 1 }";
     assert_eq!(output_of_program("deep", text), "5000\n");
 }
 
@@ -1090,14 +1090,14 @@ fn a_program_can_span_several_files() {
         (
             "app/math.aion",
             "namespace app.math
-            public fn square(n: int) -> int { helper(); return n * n }
-            public fn half(x: float) -> float { return x / 2 }
+            public fn int square(n: int) { helper(); return n * n }
+            public fn float half(x: float) { return x / 2 }
             fn helper() { println(\"math\") }",
         ),
         (
             "app/text/format.aion",
             "import app.math
-            public fn label(name: string, value: float) -> string {
+            public fn string label(name: string, value: float) {
                 return \"{name}: {value}, {math.half(value)}\"
             }",
         ),
@@ -1123,13 +1123,13 @@ fn modules_may_import_each_other() {
             "even.aion",
             "import odd
             fn main() { println(is_even(10)); println(odd.is_odd(10)) }
-            public fn is_even(n: int) -> bool { return n == 0 || odd.is_odd(n - 1) }",
+            public fn bool is_even(n: int) { return n == 0 || odd.is_odd(n - 1) }",
         ),
         (
             "odd.aion",
             "import even
-            fn main() -> int { return 1 }
-            public fn is_odd(n: int) -> bool { return n != 0 && even.is_even(n - 1) }",
+            fn int main() { return 1 }
+            public fn bool is_odd(n: int) { return n != 0 && even.is_even(n - 1) }",
         ),
     ];
     let out = with_files("cycle", &files, &["run", "even.aion"]);
@@ -1146,13 +1146,13 @@ fn panics_name_the_file_they_happen_in() {
         ),
         (
             "lib/math.aion",
-            "\n\npublic fn div(a: int, b: int) -> int { return a / b }",
+            "\n\npublic fn int div(a: int, b: int) { return a / b }",
         ),
     ];
     let out = with_files("module_panic", &files, &["run", "main.aion"]);
     assert_eq!(
         stderr(&out).replace('\\', "/"),
-        "panic: division by zero at lib/math.aion:3:47\n"
+        "panic: division by zero at lib/math.aion:3:44\n"
     );
 }
 
@@ -1275,7 +1275,7 @@ fn structs_are_copied_by_value() {
         for i in 0..3 { let p = Point(x: i, y: i * i); a.x += p.y }
         println(a.x)
     }
-    fn flip(l: Line) -> Line { return Line(from: l.to, to: l.from, name: \"-\" + l.name) }
+    fn Line flip(l: Line) { return Line(from: l.to, to: l.from, name: \"-\" + l.name) }
     fn show(l: Line) { println(\"{l.name}: {l.from.x},{l.from.y} {l.to.x},{l.to.y}\") }";
     assert_eq!(
         output_of_program("structs", text),
@@ -1292,7 +1292,7 @@ fn struct_fields_hold_every_type_and_run_in_written_order() {
         var small = all
         small.a -= 1
     }
-    fn say(s: string) -> string { println(s); return s }";
+    fn string say(s: string) { println(s); return s }";
     assert_program_panics(
         "all_fields",
         text,
@@ -1323,9 +1323,9 @@ fn structs_can_be_used_across_modules() {
                 side: int
                 public label: string
             }
-            public fn unit() -> Size { return Size(side: 1, label: \"u\") }
-            public fn doubled(s: Size) -> Size { return Size(side: s.side * 2, label: s.label) }
-            public fn area(s: Size) -> int { return s.side * s.side }",
+            public fn Size unit() { return Size(side: 1, label: \"u\") }
+            public fn Size doubled(s: Size) { return Size(side: s.side * 2, label: s.label) }
+            public fn int area(s: Size) { return s.side * s.side }",
         ),
     ];
     let out = with_files("struct_modules", &files, &["run", "main.aion"]);
@@ -1362,7 +1362,7 @@ fn match_runs_the_case_of_the_variant() {
             Pair(a, b) => println(\"pair {area(a)} {area(b)}\")
         }
     }
-    fn area(s: Shape) -> float {
+    fn float area(s: Shape) {
         match s {
             Circle(r) => return r * r * 3
             Rect(w, h) => return w * h
@@ -1383,7 +1383,7 @@ fn match_compares_numbers_strings_and_bools() {
         match next(\"once\") == 1 { true => println(\"yes\"), false => println(\"no\") }
         match 7 { else => println(\"always\") }
     }
-    fn name(n: i8) -> string {
+    fn string name(n: i8) {
         match n {
             -2 => return \"minus two\"
             0, 1 => return \"small\"
@@ -1392,10 +1392,10 @@ fn match_compares_numbers_strings_and_bools() {
         }
         return \"two\"
     }
-    fn code(s: string) -> int {
+    fn int code(s: string) {
         match s { \"get\", \"put\" => return 1; \"\" => return 10; else => return 100 }
     }
-    fn next(s: string) -> int { println(s); return 1 }";
+    fn int next(s: string) { println(s); return 1 }";
     assert_eq!(
         output_of_program("match_values", text),
         "minus two\nother\nsmall\nsmall\ntwo\nother\nother\n112\nonce\nyes\nalways\n"
@@ -1420,7 +1420,7 @@ fn enums_can_be_used_across_modules() {
         (
             "state.aion",
             "public enum Light { Off, On(level: int) }
-            public fn next(l: Light) -> Light {
+            public fn Light next(l: Light) {
                 match l { Off => return Light.On(1), On(_) => return Light.Off }
             }",
         ),
@@ -1455,7 +1455,7 @@ fn strings_in_enums_are_freed_exactly_once() {
         match "a{1}" + "b" { "a1b" => println("same"); else => println("other") }
         t = Token.End
     }
-    fn text(t: Token) -> string {
+    fn string text(t: Token) {
         match t {
             Word(s) => return s
             Pair(a, _) => return a + "!"
@@ -1536,7 +1536,7 @@ fn files_of_different_levels_work_together() {
         ),
         (
             "middle.aion",
-            "levelDefine: medium\nimport top\npublic fn twice(n: int) -> int { let r = top.add(n, n); return r }\n",
+            "levelDefine: medium\nimport top\npublic fn int twice(n: int) { let r = top.add(n, n); return r }\n",
         ),
         (
             "top.aion",
@@ -1545,7 +1545,7 @@ fn files_of_different_levels_work_together() {
         (
             "low.aion",
             "levelDefine: low\npublic struct Pair { public a: i64, public b: i64 }
-            public fn sum(p: Pair) -> i64 { let s: i64 = p.a + p.b; return s }\n",
+            public fn i64 sum(p: Pair) { let s: i64 = p.a + p.b; return s }\n",
         ),
     ];
     // Without a level, as `with_files` would add one.
@@ -1962,8 +1962,8 @@ fn an_index_outside_a_list_panics() {
 #[test]
 fn an_index_with_effects_runs_once() {
     let body = "var a = [1, 2]\na[next()] += 10\na[next()] = value()\nprintln(a)\n}\n\
-                fn next() -> int { println(\"next\") return 0 }\n\
-                fn value() -> int { println(\"value\") return 5";
+                fn int next() { println(\"next\") return 0 }\n\
+                fn int value() { println(\"value\") return 5";
     let body = body.replace(") return", "); return");
     assert_eq!(output_of("once", &body), "next\nvalue\nnext\n[5, 2]\n");
 }
@@ -1997,12 +1997,12 @@ fn lists_are_freed_exactly_once() {
         tree = Tree.Leaf("done{1}")
         println(len(bag.other))
     }
-    fn first(names: list[string]) -> string {
+    fn string first(names: list[string]) {
         for name in names { return name }
         return ""
     }
-    fn name_list(name: string) -> list[string] { return [name] }
-    fn make(n: int) -> list[list[string]] {
+    fn list[string] name_list(name: string) { return [name] }
+    fn list[list[string]] make(n: int) {
         var all: list[list[string]] = []
         for i in 0..n { all.append(["m{i}"]) }
         return all
@@ -2139,14 +2139,14 @@ fn values_are_freed_when_an_error_leaves_an_expression() {
             }
         }
     }
-    fn fail(text: string) -> string throws {
+    fn string fail(text: string) throws {
         let local = text + "!"
         if local != "" { throw local }
         return local
     }
-    fn number() -> int throws { throw "n{1}" }
-    fn both(a: string, b: string) -> string { return a + b }
-    fn pass_on(text: string) -> list[string] throws {
+    fn int number() throws { throw "n{1}" }
+    fn string both(a: string, b: string) { return a + b }
+    fn list[string] pass_on(text: string) throws {
         let before = [text]
         try { return [fail(text)] } catch error { throw "{error}{before}" }
     }"#;
@@ -2449,7 +2449,7 @@ fn the_name_std_belongs_to_the_library() {
     assert_eq!(
         error(&[(
             "a.aion",
-            "levelDefine: medium\npublic fn f(a: string) -> string throws;\n"
+            "levelDefine: medium\npublic fn string f(a: string) throws;\n"
         )]),
         "error: expected `{`, found `;`"
     );
@@ -2509,7 +2509,7 @@ println("{string.upper("coração, straße ÿ ñ 😀 ελλάς жук ż")} {s
 fn printing_builds_no_string_and_waits_for_every_part() {
     let text = "levelDefine: low\nfn main() {\n    println(\"a{1} {2 as u8} {true} {1.5}!\")\n    \
                 try { println(\"never {1} {f()}\") } catch error { println(\"b {error}\") }\n}\n\
-                fn f() -> i32 throws { throw \"failed\" }\n";
+                fn i32 f() throws { throw \"failed\" }\n";
     let out = with_files("printparts", &[("a.aion", text)], &["run", "a.aion"]);
     assert_eq!(stderr(&out), "");
     assert_eq!(stdout(&out), "a1 2 true 1.5!\nb failed\n");
@@ -2726,11 +2726,11 @@ fn structs_and_enums_are_compared_by_their_values() {
     let text = r#"struct Point { x: int, y: float }
     struct Tree { name: string, at: Point, below: list[Tree] }
     enum Shape { Empty, Round(name: string, size: float), Many(all: list[Shape]), Placed(at: Point) }
-    fn tree(name: string, x: int) -> Tree {
+    fn Tree tree(name: string, x: int) {
         let leaf = Tree(name: name + "leaf", at: Point(x: x, y: 0.5), below: [])
         return Tree(name: name, at: Point(x: 1, y: 2.0), below: [leaf, leaf])
     }
-    fn round(name: string) -> Shape { return Shape.Round(name + "!", 1.5) }
+    fn Shape round(name: string) { return Shape.Round(name + "!", 1.5) }
     fn main() {
         let p = Point(x: 1, y: 2.0)
         println("{p == Point(x: 1, y: 2.0)} {p != Point(x: 1, y: 2.5)} {p == Point(x: 2, y: 2.0)}")
@@ -2755,7 +2755,7 @@ fn structs_and_enums_are_compared_by_their_values() {
 #[test]
 fn comparing_with_an_error_halfway_frees_the_other_side() {
     let text = r#"struct Named { name: string }
-    fn fail() -> Named throws { throw "no{1}" }
+    fn Named fail() throws { throw "no{1}" }
     fn main() {
         try { println(Named(name: "a{1}") == fail()) } catch error { println(error) }
     }"#;
@@ -2765,7 +2765,7 @@ fn comparing_with_an_error_halfway_frees_the_other_side() {
 #[test]
 fn comparing_values_too_deep_for_the_stack_panics() {
     let text = "struct Node { next: list[Node] }
-    fn chain() -> Node {
+    fn Node chain() {
         var node = Node(next: [])
         for i in 0..3000000 { node = Node(next: [node]) }
         return node
@@ -2852,7 +2852,7 @@ fn values_are_freed_when_a_finally_runs() {
             try { println(f(i).a) } catch error { println("error {error}") }
         }
     }
-    fn f(i: int) -> Pair throws {
+    fn Pair f(i: int) throws {
         var n = 0
         loop {
             n += 1
@@ -2875,7 +2875,7 @@ fn values_are_freed_when_a_finally_runs() {
         }
         return Pair(a: "broke{i}", b: [])
     }
-    fn fail(text: string) -> string throws { throw text }"#;
+    fn string fail(text: string) throws { throw text }"#;
     assert_eq!(
         output_without_leaks("finallyleaks", text),
         "f0 r0\nf1 error t1\nf2 broke2\nf3 f3 f3 n3\nf4 error instead4\n\
@@ -2937,7 +2937,7 @@ fn lists_are_joined_with_a_plus() {
         try { println(b + fail()) } catch error { println(error) }
         try { a += fail() } catch error { println(len(a)) }
     }
-    fn fail() -> list[string] throws { throw "no{1}" }"#;
+    fn list[string] fail() throws { throw "no{1}" }"#;
     assert_eq!(
         output_without_leaks("listjoin", text),
         "[\"a1\"] [\"a1\", \"b2\", \"c3\"] [\"a1\"] [\"a1\"] [\"a1\", \"a1\"]\n\
@@ -3006,8 +3006,8 @@ fn a_missing_key_panics() {
 fn maps_are_freed_exactly_once() {
     let text = r#"struct Person { name: string, friends: map[string, list[Person]] }
     enum Tree { Leaf, Node(inner: map[string, Tree]) }
-    fn fail(text: string) -> string throws { throw "no {text}" }
-    fn make(i: int) -> map[string, string] { return {"a{i}": "b{i}", "c": "d{i}"} }
+    fn string fail(text: string) throws { throw "no {text}" }
+    fn map[string, string] make(i: int) { return {"a{i}": "b{i}", "c": "d{i}"} }
     fn main() {
         for i in 0..3 {
             var all: map[string, map[string, string]] = {"x{i}": make(i)}
@@ -3053,7 +3053,7 @@ fn calls_can_leave_out_parameters_with_a_default() {
         ),
         (
             "lib.aion",
-            "levelDefine: low\npublic fn add(a: i64 = 2, b: i64 = -3) -> i64 { return a * b; }\n",
+            "levelDefine: low\npublic fn i64 add(a: i64 = 2, b: i64 = -3) { return a * b; }\n",
         ),
     ];
     let out = with_files("defaults", &files, &["run", "a.aion"]);
@@ -3139,4 +3139,710 @@ fn structs_and_enums_can_be_printed() {
         "P(x: -1, names: [\"a\"], inner: [{small}])\nA B(p: {small}, f: 0.5)\n{{1: A}}\n{small}!\n"
     );
     assert_eq!(output_without_leaks("printstruct", text), expected);
+}
+
+#[test]
+fn pointers_lead_to_variables() {
+    let text = r#"levelDefine: low
+struct Node { value: i32, next: *Node }
+struct Pair { a: u8, b: Node }
+fn void swap(a: *i32, b: *i32) {
+    unsafe {
+        let old: i32 = *a
+        *a = *b
+        *b = old
+    }
+}
+fn i32 sum(first: *Node) {
+    var total: i32 = 0
+    var at: *Node = first
+    while at != null {
+        unsafe {
+            total += at.value
+            at = at.next
+        }
+    }
+    return total
+}
+fn i32 early(n: i32) {
+    defer println("left")
+    defer { println("closing") }
+    if n > 1 { return n }
+    println("whole")
+    return 0
+}
+fn main() {
+    var x: i32 = 1
+    var y: i32 = 2
+    swap(&x, &y)
+    println(x)
+    println(y)
+    var c: Node = Node(value: 3, next: null)
+    var b: Node = Node(value: 2, next: &c)
+    var a: Node = Node(value: 1, next: &b)
+    println(sum(&a))
+    var p: Pair = Pair(a: 1, b: a)
+    let v: *i32 = &p.b.value
+    unsafe {
+        *v = 40
+        *v += 2
+        a.next.next.value = 30
+        (*a.next).value *= 5
+        v[0] += 1
+    }
+    println(p.b.value)
+    println(sum(&a))
+    println(early(1))
+    println(early(2))
+    let n: *u8 = null
+    println(n)
+    println(n as u64)
+    println(v as u64 % 4)
+    println(v == &p.b.value)
+    for i in 0..3 {
+        defer println(i)
+        if i == 1 { continue }
+        println(i * 10)
+    }
+}
+"#;
+    assert_eq!(
+        output_without_leaks("pointers", text),
+        "2\n1\n6\n43\n41\nwhole\nclosing\nleft\n0\nclosing\nleft\n2\nnull\n0\n0\ntrue\n0\n0\n1\n20\n2\n"
+    );
+}
+
+#[test]
+fn defer_runs_however_a_block_ends() {
+    let text = r#"levelDefine: low
+import std.string
+struct P { value: i32, next: *P }
+fn string text(n: i32) throws {
+    let s: string = "a{n}"
+    defer println("end of {s}")
+    let t: string = "b{n}"
+    defer { println("after {t}") }
+    if n == 1 { return s + t }
+    if n == 2 { throw "bad {s}" }
+    return t
+}
+fn main() {
+    for n in 0..4 {
+        defer { let q: string = "loop {n}"; println(q) }
+        try { println(text(n)) } catch error { println(error) }
+        if n == 2 { break }
+    }
+    var a: P = P(value: 1, next: null)
+    a.next = &a
+    let l: list[P] = [a, P(value: 5, next: &a)]
+    unsafe {
+        l[1].next.value = 9
+        l[1].next.next.next.value += 1
+        println(l[1].next.value)
+        println(l[0].next.next.value)
+    }
+    var m: map[string, P] = {"k": a}
+    unsafe { m["k"].next.value = 7 }
+    println(a.value)
+    println("{&a == a.next} {a.next != null} {null == a.next}")
+    let ps: list[*P] = [&a, null]
+    println(ps[1])
+    println(len(ps))
+    println(ps.contains(null))
+    println(ps.find(&a))
+    var x: i32 = 5
+    var px: *i32 = &x
+    var ppx: **i32 = &px
+    unsafe { **ppx = 6; println(**ppx * 2); println(-*px); let u: *u8 = px as *u8; println(*u); println((px as u64 as *i32)[0]) }
+    unsafe { let e: *i32 = px + 3; println((e - 3) == px); px += 2; px -= 2; println(px[0]) }
+    println(m.contains("none"))
+}
+"#;
+    assert_eq!(
+        output_without_leaks("defer", text),
+        "after b0\nend of a0\nb0\nloop 0\nafter b1\nend of a1\na1b1\nloop 1\nafter b2\n\
+         end of a2\nbad a2\nloop 2\n10\n10\n7\ntrue true false\nnull\n2\ntrue\n0\n12\n-6\n\
+         6\n6\ntrue\n6\nfalse\n"
+    );
+}
+
+#[test]
+fn using_a_null_pointer_panics() {
+    let start = "levelDefine: low\nstruct P { value: i32, next: *P }\nfn main() {\n\
+                 var a: P = P(value: 1, next: null)\nlet p: *i32 = null\nunsafe {\n";
+    for (name, body, column) in [
+        ("null_read", "println(*p)", 9),
+        ("null_write", "*p = 1", 1),
+        ("null_field", "println(a.next.value)", 9),
+        ("null_part", "a.next.value = 2", 1),
+        ("null_index", "println(p[3])", 11),
+    ] {
+        assert_program_panics(
+            name,
+            &format!("{start}{body}\n}}\n}}"),
+            "",
+            &format!("the pointer is `null` at t.aion:7:{column}"),
+        );
+    }
+}
+
+#[test]
+fn only_an_installed_aion_is_updated() {
+    let dir = workdir("update");
+    for args in [&["update"][..], &["update", "--check"]] {
+        let out = aion(&dir, args);
+        assert_eq!(out.status.code(), Some(1));
+        let error = stderr(&out);
+        assert!(
+            error.contains("was not put there by the installer"),
+            "{error}"
+        );
+    }
+    let out = aion(&dir, &["update", "now"]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(stderr(&out).starts_with("error: unexpected argument `now`\n"));
+}
+
+#[test]
+fn memory_is_taken_and_given_back() {
+    let text = r#"levelDefine: low
+import std.memory
+import std.memory.{alloc, size_of}
+struct Node { value: i32, big: i128, next: *Node }
+struct Stack { values: *i32, count: i64, room: i64 }
+unsafe fn void push(s: *Stack, value: i32) {
+    if s.count == s.room {
+        s.room = s.room * 2 + 1
+        s.values = memory.resize(s.values, s.room)
+    }
+    s.values[s.count] = value
+    s.count += 1
+}
+fn main() {
+    let p: *i32 = memory.alloc::<i32>(4)
+    defer unsafe { memory.free(p) }
+    unsafe {
+        println(p[3])
+        p[0] = 7
+        p[1] = 8
+        memory.copy(p, p + 1, 3)
+        println(p[0]); println(p[1]); println(p[2]); println(p[3])
+    }
+    println(size_of::<Node>())
+    println(memory.size_of::<bool>())
+    println(size_of::<*Node>())
+    var s: Stack = Stack(values: null, count: 0, room: 0)
+    unsafe {
+        for i in 0..1000 { push(&s, i as i32) }
+        var sum: i32 = 0
+        for i in 0..s.count { sum += s.values[i] }
+        println(sum)
+        memory.free(s.values)
+    }
+    var first: *Node = null
+    for i in 0..5 {
+        let n: *Node = alloc::<Node>(1)
+        unsafe { n.value = i as i32; n.next = first }
+        first = n
+    }
+    while first != null {
+        unsafe {
+            println(first.value)
+            let next: *Node = first.next
+            memory.free(first)
+            first = next
+        }
+    }
+    println(memory.try_alloc::<Node>(9000000000000000000) == null)
+    let z: *u8 = alloc::<u8>(0)
+    unsafe { memory.free(z) }
+}
+"#;
+    assert_eq!(
+        output_without_leaks("memory", text),
+        "0\n7\n7\n8\n0\n48\n1\n8\n499500\n4\n3\n2\n1\n0\ntrue\n"
+    );
+    let start =
+        "levelDefine: low\nimport std.memory\nfn main() {\nlet none: *u8 = null\nunsafe {\n";
+    for (name, body, message) in [
+        (
+            "memory_out",
+            "memory.alloc::<u8>(9000000000000000000)",
+            "out of memory",
+        ),
+        (
+            "memory_less",
+            "memory.alloc::<u8>(-1)",
+            "the number of values is negative",
+        ),
+        (
+            "memory_null",
+            "memory.copy(none, none, 1)",
+            "the pointer is `null`",
+        ),
+        (
+            "memory_wraps",
+            "memory.copy(&many, &many, 4611686018427387904)",
+            "there are too many values to copy",
+        ),
+    ] {
+        let start = start.replace("let none", "var many: i32 = 0; let none");
+        assert_program_panics(
+            name,
+            &format!("{start}{body}\n}}\n}}"),
+            "",
+            &format!("{message} at t.aion:6:1"),
+        );
+    }
+}
+
+#[test]
+fn calls_that_change_variables_keep_the_order() {
+    let text = r#"levelDefine: low
+struct S { p: *i32, n: i32 }
+fn i32 swap(q: **i32, y: *i32) {
+    unsafe { *q = y }
+    return 0
+}
+fn i32 set(x: *i32, value: i32) {
+    unsafe { *x = value }
+    return value
+}
+fn main() {
+    var x: i32 = 1
+    var y: i32 = 2
+    var p: *i32 = &x
+    unsafe { println(p[swap(&p, &y)]) }
+    println(p == &y)
+    var s: S = S(p: &x, n: 5)
+    unsafe { println(s.p[swap(&s.p, &y)]) }
+    println(s.p == &y)
+    println(s.n + set(&s.n, 10) + s.n)
+    let l: list[i32] = [x, set(&x, 7), x]
+    println(l[0]); println(l[1]); println(l[2])
+    x += set(&x, 100)
+    println(x)
+}
+"#;
+    assert_eq!(
+        output_without_leaks("pointer_order", text),
+        "1\ntrue\n1\ntrue\n25\n1\n7\n7\n107\n"
+    );
+}
+
+#[test]
+fn memory_functions_check_their_types() {
+    let start = "levelDefine: low\nimport std.memory\nimport std.string\n\
+                 unsafe fn void f() { }\nfn main() {\nlet a: *i32 = null\n";
+    for (body, message) in [
+        ("f()", "calling `f` needs `unsafe`"),
+        ("memory.free(a)", "calling `free` needs `unsafe`"),
+        ("memory.alloc(3)", "nothing tells the type for `alloc`"),
+        (
+            "let b: *i32 = memory.alloc::<u8>(3)",
+            "expected `*i32`, found `*u8`",
+        ),
+        (
+            "memory.alloc::<string>(3)",
+            "a pointer cannot lead to `string`",
+        ),
+        ("memory.alloc::<u8>(true)", "expected `i64`, found `bool`"),
+        (
+            "unsafe { memory.free(3) }",
+            "expected a pointer, found `i32`",
+        ),
+        (
+            "unsafe { memory.copy(a, a as *u8, 1) }",
+            "expected `*i32`, found `*u8`",
+        ),
+        (
+            "unsafe { memory.copy(a, a) }",
+            "`copy` takes 3 arguments, but 2 were given",
+        ),
+        ("unsafe { f::<u8>() }", "`f` does not take a type"),
+    ] {
+        let dir = workdir("memory_types");
+        fs::write(dir.join("t.aion"), format!("{start}{body}\n}}")).unwrap();
+        let out = aion(&dir, &["check", "t.aion"]);
+        assert_eq!(
+            stderr(&out).lines().next(),
+            Some(&*format!("error: {message}")),
+            "{body}"
+        );
+    }
+}
+
+/// The panic of a low-level `main` with these statements from line 3 on.
+fn assert_low_panics(test: &str, body: &str, message: &str) {
+    let text = format!("levelDefine: low\nfn main() {{\n{body}\n}}\n");
+    assert_program_panics(test, &text, "", message);
+}
+
+#[test]
+fn arrays_and_views_hold_plain_values() {
+    let text = r#"levelDefine: low
+
+import std.string
+import std.memory
+
+struct Packet {
+    id: i32,
+    data: [u8; 4],
+    name: string,
+}
+
+struct Plain {
+    grid: [[i32; 3]; 2],
+    next: *Plain,
+    rest: []u8,
+}
+
+fn [i32; 3] triple(x: i32) {
+    return [x, x * 2, x * 3];
+}
+
+fn Packet packet(id: i32) throws {
+    if id < 0 {
+        throw "negative";
+    }
+    return Packet(id: id, data: [1, 2, 3, id as u8], name: "p" + string(id));
+}
+
+fn i64 sum(values: []u8) {
+    var total: i64 = 0;
+    for value in values {
+        total += value as i64;
+    }
+    return total;
+}
+
+fn void fill(values: []u8, with: u8) {
+    for i in 0..len(values) {
+        values[i] = with;
+    }
+}
+
+fn main() {
+    var numbers: [i32; 4] = [1, 2, 3, 4];
+    let copy: [i32; 4] = numbers;
+    numbers[1] = 20;
+    numbers[2] += 5;
+    println(numbers);
+    println(copy);
+    println(numbers == copy);
+    println(copy == [1, 2, 3, 4]);
+    println(len(numbers));
+    println(triple(5));
+    println(triple(5)[2]);
+    var big: [u8; 4096] = [7; 4096];
+    println(big[4095]);
+    unsafe {
+        println(sum(big[..]));
+        println(sum(big[0..2]));
+        fill(big[10..20], 1);
+        println(sum(big[..]));
+    }
+    var list: list[Packet] = [];
+    try {
+        list.append(packet(1));
+        list.append(packet(2));
+        list[0].data[3] = 9;
+        println(list);
+        var p: Packet = packet(3);
+        let q: Packet = p;
+        p.data[0] = 100;
+        println("{p} {q} {p == q}");
+        list.append(packet(-1));
+    } catch problem {
+        println(problem);
+    }
+    var plain: Plain = Plain(grid: [[0; 3]; 2], next: null, rest: b"hi\n");
+    plain.grid[1][2] = 42;
+    println(plain);
+    for row in plain.grid {
+        println(row);
+    }
+    unsafe {
+        let p: *Plain = &plain;
+        p.grid[0][0] = 5;
+        println((*p).grid[0]);
+        let cells: *[[i32; 3]; 2] = &plain.grid;
+        println((*cells)[1]);
+        let block: *i32 = memory.alloc::<i32>(10);
+        defer memory.free(block);
+        let view: []i32 = block[2..5];
+        view[0] = 3;
+        view[2] = 4;
+        println(view);
+        println(block[4]);
+        println(view[1..]);
+        println(len(view[..0]));
+        }
+    let text: []u8 = b"caf\u{e9} {x}";
+    println(text);
+    println(text == b"caf\u{e9} {x}");
+    println(text[len(text) - 1] as i32);
+    var many: map[string, [u8; 2]] = {"a": [1, 2]};
+    many["b"] = [3; 2];
+    println(many);
+    println(many.get("c", [0, 9]));
+    var flags: [bool; 3] = [true; 3];
+    flags[1] = false;
+    println(flags);
+}
+"#;
+    let output = r#"[1, 20, 8, 4]
+[1, 2, 3, 4]
+false
+true
+4
+[5, 10, 15]
+15
+7
+28672
+14
+28612
+[Packet(id: 1, data: [1, 2, 3, 9], name: "p1"), Packet(id: 2, data: [1, 2, 3, 2], name: "p2")]
+Packet(id: 3, data: [100, 2, 3, 3], name: "p3") Packet(id: 3, data: [1, 2, 3, 3], name: "p3") false
+negative
+Plain(grid: [[0, 0, 0], [0, 0, 42]], next: null, rest: [104, 105, 10])
+[0, 0, 0]
+[0, 0, 42]
+[5, 0, 0]
+[0, 0, 42]
+[3, 0, 4]
+4
+[0, 4]
+0
+[99, 97, 102, 195, 169, 32, 123, 120, 125]
+true
+125
+{"a": [1, 2], "b": [3, 3]}
+[0, 9]
+[true, false, true]
+"#;
+    assert_eq!(output_without_leaks("arrays", text), output);
+}
+
+#[test]
+fn views_keep_the_order_of_changes() {
+    let text = r#"levelDefine: low
+fn i32 change(v: *[]u8, a: *[u8; 2]) {
+    unsafe {
+        *v = b"xy"
+        (*a)[0] = 9
+    }
+    return 0
+}
+fn main() {
+    var v: []u8 = b"ab"
+    var a: [u8; 2] = [1, 2]
+    println(v[change(&v, &a)])
+    println(v)
+    println(a)
+    var n: i32 = 0
+    while n < 2 {
+        let again: []u8 = b"xy"
+        println(again)
+        again[0] = 1
+        n += 1
+    }
+}
+"#;
+    assert_eq!(
+        output_without_leaks("views_order", text),
+        "97\n[120, 121]\n[9, 2]\n[120, 121]\n[1, 121]\n"
+    );
+}
+
+#[test]
+fn arrays_and_views_check_their_indexes() {
+    let array = "var a: [i32; 2] = [1; 2]";
+    for (name, body, column) in [
+        ("array_out", "a[2] = 1", 3),
+        ("array_part", "unsafe { println(a[1..3]) }", 23),
+        ("array_back", "unsafe { println(a[2..1]) }", 18),
+        ("view_out", "unsafe { let v: []i32 = a[..]; v[-1] = 0 }", 34),
+        (
+            "pointer_part",
+            "unsafe { let p: *i32 = &a[0]; println(p[2..1]) }",
+            39,
+        ),
+    ] {
+        let message = format!("index out of range at t.aion:4:{column}");
+        assert_low_panics(name, &format!("{array}\n{body}"), &message);
+    }
+    assert_low_panics(
+        "bytes_out",
+        "println(b\"\"[0])",
+        "index out of range at t.aion:3:13",
+    );
+}
+
+#[test]
+fn high_level_files_use_arrays_of_others() {
+    let low = "levelDefine: low\npublic struct S { public data: [i32; 3] }\n\
+               public fn S make() { return S(data: [1, 2, 3]) }\n\
+               public fn [i32; 2] two() { return [7, 8] }\n\
+               public fn []u8 text() { return b\"hey\" }\n";
+    let high = "levelDefine: high\nimport m\ns = m.make()\nprintln(s.data[-1])\nt = m.two()\nt[-1] = 3\n\
+                println(t)\nv = m.text()\nprintln(v[-2:])\nprintln(v[5:])\n\
+                println(v[2:1])\nfor x in t:\n    println(x)\n";
+    let out = with_files(
+        "arrays_high",
+        &[("m.aion", low), ("main.aion", high)],
+        &["run", "main.aion"],
+    );
+    assert_eq!(stderr(&out), "");
+    assert_eq!(stdout(&out), "3\n[7, 3]\n[101, 121]\n[]\n[]\n7\n3\n");
+}
+
+#[test]
+fn arrays_and_views_check_their_types() {
+    for (body, message) in [
+        (
+            "var a: [i32; 2] = [1, 2, 3]",
+            "`[i32; 2]` has 2 elements, not 3",
+        ),
+        (
+            "var a: [list[i32]; 2] = [[1]; 2]",
+            "an array cannot hold `list[i32]`",
+        ),
+        ("var a: []error = b\"\"", "unknown type `error`"),
+        (
+            "let a: [i32; 2] = [1; 2]; a[0] = 1",
+            "`a` is declared with `let` and cannot change",
+        ),
+        (
+            "var a: [i32; 2] = [1; 2]; println(a[..])",
+            "making a view of an array needs `unsafe`",
+        ),
+        (
+            "unsafe { println([1; 2][..]) }",
+            "only an array in a variable has views",
+        ),
+        (
+            "let p: *u8 = null; unsafe { println(p[1..]) }",
+            "a pointer does not know where its values end",
+        ),
+        (
+            "let p: *u8 = null; println(p[1..2])",
+            "making a view from a pointer needs `unsafe`",
+        ),
+        (
+            "var a: [i64; 200000] = [0; 2]",
+            "`[i64; 200000]` takes more than 262144 bytes",
+        ),
+        (
+            "var a: [i64; 0] = [0; 2]",
+            "an array has from 1 to 262144 elements",
+        ),
+        (
+            "var l: list[[u8; 2]] = []; unsafe { println(l[0][..]) }",
+            "a part of `list[[u8; 2]]` has no lasting address",
+        ),
+        (
+            "var memory: i32 = 0; memory.alloc::<u8>(1)",
+            "`alloc` does not take a type",
+        ),
+    ] {
+        let text = format!("levelDefine: low\nimport std.memory\nfn main() {{ {body} }}\n");
+        let out = with_files("array_types", &[("t.aion", &text)], &["check", "t.aion"]);
+        let first = stderr(&out);
+        let first = first.lines().next().unwrap_or_default();
+        assert_eq!(first, format!("error: {message}"), "{body}");
+    }
+    let text = "levelDefine: low\nstruct A { a: [A; 2] }\nfn main() { }\n";
+    let out = with_files("array_types", &[("t.aion", text)], &["check", "t.aion"]);
+    assert!(stderr(&out).starts_with("error: struct `A` contains itself\n"));
+    let out = with_files(
+        "array_types",
+        &[("t.aion", "levelDefine: high\nx: [int; 4] = [0; 4]\n")],
+        &["check", "t.aion"],
+    );
+    assert_eq!(
+        stderr(&out).matches("error: ").count(),
+        2,
+        "{}",
+        stderr(&out)
+    );
+}
+
+#[test]
+fn files_are_read_and_written_in_pieces() {
+    let text = r#"levelDefine: low
+
+import std.io
+import std.string
+
+fn void copy(from: string, to: string) throws {
+    let source: io.File = io.open(from);
+    defer io.close(source);
+    let target: io.File = io.create(to);
+    defer io.close(target);
+    var buffer: [u8; 8] = [0; 8];
+    while true {
+        unsafe {
+            let count: i64 = io.read(source, buffer[..]);
+            if count == 0 {
+                break;
+            }
+            io.write(target, buffer[..count]);
+        }
+    }
+}
+
+fn main() {
+    try {
+        io.write_file("a.txt", "one line and another\n");
+        copy("a.txt", "b.txt");
+        let more: io.File = io.append("b.txt");
+        io.write(more, b"end\n");
+        io.close(more);
+        print(io.read_file("b.txt"));
+        var line: [u8; 16] = [0; 16];
+        unsafe {
+            var count: i64 = 1;
+            while count > 0 {
+                count = io.read(io.stdin(), line[..]);
+                println(count);
+                io.write(io.stdout(), line[..count]);
+            }
+        }
+        io.close(io.stdout());
+    } catch problem { println(problem); }
+    try { copy("none", "x"); } catch { println("no source"); }
+    try { copy("a.txt", "no/x"); } catch { println("no target"); }
+    try { let f: io.File = io.open("a.txt"); io.close(f); io.close(f); } catch problem { println(problem); }
+    try { io.write(io.stdin(), b"x"); } catch problem { println(problem); }
+}
+"#;
+    let dir = workdir("io_pieces");
+    fs::write(dir.join("t.aion"), text).unwrap();
+    let input = "hello\nthis is longer than sixteen\nend";
+    let out = aion_with_input(&dir, &["run", "t.aion"], input);
+    assert_eq!(stderr(&out), "");
+    assert_eq!(
+        stdout(&out),
+        "one line and another\nend\n6\nhello\n16\nthis is longer t12\nhan sixteen\n3\nend0\n\
+         this file cannot do that\nno source\nno target\nthe file is closed\n\
+         this file cannot do that\n"
+    );
+}
+
+#[test]
+fn an_empty_write_still_needs_an_open_file() {
+    let text = "levelDefine: low\nimport std.io\nfn main() {\n    try {\n        let f: io.File = io.create(\"x\");\n        io.close(f);\n        io.write(f, b\"\");\n        println(\"written\");\n    } catch problem { println(problem); }\n}\n";
+    let dir = workdir("io_empty_write");
+    fs::write(dir.join("t.aion"), text).unwrap();
+    let out = aion(&dir, &["run", "t.aion"]);
+    assert_eq!(stderr(&out), "");
+    assert_eq!(stdout(&out), "the file is closed\n");
+}
+
+#[test]
+fn the_size_of_an_array_counts_the_space_between_fields() {
+    let text = "levelDefine: low\nstruct P { x: u8, y: i64 }\nfn main() {\n    var a: [P; 20000] = [P(x: 0, y: 0); 20000];\n    println(a[0].x);\n}\n";
+    let shown = errors_with_files("array_padding", &[("t.aion", text)], "t.aion");
+    assert!(shown.contains("takes more than 262144 bytes"), "{shown}");
 }

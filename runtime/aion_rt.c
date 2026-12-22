@@ -500,6 +500,60 @@ AionString *aion_rt_string_from_bool(int32_t value) {
     return new_string(value ? "true" : "false", length, length);
 }
 
+/* Comes before what `memory.alloc` gives, and keeps it aligned for any type. */
+typedef struct {
+    _Alignas(16) size_t size;
+} MemoryBlock;
+
+/* Resizes a block, or makes a new one if there is none. What is new is zero. */
+void *aion_rt_memory_resize(void *pointer, int64_t count, int64_t size) {
+    MemoryBlock *block = pointer ? (MemoryBlock *)pointer - 1 : NULL;
+    size_t old_size = block ? block->size : 0;
+    if (size > 0 && count > (PTRDIFF_MAX - (int64_t)sizeof(MemoryBlock)) / size) return NULL;
+    size_t new_size = (size_t)count * (size_t)size;
+    size_t whole = sizeof(MemoryBlock) + new_size;
+    MemoryBlock *result = block ? realloc(block, whole) : calloc(1, whole);
+    if (!result) return NULL;
+    if (!block) COUNT_OBJECT(1);
+    result->size = new_size;
+    if (block && new_size > old_size) {
+        memset((char *)(result + 1) + old_size, 0, new_size - old_size);
+    }
+    return result + 1;
+}
+
+void *aion_rt_memory_alloc(int64_t count, int64_t size) {
+    return aion_rt_memory_resize(NULL, count, size);
+}
+
+void aion_rt_memory_free(void *pointer) {
+    if (!pointer) return;
+    COUNT_OBJECT(-1);
+    free((MemoryBlock *)pointer - 1);
+}
+
+void aion_rt_memory_copy(void *to, const void *from, int64_t size) {
+    memmove(to, from, (size_t)size);
+}
+
+/* `null`, or the address as in `0x7ffe`. */
+static int format_pointer(void *pointer, char *text, size_t size) {
+    if (!pointer) return snprintf(text, size, "null");
+    return snprintf(text, size, "0x%" PRIxPTR, (uintptr_t)pointer);
+}
+
+void aion_rt_print_pointer(void *pointer) {
+    char text[24];
+    format_pointer(pointer, text, sizeof text);
+    fputs(text, stdout);
+}
+
+AionString *aion_rt_string_from_pointer(void *pointer) {
+    char text[24];
+    int length = format_pointer(pointer, text, sizeof text);
+    return new_string(text, length, length);
+}
+
 void aion_rt_print_string(AionString *string) {
     fwrite(string->bytes, 1, (size_t)string->length, stdout);
     aion_rt_string_release(string);
@@ -1111,25 +1165,48 @@ AionString *aion_rt_string_from_entry(AionString *key, AionString *value) {
     return aion_rt_string_append(aion_rt_string_append(key, new_string(": ", 2, 2)), value);
 }
 
-/* The text of a list or map between two characters. */
-static AionString *text_between(const char *open, AionList *list, const char *close) {
+/* The text of elements side by side, between two characters. */
+static AionString *text_between(const char *open, const char *items, int64_t length,
+                                const AionElement *element, const char *close) {
     AionString *text = new_string(open, 1, 16);
-    for (int64_t i = 0; i < list->length; i++) {
+    for (int64_t i = 0; i < length; i++) {
         if (i > 0) {
             text = aion_rt_string_append(text, new_string(", ", 2, 2));
         }
-        text = aion_rt_string_append(text, list->element->text(element_at(list, i)));
+        text = aion_rt_string_append(text, element->text(items + i * element->size));
     }
-    aion_rt_list_release(list);
     return aion_rt_string_append(text, new_string(close, 1, 1));
 }
 
+/* The same for an array or a view, whose elements have no references. */
+AionString *aion_rt_string_from_items(const char *items, int64_t length,
+                                      const AionElement *element) {
+    return text_between("[", items, length, element, "]");
+}
+
+int32_t aion_rt_items_equal(const char *left, int64_t count, const char *right, int64_t other,
+                            const AionElement *element) {
+    if (count != other) {
+        return 0;
+    }
+    for (int64_t i = 0; i < count; i++) {
+        if (!same_elements(element, left + i * element->size, right + i * element->size)) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
 AionString *aion_rt_string_from_list(AionList *list) {
-    return text_between("[", list, "]");
+    AionString *text = text_between("[", (char *)(list + 1), list->length, list->element, "]");
+    aion_rt_list_release(list);
+    return text;
 }
 
 AionString *aion_rt_string_from_map(AionList *map) {
-    return text_between("{", map, "}");
+    AionString *text = text_between("{", (char *)(map + 1), map->length, map->element, "}");
+    aion_rt_list_release(map);
+    return text;
 }
 
 /* Errors of the runtime. A function that failed leaves its error here, and the
@@ -1605,6 +1682,131 @@ void aion_rt_io_write_file(AionString *path, AionString *text) {
 
 void aion_rt_io_append_file(AionString *path, AionString *text) {
     write_to(path, text, "ab");
+}
+
+/* The files that the program opened. It only knows their numbers, so that using one that
+ * was closed is an error and nothing worse. A number is never used again. */
+typedef struct {
+    int64_t id;
+    FILE *file;
+} ProgramFile;
+
+enum { STDIN_ID, STDOUT_ID, FIRST_FILE_ID };
+
+static ProgramFile *open_files = NULL;
+static size_t open_count = 0;
+static size_t open_room = 0;
+
+int64_t aion_rt_io_stdin(void) {
+    return STDIN_ID;
+}
+
+int64_t aion_rt_io_stdout(void) {
+    return STDOUT_ID;
+}
+
+static int64_t add_file(const char *action, AionString *path, const char *mode) {
+    static int64_t next_id = FIRST_FILE_ID;
+    const char *reason = NULL;
+    if (open_count == open_room) {
+        size_t room = open_room == 0 ? 8 : open_room * 2;
+        ProgramFile *larger = realloc(open_files, room * sizeof *larger);
+        if (larger == NULL) {
+            static const char message[] = "out of memory";
+            aion_rt_panic(message, sizeof message - 1);
+        }
+        open_files = larger;
+        open_room = room;
+    }
+    FILE *file = open_file(path, mode, &reason);
+    if (file == NULL) {
+        fail_with_file(action, path, reason);
+        return 0;
+    }
+    aion_rt_string_release(path);
+    open_files[open_count++] = (ProgramFile){next_id, file};
+    return next_id++;
+}
+
+int64_t aion_rt_io_open(AionString *path) {
+    return add_file("cannot open ", path, "rb");
+}
+
+int64_t aion_rt_io_create(AionString *path) {
+    return add_file("cannot create ", path, "wb");
+}
+
+int64_t aion_rt_io_append(AionString *path) {
+    return add_file("cannot open ", path, "ab");
+}
+
+/* Where an open file is among the others. Fails if it was closed. */
+static ProgramFile *find_file(int64_t id) {
+    for (size_t i = open_count; i > 0; i--) {
+        if (open_files[i - 1].id == id) {
+            return &open_files[i - 1];
+        }
+    }
+    failure = text_of(id < FIRST_FILE_ID ? "this file cannot do that" : "the file is closed");
+    return NULL;
+}
+
+/* Fails with `cannot read the file: reason`. */
+static void fail_with_open_file(const char *action) {
+    const char *reason = strerror(errno);
+    failure = aion_rt_string_append(text_of(action), text_of(reason));
+}
+
+/* From the input, at most until the end of a line, so that it does not wait for more. */
+int64_t aion_rt_io_read(int64_t id, char *into, int64_t room) {
+    if (id == STDIN_ID) {
+        fflush(stdout);
+        int64_t count = 0;
+        int byte = 0;
+        while (count < room && byte != '\n' && (byte = next_byte()) != EOF) {
+            into[count++] = (char)byte;
+        }
+        if (count == 0 && ferror(stdin)) {
+            failure = text_of("cannot read the input");
+        }
+        return count;
+    }
+    ProgramFile *open = find_file(id);
+    if (open == NULL) {
+        return 0;
+    }
+    size_t count = fread(into, 1, (size_t)room, open->file);
+    if (count == 0 && ferror(open->file)) {
+        fail_with_open_file("cannot read the file: ");
+        clearerr(open->file);
+    }
+    return (int64_t)count;
+}
+
+void aion_rt_io_write(int64_t id, const char *from, int64_t length) {
+    if (id == STDOUT_ID) {
+        fwrite(from, 1, (size_t)length, stdout);
+        aion_rt_show();
+        return;
+    }
+    ProgramFile *open = find_file(id);
+    if (open != NULL && fwrite(from, 1, (size_t)length, open->file) != (size_t)length) {
+        fail_with_open_file("cannot write the file: ");
+        clearerr(open->file);
+    }
+}
+
+void aion_rt_io_close(int64_t id) {
+    ProgramFile *open = find_file(id);
+    if (open == NULL) {
+        return;
+    }
+    FILE *file = open->file;
+    *open = open_files[--open_count];
+    /* A full disk may be noticed only here. */
+    if (fclose(file) != 0) {
+        fail_with_open_file("cannot write the file: ");
+    }
 }
 
 void aion_rt_io_delete_file(AionString *path) {

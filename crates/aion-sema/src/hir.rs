@@ -1,6 +1,7 @@
 //! The checked program. Every name is resolved, every expression has a type,
 //! and nothing here depends on a particular backend.
 
+pub use aion_ast::Linkage;
 use aion_diagnostics::Span;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -16,6 +17,15 @@ pub enum Type {
     List(ListId),
     /// Copied like a list.
     Map(MapId),
+    /// The address of a value, or null. Only leads to numbers, `Bool`, pointers and structs
+    /// of them.
+    Pointer(PointerId),
+    /// Values of the types that a pointer can lead to, side by side. Copied as a whole.
+    Array(ArrayId),
+    /// The address of the first of such values and how many there are.
+    View(ViewId),
+    /// The address of a function that is called as in C, or null.
+    Function(CallableId),
     /// Any error, together with its type. Programs cannot name it.
     Error,
     Void,
@@ -54,7 +64,7 @@ impl Type {
     /// The same for numbers with a fraction.
     pub const FLOAT: Type = Type::Float(64);
 
-    pub(crate) const fn signed(bits: u32) -> Type {
+    pub const fn signed(bits: u32) -> Type {
         Type::Int(IntType { bits, signed: true })
     }
 
@@ -121,6 +131,33 @@ pub struct ListId(pub usize);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct MapId(pub usize);
 
+/// What the functions of `std.memory` do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Memory {
+    Alloc,
+    TryAlloc,
+    Free,
+    Resize,
+    Copy,
+    SizeOf,
+}
+
+/// An index into `Program::pointers`. Each type pointed to has a single one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct PointerId(pub usize);
+
+/// An index into `Program::pointers`. Each type pointed to has a single one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct CallableId(pub usize);
+
+/// An index into `Program::pointers`. Each type pointed to has a single one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ArrayId(pub usize);
+
+/// An index into `Program::pointers`. Each type pointed to has a single one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ViewId(pub usize);
+
 /// A struct, or an enum in the form of one. It contains itself only through lists.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Struct {
@@ -155,8 +192,18 @@ pub struct Program {
     /// The types of the keys and values of each type of map. Keys are integers, `Bool`
     /// or `String`.
     pub maps: Vec<(Type, Type)>,
+    /// What each type of pointer leads to.
+    pub pointers: Vec<Type>,
+    /// The type of the elements of each type of array and how many it has, at least one.
+    /// There is a type of list with the same elements for each.
+    pub arrays: Vec<(Type, u64)>,
+    /// The type of the elements of each type of view, which also has a type of list.
+    pub views: Vec<Type>,
+    /// The types of the parameters and result of each type of pointer to a function.
+    pub callables: Vec<(Vec<Type>, Type)>,
     pub functions: Vec<Function>,
-    pub main: FunctionId,
+    /// Only absent from what is not a program of its own.
+    pub main: Option<FunctionId>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -180,6 +227,10 @@ pub struct Function {
     pub throws: bool,
     /// Whether the runtime defines it, so that its body means nothing.
     pub is_native: bool,
+    /// How it is called. The types of one that is not of AION have the same meaning in C.
+    pub linkage: Linkage,
+    /// Whether C can find it by its name.
+    pub is_exported: bool,
     /// Every path returns, unless `result` is `Void`. May contain statements
     /// that no path reaches.
     pub body: Vec<Stmt>,
@@ -271,7 +322,10 @@ pub enum Stmt {
 pub enum Step {
     /// The field of a struct with this index.
     Field(usize),
+    /// An element of a list, or the value so many places after a pointer.
     Index(Index),
+    /// To what a pointer leads to. Panics at this place if it is null.
+    Deref(Span),
     /// The value of a map for this key. Panics if there is none, except in the last step
     /// of a `Store`, which then adds the key.
     Key(Expr),
@@ -281,14 +335,15 @@ impl Step {
     /// The expression that has to be evaluated to take it.
     pub fn expr(&self) -> Option<&Expr> {
         match self {
-            Step::Field(_) => None,
+            Step::Field(_) | Step::Deref(_) => None,
             Step::Index(index) => Some(&index.value),
             Step::Key(key) => Some(key),
         }
     }
 }
 
-/// The place of an element in a list. Panics if there is none.
+/// The place of an element in a list, which panics if there is none, or after a pointer,
+/// which only panics if it is null.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Index {
     /// An integer of any type.
@@ -332,6 +387,10 @@ pub enum ExprKind {
     Or(Box<Expr>, Box<Expr>),
     /// The arguments match the parameters and run from left to right.
     Call(FunctionId, Vec<Expr>),
+    /// Calls what a pointer leads to. Panics if it is null.
+    CallPointer(Box<Expr>, Vec<Expr>),
+    /// The address of a function that is called as in C.
+    FunctionAddress(FunctionId),
     /// Creates a struct from values for its fields, by index, each at most once.
     /// They run in this order, which may differ from that of the fields. Fields
     /// without a value are zero, which for strings means that there is none.
@@ -340,8 +399,33 @@ pub enum ExprKind {
     Field(Box<Expr>, usize),
     /// Creates a list from values of the type of its elements.
     List(Vec<Expr>),
-    /// An element of a list.
+    /// Creates an array from a value for each element.
+    Array(Vec<Expr>),
+    /// An array with this value for all elements.
+    Repeat(Box<Expr>),
+    /// A view of bytes that the program itself holds.
+    Bytes(Vec<u8>),
+    /// A view of the elements from one position up to another, which panics if they are
+    /// outside. The first part is a view, or a pointer to the first element of an array
+    /// with this length. With neither, `end` is given and only its order is checked.
+    View {
+        base: Box<Expr>,
+        length: Option<u64>,
+        start: Option<Index>,
+        end: Option<Index>,
+    },
+    /// An element of a list, an array or a view, or the value so many places after a pointer.
     Element(Box<Expr>, Index),
+    /// The pointer that leads to nothing.
+    Null,
+    /// What a pointer leads to. Panics if it is null.
+    Deref(Box<Expr>),
+    /// A pointer to a variable or to the part of it that `path` leads to.
+    Address(LocalId, Vec<Step>),
+    /// A function of `std.memory`, for values of this type.
+    Memory(Memory, Type, Vec<Expr>),
+    /// A pointer moved by so many values, backwards if the last part is true.
+    Offset(Box<Expr>, Index, bool),
     /// Whether the error in a variable is the element of a list of this type.
     IsError(LocalId, ListId),
     /// The struct or enum in an error, after `IsError` told that it has this type.
@@ -377,9 +461,10 @@ pub enum ExprKind {
         path: Vec<Step>,
         change: Box<ListChange>,
     },
-    /// How many elements a list has, or keys a map.
+    /// How many elements a list, an array or a view has, or keys a map.
     Length(Box<Expr>),
-    /// Converts a string to the number it holds, which can fail, or a number to the expression's type. Fractions are cut off when
+    /// Changes the type of a pointer, or converts between one and its address, a `u64`.
+    /// Otherwise converts a string to the number it holds, which can fail, or a number to the expression's type. Fractions are cut off when
     /// converting to an integer. Panics if the result does not fit.
     Convert(Box<Expr>),
     /// The text of a value of any type but `Void`, as `print` writes it.
@@ -423,12 +508,17 @@ impl Expr {
             | ExprKind::Float(_)
             | ExprKind::Bool(_)
             | ExprKind::Str(_)
+            | ExprKind::Bytes(_)
+            | ExprKind::FunctionAddress(_)
+            | ExprKind::Null
             | ExprKind::Local(_)
             | ExprKind::IsError(..)
             | ExprKind::ErrorValue(_)
             | ExprKind::Print(None, _) => Vec::new(),
             ExprKind::Neg(operand)
             | ExprKind::Not(operand)
+            | ExprKind::Repeat(operand)
+            | ExprKind::Deref(operand)
             | ExprKind::Field(operand, _)
             | ExprKind::Length(operand)
             | ExprKind::Entries(operand, _)
@@ -449,17 +539,33 @@ impl Expr {
                 otherwise,
             } => vec![map, key, otherwise],
             ExprKind::Map(pairs) => pairs.iter().flat_map(|(key, value)| [key, value]).collect(),
-            ExprKind::Element(base, index) => vec![base, &index.value],
-            ExprKind::Slice { list, start, end } => {
+            ExprKind::CallPointer(function, values) => {
+                std::iter::once(&**function).chain(values).collect()
+            }
+            ExprKind::Address(_, path) => path.iter().filter_map(Step::expr).collect(),
+            ExprKind::Element(base, index) | ExprKind::Offset(base, index, _) => {
+                vec![base, &index.value]
+            }
+            ExprKind::Slice {
+                list, start, end, ..
+            }
+            | ExprKind::View {
+                base: list,
+                start,
+                end,
+                ..
+            } => {
                 let ends = [start, end].into_iter().flatten();
                 let mut children = vec![&**list];
                 children.extend(ends.map(|end| &*end.value));
                 children
             }
             ExprKind::Struct(fields) => fields.iter().map(|(_, value)| value).collect(),
-            ExprKind::Call(_, values) | ExprKind::List(values) | ExprKind::Concat(values) => {
-                values.iter().collect()
-            }
+            ExprKind::Call(_, values)
+            | ExprKind::Memory(_, _, values)
+            | ExprKind::List(values)
+            | ExprKind::Array(values)
+            | ExprKind::Concat(values) => values.iter().collect(),
             ExprKind::Change { path, change, .. } => {
                 let mut children: Vec<_> = path.iter().filter_map(Step::expr).collect();
                 match &**change {
@@ -482,6 +588,13 @@ impl Expr {
     pub fn has_change(&self) -> bool {
         matches!(self.kind, ExprKind::Change { .. })
             || self.children().into_iter().any(Expr::has_change)
+    }
+
+    /// Whether evaluating this calls a function, which can change what a pointer leads to
+    /// and variables whose address was taken.
+    pub fn has_call(&self) -> bool {
+        matches!(self.kind, ExprKind::Call(..) | ExprKind::CallPointer(..))
+            || self.children().into_iter().any(Expr::has_call)
     }
 }
 

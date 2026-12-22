@@ -102,14 +102,17 @@ On Windows, write `python` instead of `python3`. If the extension does not find 
 
 ## Update
 
-In the `Aion-Lang` folder, get the new source and install again:
+On Linux, macOS and Windows:
 
 ```bash
-git pull
-./install.sh
+aion update
 ```
 
-On Windows, run `install.ps1` as before.
+It takes the newest source from GitHub, builds it and replaces the compiler. If the build fails, the one you have stays. `aion update --check` only says whether there is a newer version.
+
+As there is no release yet, this is the latest state of the project, and it can change how the language works. The [changelog](https://github.com/Vicente-PIlonetto/Aion-Lang/blob/main/CHANGELOG.md) says what is new.
+
+An `aion` from before this command needs `git pull` and the installer once more, in the `Aion-Lang` folder.
 
 ## Remove
 

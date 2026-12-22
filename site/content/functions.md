@@ -6,7 +6,7 @@ A function lists its parameters, here with their types. `return` gives its resul
 
 <!-- medium low -->
 
-A function lists its parameters with their types. The type of the result comes after `->`, and `return` gives it:
+A function lists its parameters with their types. The type of the result comes before the name, as in C, and `return` gives it:
 
 <!-- high -->
 
@@ -38,7 +38,7 @@ fn main() {
     greet("Ana")
 }
 
-fn area(width: int, height: int) -> int {
+fn int area(width: int, height: int) {
     return width * height
 }
 
@@ -64,7 +64,7 @@ fn main() {
     greet("Ana")
 }
 
-fn area(width: i32, height: i32) -> i32 {
+fn i32 area(width: i32, height: i32) {
     return width * height
 }
 
@@ -106,7 +106,7 @@ A function without a `return` that gives a value returns nothing. If the type of
 
 <!-- medium low -->
 
-A function without `->` returns nothing, as `greet` does.
+A function without a type returns nothing, as `greet` does.
 
 <!-- all -->
 
@@ -143,7 +143,7 @@ fn main() {
     println(sign(5))
 }
 
-fn sign(n: int) -> int {
+fn int sign(n: int) {
     if n > 0 {
         return 1
     } else if n < 0 {
@@ -169,7 +169,7 @@ fn main() {
     println(sign(5))
 }
 
-fn sign(n: i32) -> i32 {
+fn i32 sign(n: i32) {
     if n > 0 {
         return 1
     } else if n < 0 {
@@ -222,7 +222,7 @@ fn main() {
     println(digits(2026))
 }
 
-fn digits(n: int) -> int {
+fn int digits(n: int) {
     var left = n
     var count = 1
     while left >= 10 {
@@ -246,7 +246,7 @@ fn main() {
     println(digits(2026))
 }
 
-fn digits(n: i32) -> i32 {
+fn i32 digits(n: i32) {
     var left: i32 = n
     var count: i32 = 1
     while left >= 10 {
@@ -381,6 +381,10 @@ The compiler makes one version of the function for each combination of types it 
 
 <!-- all -->
 
+## Public and private
+
+A function is private: only its own file can use it. Put `public` before it to use it in [other files](modules.md), as in `public fn`. Writing `private fn` is the same as leaving it out, and says that it is on purpose. Structs, enums and the fields of structs work the same way.
+
 ## Recursion
 
 A function can call itself. If it never stops, the program ends with a clear message instead of a crash:
@@ -407,13 +411,13 @@ fn main() {
     println(endless(1))
 }
 
-fn endless(n: int) -> int {
+fn int endless(n: int) {
     return endless(n) + 1
 }
 ```
 
 ```output
-panic: stack overflow in `endless` at main.aion:7:4
+panic: stack overflow in `endless` at main.aion:7:8
 ```
 
 <!-- low -->
@@ -425,11 +429,11 @@ fn main() {
     println(endless(1))
 }
 
-fn endless(n: i32) -> i32 {
+fn i32 endless(n: i32) {
     return endless(n) + 1
 }
 ```
 
 ```output
-panic: stack overflow in `endless` at main.aion:7:4
+panic: stack overflow in `endless` at main.aion:7:8
 ```

@@ -52,17 +52,19 @@
 - [x] Maps (ADR 0024)
 - [x] Parameters with a default (ADR 0025), and `io.input` as in Python
 - [x] Lessons of the documentation for each level
+- [x] The type of a function before its name below the high level, and `private` (ADR 0027)
 
 ## 0.4 Memory and C
 
 ADR 0023 describes it.
 
 - [x] Approve ADR 0023
-- [ ] `*T`, `&x`, `*p`, `null` and `unsafe`
-- [ ] `defer`
-- [ ] `std.memory`: `alloc`, `free`, `resize`, `copy` and `size_of`
-- [ ] Arrays of a fixed size, `[T; N]`, and views, `[]T`
-- [ ] `std.io` for the low level: read and write bytes in memory of the program, piece by piece,
+- [x] `*T`, `&x`, `*p`, `null` and `unsafe`
+- [x] `defer`
+- [x] `std.memory`: `alloc`, `free`, `resize`, `copy` and `size_of`
+- [x] `unsafe fn`, for functions that only an `unsafe` block can call
+- [x] Arrays of a fixed size, `[T; N]`, and views, `[]T`
+- [x] `std.io` for the low level: read and write bytes in memory of the program, piece by piece,
   without a new string for each line
 
 ## Tools
@@ -71,14 +73,16 @@ ADR 0023 describes it.
 - [x] VS Code extension that highlights the code and shows the errors of the compiler
 - [x] Suggestions in the VS Code extension, from the compiler (`aion complete`)
 - [ ] Publish the extension in the Marketplace
+- [x] `aion update`, on Linux, macOS and Windows
+- [ ] Graphical installer for Windows, from an Inno Setup script (`.iss`)
 - [ ] Packaged releases, so that installing needs no Rust
 
 ## Other languages
 
-See ADR 0014. In this order, as part of 0.4:
+See ADR 0014 and ADR 0028.
 
-- [ ] ADR for the C ABI: foreign declarations, their types and ownership
-- [ ] Call C functions and link native libraries
-- [ ] Export functions with the C ABI
-- [ ] Build the C files of a project
-- [ ] Call Rust code built as a static library
+- [x] ADR for the C ABI: foreign declarations, their types and ownership
+- [x] Call C functions and link native libraries
+- [x] Export functions with the C ABI
+- [x] Build the C files of a project
+- [x] Call Rust code built as a static library

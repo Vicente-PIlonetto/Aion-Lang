@@ -12,8 +12,8 @@ No version has been released yet: 0.1.0-dev has all of what is marked as done be
 | 0.1 | Foundation | Done, except for continuous fuzzing |
 | 0.2 | Basic language | Done |
 | 0.3 | Modules, data and levels | Done |
-| **0.4** | Memory and C | **Next**. The [design](docs/architecture/adr/0023-manual-memory.md) is approved |
-| 0.5 | Systems | Planned |
+| 0.4 | Memory and C | Done |
+| **0.5** | Systems | **Next** |
 | 0.6 | Objects | Planned |
 | 0.7 | Runtime | Planned |
 | 0.8 | Library | Planned |
@@ -29,6 +29,8 @@ objects, 0.5 for memory and 0.6 for systems.
 - **Language**: variables, functions, `if`, loops, `match`, structs, enums, lists, maps, strings,
   numbers of every size with checked arithmetic, and errors that a program can handle.
 - **Levels**: `high`, close to Python; `medium`, with braces; `low`, close to Rust and C.
+- **Memory and C**, at the low level: pointers, arrays, views, memory that the program takes and
+  gives back, and calls between AION, C and Rust.
 - **Library**: `std.io` for the keyboard and files, `std.string` for text, and `std.env` for the
   arguments of a program.
 - **Tools**: `aion build`, `run` and `check`, installers, a VS Code extension, and this
@@ -40,18 +42,9 @@ objects, 0.5 for memory and 0.6 for systems.
 
 - Continuous fuzzing.
 
-### 0.4 Memory and C
+### 0.5 Systems
 
 Each step works on its own, and the whole version ends in one pull request:
-
-1. Pointers and `unsafe` at the low level.
-2. `defer`, and `std.memory` to take and give back memory.
-3. Arrays of a fixed size, and views of bytes with a length.
-4. Calling C functions, linking C libraries, and structs with the layout of C.
-5. Exporting AION functions to C.
-6. Calling Rust built as a static library.
-
-### 0.5 Systems
 
 1. Programs without an operating system or the C library.
 2. Reading and writing the registers of devices, and inline assembly.
@@ -76,14 +69,18 @@ Each step works on its own, and the whole version ends in one pull request:
 
 ### 0.9 Ecosystem
 
-- Packaged releases, so that installing needs no Rust.
+- Packaged releases, so that installing needs no Rust, with a graphical installer for Windows
+  made with Inno Setup.
 - Packages, and a build system that also builds the C and Rust code of a project.
 - A language server, a formatter and a test runner.
 - Optimized builds, and information for debuggers.
 
 ### After the first stable version
 
-- Generated bindings, more languages and graphical frameworks.
+- Generated bindings and more languages.
+- [Vytra UI](https://github.com/Vicente-PIlonetto/VytraUI) as a module that comes with AION, for
+  programs with windows on Windows, Linux and macOS.
+- `aionWeb`, a library that brings AION and Vytra UI to the web.
 - Later, the compiler written in AION.
 
 ## Version numbers

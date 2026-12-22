@@ -1,0 +1,25 @@
+levelDefine: low
+
+// The functions of `std.memory`. The runtime defines them with the prefix
+// `aion_rt_memory_`. Only this library can declare functions for any type `T`: the
+// runtime gets its size in bytes before the other arguments. Document each change in
+// `site/content/std-memory-low.md`.
+
+// Memory for so many values, all zero. The program stops if there is not enough.
+public fn *T alloc<T>(count: i64);
+
+// The same, but gives `null` if there is not enough.
+public fn *T try_alloc<T>(count: i64);
+
+// Gives back what `alloc` or `resize` gave. Does nothing with `null`.
+public unsafe fn void free<T>(pointer: *T);
+
+// Makes room for more or fewer values, which can move them. New ones are zero, and the
+// old pointer cannot be used anymore.
+public unsafe fn *T resize<T>(pointer: *T, count: i64);
+
+// Copies values from one place to another. The two can overlap.
+public unsafe fn void copy<T>(from: *T, to: *T, count: i64);
+
+// How many bytes a value takes.
+public fn i64 size_of<T>();

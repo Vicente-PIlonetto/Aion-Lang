@@ -694,7 +694,7 @@ fn main() {
     println(with_total([10, 20]))
 }
 
-fn with_total(items: list[int]) -> list[int] {
+fn list[int] with_total(items: list[int]) {
     var result = items
     var total = 0
     for item in items { total += item }
@@ -716,7 +716,7 @@ fn main() {
     println(with_total([10, 20]))
 }
 
-fn with_total(items: list[i32]) -> list[i32] {
+fn list[i32] with_total(items: list[i32]) {
     var result: list[i32] = items
     var total: i32 = 0
     for item in items { total += item }
@@ -784,7 +784,7 @@ fn main() {
     println(grid)
 }
 
-fn sum(tree: Tree) -> int {
+fn int sum(tree: Tree) {
     match tree {
         Leaf(value) => return value
         Branch(parts) => {
@@ -819,7 +819,7 @@ fn main() {
     println(grid)
 }
 
-fn sum(tree: Tree) -> i32 {
+fn i32 sum(tree: Tree) {
     match tree {
         Leaf(value) => return value
         Branch(parts) => {

@@ -1,15 +1,95 @@
+use std::collections::HashSet;
 use std::ffi::OsString;
 use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use aion_diagnostics::{Diagnostic, SourceFile};
+use aion_sema::Module;
+
 use crate::Error;
+use crate::load::program_error;
 
 const RUNTIME: &str = include_str!("../../../runtime/aion_rt.c");
 
-/// Compiles LLVM IR and the runtime to machine code and links them.
-pub fn link(ir: &str, output: &Path, temp: &TempDir) -> Result<(), Error> {
+/// What to make.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Program,
+    /// A shared library, with the functions that C can call.
+    Library,
+}
+
+/// The files and libraries that the `from` of the blocks `extern "C"` name, as clang takes
+/// them. Paths start from the file with the block.
+pub fn links(modules: &[Module], sources: &[SourceFile]) -> Result<Vec<OsString>, Error> {
+    let mut found: Vec<OsString> = Vec::new();
+    // Two paths may lead to the same file, which can only be linked once.
+    let mut known = HashSet::new();
+    let mut errors = Vec::new();
+    for (index, module) in modules.iter().enumerate() {
+        let folder = Path::new(sources[index].name()).parent();
+        let folder = folder.unwrap_or(Path::new(""));
+        for link in &module.program.links {
+            match argument(&link.name, folder) {
+                Ok(argument) => {
+                    let real = fs::canonicalize(&argument);
+                    if known.insert(real.map_or_else(|_| argument.clone(), Into::into)) {
+                        found.push(argument);
+                    }
+                }
+                Err(message) => errors.push((index, Diagnostic::error(link.span, message))),
+            }
+        }
+    }
+    if errors.is_empty() {
+        Ok(found)
+    } else {
+        Err(program_error(errors, sources))
+    }
+}
+
+fn argument(name: &str, folder: &Path) -> Result<OsString, String> {
+    let extension = Path::new(name).extension().and_then(|e| e.to_str());
+    let is_file = name.contains(['/', '\\'])
+        || matches!(
+            extension,
+            Some("c" | "o" | "obj" | "a" | "lib" | "so" | "dylib" | "dll")
+        );
+    if !is_file {
+        let is_name = |c: char| c.is_ascii_alphanumeric() || "_-+.".contains(c);
+        if name.is_empty() || !name.chars().all(is_name) {
+            return Err(format!("`{name}` is not the name of a library"));
+        }
+        return Ok(format!("-l{name}").into());
+    }
+    let path = folder.join(name);
+    // The compiler of Windows calls `libshapes.a` `shapes.lib`.
+    let other = path
+        .file_name()
+        .and_then(|file| file.to_str()?.strip_prefix("lib")?.strip_suffix(".a"))
+        .map(|stem| path.with_file_name(format!("{stem}.lib")));
+    let path = match other {
+        Some(other) if cfg!(windows) && !path.exists() => other,
+        _ => path,
+    };
+    if !path.is_file() {
+        return Err(format!("there is no file `{}`", path.display()));
+    }
+    // An absolute path cannot be mistaken for an option.
+    let path = std::path::absolute(path).map_err(|e| format!("invalid path `{name}`: {e}"))?;
+    Ok(path.into_os_string())
+}
+
+/// Compiles LLVM IR, the runtime and the C files in `links` to machine code and links them.
+pub fn link(
+    ir: &str,
+    links: &[OsString],
+    kind: Kind,
+    output: &Path,
+    temp: &TempDir,
+) -> Result<(), Error> {
     let program = temp.write("program.ll", ir)?;
     let runtime = temp.write("aion_rt.c", RUNTIME)?;
 
@@ -24,6 +104,23 @@ pub fn link(ir: &str, output: &Path, temp: &TempDir) -> Result<(), Error> {
         .arg(std::path::absolute(output).map_err(|e| {
             Error::Environment(format!("invalid output path `{}`: {e}", output.display()))
         })?);
+    // After what uses them, as linkers look for names in that order.
+    command.args(links);
+    if kind == Kind::Library {
+        command.arg("-shared");
+        if !cfg!(windows) {
+            // The names of the runtime are not for others.
+            command.args(["-fPIC", "-fvisibility=hidden"]);
+        }
+    }
+    if cfg!(windows)
+        && links
+            .iter()
+            .any(|link| !link.to_string_lossy().starts_with("-l"))
+    {
+        // What the standard library of Rust uses there.
+        command.args(["-lntdll", "-luserenv", "-lws2_32", "-ldbghelp"]);
+    }
     // The remainder of two `float` values calls `fmod`, which Windows keeps in
     // its C library.
     if !cfg!(windows) {

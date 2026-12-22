@@ -289,7 +289,15 @@ impl<'a> Checker<'a> {
         let is_allowed = match value.ty {
             Type::Int(_) | Type::Bool | Type::String => true,
             Type::Struct(id) => self.structs[id.0].variants.is_some(),
-            Type::Float(_) | Type::List(_) | Type::Map(_) | Type::Error | Type::Void => false,
+            Type::Float(_)
+            | Type::List(_)
+            | Type::Map(_)
+            | Type::Pointer(_)
+            | Type::Array(_)
+            | Type::View(_)
+            | Type::Function(_)
+            | Type::Error
+            | Type::Void => false,
         };
         if !is_allowed {
             let ty = self.show(value.ty);
