@@ -373,7 +373,12 @@ fn parses_parameters_and_results() {
     let params: Vec<_> = f
         .params
         .iter()
-        .map(|p| (p.name.text.as_str(), p.ty.name.text.as_str()))
+        .map(|p| {
+            (
+                p.name.text.as_str(),
+                p.ty.as_ref().unwrap().name.text.as_str(),
+            )
+        })
         .collect();
     assert_eq!(params, [("a", "int"), ("b", "bool")]);
     assert_eq!(f.result.as_ref().unwrap().to_string(), "string");
@@ -596,7 +601,7 @@ fn parses_enums() {
         [
             "expected a line break or `,`, found `:`",
             "expected an enum name, found `{`",
-            "expected a parameter name, found `)`",
+            "expected a value name, found `)`",
         ]
     );
 }
@@ -803,10 +808,10 @@ fn layout_mistakes_are_explained() {
     );
     // Each mistake is reported once.
     assert_eq!(
-        high_errors("if a b:\n  c()\n  d(\nfn f(x):\n  y()\nz = = 1\nw()\n}\ne() e()"),
+        high_errors("if a b:\n  c()\n  d(\nfn f(x y):\n  y()\nz = = 1\nw()\n}\ne() e()"),
         [
             "expected `:`, found name `b`",
-            "expected `:`, found `)`",
+            "expected `:`, found name `y`",
             "expected an expression, found `=`",
             "expected an expression, found `}`",
             "expected a line break or `;`, found name `e`",
@@ -871,4 +876,20 @@ fn names_can_follow_any_convention() {
     let program =
         parse_high("struct my_point:\n  XPos: int\nfn DoThis(some_value: my_point): pass").unwrap();
     assert_eq!(program.functions[0].name.text, "DoThis");
+}
+
+#[test]
+fn only_high_level_parameters_can_leave_out_their_types() {
+    let program = parse_high("fn f(a, b: int, c): pass").unwrap();
+    let written: Vec<bool> = program.functions[0]
+        .params
+        .iter()
+        .map(|p| p.ty.is_some())
+        .collect();
+    assert_eq!(written, [false, true, false]);
+    let errors = parse_high("levelDefine: low\nfn f(a, b: int) { }").unwrap_err();
+    assert_eq!(errors[0].message, "expected `:`, found `,`");
+    let help = "parameters need a type, as in `a: int`; only high-level files can leave it out";
+    assert_eq!(errors[0].help.as_deref(), Some(help));
+    assert!(parse_high("enum E:\n  A(x)").is_err());
 }

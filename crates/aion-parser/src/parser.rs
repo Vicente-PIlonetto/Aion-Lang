@@ -1,7 +1,7 @@
 use aion_ast::{
     Arg, BinaryOp, Block, Branch, Case, Enum, Expr, ExprKind, Field, Function, Import, ImportKind,
     Level, Name, Param, Path, Pattern, Place, Program, Stmt, Struct, TemplatePart, TypeRef,
-    UnaryOp, Variant,
+    UnaryOp, Variant, VariantValue,
 };
 use aion_diagnostics::{Diagnostic, Span};
 use aion_lexer::{Token, TokenKind};
@@ -402,8 +402,8 @@ impl<'a> Parser<'a> {
             }
             let name = self.name("a variant name")?;
             let values = if self.eat(&TokenKind::LParen) {
-                let first = self.param()?;
-                self.params_after(vec![first])?
+                let first = self.variant_value()?;
+                self.list_after(vec![first], Self::variant_value)?
             } else {
                 Vec::new()
             };
@@ -414,15 +414,39 @@ impl<'a> Parser<'a> {
 
     fn param(&mut self) -> Parse<Param> {
         let name = self.name("a parameter name")?;
-        self.expect(&TokenKind::Colon)?;
-        let ty = self.type_ref()?;
+        let is_last = matches!(self.peek().kind, TokenKind::Comma | TokenKind::RParen);
+        if is_last && self.level == Level::High {
+            return Ok(Param { name, ty: None });
+        }
+        if let Err(diagnostic) = self.expect(&TokenKind::Colon) {
+            return Err(if is_last {
+                diagnostic.with_help(format!(
+                    "parameters need a type, as in `{}: int`; only high-level files can leave it out",
+                    name.text
+                ))
+            } else {
+                diagnostic
+            });
+        }
+        let ty = Some(self.type_ref()?);
         Ok(Param { name, ty })
     }
 
-    /// Parses the parameters after `params`, up to the `)`.
-    fn params_after(&mut self, mut params: Vec<Param>) -> Parse<Vec<Param>> {
+    fn variant_value(&mut self) -> Parse<VariantValue> {
+        let name = self.name("a value name")?;
+        self.expect(&TokenKind::Colon)?;
+        let ty = self.type_ref()?;
+        Ok(VariantValue { name, ty })
+    }
+
+    /// Parses entries separated by commas after those in `list`, up to the `)`.
+    fn list_after<T>(
+        &mut self,
+        mut list: Vec<T>,
+        entry: impl Fn(&mut Self) -> Parse<T>,
+    ) -> Parse<Vec<T>> {
         while !self.at(&TokenKind::RParen) {
-            if !params.is_empty() {
+            if !list.is_empty() {
                 if !self.eat(&TokenKind::Comma) {
                     break;
                 }
@@ -430,10 +454,10 @@ impl<'a> Parser<'a> {
                     break;
                 }
             }
-            params.push(self.param()?);
+            list.push(entry(self)?);
         }
         self.expect_list_end()?;
-        Ok(params)
+        Ok(list)
     }
 
     fn function(&mut self) -> Parse<Function> {
@@ -441,7 +465,7 @@ impl<'a> Parser<'a> {
         self.expect(&TokenKind::Fn)?;
         let name = self.name("a function name")?;
         self.expect(&TokenKind::LParen)?;
-        let params = self.params_after(Vec::new())?;
+        let params = self.list_after(Vec::new(), Self::param)?;
         let result = if self.eat(&TokenKind::Arrow) {
             Some(self.type_ref()?)
         } else {

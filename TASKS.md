@@ -32,7 +32,7 @@
 - [x] Structs, copied by value (ADR 0011)
 - [x] Enums and `match` (ADR 0012)
 - [x] Levels: `high`, `medium` and `low` (ADR 0013)
-- [ ] Find out the types of parameters in high-level files, with generics
+- [x] Parameters without types in high-level files (ADR 0015)
 - [ ] Compare structs and enums with `==`
 - [ ] Collections
 

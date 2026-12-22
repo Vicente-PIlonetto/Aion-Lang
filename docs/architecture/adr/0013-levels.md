@@ -36,7 +36,7 @@ In high-level files:
 - Three levels but two ways of writing, because each one needs its own documentation, tests
   and tools.
 - Types stay fixed, unlike in Python, since the compiler produces native code without a
-  runtime that tracks types. Parameters keep their written types until there are generics.
+  runtime that tracks types. Parameters can leave out their types since ADR 0015.
 
 ## Implementation
 

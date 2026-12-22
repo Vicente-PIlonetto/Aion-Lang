@@ -3,7 +3,7 @@
 
 use aion_diagnostics::Span;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Type {
     Int(IntType),
     /// 64-bit IEEE 754 floating point.
@@ -15,7 +15,7 @@ pub enum Type {
     Void,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct IntType {
     /// 8, 16, 32 or 64.
     pub bits: u32,
@@ -91,7 +91,7 @@ impl std::fmt::Display for IntType {
 }
 
 /// An index into `Program::structs`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct StructId(pub usize);
 
 /// A struct, or an enum in the form of one. It never contains itself.
@@ -102,7 +102,7 @@ pub struct Struct {
 }
 
 /// An index into `Program::functions`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct FunctionId(pub usize);
 
 #[derive(Debug, Clone, PartialEq)]
@@ -119,6 +119,9 @@ pub struct Function {
     /// The index of the module it is in. All its spans refer to that file.
     pub module: usize,
     pub name: String,
+    /// The number of this version, if the function takes values of any type and
+    /// so has one version for each combination of types it is called with.
+    pub version: Option<usize>,
     /// Where the name is declared.
     pub name_span: Span,
     /// Every variable of the function. The parameters come first, in order.

@@ -52,3 +52,4 @@ were none.
 - [ADR 0012: enums and `match`](docs/architecture/adr/0012-enums-and-match.md)
 - [ADR 0013: levels](docs/architecture/adr/0013-levels.md)
 - [ADR 0014: other languages, through the C ABI](docs/architecture/adr/0014-interoperability.md), a plan
+- [ADR 0015: parameters without types](docs/architecture/adr/0015-untyped-parameters.md)

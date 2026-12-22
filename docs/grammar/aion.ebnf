@@ -30,7 +30,8 @@ field          = [ "public" ], identifier, ":", type ;
 field end      = "," | terminator ;
 enum           = [ "public" ], "enum", identifier, "{", { ";" },
                  { variant, field end, { ";" } }, "}" ;
-variant        = identifier, [ "(", parameters, ")" ] ;
+variant        = identifier, [ "(", value, { ",", value }, [ "," ], ")" ] ;
+value          = identifier, ":", type ;
 block          = "{", { ";" }, { statement, { ";" } }, "}" ;
 statement      = ( declaration | assignment | return | if | while | loop
                  | for | match | "break" | "continue" | expression ), terminator ;
@@ -90,6 +91,7 @@ struct         = [ "public" ], "struct", identifier, ":", indent,
                  { field, field end, { ";" } }, dedent ;
 enum           = [ "public" ], "enum", identifier, ":", indent,
                  { variant, field end, { ";" } }, dedent ;
+parameter      = identifier, [ ":", type ] ;
 block          = ":", indent, { statement, { ";" } }, dedent
                | ":", simple statement, { ";", simple statement } ;
 statement      = ( simple statement | if | while | loop | for | match ), terminator ;
