@@ -116,6 +116,8 @@ pub enum ExprKind {
     Float(f64),
     Bool(bool),
     Str(String),
+    /// A string with interpolated values.
+    Template(Vec<TemplatePart>),
     Name(String),
     Unary {
         op: UnaryOp,
@@ -130,6 +132,12 @@ pub enum ExprKind {
         callee: Name,
         args: Vec<Expr>,
     },
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum TemplatePart {
+    Text(String),
+    Value(Expr),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

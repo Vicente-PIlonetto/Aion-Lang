@@ -490,6 +490,8 @@ impl<'a> Checker<'a> {
                 Diagnostic::error(value.span, format!("expected `{wanted}`, found `{found}`"));
             if wanted.is_number() && found.is_number() {
                 diagnostic = diagnostic.with_help(format!("convert it with `{wanted}(...)`"));
+            } else if wanted == Type::String && found != Type::Void {
+                diagnostic = diagnostic.with_help("convert it with `string(...)`");
             }
             self.diagnostics.push(diagnostic);
             return None;
@@ -531,6 +533,7 @@ impl<'a> Checker<'a> {
             ast::ExprKind::Float(value) => (hir::ExprKind::Float(*value), Type::Float),
             ast::ExprKind::Bool(value) => (hir::ExprKind::Bool(*value), Type::Bool),
             ast::ExprKind::Str(value) => (hir::ExprKind::Str(value.clone()), Type::String),
+            ast::ExprKind::Template(parts) => (self.template(parts, expr.span)?, Type::String),
             ast::ExprKind::Name(name) => {
                 if let Some(binding) = self.scope.get(name.as_str()) {
                     let (id, ty) = binding.local?;
@@ -683,12 +686,15 @@ impl<'a> Checker<'a> {
         let ty = lhs.ty;
         let is_same = lhs.ty == rhs.ty;
         let numbers = is_same && ty.is_number();
-        let comparable = is_same && (ty.is_number() || ty == Type::Bool);
+        let comparable = is_same && (ty.is_number() || matches!(ty, Type::Bool | Type::String));
 
         let arith = |op, lhs, rhs| (hir::ExprKind::Arith(op, lhs, rhs), ty);
         let compare = |op, lhs, rhs| (hir::ExprKind::Compare(op, lhs, rhs), Type::Bool);
         Some(match (op, types) {
             (BinaryOp::Add, _) if numbers => arith(ArithOp::Add, lhs, rhs),
+            (BinaryOp::Add, (Type::String, Type::String)) => {
+                (hir::ExprKind::Concat(vec![*lhs, *rhs]), Type::String)
+            }
             (BinaryOp::Sub, _) if numbers => arith(ArithOp::Sub, lhs, rhs),
             (BinaryOp::Mul, _) if numbers => arith(ArithOp::Mul, lhs, rhs),
             (BinaryOp::Div, _) if numbers => arith(ArithOp::Div, lhs, rhs),
@@ -710,6 +716,9 @@ impl<'a> Checker<'a> {
                 if left.is_number() && right.is_number() {
                     diagnostic =
                         diagnostic.with_help(format!("convert one side, as in `{left}(...)`"));
+                } else if op == BinaryOp::Add && (left == Type::String) != (right == Type::String) {
+                    diagnostic = diagnostic
+                        .with_help("write the value inside a string, as in `\"total: {value}\"`");
                 }
                 self.diagnostics.push(diagnostic);
                 return None;
@@ -778,6 +787,47 @@ impl<'a> Checker<'a> {
         Some((hir::ExprKind::Print(Box::new(arg)), Type::Void))
     }
 
+    fn template(&mut self, parts: &[ast::TemplatePart], span: Span) -> Option<hir::ExprKind> {
+        // All values are checked, to report the errors of each.
+        let parts: Vec<Option<hir::Expr>> = parts
+            .iter()
+            .map(|part| match part {
+                ast::TemplatePart::Text(text) => Some(hir::Expr {
+                    kind: hir::ExprKind::Str(text.clone()),
+                    ty: Type::String,
+                    span,
+                }),
+                ast::TemplatePart::Value(value) => {
+                    let value = self.expr(value, None)?;
+                    self.text_of(value)
+                }
+            })
+            .collect();
+        let mut parts = parts.into_iter().collect::<Option<Vec<_>>>()?;
+        Some(if parts.len() == 1 {
+            parts.remove(0).kind
+        } else {
+            hir::ExprKind::Concat(parts)
+        })
+    }
+
+    fn text_of(&mut self, value: hir::Expr) -> Option<hir::Expr> {
+        let span = value.span;
+        let kind = match value.ty {
+            Type::String => return Some(value),
+            Type::Void => {
+                self.error(span, "cannot convert `void` to `string`");
+                return None;
+            }
+            _ => hir::ExprKind::ToString(Box::new(value)),
+        };
+        Some(hir::Expr {
+            kind,
+            ty: Type::String,
+            span,
+        })
+    }
+
     /// Checks a call such as `u8(x)`.
     fn conversion(
         &mut self,
@@ -786,12 +836,15 @@ impl<'a> Checker<'a> {
         args: Vec<Option<hir::Expr>>,
         span: Span,
     ) -> Option<(hir::ExprKind, Type)> {
-        if !ty.is_number() {
+        if !ty.is_number() && ty != Type::String {
             self.error(callee.span, format!("cannot convert to `{ty}`"));
             return None;
         }
         self.expect_args(&callee.text, 1, args.len(), span)?;
         let value = args.into_iter().next()??;
+        if ty == Type::String {
+            return Some((self.text_of(value)?.kind, ty));
+        }
         if !value.ty.is_number() {
             let found = value.ty;
             self.error(value.span, format!("cannot convert `{found}` to `{ty}`"));

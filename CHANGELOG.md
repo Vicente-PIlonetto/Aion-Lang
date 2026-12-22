@@ -4,6 +4,8 @@
 
 ### Added
 
+- Strings built at run time: `+`, `+=`, `==`, `!=`, `string(x)` and interpolation, as in
+  `"Hello, {name}"`. Their memory is managed by reference counting.
 - `float`, integers from 8 to 64 bits, signed and unsigned, and explicit conversions.
 - `for` over ranges of `int`, and compound assignment such as `+=`.
 - `if`, `else`, `while`, `loop`, `break` and `continue`, with block scopes.

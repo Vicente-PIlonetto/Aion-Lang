@@ -7,6 +7,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 void aion_rt_print_int(int64_t value) {
     printf("%" PRId64 "\n", value);
@@ -16,15 +17,20 @@ void aion_rt_print_uint(uint64_t value) {
     printf("%" PRIu64 "\n", value);
 }
 
-/* Prints the shortest decimal that reads back as the same value. */
-void aion_rt_print_float(double value) {
+/* Enough for any `float`: a sign, 17 digits, a point and "e-324", or up to four
+ * zeros after "0." instead of the exponent. */
+enum { FLOAT_TEXT_SIZE = 32 };
+
+/* Writes the shortest decimal that reads back as the same value, without a NUL,
+ * and returns its length. */
+static int format_float(double value, char *out) {
     if (isnan(value)) {
-        puts("nan");
-        return;
+        memcpy(out, "nan", 3);
+        return 3;
     }
     if (isinf(value)) {
-        puts(value < 0 ? "-inf" : "inf");
-        return;
+        memcpy(out, value < 0 ? "-inf" : "inf", 4);
+        return value < 0 ? 4 : 3;
     }
 
     /* "-d.dddde-ddd": 17 digits always suffice for a double. */
@@ -36,9 +42,10 @@ void aion_rt_print_float(double value) {
 
     char digits[18];
     int count = 0;
+    int length = 0;
     const char *cursor = text;
     if (*cursor == '-') {
-        putchar('-');
+        out[length++] = '-';
         cursor++;
     }
     for (; *cursor != 'e'; cursor++) {
@@ -49,38 +56,44 @@ void aion_rt_print_float(double value) {
     int exponent = atoi(cursor + 1);
 
     if (exponent < -5 || exponent > 15) {
-        putchar(digits[0]);
+        out[length++] = digits[0];
         if (count > 1) {
-            printf(".%.*s", count - 1, digits + 1);
+            out[length++] = '.';
+            memcpy(out + length, digits + 1, (size_t)count - 1);
+            length += count - 1;
         }
-        printf("e%d\n", exponent);
-        return;
+        return length + snprintf(out + length, (size_t)(FLOAT_TEXT_SIZE - length), "e%d", exponent);
     }
     if (exponent < 0) {
-        fputs("0.", stdout);
+        out[length++] = '0';
+        out[length++] = '.';
         for (int i = -1; i > exponent; i--) {
-            putchar('0');
+            out[length++] = '0';
         }
-        printf("%.*s\n", count, digits);
-        return;
+        memcpy(out + length, digits, (size_t)count);
+        return length + count;
     }
     for (int i = 0; i <= exponent || i < count; i++) {
         if (i == exponent + 1) {
-            putchar('.');
+            out[length++] = '.';
         }
-        putchar(i < count ? digits[i] : '0');
+        out[length++] = i < count ? digits[i] : '0';
     }
-    puts(count <= exponent + 1 ? ".0" : "");
+    if (count <= exponent + 1) {
+        out[length++] = '.';
+        out[length++] = '0';
+    }
+    return length;
+}
+
+void aion_rt_print_float(double value) {
+    char text[FLOAT_TEXT_SIZE];
+    fwrite(text, 1, (size_t)format_float(value, text), stdout);
+    putchar('\n');
 }
 
 void aion_rt_print_bool(int32_t value) {
     puts(value ? "true" : "false");
-}
-
-/* Strings carry their length and may contain NUL bytes. */
-void aion_rt_print_string(const char *text, int64_t length) {
-    fwrite(text, 1, (size_t)length, stdout);
-    putchar('\n');
 }
 
 _Noreturn void aion_rt_panic(const char *message, int64_t length) {
@@ -92,9 +105,137 @@ _Noreturn void aion_rt_panic(const char *message, int64_t length) {
     _Exit(101);
 }
 
+/* An immutable string, shared by counted references. The compiler lays out
+ * literals the same way, in read-only memory and with a negative count.
+ * Counts are not atomic, as the language has no threads yet. */
+typedef struct {
+    int64_t references;
+    int64_t length;
+    int64_t capacity;
+    /* May contain NUL bytes and does not end with one. */
+    char bytes[];
+} AionString;
+
+/* Far below the address space, so that sizes can be added and doubled safely. */
+static const int64_t MAX_STRING_LENGTH = PTRDIFF_MAX / 4;
+
+#ifdef AION_RT_CHECK_LEAKS
+/* How many strings are allocated. Tests check that it ends at zero. */
+static int64_t strings_in_use = 0;
+#define COUNT_STRING(change) (strings_in_use += (change))
+#else
+#define COUNT_STRING(change) ((void)0)
+#endif
+
+/* Allocates a string, or resizes one that has a single reference. */
+static AionString *allocate(AionString *string, int64_t capacity) {
+    AionString *result = realloc(string, sizeof(AionString) + (size_t)capacity);
+    if (result == NULL) {
+        static const char message[] = "out of memory";
+        aion_rt_panic(message, sizeof message - 1);
+    }
+    result->capacity = capacity;
+    return result;
+}
+
+static AionString *new_string(const char *bytes, int64_t length, int64_t capacity) {
+    AionString *string = allocate(NULL, capacity);
+    string->references = 1;
+    string->length = length;
+    memcpy(string->bytes, bytes, (size_t)length);
+    COUNT_STRING(1);
+    return string;
+}
+
+/* Every function below takes over the references it is given, except `retain`,
+ * which adds one, and returns a new reference. */
+
+void aion_rt_string_retain(AionString *string) {
+    if (string->references > 0) {
+        string->references++;
+    }
+}
+
+/* Accepts NULL, which variables hold before their first value. */
+void aion_rt_string_release(AionString *string) {
+    if (string == NULL || string->references < 0) {
+        return;
+    }
+    if (--string->references == 0) {
+        COUNT_STRING(-1);
+        free(string);
+    }
+}
+
+AionString *aion_rt_string_append(AionString *left, AionString *right) {
+    if (right->length > MAX_STRING_LENGTH - left->length) {
+        static const char message[] = "string is too long";
+        aion_rt_panic(message, sizeof message - 1);
+    }
+    int64_t length = left->length + right->length;
+
+    AionString *result;
+    if (left->references == 1) {
+        /* Nobody else can see `left` change. Doubling keeps repeated appending
+         * linear. */
+        result = left;
+        if (length > left->capacity) {
+            int64_t doubled = left->capacity * 2;
+            result = allocate(left, length > doubled ? length : doubled);
+        }
+    } else {
+        result = new_string(left->bytes, left->length, length);
+        aion_rt_string_release(left);
+    }
+    memcpy(result->bytes + result->length, right->bytes, (size_t)right->length);
+    result->length = length;
+    aion_rt_string_release(right);
+    return result;
+}
+
+int32_t aion_rt_string_equals(AionString *left, AionString *right) {
+    int32_t equal = left->length == right->length &&
+                    memcmp(left->bytes, right->bytes, (size_t)left->length) == 0;
+    aion_rt_string_release(left);
+    aion_rt_string_release(right);
+    return equal;
+}
+
+AionString *aion_rt_string_from_int(int64_t value) {
+    char text[24];
+    int length = snprintf(text, sizeof text, "%" PRId64, value);
+    return new_string(text, length, length);
+}
+
+AionString *aion_rt_string_from_uint(uint64_t value) {
+    char text[24];
+    int length = snprintf(text, sizeof text, "%" PRIu64, value);
+    return new_string(text, length, length);
+}
+
+AionString *aion_rt_string_from_float(double value) {
+    char text[FLOAT_TEXT_SIZE];
+    int length = format_float(value, text);
+    return new_string(text, length, length);
+}
+
+AionString *aion_rt_string_from_bool(int32_t value) {
+    int64_t length = value ? 4 : 5;
+    return new_string(value ? "true" : "false", length, length);
+}
+
+void aion_rt_print_string(AionString *string) {
+    fwrite(string->bytes, 1, (size_t)string->length, stdout);
+    putchar('\n');
+    aion_rt_string_release(string);
+}
+
 /* Returns the exit status of a program whose `main` returned. Output that
  * could not be written, for example to a full disk, is a failure. */
 int32_t aion_rt_finish(void) {
+#ifdef AION_RT_CHECK_LEAKS
+    fprintf(stderr, "strings still in use: %" PRId64 "\n", strings_in_use);
+#endif
     if (fflush(stdout) != 0 || ferror(stdout)) {
         fputs("error: could not write to standard output\n", stderr);
         return 1;

@@ -1,6 +1,6 @@
 use aion_ast::{
     BinaryOp, Block, Branch, Expr, ExprKind, Function, Import, Name, Param, Path, Program, Stmt,
-    UnaryOp,
+    TemplatePart, UnaryOp,
 };
 use aion_diagnostics::{Diagnostic, Span};
 use aion_lexer::{Token, TokenKind};
@@ -556,6 +556,31 @@ impl<'a> Parser<'a> {
         Ok(expr)
     }
 
+    fn template(&mut self) -> Parse<Expr> {
+        let start = self.peek().span;
+        let mut parts = Vec::new();
+        loop {
+            let token = self.peek();
+            let (text, is_end) = match &token.kind {
+                TokenKind::StrStart(text) | TokenKind::StrMiddle(text) => (text, false),
+                TokenKind::StrEnd(text) => (text, true),
+                _ => return Err(self.unexpected("`}`")),
+            };
+            if !text.is_empty() {
+                parts.push(TemplatePart::Text(text.clone()));
+            }
+            let span = start.to(token.span);
+            self.bump();
+            if is_end {
+                return Ok(Expr {
+                    kind: ExprKind::Template(parts),
+                    span,
+                });
+            }
+            parts.push(TemplatePart::Value(self.expr(0)?));
+        }
+    }
+
     fn primary(&mut self) -> Parse<Expr> {
         let token = self.peek();
         let kind = match &token.kind {
@@ -564,6 +589,7 @@ impl<'a> Parser<'a> {
             TokenKind::Str(value) => ExprKind::Str(value.clone()),
             TokenKind::True => ExprKind::Bool(true),
             TokenKind::False => ExprKind::Bool(false),
+            TokenKind::StrStart(_) => return self.template(),
             TokenKind::Ident(_) => return self.name_or_call(),
             TokenKind::LParen => {
                 self.bump();

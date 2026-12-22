@@ -96,12 +96,11 @@ float          = digits, ".", digits, [ exponent ] | digits, exponent ;
 digits         = decimal digit, { decimal digit | "_" } ;
 exponent       = ( "e" | "E" ), [ "+" | "-" ], digits ;
 
-string         = '"', { character | escape }, '"' ;
+string         = '"', { character | escape | interpolation }, '"' ;
+interpolation  = "{", expression, "}" ;   (* on a single line *)
 character      = ? any character except line feed, '"', "\" and "{" ? ;
 escape         = "\", ( "n" | "r" | "t" | "0" | "\" | '"' | "{" | "}" )
                | "\u{", hex digit, { hex digit }, "}" ;   (* a Unicode scalar value *)
-
-(* An unescaped "{" is an error: it is reserved for string interpolation. *)
 
 (* ---- Checked after parsing --------------------------------------------- *)
 

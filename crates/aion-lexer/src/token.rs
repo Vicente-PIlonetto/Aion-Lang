@@ -16,6 +16,11 @@ pub enum TokenKind {
     Float(f64),
     /// A string literal with its escapes already decoded.
     Str(String),
+    /// The parts of an interpolated string, `"start{a}middle{b}end"`. The tokens
+    /// of each value come between them.
+    StrStart(String),
+    StrMiddle(String),
+    StrEnd(String),
     /// A keyword of the planned language that is not implemented yet.
     Reserved(&'static str),
 
@@ -148,7 +153,9 @@ impl TokenKind {
             TokenKind::Ident(name) => return format!("name `{name}`"),
             TokenKind::Int(_) => return "an integer".to_string(),
             TokenKind::Float(_) => return "a floating-point number".to_string(),
-            TokenKind::Str(_) => return "a string".to_string(),
+            TokenKind::Str(_) | TokenKind::StrStart(_) => return "a string".to_string(),
+            // What the source shows where these begin.
+            TokenKind::StrMiddle(_) | TokenKind::StrEnd(_) => "}",
             TokenKind::Eof => return "end of file".to_string(),
             TokenKind::Reserved(word) => word,
             TokenKind::Namespace => "namespace",

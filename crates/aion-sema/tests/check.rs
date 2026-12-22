@@ -89,14 +89,14 @@ fn print_rejects_void() {
 #[test]
 fn operators_check_their_operands() {
     assert_eq!(
-        errors_in_main("1 + true\n!1\n-\"a\"\n1 && true\n1 == true\n\"a\" == \"b\"\ntrue < false"),
+        errors_in_main("1 + true\n!1\n-\"a\"\n1 && true\n1 == true\n\"a\" < \"b\"\ntrue < false"),
         [
             "operator `+` cannot be applied to `int` and `bool`",
             "operator `!` cannot be applied to `int`",
             "operator `-` cannot be applied to `string`",
             "operator `&&` cannot be applied to `int` and `bool`",
             "operator `==` cannot be applied to `int` and `bool`",
-            "operator `==` cannot be applied to `string` and `string`",
+            "operator `<` cannot be applied to `string` and `string`",
             "operator `<` cannot be applied to `bool` and `bool`",
         ]
     );
@@ -365,13 +365,13 @@ fn only_a_reachable_break_ends_a_loop() {
 fn compound_assignment_follows_both_operator_and_assignment_rules() {
     assert_eq!(
         errors_in_main(
-            "let a = 1\na += 1\nvar b = 1\nb -= true\nc *= 2\nvar s = \"x\"\ns += \"y\""
+            "let a = 1\na += 1\nvar b = 1\nb -= true\nc *= 2\nvar s = \"x\"\ns -= \"y\""
         ),
         [
             "`a` is declared with `let` and cannot change",
             "operator `-` cannot be applied to `int` and `bool`",
             "unknown name `c`",
-            "operator `+` cannot be applied to `string` and `string`",
+            "operator `-` cannot be applied to `string` and `string`",
         ]
     );
 }
@@ -522,6 +522,59 @@ fn type_names_cannot_be_reused() {
             "`int` is a built-in type and cannot be redefined",
             "`float` is a built-in type and cannot be redefined",
             "`u8` is a built-in type and cannot be redefined",
+        ]
+    );
+}
+
+#[test]
+fn strings_join_compare_and_convert() {
+    let program = "fn main() {
+        var s = \"a\" + \"b\"
+        s += \"{1}{true}{2.5}{s}\"
+        let same: bool = s == \"x\" || s != string(3) + string(false) + string(s)
+        let t: string = \"{\"{same}\"}\"
+    }";
+    assert!(check(program).is_ok(), "{:?}", check(program));
+}
+
+#[test]
+fn strings_never_mix_with_other_types() {
+    let diagnostics = check(
+        "fn main() {
+            print(\"a\" + 1)
+            print(true + \"a\")
+            print(\"a\" == 1)
+            print(\"a\" < \"b\")
+            print(\"a\" - \"b\")
+            var s = \"a\"
+            s += 1
+            let t: string = 1
+            print(\"{main()} {nothing}\")
+            print(string(main()))
+        }",
+    )
+    .unwrap_err();
+    let messages: Vec<_> = diagnostics.iter().map(|d| d.message.as_str()).collect();
+    assert_eq!(
+        messages,
+        [
+            "operator `+` cannot be applied to `string` and `int`",
+            "operator `+` cannot be applied to `bool` and `string`",
+            "operator `==` cannot be applied to `string` and `int`",
+            "operator `<` cannot be applied to `string` and `string`",
+            "operator `-` cannot be applied to `string` and `string`",
+            "operator `+` cannot be applied to `string` and `int`",
+            "expected `string`, found `int`",
+            "cannot convert `void` to `string`",
+            "unknown name `nothing`",
+            "cannot convert `void` to `string`",
+        ]
+    );
+    let helped: Vec<_> = diagnostics.iter().map(|d| d.help.is_some()).collect();
+    assert_eq!(
+        helped,
+        [
+            true, true, false, false, false, true, true, false, false, false
         ]
     );
 }

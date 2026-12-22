@@ -12,7 +12,15 @@ declare void @aion_rt_print_int(i64)
 declare void @aion_rt_print_uint(i64)
 declare void @aion_rt_print_float(double)
 declare void @aion_rt_print_bool(i32)
-declare void @aion_rt_print_string(ptr, i64)
+declare void @aion_rt_print_string(ptr)
+declare void @aion_rt_string_retain(ptr)
+declare void @aion_rt_string_release(ptr)
+declare ptr @aion_rt_string_append(ptr, ptr)
+declare i32 @aion_rt_string_equals(ptr, ptr)
+declare ptr @aion_rt_string_from_int(i64)
+declare ptr @aion_rt_string_from_uint(i64)
+declare ptr @aion_rt_string_from_float(double)
+declare ptr @aion_rt_string_from_bool(i32)
 declare void @aion_rt_panic(ptr, i64) noreturn
 declare i32 @aion_rt_finish()
 ";
@@ -45,6 +53,13 @@ pub fn generate(program: &Program, source: &SourceFile) -> String {
 
 fn define(module: &mut Module, function: &Function) -> String {
     let mut body = Body::new(module);
+    body.strings = function
+        .locals
+        .iter()
+        .enumerate()
+        .filter(|(_, local)| local.ty == Type::String)
+        .map(|(index, _)| index)
+        .collect();
     // Variables live in stack slots, which LLVM turns into registers when it
     // optimizes. All are reserved on entry, so none is reserved repeatedly.
     for (index, local) in function.locals.iter().enumerate() {
@@ -56,11 +71,17 @@ fn define(module: &mut Module, function: &Function) -> String {
         params.push(format!("{ty} %p{index}"));
         body.line(&format!("store {ty} %p{index}, ptr %v{index}"));
     }
+    // Storing to a string variable releases what it held before.
+    for index in body.strings.clone() {
+        if index >= function.param_count {
+            body.line(&format!("store ptr null, ptr %v{index}"));
+        }
+    }
 
     body.statements(&function.body);
     if !body.terminated {
         // Type checking guarantees that only `void` functions end this way.
-        body.line("ret void");
+        body.leave("void");
     }
     format!(
         "\ndefine internal {} {}({}) {{\nentry:\n{}}}\n",
@@ -104,7 +125,7 @@ struct Module<'a> {
 }
 
 impl Module<'_> {
-    /// Adds a byte string constant and returns its name.
+    /// Adds the bytes of a message and returns the name of the constant.
     fn constant(&mut self, text: &str) -> String {
         let name = format!("@.str.{}", self.constant_count);
         self.constant_count += 1;
@@ -116,9 +137,29 @@ impl Module<'_> {
         );
         name
     }
+
+    /// Adds a string literal, laid out as the runtime's `AionString`, and returns
+    /// its name. The negative count marks it as never freed or written to.
+    fn string(&mut self, text: &str) -> String {
+        let name = format!("@.str.{}", self.constant_count);
+        self.constant_count += 1;
+        let len = text.len();
+        let _ = writeln!(
+            self.constants,
+            "{name} = private constant {{ i64, i64, i64, [{len} x i8] }} \
+             {{ i64 -1, i64 {len}, i64 {len}, [{len} x i8] c\"{}\" }}",
+            escape(text.as_bytes())
+        );
+        name
+    }
 }
 
 /// Emits the instructions of one function.
+///
+/// Strings are counted references. The value of a string expression is always a
+/// reference of its own, which must be stored, returned, passed to a function or
+/// released exactly once. Functions own their arguments, and so do the string
+/// functions of the runtime.
 struct Body<'m, 'a> {
     module: &'m mut Module<'a>,
     code: String,
@@ -130,6 +171,8 @@ struct Body<'m, 'a> {
     terminated: bool,
     /// The loops around the current statement, innermost last.
     loops: Vec<LoopLabels>,
+    /// The indices of the locals that hold strings.
+    strings: Vec<usize>,
 }
 
 struct LoopLabels {
@@ -148,6 +191,7 @@ impl<'m, 'a> Body<'m, 'a> {
             block: "entry".to_string(),
             terminated: false,
             loops: Vec::new(),
+            strings: Vec::new(),
         }
     }
 
@@ -296,19 +340,21 @@ impl<'m, 'a> Body<'m, 'a> {
     fn statement(&mut self, statement: &Stmt) {
         match statement {
             Stmt::Store(LocalId(id), value) => {
+                if value.ty == Type::String {
+                    self.store_string(*id, value);
+                    return;
+                }
                 let ty = llvm_type(value.ty);
                 let value = self.value(value);
                 self.line(&format!("store {ty} {value}, ptr %v{id}"));
             }
             Stmt::Return(None) => {
-                self.line("ret void");
-                self.terminated = true;
+                self.leave("void");
             }
             Stmt::Return(Some(value)) => {
                 let ty = llvm_type(value.ty);
                 let value = self.value(value);
-                self.line(&format!("ret {ty} {value}"));
-                self.terminated = true;
+                self.leave(&format!("{ty} {value}"));
             }
             Stmt::If {
                 branches,
@@ -333,9 +379,56 @@ impl<'m, 'a> Body<'m, 'a> {
                 self.jump(&next);
             }
             Stmt::Expr(expr) => {
-                self.expr(expr);
+                let value = self.expr(expr);
+                if let (Some(value), Type::String) = (value, expr.ty) {
+                    self.release(&value);
+                }
             }
         }
+    }
+
+    /// Releases the function's variables and returns `result`.
+    fn leave(&mut self, result: &str) {
+        for index in self.strings.clone() {
+            let held = self.assign(&format!("load ptr, ptr %v{index}"));
+            self.release(&held);
+        }
+        self.line(&format!("ret {result}"));
+        self.terminated = true;
+    }
+
+    fn release(&mut self, string: &str) {
+        self.line(&format!("call void @aion_rt_string_release(ptr {string})"));
+    }
+
+    fn store_string(&mut self, id: usize, value: &Expr) {
+        let parts = match &value.kind {
+            ExprKind::Concat(parts) => parts.as_slice(),
+            _ => &[],
+        };
+        let own = ExprKind::Local(LocalId(id));
+        if let Some([_, rest]) = <&[Expr; 2]>::try_from(parts)
+            .ok()
+            .filter(|[first, _]| first.kind == own)
+        {
+            // Appending to a variable hands over its own reference. If there is
+            // no other, the runtime can grow the string in place.
+            let rest = self.value(rest);
+            let held = self.assign(&format!("load ptr, ptr %v{id}"));
+            let joined = self.append(&held, &rest);
+            self.line(&format!("store ptr {joined}, ptr %v{id}"));
+            return;
+        }
+        let value = self.value(value);
+        let held = self.assign(&format!("load ptr, ptr %v{id}"));
+        self.line(&format!("store ptr {value}, ptr %v{id}"));
+        self.release(&held);
+    }
+
+    fn append(&mut self, left: &str, right: &str) -> String {
+        self.assign(&format!(
+            "call ptr @aion_rt_string_append(ptr {left}, ptr {right})"
+        ))
     }
 
     fn innermost_loop(&mut self) -> &mut LoopLabels {
@@ -357,12 +450,13 @@ impl<'m, 'a> Body<'m, 'a> {
             ExprKind::Int(value) => int_constant(*value, expr.ty),
             ExprKind::Float(value) => float_constant(*value),
             ExprKind::Bool(value) => value.to_string(),
-            ExprKind::Str(text) => {
-                let constant = self.module.constant(text);
-                format!("{{ ptr {constant}, i64 {} }}", text.len())
-            }
+            ExprKind::Str(text) => self.module.string(text),
             ExprKind::Local(LocalId(id)) => {
-                self.assign(&format!("load {}, ptr %v{id}", llvm_type(expr.ty)))
+                let value = self.assign(&format!("load {}, ptr %v{id}", llvm_type(expr.ty)));
+                if expr.ty == Type::String {
+                    self.line(&format!("call void @aion_rt_string_retain(ptr {value})"));
+                }
+                value
             }
             ExprKind::Neg(operand) => {
                 let value = self.value(operand);
@@ -400,6 +494,13 @@ impl<'m, 'a> Body<'m, 'a> {
                 let ty = lhs.ty;
                 let lhs = self.value(lhs);
                 let rhs = self.value(rhs);
+                if ty == Type::String {
+                    let equal = self.assign(&format!(
+                        "call i32 @aion_rt_string_equals(ptr {lhs}, ptr {rhs})"
+                    ));
+                    let wanted = if *op == CompareOp::Eq { "ne" } else { "eq" };
+                    return Some(self.assign(&format!("icmp {wanted} i32 {equal}, 0")));
+                }
                 self.compare(*op, ty, &lhs, &rhs)
             }
             ExprKind::And(lhs, rhs) => self.short_circuit(lhs, rhs, false),
@@ -417,14 +518,31 @@ impl<'m, 'a> Body<'m, 'a> {
                 }
                 self.assign(&call)
             }
+            ExprKind::ToString(operand) => {
+                let (kind, argument) = self.runtime_argument(operand);
+                self.assign(&format!("call ptr @aion_rt_string_from_{kind}({argument})"))
+            }
+            ExprKind::Concat(parts) => {
+                let mut parts = parts.iter();
+                let first = parts.next().expect("there is something to join");
+                let mut joined = self.value(first);
+                for part in parts {
+                    let part = self.value(part);
+                    joined = self.append(&joined, &part);
+                }
+                joined
+            }
             ExprKind::Print(arg) => {
-                self.print(arg);
+                let (kind, argument) = self.runtime_argument(arg);
+                self.line(&format!("call void @aion_rt_print_{kind}({argument})"));
                 return None;
             }
         })
     }
 
-    fn print(&mut self, arg: &Expr) {
+    /// Emits an expression as an argument for the runtime, which has one function
+    /// for each kind of value. Returns the kind and the typed argument.
+    fn runtime_argument(&mut self, arg: &Expr) -> (&'static str, String) {
         let value = self.value(arg);
         match arg.ty {
             Type::Int(int) => {
@@ -439,21 +557,15 @@ impl<'m, 'a> Body<'m, 'a> {
                     let narrow = llvm_type(arg.ty);
                     self.assign(&format!("{extend} {narrow} {value} to i64"))
                 };
-                self.line(&format!("call void @aion_rt_print_{kind}(i64 {wide})"));
+                (kind, format!("i64 {wide}"))
             }
-            Type::Float => self.line(&format!("call void @aion_rt_print_float(double {value})")),
+            Type::Float => ("float", format!("double {value}")),
             Type::Bool => {
                 let wide = self.assign(&format!("zext i1 {value} to i32"));
-                self.line(&format!("call void @aion_rt_print_bool(i32 {wide})"));
+                ("bool", format!("i32 {wide}"))
             }
-            Type::String => {
-                let ptr = self.assign(&format!("extractvalue {{ ptr, i64 }} {value}, 0"));
-                let len = self.assign(&format!("extractvalue {{ ptr, i64 }} {value}, 1"));
-                self.line(&format!(
-                    "call void @aion_rt_print_string(ptr {ptr}, i64 {len})"
-                ));
-            }
-            Type::Void => unreachable!("type checking rejects printing `void`"),
+            Type::String => ("string", format!("ptr {value}")),
+            Type::Void => unreachable!("type checking rejects using `void` as a value"),
         }
     }
 
@@ -662,9 +774,8 @@ fn llvm_type(ty: Type) -> &'static str {
         Type::Int(_) => "i64",
         Type::Float => "double",
         Type::Bool => "i1",
-        // The bytes and their count. Only literals exist, so the bytes are
-        // constants and copies can share them.
-        Type::String => "{ ptr, i64 }",
+        // A string of the runtime.
+        Type::String => "ptr",
         Type::Void => "void",
     }
 }

@@ -23,5 +23,5 @@
 - [ ] `f32`, `i128` and `u128`
 - [x] Decide when the MIR arrives (ADR 0005: with ownership)
 - [x] Compound assignment (`+=` and friends) and `for` over ranges
-- [ ] Decide what owns a computed string, before adding interpolation or `+`
+- [x] Strings built at run time: reference counting, `+`, comparison, interpolation
 - [ ] A clear error for stack overflow

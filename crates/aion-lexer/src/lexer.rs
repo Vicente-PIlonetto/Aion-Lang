@@ -13,6 +13,7 @@ pub fn lex(text: &str) -> LexOutput {
         text,
         pos: 0,
         newline: false,
+        interpolations: Vec::new(),
         tokens: Vec::new(),
         diagnostics: Vec::new(),
     };
@@ -30,14 +31,26 @@ struct Lexer<'a> {
     pos: usize,
     /// Whether a line break was seen since the last token.
     newline: bool,
+    /// The interpolations around the current position, innermost last.
+    interpolations: Vec<Interpolation>,
     tokens: Vec<Token>,
     diagnostics: Vec<Diagnostic>,
+}
+
+struct Interpolation {
+    /// The position of its `{`.
+    at: usize,
+    /// How many braces opened inside it are still open.
+    braces: usize,
 }
 
 impl Lexer<'_> {
     fn run(&mut self) {
         loop {
             self.skip_trivia();
+            if self.newline || self.peek().is_none() {
+                self.unclosed_interpolation();
+            }
             let start = self.pos;
             let Some(c) = self.peek() else {
                 self.push(TokenKind::Eof, start);
@@ -45,6 +58,8 @@ impl Lexer<'_> {
             };
             let kind = if c == '"' {
                 self.string()
+            } else if matches!(c, '{' | '}') {
+                self.brace(c == '{')
             } else if c.is_ascii_digit() {
                 self.number()
             } else if is_word_start(c) {
@@ -175,8 +190,6 @@ impl Lexer<'_> {
             ("||", TokenKind::OrOr),
             ("(", TokenKind::LParen),
             (")", TokenKind::RParen),
-            ("{", TokenKind::LBrace),
-            ("}", TokenKind::RBrace),
             (",", TokenKind::Comma),
             (".", TokenKind::Dot),
             (":", TokenKind::Colon),
@@ -281,15 +294,20 @@ impl Lexer<'_> {
         rest.next() == Some('.') && rest.next().is_some_and(|c| c.is_ascii_digit())
     }
 
+    /// Lexes a string from its opening quote, or from the `}` that ends an
+    /// interpolation, up to its closing quote or the next interpolation.
     fn string(&mut self) -> TokenKind {
         let start = self.pos;
-        self.bump();
+        let is_start = self.bump() == Some('"');
         let mut value = String::new();
         loop {
             let at = self.pos;
             match self.peek() {
                 None | Some('\n') => {
-                    self.error(start, "unterminated string");
+                    // A quote after a forgotten `}` seems to open a string.
+                    if !self.unclosed_interpolation() {
+                        self.error(start, "unterminated string");
+                    }
                     break;
                 }
                 Some('"') => {
@@ -302,11 +320,12 @@ impl Lexer<'_> {
                 }
                 Some('{') => {
                     self.bump();
-                    let span = Span::new(at, self.pos);
-                    self.report(
-                        Diagnostic::error(span, "string interpolation is not supported yet")
-                            .with_help("write `\\{` for a literal brace"),
-                    );
+                    self.interpolations.push(Interpolation { at, braces: 0 });
+                    return if is_start {
+                        TokenKind::StrStart(value)
+                    } else {
+                        TokenKind::StrMiddle(value)
+                    };
                 }
                 Some(c) => {
                     self.bump();
@@ -314,7 +333,45 @@ impl Lexer<'_> {
                 }
             }
         }
-        TokenKind::Str(value)
+        if is_start {
+            TokenKind::Str(value)
+        } else {
+            TokenKind::StrEnd(value)
+        }
+    }
+
+    /// Reports the innermost open interpolation, if any, and leaves them all.
+    fn unclosed_interpolation(&mut self) -> bool {
+        let Some(innermost) = self.interpolations.pop() else {
+            return false;
+        };
+        self.interpolations.clear();
+        let span = Span::new(innermost.at, innermost.at + 1);
+        self.report(
+            Diagnostic::error(span, "string interpolation is never closed").with_help(
+                "close it with `}` on the same line, or write `\\{` for a literal brace",
+            ),
+        );
+        true
+    }
+
+    /// Lexes a brace, which may be the one that ends an interpolation.
+    fn brace(&mut self, is_open: bool) -> TokenKind {
+        match self.interpolations.last_mut() {
+            Some(innermost) if is_open => innermost.braces += 1,
+            Some(innermost) if innermost.braces > 0 => innermost.braces -= 1,
+            Some(_) => {
+                self.interpolations.pop();
+                return self.string();
+            }
+            None => {}
+        }
+        self.bump();
+        if is_open {
+            TokenKind::LBrace
+        } else {
+            TokenKind::RBrace
+        }
     }
 
     /// Decodes an escape whose backslash, at `start`, was just consumed.
