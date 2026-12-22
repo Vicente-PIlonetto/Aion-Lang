@@ -21,7 +21,8 @@ need it.
   blocks can use the same name.
 - `break` and `continue` act on the innermost loop.
 - A function with a result must return on every path. A `while` is assumed to end,
-  even `while true`; a `loop` ends only through `break`.
+  even `while true`; a `loop` ends only through a `break` that can be
+  reached.
 - Unreachable statements are checked but not compiled.
 
 ## Consequences

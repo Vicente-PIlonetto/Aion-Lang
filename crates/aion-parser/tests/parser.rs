@@ -311,3 +311,11 @@ fn only_the_innermost_unclosed_block_is_reported() {
     assert_eq!(errors.len(), 1);
     assert_eq!(errors[0].span.start, 24);
 }
+
+#[test]
+fn a_missing_brace_before_else_is_one_error() {
+    assert_eq!(
+        errors("fn main() {\nif a {\nb()\nelse if c {\nd()\nelse { e() }\n}\nfn f() {}"),
+        ["expected `}` before `else`", "expected `}` before `else`"]
+    );
+}

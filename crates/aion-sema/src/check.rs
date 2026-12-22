@@ -19,6 +19,7 @@ pub fn check(program: &ast::Program) -> Result<hir::Program, Vec<Diagnostic>> {
         function: "",
         result: None,
         loops: Vec::new(),
+        reachable: true,
     };
     for import in &program.imports {
         checker.error(import.span, "imports are not supported yet");
@@ -80,8 +81,11 @@ struct Checker<'a> {
     locals: Vec<Local>,
     function: &'a str,
     result: Option<Type>,
-    /// For each loop around the current statement, whether it has a `break`.
+    /// For each loop around the current statement, whether a `break` that can
+    /// run leaves it.
     loops: Vec<bool>,
+    /// Whether any path leads to the current statement.
+    reachable: bool,
 }
 
 impl<'a> Checker<'a> {
@@ -192,18 +196,21 @@ impl<'a> Checker<'a> {
         let mut statements = Vec::new();
         let mut completes = true;
         let mut declared = Vec::new();
+        let block_reachable = self.reachable;
         for statement in &block.statements {
             if let ast::Stmt::Let { name, .. } = statement {
                 if !self.scope.contains_key(name.text.as_str()) {
                     declared.push(name.text.as_str());
                 }
             }
+            self.reachable = block_reachable && completes;
             let (checked, statement_completes) = self.statement(statement);
             // Failed statements are dropped, which is safe because each one
             // left a diagnostic and so no program is returned.
             statements.extend(checked);
             completes &= statement_completes;
         }
+        self.reachable = block_reachable;
         for name in declared {
             self.scope.remove(name);
         }
@@ -263,7 +270,7 @@ impl<'a> Checker<'a> {
             }
             ast::Stmt::Break(span) => {
                 match self.loops.last_mut() {
-                    Some(has_break) => *has_break = true,
+                    Some(has_break) => *has_break |= self.reachable,
                     None => self.error(*span, "`break` outside of a loop"),
                 }
                 (Some(hir::Stmt::Break), false)
@@ -285,7 +292,7 @@ impl<'a> Checker<'a> {
         self.expect(condition, Some(Type::Bool))
     }
 
-    /// Checks the body of a loop. Also returns whether it has a `break`.
+    /// Checks the body of a loop. Also returns whether a `break` can leave it.
     fn loop_body(&mut self, body: &'a ast::Block) -> (Vec<hir::Stmt>, bool) {
         self.loops.push(false);
         let (body, _) = self.block(body);
