@@ -125,9 +125,28 @@ button { font: inherit; cursor: pointer; }
   margin-left: auto;
 }
 
-#theme { margin-left: .5rem; font-size: .8125rem; cursor: pointer; }
+.theme { position: relative; margin-left: .25rem; }
 
-#theme option { background: var(--vytra-glass-solid); color: var(--vytra-text); }
+#theme { width: 2.25rem; min-height: 2.25rem; padding: 0; color: var(--vytra-muted); }
+
+#theme:hover, #theme[aria-expanded="true"] { color: var(--vytra-text); }
+
+#themes {
+  position: absolute;
+  z-index: 1;
+  top: calc(100% + .5rem);
+  right: 0;
+  width: 10rem;
+  background: var(--vytra-glass-solid);
+}
+
+#themes[hidden] { display: none; }
+
+#themes .vytra-list__item { min-height: 2.25rem; padding: .35rem .65rem; font-size: .875rem; }
+
+#themes svg { flex: none; color: var(--vytra-muted); }
+
+#themes [aria-current] svg { color: var(--vytra-accent); }
 
 .search {
   position: relative;

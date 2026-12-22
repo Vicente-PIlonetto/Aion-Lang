@@ -2,15 +2,48 @@
 
 const root = document.documentElement;
 const theme = document.getElementById("theme");
-theme.value = root.dataset.vytraTheme;
-theme.addEventListener("change", () => {
-  root.dataset.vytraTheme = theme.value;
+const themes = document.getElementById("themes");
+const openThemes = (open) => {
+  themes.hidden = !open;
+  theme.setAttribute("aria-expanded", open);
+};
+const showTheme = () => {
+  for (const item of themes.children) {
+    const isCurrent = item.dataset.theme === root.dataset.vytraTheme;
+    item.removeAttribute("aria-current");
+    if (isCurrent) {
+      item.setAttribute("aria-current", "true");
+      theme.replaceChildren(item.querySelector("svg").cloneNode(true));
+    }
+  }
+};
+theme.addEventListener("click", () => openThemes(themes.hidden));
+themes.addEventListener("click", (event) => {
+  const item = event.target.closest("[data-theme]");
+  if (!item) return;
+  root.dataset.vytraTheme = item.dataset.theme;
   try {
-    localStorage.setItem("theme", theme.value);
+    localStorage.setItem("theme", item.dataset.theme);
   } catch {
     // The choice lasts for this page only.
   }
+  showTheme();
+  openThemes(false);
+  theme.focus();
 });
+document.addEventListener("click", (event) => {
+  if (!event.target.closest(".theme")) openThemes(false);
+});
+document.querySelector(".theme").addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !themes.hidden) {
+    openThemes(false);
+    theme.focus();
+  }
+});
+document.querySelector(".theme").addEventListener("focusout", (event) => {
+  if (event.relatedTarget && !event.relatedTarget.closest(".theme")) openThemes(false);
+});
+showTheme();
 
 // The list of pages is closed on small screens, where it would push the text away.
 
@@ -148,7 +181,7 @@ document.addEventListener("click", (event) => {
   if (!event.target.closest(".search")) close();
 });
 document.addEventListener("keydown", (event) => {
-  if (event.key === "/" && !event.target.closest("input, select, textarea")) {
+  if (event.key === "/" && !event.target.closest("input, textarea")) {
     event.preventDefault();
     input.focus();
   }
