@@ -2366,3 +2366,11 @@ fn a_file_without_the_string_library_is_told_so() {
          = help: without it, text can only be printed, thrown or passed on\n"
     );
 }
+
+#[test]
+fn every_alphabet_has_its_letters_in_both_cases() {
+    let text = "levelDefine: high\nimport std.string\n\
+                println(string.upper(\"șț ϐѡ ếạ ქ µ ԱՖ ա 𐐨 ı\"))\nprintln(string.lower(\"ȘȚ ѠΘ ẾẠ ԱՖ 𐐀 İ\"))\n";
+    let out = with_files("letters", &[("a.aion", text)], &["run", "a.aion"]);
+    assert_eq!(stdout(&out), "ȘȚ ΒѠ ẾẠ Ქ Μ ԱՖ Ա 𐐀 ı\nșț ѡθ ếạ աֆ 𐐨 İ\n");
+}

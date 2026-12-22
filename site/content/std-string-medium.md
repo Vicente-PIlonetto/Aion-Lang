@@ -133,4 +133,4 @@ josé da silva
 José Silva
 ```
 
-A text never changes: each function returns a new one. `replace` changes every place, and nothing if `old` is empty. `upper` and `lower` know Latin letters with accents, Greek and Cyrillic. The German `ß` stays as it is.
+A text never changes: each function returns a new one. `replace` changes every place, and nothing if `old` is empty. `upper` and `lower` know the letters of every alphabet, also with accents. A few stay as they are, such as the German `ß`, whose upper case is two letters.

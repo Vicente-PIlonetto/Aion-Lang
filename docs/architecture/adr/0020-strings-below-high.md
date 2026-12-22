@@ -17,8 +17,9 @@ Status: accepted, 2026-12-22
 - `std.string` also has functions to search, cut, join and change text, at every level.
   Positions count characters, that is Unicode code points. None of the functions fails:
   `find` gives -1, and `slice` leaves out what is outside the text.
-- `upper` and `lower` know Latin, Greek and Cyrillic letters up to U+052F whose other case
-  takes as many bytes. The result does not depend on the language of the system.
+- `upper` and `lower` know the letters of every alphabet, from a table made with the Unicode
+  data of Python. A letter stays as it is if its other case is several letters, as for the
+  German `ß`, or takes another number of bytes. The language of the system does not matter.
 
 ## Why
 
