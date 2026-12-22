@@ -52,6 +52,9 @@
     "code": {
       "patterns": [
         {
+          "include": "#bytes"
+        },
+        {
           "include": "#string"
         },
         {
@@ -154,6 +157,21 @@
       "patterns": [
         {
           "include": "#block-comment"
+        }
+      ]
+    },
+    "bytes": {
+      "name": "string.quoted.double.aion",
+      "begin": "\\bb\"",
+      "end": "\"|$",
+      "patterns": [
+        {
+          "name": "constant.character.escape.aion",
+          "match": "\\\\(u\\{[0-9a-fA-F]+\\}|[nrt0\\\\\"{}])"
+        },
+        {
+          "name": "invalid.illegal.escape.aion",
+          "match": "\\\\."
         }
       ]
     },

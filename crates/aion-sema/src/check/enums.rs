@@ -293,6 +293,8 @@ impl<'a> Checker<'a> {
             | Type::List(_)
             | Type::Map(_)
             | Type::Pointer(_)
+            | Type::Array(_)
+            | Type::View(_)
             | Type::Error
             | Type::Void => false,
         };

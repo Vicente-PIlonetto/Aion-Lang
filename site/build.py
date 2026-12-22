@@ -49,7 +49,7 @@ DOCS = [
 # Files that hold a page for each level, with markers for what is not in all.
 BY_LEVEL = [*LESSONS, "libraries"]
 # Lessons about what the other levels do not have.
-ONLY_LOW = ["pointers"]
+ONLY_LOW = ["pointers", "arrays"]
 LIBRARIES = ["std-env", "std-io", "std-string"]
 ONLY_LOW_LIBRARIES = ["std-memory"]
 # The tabs at the top. Each has its own list of pages at the side.
@@ -180,7 +180,7 @@ KEYWORDS = ("namespace import as public private fn struct enum match let var ret
 TYPES = "int uint i8 i16 i32 i64 u8 u16 u32 u64 i128 u128 float f32 f64 bool string void list map".split()
 AION_TOKEN = re.compile(
     r"(?P<comment>(?://|#)[^\n]*|/\*.*?\*/)"
-    r"|(?P<string>\"(?:\\.|\{[^{}\n]*\}|[^\"\\\n])*\")"
+    r"|(?P<string>(?:\bb)?\"(?:\\.|\{[^{}\n]*\}|[^\"\\\n])*\")"
     r"|(?P<number>\b\d[\w]*(?:\.\d[\w]*)?)"
     rf"|(?P<keyword>\b(?:{'|'.join(KEYWORDS)})\b)"
     rf"|(?P<type>\b(?:{'|'.join(TYPES)}|[A-Z]\w*)\b)"

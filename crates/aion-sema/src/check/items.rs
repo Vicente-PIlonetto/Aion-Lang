@@ -11,7 +11,7 @@ use super::{Checker, MAIN, MARKER, Module, is_print};
 
 use crate::hir::{self, FunctionId, StructId, Type};
 use aion_ast as ast;
-use aion_diagnostics::Diagnostic;
+use aion_diagnostics::{Diagnostic, Span};
 
 /// The name of the type of lists, unless a file gives it to something else.
 const LIST: &str = "list";
@@ -443,7 +443,7 @@ impl<'a> Checker<'a> {
         let mut total = 1usize;
         for index in 0..self.structs[id.0].fields.len() {
             let field = self.structs[id.0].fields[index];
-            let Some(Type::Struct(inner)) = field.ty else {
+            let Some(Type::Struct(inner)) = field.ty.map(|ty| self.repeated(ty)) else {
                 total = total.saturating_add(1);
                 continue;
             };
@@ -587,21 +587,34 @@ impl<'a> Checker<'a> {
             pointers: 0,
             ..ty.clone()
         })?;
-        if self.has_fields {
-            self.check_pointee(found, ty.name.span)?;
-        } else {
-            // A struct may point to one whose fields are not known yet, such as itself.
-            let unchecked = (self.module, ty.name.span, found);
-            self.unchecked_pointers.push(unchecked);
-        }
+        self.check_later(found, ty.name.span)?;
         for _ in 0..ty.pointers {
             found = self.pointer_to(found);
         }
         Some(found)
     }
 
+    /// Checks that a type can be in plain memory, once the fields of structs are known.
+    fn check_later(&mut self, ty: Type, span: Span) -> Option<()> {
+        if self.has_fields {
+            return self.check_pointee(ty, span);
+        }
+        // A struct may point to one whose fields are not known yet, such as itself.
+        self.unchecked_pointers.push((self.module, span, ty));
+        Some(())
+    }
+
     /// Resolves a type without looking at the `*` before it.
     fn resolve_direct(&mut self, ty: &ast::TypeRef) -> Option<Type> {
+        if let (Some(element), true) = (&ty.element, ty.shape != ast::Shape::Named) {
+            let found = self.value_type(element)?;
+            let ty = match ty.shape {
+                ast::Shape::Array(length) => self.array_of(found, length),
+                _ => self.view_of(found),
+            };
+            self.check_later(ty, element.name.span)?;
+            return Some(ty);
+        }
         if let Some((name, given)) = self.type_argument {
             if ty.name.text == name {
                 return Some(given);
@@ -721,6 +734,11 @@ impl<'a> Checker<'a> {
                 format!("{MAP}[{}, {}]", self.show(key), self.show(value))
             }
             Type::Pointer(id) => format!("*{}", self.show(self.pointers[id.0])),
+            Type::Array(id) => {
+                let (element, length) = self.arrays[id.0];
+                format!("[{}; {length}]", self.show(element))
+            }
+            Type::View(id) => format!("[]{}", self.show(self.views[id.0])),
             Type::Struct(id) => {
                 let found = &self.structs[id.0];
                 if found.module == self.module {
@@ -739,7 +757,8 @@ fn is_literal(value: &ast::Expr) -> bool {
         | ast::ExprKind::Float(_)
         | ast::ExprKind::Bool(_)
         | ast::ExprKind::Null
-        | ast::ExprKind::Str(_) => true,
+        | ast::ExprKind::Str(_)
+        | ast::ExprKind::Bytes(_) => true,
         ast::ExprKind::Unary {
             op: ast::UnaryOp::Neg,
             operand,

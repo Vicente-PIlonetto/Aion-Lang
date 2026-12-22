@@ -16,6 +16,8 @@ pub enum TokenKind {
     Float(f64),
     /// A string literal with its escapes already decoded.
     Str(String),
+    /// `b"text"`, with its escapes already decoded.
+    Bytes(String),
     /// The parts of an interpolated string, `"start{a}middle{b}end"`. The tokens
     /// of each value come between them.
     StrStart(String),
@@ -244,6 +246,7 @@ impl TokenKind {
             TokenKind::Int(_) => return "an integer".to_string(),
             TokenKind::Float(_) => return "a floating-point number".to_string(),
             TokenKind::Str(_) | TokenKind::StrStart(_) => return "a string".to_string(),
+            TokenKind::Bytes(_) => return "text as bytes".to_string(),
             // What the source shows where these begin.
             TokenKind::StrMiddle(_) | TokenKind::StrEnd(_) => "}",
             TokenKind::Eof => return "end of file".to_string(),

@@ -1,3 +1,4 @@
+mod arrays;
 mod complete;
 mod enums;
 mod errors;
@@ -103,6 +104,8 @@ fn check_items(modules: &[Module]) -> (Option<hir::Program>, Vec<(usize, Diagnos
         lists: checker.lists,
         maps: checker.maps,
         pointers: checker.pointers,
+        arrays: checker.arrays,
+        views: checker.views,
         functions,
         main,
     });
@@ -169,6 +172,8 @@ struct Checker<'a> {
     lists: Vec<Type>,
     maps: Vec<(Type, Type)>,
     pointers: Vec<Type>,
+    arrays: Vec<(Type, u64)>,
+    views: Vec<Type>,
     /// Whether the types of all fields are known.
     has_fields: bool,
     /// What pointers in fields lead to, to check once all fields are known, with the module
@@ -241,6 +246,8 @@ impl<'a> Checker<'a> {
             lists: Vec::new(),
             maps: Vec::new(),
             pointers: Vec::new(),
+            arrays: Vec::new(),
+            views: Vec::new(),
             has_fields: false,
             unchecked_pointers: Vec::new(),
             in_unsafe: false,
@@ -1094,6 +1101,11 @@ impl<'a> Checker<'a> {
                 path, callee, args, ..
             } => self.call_by_path(path, callee, args, expr.span)?,
             ast::ExprKind::Field { base, name } => self.field(base, name, expr.span)?,
+            ast::ExprKind::Repeat { value, length } => self.repeat(value, *length, wanted)?,
+            ast::ExprKind::Bytes(text) => {
+                let ty = self.view_of(Type::unsigned(8));
+                (hir::ExprKind::Bytes(text.clone().into_bytes()), ty)
+            }
             ast::ExprKind::List(elements) => self.list(elements, wanted, expr.span)?,
             ast::ExprKind::Map { keys, values } => self.map(keys, values, wanted, expr.span)?,
             ast::ExprKind::Index { base, index } => self.element(base, index)?,
@@ -1103,7 +1115,7 @@ impl<'a> Checker<'a> {
                 is_parse,
             } => self.low_conversion(value, ty, *is_parse)?,
             ast::ExprKind::Slice { base, start, end } => {
-                self.slice(base, start.as_deref(), end.as_deref())?
+                self.slice(base, start.as_deref(), end.as_deref(), expr.span)?
             }
             ast::ExprKind::Method { base, name, args } => {
                 self.method(base, name, args, expr.span)?
@@ -1518,7 +1530,10 @@ impl<'a> Checker<'a> {
             self.error(arg.span, format!("cannot print a value of type `{ty}`"));
             return None;
         }
-        let arg = if matches!(arg.ty, Type::List(_) | Type::Map(_) | Type::Struct(_)) {
+        let arg = if matches!(
+            arg.ty,
+            Type::List(_) | Type::Map(_) | Type::Struct(_) | Type::Array(_) | Type::View(_)
+        ) {
             self.text_of(arg)?
         } else {
             arg

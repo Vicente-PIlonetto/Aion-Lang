@@ -204,6 +204,7 @@ impl<'a> Checker<'a> {
         }
         let ty = self.value_type(&ast::TypeRef {
             pointers: 0,
+            shape: ast::Shape::Named,
             module: None,
             name: alone.clone(),
             key: None,

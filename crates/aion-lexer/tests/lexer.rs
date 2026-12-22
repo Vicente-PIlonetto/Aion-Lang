@@ -445,3 +445,11 @@ fn each_level_spells_operators_and_comments_its_way() {
         ]
     );
 }
+
+#[test]
+fn bytes_are_text_without_interpolation() {
+    let bytes = |text: &str| T::Bytes(text.to_string());
+    assert_eq!(kinds(r#"b"a{b}\n""#)[0], bytes("a{b}\n"));
+    assert_eq!(kinds(r#""{b"x"}""#)[1], bytes("x"));
+    assert_eq!(kinds(r#"ab"x""#)[0], T::Ident("ab".to_string()));
+}

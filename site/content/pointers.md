@@ -31,7 +31,7 @@ fn main() {
 - `&x` gives a pointer to `x`, which must be a `var`, or to a part of one, as in `&point.x`.
 - `*a` is what `a` points to. It can be read and written.
 
-A pointer can lead to numbers, `bool`, other pointers and structs of only these. Lists and strings keep count of who uses them, and a pointer would break the count.
+A pointer can lead to numbers, `bool`, other pointers, [views](arrays.md#views), and arrays and structs of only these. Lists and strings keep count of who uses them, and a pointer would break the count.
 
 ## unsafe
 
@@ -60,6 +60,7 @@ These need it:
 
 - Using what a pointer points to: `*p`, `p.x` and `p[i]`.
 - Moving a pointer: `p + 1` and `p - 1`.
+- Making a view, as in `p[0..10]`.
 - Changing its type, as in `p as *u8`, and making one from an address, as in `4096 as *u8`.
 
 Making a pointer with `&x`, comparing two with `==`, and reading the address with `p as u64` do not.
@@ -124,7 +125,7 @@ fn main() {
 
 ## Values side by side
 
-`p[i]` is the value `i` places after `p`, and `p + i` is a pointer to it. A pointer knows no length, so the index is not checked. [Lists](lists.md) check theirs.
+`p[i]` is the value `i` places after `p`, and `p + i` is a pointer to it. A pointer knows no length, so the index is not checked. [Arrays and views](arrays.md) check theirs.
 
 ```aion
 levelDefine: low

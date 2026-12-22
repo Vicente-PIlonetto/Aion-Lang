@@ -11,7 +11,7 @@ Takes memory from the system and gives it back. Import it with `import std.memor
 | [`memory.copy(from, to, count)`](std-memory-low.md#copy) | | Yes |
 | [`memory.size_of::<T>()`](std-memory-low.md#size-of) | `i64` | No |
 
-`T` stands for the type of the values, which can be a number, `bool`, a pointer or a struct of only these. Counts are of values, not of bytes.
+`T` stands for the type of the values, which can be a number, `bool`, a pointer, a [view](arrays.md#views), or an array or struct of only these. Counts are of values, not of bytes.
 
 [Lists](lists.md) and strings take and give back their memory by themselves. Use this module when you need control over it.
 

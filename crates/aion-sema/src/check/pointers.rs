@@ -1,8 +1,8 @@
 //! Pointers, which only low-level files can make and use.
 
-use super::structs::StepRef;
-use super::{Checker, lists};
-use crate::hir::{self, Index, PointerId, Step, Type};
+use super::structs::{Place, StepRef};
+use super::{Checker, arrays::MAX_ARRAY, lists};
+use crate::hir::{self, Index, PointerId, Type};
 use aion_ast as ast;
 use aion_diagnostics::{Diagnostic, Span};
 
@@ -38,21 +38,39 @@ impl Checker<'_> {
                 let mut types = found.fields.iter().filter_map(|field| field.ty);
                 found.variants.is_none() && types.all(|ty| self.is_plain(ty))
             }
+            // The elements were checked with the type itself.
+            Type::Array(id) => self.is_plain(self.arrays[id.0].0),
+            Type::View(_) => true,
             Type::String | Type::List(_) | Type::Map(_) | Type::Error | Type::Void => false,
         }
     }
 
-    /// Checks that a pointer can lead to a type.
+    /// Checks that a pointer can lead to a type, or that an array or view can be of its
+    /// elements.
     pub(super) fn check_pointee(&mut self, ty: Type, span: Span) -> Option<()> {
-        if self.is_plain(ty) {
-            return Some(());
+        let (user, inner) = match ty {
+            Type::Array(id) => ("an array cannot hold", self.arrays[id.0].0),
+            Type::View(id) => ("a view cannot lead to", self.views[id.0]),
+            _ => ("a pointer cannot lead to", ty),
+        };
+        if !self.is_plain(inner) {
+            let shown = self.show(inner);
+            self.diagnostics.push(
+                Diagnostic::error(span, format!("{user} `{shown}`")).with_help(
+                    "only numbers, `bool`, pointers, views, and arrays and structs of these",
+                ),
+            );
+            return None;
         }
-        let shown = self.show(ty);
-        self.diagnostics.push(
-            Diagnostic::error(span, format!("a pointer cannot lead to `{shown}`"))
-                .with_help("it can lead to numbers, `bool`, pointers and structs of only these"),
-        );
-        None
+        if matches!(ty, Type::Array(_)) && self.bytes_of(ty) > MAX_ARRAY {
+            let shown = self.show(ty);
+            self.diagnostics.push(
+                Diagnostic::error(span, format!("`{shown}` takes more than {MAX_ARRAY} bytes"))
+                    .with_help("`memory.alloc` of `std.memory` gives more memory"),
+            );
+            return None;
+        }
+        Some(())
     }
 
     /// The type of `*p`, from the one of `p`.
@@ -80,7 +98,8 @@ impl Checker<'_> {
     pub(super) fn goes_through_pointer(&self, mut ty: Type, steps: &[StepRef]) -> bool {
         for step in steps {
             ty = match (step, ty) {
-                (_, Type::Pointer(_)) => return true,
+                (_, Type::Pointer(_)) | (StepRef::Index(_), Type::View(_)) => return true,
+                (StepRef::Index(_), Type::Array(id)) => self.arrays[id.0].0,
                 (StepRef::Field(name), Type::Struct(id)) => {
                     let mut fields = self.structs[id.0].fields.iter();
                     match fields.find(|field| field.name.text == name.text) {
@@ -110,9 +129,18 @@ impl Checker<'_> {
             return None;
         };
         let place = self.place(&variable, steps)?;
+        self.has_address(&place, span)?;
+        let ty = place.ty();
+        self.check_pointee(ty, operand.span)?;
+        let ty = self.pointer_to(ty);
+        Some((hir::ExprKind::Address(place.local, place.path()), ty))
+    }
+
+    /// Checks that no step to a place goes through a list or map, whose elements move.
+    pub(super) fn has_address(&mut self, place: &Place, span: Span) -> Option<()> {
         let mut ty = place.local_type;
-        for (step, next) in &place.steps {
-            if matches!(step, Step::Index(_) | Step::Key(_)) && !matches!(ty, Type::Pointer(_)) {
+        for (_, next) in &place.steps {
+            if matches!(ty, Type::List(_) | Type::Map(_)) {
                 let shown = self.show(ty);
                 self.diagnostics.push(
                     Diagnostic::error(span, format!("a part of `{shown}` has no lasting address"))
@@ -122,9 +150,7 @@ impl Checker<'_> {
             }
             ty = *next;
         }
-        self.check_pointee(ty, operand.span)?;
-        let ty = self.pointer_to(ty);
-        Some((hir::ExprKind::Address(place.local, place.path()), ty))
+        Some(())
     }
 
     /// Checks `null`, whose type comes from what is around it.

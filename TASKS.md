@@ -63,8 +63,8 @@ ADR 0023 describes it.
 - [x] `defer`
 - [x] `std.memory`: `alloc`, `free`, `resize`, `copy` and `size_of`
 - [x] `unsafe fn`, for functions that only an `unsafe` block can call
-- [ ] Arrays of a fixed size, `[T; N]`, and views, `[]T`
-- [ ] `std.io` for the low level: read and write bytes in memory of the program, piece by piece,
+- [x] Arrays of a fixed size, `[T; N]`, and views, `[]T`
+- [x] `std.io` for the low level: read and write bytes in memory of the program, piece by piece,
   without a new string for each line
 
 ## Tools

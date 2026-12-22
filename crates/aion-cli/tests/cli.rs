@@ -3380,7 +3380,13 @@ fn main() {
             "memory.copy(none, none, 1)",
             "the pointer is `null`",
         ),
+        (
+            "memory_wraps",
+            "memory.copy(&many, &many, 4611686018427387904)",
+            "there are too many values to copy",
+        ),
     ] {
+        let start = start.replace("let none", "var many: i32 = 0; let none");
         assert_program_panics(
             name,
             &format!("{start}{body}\n}}\n}}"),
@@ -3464,4 +3470,362 @@ fn memory_functions_check_their_types() {
             "{body}"
         );
     }
+}
+
+/// The panic of a low-level `main` with these statements from line 3 on.
+fn assert_low_panics(test: &str, body: &str, message: &str) {
+    let text = format!("levelDefine: low\nfn main() {{\n{body}\n}}\n");
+    assert_program_panics(test, &text, "", message);
+}
+
+#[test]
+fn arrays_and_views_hold_plain_values() {
+    let text = r#"levelDefine: low
+
+import std.string
+import std.memory
+
+struct Packet {
+    id: i32,
+    data: [u8; 4],
+    name: string,
+}
+
+struct Plain {
+    grid: [[i32; 3]; 2],
+    next: *Plain,
+    rest: []u8,
+}
+
+fn [i32; 3] triple(x: i32) {
+    return [x, x * 2, x * 3];
+}
+
+fn Packet packet(id: i32) throws {
+    if id < 0 {
+        throw "negative";
+    }
+    return Packet(id: id, data: [1, 2, 3, id as u8], name: "p" + string(id));
+}
+
+fn i64 sum(values: []u8) {
+    var total: i64 = 0;
+    for value in values {
+        total += value as i64;
+    }
+    return total;
+}
+
+fn void fill(values: []u8, with: u8) {
+    for i in 0..len(values) {
+        values[i] = with;
+    }
+}
+
+fn main() {
+    var numbers: [i32; 4] = [1, 2, 3, 4];
+    let copy: [i32; 4] = numbers;
+    numbers[1] = 20;
+    numbers[2] += 5;
+    println(numbers);
+    println(copy);
+    println(numbers == copy);
+    println(copy == [1, 2, 3, 4]);
+    println(len(numbers));
+    println(triple(5));
+    println(triple(5)[2]);
+    var big: [u8; 4096] = [7; 4096];
+    println(big[4095]);
+    unsafe {
+        println(sum(big[..]));
+        println(sum(big[0..2]));
+        fill(big[10..20], 1);
+        println(sum(big[..]));
+    }
+    var list: list[Packet] = [];
+    try {
+        list.append(packet(1));
+        list.append(packet(2));
+        list[0].data[3] = 9;
+        println(list);
+        var p: Packet = packet(3);
+        let q: Packet = p;
+        p.data[0] = 100;
+        println("{p} {q} {p == q}");
+        list.append(packet(-1));
+    } catch problem {
+        println(problem);
+    }
+    var plain: Plain = Plain(grid: [[0; 3]; 2], next: null, rest: b"hi\n");
+    plain.grid[1][2] = 42;
+    println(plain);
+    for row in plain.grid {
+        println(row);
+    }
+    unsafe {
+        let p: *Plain = &plain;
+        p.grid[0][0] = 5;
+        println((*p).grid[0]);
+        let cells: *[[i32; 3]; 2] = &plain.grid;
+        println((*cells)[1]);
+        let block: *i32 = memory.alloc::<i32>(10);
+        defer memory.free(block);
+        let view: []i32 = block[2..5];
+        view[0] = 3;
+        view[2] = 4;
+        println(view);
+        println(block[4]);
+        println(view[1..]);
+        println(len(view[..0]));
+        }
+    let text: []u8 = b"caf\u{e9} {x}";
+    println(text);
+    println(text == b"caf\u{e9} {x}");
+    println(text[len(text) - 1] as i32);
+    var many: map[string, [u8; 2]] = {"a": [1, 2]};
+    many["b"] = [3; 2];
+    println(many);
+    println(many.get("c", [0, 9]));
+    var flags: [bool; 3] = [true; 3];
+    flags[1] = false;
+    println(flags);
+}
+"#;
+    let output = r#"[1, 20, 8, 4]
+[1, 2, 3, 4]
+false
+true
+4
+[5, 10, 15]
+15
+7
+28672
+14
+28612
+[Packet(id: 1, data: [1, 2, 3, 9], name: "p1"), Packet(id: 2, data: [1, 2, 3, 2], name: "p2")]
+Packet(id: 3, data: [100, 2, 3, 3], name: "p3") Packet(id: 3, data: [1, 2, 3, 3], name: "p3") false
+negative
+Plain(grid: [[0, 0, 0], [0, 0, 42]], next: null, rest: [104, 105, 10])
+[0, 0, 0]
+[0, 0, 42]
+[5, 0, 0]
+[0, 0, 42]
+[3, 0, 4]
+4
+[0, 4]
+0
+[99, 97, 102, 195, 169, 32, 123, 120, 125]
+true
+125
+{"a": [1, 2], "b": [3, 3]}
+[0, 9]
+[true, false, true]
+"#;
+    assert_eq!(output_without_leaks("arrays", text), output);
+}
+
+#[test]
+fn views_keep_the_order_of_changes() {
+    let text = r#"levelDefine: low
+fn i32 change(v: *[]u8, a: *[u8; 2]) {
+    unsafe {
+        *v = b"xy"
+        (*a)[0] = 9
+    }
+    return 0
+}
+fn main() {
+    var v: []u8 = b"ab"
+    var a: [u8; 2] = [1, 2]
+    println(v[change(&v, &a)])
+    println(v)
+    println(a)
+    var n: i32 = 0
+    while n < 2 {
+        let again: []u8 = b"xy"
+        println(again)
+        again[0] = 1
+        n += 1
+    }
+}
+"#;
+    assert_eq!(
+        output_without_leaks("views_order", text),
+        "97\n[120, 121]\n[9, 2]\n[120, 121]\n[1, 121]\n"
+    );
+}
+
+#[test]
+fn arrays_and_views_check_their_indexes() {
+    let array = "var a: [i32; 2] = [1; 2]";
+    for (name, body, column) in [
+        ("array_out", "a[2] = 1", 3),
+        ("array_part", "unsafe { println(a[1..3]) }", 23),
+        ("array_back", "unsafe { println(a[2..1]) }", 18),
+        ("view_out", "unsafe { let v: []i32 = a[..]; v[-1] = 0 }", 34),
+        (
+            "pointer_part",
+            "unsafe { let p: *i32 = &a[0]; println(p[2..1]) }",
+            39,
+        ),
+    ] {
+        let message = format!("index out of range at t.aion:4:{column}");
+        assert_low_panics(name, &format!("{array}\n{body}"), &message);
+    }
+    assert_low_panics(
+        "bytes_out",
+        "println(b\"\"[0])",
+        "index out of range at t.aion:3:13",
+    );
+}
+
+#[test]
+fn high_level_files_use_arrays_of_others() {
+    let low = "levelDefine: low\npublic struct S { public data: [i32; 3] }\n\
+               public fn S make() { return S(data: [1, 2, 3]) }\n\
+               public fn [i32; 2] two() { return [7, 8] }\n\
+               public fn []u8 text() { return b\"hey\" }\n";
+    let high = "levelDefine: high\nimport m\ns = m.make()\nprintln(s.data[-1])\nt = m.two()\nt[-1] = 3\n\
+                println(t)\nv = m.text()\nprintln(v[-2:])\nprintln(v[5:])\n\
+                println(v[2:1])\nfor x in t:\n    println(x)\n";
+    let out = with_files(
+        "arrays_high",
+        &[("m.aion", low), ("main.aion", high)],
+        &["run", "main.aion"],
+    );
+    assert_eq!(stderr(&out), "");
+    assert_eq!(stdout(&out), "3\n[7, 3]\n[101, 121]\n[]\n[]\n7\n3\n");
+}
+
+#[test]
+fn arrays_and_views_check_their_types() {
+    for (body, message) in [
+        (
+            "var a: [i32; 2] = [1, 2, 3]",
+            "`[i32; 2]` has 2 elements, not 3",
+        ),
+        (
+            "var a: [list[i32]; 2] = [[1]; 2]",
+            "an array cannot hold `list[i32]`",
+        ),
+        ("var a: []error = b\"\"", "unknown type `error`"),
+        (
+            "let a: [i32; 2] = [1; 2]; a[0] = 1",
+            "`a` is declared with `let` and cannot change",
+        ),
+        (
+            "var a: [i32; 2] = [1; 2]; println(a[..])",
+            "making a view of an array needs `unsafe`",
+        ),
+        (
+            "unsafe { println([1; 2][..]) }",
+            "only an array in a variable has views",
+        ),
+        (
+            "let p: *u8 = null; unsafe { println(p[1..]) }",
+            "a pointer does not know where its values end",
+        ),
+        (
+            "let p: *u8 = null; println(p[1..2])",
+            "making a view from a pointer needs `unsafe`",
+        ),
+        (
+            "var a: [i64; 200000] = [0; 2]",
+            "`[i64; 200000]` takes more than 262144 bytes",
+        ),
+        (
+            "var a: [i64; 0] = [0; 2]",
+            "an array has from 1 to 262144 elements",
+        ),
+        (
+            "var l: list[[u8; 2]] = []; unsafe { println(l[0][..]) }",
+            "a part of `list[[u8; 2]]` has no lasting address",
+        ),
+        (
+            "var memory: i32 = 0; memory.alloc::<u8>(1)",
+            "`alloc` does not take a type",
+        ),
+    ] {
+        let text = format!("levelDefine: low\nimport std.memory\nfn main() {{ {body} }}\n");
+        let out = with_files("array_types", &[("t.aion", &text)], &["check", "t.aion"]);
+        let first = stderr(&out);
+        let first = first.lines().next().unwrap_or_default();
+        assert_eq!(first, format!("error: {message}"), "{body}");
+    }
+    let text = "levelDefine: low\nstruct A { a: [A; 2] }\nfn main() { }\n";
+    let out = with_files("array_types", &[("t.aion", text)], &["check", "t.aion"]);
+    assert!(stderr(&out).starts_with("error: struct `A` contains itself\n"));
+    let out = with_files(
+        "array_types",
+        &[("t.aion", "levelDefine: high\nx: [int; 4] = [0; 4]\n")],
+        &["check", "t.aion"],
+    );
+    assert_eq!(
+        stderr(&out).matches("error: ").count(),
+        2,
+        "{}",
+        stderr(&out)
+    );
+}
+
+#[test]
+fn files_are_read_and_written_in_pieces() {
+    let text = r#"levelDefine: low
+
+import std.io
+import std.string
+
+fn void copy(from: string, to: string) throws {
+    let source: io.File = io.open(from);
+    defer io.close(source);
+    let target: io.File = io.create(to);
+    defer io.close(target);
+    var buffer: [u8; 8] = [0; 8];
+    while true {
+        unsafe {
+            let count: i64 = io.read(source, buffer[..]);
+            if count == 0 {
+                break;
+            }
+            io.write(target, buffer[..count]);
+        }
+    }
+}
+
+fn main() {
+    try {
+        io.write_file("a.txt", "one line and another\n");
+        copy("a.txt", "b.txt");
+        let more: io.File = io.append("b.txt");
+        io.write(more, b"end\n");
+        io.close(more);
+        print(io.read_file("b.txt"));
+        var line: [u8; 16] = [0; 16];
+        unsafe {
+            var count: i64 = 1;
+            while count > 0 {
+                count = io.read(io.stdin(), line[..]);
+                println(count);
+                io.write(io.stdout(), line[..count]);
+            }
+        }
+        io.close(io.stdout());
+    } catch problem { println(problem); }
+    try { copy("none", "x"); } catch { println("no source"); }
+    try { copy("a.txt", "no/x"); } catch { println("no target"); }
+    try { let f: io.File = io.open("a.txt"); io.close(f); io.close(f); } catch problem { println(problem); }
+    try { io.write(io.stdin(), b"x"); } catch problem { println(problem); }
+}
+"#;
+    let dir = workdir("io_pieces");
+    fs::write(dir.join("t.aion"), text).unwrap();
+    let input = "hello\nthis is longer than sixteen\nend";
+    let out = aion_with_input(&dir, &["run", "t.aion"], input);
+    assert_eq!(stderr(&out), "");
+    assert_eq!(
+        stdout(&out),
+        "one line and another\nend\n6\nhello\n16\nthis is longer t12\nhan sixteen\n3\nend0\n\
+         this file cannot do that\nno source\nno target\nthe file is closed\n\
+         this file cannot do that\n"
+    );
 }

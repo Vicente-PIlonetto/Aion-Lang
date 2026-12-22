@@ -29,7 +29,8 @@ parameters     = parameter, { ",", parameter }, [ "," ] ;
 parameter      = identifier, ":", type, [ default ] ;
 default        = "=", expression ;    (* a number, "true", "false" or a string *)
 type           = { "*" }, plain type ;                     (* "*" only at the low level *)
-plain type     = [ identifier, "." ], identifier | "list", "[", type, "]" ;
+plain type     = [ identifier, "." ], identifier | "list", "[", type, "]"
+               | "[", type, ";", integer, "]" | "[", "]", type ;   (* only at the low level *)
 struct         = [ visibility ], "struct", identifier, "{", { ";" },
                  { field, field end, { ";" } }, "}" ;
 field          = [ visibility ], identifier, ":", type ;
@@ -81,9 +82,10 @@ unary          = { "-" | "!" | "*" | "&" }, postfix ;      (* "*" and "&" only a
 postfix        = primary, { ".", identifier, [ arguments ] | parse | "[", ( expression | slice ), "]" } ;
 slice          = [ expression ], "..", [ expression ] ;
 parse          = ".", "parse", ":", ":", "<", type, ">", "(", ")" ;   (* only at the low level *)
-primary        = integer | float | string | "true" | "false" | "null" | identifier | call
+primary        = integer | float | string | bytes | "true" | "false" | "null" | identifier | call
                | "(", expression, ")" | list | map ;
-list           = "[", [ expression, { ",", expression }, [ "," ] ], "]" ;
+list           = "[", [ expression, { ",", expression }, [ "," ] ], "]"
+               | "[", expression, ";", integer, "]" ;     (* an array, only at the low level *)
 map            = "{", [ entry, { ",", entry }, [ "," ] ], "}" ;
                                      (* not directly after "if", "while", "match" or "in",
                                         except in high-level files *)
@@ -190,6 +192,7 @@ digits         = decimal digit, { decimal digit | "_" } ;
 exponent       = ( "e" | "E" ), [ "+" | "-" ], digits ;
 
 string         = '"', { character | escape | interpolation }, '"' ;
+bytes          = 'b"', { character | "{" | escape }, '"' ;   (* only at the low level *)
 interpolation  = "{", expression, "}" ;   (* on a single line *)
 character      = ? any character except line feed, '"', "\" and "{" ? ;
 escape         = "\", ( "n" | "r" | "t" | "0" | "\" | '"' | "{" | "}" )

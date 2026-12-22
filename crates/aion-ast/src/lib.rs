@@ -161,8 +161,20 @@ pub struct TypeRef {
     pub name: Name,
     /// The first of two types in brackets, as in `map[string, int]`.
     pub key: Option<Box<TypeRef>>,
-    /// The only or last type in brackets after the name.
+    /// The only or last type in brackets after the name, or that of the elements of an
+    /// array or a view.
     pub element: Option<Box<TypeRef>>,
+    pub shape: Shape,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Shape {
+    /// A type with a name.
+    Named,
+    /// `[T; 4]`. The name is empty and stands where the bracket is.
+    Array(u64),
+    /// `[]T`. The name is empty too.
+    View,
 }
 
 impl std::fmt::Display for TypeRef {
@@ -172,6 +184,13 @@ impl std::fmt::Display for TypeRef {
             write!(f, "{}.", module.text)?;
         }
         f.write_str(&self.name.text)?;
+        if let Some(element) = &self.element {
+            match self.shape {
+                Shape::Named => {}
+                Shape::Array(length) => return write!(f, "[{element}; {length}]"),
+                Shape::View => return write!(f, "[]{element}"),
+            }
+        }
         match (&self.key, &self.element) {
             (Some(key), Some(element)) => write!(f, "[{key}, {element}]"),
             (_, Some(element)) => write!(f, "[{element}]"),
@@ -330,6 +349,8 @@ pub enum ExprKind {
     /// The pointer to nothing.
     Null,
     Str(String),
+    /// `b"text"`
+    Bytes(String),
     /// A string with interpolated values.
     Template(Vec<TemplatePart>),
     Name(String),
@@ -357,6 +378,11 @@ pub enum ExprKind {
     },
     /// `[1, 2]`
     List(Vec<Expr>),
+    /// `[0; 64]`
+    Repeat {
+        value: Box<Expr>,
+        length: u64,
+    },
     /// `{"a": 1}`. There are as many keys as values.
     Map {
         keys: Vec<Expr>,

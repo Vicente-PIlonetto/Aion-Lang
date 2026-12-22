@@ -282,6 +282,32 @@ true
 
 `defer` runs a statement when its block ends. [Pointers](pointers.md) explains both.
 
+## Arrays and views
+
+`[T; n]` holds `n` values and `[]T` leads to any number of them. `b"text"` is a view of bytes:
+
+```aion
+levelDefine: low
+
+fn main() {
+    var data: [u8; 4] = [0; 4];
+    data[1] = 7;
+    unsafe {
+        let view: []u8 = data[1..3];
+        view[1] = 8;
+    }
+    println(data);
+    println(b"hi");
+}
+```
+
+```output
+[0, 7, 8, 0]
+[104, 105]
+```
+
+[Arrays and views](arrays.md) explains them.
+
 ## Operators
 
 From the one that binds tightest to the loosest:

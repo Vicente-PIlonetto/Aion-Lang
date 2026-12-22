@@ -4,8 +4,8 @@ use std::fmt::Write;
 
 use aion_diagnostics::{SourceFile, Span};
 use aion_sema::hir::{
-    ArithOp, CompareOp, Expr, ExprKind, Function, Index, IntType, ListChange, ListId, LocalId,
-    MapId, MapPart, Memory, PointerId, Program, Step, Stmt, StructId, Type,
+    ArithOp, ArrayId, CompareOp, Expr, ExprKind, Function, Index, IntType, ListChange, ListId,
+    LocalId, MapId, MapPart, Memory, PointerId, Program, Step, Stmt, StructId, Type, ViewId,
 };
 
 /// Declarations of `runtime/aion_rt.c`.
@@ -22,6 +22,8 @@ declare ptr @aion_rt_memory_alloc(i64, i64)
 declare void @aion_rt_memory_free(ptr)
 declare ptr @aion_rt_memory_resize(ptr, i64, i64)
 declare void @aion_rt_memory_copy(ptr, ptr, i64)
+declare i32 @aion_rt_items_equal(ptr, i64, ptr, i64, ptr)
+declare ptr @aion_rt_string_from_items(ptr, i64, ptr)
 declare void @aion_rt_print_string(ptr)
 declare void @aion_rt_end_line()
 declare void @aion_rt_show()
@@ -78,6 +80,7 @@ declare i32 @aion_rt_finish()
 @aion_rt_empty_list = external global %aion.list
 @aion_rt_map_position = external global i64
 %aion.list = type { i64, i64, i64, ptr }
+%aion.view = type { ptr, i64 }
 ";
 
 /// Generates an LLVM module for a checked program. The module calls the
@@ -93,6 +96,12 @@ pub fn generate(program: &Program, sources: &[SourceFile]) -> String {
         intrinsics: BTreeSet::new(),
     };
     let mut structs = String::new();
+    // LLVM takes only structs before they are defined. An array inside another one has a
+    // lower index.
+    for (index, (element, length)) in program.arrays.iter().enumerate() {
+        let element = llvm_type(*element);
+        let _ = writeln!(structs, "%array.{index} = type [{length} x {element}]");
+    }
     for (index, info) in program.structs.iter().enumerate() {
         let fields: Vec<_> = info.fields.iter().map(|ty| llvm_type(*ty)).collect();
         let _ = writeln!(
@@ -168,10 +177,13 @@ fn define(module: &mut Module, index: usize) -> String {
     }
     body.check_stack(function);
     let mut params = Vec::new();
+    if in_memory(body.module.program, function.result) {
+        params.push("ptr %result".to_string());
+    }
     for (index, param) in function.locals[..function.param_count].iter().enumerate() {
-        let ty = llvm_type(param.ty);
+        let ty = operand_type(body.module.program, param.ty);
         params.push(format!("{ty} %p{index}"));
-        body.line(&format!("store {ty} %p{index}, ptr %v{index}"));
+        body.keep(&format!("%p{index}"), param.ty, &format!("%v{index}"));
     }
     // Storing to a variable releases what it held before.
     for (place, _) in body.references.clone() {
@@ -188,7 +200,7 @@ fn define(module: &mut Module, index: usize) -> String {
     }
     format!(
         "\ndefine internal {} {}({}) {{\nentry:\n{}{}}}\n",
-        returned_type(function),
+        returned_type(body.module.program, function),
         symbol(body.module.program, function),
         params.join(", "),
         body.slots,
@@ -221,10 +233,10 @@ fn define_equality(module: &mut Module, id: StructId) -> String {
     body.line("ret i32 1");
     body.start_block("differ".to_string());
     body.line("ret i32 0");
-    let ty = llvm_type(ty);
+    let ty = operand_type(body.module.program, ty);
     format!(
-        "\ndefine internal i32 @aion.equal.{}({ty} %left, {ty} %right) {{\nentry:\n{}}}\n",
-        id.0, body.code
+        "\ndefine internal i32 @aion.equal.{}({ty} %left, {ty} %right) {{\nentry:\n{}{}}}\n",
+        id.0, body.slots, body.code
     )
 }
 
@@ -276,9 +288,10 @@ fn define_text(module: &mut Module, id: StructId) -> String {
         body.line(&format!("ret ptr {text}"));
     }
     format!(
-        "\ndefine internal ptr @aion.text.{}({} %value) {{\nentry:\n{}}}\n",
+        "\ndefine internal ptr @aion.text.{}({} %value) {{\nentry:\n{}{}}}\n",
         id.0,
-        llvm_type(ty),
+        operand_type(body.module.program, ty),
+        body.slots,
         body.code
     )
 }
@@ -287,7 +300,7 @@ fn define_text(module: &mut Module, id: StructId) -> String {
 /// `AionElement`: their size and how to retain, release, write and compare them.
 fn define_element(module: &mut Module, id: ListId) -> String {
     let ty = module.program.lists[id.0];
-    let equal = matches!(ty, Type::Struct(_)).then_some(ty);
+    let equal = matches!(ty, Type::Struct(_) | Type::Array(_) | Type::View(_)).then_some(ty);
     // As in `AionKind` of the runtime.
     let kind = match ty {
         Type::Int(IntType { signed: true, .. }) => 1,
@@ -332,14 +345,14 @@ fn describe(
                     "getelementptr {whole}, ptr %slot, i32 0, i32 {index}"
                 ))
             };
-            values.push(body.assign(&format!("load {}, ptr {slot}", llvm_type(*ty))));
+            values.push(body.load(&slot, *ty));
         }
         emit(&mut body, &values);
         let result = if purpose == "text" { "ptr" } else { "void" };
         let _ = write!(
             code,
-            "\ndefine internal {result} {name}.{purpose}(ptr %slot) {{\nentry:\n{}}}\n",
-            body.code
+            "\ndefine internal {result} {name}.{purpose}(ptr %slot) {{\nentry:\n{}{}}}\n",
+            body.slots, body.code
         );
         format!("{name}.{purpose}")
     };
@@ -380,16 +393,15 @@ fn describe(
     });
     let equal = equal.map_or("null".to_string(), |ty| {
         let mut body = Body::new(module);
-        let llvm = llvm_type(ty);
-        let left = body.assign(&format!("load {llvm}, ptr %left"));
-        let right = body.assign(&format!("load {llvm}, ptr %right"));
+        let left = body.load("%left", ty);
+        let right = body.load("%right", ty);
         let equal = body.equals(&left, &right, ty);
         let wide = body.assign(&format!("zext i1 {equal} to i32"));
         body.line(&format!("ret i32 {wide}"));
         let _ = write!(
             code,
-            "\ndefine internal i32 {name}.equal(ptr %left, ptr %right) {{\nentry:\n{}}}\n",
-            body.code
+            "\ndefine internal i32 {name}.equal(ptr %left, ptr %right) {{\nentry:\n{}{}}}\n",
+            body.slots, body.code
         );
         format!("{name}.equal")
     });
@@ -443,9 +455,14 @@ fn index_type(index: &Index) -> IntType {
 }
 
 /// What a function returns. One that can fail adds a string to its result: the error,
-/// or a null pointer if there is none.
-fn returned_type(function: &Function) -> Cow<'static, str> {
-    match (function.throws, function.result) {
+/// or a null pointer if there is none. A result in memory goes where the caller says.
+fn returned_type(program: &Program, function: &Function) -> Cow<'static, str> {
+    let result = if in_memory(program, function.result) {
+        Type::Void
+    } else {
+        function.result
+    };
+    match (function.throws, result) {
         (false, result) => llvm_type(result),
         (true, Type::Void) => Cow::Borrowed("ptr"),
         (true, result) => Cow::Owned(format!("{{ {}, ptr }}", llvm_type(result))),
@@ -509,6 +526,19 @@ impl Module<'_> {
             escape(text.as_bytes())
         );
         name
+    }
+
+    /// Adds bytes that the program can change, and returns a view of them.
+    fn bytes(&mut self, bytes: &[u8]) -> String {
+        let name = format!("@.bytes.{}", self.constant_count);
+        self.constant_count += 1;
+        let count = bytes.len();
+        let _ = writeln!(
+            self.constants,
+            "{name} = private global [{count} x i8] c\"{}\"",
+            escape(bytes)
+        );
+        format!("{{ ptr {name}, i64 {count} }}")
     }
 
     /// Adds a string literal, laid out as the runtime's `AionString`, and returns
@@ -657,7 +687,8 @@ impl<'e> Part<'e> {
                 // The list has to be read before such an index changes it.
                 ExprKind::Element(_, index) if index.value.has_change() => return None,
                 ExprKind::Element(base, index)
-                    if matches!(base.ty, Type::Pointer(_)) && index.value.has_call() =>
+                    if matches!(base.ty, Type::Pointer(_) | Type::View(_))
+                        && index.value.has_call() =>
                 {
                     return None;
                 }
@@ -1046,20 +1077,16 @@ impl<'m, 'a> Body<'m, 'a> {
 
     /// Takes the value out of a variable, which then has no references.
     fn take_out(&mut self, local: LocalId, ty: Type) -> String {
-        let ty = llvm_type(ty);
-        let value = self.assign(&format!("load {ty}, ptr %v{}", local.0));
-        self.line(&format!("store {ty} zeroinitializer, ptr %v{}", local.0));
+        let slot = format!("%v{}", local.0);
+        let value = self.load(&slot, ty);
+        self.clear(&slot, ty);
         value
     }
 
     /// Puts a value in a variable that has none.
     fn put_in(&mut self, local: LocalId, ty: Type, value: &str) {
         let held = self.take_out(local, ty);
-        self.line(&format!(
-            "store {} {value}, ptr %v{}",
-            llvm_type(ty),
-            local.0
-        ));
+        self.keep(value, ty, &format!("%v{}", local.0));
         self.release_all(&held, ty, None);
     }
 
@@ -1074,7 +1101,14 @@ impl<'m, 'a> Body<'m, 'a> {
         }
         self.release_variables();
         let function = &self.module.program.functions[self.function];
-        let returned = returned_type(function);
+        let returned = returned_type(self.module.program, function);
+        let result = result.filter(|(value, ty)| {
+            let is_elsewhere = in_memory(self.module.program, *ty);
+            if is_elsewhere {
+                self.keep(value, *ty, "%result");
+            }
+            !is_elsewhere
+        });
         let value = match result {
             None if function.throws => "null".to_string(),
             None => String::new(),
@@ -1124,8 +1158,8 @@ impl<'m, 'a> Body<'m, 'a> {
         }
         self.release_variables();
         let function = &self.module.program.functions[self.function];
-        let returned = returned_type(function);
-        let value = if function.result == Type::Void {
+        let returned = returned_type(self.module.program, function);
+        let value = if returned == "ptr" {
             error.to_string()
         } else {
             self.assign(&format!(
@@ -1225,11 +1259,74 @@ impl<'m, 'a> Body<'m, 'a> {
         if path.is_empty() {
             return value.to_string();
         }
+        if in_memory(self.module.program, ty) {
+            let mut instruction = format!(
+                "getelementptr inbounds {}, ptr {value}, i32 0",
+                llvm_type(ty)
+            );
+            let mut inner = ty;
+            for index in path {
+                let _ = write!(instruction, ", i32 {index}");
+                inner = self.step_type(inner, &StepRef::Field(*index));
+            }
+            let slot = self.assign(&instruction);
+            return self.load(&slot, inner);
+        }
         let mut instruction = format!("extractvalue {} {value}", llvm_type(ty));
         for index in path {
             let _ = write!(instruction, ", {index}");
         }
         self.assign(&instruction)
+    }
+
+    /// Reads the value at an address. One in memory is copied, as the original may change.
+    fn load(&mut self, slot: &str, ty: Type) -> String {
+        if in_memory(self.module.program, ty) {
+            let copy = self.room_for(ty);
+            self.keep(slot, ty, &copy);
+            return copy;
+        }
+        self.assign(&format!("load {}, ptr {slot}", llvm_type(ty)))
+    }
+
+    /// Writes a value to an address.
+    fn keep(&mut self, value: &str, ty: Type, slot: &str) {
+        if in_memory(self.module.program, ty) {
+            let size = size_of(ty);
+            self.line(&format!(
+                "call void @llvm.memcpy.p0.p0.i64(ptr {slot}, ptr {value}, i64 {size}, i1 false)"
+            ));
+            self.module
+                .intrinsics
+                .insert("declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)\n".to_string());
+            return;
+        }
+        self.line(&format!("store {} {value}, ptr {slot}", llvm_type(ty)));
+    }
+
+    /// Makes all bytes at an address zero.
+    fn clear(&mut self, slot: &str, ty: Type) {
+        if in_memory(self.module.program, ty) {
+            let size = size_of(ty);
+            self.line(&format!(
+                "call void @llvm.memset.p0.i64(ptr {slot}, i8 0, i64 {size}, i1 false)"
+            ));
+            self.module
+                .intrinsics
+                .insert("declare void @llvm.memset.p0.i64(ptr, i8, i64, i1)\n".to_string());
+            return;
+        }
+        self.line(&format!(
+            "store {} zeroinitializer, ptr {slot}",
+            llvm_type(ty)
+        ));
+    }
+
+    /// Reserves memory for a value on entry, since a loop would reserve it again each time.
+    fn room_for(&mut self, ty: Type) -> String {
+        let slot = format!("%{}", self.label("room"));
+        let _ = writeln!(self.slots, "  {slot} = alloca {}", llvm_type(ty));
+        slot
     }
 
     /// The address of a place, as an LLVM operand.
@@ -1306,6 +1403,17 @@ impl<'m, 'a> Body<'m, 'a> {
                     let start = self.follow(&slot, index.value.span);
                     slot = self.moved(&start, self.step_type(ty, step), value);
                 }
+                StepRef::Index(index) if matches!(ty, Type::Array(_) | Type::View(_)) => {
+                    let value = indexes.next().expect("each index was evaluated");
+                    let (first, length) = if let Type::View(_) = ty {
+                        let view = self.load(&slot, ty);
+                        self.parts_of_view(&view)
+                    } else {
+                        (slot, array_length(self.module.program, ty))
+                    };
+                    let position = self.position_in(&length, index, value);
+                    slot = self.moved(&first, self.step_type(ty, step), &position);
+                }
                 StepRef::Index(index) => {
                     let mut list = self.assign(&format!("load ptr, ptr {slot}"));
                     let value = indexes.next().expect("each index was evaluated");
@@ -1340,10 +1448,7 @@ impl<'m, 'a> Body<'m, 'a> {
 
     /// Calls a function of `std.memory`.
     fn memory(&mut self, action: Memory, ty: Type, args: &[Expr], span: Span) -> Option<String> {
-        let size = format!(
-            "ptrtoint (ptr getelementptr ({}, ptr null, i32 1) to i64)",
-            llvm_type(ty)
-        );
+        let size = size_of(ty);
         let values: Vec<_> = args.iter().map(|arg| self.value(arg)).collect();
         if matches!(
             action,
@@ -1369,7 +1474,15 @@ impl<'m, 'a> Body<'m, 'a> {
                 for pointer in [from, to] {
                     self.needs_target(pointer, span);
                 }
-                let bytes = self.assign(&format!("mul i64 {count}, {size}"));
+                self.module.intrinsics.insert(
+                    "declare { i64, i1 } @llvm.smul.with.overflow.i64(i64, i64)\n".to_string(),
+                );
+                let product = self.assign(&format!(
+                    "call {{ i64, i1 }} @llvm.smul.with.overflow.i64(i64 {count}, i64 {size})"
+                ));
+                let is_over = self.assign(&format!("extractvalue {{ i64, i1 }} {product}, 1"));
+                self.panic_if(&is_over, "there are too many values to copy", span);
+                let bytes = self.assign(&format!("extractvalue {{ i64, i1 }} {product}, 0"));
                 self.line(&format!(
                     "call void @aion_rt_memory_copy(ptr {to}, ptr {from}, i64 {bytes})"
                 ));
@@ -1487,10 +1600,9 @@ impl<'m, 'a> Body<'m, 'a> {
 
     /// Stores a value at an address and releases the one that was there.
     fn replace(&mut self, slot: &str, value: &str, ty: Type) {
-        let llvm = llvm_type(ty);
         let has_references = !references(self.module.program, ty).is_empty();
-        let held = has_references.then(|| self.assign(&format!("load {llvm}, ptr {slot}")));
-        self.line(&format!("store {llvm} {value}, ptr {slot}"));
+        let held = has_references.then(|| self.load(slot, ty));
+        self.keep(value, ty, slot);
         if let Some(held) = held {
             self.release_all(&held, ty, None);
         }
@@ -1505,7 +1617,7 @@ impl<'m, 'a> Body<'m, 'a> {
         let other = self.value(otherwise);
         self.waiting.pop();
         self.waiting.pop();
-        let ty = llvm_type(otherwise.ty);
+        let ty = operand_type(self.module.program, otherwise.ty);
         let position = self.find_key(&held, key.ty, &wanted);
         let is_absent = self.assign(&format!("icmp slt i64 {position}, 0"));
         let from = self.block.clone();
@@ -1513,7 +1625,7 @@ impl<'m, 'a> Body<'m, 'a> {
         self.line(&format!("br i1 {is_absent}, label %{done}, label %{found}"));
         self.start_block(found.clone());
         let slot = self.map_value(&held, map.ty, &position);
-        let value = self.assign(&format!("load {ty}, ptr {slot}"));
+        let value = self.load(&slot, otherwise.ty);
         self.retain_all(&value, otherwise.ty);
         self.release_all(&other, otherwise.ty, None);
         self.line(&format!("br label %{done}"));
@@ -1571,7 +1683,12 @@ impl<'m, 'a> Body<'m, 'a> {
     /// Checks that a list has an element at an evaluated index. Returns its position.
     fn position(&mut self, list: &str, index: &Index, value: &str) -> String {
         let length = self.length(list);
-        let position = self.count_from_end(index, value, &length);
+        self.position_in(&length, index, value)
+    }
+
+    /// The same for anything with this length.
+    fn position_in(&mut self, length: &str, index: &Index, value: &str) -> String {
+        let position = self.count_from_end(index, value, length);
         // As unsigned numbers, negative ones are larger than any length.
         let is_outside = self.assign(&format!("icmp uge i64 {position}, {length}"));
         self.panic_if(&is_outside, OUT_OF_RANGE, index.value.span);
@@ -1595,6 +1712,68 @@ impl<'m, 'a> Body<'m, 'a> {
         self.assign(&format!(
             "select i1 {is_outside}, i64 {length}, i64 {position}"
         ))
+    }
+
+    /// The address of the first element of a view and its length.
+    fn parts_of_view(&mut self, view: &str) -> (String, String) {
+        let first = self.assign(&format!("extractvalue %aion.view {view}, 0"));
+        let length = self.assign(&format!("extractvalue %aion.view {view}, 1"));
+        (first, length)
+    }
+
+    /// Where the elements of an array or a view are, how many, and their `AionElement`.
+    fn items(&mut self, value: &str, ty: Type) -> (String, String, String) {
+        let program = self.module.program;
+        let (first, length) = match ty {
+            Type::View(_) => self.parts_of_view(value),
+            _ => (value.to_string(), array_length(program, ty)),
+        };
+        let element = element_type(program, ty);
+        let list = program.lists.iter().position(|known| *known == element);
+        let list = list.expect("each array and view has a list like it");
+        (first, length, format!("@aion.list.{list}"))
+    }
+
+    /// Makes a view of so many elements, or of a part of another view.
+    fn view(
+        &mut self,
+        base: &Expr,
+        length: Option<u64>,
+        start: Option<&Index>,
+        end: Option<&Index>,
+        span: Span,
+    ) -> String {
+        let value = self.value(base);
+        let start = start.map(|start| (start, self.index(start)));
+        let end = end.map(|end| (end, self.index(end)));
+        let (first, length) = match (base.ty, length) {
+            (Type::View(_), _) => self.parts_of_view(&value),
+            (_, Some(length)) => (value, length.to_string()),
+            (_, None) => {
+                self.needs_target(&value, span);
+                (value, String::new())
+            }
+        };
+        let limit = |body: &mut Self, given: Option<(&Index, String)>, otherwise: &str| match given
+        {
+            Some((_, value)) if length.is_empty() => value,
+            Some((index, value)) => body.boundary(&length, index, &value),
+            None => otherwise.to_string(),
+        };
+        let is_strict = start.as_ref().is_none_or(|(index, _)| !index.from_end);
+        let from = limit(self, start, "0");
+        let to = limit(self, end, &length);
+        let is_backwards = self.assign(&format!("icmp sgt i64 {from}, {to}"));
+        let mut count = self.assign(&format!("sub i64 {to}, {from}"));
+        if is_strict {
+            self.panic_if(&is_backwards, OUT_OF_RANGE, span);
+        } else {
+            count = self.assign(&format!("select i1 {is_backwards}, i64 0, i64 {count}"));
+        }
+        let element = element_type(self.module.program, base.ty);
+        let first = self.moved(&first, element, &from);
+        let view = self.assign(&format!("insertvalue %aion.view undef, ptr {first}, 0"));
+        self.assign(&format!("insertvalue %aion.view {view}, i64 {count}, 1"))
     }
 
     fn slice(&mut self, list: &Expr, start: Option<&Index>, end: Option<&Index>) -> String {
@@ -1658,7 +1837,7 @@ impl<'m, 'a> Body<'m, 'a> {
                     "call void @aion_rt_list_open(ptr {list}, i64 {position})"
                 ));
                 let place = self.element(&list, element, &position);
-                self.line(&format!("store {} {new}, ptr {place}", llvm_type(element)));
+                self.keep(&new, element, &place);
                 None
             }
             ListChange::Pop(index) => {
@@ -1721,7 +1900,7 @@ impl<'m, 'a> Body<'m, 'a> {
     fn take(&mut self, slot: &str, ty: Type, position: &str) -> String {
         let list = self.own(slot);
         let place = self.element(&list, ty, position);
-        let value = self.assign(&format!("load {}, ptr {place}", llvm_type(ty)));
+        let value = self.load(&place, ty);
         self.line(&format!(
             "call void @aion_rt_list_close(ptr {list}, i64 {position})"
         ));
@@ -1779,7 +1958,7 @@ impl<'m, 'a> Body<'m, 'a> {
         self.line(&format!("store ptr {list}, ptr {slot}"));
         let length = self.length(&list);
         let end = self.element(&list, value.ty, &length);
-        self.line(&format!("store {} {new}, ptr {end}", llvm_type(value.ty)));
+        self.keep(&new, value.ty, &end);
         let longer = self.assign(&format!("add i64 {length}, 1"));
         self.set_length(&list, &longer);
     }
@@ -1818,7 +1997,7 @@ impl<'m, 'a> Body<'m, 'a> {
     /// Reads a part of a variable, with a new reference for each in it.
     fn read(&mut self, part: &Part, ty: Type) -> String {
         let slot = self.locate(part, false);
-        let value = self.assign(&format!("load {}, ptr {slot}", llvm_type(ty)));
+        let value = self.load(&slot, ty);
         self.retain_all(&value, ty);
         value
     }
@@ -1833,6 +2012,39 @@ impl<'m, 'a> Body<'m, 'a> {
         self.assign(&format!(
             "call ptr @aion_rt_{name}(ptr {left}, ptr {right})"
         ))
+    }
+
+    /// Makes an array with the same value for all elements.
+    fn repeat(&mut self, value: &Expr, ty: Type) -> String {
+        let whole = self.room_for(ty);
+        let is_zero = match value.kind {
+            ExprKind::Int(number) => number == 0,
+            ExprKind::Bool(value) => !value,
+            ExprKind::Null => true,
+            _ => false,
+        };
+        if is_zero {
+            self.clear(&whole, ty);
+            return whole;
+        }
+        let new = self.value(value);
+        let from = self.block.clone();
+        let (next, done) = (self.label("fill"), self.label("filled"));
+        self.line(&format!("br label %{next}"));
+        self.start_block(next.clone());
+        let at = format!("%{next}.at");
+        let after = format!("%{next}.after");
+        self.line(&format!(
+            "{at} = phi i64 [ 0, %{from} ], [ {after}, %{next} ]"
+        ));
+        let slot = self.moved(&whole, value.ty, &at);
+        self.keep(&new, value.ty, &slot);
+        self.line(&format!("{after} = add i64 {at}, 1"));
+        let length = array_length(self.module.program, ty);
+        let is_last = self.assign(&format!("icmp eq i64 {after}, {length}"));
+        self.line(&format!("br i1 {is_last}, label %{done}, label %{next}"));
+        self.start_block(done);
+        whole
     }
 
     fn innermost_loop(&mut self) -> &mut LoopLabels {
@@ -1859,6 +2071,39 @@ impl<'m, 'a> Body<'m, 'a> {
             ExprKind::Bool(value) => value.to_string(),
             ExprKind::Str(text) => self.module.string(text),
             ExprKind::Local(_) => unreachable!("a variable is a part of itself"),
+            ExprKind::Struct(fields) if in_memory(self.module.program, expr.ty) => {
+                let whole = self.room_for(expr.ty);
+                // The fields still missing are null.
+                self.clear(&whole, expr.ty);
+                for (index, field) in fields {
+                    self.hold(&whole, expr.ty);
+                    let value = self.value(field);
+                    self.waiting.pop();
+                    let slot = self.assign(&format!(
+                        "getelementptr inbounds {}, ptr {whole}, i32 0, i32 {index}",
+                        llvm_type(expr.ty)
+                    ));
+                    self.keep(&value, field.ty, &slot);
+                }
+                whole
+            }
+            ExprKind::Array(values) => {
+                let whole = self.room_for(expr.ty);
+                for (index, value) in values.iter().enumerate() {
+                    let new = self.value(value);
+                    let slot = self.moved(&whole, value.ty, &index.to_string());
+                    self.keep(&new, value.ty, &slot);
+                }
+                whole
+            }
+            ExprKind::Repeat(value) => self.repeat(value, expr.ty),
+            ExprKind::Bytes(bytes) => self.module.bytes(bytes),
+            ExprKind::View {
+                base,
+                length,
+                start,
+                end,
+            } => self.view(base, *length, start.as_ref(), end.as_ref(), expr.span),
             ExprKind::Struct(fields) => {
                 let ty = llvm_type(expr.ty);
                 let mut whole = "zeroinitializer".to_string();
@@ -1890,7 +2135,7 @@ impl<'m, 'a> Body<'m, 'a> {
                     let new = self.value(value);
                     self.waiting.pop();
                     let slot = self.element(&list, value.ty, &index.to_string());
-                    self.line(&format!("store {} {new}, ptr {slot}", llvm_type(value.ty)));
+                    self.keep(&new, value.ty, &slot);
                     // Always up to date, in case an error releases the list.
                     self.set_length(&list, &(index + 1).to_string());
                 }
@@ -1904,7 +2149,7 @@ impl<'m, 'a> Body<'m, 'a> {
             ExprKind::Deref(base) => {
                 let pointer = self.value(base);
                 self.needs_target(&pointer, expr.span);
-                self.assign(&format!("load {}, ptr {pointer}", llvm_type(expr.ty)))
+                self.load(&pointer, expr.ty)
             }
             ExprKind::Offset(base, index, is_backwards) => {
                 let pointer = self.value(base);
@@ -1923,7 +2168,15 @@ impl<'m, 'a> Body<'m, 'a> {
                 let places = self.index(index);
                 self.needs_target(&pointer, index.value.span);
                 let slot = self.moved(&pointer, expr.ty, &places);
-                self.assign(&format!("load {}, ptr {slot}", llvm_type(expr.ty)))
+                self.load(&slot, expr.ty)
+            }
+            ExprKind::Element(base, index) if matches!(base.ty, Type::Array(_) | Type::View(_)) => {
+                let value = self.value(base);
+                let at = self.index(index);
+                let (first, length, _) = self.items(&value, base.ty);
+                let position = self.position_in(&length, index, &at);
+                let slot = self.moved(&first, expr.ty, &position);
+                self.load(&slot, expr.ty)
             }
             ExprKind::Element(base, index) => {
                 let list = self.value(base);
@@ -1932,7 +2185,7 @@ impl<'m, 'a> Body<'m, 'a> {
                 let position = self.position(&list, index, &at);
                 self.waiting.pop();
                 let slot = self.element(&list, expr.ty, &position);
-                let value = self.assign(&format!("load {}, ptr {slot}", llvm_type(expr.ty)));
+                let value = self.load(&slot, expr.ty);
                 self.retain_all(&value, expr.ty);
                 self.release(&list, Reference::List);
                 value
@@ -1961,7 +2214,7 @@ impl<'m, 'a> Body<'m, 'a> {
                 self.needs_key(&position, key.span);
                 self.release_all(&wanted, key.ty, None);
                 let slot = self.map_value(&map, base.ty, &position);
-                let value = self.assign(&format!("load {}, ptr {slot}", llvm_type(expr.ty)));
+                let value = self.load(&slot, expr.ty);
                 self.retain_all(&value, expr.ty);
                 self.release(&map, Reference::List);
                 value
@@ -2010,6 +2263,15 @@ impl<'m, 'a> Body<'m, 'a> {
                 path,
                 change,
             } => return self.change(&Part::new(*local, path), change, expr.span),
+            ExprKind::Length(base) if matches!(base.ty, Type::Array(_) | Type::View(_)) => {
+                if let (Some(part), Type::Array(_)) = (Part::of(base), base.ty) {
+                    // Finding it checks the indexes on the way, without a copy.
+                    self.locate(&part, false);
+                    return Some(array_length(self.module.program, base.ty));
+                }
+                let value = self.value(base);
+                self.items(&value, base.ty).1
+            }
             ExprKind::Length(list) => {
                 if let Some(part) = Part::of(list) {
                     let slot = self.locate(&part, false);
@@ -2085,7 +2347,12 @@ impl<'m, 'a> Body<'m, 'a> {
                 self.waiting.pop();
                 if matches!(
                     ty,
-                    Type::String | Type::List(_) | Type::Map(_) | Type::Struct(_)
+                    Type::String
+                        | Type::List(_)
+                        | Type::Map(_)
+                        | Type::Struct(_)
+                        | Type::Array(_)
+                        | Type::View(_)
                 ) {
                     let equal = self.equals(&lhs, &rhs, ty);
                     self.release_all(&lhs, ty, None);
@@ -2105,7 +2372,8 @@ impl<'m, 'a> Body<'m, 'a> {
                 for arg in args {
                     let value = self.value(arg);
                     self.hold(&value, arg.ty);
-                    values.push(format!("{} {value}", llvm_type(arg.ty)));
+                    let ty = operand_type(self.module.program, arg.ty);
+                    values.push(format!("{ty} {value}"));
                 }
                 self.waiting.truncate(count);
                 let program = self.module.program;
@@ -2125,24 +2393,29 @@ impl<'m, 'a> Body<'m, 'a> {
                     }
                     return result;
                 }
-                let returned = returned_type(function);
+                let returned = returned_type(program, function);
+                let room = in_memory(program, expr.ty).then(|| self.room_for(expr.ty));
+                if let Some(room) = &room {
+                    values.insert(0, format!("ptr {room}"));
+                }
+                let has_value = expr.ty != Type::Void && room.is_none();
                 let call = format!("call {returned} {symbol}({})", values.join(", "));
                 if !function.throws {
-                    if expr.ty == Type::Void {
+                    if !has_value {
                         self.line(&call);
-                        return None;
+                        return room;
                     }
                     return Some(self.assign(&call));
                 }
                 let result = self.assign(&call);
-                let error = if expr.ty == Type::Void {
+                let error = if !has_value {
                     result.clone()
                 } else {
                     self.assign(&format!("extractvalue {returned} {result}, 1"))
                 };
                 self.check_error(&error, None);
-                if expr.ty == Type::Void {
-                    return None;
+                if !has_value {
+                    return room;
                 }
                 self.assign(&format!("extractvalue {returned} {result}, 0"))
             }
@@ -2153,7 +2426,7 @@ impl<'m, 'a> Body<'m, 'a> {
             ExprKind::ErrorValue(error) => {
                 let error = self.assign(&format!("load ptr, ptr %v{}", error.0));
                 let slot = self.assign(&format!("getelementptr %aion.list, ptr {error}, i64 1"));
-                let value = self.assign(&format!("load {}, ptr {slot}", llvm_type(expr.ty)));
+                let value = self.load(&slot, expr.ty);
                 self.retain_all(&value, expr.ty);
                 value
             }
@@ -2202,7 +2475,12 @@ impl<'m, 'a> Body<'m, 'a> {
                 ExprKind::ToString(operand)
                     if !matches!(
                         operand.ty,
-                        Type::List(_) | Type::Map(_) | Type::Struct(_) | Type::Error
+                        Type::List(_)
+                            | Type::Map(_)
+                            | Type::Struct(_)
+                            | Type::Array(_)
+                            | Type::View(_)
+                            | Type::Error
                     ) =>
                 {
                     operand
@@ -2224,8 +2502,14 @@ impl<'m, 'a> Body<'m, 'a> {
     /// value, where strings have quotes.
     fn text_of(&mut self, value: &str, ty: Type, is_inside: bool) -> String {
         if let Type::Struct(StructId(id)) = ty {
-            let ty = llvm_type(ty);
+            let ty = operand_type(self.module.program, ty);
             return self.assign(&format!("call ptr @aion.text.{id}({ty} {value})"));
+        }
+        if matches!(ty, Type::Array(_) | Type::View(_)) {
+            let (first, length, element) = self.items(value, ty);
+            return self.assign(&format!(
+                "call ptr @aion_rt_string_from_items(ptr {first}, i64 {length}, ptr {element})"
+            ));
         }
         let (kind, argument) = self.typed_argument(value, ty);
         self.assign(&if ty == Type::String && is_inside {
@@ -2266,8 +2550,8 @@ impl<'m, 'a> Body<'m, 'a> {
             Type::Map(_) => ("map", format!("ptr {value}")),
             Type::Error => ("error", format!("ptr {value}")),
             Type::Pointer(_) => ("pointer", format!("ptr {value}")),
-            Type::Struct(_) | Type::Void => {
-                unreachable!("structs have functions of their own, and `void` no values")
+            Type::Struct(_) | Type::Array(_) | Type::View(_) | Type::Void => {
+                unreachable!("these are turned into text first, and `void` has no values")
             }
         }
     }
@@ -2335,6 +2619,15 @@ impl<'m, 'a> Body<'m, 'a> {
 
     /// Whether two values, which it borrows, are equal.
     fn equals(&mut self, left: &str, right: &str, ty: Type) -> String {
+        if matches!(ty, Type::Array(_) | Type::View(_)) {
+            let (left, count, element) = self.items(left, ty);
+            let (right, other, _) = self.items(right, ty);
+            let equal = self.assign(&format!(
+                "call i32 @aion_rt_items_equal(ptr {left}, i64 {count}, ptr {right}, \
+                 i64 {other}, ptr {element})"
+            ));
+            return self.assign(&format!("icmp ne i32 {equal}, 0"));
+        }
         let name = match ty {
             Type::String => "aion_rt_string_equals".to_string(),
             Type::List(_) => "aion_rt_list_equals".to_string(),
@@ -2342,7 +2635,7 @@ impl<'m, 'a> Body<'m, 'a> {
             Type::Struct(StructId(id)) => format!("aion.equal.{id}"),
             _ => return self.compare(CompareOp::Eq, ty, left, right),
         };
-        let ty = llvm_type(ty);
+        let ty = operand_type(self.module.program, ty);
         let equal = self.assign(&format!("call i32 @{name}({ty} {left}, {ty} {right})"));
         self.assign(&format!("icmp ne i32 {equal}, 0"))
     }
@@ -2723,8 +3016,44 @@ fn element_type(program: &Program, ty: Type) -> Type {
     match ty {
         Type::List(ListId(id)) => program.lists[id],
         Type::Pointer(PointerId(id)) => program.pointers[id],
-        _ => unreachable!("only lists and pointers have elements"),
+        Type::Array(ArrayId(id)) => program.arrays[id].0,
+        Type::View(ViewId(id)) => program.views[id],
+        _ => unreachable!("only these have elements"),
     }
+}
+
+fn array_length(program: &Program, ty: Type) -> String {
+    let Type::Array(ArrayId(id)) = ty else {
+        unreachable!("only arrays have a fixed length");
+    };
+    program.arrays[id].1.to_string()
+}
+
+/// Whether the operand for a value is an address where nothing else changes it. LLVM is slow
+/// with large values that are not in memory, so this is how those with arrays are passed on.
+fn in_memory(program: &Program, ty: Type) -> bool {
+    match ty {
+        Type::Array(_) => true,
+        Type::Struct(StructId(id)) => {
+            let mut fields = program.structs[id].fields.iter();
+            fields.any(|field| in_memory(program, *field))
+        }
+        _ => false,
+    }
+}
+
+fn operand_type(program: &Program, ty: Type) -> Cow<'static, str> {
+    if in_memory(program, ty) {
+        Cow::Borrowed("ptr")
+    } else {
+        llvm_type(ty)
+    }
+}
+
+/// How many bytes a value takes, as a constant of LLVM.
+fn size_of(ty: Type) -> String {
+    let ty = llvm_type(ty);
+    format!("ptrtoint (ptr getelementptr ({ty}, ptr null, i32 1) to i64)")
 }
 
 fn llvm_type(ty: Type) -> Cow<'static, str> {
@@ -2740,6 +3069,8 @@ fn llvm_type(ty: Type) -> Cow<'static, str> {
         // An object of the runtime.
         Type::String | Type::List(_) | Type::Map(_) | Type::Pointer(_) | Type::Error => "ptr",
         Type::Struct(StructId(id)) => return Cow::Owned(format!("%struct.{id}")),
+        Type::View(_) => "%aion.view",
+        Type::Array(ArrayId(id)) => return Cow::Owned(format!("%array.{id}")),
         Type::Void => "void",
     })
 }

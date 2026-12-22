@@ -10,6 +10,10 @@
   `unsafe` block, and doing so through `null` stops the program with its line.
 - `std.memory` for low-level files, to take memory and give it back: `alloc::<T>(count)`,
   `try_alloc`, `free`, `resize`, `copy` and `size_of::<T>()`.
+- Arrays of a fixed size, `[T; n]`, and views, `[]T`, in low-level files. Both check their indexes.
+  `b"text"` is a view of the bytes of a text.
+- `std.io` reads and writes files piece by piece in low-level files, with bytes in memory of the
+  program: `open`, `create`, `append`, `read`, `write`, `close`, `stdin` and `stdout`.
 - `unsafe fn` for functions that only an `unsafe` block can call.
 - `defer` in low-level files, which runs a statement when its block ends, however it ends.
 - The site has one tab to learn the language and one for the libraries. Both only list the pages of

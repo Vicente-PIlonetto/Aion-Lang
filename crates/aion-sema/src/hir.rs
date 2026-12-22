@@ -19,6 +19,10 @@ pub enum Type {
     /// The address of a value, or null. Only leads to numbers, `Bool`, pointers and structs
     /// of them.
     Pointer(PointerId),
+    /// Values of the types that a pointer can lead to, side by side. Copied as a whole.
+    Array(ArrayId),
+    /// The address of the first of such values and how many there are.
+    View(ViewId),
     /// Any error, together with its type. Programs cannot name it.
     Error,
     Void,
@@ -139,6 +143,14 @@ pub enum Memory {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct PointerId(pub usize);
 
+/// An index into `Program::pointers`. Each type pointed to has a single one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ArrayId(pub usize);
+
+/// An index into `Program::pointers`. Each type pointed to has a single one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ViewId(pub usize);
+
 /// A struct, or an enum in the form of one. It contains itself only through lists.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Struct {
@@ -175,6 +187,11 @@ pub struct Program {
     pub maps: Vec<(Type, Type)>,
     /// What each type of pointer leads to.
     pub pointers: Vec<Type>,
+    /// The type of the elements of each type of array and how many it has, at least one.
+    /// There is a type of list with the same elements for each.
+    pub arrays: Vec<(Type, u64)>,
+    /// The type of the elements of each type of view, which also has a type of list.
+    pub views: Vec<Type>,
     pub functions: Vec<Function>,
     pub main: FunctionId,
 }
@@ -364,7 +381,22 @@ pub enum ExprKind {
     Field(Box<Expr>, usize),
     /// Creates a list from values of the type of its elements.
     List(Vec<Expr>),
-    /// An element of a list, or the value so many places after a pointer.
+    /// Creates an array from a value for each element.
+    Array(Vec<Expr>),
+    /// An array with this value for all elements.
+    Repeat(Box<Expr>),
+    /// A view of bytes that the program itself holds.
+    Bytes(Vec<u8>),
+    /// A view of the elements from one position up to another, which panics if they are
+    /// outside. The first part is a view, or a pointer to the first element of an array
+    /// with this length. With neither, `end` is given and only its order is checked.
+    View {
+        base: Box<Expr>,
+        length: Option<u64>,
+        start: Option<Index>,
+        end: Option<Index>,
+    },
+    /// An element of a list, an array or a view, or the value so many places after a pointer.
     Element(Box<Expr>, Index),
     /// The pointer that leads to nothing.
     Null,
@@ -411,7 +443,7 @@ pub enum ExprKind {
         path: Vec<Step>,
         change: Box<ListChange>,
     },
-    /// How many elements a list has, or keys a map.
+    /// How many elements a list, an array or a view has, or keys a map.
     Length(Box<Expr>),
     /// Changes the type of a pointer, or converts between one and its address, a `u64`.
     /// Otherwise converts a string to the number it holds, which can fail, or a number to the expression's type. Fractions are cut off when
@@ -458,6 +490,7 @@ impl Expr {
             | ExprKind::Float(_)
             | ExprKind::Bool(_)
             | ExprKind::Str(_)
+            | ExprKind::Bytes(_)
             | ExprKind::Null
             | ExprKind::Local(_)
             | ExprKind::IsError(..)
@@ -465,6 +498,7 @@ impl Expr {
             | ExprKind::Print(None, _) => Vec::new(),
             ExprKind::Neg(operand)
             | ExprKind::Not(operand)
+            | ExprKind::Repeat(operand)
             | ExprKind::Deref(operand)
             | ExprKind::Field(operand, _)
             | ExprKind::Length(operand)
@@ -490,7 +524,15 @@ impl Expr {
             ExprKind::Element(base, index) | ExprKind::Offset(base, index, _) => {
                 vec![base, &index.value]
             }
-            ExprKind::Slice { list, start, end } => {
+            ExprKind::Slice {
+                list, start, end, ..
+            }
+            | ExprKind::View {
+                base: list,
+                start,
+                end,
+                ..
+            } => {
                 let ends = [start, end].into_iter().flatten();
                 let mut children = vec![&**list];
                 children.extend(ends.map(|end| &*end.value));
@@ -500,6 +542,7 @@ impl Expr {
             ExprKind::Call(_, values)
             | ExprKind::Memory(_, _, values)
             | ExprKind::List(values)
+            | ExprKind::Array(values)
             | ExprKind::Concat(values) => values.iter().collect(),
             ExprKind::Change { path, change, .. } => {
                 let mut children: Vec<_> = path.iter().filter_map(Step::expr).collect();

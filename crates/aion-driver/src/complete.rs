@@ -258,6 +258,7 @@ impl<'a> Place<'a> {
             | TokenKind::Int(_)
             | TokenKind::Float(_)
             | TokenKind::Str(_)
+            | TokenKind::Bytes(_)
             | TokenKind::StrEnd(_)
             | TokenKind::True
             | TokenKind::False => match self.level {

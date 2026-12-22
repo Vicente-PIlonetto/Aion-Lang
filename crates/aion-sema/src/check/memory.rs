@@ -12,7 +12,7 @@ impl<'a> Checker<'a> {
     pub(super) fn takes_type(&mut self, path: &[ast::Name], callee: &ast::Name) -> Option<Item> {
         match path {
             [] => self.item_named(&callee.text),
-            [module] => {
+            [module] if !self.scope.contains_key(module.text.as_str()) => {
                 let target = self.module_named(&module.text)?;
                 self.item_of(target, callee)
             }

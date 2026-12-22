@@ -1,6 +1,6 @@
 use aion_ast::{
     Arg, BinaryOp, Block, Branch, Case, Enum, Expr, ExprKind, Field, Function, Handler, Import,
-    ImportKind, Level, Name, Param, Path, Pattern, Place, Program, Step, Stmt, Struct,
+    ImportKind, Level, Name, Param, Path, Pattern, Place, Program, Shape, Step, Stmt, Struct,
     TemplatePart, TypeRef, UnaryOp, Variant, VariantValue,
 };
 use aion_diagnostics::{Diagnostic, Span};
@@ -11,6 +11,8 @@ use aion_lexer::{Token, TokenKind};
 const MAX_NESTING: usize = 256;
 const MAX_OPERATORS: usize = 1000;
 const MAX_BLOCKS: usize = 128;
+/// Arrays are kept in the stack, which is small.
+const MAX_ARRAY: u64 = 1 << 18;
 
 const COMPARISON: u8 = 3;
 
@@ -383,6 +385,9 @@ impl<'a> Parser<'a> {
     }
 
     fn type_after_pointers(&mut self) -> Parse<TypeRef> {
+        if self.at(&TokenKind::LBracket) {
+            return self.array_or_view();
+        }
         let name = self.name("a type")?;
         if self.at(&TokenKind::Dot) && !self.peek().newline_before {
             self.bump();
@@ -392,6 +397,7 @@ impl<'a> Parser<'a> {
                 name: self.name("a type")?,
                 key: None,
                 element: None,
+                shape: Shape::Named,
             });
         }
         let mut key = None;
@@ -416,7 +422,60 @@ impl<'a> Parser<'a> {
             name,
             key,
             element,
+            shape: Shape::Named,
         })
+    }
+
+    /// Parses `[T; 4]` or `[]T`.
+    fn array_or_view(&mut self) -> Parse<TypeRef> {
+        let open = self.bump().span;
+        // The rest is understood, so that its `;` does not seem to end a statement.
+        let allowed = self.low_only(open, "arrays and views exist");
+        self.diagnostics.extend(allowed.err());
+        if self.nesting == MAX_NESTING {
+            return Err(too_complex(open));
+        }
+        self.nesting += 1;
+        let is_view = self.eat(&TokenKind::RBracket);
+        let element = self.type_ref()?;
+        self.nesting -= 1;
+        let shape = if is_view {
+            Shape::View
+        } else {
+            self.expect(&TokenKind::Semicolon)?;
+            let length = self.array_length()?;
+            self.expect(&TokenKind::RBracket)?;
+            Shape::Array(length)
+        };
+        Ok(TypeRef {
+            pointers: 0,
+            module: None,
+            name: Name {
+                text: String::new(),
+                span: open,
+            },
+            key: None,
+            element: Some(Box::new(element)),
+            shape,
+        })
+    }
+
+    fn array_length(&mut self) -> Parse<u64> {
+        let TokenKind::Int(length) = self.peek().kind else {
+            return Err(self.unexpected("the length of the array, as a number"));
+        };
+        let span = self.bump().span;
+        match u64::try_from(length) {
+            Ok(length) if (1..=MAX_ARRAY).contains(&length) => Ok(length),
+            _ => {
+                let message = format!("an array has from 1 to {MAX_ARRAY} elements");
+                self.diagnostics.push(
+                    Diagnostic::error(span, message)
+                        .with_help("`memory.alloc` of `std.memory` gives more memory"),
+                );
+                Ok(1)
+            }
+        }
     }
 
     fn structure(&mut self) -> Parse<Struct> {
@@ -588,6 +647,7 @@ impl<'a> Parser<'a> {
     fn at_result(&self) -> bool {
         let next = &self.tokens[(self.pos + 1).min(self.tokens.len() - 1)].kind;
         self.at(&TokenKind::Star)
+            || self.at(&TokenKind::LBracket)
             || matches!(self.peek().kind, TokenKind::Ident(_))
                 && matches!(
                     next,
@@ -1474,6 +1534,10 @@ impl<'a> Parser<'a> {
             TokenKind::Int(value) => ExprKind::Int(*value),
             TokenKind::Float(value) => ExprKind::Float(*value),
             TokenKind::Str(value) => ExprKind::Str(value.clone()),
+            TokenKind::Bytes(value) => {
+                self.low_only(token.span, "text as bytes exists")?;
+                ExprKind::Bytes(value.clone())
+            }
             TokenKind::True => ExprKind::Bool(true),
             TokenKind::False => ExprKind::Bool(false),
             TokenKind::Null => {
@@ -1657,6 +1721,22 @@ impl<'a> Parser<'a> {
         let mut elements = Vec::new();
         while !self.at(&TokenKind::RBracket) {
             elements.push(self.expr(0)?);
+            if elements.len() == 1 && self.at(&TokenKind::Semicolon) {
+                let semicolon = self.bump().span;
+                let allowed = self.low_only(semicolon, "arrays exist");
+                self.diagnostics.extend(allowed.err());
+                let length = self.array_length()?;
+                if !self.at(&TokenKind::RBracket) {
+                    return Err(self.unexpected("`]`"));
+                }
+                let close = self.bump().span;
+                self.parens -= 1;
+                let value = Box::new(elements.remove(0));
+                return Ok(Expr {
+                    span: open.to(close),
+                    kind: ExprKind::Repeat { value, length },
+                });
+            }
             if !self.eat(&TokenKind::Comma) {
                 break;
             }
