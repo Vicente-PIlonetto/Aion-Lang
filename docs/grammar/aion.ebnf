@@ -21,7 +21,7 @@ import         = "import", path,
 path           = identifier, { ".", identifier } ;
 
 (* A function without a type gives nothing. *)
-function       = [ visibility ], [ "extern", '"C"' ], [ "unsafe" ], "fn", [ type ], identifier, "(", [ parameters ], ")", [ "throws" ], block ;
+function       = [ visibility ], [ "extern", '"C"', [ "section", string ] ], [ "unsafe" ], "fn", [ type ], identifier, "(", [ parameters ], ")", [ "throws" ], block ;
 
 (* "extern" only at the low level. The strings after "from" name files and libraries. *)
 extern block   = "extern", '"C"', [ "from", string, { ",", string } ],

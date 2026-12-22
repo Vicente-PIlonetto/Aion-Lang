@@ -1,0 +1,71 @@
+levelDefine: low
+
+// A small kernel for 64-bit ARM, for the machine `virt` of QEMU. It writes to the serial port
+// and turns the machine off. Build and start it from the root of the repository:
+//
+//   aion build examples/kernel/aarch64/kernel.aion --target aarch64-none
+//   qemu-system-aarch64 -M virt -cpu cortex-a53 -kernel build/kernel.elf -nographic
+
+import std.memory
+
+extern "C" from "boot.s", "kernel.ld" {}
+
+// The registers of the serial port are at fixed addresses.
+fn write_byte(byte: u8) {
+    unsafe {
+        let status: *u32 = 0x09000018 as *u32;
+        let data: *u32 = 0x09000000 as *u32;
+        // The fifth bit of the status says that the queue is full.
+        while memory.read_volatile(status) / 32 % 2 == 1 {}
+        memory.write_volatile(data, byte as u32);
+    }
+}
+
+fn write(text: []u8) {
+    for byte in text { write_byte(byte); }
+}
+
+fn write_number(number: u64) {
+    if number >= 10 { write_number(number / 10); }
+    write_byte(48 + (number % 10) as u8);
+}
+
+fn power_off() {
+    let function: u32 = 0x84000008;
+    unsafe { asm("hvc #0", x0: function, changes: "x0 x1 x2 x3"); }
+}
+
+public extern "C" fn aion_panic(message: *u8, length: i64) {
+    write(b"panic: ");
+    unsafe { write(message[0..length]); }
+    write(b"\n");
+    power_off();
+}
+
+struct Range { start: u64, end: u64 }
+
+fn u64 sum(range: Range) {
+    var total: u64 = 0;
+    for i in range.start..=range.end { total += i; }
+    return total;
+}
+
+public extern "C" fn kernel_main() {
+    defer power_off();
+    write(b"Hello from AION\n");
+    let table: [u64; 3] = [10, 100, 1000];
+    for end in table {
+        write(b"1 to ");
+        write_number(end);
+        write(b" is ");
+        write_number(sum(Range(start: 1, end: end)));
+        write(b"\n");
+    }
+    // Indexes are checked here too.
+    var i: i64 = 0;
+    while true {
+        write_number(table[i]);
+        write(b"\n");
+        i += 1;
+    }
+}

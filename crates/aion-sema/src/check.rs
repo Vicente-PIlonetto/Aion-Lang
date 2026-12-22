@@ -1,4 +1,5 @@
 mod arrays;
+mod asm;
 mod complete;
 mod enums;
 mod errors;
@@ -436,6 +437,10 @@ impl<'a> Checker<'a> {
             throws: function.throws,
             is_native: function.is_native,
             linkage: function.linkage,
+            section: function
+                .section
+                .as_ref()
+                .map(|section| section.name.clone()),
             is_exported: function.is_public && function.linkage == ast::Linkage::C,
             body: statements,
         }
@@ -1097,6 +1102,12 @@ impl<'a> Checker<'a> {
             ast::ExprKind::Binary { op, lhs, rhs } => {
                 self.binary(*op, lhs, rhs, wanted, expr.span)?
             }
+            ast::ExprKind::Call {
+                path,
+                callee,
+                types,
+                args,
+            } if self.is_asm(path, callee) => self.asm(types.first(), args, expr.span)?,
             ast::ExprKind::Call {
                 path,
                 callee,

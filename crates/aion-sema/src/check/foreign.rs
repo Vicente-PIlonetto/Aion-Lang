@@ -10,6 +10,8 @@ use aion_diagnostics::{Diagnostic, Span};
 
 /// The names that C knows in `aion_rt.c`.
 const RUNTIME: &str = "aion_rt_";
+/// What a program without an operating system can define to handle panics.
+const ON_PANIC: &str = "aion_panic";
 
 impl<'a> Checker<'a> {
     fn callable_of(&mut self, params: Vec<Type>, result: Type) -> Type {
@@ -84,7 +86,27 @@ impl<'a> Checker<'a> {
                 self.crosses(ty, written.name.span);
             }
         }
+        if let Some(section) = &function.section {
+            let is_name = |c: char| c.is_ascii_alphanumeric() || "._-$,".contains(c);
+            if section.name.is_empty() || !section.name.chars().all(is_name) {
+                let message = format!("`{}` is not the name of a section", section.name);
+                self.error(section.span, message);
+            }
+        }
         let name = &function.name;
+        let is_handler = params
+            == [
+                Some(self.pointer_to(Type::unsigned(8))),
+                Some(Type::signed(64)),
+            ]
+            && result == Some(Type::Void);
+        if name.text == ON_PANIC && !is_handler {
+            self.diagnostics.push(
+                Diagnostic::error(name.span, "this name is for what handles panics").with_help(
+                    "declare it as `public extern \"C\" fn aion_panic(message: *u8, length: i64)`",
+                ),
+            );
+        }
         if function.throws {
             self.diagnostics.push(
                 Diagnostic::error(name.span, "an error cannot go through C").with_help(

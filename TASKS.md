@@ -67,6 +67,18 @@ ADR 0023 describes it.
 - [x] `std.io` for the low level: read and write bytes in memory of the program, piece by piece,
   without a new string for each line
 
+## 0.5 Systems
+
+ADR 0029 describes it.
+
+- [x] Programs without an operating system or the C library, for x86-64 and 64-bit ARM
+- [x] Volatile access to the registers of devices, and `asm`
+- [x] Sections, linker scripts, assembly files and the entry of a program
+- [x] Small kernels that start in QEMU, also in CI
+- [ ] Variables outside functions, which interrupts need
+- [ ] The first part of Harpia, once its owner says what it is
+- [ ] Pages about it on the site
+
 ## Tools
 
 - [x] Installers that set up `PATH`
