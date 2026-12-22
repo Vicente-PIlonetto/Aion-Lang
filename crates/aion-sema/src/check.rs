@@ -739,7 +739,8 @@ impl<'a> Checker<'a> {
         // own errors.
         let params = match function {
             Some(id) if !is_variable => self.signatures[id.0].params.clone(),
-            _ => vec![conversion],
+            // An integer in `float(...)` stays one, so that the conversion rounds.
+            _ => vec![conversion.filter(|ty| *ty != Type::Float)],
         };
         let wanted = params.iter().copied().chain(std::iter::repeat(None));
         let checked: Vec<Option<hir::Expr>> = args

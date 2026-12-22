@@ -14,6 +14,8 @@ Status: accepted, 2026-12-22
   - Between integers, and from `float` to an integer, it panics if the value does not
     fit. Fractions are cut off toward zero. NaN never fits.
   - From an integer to `float` it rounds to the nearest value.
+  - A literal inside `u8(...)` takes that type, but an integer inside `float(...)` stays
+    an integer: `float(7 / 2)` is `3.0`.
 - A number literal takes the type its surroundings call for: the declared type, the
   parameter, the result, or the other operand. Otherwise it is `int` or `float`.
   - An integer literal can become a `float` if the value is exact. A literal with a
