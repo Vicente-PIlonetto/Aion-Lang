@@ -1,3 +1,4 @@
+mod complete;
 mod enums;
 mod errors;
 mod generics;
@@ -16,6 +17,8 @@ use items::{Item, Names, Signature, Struct};
 use lists::EmptyLists;
 use results::Body;
 use structs::StepRef;
+
+pub use complete::{Completion, MARKER, complete};
 
 /// The module of the library that lets a file below the high level use strings.
 const STRINGS: &str = "std.string";
@@ -70,38 +73,7 @@ pub fn check_library(modules: &[Module]) -> Result<(), Vec<(usize, Diagnostic)>>
 /// Returns the program, if it has a `main`, and all other errors in the order of
 /// the modules. The program is only complete if there are none.
 fn check_items(modules: &[Module]) -> (Option<hir::Program>, Vec<(usize, Diagnostic)>) {
-    let mut checker = Checker {
-        modules,
-        module: 0,
-        names: modules.iter().map(|_| Names::default()).collect(),
-        bodies: Vec::new(),
-        signatures: Vec::new(),
-        generics: Vec::new(),
-        has_too_many_versions: HashSet::new(),
-        structs: Vec::new(),
-        lists: Vec::new(),
-        empty_lists: EmptyLists::default(),
-        reported: Vec::new(),
-        diagnostics: Vec::new(),
-        scope: HashMap::new(),
-        declared: Vec::new(),
-        known: HashMap::new(),
-        locals: Vec::new(),
-        function: "",
-        result: None,
-        current: None,
-        is_inferred: false,
-        returns_value: false,
-        waits_for: Vec::new(),
-        reports_cycles: false,
-        prints_text: false,
-        decides_late: false,
-        skipped_return: false,
-        loops: Vec::new(),
-        in_finally: false,
-        has_finally: false,
-        reachable: true,
-    };
+    let mut checker = Checker::new(modules);
     let main = checker.items();
 
     let mut functions = checker.check_functions();
@@ -233,9 +205,47 @@ struct Checker<'a> {
     /// Whether any path leads to the current statement.
     reachable: bool,
     empty_lists: EmptyLists,
+    /// What could stand in place of `MARKER`, if that is asked for.
+    completions: Option<Vec<Completion>>,
 }
 
 impl<'a> Checker<'a> {
+    fn new(modules: &'a [Module]) -> Self {
+        Checker {
+            modules,
+            module: 0,
+            names: modules.iter().map(|_| Names::default()).collect(),
+            bodies: Vec::new(),
+            signatures: Vec::new(),
+            generics: Vec::new(),
+            has_too_many_versions: HashSet::new(),
+            structs: Vec::new(),
+            lists: Vec::new(),
+            empty_lists: EmptyLists::default(),
+            reported: Vec::new(),
+            diagnostics: Vec::new(),
+            scope: HashMap::new(),
+            declared: Vec::new(),
+            known: HashMap::new(),
+            locals: Vec::new(),
+            function: "",
+            result: None,
+            current: None,
+            is_inferred: false,
+            returns_value: false,
+            waits_for: Vec::new(),
+            reports_cycles: false,
+            prints_text: false,
+            decides_late: false,
+            skipped_return: false,
+            loops: Vec::new(),
+            in_finally: false,
+            has_finally: false,
+            reachable: true,
+            completions: None,
+        }
+    }
+
     fn error(&mut self, span: Span, message: impl Into<String>) {
         self.diagnostics.push(Diagnostic::error(span, message));
     }
@@ -970,6 +980,11 @@ impl<'a> Checker<'a> {
             ast::ExprKind::Bool(value) => (hir::ExprKind::Bool(*value), Type::Bool),
             ast::ExprKind::Str(value) => (hir::ExprKind::Str(value.clone()), Type::String),
             ast::ExprKind::Template(parts) => (self.template(parts, expr.span)?, Type::String),
+            ast::ExprKind::Name(name) if name == MARKER => {
+                self.complete_names();
+                self.unknown_name(name, expr.span, None);
+                return None;
+            }
             ast::ExprKind::Name(name) => {
                 if let Some(binding) = self.scope.get(name.as_str()).copied() {
                     if binding.local.is_none() && wanted.is_some() {
@@ -1307,6 +1322,9 @@ impl<'a> Checker<'a> {
         args: &[ast::Arg],
         span: Span,
     ) -> Option<(hir::ExprKind, Type)> {
+        if callee.text == MARKER {
+            self.complete_member(&lists::expression(path));
+        }
         let names: Vec<_> = path.iter().collect();
         if let Some(variant) = self.variant(&names, callee, Some(args), span) {
             return variant;
@@ -1356,6 +1374,9 @@ impl<'a> Checker<'a> {
         span: Span,
     ) -> Option<(hir::ExprKind, Type)> {
         let name = callee.text.as_str();
+        if name == MARKER {
+            self.complete_names();
+        }
         let conversion = Type::from_name(name);
         if self.scope.contains_key(name) {
             self.error(

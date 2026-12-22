@@ -1,0 +1,364 @@
+//! What could be written at a place of a file, for editors.
+//!
+//! The word there is replaced by a name that the checker knows. As the text around it is
+//! often unfinished, some ways to finish it are tried until one makes sense.
+
+use std::fs;
+use std::path::Path;
+
+use aion_ast::Level;
+use aion_lexer::{Token, TokenKind};
+use aion_sema::{Completion, MARKER};
+
+use crate::{Error, load};
+
+/// Lists what could be written in a file at a line and column, both counted from 1, by
+/// name. `text` is used instead of what the file holds, if given. The file may have errors.
+pub fn complete(
+    input: &Path,
+    text: Option<String>,
+    line: usize,
+    column: usize,
+) -> Result<Vec<Completion>, Error> {
+    let text = match text {
+        Some(text) => text,
+        None => load::read_main(input)?,
+    };
+    let Some((before, after)) = around_word(&text, line, column) else {
+        return Ok(Vec::new());
+    };
+    let line_before = before.rsplit('\n').next().unwrap_or(before);
+    if let Some(level) = line_before.trim_end().strip_suffix(':') {
+        if TokenKind::is_level_keyword(level.trim()) {
+            let levels = ["high", "low", "medium"];
+            return Ok(levels.map(keyword).to_vec());
+        }
+    }
+
+    let whole = format!("{before}{MARKER}{after}");
+    let lexed = aion_lexer::lex(&whole);
+    let is_marker = |token: &Token| matches!(&token.kind, TokenKind::Ident(name) if name == MARKER);
+    // In a comment or string there is no such token.
+    let Some(at) = lexed.tokens.iter().position(is_marker) else {
+        return Ok(Vec::new());
+    };
+    let place = Place::new(&lexed.tokens, at, lexed.level);
+    if place.names_something_new() {
+        return Ok(Vec::new());
+    }
+    if let Some(path) = place.import_path() {
+        let (root, _) = load::load_partly(input, whole);
+        return Ok(modules(&root, &path, input));
+    }
+
+    let rest = after.find('\n').map_or("", |end| &after[end..]);
+    let endings: &[&str] = if lexed.level == Level::High {
+        &["", ": pass", " = 0"]
+    } else {
+        &["", " {}", " = 0", " => {}"]
+    };
+    let closed = place.closers();
+    // What follows on the line may belong to what is written or get in its way.
+    let finished = endings.iter().flat_map(|ending| {
+        [after, rest].map(|after| format!("{before}{MARKER}{closed}{ending}{after}"))
+    });
+    let mut found = Vec::new();
+    for text in std::iter::once(whole.clone()).chain(finished) {
+        let (_, modules) = load::load_partly(input, text);
+        found = aion_sema::complete(&modules);
+        if !found.is_empty() {
+            break;
+        }
+    }
+    for word in place.keywords(&found) {
+        found.push(keyword(word));
+    }
+    found.sort();
+    Ok(found)
+}
+
+fn keyword(word: &str) -> Completion {
+    Completion::new(word, "keyword", "")
+}
+
+/// The text before and after the word at a place. `None` if the place does not exist or is
+/// in a number.
+fn around_word(text: &str, line: usize, column: usize) -> Option<(&str, &str)> {
+    let mut start = 0;
+    for _ in 1..line {
+        start += text[start..].find('\n')? + 1;
+    }
+    let rest = &text[start..];
+    let rest = rest.split('\n').next().unwrap_or(rest);
+    let ends = rest.char_indices().map(|(at, _)| at).chain([rest.len()]);
+    let at = start + ends.into_iter().nth(column.checked_sub(1)?)?;
+    let is_part = |c: char| c == '_' || c.is_alphanumeric();
+    let before = text[..at].trim_end_matches(is_part);
+    let after = text[at..].trim_start_matches(is_part);
+    let word = &text[before.len()..];
+    (at == before.len() || !word.starts_with(char::is_numeric)).then_some((before, after))
+}
+
+/// Where a word is among the tokens of a file.
+struct Place<'a> {
+    before: &'a [Token],
+    starts_line: bool,
+    level: Level,
+    /// The keyword of the innermost block around it. `Eof` outside blocks, and `Colon`
+    /// for a block without one.
+    block: &'a TokenKind,
+}
+
+impl<'a> Place<'a> {
+    fn new(tokens: &'a [Token], at: usize, level: Level) -> Self {
+        let before = &tokens[..at];
+        Self {
+            before,
+            starts_line: tokens[at].newline_before,
+            level,
+            block: block_around(before),
+        }
+    }
+
+    fn previous(&self, back: usize) -> &TokenKind {
+        let index = self.before.len().checked_sub(back);
+        index.map_or(&TokenKind::Eof, |index| &self.before[index].kind)
+    }
+
+    /// Whether the word is a name that the program gives to something.
+    fn names_something_new(&self) -> bool {
+        !self.starts_line
+            && matches!(
+                self.previous(1),
+                TokenKind::Let
+                    | TokenKind::Var
+                    | TokenKind::Fn
+                    | TokenKind::Struct
+                    | TokenKind::Enum
+                    | TokenKind::For
+                    | TokenKind::Catch
+                    | TokenKind::Except
+                    | TokenKind::Namespace
+            )
+    }
+
+    /// The names before the word if it belongs to the path of an import.
+    fn import_path(&self) -> Option<Vec<&str>> {
+        if self.starts_line {
+            return None;
+        }
+        let mut path = Vec::new();
+        let mut tokens = self.before.iter().rev();
+        loop {
+            match &tokens.next()?.kind {
+                TokenKind::Import => break,
+                TokenKind::Dot => match &tokens.next()?.kind {
+                    TokenKind::Ident(name) => path.push(name.as_str()),
+                    _ => return None,
+                },
+                _ => return None,
+            }
+        }
+        path.reverse();
+        Some(path)
+    }
+
+    /// What closes the parentheses and brackets that are open.
+    fn closers(&self) -> String {
+        let mut open = Vec::new();
+        for token in self.before {
+            match token.kind {
+                TokenKind::LParen => open.push(')'),
+                TokenKind::LBracket => open.push(']'),
+                TokenKind::LBrace => open.push('}'),
+                TokenKind::RParen | TokenKind::RBracket | TokenKind::RBrace => {
+                    open.pop();
+                }
+                _ => {}
+            }
+        }
+        // Blocks are closed by the text after them, but the braces of an import are not.
+        let is_kept = |c: &char| *c != '}' || *self.block == TokenKind::Import;
+        open.into_iter().rev().take_while(is_kept).collect()
+    }
+
+    /// The keywords that fit, given what else does.
+    fn keywords(&self, found: &[Completion]) -> Vec<&'static str> {
+        let previous = self.previous(1);
+        let is_high = self.level == Level::High;
+        if matches!(previous, TokenKind::Dot) {
+            return Vec::new();
+        }
+        let starts_statement = self.starts_line
+            || match previous {
+                TokenKind::LBrace | TokenKind::RBrace | TokenKind::Semicolon => true,
+                TokenKind::Indent | TokenKind::Dedent | TokenKind::Eof => true,
+                TokenKind::Colon => is_high && !found.is_empty() && !is_type_list(found),
+                TokenKind::FatArrow => true,
+                _ => false,
+            };
+        let mut words = Vec::new();
+        if starts_statement {
+            match self.block {
+                TokenKind::Struct => return vec!["public"],
+                TokenKind::Enum | TokenKind::Import => return words,
+                TokenKind::Match => return vec!["else", "false", "true"],
+                _ => {}
+            }
+            if *self.block == TokenKind::Eof {
+                words.extend(["enum", "fn", "import", "namespace", "public", "struct"]);
+                if !is_high {
+                    return words;
+                }
+            }
+            words.extend([
+                "break", "continue", "else", "for", "if", "loop", "match", "return", "try", "while",
+            ]);
+            words.extend(if is_high {
+                &["elif", "except", "pass", "raise"][..]
+            } else {
+                &["catch", "finally", "let", "throw", "var"][..]
+            });
+        }
+        if starts_statement || !found.is_empty() && !is_type_list(found) {
+            words.extend(["false", "true"]);
+            words.extend(is_high.then_some("not"));
+        }
+        if starts_statement || !found.is_empty() {
+            return words;
+        }
+        match previous {
+            TokenKind::Public => words.extend(["enum", "fn", "struct"]),
+            TokenKind::Else => words.extend((!is_high).then_some("if")),
+            TokenKind::Ident(_) if *self.previous(2) == TokenKind::For => words.push("in"),
+            TokenKind::RParen if !is_high && self.is_after_parameters() => words.push("throws"),
+            TokenKind::Ident(_)
+            | TokenKind::RParen
+            | TokenKind::RBracket
+            | TokenKind::Int(_)
+            | TokenKind::Float(_)
+            | TokenKind::Str(_)
+            | TokenKind::StrEnd(_)
+            | TokenKind::True
+            | TokenKind::False => match self.level {
+                Level::High => words.extend(["and", "or"]),
+                Level::Medium => {}
+                Level::Low => words.push("as"),
+            },
+            _ => {}
+        }
+        words
+    }
+
+    fn is_after_parameters(&self) -> bool {
+        let mut line = self.before.iter().rev();
+        let start = line.find(|token| {
+            token.newline_before || matches!(token.kind, TokenKind::Fn | TokenKind::Eof)
+        });
+        start.is_some_and(|token| matches!(token.kind, TokenKind::Fn | TokenKind::Public))
+    }
+}
+
+/// Whether only types fit. Where values do, functions such as `len` do too.
+fn is_type_list(found: &[Completion]) -> bool {
+    !found.iter().any(|item| item.label == "len")
+}
+
+/// The keyword of the innermost block that the tokens leave open.
+fn block_around(tokens: &[Token]) -> &TokenKind {
+    let mut closed = 0usize;
+    let open = tokens.iter().rposition(|token| match token.kind {
+        TokenKind::RBrace | TokenKind::Dedent => {
+            closed += 1;
+            false
+        }
+        TokenKind::LBrace | TokenKind::Indent if closed > 0 => {
+            closed -= 1;
+            false
+        }
+        TokenKind::LBrace | TokenKind::Indent => true,
+        _ => false,
+    });
+    let Some(open) = open else {
+        return &TokenKind::Eof;
+    };
+    for token in tokens[..open].iter().rev() {
+        match token.kind {
+            TokenKind::Struct
+            | TokenKind::Enum
+            | TokenKind::Match
+            | TokenKind::Import
+            | TokenKind::Fn => return &token.kind,
+            TokenKind::FatArrow => break,
+            _ if token.newline_before => break,
+            _ => {}
+        }
+    }
+    &TokenKind::Colon
+}
+
+/// The modules and folders of modules that an import can name after `path`.
+fn modules(root: &Path, path: &[&str], input: &Path) -> Vec<Completion> {
+    let module = |name: &str| Completion::new(name, "module", "");
+    if let ["std", rest @ ..] = path {
+        let library = load::LIBRARY.iter().map(|(name, _)| &name["std.".len()..]);
+        return if rest.is_empty() {
+            library.map(module).collect()
+        } else {
+            Vec::new()
+        };
+    }
+    let folder = path
+        .iter()
+        .fold(root.to_path_buf(), |at, name| at.join(name));
+    let mut found: Vec<_> = module_names(&folder, Some(input))
+        .iter()
+        .map(|name| module(name))
+        .collect();
+    if path.is_empty() {
+        found.push(module("std"));
+    }
+    found.sort();
+    found.dedup();
+    found
+}
+
+/// The names in a folder that lead to modules.
+fn module_names(folder: &Path, except: Option<&Path>) -> Vec<String> {
+    // The folder of a file such as `main.aion` is the current one.
+    let folder = if folder.as_os_str().is_empty() {
+        Path::new(".")
+    } else {
+        folder
+    };
+    let except = except.and_then(|file| file.canonicalize().ok());
+    let entries = fs::read_dir(folder).into_iter().flatten().flatten();
+    let names = entries.filter_map(|entry| {
+        let path = entry.path();
+        let is_module = if path.is_dir() {
+            has_modules(&path)
+        } else {
+            path.extension().is_some_and(|end| end == "aion")
+                && (except.is_none() || path.canonicalize().ok() != except)
+        };
+        let name = path.file_stem()?.to_str()?.to_string();
+        (is_module && is_name(&name)).then_some(name)
+    });
+    names.collect()
+}
+
+/// Whether a folder has modules, in itself or right below. Looking further could take long.
+fn has_modules(folder: &Path) -> bool {
+    let is_module = |path: &Path| path.extension().is_some_and(|end| end == "aion");
+    let entries = |folder: &Path| fs::read_dir(folder).into_iter().flatten().flatten();
+    entries(folder).any(|entry| {
+        let path = entry.path();
+        is_module(&path) || path.is_dir() && entries(&path).any(|entry| is_module(&entry.path()))
+    })
+}
+
+/// Whether a text can be a name in a program.
+fn is_name(text: &str) -> bool {
+    let tokens = aion_lexer::lex(text).tokens;
+    matches!(&tokens[0].kind, TokenKind::Ident(name) if name == text)
+}

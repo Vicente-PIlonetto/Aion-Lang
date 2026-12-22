@@ -6,7 +6,7 @@
 use std::collections::HashSet;
 
 use super::items::Item;
-use super::{Branches, Checker, LocalKind};
+use super::{Branches, Checker, LocalKind, MARKER};
 use crate::hir::{self, CompareOp, Local, LocalId, StructId, Type};
 use aion_ast as ast;
 use aion_diagnostics::{Diagnostic, Span};
@@ -227,6 +227,11 @@ impl<'a> Checker<'a> {
                 let before = self.diagnostics.len();
                 conditions.extend(match pattern {
                     ast::Pattern::Variant { name, values } => {
+                        if let Some(Type::Struct(id)) = kept.map(|kept| kept.ty) {
+                            if name.text == MARKER {
+                                self.complete_variants(id);
+                            }
+                        }
                         let values = values.as_deref();
                         let index = self.variant_pattern(kept, name, values, &mut covered);
                         for (i, name) in values.unwrap_or_default().iter().enumerate() {

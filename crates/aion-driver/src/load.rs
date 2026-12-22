@@ -12,7 +12,7 @@ use aion_sema::Module;
 use crate::{Error, Problem};
 
 /// The modules of the standard library, which are part of the compiler.
-const LIBRARY: [(&str, &str); 3] = [
+pub const LIBRARY: [(&str, &str); 3] = [
     ("std.env", include_str!("../../../std/env.aion")),
     ("std.io", include_str!("../../../std/io.aion")),
     ("std.string", include_str!("../../../std/string.aion")),
@@ -32,13 +32,35 @@ pub struct Loaded {
 
 /// Loads a program from its main file, whose text is `text` if given.
 pub fn load(input: &Path, text: Option<String>) -> Result<Loaded, Error> {
-    let text = text.map_or_else(|| read(input), Ok).map_err(|problem| {
+    let text = text.map_or_else(|| read_main(input), Ok)?;
+    let loader = load_all(input, text, false);
+    if loader.diagnostics.is_empty() {
+        Ok(loader.loaded)
+    } else {
+        Err(program_error(loader.diagnostics, &loader.loaded.sources))
+    }
+}
+
+/// Loads what can be understood of a program that may have errors. Also returns the
+/// directory import paths start from.
+pub fn load_partly(input: &Path, text: String) -> (PathBuf, Vec<Module>) {
+    let loader = load_all(input, text, true);
+    (loader.root, loader.loaded.modules)
+}
+
+/// Reads the main file of a program.
+pub fn read_main(input: &Path) -> Result<String, Error> {
+    read(input).map_err(|problem| {
         Error::Environment(match problem {
             Unreadable::Io(e) => format!("cannot read `{}`: {e}", input.display()),
             Unreadable::NotUtf8 => format!("`{}` is not valid UTF-8", input.display()),
         })
-    })?;
+    })
+}
+
+fn load_all(input: &Path, text: String, skips_errors: bool) -> Loader {
     let mut loader = Loader {
+        skips_errors,
         root: PathBuf::new(),
         loaded: Loaded {
             sources: Vec::new(),
@@ -51,21 +73,22 @@ pub fn load(input: &Path, text: Option<String>) -> Result<Loaded, Error> {
 
     let mut next = 0;
     while next < loader.loaded.modules.len() {
-        let imports = loader.loaded.modules[next].program.imports.clone();
-        for import in &imports {
-            match loader.import(&import.path) {
-                Ok(index) => loader.loaded.modules[next].imports.push(index),
-                Err(diagnostic) => loader.diagnostics.push((next, diagnostic)),
+        let mut imports = loader.loaded.modules[next].program.imports.clone();
+        imports.retain(|import| match loader.import(&import.path) {
+            Ok(index) => {
+                loader.loaded.modules[next].imports.push(index);
+                true
             }
-        }
+            Err(diagnostic) => {
+                loader.diagnostics.push((next, diagnostic));
+                false
+            }
+        });
+        // Each import goes with the module it leads to.
+        loader.loaded.modules[next].program.imports = imports;
         next += 1;
     }
-
-    if loader.diagnostics.is_empty() {
-        Ok(loader.loaded)
-    } else {
-        Err(program_error(loader.diagnostics, &loader.loaded.sources))
-    }
+    loader
 }
 
 /// Pairs diagnostics, each with the index of its file, with those files, in the
@@ -84,6 +107,8 @@ pub fn program_error(mut diagnostics: Vec<(usize, Diagnostic)>, sources: &[Sourc
 }
 
 struct Loader {
+    /// Whether to keep what is right in a file that has errors.
+    skips_errors: bool,
     /// The directory import paths start from.
     root: PathBuf,
     loaded: Loaded,
@@ -205,11 +230,16 @@ impl Loader {
         let index = self.loaded.modules.len();
         let source = SourceFile::new(path.display().to_string(), text);
         let is_library = LIBRARY.iter().any(|(known, _)| *known == name);
-        let program = parse(&source, is_library).unwrap_or_else(|diagnostics| {
-            self.diagnostics
-                .extend(diagnostics.into_iter().map(|d| (index, d)));
-            ast::Program::default()
-        });
+        let program = if self.skips_errors && !is_library {
+            let lexed = aion_lexer::lex(source.text());
+            aion_parser::parse_partly(&lexed.tokens, lexed.level)
+        } else {
+            parse(&source, is_library).unwrap_or_else(|diagnostics| {
+                self.diagnostics
+                    .extend(diagnostics.into_iter().map(|d| (index, d)));
+                ast::Program::default()
+            })
+        };
         self.loaded.sources.push(source);
         self.loaded.modules.push(Module {
             name,

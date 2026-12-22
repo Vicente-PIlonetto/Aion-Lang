@@ -1,6 +1,6 @@
 //! Creating structs and using their fields.
 
-use super::Checker;
+use super::{Checker, MARKER};
 use crate::hir::{self, LocalId, Step, StructId, Type};
 use aion_ast as ast;
 use aion_diagnostics::{Diagnostic, Span};
@@ -106,6 +106,11 @@ impl Checker<'_> {
                     );
                 }
                 is_unnamed = true;
+                if matches!(&arg.value.kind, ast::ExprKind::Name(name) if name == MARKER) {
+                    self.complete_fields(id);
+                    values.push(None);
+                    continue;
+                }
                 self.expr(&arg.value, None);
                 values.push(None);
                 continue;
@@ -168,6 +173,9 @@ impl Checker<'_> {
         name: &ast::Name,
         span: Span,
     ) -> Option<(hir::ExprKind, Type)> {
+        if name.text == MARKER {
+            self.complete_member(base);
+        }
         let path = match &base.kind {
             ast::ExprKind::Name(text) => Some((None, text)),
             ast::ExprKind::Field { base, name } => match &base.kind {
@@ -252,6 +260,10 @@ impl Checker<'_> {
         };
         for step in steps {
             let (step, span) = match step {
+                StepRef::Field(name) if name.text == MARKER => {
+                    self.complete_value(place.ty());
+                    return None;
+                }
                 StepRef::Field(name) => {
                     let (index, ty) = self.field_of(place.ty(), name)?;
                     ((Step::Field(index), ty), name.span)

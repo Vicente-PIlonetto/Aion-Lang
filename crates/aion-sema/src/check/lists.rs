@@ -1,7 +1,7 @@
 //! Lists: creating them, their elements, and what changes them.
 
 use super::structs::{Place, StepRef};
-use super::{Checker, LocalKind, literal_type};
+use super::{Checker, LocalKind, MARKER, literal_type};
 use crate::hir::{self, Index, ListId, Local, LocalId, Step, Type};
 use aion_ast as ast;
 use aion_diagnostics::{Diagnostic, Span};
@@ -272,6 +272,9 @@ impl<'a> Checker<'a> {
         span: Span,
     ) -> Option<(hir::ExprKind, Type)> {
         let text = name.text.as_str();
+        if text == MARKER {
+            self.complete_member(base);
+        }
         match text {
             "contains" | "find" => return self.search(base, name, args, span),
             "insert" | "pop" | "remove" | "sort" | "reverse" | "clear" => {

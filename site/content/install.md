@@ -91,7 +91,7 @@ To leave `PATH` alone, use `./install.sh --no-path`, or `install.ps1 -NoPath` on
 
 ## Set up VS Code
 
-The extension colors AION code, shows the errors of the compiler as you type, and adds a button that runs the open file. It needs Python 3 to be packed. In the `Aion-Lang` folder:
+The extension colors AION code, shows the errors of the compiler as you type, suggests what fits where you are, and adds a button that runs the open file. It needs Python 3 to be packed. In the `Aion-Lang` folder:
 
 ```bash
 python3 editors/vscode/package.py

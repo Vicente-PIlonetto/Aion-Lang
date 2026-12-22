@@ -65,6 +65,7 @@ ADR 0023 describes it.
 
 - [x] Installers that set up `PATH`
 - [x] VS Code extension that highlights the code and shows the errors of the compiler
+- [x] Suggestions in the VS Code extension, from the compiler (`aion complete`)
 - [ ] Publish the extension in the Marketplace
 - [ ] Packaged releases, so that installing needs no Rust
 

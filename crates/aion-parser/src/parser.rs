@@ -28,11 +28,30 @@ pub fn parse_library(tokens: &[Token], level: Level) -> Result<Program, Vec<Diag
     parse_file(tokens, level, true)
 }
 
+/// Parses a file that may have errors, and leaves out the statements and declarations
+/// with one. For editors, whose files are often unfinished.
+pub fn parse_partly(tokens: &[Token], level: Level) -> Program {
+    parse_with_errors(tokens, level, false).0
+}
+
 fn parse_file(
     tokens: &[Token],
     level: Level,
     is_library: bool,
 ) -> Result<Program, Vec<Diagnostic>> {
+    let (program, diagnostics) = parse_with_errors(tokens, level, is_library);
+    if diagnostics.is_empty() {
+        Ok(program)
+    } else {
+        Err(diagnostics)
+    }
+}
+
+fn parse_with_errors(
+    tokens: &[Token],
+    level: Level,
+    is_library: bool,
+) -> (Program, Vec<Diagnostic>) {
     let mut parser = Parser {
         tokens,
         level,
@@ -47,11 +66,7 @@ fn parse_file(
         stopped: false,
     };
     let program = parser.program();
-    if parser.diagnostics.is_empty() {
-        Ok(program)
-    } else {
-        Err(parser.diagnostics)
-    }
+    (program, parser.diagnostics)
 }
 
 type Parse<T> = Result<T, Diagnostic>;

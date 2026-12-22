@@ -58,6 +58,21 @@ async function run() {
   await editor.document.save();
   await until("the import to be fixed", () => errorsOf(lib).length === 0);
 
+  // Suggestions know the text that is not saved, and do not repeat what is written.
+  const suggest = async (text, line, column) => {
+    await replace(editor, text);
+    const place = new vscode.Position(line, column);
+    const command = "vscode.executeCompletionItemProvider";
+    const { items } = await vscode.commands.executeCommand(command, main, place, ".");
+    return items.filter((item) => item.kind !== vscode.CompletionItemKind.Text);
+  };
+  const [one, ...others] = await suggest('import lib\nx = "🦀" + lib.', 1, 15);
+  assert.deepStrictEqual([one.label, one.insertText.value, others.length], ["one", "one()$0", 0]);
+  const [called] = await suggest("import lib\nx = lib.o()", 1, 9);
+  assert.strictEqual(called.insertText, "one");
+  const names = await suggest("total = 1\nprint(t)", 1, 7);
+  assert.strictEqual(names.find((item) => item.label === "total").detail, "int");
+
   // Errors that can no longer be checked do not stay.
   await replace(editor, "println(missing)\n");
   await until("the new error", () => errorsOf(main).length === 1);

@@ -7,7 +7,7 @@ use std::ops::Range;
 use super::enums::TAG;
 use super::generics::{Generic, GenericId, is_generic};
 use super::results::Body;
-use super::{Checker, MAIN, Module, is_print};
+use super::{Checker, MAIN, MARKER, Module, is_print};
 
 use crate::hir::{self, FunctionId, StructId, Type};
 use aion_ast as ast;
@@ -32,11 +32,11 @@ pub(super) enum Item {
 #[derive(Default)]
 pub(super) struct Names<'a> {
     /// The items it declares.
-    items: HashMap<&'a str, Item>,
+    pub items: HashMap<&'a str, Item>,
     /// The items it imports by name.
-    imported: HashMap<&'a str, Item>,
+    pub imported: HashMap<&'a str, Item>,
     /// The indices of the modules it imports.
-    modules: HashMap<&'a str, usize>,
+    pub modules: HashMap<&'a str, usize>,
 }
 
 /// A function's types. `None` stands for a type that is wrong and already
@@ -279,12 +279,11 @@ impl<'a> Checker<'a> {
             self.error(name.span, format!("module `{path}` has no `{text}`"));
             return None;
         };
-        let (is_public, keyword) = match item {
-            Item::Function(id) => (self.bodies[id.0].function.is_public, "fn"),
-            Item::Generic(id) => (self.generics[id.0].body.function.is_public, "fn"),
-            Item::Struct(id) => (self.structs[id.0].is_public, self.structs[id.0].noun()),
-        };
-        if !is_public && module != self.module {
+        if !self.is_public(item) && module != self.module {
+            let keyword = match item {
+                Item::Struct(id) => self.structs[id.0].noun(),
+                _ => "fn",
+            };
             self.diagnostics.push(
                 Diagnostic::error(
                     name.span,
@@ -295,6 +294,14 @@ impl<'a> Checker<'a> {
             return None;
         }
         Some(item)
+    }
+
+    pub(super) fn is_public(&self, item: Item) -> bool {
+        match item {
+            Item::Function(id) => self.bodies[id.0].function.is_public,
+            Item::Generic(id) => self.generics[id.0].body.function.is_public,
+            Item::Struct(id) => self.structs[id.0].is_public,
+        }
     }
 
     /// Finds an item the current module can use without naming a module.
@@ -511,6 +518,9 @@ impl<'a> Checker<'a> {
 
     pub(super) fn resolve_type(&mut self, ty: &ast::TypeRef) -> Option<Type> {
         let name = &ty.name;
+        if name.text == MARKER {
+            self.complete_types(ty.module.as_ref());
+        }
         let is_list = name.text == LIST && ty.module.is_none() && self.item_named(LIST).is_none();
         if let Some(element) = &ty.element {
             if !is_list {

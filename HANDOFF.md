@@ -32,7 +32,11 @@ Recorded as ADRs, linked from `ARCHITECTURE.md`. In addition:
   another default. The levels differ in the lexer, the parser, and where
   `Checker::is_high` is used.
 - `editors/vscode` holds the VS Code extension. It has no dependencies and calls
-  `aion check --json --stdin --module`. Its README tells how to test it.
+  `aion check --json --stdin --module` and `aion complete`. Its README tells how to test it.
+- `aion complete` puts the name `MARKER` where the cursor is and checks the program. Where the
+  checker meets it, `check/complete.rs` lists what fits, so a new kind of name, member or type
+  must be added there. `aion-driver/src/complete.rs` finishes unfinished lines and picks the
+  keywords.
 - A function without parameter types has one version for each combination of types it is
   called with (ADR 0015). They are found together with the result types, in
   `check/results.rs` and `check/generics.rs`.

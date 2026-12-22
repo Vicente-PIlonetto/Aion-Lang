@@ -8,6 +8,7 @@
 | `aion build main.aion -o app` | Writes the executable to `app` |
 | `aion build main.aion --emit-llvm` | Prints the LLVM IR instead of building |
 | `aion check main.aion` | Reports errors without building |
+| `aion complete main.aion --at 3:14` | Lists what could be written at line 3, column 14, for editors |
 | `aion` | Shows the version, your system and the commands |
 | `aion about` | Shows the version, your system, the license and links |
 | `aion --version` | Shows only the version, for scripts |
@@ -44,3 +45,12 @@ These help editors and other tools:
 | `--module` | Accepts a file without `main`, such as one that others import |
 
 Lines and columns start at 1. Columns count characters, and the end is just after the last one.
+
+## What `complete` prints
+
+`aion complete` prints each suggestion as a line of JSON, with `label`, `kind`, `detail` and
+`takesValues`. The `kind` is one of `variable`, `function`, `method`, `struct`, `enum`, `variant`,
+`field`, `module`, `type` and `keyword`. The `detail` has the type or how it is declared, and
+`takesValues` tells whether a call needs values, or is `null` for what is not called.
+
+The file may be unfinished or have errors. `--stdin` works as in `check`.

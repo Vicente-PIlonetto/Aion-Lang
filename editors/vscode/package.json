@@ -1,7 +1,7 @@
 {
   "name": "aion-lang",
   "displayName": "AION",
-  "description": "Highlights AION code and shows the errors of the compiler as you type.",
+  "description": "Highlights AION code, completes it and shows the errors of the compiler as you type.",
   "version": "0.1.0",
   "publisher": "aion-lang",
   "icon": "icons/aion.png",

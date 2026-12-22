@@ -32,7 +32,18 @@ function isProgram(file) {
 /// Starts checking a file whose text is `text`. `result` gives the errors found,
 /// or `null` if `cancel` was called first.
 function check(compiler, file, text) {
-  const child = spawn(compiler, ["check", "--json", "--stdin", "--module", file], {
+  return start(compiler, ["check", "--json", "--stdin", "--module", file], file, text);
+}
+
+/// Starts listing what could be written at a line and column, both as the compiler counts
+/// them. `result` gives them, or `null` if `cancel` was called first.
+function complete(compiler, file, text, line, column) {
+  return start(compiler, ["complete", "--stdin", "--at", `${line}:${column}`, file], file, text);
+}
+
+/// Runs the compiler, which prints a line of JSON for each thing it finds.
+function start(compiler, args, file, text) {
+  const child = spawn(compiler, args, {
     cwd: path.dirname(file),
     windowsHide: true,
   });
@@ -50,7 +61,7 @@ function check(compiler, file, text) {
         resolve(null);
       } else if (code === 0 || (code === 1 && output)) {
         try {
-          resolve(parseErrors(output));
+          resolve(parseLines(output));
         } catch (error) {
           reject(error);
         }
@@ -69,7 +80,7 @@ function check(compiler, file, text) {
   };
 }
 
-function parseErrors(output) {
+function parseLines(output) {
   return output
     .split("\n")
     .filter((line) => line)
@@ -80,6 +91,11 @@ function parseErrors(output) {
 /// the editor, which counts UTF-16 units from 0.
 function editorColumn(line, column) {
   return Array.from(line).slice(0, column - 1).join("").length;
+}
+
+/// The opposite: a column of the compiler for one of the editor.
+function compilerColumn(line, column) {
+  return Array.from(line.slice(0, column)).length + 1;
 }
 
 /// The level a file declares. The compiler decides; this only picks the comments
@@ -122,4 +138,4 @@ function afterComments(text) {
   return at;
 }
 
-module.exports = { findCompiler, check, parseErrors, editorColumn, levelOf };
+module.exports = { findCompiler, check, complete, editorColumn, compilerColumn, levelOf };
