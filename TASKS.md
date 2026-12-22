@@ -92,7 +92,9 @@ ADR 0029 describes it.
 - [x] Classes and inheritance (ADR 0036)
 - [ ] Classes that take types and extend others, and objects as errors
 - [ ] Free objects that lead back to themselves
-- [ ] Destructors, and ownership that the compiler checks
+- [x] Destructors: `fn drop(self)` of a class (ADR 0037)
+- [ ] Release the variables of a block when it ends, and not when the function does
+- [ ] Ownership that the compiler checks
 
 ## Tools
 

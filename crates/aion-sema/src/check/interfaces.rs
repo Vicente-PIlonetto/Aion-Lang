@@ -1,6 +1,7 @@
 //! Interfaces. A value of one is kept with its own type, and each method is a function that
 //! finds that type out and calls the method it has.
 
+use super::classes::DROP;
 use super::items::{Item, Signature};
 use super::results::Body;
 use super::{Checker, Module};
@@ -117,6 +118,10 @@ impl<'a> Checker<'a> {
                 let interface = self.interfaces[id.0].declaration;
                 for wanted in &interface.methods {
                     let ty = Type::Interface(id);
+                    if wanted.name.text == DROP {
+                        // Reported where the interface is.
+                        continue;
+                    }
                     let Some(Item::Function(function)) = self.method_of(ty, &wanted.name.text)
                     else {
                         continue;

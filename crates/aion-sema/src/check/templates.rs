@@ -166,6 +166,7 @@ impl<'a> Checker<'a> {
             size: Size::Unknown,
             is_class: template.declaration.noun() == "class",
             base: None,
+            drops: Vec::new(),
             template: Some(id),
             arguments: types.clone(),
             weight,

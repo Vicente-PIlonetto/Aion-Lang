@@ -44,6 +44,7 @@ declare ptr @aion_rt_string_from_list(ptr)
 declare ptr @aion_rt_string_quote(ptr)
 declare void @aion_rt_list_retain(ptr)
 declare void @aion_rt_list_release(ptr)
+declare void @aion_rt_drop(ptr, ptr, ptr)
 declare ptr @aion_rt_list_own(ptr)
 declare void @aion_rt_list_open(ptr, i64)
 declare void @aion_rt_list_close(ptr, i64)
@@ -423,9 +424,28 @@ fn describe(
     equal: Option<Type>,
 ) -> String {
     let mut code = String::new();
+    let drops = match types {
+        [Type::Struct(id)] => module.program.structs[id.0].drops.clone(),
+        _ => Vec::new(),
+    };
     let mut function = |module: &mut Module, purpose, emit: &dyn Fn(&mut Body, &[String])| {
         let mut body = Body::new(module);
         let mut values = Vec::new();
+        if purpose == "release" {
+            // Before the fields are read, as it can change them.
+            for id in &drops {
+                let function = &body.module.program.functions[id.0];
+                let name = symbol(body.module.program, function);
+                let (drop, failing) = if function.throws {
+                    ("null", name.as_str())
+                } else {
+                    (name.as_str(), "null")
+                };
+                body.line(&format!(
+                    "call void @aion_rt_drop(ptr %slot, ptr {drop}, ptr {failing})"
+                ));
+            }
+        }
         for (index, ty) in types.iter().enumerate() {
             let slot = if types.len() == 1 {
                 "%slot".to_string()
@@ -447,7 +467,7 @@ fn describe(
     };
     let mut change = ["null".to_string(), "null".to_string()];
     let has_references = |ty: &Type| !references(module.program, *ty).is_empty();
-    if types.iter().any(has_references) {
+    if types.iter().any(has_references) || !drops.is_empty() {
         change = [
             function(module, "retain", &|body, values| {
                 for (value, ty) in values.iter().zip(types) {

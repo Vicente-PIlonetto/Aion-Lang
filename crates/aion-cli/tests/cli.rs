@@ -5224,3 +5224,269 @@ fn runs_the_shapes_example() {
     let expected = "point of 0.0\nwall of 12.0\ndoor of 8.0, open\n";
     assert_eq!(stdout(&out), expected, "{}", stderr(&out));
 }
+
+#[test]
+fn objects_run_their_drop_once_nothing_leads_to_them() {
+    let high = r#"levelDefine: high
+class Noisy:
+    name: string
+    fn drop(self): println('drop ' + self.name)
+    fn hi(self): return self.name
+class Loud(Noisy):
+    level: int
+    fn drop(self): println('loud {self.level}')
+class Quiet(Loud): pass
+fn scope():
+    a = Noisy(name: 'a')
+    b = a
+    println('in scope')
+    return b.name + '!'
+println(scope())
+x = Noisy(name: 'x')
+x = Noisy(name: 'y')
+println('changed')
+Noisy(name: 'temporary')
+println(Noisy(name: 'read').hi())
+all: list[Noisy] = [Loud(name: 'l', level: 1), Quiet(name: 'q', level: 2)]
+all.pop()
+println('popped')
+all.clear()
+println('cleared')
+fn fail():
+    n = Noisy(name: 'failing')
+    raise 'broken'
+try: fail()
+except e: println(e)
+class Careful:
+    log: list[string]
+    fn drop(self):
+        try: raise 'inner'
+        except e: println('caught ' + e)
+        self.log.append('end')
+        println(self.log)
+fn outer():
+    c = Careful(log: ['start'])
+    raise 'outer'
+try: outer()
+except e: println(e)
+class Owner:
+    kids: map[string, Kid]
+    log: list[string]
+class Kid:
+    name: string
+    owner: list[Owner]
+    fn drop(self):
+        for o in self.owner:
+            o.log.append(self.name)
+            if o.kids.contains('c') and self.name == 'a': o.kids.remove('c')
+            println('{self.name} sees {len(o.kids)}')
+o = Owner(kids: {}, log: [])
+o.kids['a'] = Kid(name: 'a', owner: [o])
+o.kids['b'] = Kid(name: 'b', owner: [])
+o.kids['c'] = Kid(name: 'c', owner: [o])
+o.kids['d'] = Kid(name: 'd', owner: [])
+o.kids.remove('a')
+println(o.log)
+println(o.kids['b'].name + o.kids['d'].name)
+o.kids.clear()
+class Box[T]:
+    value: T
+    fn drop(self): println('box of {self.value}')
+fn boxes():
+    p = Box(value: 3)
+    q = Box(value: Noisy(name: 'inside'))
+boxes()
+class Chain:
+    n: int
+    next: list[Chain]
+    fn drop(self):
+        if self.n % 100000 == 0: println(self.n)
+        self.next = []
+chain = Chain(n: 0, next: [])
+for i in range(1, 200001): chain = Chain(n: i, next: [chain])
+chain = Chain(n: 7, next: [])
+many: list[Chain] = []
+for i in range(1, 200001): many.append(Chain(n: i, next: [Chain(n: 1, next: [])]))
+many = []
+class Self:
+    home: list[Self]
+    name: string
+    fn leave(self, from: Home):
+        from.guest = []
+        self.name += '?'
+        println('still ' + self.name)
+    fn drop(self): println('left ' + self.name)
+class Home:
+    guest: list[Self]
+h = Home(guest: [Self(home: [], name: 'guest')])
+h.guest[0].leave(h)
+fn pick(n: Noisy) -> int: return 0
+words = ['p', 'q']
+println(words[pick(Noisy(name: 'index'))])
+a: any = Noisy(name: 'any')
+a = 1
+println('end')
+"#;
+    let expected = r#"in scope
+drop a
+a!
+drop x
+changed
+drop temporary
+drop read
+read
+loud 2
+drop q
+popped
+loud 1
+drop l
+cleared
+drop failing
+broken
+caught inner
+["start", "end"]
+outer
+c sees 2
+a sees 2
+["a", "c"]
+bd
+box of 3
+box of Noisy(name: "inside")
+drop inside
+200000
+100000
+0
+200000
+100000
+still guest?
+left guest?
+drop index
+p
+drop any
+end
+drop y
+"#;
+    assert_eq!(output_without_leaks("drop_high", high), expected);
+    let medium = r#"levelDefine: medium
+import std.string
+class Base { n: int; fn void drop(self) { println(self.n) } }
+class File(Base) {
+    public name: string
+    fn void drop(self) { println(self.name) }
+}
+fn int use() { let f = File(n: 3, name: "f"); if f.n == 3 { return f.n * 2 }; return 0 }
+fn main() { println(use()); if true { let g = File(n: 4, name: "g") }; println("after") }
+"#;
+    assert_eq!(
+        output_without_leaks("drop_medium", medium),
+        "f\n3\n6\nafter\ng\n4\n"
+    );
+    let low = r#"levelDefine: low
+import std.memory
+class Buffer {
+    at: *u8
+    fn void drop(self) { unsafe { memory.free(self.at) }; println("freed") }
+}
+fn main() {
+    unsafe {
+        let b: Buffer = Buffer(at: memory.alloc::<u8>(16))
+        println("made")
+    }
+    println("end")
+}
+"#;
+    assert_eq!(output_without_leaks("drop_low", low), "made\nend\nfreed\n");
+}
+
+#[test]
+fn a_drop_cannot_keep_its_object_or_fail() {
+    let kept = r#"levelDefine: high
+saved: list[int] = []
+class Holder:
+    kept: list[Bad]
+class Bad:
+    where: Holder
+    fn drop(self): self.where.kept.append(self)
+h = Holder(kept: [])
+Bad(where: h)
+println('no')
+"#;
+    let message = "an object was kept by its own `drop`";
+    assert_program_panics("drop_kept", kept, "", message);
+    let failing = r#"levelDefine: high
+class Bad:
+    n: int
+    fn drop(self):
+        raise 'from drop'
+Bad(n: 1)
+println('no')
+"#;
+    let out = with_files("drop_fails", &[("t.aion", failing)], &["run", "t.aion"]);
+    assert_eq!(stdout(&out), "");
+    assert_eq!(stderr(&out), "unhandled error: from drop at t.aion:5:9\n");
+}
+
+#[test]
+fn mistakes_with_drop_are_explained() {
+    let high = [
+        (
+            "struct S:\n    x: int\n    fn drop(self): pass",
+            "only a class can have a `drop`",
+        ),
+        (
+            "class A:\n    x: int\n    fn drop(self, n: int): pass",
+            "`drop` takes only `self`",
+        ),
+        (
+            "class A:\n    x: int\n    fn drop(self) -> int: return 1",
+            "`drop` cannot give a result",
+        ),
+        (
+            "class A:\n    x: int\n    fn drop(self): return 1",
+            "`drop` cannot give a result",
+        ),
+        (
+            "class A[T]:\n    x: T\n    fn drop(self): return self.x\nA(x: 1)\nA(x: 'a')",
+            "`drop` cannot give a result",
+        ),
+        (
+            "class A:\n    x: int\n    fn drop(self): pass\nA(x: 1).drop()",
+            "`drop` cannot be called",
+        ),
+        (
+            "class A:\n    x: int\n    fn drop(self): pass\nclass B(A):\n    fn drop(self): super.drop()",
+            "`drop` cannot be called",
+        ),
+        (
+            "interface I:\n    fn drop(self)",
+            "an interface cannot have a `drop`",
+        ),
+        (
+            "class A:\n    x: int\n    fn drop(self): self.y = 1",
+            "has no field `y`",
+        ),
+    ];
+    let medium = [
+        (
+            "class A { x: int; fn void drop(self) throws { } }",
+            "`drop` cannot fail",
+        ),
+        (
+            "enum E { A; fn void drop(self) { } }",
+            "only a class can have a `drop`",
+        ),
+    ];
+    let high = high.map(|(text, message)| (format!("levelDefine: high\n{text}\npass\n"), message));
+    let medium = medium.map(|(text, message)| {
+        (
+            format!("levelDefine: medium\n{text}\nfn main() {{ }}\n"),
+            message,
+        )
+    });
+    for (index, (text, message)) in high.iter().chain(&medium).enumerate() {
+        let test = format!("drop_{index}");
+        let shown = errors_with_files(&test, &[("t.aion", text)], "t.aion");
+        assert!(shown.contains(message), "{text}\n{shown}");
+        assert_eq!(shown.matches("error:").count(), 1, "{text}\n{shown}");
+    }
+}

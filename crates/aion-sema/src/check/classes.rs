@@ -2,8 +2,8 @@
 //! class. The fields of the class that another one extends come first, which lets the same
 //! code read them in objects of both.
 
-use std::collections::HashSet;
 use std::collections::hash_map::Entry;
+use std::collections::{BTreeSet, HashSet};
 
 use super::interfaces::{answer, choose};
 use super::items::{Item, Signature};
@@ -11,6 +11,9 @@ use super::{Checker, SELF};
 use crate::hir::{self, ExprKind, FunctionId, Local, LocalId, StructId, Type};
 use aion_ast as ast;
 use aion_diagnostics::{Diagnostic, Span};
+
+/// The method that runs before an object is freed.
+pub(super) const DROP: &str = "drop";
 
 impl<'a> Checker<'a> {
     /// The type of the values of a struct, enum or class.
@@ -154,6 +157,96 @@ impl<'a> Checker<'a> {
         }
     }
 
+    /// Reports each `drop` that could not run by itself.
+    pub(super) fn check_drops(&mut self) {
+        let mut found: Vec<_> = self
+            .methods
+            .iter()
+            .filter_map(|(owner, methods)| Some((*owner, *methods.get(DROP)?)))
+            .collect();
+        found.sort_unstable_by_key(|(owner, _)| *owner);
+        for ((module, owner), method) in found {
+            let is_class = match self.names[module].items.get(owner) {
+                Some(Item::Struct(id)) => self.structs[id.0].is_class,
+                Some(Item::Template(id)) => self.templates[id.0].declaration.noun() == "class",
+                _ => false,
+            };
+            let function = self.function_of(method);
+            let gives = |ty: &ast::TypeRef| ty.name.text != "void";
+            let is_interface = matches!(
+                self.names[module].items.get(owner),
+                Some(Item::Interface(_))
+            );
+            let message = if is_interface {
+                "an interface cannot have a `drop`, as nothing calls it"
+            } else if !is_class {
+                "only a class can have a `drop`, as other values are copied"
+            } else if function.params.len() != 1 {
+                "`drop` takes only `self`, as nothing calls it"
+            } else if function.result.as_ref().is_some_and(gives) {
+                "`drop` cannot give a result, as nothing calls it"
+            } else if function.throws {
+                "`drop` cannot fail, as nothing can handle its error"
+            } else if function.is_unsafe {
+                "`drop` cannot be `unsafe`, as it runs by itself"
+            } else {
+                continue;
+            };
+            let error = Diagnostic::error(function.name.span, message);
+            self.reported.push((module, error));
+        }
+    }
+
+    /// Finds the functions to call before each object is freed. Those of classes that take
+    /// types are made here.
+    pub(super) fn find_drops(&mut self) {
+        // It can add classes as it goes.
+        let mut index = 0;
+        while index < self.structs.len() {
+            let mut drops = Vec::new();
+            let mut current = self.structs[index].is_class.then_some(StructId(index));
+            while let Some(class) = current {
+                let owner = self.owner_of(Type::Class(class));
+                let methods = owner.and_then(|owner| self.methods.get(&owner));
+                match methods.and_then(|methods| methods.get(DROP).copied()) {
+                    Some(Item::Function(id)) => drops.push(id),
+                    Some(Item::Generic(id)) => {
+                        let types = self.structs[class.0].arguments.clone();
+                        let span = self.generics[id.0].body.function.name.span;
+                        // Another number of types was reported already.
+                        if types.len() == self.generics[id.0].body.function.types.len() {
+                            drops.extend(self.version(id, types, Vec::new(), span));
+                        }
+                    }
+                    _ => {}
+                }
+                current = self.structs[class.0].base;
+            }
+            self.structs[index].drops = drops;
+            index += 1;
+        }
+    }
+
+    /// Reports each `drop` that turned out to give something.
+    pub(super) fn check_drop_results(&mut self) {
+        let drops = self.structs.iter().flat_map(|found| &found.drops);
+        let drops: BTreeSet<usize> = drops.map(|id| id.0).collect();
+        let mut is_reported = HashSet::new();
+        for index in drops {
+            let (body, signature) = (self.bodies[index], &self.signatures[index]);
+            let is_written = body.function.result.is_some();
+            if is_written || matches!(signature.result, None | Some(Type::Void)) {
+                continue;
+            }
+            let span = body.function.name.span;
+            if is_reported.insert((body.module, span.start)) {
+                let message = "`drop` cannot give a result, as nothing calls it";
+                self.reported
+                    .push((body.module, Diagnostic::error(span, message)));
+            }
+        }
+    }
+
     /// How many classes one extends, through others.
     fn depth(&self, id: StructId) -> usize {
         let mut depth = 0;
@@ -207,6 +300,10 @@ impl<'a> Checker<'a> {
         let Some(&base) = base.and_then(|methods| methods.get(name)) else {
             return;
         };
+        if name == DROP {
+            // Both run.
+            return;
+        }
         let shown = self.show(Type::Class(class));
         let Item::Function(id) = base else {
             let span = self.function_of(method).name.span;

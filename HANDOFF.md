@@ -50,6 +50,9 @@ Recorded as ADRs, linked from `ARCHITECTURE.md`. In addition:
 - An object is a list too, with the struct of its fields alone (`Type::Class`, ADR 0036). `Deref` leads
   from it to the fields, and never copies it. Those of the class it extends come first. A method that
   another class replaces has a second function, made in `check/classes.rs`, which picks one.
+- Releasing a value can run code of the program: the `drop` of an object (`aion_rt_drop`). So release
+  only once lists, maps and variables are in a valid state. `Expr::has_call` is true for objects made in
+  an expression, for the same reason.
 - Structs and enums that take types are a `Template`, which has a version, an ordinary struct,
   for each combination (ADR 0032). `check/templates.rs` makes them and finds the types that calls
   leave out. While a version is checked, `type_arguments` tells what `T` is.

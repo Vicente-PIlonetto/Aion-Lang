@@ -73,6 +73,8 @@ pub(super) struct Struct<'a> {
     pub is_class: bool,
     /// The class that this one extends, whose fields come first.
     pub base: Option<StructId>,
+    /// Its own `drop` and those that it inherits.
+    pub drops: Vec<FunctionId>,
     /// Set for a version of a struct that takes types, with those types.
     pub template: Option<TemplateId>,
     pub arguments: Vec<Type>,
@@ -125,6 +127,7 @@ impl Struct<'_> {
             },
             is_enum: tag.is_some(),
             is_class: self.is_class,
+            drops: self.drops.clone(),
         }
     }
 }
@@ -188,6 +191,7 @@ impl<'a> Checker<'a> {
         }
         self.for_each_module(Self::check_interfaces);
         self.find_replaced();
+        self.check_drops();
         main
     }
 
@@ -285,6 +289,7 @@ impl<'a> Checker<'a> {
             size: Size::Unknown,
             is_class: false,
             base: None,
+            drops: Vec::new(),
             template: None,
             arguments: Vec::new(),
             weight: 1,

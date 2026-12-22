@@ -192,6 +192,8 @@ pub struct Struct {
     pub is_enum: bool,
     /// Whether it holds the fields of objects, each of which only equals itself.
     pub is_class: bool,
+    /// What to call before an object of this class is freed, in this order.
+    pub drops: Vec<FunctionId>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -656,11 +658,11 @@ impl Expr {
     }
 
     /// Whether evaluating this calls a function, which can change what a pointer leads to
-    /// and variables whose address was taken.
+    /// and variables whose address was taken. So does the `drop` of an object made here.
     pub fn has_call(&self) -> bool {
         matches!(
             self.kind,
-            ExprKind::Call(..) | ExprKind::CallPointer(..) | ExprKind::Asm(_)
+            ExprKind::Call(..) | ExprKind::CallPointer(..) | ExprKind::Asm(_) | ExprKind::ToAny(_)
         ) || self.children().into_iter().any(Expr::has_call)
     }
 }

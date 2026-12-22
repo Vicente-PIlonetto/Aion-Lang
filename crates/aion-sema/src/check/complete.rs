@@ -3,6 +3,7 @@
 //! The place holds the name `MARKER`. Where checking comes across it, everything that is
 //! needed to tell what else could be there is known.
 
+use super::classes::DROP;
 use super::items::{Item, Signature};
 use super::lists::parts;
 use super::templates::{Declaration, TemplateId};
@@ -363,7 +364,7 @@ impl Checker<'_> {
         };
         let methods = methods
             .iter()
-            .filter(|(_, item)| is_own || self.is_public(**item));
+            .filter(|(name, item)| **name != DROP && (is_own || self.is_public(**item)));
         let methods = methods.map(|(name, item)| {
             let mut method = self.describe(name, *item);
             method.kind = "method";

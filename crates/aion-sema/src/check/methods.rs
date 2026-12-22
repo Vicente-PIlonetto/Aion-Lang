@@ -1,12 +1,13 @@
 //! The methods of structs and enums: functions declared inside them, whose first parameter
 //! is `self`.
 
+use super::classes::DROP;
 use super::items::Item;
 use super::lists::parts;
 use super::{Checker, Type};
 use crate::hir;
 use aion_ast as ast;
-use aion_diagnostics::Span;
+use aion_diagnostics::{Diagnostic, Span};
 
 /// The object of a method, as one of the class that its own extends.
 pub(super) const SUPER: &str = "super";
@@ -98,6 +99,14 @@ impl<'a> Checker<'a> {
             self.error(
                 name.span,
                 format!("method `{text}` of `{shown}` is not public"),
+            );
+            self.unused_arguments(args);
+            return Some(None);
+        }
+        if text == DROP && matches!(owner, Type::Class(_)) {
+            self.diagnostics.push(
+                Diagnostic::error(name.span, "`drop` cannot be called")
+                    .with_help("it runs by itself, once nothing leads to the object"),
             );
             self.unused_arguments(args);
             return Some(None);

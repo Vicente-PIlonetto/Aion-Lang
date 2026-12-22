@@ -83,6 +83,7 @@ impl Checker<'_> {
                 *function = self.check_work(Work::Function(id));
             }
         }
+        self.check_drop_results();
         errors.sort_by_key(|(place, _)| *place);
         for ((module, _), found) in errors {
             self.reported
@@ -154,6 +155,7 @@ impl Checker<'_> {
             if decided.is_empty() && added == self.bodies.len() {
                 // They may need versions of the methods they call.
                 self.try_dispatchers();
+                self.find_drops();
                 if added == self.bodies.len() {
                     return;
                 }

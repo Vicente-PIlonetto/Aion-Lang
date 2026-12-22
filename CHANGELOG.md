@@ -6,6 +6,7 @@
 
 - `a, b = b, a + b` in high-level files gives values to several variables at once. All values are
   evaluated before any variable changes.
+- `fn drop(self)` in a class runs by itself once nothing leads to an object, as to close what it has open.
 - Classes, at all levels. Variables share an object instead of copying it, and methods can change it:
   `self.count += 1`. A class can extend another one, replace its methods and call them with `super`,
   and have interfaces: `class Dog(Animal, Named)`.

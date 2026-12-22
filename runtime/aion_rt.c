@@ -653,12 +653,15 @@ void aion_rt_list_retain(AionList *list) {
     }
 }
 
+/* Lists can be nested without limit, so the ones inside wait here instead of
+ * being freed by recursion. */
+static AionList *waiting = NULL;
+static int is_freeing = 0;
+
+void aion_rt_unhandled(AionList *error);
+
 /* Accepts NULL, like for strings. */
 void aion_rt_list_release(AionList *list) {
-    /* Lists can be nested without limit, so the ones inside wait here instead of
-     * being freed by recursion. */
-    static AionList *waiting = NULL;
-    static int is_freeing = 0;
     if (list == NULL || list->references < 0 || --list->references > 0) {
         return;
     }
@@ -680,6 +683,41 @@ void aion_rt_list_release(AionList *list) {
         free(current);
     }
     is_freeing = 0;
+}
+
+/* Runs the `drop` of the object at `slot`, which is about to be freed. It is `drop`, or
+ * `failing` if it can give an error. Both release the object. */
+void aion_rt_drop(const char *slot, void (*drop)(AionList *), AionList *(*failing)(AionList *)) {
+    static int depth = 0;
+    AionList *object = (AionList *)slot - 1;
+    AionList *others = waiting;
+    const char *place = raised_at;
+    int64_t place_length = raised_at_length;
+    /* What it releases is freed at once, unless that led to too many of these calls. */
+    int is_deep = depth >= 100;
+    if (!is_deep) {
+        waiting = NULL;
+        is_freeing = 0;
+    }
+    depth++;
+    object->references = 2;
+    if (failing != NULL) {
+        aion_rt_unhandled(failing(object));
+    } else {
+        drop(object);
+    }
+    if (object->references != 1) {
+        static const char message[] = "an object was kept by its own `drop`";
+        aion_rt_panic(message, sizeof message - 1);
+    }
+    object->references = 0;
+    depth--;
+    if (!is_deep) {
+        waiting = others;
+        is_freeing = 1;
+    }
+    raised_at = place;
+    raised_at_length = place_length;
 }
 
 /* Allocates a list, or resizes one that has a single reference. */
@@ -1116,11 +1154,18 @@ void aion_rt_map_remove(AionList *map, int64_t position) {
             table[place] -= table[place] > position + 1;
         }
     }
-    /* Releasing can free other objects, but none that leads back here. */
+    AionList *removed = NULL;
     if (element->release != NULL) {
-        element->release(entry);
+        removed = allocate_list(NULL, element, 1);
+        COUNT_OBJECT(1);
+        removed->references = 1;
+        removed->length = 1;
+        removed->element = element;
+        memcpy(removed + 1, entry, (size_t)element->size);
     }
     memmove(entry, entry + element->size, (size_t)((map->length - position) * element->size));
+    /* Last, as the `drop` of an object can use the map. */
+    aion_rt_list_release(removed);
 }
 
 /* A list of the parts of the entries that start at `offset`. Takes over the map. */
