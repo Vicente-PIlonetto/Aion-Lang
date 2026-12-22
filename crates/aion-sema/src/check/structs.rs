@@ -1,0 +1,193 @@
+//! Creating structs and using their fields.
+
+use super::Checker;
+use crate::hir::{self, LocalId, StructId, Type};
+use aion_ast as ast;
+use aion_diagnostics::{Diagnostic, Span};
+
+/// The part of a variable that an assignment changes.
+pub(super) struct Place {
+    pub local: LocalId,
+    pub local_type: Type,
+    /// The index and type of each field on the way, outermost first.
+    pub fields: Vec<(usize, Type)>,
+    pub span: Span,
+}
+
+impl Place {
+    pub fn ty(&self) -> Type {
+        self.fields.last().map_or(self.local_type, |(_, ty)| *ty)
+    }
+
+    /// The expression that reads it.
+    pub fn read(&self) -> hir::Expr {
+        let mut expr = hir::Expr {
+            kind: hir::ExprKind::Local(self.local),
+            ty: self.local_type,
+            span: self.span,
+        };
+        for &(index, ty) in &self.fields {
+            expr = hir::Expr {
+                kind: hir::ExprKind::Field(Box::new(expr), index),
+                ty,
+                span: self.span,
+            };
+        }
+        expr
+    }
+
+    pub fn store(self, value: hir::Expr) -> hir::Stmt {
+        hir::Stmt::Store {
+            local: self.local,
+            path: self.fields.into_iter().map(|(index, _)| index).collect(),
+            value,
+        }
+    }
+}
+
+impl Checker<'_> {
+    /// Checks a call such as `Point(x: 1, y: 2)`.
+    pub(super) fn construct(
+        &mut self,
+        id: StructId,
+        args: &[ast::Arg],
+        span: Span,
+    ) -> Option<(hir::ExprKind, Type)> {
+        let ty = Type::Struct(id);
+        let shown = self.show(ty);
+        let count = self.structs[id.0].fields.len();
+        let mut given = vec![false; count];
+        let mut is_unnamed = false;
+        let mut values = Vec::new();
+        for arg in args {
+            let Some(name) = &arg.name else {
+                if !is_unnamed {
+                    let first = self.structs[id.0].fields.first();
+                    let example = first.map_or("name", |field| &field.name.text);
+                    let help = format!("write the names, as in `{example}: ...`");
+                    self.diagnostics.push(
+                        Diagnostic::error(
+                            arg.value.span,
+                            format!("the fields of `{shown}` must be given by name"),
+                        )
+                        .with_help(help),
+                    );
+                }
+                is_unnamed = true;
+                self.expr(&arg.value, None);
+                values.push(None);
+                continue;
+            };
+            let index = self.field_index(id, name);
+            let wanted = index.and_then(|index| self.structs[id.0].fields[index].ty);
+            let value = self.expr(&arg.value, wanted);
+            let value = self.expect(value, wanted);
+            if let Some(index) = index {
+                if given[index] {
+                    self.error(name.span, format!("field `{}` is given twice", name.text));
+                }
+                given[index] = true;
+            }
+            values.push(index.zip(value));
+        }
+
+        let info = &self.structs[id.0];
+        if info.module != self.module {
+            if let Some(private) = info.fields.iter().find(|field| !field.is_public) {
+                let name = &private.name.text;
+                let message = format!(
+                    "`{shown}` cannot be created here, as its field `{name}` is not public"
+                );
+                self.diagnostics.push(
+                    Diagnostic::error(span, message)
+                        .with_help("use a function of its module that creates it"),
+                );
+                return None;
+            }
+        }
+        let missing: Vec<String> = info
+            .fields
+            .iter()
+            .zip(&given)
+            .filter(|(_, given)| !**given)
+            .map(|(field, _)| format!("`{}`", field.name.text))
+            .collect();
+        if !missing.is_empty() && !is_unnamed {
+            let (noun, verb) = if missing.len() == 1 {
+                ("field", "has")
+            } else {
+                ("fields", "have")
+            };
+            let missing = missing.join(", ");
+            self.error(
+                span,
+                format!("{noun} {missing} of `{shown}` {verb} no value"),
+            );
+            return None;
+        }
+        let values = values.into_iter().collect::<Option<Vec<_>>>()?;
+        Some((hir::ExprKind::Struct(values), ty))
+    }
+
+    /// Checks an expression such as `point.x`.
+    pub(super) fn field(
+        &mut self,
+        base: &ast::Expr,
+        name: &ast::Name,
+    ) -> Option<(hir::ExprKind, Type)> {
+        let base = self.expr(base, None)?;
+        let (index, ty) = self.field_of(base.ty, name)?;
+        Some((hir::ExprKind::Field(Box::new(base), index), ty))
+    }
+
+    /// Finds a field that the current module can use.
+    fn field_of(&mut self, ty: Type, name: &ast::Name) -> Option<(usize, Type)> {
+        let shown = self.show(ty);
+        let Type::Struct(id) = ty else {
+            self.error(name.span, format!("`{shown}` has no fields"));
+            return None;
+        };
+        let index = self.field_index(id, name)?;
+        let info = &self.structs[id.0];
+        let field = info.fields[index];
+        if !field.is_public && info.module != self.module {
+            let name_text = &name.text;
+            self.error(
+                name.span,
+                format!("field `{name_text}` of `{shown}` is not public"),
+            );
+            return None;
+        }
+        Some((index, field.ty?))
+    }
+
+    fn field_index(&mut self, id: StructId, name: &ast::Name) -> Option<usize> {
+        let mut fields = self.structs[id.0].fields.iter();
+        let index = fields.position(|field| field.name.text == name.text);
+        if index.is_none() {
+            let shown = self.show(Type::Struct(id));
+            self.error(
+                name.span,
+                format!("struct `{shown}` has no field `{}`", name.text),
+            );
+        }
+        index
+    }
+
+    /// Finds what an assignment changes.
+    pub(super) fn place(&mut self, target: &ast::Place) -> Option<Place> {
+        let (local, local_type) = self.assignable(&target.variable)?;
+        let mut place = Place {
+            local,
+            local_type,
+            fields: Vec::new(),
+            span: target.variable.span,
+        };
+        for name in &target.fields {
+            let field = self.field_of(place.ty(), name)?;
+            place.fields.push(field);
+            place.span = place.span.to(name.span);
+        }
+        Some(place)
+    }
+}

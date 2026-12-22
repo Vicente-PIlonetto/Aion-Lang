@@ -6,6 +6,7 @@ use aion_diagnostics::Span;
 pub struct Program {
     pub namespace: Option<Path>,
     pub imports: Vec<Import>,
+    pub structs: Vec<Struct>,
     pub functions: Vec<Function>,
 }
 
@@ -47,7 +48,7 @@ pub enum ImportKind {
     /// the last segment of its path.
     Module { name: Name },
     /// `import a.b.{f, g}`. Never empty.
-    Functions(Vec<Name>),
+    Items(Vec<Name>),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -57,14 +58,46 @@ pub struct Function {
     pub name: Name,
     pub params: Vec<Param>,
     /// The type after `->`, if written.
-    pub result: Option<Name>,
+    pub result: Option<TypeRef>,
     pub body: Block,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Param {
     pub name: Name,
-    pub ty: Name,
+    pub ty: TypeRef,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Struct {
+    /// Whether other files may use it.
+    pub is_public: bool,
+    pub name: Name,
+    pub fields: Vec<Field>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Field {
+    /// Whether other files may use it.
+    pub is_public: bool,
+    pub name: Name,
+    pub ty: TypeRef,
+}
+
+/// The name of a type, such as `int` or `geometry.Point`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TypeRef {
+    pub module: Option<Name>,
+    pub name: Name,
+}
+
+impl std::fmt::Display for TypeRef {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if let Some(module) = &self.module {
+            write!(f, "{}.", module.text)?;
+        }
+        f.write_str(&self.name.text)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -80,11 +113,11 @@ pub enum Stmt {
     Let {
         name: Name,
         mutable: bool,
-        ty: Option<Name>,
+        ty: Option<TypeRef>,
         value: Expr,
     },
     Assign {
-        target: Name,
+        target: Place,
         /// The operator of a compound assignment such as `+=`.
         op: Option<BinaryOp>,
         value: Expr,
@@ -117,6 +150,13 @@ pub enum Stmt {
     Break(Span),
     Continue(Span),
     Expr(Expr),
+}
+
+/// What an assignment changes: a variable, or a field such as `line.start.x`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Place {
+    pub variable: Name,
+    pub fields: Vec<Name>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -155,8 +195,19 @@ pub enum ExprKind {
         /// The name before the dot in `math.square(2)`.
         module: Option<Name>,
         callee: Name,
-        args: Vec<Expr>,
+        args: Vec<Arg>,
     },
+    Field {
+        base: Box<Expr>,
+        name: Name,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Arg {
+    /// The name before the colon in `Point(x: 1)`.
+    pub name: Option<Name>,
+    pub value: Expr,
 }
 
 #[derive(Debug, Clone, PartialEq)]

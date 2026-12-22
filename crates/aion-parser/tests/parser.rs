@@ -1,4 +1,4 @@
-use aion_ast::{Block, Expr, ExprKind, ImportKind, Name, Program, Stmt, TemplatePart};
+use aion_ast::{Block, Expr, ExprKind, ImportKind, Program, Stmt, TemplatePart, TypeRef};
 use aion_diagnostics::Diagnostic;
 
 fn parse(text: &str) -> Result<Program, Vec<Diagnostic>> {
@@ -39,17 +39,23 @@ fn show(e: &Expr) -> String {
             callee,
             args,
         } => {
-            let args: Vec<String> = args.iter().map(show).collect();
+            let args: Vec<String> = args
+                .iter()
+                .map(|arg| match &arg.name {
+                    Some(name) => format!("{}: {}", name.text, show(&arg.value)),
+                    None => show(&arg.value),
+                })
+                .collect();
             let module = module.as_ref().map(|name| format!("{}.", name.text));
             let module = module.unwrap_or_default();
             format!("{module}{}[{}]", callee.text, args.join(" "))
         }
+        ExprKind::Field { base, name } => format!("{}.{}", show(base), name.text),
     }
 }
 
-fn show_type(ty: &Option<Name>) -> String {
-    ty.as_ref()
-        .map_or(String::new(), |t| format!(": {}", t.text))
+fn show_type(ty: &Option<TypeRef>) -> String {
+    ty.as_ref().map_or(String::new(), |t| format!(": {t}"))
 }
 
 fn show_block(block: &Block) -> String {
@@ -70,7 +76,11 @@ fn show_stmt(s: &Stmt) -> String {
         }
         Stmt::Assign { target, op, value } => {
             let op = op.map_or("", |op| op.symbol());
-            format!("{} {op}= {}", target.text, show(value))
+            let mut place = target.variable.text.clone();
+            for field in &target.fields {
+                place += &format!(".{}", field.text);
+            }
+            format!("{place} {op}= {}", show(value))
         }
         Stmt::For {
             name,
@@ -146,7 +156,7 @@ fn parses_imports() {
         .map(|import| {
             let names = match &import.kind {
                 ImportKind::Module { name } => name.text.clone(),
-                ImportKind::Functions(names) => {
+                ImportKind::Items(names) => {
                     let names: Vec<_> = names.iter().map(|name| name.text.as_str()).collect();
                     format!("{{{}}}", names.join(" "))
                 }
@@ -169,7 +179,7 @@ fn a_line_break_ends_a_path() {
     ] {
         assert_eq!(
             errors(&format!("{text}\nfn main() {{}}")),
-            [format!("expected a function, found {found}")],
+            [format!("expected a function or struct, found {found}")],
             "{text}"
         );
     }
@@ -179,15 +189,12 @@ fn a_line_break_ends_a_path() {
 fn calls_to_modules_are_qualified_by_one_name() {
     assert_eq!(body("1 + m.f(2, m.g()) * 3"), ["(+ 1 (* m.f[2 m.g[]] 3))"]);
     let errors_of = |text: &str| errors(&format!("fn main() {{ {text} }}"));
-    assert_eq!(errors_of("a.b"), ["expected `(`, found `}`"]);
-    assert_eq!(errors_of("a.b.c()"), ["expected `(`, found `.`"]);
-    assert_eq!(
-        errors_of("a.1()"),
-        ["expected a function name, found an integer"]
-    );
+    assert_eq!(errors_of("a.b.c()"), ["methods are not supported yet"]);
+    assert_eq!(errors_of("f().g()"), ["methods are not supported yet"]);
+    assert_eq!(errors_of("a.1()"), ["expected a name, found an integer"]);
     assert_eq!(
         errors("import a.{}\nfn main() {}"),
-        ["expected a function name, found `}`"]
+        ["expected a function or struct name, found `}`"]
     );
     assert_eq!(
         errors("public import a\nfn main() {}"),
@@ -278,16 +285,20 @@ fn unclosed_block_points_at_its_opening_brace() {
     assert_eq!(errors[0].span.start, 10);
 }
 
+/// Runs a test with the stack that `parse` asks for, which test threads lack.
+fn with_large_stack<T: Send + 'static>(run: impl FnOnce() -> T + Send + 'static) -> T {
+    let thread = std::thread::Builder::new().stack_size(8 << 20);
+    thread.spawn(run).unwrap().join().unwrap()
+}
+
 #[test]
 fn extreme_nesting_is_an_error_not_a_crash() {
     let too_deep = ["expression is too complex"];
     let n = 100_000;
     let parens = format!("fn main() {{ {}1{} }}", "(".repeat(n), ")".repeat(n));
-    assert_eq!(errors(&parens), too_deep);
-    assert_eq!(
-        errors(&format!("fn main() {{ {}1 }}", "-".repeat(n))),
-        too_deep
-    );
+    assert_eq!(with_large_stack(move || errors(&parens)), too_deep);
+    let signs = format!("fn main() {{ {}1 }}", "-".repeat(n));
+    assert_eq!(with_large_stack(move || errors(&signs)), too_deep);
     assert_eq!(
         errors(&format!("fn main() {{ 1{} }}", " + 1".repeat(n))),
         too_deep
@@ -332,10 +343,10 @@ fn parses_parameters_and_results() {
     let params: Vec<_> = f
         .params
         .iter()
-        .map(|p| (p.name.text.as_str(), p.ty.text.as_str()))
+        .map(|p| (p.name.text.as_str(), p.ty.name.text.as_str()))
         .collect();
     assert_eq!(params, [("a", "int"), ("b", "bool")]);
-    assert_eq!(f.result.as_ref().unwrap().text, "string");
+    assert_eq!(f.result.as_ref().unwrap().to_string(), "string");
     assert!(program.functions[1].params.is_empty() && program.functions[1].result.is_none());
 }
 
@@ -350,9 +361,9 @@ fn malformed_statements_and_signatures_are_explained() {
             "expected `,` or `)`, found name `b`",
             "expected a variable name, found `=`",
             "expected `=`, found an integer",
-            "only a variable can be assigned to",
-            "only a variable can be assigned to",
-            "only a variable can be assigned to",
+            "only a variable or its fields can be assigned to",
+            "only a variable or its fields can be assigned to",
+            "only a variable or its fields can be assigned to",
         ]
     );
 }
@@ -421,7 +432,7 @@ fn parses_for_and_compound_assignment() {
         [
             "expected `..` or `..=`, found `{`",
             "expected `in`, found an integer",
-            "only a variable can be assigned to",
+            "only a variable or its fields can be assigned to",
             "expected a line break or `;`, found `..`",
         ]
     );
@@ -453,5 +464,64 @@ fn bad_interpolations_are_reported() {
     assert_eq!(in_main(r#""{a b}""#), ["expected `}`, found name `b`"]);
     assert_eq!(in_main(r#""{a:2}""#), ["expected `}`, found `:`"]);
     let nested = format!("{}1{}", "\"{".repeat(5000), "}\"".repeat(5000));
-    assert_eq!(in_main(&nested), ["expression is too complex"]);
+    let found = with_large_stack(move || in_main(&nested));
+    assert_eq!(found, ["expression is too complex"]);
+}
+
+#[test]
+fn parses_structs() {
+    let program = parse(
+        "struct A { x: int, public y: m.B; z: C\n  w: D, }\npublic struct E {\n  a: int\n}\nfn main() {}",
+    )
+    .unwrap();
+    let structs: Vec<_> = program
+        .structs
+        .iter()
+        .map(|s| {
+            let fields: Vec<_> = s
+                .fields
+                .iter()
+                .map(|f| (f.is_public, format!("{}: {}", f.name.text, f.ty)))
+                .collect();
+            (s.is_public, s.name.text.clone(), fields)
+        })
+        .collect();
+    let field = |text: &str| (false, text.to_string());
+    assert_eq!(
+        structs,
+        [
+            (
+                false,
+                "A".to_string(),
+                vec![
+                    field("x: int"),
+                    (true, "y: m.B".to_string()),
+                    field("z: C"),
+                    field("w: D")
+                ]
+            ),
+            (true, "E".to_string(), vec![field("a: int")]),
+        ]
+    );
+    assert_eq!(
+        errors("struct A { x: int y: int }\nstruct { x: int }\nstruct B { fn }\nfn main() {}"),
+        [
+            "expected a line break or `,`, found name `y`",
+            "expected a struct name, found `{`",
+            "expected a field name, found `fn`",
+        ]
+    );
+}
+
+#[test]
+fn fields_bind_tighter_than_operators() {
+    assert_eq!(body("-a.b.c * f(1).d"), ["(* (- a.b.c) f[1].d)"]);
+    assert_eq!(body("P(x: 1, y: a.b).x"), ["P[x: 1 y: a.b].x"]);
+    assert_eq!(body("a.b.c += 1\na.b = 2"), ["a.b.c += 1", "a.b = 2"]);
+    let chain = format!("fn main() {{ a{} }}", ".b".repeat(5000));
+    assert_eq!(errors(&chain), ["expression is too complex"]);
+    assert_eq!(
+        errors("fn main() { f().a = 1 }"),
+        ["only a variable or its fields can be assigned to"]
+    );
 }

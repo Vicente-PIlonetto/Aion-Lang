@@ -69,7 +69,7 @@ fn function_names_are_unique_and_cannot_shadow_print() {
     assert_eq!(
         errors("fn main() {}\nfn a() {}\nfn a() {}\nfn print() {}"),
         [
-            "function `a` is already defined",
+            "`a` is already defined",
             "`print` is a built-in function and cannot be redefined"
         ]
     );
@@ -659,19 +659,197 @@ fn imports_are_checked() {
         messages,
         [
             (0, "a module named `math` is already imported"),
-            (0, "function `closed` of module `a.math` is not public"),
-            (0, "module `a.math` has no function `none`"),
+            (0, "`closed` of module `a.math` is not public"),
+            (0, "module `a.math` has no `none`"),
             (0, "`open` is already defined or imported"),
             (0, "`twice` is already defined or imported"),
             (0, "expected `int`, found `bool`"),
-            (0, "function `closed` of module `a.math` is not public"),
-            (0, "module `a.math` has no function `none`"),
+            (0, "`closed` of module `a.math` is not public"),
+            (0, "module `a.math` has no `none`"),
             (0, "unknown module `text`"),
             (0, "`math` is a variable, not a module"),
             (0, "unknown function `closed`"),
             (0, "`math` is a variable, not a module"),
             (1, "unknown function `twice`"),
             (1, "unknown module `main`"),
+        ]
+    );
+}
+
+#[test]
+fn struct_declarations_are_checked() {
+    assert_eq!(
+        errors(
+            "fn main() {}
+            struct Empty {}
+            struct Twice { a: int, a: int }
+            struct Bad { a: Missing, b: void, c: main }
+            struct int { a: bool }
+            struct print { a: bool }
+            fn Twice() {}
+            struct Itself { a: Itself }
+            struct A { b: B }
+            struct B { n: int, a: A }"
+        ),
+        [
+            "`int` is a built-in type and cannot be redefined",
+            "`print` is a built-in function and cannot be redefined",
+            "`Twice` is already defined",
+            "a struct needs at least one field",
+            "field `a` is already declared",
+            "unknown type `Missing`",
+            "`void` can only be used as a result type",
+            "`main` is a function, not a type",
+            "struct `Itself` contains itself",
+            "struct `A` contains itself",
+        ]
+    );
+}
+
+#[test]
+fn structs_that_grow_too_large_are_rejected() {
+    let mut text = "fn main() {}\nstruct S0 { a: int }\n".to_string();
+    for i in 1..200 {
+        let inner = i - 1;
+        text += &format!("struct S{i} {{ a: S{inner}, b: S{inner} }}\n");
+    }
+    assert!(errors(&text)[0].ends_with("is too large"));
+    // The deepest struct comes first, so checking it visits all the others.
+    let chain: Vec<_> = (0..50_000)
+        .map(|i| format!("struct C{i} {{ a: C{} }}\n", i + 1))
+        .collect();
+    let text = format!(
+        "fn main() {{}}\n{}struct C50000 {{ a: int }}",
+        chain.concat()
+    );
+    assert!(errors(&text)[0].ends_with("is too large"));
+    // The chain ends past the depth limit in a struct with more fields.
+    let chain: Vec<_> = (0..1000)
+        .map(|i| format!("struct C{i} {{ a: C{} }}\n", i + 1))
+        .collect();
+    let end = "struct C1000 { a: C1001, b: int }\nstruct C1001 { a: int }";
+    let text = format!("fn main() {{}}\n{}{end}", chain.concat());
+    assert!(errors(&text)[0].ends_with("is too large"));
+}
+
+#[test]
+fn public_items_cannot_use_private_structs() {
+    assert_eq!(
+        errors(
+            "fn main() {}
+            struct Hidden { public a: int }
+            public struct Shown { public h: Hidden, h2: Hidden }
+            public fn f(a: int, b: Hidden) -> Hidden { return b }
+            public fn g(s: Shown) -> Shown { return s }
+            fn own(h: Hidden) -> Hidden { return h }"
+        ),
+        [
+            "struct `Hidden` is not public, but this field is",
+            "struct `Hidden` is not public, but function `f` is",
+            "struct `Hidden` is not public, but function `f` is",
+        ]
+    );
+}
+
+#[test]
+fn struct_values_are_checked() {
+    let diagnostics = check(
+        "struct P { x: int, y: u8 }
+        struct Q { p: P }
+        fn f(n: int) {}
+        fn main() {
+            let p = P(x: 1, y: 300)
+            P(x: 1)
+            P(x: true, z: 1, y: 1, x: 2)
+            P(1, 2)
+            f(n: 1)
+            var q = Q(p: P(x: 1, y: 2))
+            q.p.z = 1
+            q.p.y = 256
+            q.p.x += true
+            q.p = q
+            let r = q
+            r.p.x = 1
+            print(q)
+            print(\"{q.p}\")
+            print(q == q)
+            print(q.p.x.y)
+            print(P)
+            P = 1
+            let n: P = 1
+            let s: string = q
+            print(string(q) + \"\" + q)
+            f = 1
+        }",
+    )
+    .unwrap_err();
+    let messages: Vec<_> = diagnostics.iter().map(|d| d.message.as_str()).collect();
+    assert_eq!(
+        messages,
+        [
+            "integer literal does not fit in `u8`",
+            "field `y` of `P` has no value",
+            "expected `int`, found `bool`",
+            "struct `P` has no field `z`",
+            "field `x` is given twice",
+            "the fields of `P` must be given by name",
+            "only the fields of a struct are given by name",
+            "struct `P` has no field `z`",
+            "integer literal does not fit in `u8`",
+            "operator `+` cannot be applied to `int` and `bool`",
+            "expected `P`, found `Q`",
+            "`r` is declared with `let` and cannot change",
+            "cannot print a value of type `Q`",
+            "cannot convert `P` to `string`",
+            "operator `==` cannot be applied to `Q` and `Q`",
+            "`int` has no fields",
+            "type `P` is not a value",
+            "type `P` cannot be assigned to",
+            "expected `P`, found `int`",
+            "expected `string`, found `Q`",
+            "cannot convert `Q` to `string`",
+            "function `f` cannot be assigned to",
+        ]
+    );
+}
+
+#[test]
+fn other_modules_see_only_public_structs_and_fields() {
+    let errors = check_modules(&[
+        (
+            "main",
+            "import m
+            import m.{Hidden}
+            struct Open { a: int }
+            fn main() {
+                let h: m.Hidden = m.open()
+                let o = m.open()
+                print(o.shown + o.secret)
+                let p = m.Open(shown: 1, secret: 2)
+                let q: Open = o
+                print(m.shown)
+                let r: n.Open = o
+            }",
+        ),
+        (
+            "m",
+            "struct Hidden { public a: int }
+            public struct Open { public shown: int, secret: int }
+            public fn open() -> Open { return Open(shown: 1, secret: 2) }",
+        ),
+    ])
+    .unwrap_err();
+    let messages: Vec<_> = errors.iter().map(|(_, e)| e.message.as_str()).collect();
+    assert_eq!(
+        messages,
+        [
+            "`Hidden` of module `m` is not public",
+            "`Hidden` of module `m` is not public",
+            "field `secret` of `m.Open` is not public",
+            "`m.Open` cannot be created here, as its field `secret` is not public",
+            "expected `Open`, found `m.Open`",
+            "module `m` is not a value",
+            "unknown module `n`",
         ]
     );
 }

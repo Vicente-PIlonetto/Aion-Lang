@@ -10,6 +10,8 @@ pub enum Type {
     Float,
     Bool,
     String,
+    /// Copied as a whole, with all its fields.
+    Struct(StructId),
     Void,
 }
 
@@ -77,21 +79,26 @@ impl Type {
     }
 }
 
-impl std::fmt::Display for Type {
+impl std::fmt::Display for IntType {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Type::Int(IntType { bits: 64, signed }) => {
-                f.write_str(if *signed { "int" } else { "uint" })
-            }
-            Type::Int(IntType { bits, signed }) => {
-                write!(f, "{}{bits}", if *signed { "i" } else { "u" })
-            }
-            Type::Float => f.write_str("float"),
-            Type::Bool => f.write_str("bool"),
-            Type::String => f.write_str("string"),
-            Type::Void => f.write_str("void"),
+        match (self.bits, self.signed) {
+            (64, true) => f.write_str("int"),
+            (64, false) => f.write_str("uint"),
+            (bits, true) => write!(f, "i{bits}"),
+            (bits, false) => write!(f, "u{bits}"),
         }
     }
+}
+
+/// An index into `Program::structs`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StructId(pub usize);
+
+/// A struct never contains itself.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Struct {
+    /// The type of each field, in order. Never empty.
+    pub fields: Vec<Type>,
 }
 
 /// An index into `Program::functions`.
@@ -102,6 +109,7 @@ pub struct FunctionId(pub usize);
 pub struct Program {
     /// The name of each module. The first is the one with `main`.
     pub modules: Vec<String>,
+    pub structs: Vec<Struct>,
     pub functions: Vec<Function>,
     pub main: FunctionId,
 }
@@ -135,8 +143,14 @@ pub struct Local {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Stmt {
-    /// Initializes or changes a variable. The types match.
-    Store(LocalId, Expr),
+    /// Initializes or changes a variable, or only the part of it that `path`
+    /// leads to: the index of a field, of a field in that one, and so on. The
+    /// types match.
+    Store {
+        local: LocalId,
+        path: Vec<usize>,
+        value: Expr,
+    },
     Return(Option<Expr>),
     /// Runs the body of the first condition that is true, else `otherwise`.
     If {
@@ -196,6 +210,11 @@ pub enum ExprKind {
     Or(Box<Expr>, Box<Expr>),
     /// The arguments match the parameters and run from left to right.
     Call(FunctionId, Vec<Expr>),
+    /// Creates a struct. Gives each field, by index, a value once. The values
+    /// run in this order, which may differ from that of the fields.
+    Struct(Vec<(usize, Expr)>),
+    /// The field of a struct with this index.
+    Field(Box<Expr>, usize),
     /// Converts a number to the expression's type. Fractions are cut off when
     /// converting to an integer. Panics if the result does not fit.
     Convert(Box<Expr>),
@@ -203,7 +222,8 @@ pub enum ExprKind {
     ToString(Box<Expr>),
     /// Joins two or more strings.
     Concat(Vec<Expr>),
-    /// The built-in `print`: writes any value but `void`, and a newline.
+    /// The built-in `print`: writes a number, `bool` or `string`, and
+    /// a newline.
     Print(Box<Expr>),
 }
 

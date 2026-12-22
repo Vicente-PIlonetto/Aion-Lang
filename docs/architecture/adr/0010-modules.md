@@ -15,13 +15,13 @@ Status: accepted, 2026-12-22
   - `import app.math`, used as `math.square(2)`;
   - `import app.math as m`, used as `m.square(2)`;
   - `import app.math.{square, half}`, used as `square(2)`.
-- Only functions declared with `public` can be used from other files. Imports are not
+- Only functions and structs declared with `public` can be used from other files. Imports are not
   passed on: importing a module gives no access to what it imports.
 - Modules can import each other. Nothing runs when a module is imported.
 - `main` is special only in the main file.
 - Two modules, or two functions, cannot go by the same name in a file. A module and a
-  function can, since `f.g()` and `f()` cannot be confused. A variable hides a module with its name, as it
-  hides a function.
+  function can, since `f.g()` and `f()` cannot be confused. A variable hides a module
+  with its name, as it hides a function.
 
 ## Consequences
 
