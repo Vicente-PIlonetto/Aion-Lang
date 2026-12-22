@@ -32,7 +32,7 @@ Recorded as ADRs, linked from `ARCHITECTURE.md`. In addition:
 
 - A function with more than 128 KiB of variables can still crash on stack overflow
   (ADR 0009).
-- Tested on x86_64 Linux, and in CI on macOS. Windows is untested.
+- Tested on x86_64 Linux, and in CI on macOS and Windows.
 - The minimum clang version (15) is reasoned, not tested.
 
 ## Next

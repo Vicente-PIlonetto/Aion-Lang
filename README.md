@@ -91,7 +91,7 @@ stop the program with a location too, instead of giving a wrong result.
 | **Operators** | `+ - * / %`, comparisons, `&& \|\| !`, joining and interpolating strings | Slicing, indexing and searching strings |
 | **Statements** | `let`, `var`, assignment, `return`, `if`, `while`, `loop`, `for` over ranges | `match`, `for` over collections |
 | **Output** | `print` for one value | Files, input, formatting |
-| **Platforms** | x86_64 Linux, macOS in CI | Windows and everything else is untested |
+| **Platforms** | x86_64 Linux; macOS and Windows in CI | Everything else is untested |
 
 The compiler rejects what is missing with an error. Executables are still built without
 optimization or debug information.
