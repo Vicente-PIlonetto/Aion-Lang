@@ -13,15 +13,15 @@ No version has been released yet: 0.1.0-dev has all of what is marked as done be
 | 0.2 | Basic language | Done |
 | 0.3 | Modules, data and levels | Done |
 | 0.4 | Memory and C | Done |
-| 0.5 | Systems | Done, but for Harpia |
+| 0.5 | Systems | Done |
 | **0.6** | Objects | **Next** |
 | 0.7 | Runtime | Planned |
 | 0.8 | Library | Planned |
 | 0.9 | Ecosystem | Planned |
 | **First stable** | Stable | Named after its year, as in 27.0 |
 
-Memory and systems used to come after objects. They moved ahead because calling C, and the
-first parts of Harpia, depend on them and not on classes. In older documents, 0.4 stands for
+Memory and systems used to come after objects. They moved ahead because calling C, and later
+Harpia Linux, depend on them and not on classes. In older documents, 0.4 stands for
 objects, 0.5 for memory and 0.6 for systems.
 
 ## What works
@@ -43,10 +43,6 @@ objects, 0.5 for memory and 0.6 for systems.
 ### Left from 0.1
 
 - Continuous fuzzing.
-
-### Left from 0.5
-
-- The first part of Harpia, whose scope is not written down yet.
 
 ### 0.6 Objects
 
@@ -98,7 +94,8 @@ It comes when it is solid, not on a date. Besides the versions before it:
 - A review of all `unsafe` parts and of the runtime.
 - Linux, macOS and Windows required in CI.
 - Calls to and from C, and to Rust through the C ABI, tested on each supported platform.
-- Real programs written in AION, including the first parts of Harpia.
+- Real programs written in AION, including first parts of
+  [Harpia Linux](https://github.com/Vicente-PIlonetto/harpia-linux).
 
 ## Other languages
 

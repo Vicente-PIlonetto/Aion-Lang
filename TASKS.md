@@ -76,7 +76,6 @@ ADR 0029 describes it.
 - [x] Sections, linker scripts, assembly files and the entry of a program
 - [x] Small kernels that start in QEMU, also in CI
 - [x] Variables outside functions, which interrupts need
-- [ ] The first part of Harpia, once its owner says what it is
 - [ ] Pages about it on the site
 
 ## Tools
