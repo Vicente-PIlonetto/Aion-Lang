@@ -82,8 +82,25 @@ impl Struct<'_> {
     pub fn lower(&self) -> hir::Struct {
         let tag = self.variants.is_some().then_some(TAG);
         let fields = self.fields.iter().filter_map(|field| field.ty);
+        let shape = |name: &ast::Name, values: Range<usize>| hir::Shape {
+            name: name.text.clone(),
+            fields: values
+                .map(|index| {
+                    let place = index + usize::from(tag.is_some());
+                    (place, self.fields[index].name.text.clone())
+                })
+                .collect(),
+        };
         hir::Struct {
             fields: tag.into_iter().chain(fields).collect(),
+            shapes: match &self.variants {
+                Some(variants) => variants
+                    .iter()
+                    .map(|variant| shape(variant.name, variant.values.clone()))
+                    .collect(),
+                None => vec![shape(self.name, 0..self.fields.len())],
+            },
+            is_enum: tag.is_some(),
         }
     }
 }
@@ -657,6 +674,7 @@ impl<'a> Checker<'a> {
             Type::Float(_) => "float".to_string(),
             Type::Bool => "bool".to_string(),
             Type::String => "string".to_string(),
+            Type::Error => "error".to_string(),
             Type::Void => "void".to_string(),
             Type::List(id) => format!("{LIST}[{}]", self.show(self.lists[id.0])),
             Type::Map(id) => {

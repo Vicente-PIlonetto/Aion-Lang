@@ -396,3 +396,11 @@ fn offers_what_maps_have() {
         ]
     );
 }
+
+#[test]
+fn offers_types_of_errors() {
+    let dir = workdir("errortypes");
+    let text =
+        "struct NotFound:\n    path: string\ntry: raise NotFound(path: \"a\")\nexcept Not|: pass";
+    assert_eq!(own(&dir, text), ["NotFound: struct NotFound"]);
+}

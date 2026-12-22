@@ -239,16 +239,27 @@ pub enum Stmt {
     },
     Try {
         body: Block,
-        /// The variable for the error, if it has a name.
-        error: Option<Name>,
-        /// Only left out if there is a `finally`.
-        handler: Option<Block>,
+        /// Only empty if there is a `finally`.
+        handlers: Vec<Handler>,
         /// The block of `finally`.
         last: Option<Block>,
     },
     Break(Span),
     Continue(Span),
     Expr(Expr),
+}
+
+/// What to do for the errors of a `Try`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Handler {
+    /// From the keyword to what is before the body.
+    pub span: Span,
+    /// Without one, it handles every error. In `catch NotFound { }` the name of the type
+    /// is in `name`, as only the type checker can tell it from that of a variable.
+    pub ty: Option<TypeRef>,
+    /// The variable for the error.
+    pub name: Option<Name>,
+    pub body: Block,
 }
 
 /// One or more patterns and what to do for them.

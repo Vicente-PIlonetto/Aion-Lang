@@ -140,8 +140,6 @@ impl<'a> Place<'a> {
                     | TokenKind::Struct
                     | TokenKind::Enum
                     | TokenKind::For
-                    | TokenKind::Catch
-                    | TokenKind::Except
                     | TokenKind::Namespace
             )
     }
@@ -190,7 +188,10 @@ impl<'a> Place<'a> {
     fn keywords(&self, found: &[Completion]) -> Vec<&'static str> {
         let previous = self.previous(1);
         let is_high = self.level == Level::High;
-        if matches!(previous, TokenKind::Dot) {
+        if matches!(
+            previous,
+            TokenKind::Dot | TokenKind::Catch | TokenKind::Except
+        ) {
             return Vec::new();
         }
         let starts_statement = self.starts_line

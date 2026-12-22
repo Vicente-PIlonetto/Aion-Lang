@@ -8,6 +8,9 @@
   variants, modules, types and keywords. They come from the new command `aion complete`.
 - Maps, as in `{"ana": 30}`, with the type `map[string, int]`: `m[key]`, `get`, `contains`,
   `remove`, `clear`, `keys`, `values`, `len` and `for key in m`.
+- Errors with a type: `raise` accepts structs and enums, and `except NotFound as error`
+  handles only those.
+- `print`, `println` and `string` write structs and enums, as in `Point(x: 1, y: 2)`.
 - Parameters with a default, as in `fn greet(name: string, greeting: string = "Hello")`.
 - `std.io`: `input`, which writes a question and reads the answer, `delete_file` and
   `list_folder`.

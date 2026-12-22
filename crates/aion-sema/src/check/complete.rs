@@ -132,6 +132,25 @@ impl Checker<'_> {
             }
             return;
         }
+        let mut found = self.own_types();
+        let short: &[&str] = if self.is_low() { &[] } else { SHORT_NUMBERS };
+        for name in NUMBERS.iter().chain(short) {
+            found.push(Completion::new(*name, "type", ""));
+        }
+        for name in ["bool", "string", "void", "list", "map"] {
+            found.push(Completion::new(name, "type", ""));
+        }
+        self.offer(found);
+    }
+
+    /// Offers what can be after `catch` or `except`, besides a new name.
+    pub(super) fn complete_errors(&mut self) {
+        let found = self.own_types();
+        self.offer(found);
+    }
+
+    /// The structs and enums that a file can use, and the modules that have others.
+    fn own_types(&self) -> Vec<Completion> {
         let names = &self.names[self.module];
         let mut found: Vec<_> = names
             .items
@@ -146,14 +165,7 @@ impl Checker<'_> {
         for name in names.modules.keys() {
             found.push(Completion::new(*name, "module", ""));
         }
-        let short: &[&str] = if self.is_low() { &[] } else { SHORT_NUMBERS };
-        for name in NUMBERS.iter().chain(short) {
-            found.push(Completion::new(*name, "type", ""));
-        }
-        for name in ["bool", "string", "void", "list", "map"] {
-            found.push(Completion::new(name, "type", ""));
-        }
-        self.offer(found);
+        found
     }
 
     /// Offers what other modules can use of a module.

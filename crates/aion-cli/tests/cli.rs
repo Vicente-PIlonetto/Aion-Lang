@@ -2519,6 +2519,8 @@ fn printing_builds_no_string_and_waits_for_every_part() {
     assert!(
         !calls
             .iter()
+            // The text of an error is not a new one.
+            .filter(|line| !line.contains("string_from_error"))
             .any(|line| line.contains("string_append") || line.contains("string_from")),
         "{calls:?}"
     );
@@ -3067,4 +3069,74 @@ fn input_asks_and_reads_the_answer() {
     let out = run_with_input("askinput", text, "José\n\n".as_bytes());
     let expected = "Name: <José> <>\nMore? there is no more input\n";
     assert_eq!(stdout(&out), expected, "{}", stderr(&out));
+}
+
+#[test]
+fn errors_have_types() {
+    let text = r#"levelDefine: high
+enum FileError:
+    NotFound(path: string)
+    Broken
+struct Bad:
+    line: int
+    words: list[string]
+fn load(n):
+    if n == 0: raise FileError.NotFound("a{n}")
+    if n == 1: raise FileError.Broken
+    if n == 2: raise Bad(line: 3, words: ["x{n}", "y"])
+    if n == 3: raise "just {n}"
+    return "ok{n}"
+fn mid(n):
+    held = ["h{n}"]
+    try: return held + [load(n)]
+    except Bad as error:
+        held = error.words
+        raise error
+    except FileError: raise Bad(line: 1, words: held)
+    finally: held.append("z{n}")
+for n in 0..5:
+    try: println(mid(n))
+    except Bad as error: println("{error} {error.words}")
+    except error:
+        println(error)
+        try: raise error
+        except again: println(again)
+    try:
+        try: load(n)
+        except FileError as e: println(e)
+    except error: println("out {error}")
+"#;
+    let expected = "Bad(line: 1, words: [\"h0\"]) [\"h0\"]\nNotFound(path: \"a0\")\n\
+                    Bad(line: 1, words: [\"h1\"]) [\"h1\"]\nBroken\n\
+                    Bad(line: 3, words: [\"x2\", \"y\"]) [\"x2\", \"y\"]\n\
+                    out Bad(line: 3, words: [\"x2\", \"y\"])\n\
+                    just 3\njust 3\nout just 3\n[\"h4\", \"ok4\"]\n";
+    assert_eq!(output_without_leaks("errortypes", text), expected);
+}
+
+#[test]
+fn an_error_passes_a_try_that_is_not_for_it() {
+    let text = "levelDefine: medium\nimport std.string\nstruct A { x: int }\n\
+                enum B { None, Some(text: string) }\nfn main() throws {\n    \
+                try {\n        throw B.Some(\"a\\\"b\")\n    } catch A {\n        \
+                println(\"A\")\n    } finally {\n        \
+                try { throw \"other\" } catch { }\n    }\n}\n";
+    let out = with_files("passeson", &[("a.aion", text)], &["run", "a.aion"]);
+    let expected = "unhandled error: Some(text: \"a\\\"b\") at a.aion:7:9\n";
+    assert_eq!(stderr(&out), expected);
+    assert_eq!(out.status.code(), Some(101));
+}
+
+#[test]
+fn structs_and_enums_can_be_printed() {
+    let text = "levelDefine: high\nstruct P:\n    x: int\n    names: list[string]\n    inner: list[P]\n\
+                enum E:\n    A\n    B(p: P, f: f32)\n\
+                p = P(x: -1, names: [\"a\"], inner: [P(x: 2, names: [], inner: [])])\n\
+                println(p)\nprint(E.A)\nprintln(\" {E.B(p.inner[0], 0.5)}\")\nprintln({1: E.A})\n\
+                println(string(p.inner[0]) + \"!\")\n";
+    let small = "P(x: 2, names: [], inner: [])";
+    let expected = format!(
+        "P(x: -1, names: [\"a\"], inner: [{small}])\nA B(p: {small}, f: 0.5)\n{{1: A}}\n{small}!\n"
+    );
+    assert_eq!(output_without_leaks("printstruct", text), expected);
 }

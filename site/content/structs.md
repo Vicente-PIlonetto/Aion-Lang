@@ -92,6 +92,26 @@ Both sides must be of the same struct. There is no order, so `<` does not work.
 
 Put `public` before a struct to use it in other files, and before each field they may read or change. A struct with a private field can only be created in its own file, so that file controls what goes into it. [Modules](modules.md) has an example.
 
+## Print
+
+`print`, `println` and `string` write a struct with the names of its fields, which helps to find mistakes:
+
+```aion
+struct Point:
+    x: int
+    y: int
+
+println(Point(x: 1, y: 2))
+println("from {Point(x: 0, y: 0)}")
+```
+
+```output
+Point(x: 1, y: 2)
+from Point(x: 0, y: 0)
+```
+
+An [enum](enums.md) is written as its variant, as in `Circle(radius: 2.0)`.
+
 ## Not there yet
 
-Structs cannot have methods, and `print` and `println` do not accept them. Print the fields instead.
+Structs cannot have methods.

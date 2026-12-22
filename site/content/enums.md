@@ -111,4 +111,4 @@ true
 
 ## Not there yet
 
-`print` and `println` do not accept enums, and `match` cannot look inside a variant within a variant or give a value.
+`match` cannot look inside a variant within a variant or give a value.

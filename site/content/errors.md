@@ -41,7 +41,7 @@ error: unknown name `live`
 
 ## Handle an error
 
-`raise` ends a function with an error, which is a text. `try` runs a block, and `except` takes over if something in it fails:
+`raise` ends a function with an error, such as a text. `try` runs a block, and `except` takes over if something in it fails:
 
 ```aion
 for text in ["ana", ""]:
@@ -79,6 +79,45 @@ fn open_door(number: int):
 start
 unhandled error: door 3 is locked at main.aion:5:5
 ```
+
+## Errors with a type
+
+A text is enough to tell the user what happened. When the program has to react to each problem in its own way, raise a [struct](structs.md) or an [enum](enums.md), and write its name after `except`:
+
+```aion
+struct NotFound:
+    path: string
+
+struct Locked:
+    path: string
+    owner: string
+
+for path in ["a.txt", "b.txt", "c.txt"]:
+    try:
+        open_note(path)
+    except NotFound as error:
+        println("There is no {error.path}")
+    except Locked as error:
+        println("Ask {error.owner} to close {error.path}")
+    except error:
+        println("Something else: {error}")
+
+fn open_note(path: string):
+    if path == "a.txt": raise NotFound(path: path)
+    if path == "b.txt": raise Locked(path: path, owner: "Bia")
+    raise "the disk is full"
+```
+
+```output
+There is no a.txt
+Ask Bia to close b.txt
+Something else: the disk is full
+```
+
+- The first `except` for the type of the error runs. If there is none, the error goes on to the next `try`.
+- `except error` handles all the others, so it comes last. There the error is its text, such as `NotFound(path: "a.txt")`. `raise error` still passes on the original one.
+- `except NotFound:` works when what the error holds does not matter.
+- To handle several problems together, make them the variants of one enum and use `match`.
 
 ## Finish in any case
 
@@ -168,6 +207,33 @@ error: `half` can fail, but nothing handles its error
   = help: put it inside a `try`, or write `throws` before the `{` of this function
 ```
 
+Errors with a type work the same way, as in `catch NotFound as error { }`. `throws` does not say which types there are, so a `try` that handles only some of them still needs a last `catch`, or `throws` in its function:
+
+```aion
+levelDefine: medium
+
+struct Odd { number: int }
+
+fn main() {
+    try {
+        println(half(7))
+    } catch Odd as error {
+        println("{error.number} is odd")
+    } catch error {
+        println(error)
+    }
+}
+
+fn half(n: int) -> int throws {
+    if n % 2 != 0 { throw Odd(number: n) }
+    return n / 2
+}
+```
+
+```output
+7 is odd
+```
+
 A function that writes `throws` can call others that fail without a `try`, and passes their errors on. High-level functions do not write it, as the compiler finds out which ones can fail.
 
 ## Panics
@@ -196,7 +262,3 @@ These cause a panic:
 `try` does not handle a panic. Check first what could cause it, as in `if count == 0: raise "nothing to count"`.
 
 Everything printed before the panic is still written. The message goes to standard error, and the program ends with exit code 101.
-
-## Not there yet
-
-Errors have no types of their own, only a text.

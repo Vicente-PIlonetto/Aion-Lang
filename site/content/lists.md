@@ -250,4 +250,4 @@ println(grid)
 
 ## Not there yet
 
-Lists of structs or enums cannot be printed or sorted.
+Lists of structs or enums cannot be sorted.

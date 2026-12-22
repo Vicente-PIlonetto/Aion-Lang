@@ -16,6 +16,8 @@ pub enum Type {
     List(ListId),
     /// Copied like a list.
     Map(MapId),
+    /// Any error, together with its type. Programs cannot name it.
+    Error,
     Void,
 }
 
@@ -124,6 +126,17 @@ pub struct MapId(pub usize);
 pub struct Struct {
     /// The type of each field, in order. Never empty.
     pub fields: Vec<Type>,
+    /// How to write its values: once for a struct, and once for each variant of an enum,
+    /// in the order of the numbers in the first field.
+    pub shapes: Vec<Shape>,
+    pub is_enum: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Shape {
+    pub name: String,
+    /// The index and the name of each field.
+    pub fields: Vec<(usize, String)>,
 }
 
 /// An index into `Program::functions`.
@@ -220,19 +233,25 @@ pub enum Stmt {
         inclusive: bool,
         body: Vec<Stmt>,
     },
-    /// Ends the innermost `Try` around it, or else the function, with an error.
+    /// Ends the innermost `Try` around it, or else the function, with an error: a
+    /// `String`, an `Error`, or a list whose only element is a struct or enum.
     Throw(Expr),
+    /// The same with the error in a variable, which no handler of its `Try` was for.
+    PassOn(LocalId),
     /// Runs the body. If something in it ends with an error, that becomes the value
-    /// of the variable, a string, and the handler runs.
+    /// of the variable, an `Error`, and the handler runs.
     Try {
         body: Vec<Stmt>,
         error: LocalId,
+        /// The types of errors that the handler is for, in lists as `Throw` has them. It
+        /// passes the others on. `None` if it handles all.
+        handled: Option<Vec<ListId>>,
         handler: Vec<Stmt>,
     },
     /// Runs the body and then `last`, also if the body is left by an error, `return`,
     /// `break` or `continue`, which goes on afterwards. Nothing but an error leaves
     /// `last` early, and it replaces what was going on. An error that waits for `last`
-    /// is kept in the variable, a string.
+    /// is kept in the variable, an `Error`.
     Finally {
         body: Vec<Stmt>,
         error: LocalId,
@@ -323,6 +342,10 @@ pub enum ExprKind {
     List(Vec<Expr>),
     /// An element of a list.
     Element(Box<Expr>, Index),
+    /// Whether the error in a variable is the element of a list of this type.
+    IsError(LocalId, ListId),
+    /// The struct or enum in an error, after `IsError` told that it has this type.
+    ErrorValue(LocalId),
     /// Creates a map from keys and values. Of two equal keys, the last value stays.
     Map(Vec<(Expr, Expr)>),
     /// The value of a map for a key. Panics if there is none.
@@ -359,7 +382,7 @@ pub enum ExprKind {
     /// Converts a string to the number it holds, which can fail, or a number to the expression's type. Fractions are cut off when
     /// converting to an integer. Panics if the result does not fit.
     Convert(Box<Expr>),
-    /// The text of a number, `bool`, list or map, as `print` writes it.
+    /// The text of a value of any type but `Void`, as `print` writes it.
     ToString(Box<Expr>),
     /// Joins two or more strings, or two lists of the same type.
     Concat(Vec<Expr>),
@@ -401,6 +424,8 @@ impl Expr {
             | ExprKind::Bool(_)
             | ExprKind::Str(_)
             | ExprKind::Local(_)
+            | ExprKind::IsError(..)
+            | ExprKind::ErrorValue(_)
             | ExprKind::Print(None, _) => Vec::new(),
             ExprKind::Neg(operand)
             | ExprKind::Not(operand)

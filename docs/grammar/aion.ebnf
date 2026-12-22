@@ -38,7 +38,8 @@ statement      = ( declaration | assignment | return | if | while | loop
                  | for | match | try | throw | "break" | "continue" | expression ), terminator ;
 throw          = "throw", expression ;
 try            = "try", block,
-                 ( "catch", [ identifier ], block, [ "finally", block ] | "finally", block ) ;
+                 ( catch, { catch }, [ "finally", block ] | "finally", block ) ;
+catch          = "catch", [ identifier | type, [ "as", identifier ] ], block ;
 declaration    = ( "let" | "var" ), identifier, [ ":", type ], "=", expression ;
 assignment     = place, ( "=" | "+=" | "-=" | "*=" | "/=" | "%=" ), expression ;
 place          = identifier, { ".", identifier | "[", expression, "]" } ;
@@ -112,7 +113,7 @@ statement      = ( simple statement | if | while | loop | for | match | try ), t
 simple statement = declaration | assignment | return | throw | "break" | "continue" | "pass"
                | expression ;
 throw          = "raise", expression ;
-try            = "try", block, "except", [ identifier ], block ;
+catch          = "except", [ identifier | type, [ "as", identifier ] ], block ;
 declaration    = identifier, ":", type, "=", expression ;
 if             = "if", expression, block, { "elif", expression, block }, [ "else", block ] ;
 match          = "match", expression, ":", indent, { case, field end, { ";" } },

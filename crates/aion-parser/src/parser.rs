@@ -1,7 +1,7 @@
 use aion_ast::{
-    Arg, BinaryOp, Block, Branch, Case, Enum, Expr, ExprKind, Field, Function, Import, ImportKind,
-    Level, Name, Param, Path, Pattern, Place, Program, Step, Stmt, Struct, TemplatePart, TypeRef,
-    UnaryOp, Variant, VariantValue,
+    Arg, BinaryOp, Block, Branch, Case, Enum, Expr, ExprKind, Field, Function, Handler, Import,
+    ImportKind, Level, Name, Param, Path, Pattern, Place, Program, Step, Stmt, Struct,
+    TemplatePart, TypeRef, UnaryOp, Variant, VariantValue,
 };
 use aion_diagnostics::{Diagnostic, Span};
 use aion_lexer::{Token, TokenKind};
@@ -832,22 +832,13 @@ impl<'a> Parser<'a> {
             TokenKind::Catch
         };
         let body = self.block_ending_at(&[keyword.clone(), TokenKind::Finally])?;
-        let has_handler = self.eat(&keyword);
-        if !has_handler && !self.at(&TokenKind::Finally) {
+        if !self.at(&keyword) && !self.at(&TokenKind::Finally) {
             let keyword = keyword.describe();
             return Err(self.unexpected(&format!("{keyword} after the block of `try`")));
         }
-        let (mut error, mut handler) = (None, None);
-        if has_handler {
-            if matches!(self.peek().kind, TokenKind::Ident(_)) {
-                error = Some(self.name("a name")?);
-            }
-            if self.at(&TokenKind::As) {
-                return Err(self.unexpected("the name of the error").with_help(
-                    "errors have no types yet, so write only a name, as in `except error:`",
-                ));
-            }
-            handler = Some(self.block_ending_at(&[TokenKind::Finally])?);
+        let mut handlers = Vec::new();
+        while self.at(&keyword) {
+            handlers.push(self.handler(&keyword)?);
         }
         let last = if self.eat(&TokenKind::Finally) {
             Some(self.block()?)
@@ -856,9 +847,32 @@ impl<'a> Parser<'a> {
         };
         Ok(Stmt::Try {
             body,
-            error,
-            handler,
+            handlers,
             last,
+        })
+    }
+
+    fn handler(&mut self, keyword: &TokenKind) -> Parse<Handler> {
+        let mut span = self.bump().span;
+        let (mut ty, mut name) = (None, None);
+        if matches!(self.peek().kind, TokenKind::Ident(_)) {
+            let written = self.type_ref()?;
+            if self.eat(&TokenKind::As) {
+                ty = Some(written);
+                name = Some(self.name("a name for the error")?);
+            } else if written.module.is_none() && written.element.is_none() {
+                name = Some(written.name);
+            } else {
+                ty = Some(written);
+            }
+            span = span.to(self.tokens[self.pos - 1].span);
+        }
+        let body = self.block_ending_at(&[keyword.clone(), TokenKind::Finally])?;
+        Ok(Handler {
+            span,
+            ty,
+            name,
+            body,
         })
     }
 

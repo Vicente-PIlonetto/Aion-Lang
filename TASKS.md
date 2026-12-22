@@ -38,7 +38,7 @@
 - [x] Lists, copied by value (ADR 0017)
 - [x] Errors that a program can handle, at every level (ADR 0018)
 - [x] `finally`
-- [ ] Types of errors and a shorter way to pass an error on
+- [x] Types of errors (ADR 0026)
 - [x] `std.io` (ADR 0019): read lines and files, write files
 - [x] A part of the documentation for libraries, apart from the language
 - [x] `println` ends the line and `print` does not

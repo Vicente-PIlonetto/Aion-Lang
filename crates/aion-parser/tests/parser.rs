@@ -175,16 +175,19 @@ fn show_stmt(s: &Stmt) -> String {
         Stmt::Throw { error, .. } => format!("throw {}", show(error)),
         Stmt::Try {
             body,
-            error,
-            handler,
+            handlers,
             last,
         } => {
             let mut text = format!("try {}", show_block(body));
-            if let Some(handler) = handler {
-                let error = error
-                    .as_ref()
-                    .map_or(String::new(), |e| format!("{} ", e.text));
-                text += &format!(" catch {error}{}", show_block(handler));
+            for handler in handlers {
+                text += " catch ";
+                if let Some(ty) = &handler.ty {
+                    text += &format!("{ty} as ");
+                }
+                if let Some(name) = &handler.name {
+                    text += &format!("{} ", name.text);
+                }
+                text += &show_block(&handler.body);
             }
             if let Some(last) = last {
                 text += &format!(" finally {}", show_block(last));
@@ -999,8 +1002,12 @@ fn parses_error_handling() {
         ["expected `except` after the block of `try`, found name `println`"]
     );
     assert_eq!(
-        high_errors("try: f()\nexcept Error as e: pass"),
-        ["expected the name of the error, found `as`"]
+        script("try: f()\nexcept m.Error as e: pass\nexcept Error: pass\nexcept: pass"),
+        ["try {f[]} catch m.Error as e {} catch Error {} catch {}"]
+    );
+    assert_eq!(
+        high_errors("try: f()\nexcept Error as: pass"),
+        ["expected a name for the error, found `:`"]
     );
     assert_eq!(
         high_errors("fn f() throws: pass"),

@@ -59,6 +59,8 @@ declare double @aion_rt_floor_rem(double, double)
 declare void @aion_rt_panic(ptr, i64) noreturn
 declare void @aion_rt_raised(ptr, i64)
 declare ptr @aion_rt_take_error()
+declare ptr @aion_rt_error(ptr)
+declare ptr @aion_rt_string_from_error(ptr)
 declare i64 @aion_rt_int_from_string(ptr, i64, i64, ptr, i64)
 declare double @aion_rt_float_from_string(ptr, ptr, i64)
 declare float @aion_rt_f32_from_string(ptr, ptr, i64)
@@ -96,6 +98,7 @@ pub fn generate(program: &Program, sources: &[SourceFile]) -> String {
     let mut functions = String::new();
     for index in 0..program.structs.len() {
         functions.push_str(&define_equality(&mut module, StructId(index)));
+        functions.push_str(&define_text(&mut module, StructId(index)));
     }
     for index in 0..program.lists.len() {
         functions.push_str(&define_element(&mut module, ListId(index)));
@@ -219,6 +222,61 @@ fn define_equality(module: &mut Module, id: StructId) -> String {
     )
 }
 
+/// Emits the function that writes a value of a struct, which it takes over.
+fn define_text(module: &mut Module, id: StructId) -> String {
+    let data = &module.program.structs[id.0];
+    let ty = Type::Struct(id);
+    let mut body = Body::new(module);
+    // The value may be as deep as memory allows.
+    let is_over = body.is_stack_over();
+    let (over, ok) = (body.label("over"), body.label("ok"));
+    body.line(&format!("br i1 {is_over}, label %{over}, label %{ok}"));
+    body.start_block(over);
+    body.panic("stack overflow while writing a value");
+    body.start_block(ok);
+    if data.is_enum {
+        let variant = body.extract("%value", ty, &[0]);
+        let mut cases = String::new();
+        for index in 0..data.shapes.len() {
+            let _ = write!(cases, " i32 {index}, label %variant{index}");
+        }
+        body.line(&format!("switch i32 {variant}, label %variant0 [{cases} ]"));
+    } else {
+        body.line("br label %variant0");
+    }
+    for (index, shape) in data.shapes.iter().enumerate() {
+        body.start_block(format!("variant{index}"));
+        let mut before = shape.name.clone();
+        let mut text: Option<String> = None;
+        for (at, (field, name)) in shape.fields.iter().enumerate() {
+            let _ = write!(before, "{}{name}: ", if at == 0 { "(" } else { ", " });
+            let start = body.module.string(&std::mem::take(&mut before));
+            let value = body.extract("%value", ty, &[*field]);
+            let value = body.text_of(&value, data.fields[*field], true);
+            let start = match text {
+                Some(text) => body.append(&text, &start, Type::String),
+                None => start,
+            };
+            text = Some(body.append(&start, &value, Type::String));
+        }
+        if text.is_some() {
+            before.push(')');
+        }
+        let end = body.module.string(&before);
+        let text = match text {
+            Some(text) => body.append(&text, &end, Type::String),
+            None => end,
+        };
+        body.line(&format!("ret ptr {text}"));
+    }
+    format!(
+        "\ndefine internal ptr @aion.text.{}({} %value) {{\nentry:\n{}}}\n",
+        id.0,
+        llvm_type(ty),
+        body.code
+    )
+}
+
 /// Emits what the runtime has to know about the elements of a type of list, as its
 /// `AionElement`: their size and how to retain, release, write and compare them.
 fn define_element(module: &mut Module, id: ListId) -> String {
@@ -297,32 +355,23 @@ fn describe(
             }),
         ];
     }
-    let text = if types.iter().all(|ty| has_text(module.program, *ty)) {
-        function(module, "text", &|body, values| {
-            let texts: Vec<_> = values
-                .iter()
-                .zip(types)
-                .map(|(value, ty)| {
-                    body.retain_all(value, *ty);
-                    let (kind, argument) = body.typed_argument(value, *ty);
-                    body.assign(&if *ty == Type::String {
-                        format!("call ptr @aion_rt_string_quote({argument})")
-                    } else {
-                        format!("call ptr @aion_rt_string_from_{kind}({argument})")
-                    })
-                })
-                .collect();
-            let text = match texts.as_slice() {
-                [key, value] => body.assign(&format!(
-                    "call ptr @aion_rt_string_from_entry(ptr {key}, ptr {value})"
-                )),
-                _ => texts[0].clone(),
-            };
-            body.line(&format!("ret ptr {text}"));
-        })
-    } else {
-        "null".to_string()
-    };
+    let text = function(module, "text", &|body, values| {
+        let texts: Vec<_> = values
+            .iter()
+            .zip(types)
+            .map(|(value, ty)| {
+                body.retain_all(value, *ty);
+                body.text_of(value, *ty, true)
+            })
+            .collect();
+        let text = match texts.as_slice() {
+            [key, value] => body.assign(&format!(
+                "call ptr @aion_rt_string_from_entry(ptr {key}, ptr {value})"
+            )),
+            _ => texts[0].clone(),
+        };
+        body.line(&format!("ret ptr {text}"));
+    });
     let equal = equal.map_or("null".to_string(), |ty| {
         let mut body = Body::new(module);
         let llvm = llvm_type(ty);
@@ -360,15 +409,6 @@ fn describe(
         offset("i64 1")
     );
     code
-}
-
-/// Whether `print` can write values of a type.
-fn has_text(program: &Program, ty: Type) -> bool {
-    match ty {
-        Type::List(ListId(id)) => has_text(program, program.lists[id]),
-        Type::Map(MapId(id)) => has_text(program, program.maps[id].1),
-        _ => !matches!(ty, Type::Struct(_) | Type::Void),
-    }
 }
 
 /// The LLVM type of the entries of a type of map.
@@ -860,14 +900,22 @@ impl<'m, 'a> Body<'m, 'a> {
                 body,
             } => self.for_statement(*variable, start, end, *inclusive, body),
             Stmt::Throw(error) => {
-                let value = self.value(error);
+                let mut value = self.value(error);
+                if error.ty == Type::String {
+                    value = self.assign(&format!("call ptr @aion_rt_error(ptr {value})"));
+                }
                 self.note_place(error.span);
                 self.fail(&value);
+            }
+            Stmt::PassOn(error) => {
+                let error = self.take_out(*error, Type::Error);
+                self.fail(&error);
             }
             Stmt::Try {
                 body,
                 error,
                 handler,
+                ..
             } => self.try_statement(body, *error, handler),
             Stmt::Finally { body, error, last } => self.finally_statement(body, *error, last),
             Stmt::Block(statements) => self.statements(statements),
@@ -950,7 +998,7 @@ impl<'m, 'a> Body<'m, 'a> {
                     self.line(&format!(
                         "call void @aion_rt_raised(ptr {place}, i64 {length})"
                     ));
-                    let error = self.take_out(error, Type::String);
+                    let error = self.take_out(error, Type::Error);
                     self.fail(&error);
                 }
                 Exit::Return => {
@@ -1011,7 +1059,7 @@ impl<'m, 'a> Body<'m, 'a> {
         let value = match result {
             None if function.throws => "null".to_string(),
             None => String::new(),
-            // Without an error, the string is null.
+            // Without an error, its pointer is null.
             Some((value, ty)) if function.throws => {
                 let ty = llvm_type(ty);
                 self.assign(&format!(
@@ -1041,7 +1089,7 @@ impl<'m, 'a> Body<'m, 'a> {
         if self.cleanups.len() > around {
             let cleanup = &self.cleanups[self.cleanups.len() - 1];
             let (label, kept) = (cleanup.label.clone(), cleanup.error);
-            self.put_in(kept, Type::String, error);
+            self.put_in(kept, Type::Error, error);
             self.line(&format!(
                 "call void @aion_rt_last_raised(ptr %{label}.place, ptr %{label}.length)"
             ));
@@ -1051,7 +1099,7 @@ impl<'m, 'a> Body<'m, 'a> {
             let (label, slot) = (handler.label.clone(), format!("%v{}", handler.error.0));
             let held = self.assign(&format!("load ptr, ptr {slot}"));
             self.line(&format!("store ptr {error}, ptr {slot}"));
-            self.release(&held, Reference::String);
+            self.release(&held, Reference::List);
             self.jump(&label);
             return;
         }
@@ -1973,8 +2021,23 @@ impl<'m, 'a> Body<'m, 'a> {
                 self.assign(&format!("extractvalue {returned} {result}, 0"))
             }
             ExprKind::ToString(operand) => {
-                let (kind, argument) = self.runtime_argument(operand);
-                self.assign(&format!("call ptr @aion_rt_string_from_{kind}({argument})"))
+                let value = self.value(operand);
+                self.text_of(&value, operand.ty, false)
+            }
+            ExprKind::ErrorValue(error) => {
+                let error = self.assign(&format!("load ptr, ptr %v{}", error.0));
+                let slot = self.assign(&format!("getelementptr %aion.list, ptr {error}, i64 1"));
+                let value = self.assign(&format!("load {}, ptr {slot}", llvm_type(expr.ty)));
+                self.retain_all(&value, expr.ty);
+                value
+            }
+            ExprKind::IsError(error, ListId(id)) => {
+                let error = self.assign(&format!("load ptr, ptr %v{}", error.0));
+                let slot = self.assign(&format!(
+                    "getelementptr %aion.list, ptr {error}, i32 0, i32 3"
+                ));
+                let element = self.assign(&format!("load ptr, ptr {slot}"));
+                self.assign(&format!("icmp eq ptr {element}, @aion.list.{id}"))
             }
             ExprKind::Concat(parts) => {
                 let mut parts = parts.iter();
@@ -2011,7 +2074,10 @@ impl<'m, 'a> Body<'m, 'a> {
         for part in parts {
             let part = match &part.kind {
                 ExprKind::ToString(operand)
-                    if !matches!(operand.ty, Type::List(_) | Type::Map(_)) =>
+                    if !matches!(
+                        operand.ty,
+                        Type::List(_) | Type::Map(_) | Type::Struct(_) | Type::Error
+                    ) =>
                 {
                     operand
                 }
@@ -2028,11 +2094,19 @@ impl<'m, 'a> Body<'m, 'a> {
         }
     }
 
-    /// Emits an expression as an argument for the runtime, which has one function
-    /// for each kind of value. Returns the kind and the typed argument.
-    fn runtime_argument(&mut self, arg: &Expr) -> (&'static str, String) {
-        let value = self.value(arg);
-        self.typed_argument(&value, arg.ty)
+    /// The text of a value, which it takes over. With `is_inside`, it is a part of another
+    /// value, where strings have quotes.
+    fn text_of(&mut self, value: &str, ty: Type, is_inside: bool) -> String {
+        if let Type::Struct(StructId(id)) = ty {
+            let ty = llvm_type(ty);
+            return self.assign(&format!("call ptr @aion.text.{id}({ty} {value})"));
+        }
+        let (kind, argument) = self.typed_argument(value, ty);
+        self.assign(&if ty == Type::String && is_inside {
+            format!("call ptr @aion_rt_string_quote({argument})")
+        } else {
+            format!("call ptr @aion_rt_string_from_{kind}({argument})")
+        })
     }
 
     fn typed_argument(&mut self, value: &str, ty: Type) -> (&'static str, String) {
@@ -2064,8 +2138,9 @@ impl<'m, 'a> Body<'m, 'a> {
             Type::String => ("string", format!("ptr {value}")),
             Type::List(_) => ("list", format!("ptr {value}")),
             Type::Map(_) => ("map", format!("ptr {value}")),
+            Type::Error => ("error", format!("ptr {value}")),
             Type::Struct(_) | Type::Void => {
-                unreachable!("type checking rejects printing structs and `void`")
+                unreachable!("structs have functions of their own, and `void` no values")
             }
         }
     }
@@ -2496,7 +2571,9 @@ fn references(program: &Program, ty: Type) -> Vec<(Vec<usize>, Reference)> {
     ) {
         match ty {
             Type::String => found.push((path.clone(), Reference::String)),
-            Type::List(_) | Type::Map(_) => found.push((path.clone(), Reference::List)),
+            Type::List(_) | Type::Map(_) | Type::Error => {
+                found.push((path.clone(), Reference::List))
+            }
             Type::Struct(StructId(id)) => {
                 for (index, field) in program.structs[id].fields.iter().enumerate() {
                     path.push(index);
@@ -2530,7 +2607,7 @@ fn llvm_type(ty: Type) -> Cow<'static, str> {
         Type::Float(_) => "double",
         Type::Bool => "i1",
         // An object of the runtime.
-        Type::String | Type::List(_) | Type::Map(_) => "ptr",
+        Type::String | Type::List(_) | Type::Map(_) | Type::Error => "ptr",
         Type::Struct(StructId(id)) => return Cow::Owned(format!("%struct.{id}")),
         Type::Void => "void",
     })

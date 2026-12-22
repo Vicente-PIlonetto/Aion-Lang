@@ -521,19 +521,6 @@ void aion_rt_last_raised(const char **place, int64_t *length) {
     *length = raised_at_length;
 }
 
-/* Ends the program if its `main` returned an error. NULL means there is none. */
-void aion_rt_unhandled(AionString *error) {
-    if (error == NULL) {
-        return;
-    }
-    fflush(stdout);
-    fputs("unhandled error: ", stderr);
-    fwrite(error->bytes, 1, (size_t)error->length, stderr);
-    fwrite(raised_at, 1, (size_t)raised_at_length, stderr);
-    fputc('\n', stderr);
-    _Exit(101);
-}
-
 /* The string as it is written in a program. */
 AionString *aion_rt_string_quote(AionString *string) {
     int64_t escapes = 0;
@@ -1149,8 +1136,13 @@ AionString *aion_rt_string_from_map(AionList *map) {
  * program takes it right after the call. The result then has no references. */
 static AionString *failure = NULL;
 
-AionString *aion_rt_take_error(void) {
-    AionString *error = failure;
+AionList *aion_rt_error(AionString *text);
+
+AionList *aion_rt_take_error(void) {
+    if (failure == NULL) {
+        return NULL;
+    }
+    AionList *error = aion_rt_error(failure);
     failure = NULL;
     return error;
 }
@@ -1519,6 +1511,41 @@ static AionString *quote_element(const char *slot) {
 
 static const AionElement STRING_ELEMENT = {sizeof(AionString *), retain_element, release_element,
                                            quote_element, KIND_STRING, NULL, 0, 0};
+
+/* An error is a list with a single element, whose `AionElement` tells the type. */
+AionList *aion_rt_error(AionString *text) {
+    AionList *error = aion_rt_list_reserve(&aion_rt_empty_list, &STRING_ELEMENT, 1);
+    memcpy(element_at(error, 0), &text, sizeof text);
+    error->length = 1;
+    return error;
+}
+
+/* Takes over the error. A text comes without quotes. */
+AionString *aion_rt_string_from_error(AionList *error) {
+    AionString *text;
+    if (error->element == &STRING_ELEMENT) {
+        memcpy(&text, element_at(error, 0), sizeof text);
+        aion_rt_string_retain(text);
+    } else {
+        text = error->element->text(element_at(error, 0));
+    }
+    aion_rt_list_release(error);
+    return text;
+}
+
+/* Ends the program if its `main` returned an error. NULL means there is none. */
+void aion_rt_unhandled(AionList *error) {
+    if (error == NULL) {
+        return;
+    }
+    AionString *text = aion_rt_string_from_error(error);
+    fflush(stdout);
+    fputs("unhandled error: ", stderr);
+    fwrite(text->bytes, 1, (size_t)text->length, stderr);
+    fwrite(raised_at, 1, (size_t)raised_at_length, stderr);
+    fputc('\n', stderr);
+    _Exit(101);
+}
 
 /* Adds a new string with these bytes to a list. */
 static AionList *add_text(AionList *list, const char *start, const char *end) {

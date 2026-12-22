@@ -208,6 +208,8 @@ struct Checker<'a> {
     /// Whether any path leads to the current statement.
     reachable: bool,
     empty_lists: EmptyLists,
+    /// For each variable with the text of an error, the one with the error itself.
+    errors: Vec<(LocalId, LocalId)>,
     /// What could stand in place of `MARKER`, if that is asked for.
     completions: Option<Vec<Completion>>,
 }
@@ -226,6 +228,7 @@ impl<'a> Checker<'a> {
             lists: Vec::new(),
             maps: Vec::new(),
             empty_lists: EmptyLists::default(),
+            errors: Vec::new(),
             reported: Vec::new(),
             diagnostics: Vec::new(),
             scope: HashMap::new(),
@@ -348,6 +351,7 @@ impl<'a> Checker<'a> {
         self.declared.clear();
         self.known.clear();
         self.locals.clear();
+        self.errors.clear();
         for (param, ty) in function.params.iter().zip(&signature.params) {
             // Like in Python, parameters are variables in high-level files.
             let kind = if self.is_high() {
@@ -562,10 +566,9 @@ impl<'a> Checker<'a> {
             }
             ast::Stmt::Try {
                 body,
-                error,
-                handler,
+                handlers,
                 last,
-            } => self.try_statement(body, error.as_ref(), handler.as_ref(), last.as_ref()),
+            } => self.try_statement(body, handlers, last.as_ref()),
             ast::Stmt::Break(span) => {
                 match self.loops.last_mut() {
                     Some(has_break) => *has_break |= self.reachable,
@@ -1441,7 +1444,7 @@ impl<'a> Checker<'a> {
             self.error(arg.span, format!("cannot print a value of type `{ty}`"));
             return None;
         }
-        let arg = if matches!(arg.ty, Type::List(_) | Type::Map(_)) {
+        let arg = if matches!(arg.ty, Type::List(_) | Type::Map(_) | Type::Struct(_)) {
             self.text_of(arg)?
         } else {
             arg
@@ -1664,8 +1667,7 @@ impl<'a> Checker<'a> {
 
     /// Whether `print` and `string(...)` accept values of a type.
     fn has_text(&self, ty: Type) -> bool {
-        let ty = self.innermost(ty);
-        ty.is_number() || matches!(ty, Type::Bool | Type::String)
+        self.innermost(ty) != Type::Void
     }
 
     /// Whether one side is a string and the other could be written inside it.
