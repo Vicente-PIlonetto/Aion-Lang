@@ -4,6 +4,7 @@
 
 ### Added
 
+- Installers for Linux, macOS and Windows that add `aion` to `PATH` and can remove it.
 - A documentation site, whose examples are compiled and run when it is built.
 - Structs: `Point(x: 1, y: 2)`, fields that can be read and changed, and copies by value.
 - Programs of several files: `import` with `as` and with a list of functions, and `public`

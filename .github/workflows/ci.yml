@@ -35,6 +35,8 @@ jobs:
       - run: cargo test --workspace --locked
       - name: Build the documentation and check its examples
         run: cargo build --locked && python3 site/build.py
+      - run: shellcheck install.sh scripts/test-install.sh
+      - run: scripts/test-install.sh
 
   # Not required yet: macOS support is still being established.
   macos:
@@ -46,6 +48,7 @@ jobs:
           persist-credentials: false
       - run: clang --version
       - run: cargo test --workspace --locked
+      - run: scripts/test-install.sh
 
   # Not required yet: Windows support is still being established.
   windows:
@@ -57,3 +60,8 @@ jobs:
           persist-credentials: false
       - run: clang --version
       - run: cargo test --workspace --locked --no-fail-fast
+      - run: scripts/test-install.ps1
+        shell: pwsh
+      - name: Test the installer in Windows PowerShell 5.1
+        run: scripts/test-install.ps1
+        shell: powershell

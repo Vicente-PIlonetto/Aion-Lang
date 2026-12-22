@@ -33,3 +33,9 @@
 - [ ] Compare structs with `==`
 - [ ] Enums and `match`
 - [ ] Collections
+
+## Tools
+
+- [x] Installers that set up `PATH`
+- [ ] VS Code extension that highlights the code and shows the errors of the compiler
+- [ ] Packaged releases, so that installing needs no Rust
