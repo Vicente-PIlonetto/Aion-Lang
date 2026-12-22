@@ -42,3 +42,13 @@
 - [x] VS Code extension that highlights the code and shows the errors of the compiler
 - [ ] Publish the extension in the Marketplace
 - [ ] Packaged releases, so that installing needs no Rust
+
+## Other languages
+
+See ADR 0014. In this order, together with the memory model of version 0.5:
+
+- [ ] ADR for the C ABI: foreign declarations, their types and ownership
+- [ ] Call C functions and link native libraries
+- [ ] Export functions with the C ABI
+- [ ] Build the C files of a project
+- [ ] Call Rust code built as a static library
