@@ -51,12 +51,18 @@ impl<'a> Checker<'a> {
         last: Option<&'a ast::Block>,
     ) -> (Option<Stmt>, bool) {
         let mut paths = Branches::default();
+        let first = self.locals.len();
         let body = self.branch(body, &mut paths);
-        let statement = if handlers.is_empty() {
+        // An error can leave the body anywhere.
+        let release = self.release_from(first);
+        let mut statement = if handlers.is_empty() {
             Stmt::Block(body)
         } else {
             self.handlers(body, handlers, &mut paths)
         };
+        if let (Stmt::Try { handler, .. }, Some(release)) = (&mut statement, release) {
+            handler.insert(0, release);
+        }
         let Some(last) = last else {
             return (Some(statement), self.join(paths));
         };
@@ -410,7 +416,7 @@ impl Failures {
                 self.statements(last);
             }
             Stmt::Block(statements) => self.statements(statements),
-            Stmt::PassOn(_) | Stmt::Break | Stmt::Continue => {}
+            Stmt::PassOn(_) | Stmt::Release(_) | Stmt::Break | Stmt::Continue => {}
             Stmt::Expr(expr) => self.expr(expr),
         }
     }

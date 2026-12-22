@@ -357,6 +357,9 @@ pub enum Stmt {
     },
     /// Runs statements in order.
     Block(Vec<Stmt>),
+    /// Releases what variables of a block have, as it ended. Some may never have had a
+    /// value.
+    Release(std::ops::Range<usize>),
     /// Leaves the innermost loop.
     Break,
     /// Starts the next round of the innermost loop.

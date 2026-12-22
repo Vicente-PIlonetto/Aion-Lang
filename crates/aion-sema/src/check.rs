@@ -605,6 +605,35 @@ impl<'a> Checker<'a> {
     /// Checks a statement. Also returns whether running it can continue with
     /// the statement after it, which is known even if the check fails.
     fn statement(&mut self, statement: &'a ast::Stmt) -> (Option<hir::Stmt>, bool) {
+        let has_blocks = matches!(
+            statement,
+            ast::Stmt::If { .. }
+                | ast::Stmt::While { .. }
+                | ast::Stmt::Loop { .. }
+                | ast::Stmt::For { .. }
+                | ast::Stmt::ForEach { .. }
+                | ast::Stmt::Match { .. }
+                | ast::Stmt::Try { .. }
+                | ast::Stmt::Unsafe(_)
+        );
+        let first = self.locals.len();
+        let (checked, completes) = self.any_statement(statement);
+        match (checked, self.release_from(first)) {
+            (Some(checked), Some(release)) if has_blocks => {
+                (Some(hir::Stmt::Block(vec![checked, release])), completes)
+            }
+            (checked, _) => (checked, completes),
+        }
+    }
+
+    /// Releases the variables declared since there were `first`, whose block ended. In
+    /// high-level files they last as long as the function, like in Python.
+    fn release_from(&self, first: usize) -> Option<hir::Stmt> {
+        let declared = first..self.locals.len();
+        (!self.is_high() && !declared.is_empty()).then_some(hir::Stmt::Release(declared))
+    }
+
+    fn any_statement(&mut self, statement: &'a ast::Stmt) -> (Option<hir::Stmt>, bool) {
         match statement {
             ast::Stmt::Return { span, .. } => {
                 if let Some(keyword) = self.last_keyword {
@@ -779,8 +808,14 @@ impl<'a> Checker<'a> {
     /// Checks the body of a loop. Also returns whether a `break` can leave it.
     fn loop_body(&mut self, body: &'a ast::Block) -> (Vec<hir::Stmt>, bool) {
         self.loops.push(false);
-        let (body, _) = self.block(body);
+        let first = self.locals.len();
+        let (mut body, _) = self.block(body);
         let has_break = self.loops.pop().unwrap_or(false);
+        if let Some(release) = self.release_from(first) {
+            // Those of the last round, which `continue` can end anywhere.
+            body.insert(0, release.clone());
+            body.push(release);
+        }
         (body, has_break)
     }
 

@@ -148,7 +148,7 @@ impl Finder<'_> {
                     "return a number that says what happened",
                 );
             }
-            Stmt::PassOn(_) | Stmt::Break | Stmt::Continue => {}
+            Stmt::PassOn(_) | Stmt::Release(_) | Stmt::Break | Stmt::Continue => {}
             Stmt::Try { body, handler, .. } => {
                 self.block(body);
                 self.block(handler);

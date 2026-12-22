@@ -5350,9 +5350,9 @@ c sees 2
 a sees 2
 ["a", "c"]
 bd
-box of 3
 box of Noisy(name: "inside")
 drop inside
+box of 3
 200000
 100000
 0
@@ -5379,7 +5379,7 @@ fn main() { println(use()); if true { let g = File(n: 4, name: "g") }; println("
 "#;
     assert_eq!(
         output_without_leaks("drop_medium", medium),
-        "f\n3\n6\nafter\ng\n4\n"
+        "f\n3\n6\ng\n4\nafter\n"
     );
     let low = r#"levelDefine: low
 import std.memory
@@ -5395,7 +5395,7 @@ fn main() {
     println("end")
 }
 "#;
-    assert_eq!(output_without_leaks("drop_low", low), "made\nend\nfreed\n");
+    assert_eq!(output_without_leaks("drop_low", low), "made\nfreed\nend\n");
 }
 
 #[test]
@@ -5489,4 +5489,75 @@ fn mistakes_with_drop_are_explained() {
         assert!(shown.contains(message), "{text}\n{shown}");
         assert_eq!(shown.matches("error:").count(), 1, "{text}\n{shown}");
     }
+}
+
+#[test]
+fn the_end_of_a_block_releases_its_variables() {
+    let text = r#"levelDefine: medium
+import std.string
+class File {
+    name: string
+    fn void drop(self) { println("close " + self.name) }
+}
+fn void fail(n: int) throws { let f = File(name: "failing"); if n > 0 { throw "bad" } }
+fn int early(n: int) {
+    for i in 0..5 {
+        let f = File(name: "early " + string(i))
+        if i == n { return i }
+    }
+    return 9
+}
+fn main() {
+    if true { let a = File(name: "a"); println(a.name) } else { let b = File(name: "b") }
+    println("after if")
+    for i in 0..4 {
+        let c = File(name: "c" + string(i))
+        if i == 1 { continue }
+        if i == 2 { let d = File(name: "d"); break }
+        println("round " + string(i))
+    }
+    println("after for")
+    var n = 0
+    while n < 2 { let e = File(name: "e"); n += 1 }
+    println("after while")
+    try { let g = File(name: "g"); fail(1); println("no") } catch e { println("caught " + e) }
+    println(early(1))
+    let files = [File(name: "x"), File(name: "y")]
+    for f in files { println(f.name) }
+    match n { 2 => { let m = File(name: "m"); try { println("match") } finally { println("finally " + m.name) } }, else => { } }
+    var kept = File(name: "kept")
+    if true { let h = File(name: "h"); kept = h }
+    println("end " + kept.name)
+}
+"#;
+    let expected = r#"a
+close a
+after if
+round 0
+close c0
+close c1
+close d
+close c2
+after for
+close e
+close e
+after while
+close failing
+close g
+caught bad
+close early 0
+close early 1
+1
+x
+y
+match
+finally m
+close m
+close kept
+end h
+close h
+close y
+close x
+"#;
+    assert_eq!(output_without_leaks("drop_blocks", text), expected);
 }

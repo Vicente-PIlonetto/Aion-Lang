@@ -1,6 +1,7 @@
 use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::fmt::Write;
+use std::ops::Range;
 
 use aion_diagnostics::{SourceFile, Span};
 use aion_sema::hir::{
@@ -1153,6 +1154,7 @@ impl<'m, 'a> Body<'m, 'a> {
             } => self.try_statement(body, *error, handler),
             Stmt::Finally { body, error, last } => self.finally_statement(body, *error, last),
             Stmt::Block(statements) => self.statements(statements),
+            Stmt::Release(locals) => self.release_block(locals),
             Stmt::Break => self.leave_loop(Exit::Break),
             Stmt::Continue => self.leave_loop(Exit::Continue),
             Stmt::Expr(expr) => {
@@ -1309,8 +1311,26 @@ impl<'m, 'a> Body<'m, 'a> {
         self.terminated = true;
     }
 
+    /// Releases what the variables of a block have, which then have nothing. Without a
+    /// `drop` it makes no difference when that happens, so the function does it at its end.
+    fn release_block(&mut self, locals: &Range<usize>) {
+        let program = self.module.program;
+        if program.structs.iter().all(|found| found.drops.is_empty()) {
+            return;
+        }
+        for (place, kind) in self.references.clone().into_iter().rev() {
+            if locals.contains(&place.local) {
+                let slot = self.address(&place);
+                let held = self.assign(&format!("load ptr, ptr {slot}"));
+                self.line(&format!("store ptr null, ptr {slot}"));
+                self.release(&held, kind);
+            }
+        }
+    }
+
+    /// The last ones first, as they can depend on those before them.
     fn release_variables(&mut self) {
-        for (place, kind) in self.references.clone() {
+        for (place, kind) in self.references.clone().into_iter().rev() {
             let slot = self.address(&place);
             let held = self.assign(&format!("load ptr, ptr {slot}"));
             self.release(&held, kind);
