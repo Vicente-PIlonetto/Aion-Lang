@@ -134,7 +134,15 @@ const RESERVED: &[&str] = &[
 impl TokenKind {
     /// Whether a word sets the level of a file, as in `levelDefine: low`.
     pub fn is_level_keyword(word: &str) -> bool {
-        matches!(word, "levelDefine" | "level_define" | "LevelDefine")
+        matches!(
+            word,
+            "levelDefine"
+                | "level_define"
+                | "LevelDefine"
+                | "defineLevel"
+                | "define_level"
+                | "DefineLevel"
+        )
     }
 
     pub(crate) fn from_word(word: &str) -> TokenKind {

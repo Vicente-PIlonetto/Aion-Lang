@@ -111,7 +111,7 @@ The compiler is a Cargo workspace with no external crates and no `unsafe` code.
 | [Language guide](https://vicente-pilonetto.github.io/Aion-Lang/) | How to write AION, with tested examples |
 | [Architecture](ARCHITECTURE.md) | The stages and the decisions behind them |
 | [Grammar](docs/grammar/aion.ebnf) | The formal syntax |
-| [Roadmap](ROADMAP.md) | From 0.1 to self-hosting |
+| [Roadmap](ROADMAP.md) | From 0.1 to the first stable version and beyond |
 | [Changelog](CHANGELOG.md) | What changed |
 
 ## License

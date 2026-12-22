@@ -37,8 +37,9 @@ ADRS = sorted((ROOT / "docs/architecture/adr").glob("*.md"))
 SECTIONS = [
     ("Start here", ["install", "first-program"]),
     ("The language", ["variables", "numbers", "strings", "functions", "control-flow",
-                      "structs", "enums", "modules", "errors", "levels"]),
-    ("Reference", ["command-line", "syntax", "grammar"]),
+                      "structs", "enums", "modules", "errors"]),
+    ("Syntax", ["levels", "syntax-high", "syntax-medium", "syntax-low"]),
+    ("Reference", ["command-line", "grammar"]),
     ("The project", ["name", "roadmap", "changelog", "decisions"]),
 ]
 
@@ -294,7 +295,7 @@ def list_item(lines):
 def grammar_page():
     text = (ROOT / "docs/grammar/aion.ebnf").read_text(encoding="utf-8")
     return ("# Grammar\n\nThe complete syntax in EBNF, for people who write tools. For "
-            "everyone else, [Syntax at a glance](syntax.md) is easier to read.\n\n"
+            "everyone else, [Levels](levels.md) and the syntax pages after it are easier to read.\n\n"
             f"```\n{text}```\n")
 
 

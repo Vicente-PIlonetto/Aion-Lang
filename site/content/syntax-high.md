@@ -1,8 +1,75 @@
-# Syntax at a glance
+# Syntax of the high level
 
-The language as it works today, on one page, written at the high level. [Levels](levels.md) shows how the others differ. The [grammar](grammar.md) has every detail.
+The way to write most programs, and what a file uses if it does not say otherwise. It is close to Python. Compare it with the [medium](syntax-medium.md) and [low](syntax-low.md) levels.
 
-## Declarations
+## A whole program
+
+```aion
+levelDefine: high
+
+fn average(a: float, b: float, c: float):
+    return (a + b + c) / 3
+
+final_grade = average(10, 8, 6)
+print("The final grade is {final_grade}")
+```
+
+```output
+The final grade is 8.0
+```
+
+- Statements outside functions run from top to bottom. No `main` is needed.
+- Variables are created by assigning to them, and the type of a result is found from its `return`.
+- Parameters need a type.
+- `print` ends the line. `{ }` inside a string shows a value.
+
+## Variables
+
+```aion
+count = 1
+count += 1
+small: u8 = 200
+print("{count} {small}")
+```
+
+```output
+2 200
+```
+
+A variable keeps its first type. Write the type after `:` to choose another one.
+
+## Conditions and loops
+
+```aion
+for n in 1..=4:
+    if n == 1:
+        print("one")
+    elif n == 2 or n == 3:
+        print("some")
+    else:
+        print("many")
+
+left = 2
+while left > 0:
+    left -= 1
+
+loop:
+    left += 1
+    if not left < 3: break
+print(left)
+```
+
+```output
+one
+some
+some
+many
+3
+```
+
+`1..=4` includes the 4, and `1..4` does not. `continue` goes on with the next round.
+
+## Your own types
 
 ```aion
 struct Point:
@@ -21,15 +88,12 @@ fn apply(p: Point, move_by: Move) -> Point:
 fn add(a: Point, b: Point) -> Point:
     return Point(x: a.x + b.x, y: a.y + b.y)
 
-fixed = 1
-changing: u8 = 2
-changing += 1
-p = apply(Point(x: fixed, y: 2), Move.By(Point(x: 3, y: 4)))
-print("{p.x} {p.y} {changing}")
+p = apply(Point(x: 1, y: 2), Move.By(Point(x: 3, y: 4)))
+print("{p.x} {p.y}")
 ```
 
 ```output
-4 6 3
+4 6
 ```
 
 ## Operators

@@ -1257,3 +1257,13 @@ fn capitalized_bools_are_explained() {
     let found = check("levelDefine: high\nprint(True)").unwrap_err();
     assert_eq!(found[0].help.as_deref(), Some("it is written `true`"));
 }
+
+#[test]
+fn println_is_explained() {
+    for text in ["println(1)", "fn f(): println(1)"] {
+        let found = check(&format!("levelDefine: high\n{text}")).unwrap_err();
+        assert_eq!(found[0].message, "unknown function `println`");
+        let help = "it is written `print`, which also ends the line";
+        assert_eq!(found[0].help.as_deref(), Some(help));
+    }
+}

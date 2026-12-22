@@ -63,4 +63,17 @@ test("knows the level of a file", () => {
   assert.strictEqual(levelOf("x = 1\nlevelDefine: low"), "high");
   assert.strictEqual(levelOf("// a\n# b\n/* c\n*/ level_define: medium\n"), "medium");
   assert.strictEqual(levelOf("LevelDefine:<low>\n"), "low");
+  assert.strictEqual(levelOf("defineLevel: low\n"), "low");
+});
+
+test("finds the level after any comments, in little time", () => {
+  assert.strictEqual(levelOf("/* a /* b */ c */ // d\n\n#\nlevelDefine: low"), "low");
+  assert.strictEqual(levelOf("/* levelDefine: low */"), "high");
+  assert.strictEqual(levelOf("/* never closed"), "high");
+  const start = Date.now();
+  for (const text of ["#", "/*", "*//*", "/**/", "//", " ", "# \n"]) {
+    levelOf(`/*${text.repeat(5000)}x`);
+    levelOf(`${text.repeat(5000)}x`);
+  }
+  assert.ok(Date.now() - start < 2000);
 });

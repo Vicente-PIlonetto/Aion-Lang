@@ -1030,7 +1030,13 @@ impl<'a> Checker<'a> {
             return self.call_item(item, name, args, span);
         }
         if conversion.is_none() && name != PRINT {
-            self.error(callee.span, format!("unknown function `{name}`"));
+            let mut diagnostic =
+                Diagnostic::error(callee.span, format!("unknown function `{name}`"));
+            if name == "println" {
+                diagnostic =
+                    diagnostic.with_help("it is written `print`, which also ends the line");
+            }
+            self.diagnostics.push(diagnostic);
             self.unused_arguments(args);
             return None;
         }

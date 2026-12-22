@@ -13,16 +13,22 @@ A direction, not a promise. ADRs may refine it.
 | 0.7 | Runtime | Managed memory, threads, async/await |
 | 0.8 | Expansion | Metaprogramming, reflection, standard library |
 | 0.9 | Ecosystem | Package manager, build system with C and Rust code, tools, LSP, more platforms |
-| 1.0 | Stable | First stable release |
-| 1.x | Other languages | Generated bindings, more languages, graphical frameworks |
-| 2.0 | Self-hosting | The compiler written in AION |
+| **First stable** | Stable | Named after its year, as in 27.0 |
+| After it | Other languages | Generated bindings, more languages, graphical frameworks |
+| Later | Self-hosting | The compiler written in AION |
 
-## What 1.0 requires
+## Version numbers
 
-Version 1.0 comes when it is solid, not on a date. Besides the versions before it:
+Until the language is stable, versions are 0.x. Stable versions are named after the year they
+come out, as cars are: the first of 2027 would be 27.0, and the next one of that year 27.1. The
+year only names a version. It is not a promise of a date.
+
+## What the first stable version requires
+
+It comes when it is solid, not on a date. Besides the versions before it:
 
 - A written specification that the compiler and its tests follow.
-- A promise that programs which compile with 1.0 keep compiling with later 1.x versions.
+- A promise that programs which compile with a stable version keep compiling with later ones.
 - A way for functions to report failures that their callers handle.
 - Optimized builds, and information for debuggers.
 - Continuous fuzzing of the lexer, parser and code generator, with no known crash or wrong
@@ -35,7 +41,7 @@ Version 1.0 comes when it is solid, not on a date. Besides the versions before i
 ## Other languages
 
 AION should work alongside existing languages in one project, not replace them. C and Rust come
-before 1.0, and it does not wait for any other. The rest follow after it: C++, Swift, Fortran,
+before the first stable version, which does not wait for any other. The rest follow after it: C++, Swift, Fortran,
 assembly, Go, C#, Python, Java, Kotlin, JavaScript, TypeScript and WebAssembly.
 [ADR 0014](docs/architecture/adr/0014-interoperability.md) has the plan. None of it works yet.
 
