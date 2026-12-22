@@ -185,7 +185,7 @@ def code_block(info, code):
         return ('<div class="typed"><div class="file">Typed</div>'
                 f'<pre tabindex="0">{html.escape(code)}</pre></div>')
     name = f'<div class="file">{html.escape(kind[5:])}</div>' if kind.startswith("file=") else ""
-    return (f'<div class="code">{name}<pre tabindex="0"><code>{highlight(code, language)}'
+    return (f'<div class="code vytra-surface">{name}<pre tabindex="0"><code>{highlight(code, language)}'
             "</code></pre></div>")
 
 
@@ -392,8 +392,8 @@ def layout(title, description, body, kind, tab=""):
 def tabs(current):
     links = []
     for tab in TABS:
-        state = ' aria-current="true"' if tab == current else ""
-        links.append(f'<a href="{names_of(tab)[0]}.html"{state}>{tab.capitalize()}</a>')
+        state = ' aria-current="page"' if tab == current else ""
+        links.append(f'<a class="vytra-nav__link" href="{names_of(tab)[0]}.html"{state}>{tab.capitalize()}</a>')
     return "\n    ".join(links)
 
 
@@ -404,8 +404,9 @@ def navigation(current):
         for name in names:
             here = name == current or (name == "decisions" and current[:4].isdigit())
             state = ' aria-current="page"' if here else ""
-            links.append(f'<li><a href="{name}.html"{state}>{html.escape(TITLES[name])}</a></li>')
-        out.append(f"<h2>{section}</h2><ul>{''.join(links)}</ul>")
+            links.append(f'<li><a class="vytra-sidebar__item" href="{name}.html"{state}>'
+                         f"{html.escape(TITLES[name])}</a></li>")
+        out.append(f'<h2 class="vytra-sidebar__label">{section}</h2><ul>{"".join(links)}</ul>')
     return "".join(out)
 
 
@@ -420,8 +421,8 @@ def page(name, text, source):
     for label, index in (("Previous", at - 1), ("Next", at + 1)):
         if 0 <= index < len(order):
             other = order[index]
-            turns.append(f'<a class="{label.lower()}" href="{other}.html"><span>{label}</span>'
-                         f"{html.escape(TITLES[other])}</a>")
+            turns.append(f'<a class="{label.lower()} vytra-surface vytra-card vytra-card--interactive" '
+                         f'href="{other}.html"><span>{label}</span>{html.escape(TITLES[other])}</a>')
     edit = (f'<p class="edit"><a href="{REPOSITORY}/blob/main/{source}">View the source of this '
             "page</a></p>" if source else "")
     contents = [h for h in headings if h[0] == 2]
@@ -429,7 +430,7 @@ def page(name, text, source):
     if len(contents) > 1:
         links = "".join(f'<li><a href="#{i}">{t}</a></li>' for _, i, t in contents)
         aside = f'<nav class="contents" aria-label="On this page"><h2>On this page</h2><ul>{links}</ul></nav>'
-    body = (f'<div class="docs"><nav class="pages" aria-label="Documentation">'
+    body = (f'<div class="docs"><nav class="pages vytra-surface vytra-sidebar" aria-label="Documentation">'
             f"<details><summary>All pages</summary>{navigation(name)}</details></nav>"
             f'<main id="main"><article>{content}</article>{edit}'
             f'<nav class="turns" aria-label="Nearby pages">{"".join(turns)}</nav></main>{aside}</div>')

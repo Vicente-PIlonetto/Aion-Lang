@@ -1,29 +1,55 @@
-const root = document.documentElement;
-
 // Theme
 
-const themeButton = document.getElementById("theme");
-const systemLight = matchMedia("(prefers-color-scheme: light)");
-const isLight = () => (root.dataset.theme ?? (systemLight.matches ? "light" : "dark")) === "light";
-const nameTheme = () => { themeButton.textContent = isLight() ? "Dark theme" : "Light theme"; };
-
-themeButton.addEventListener("click", () => {
-  root.dataset.theme = isLight() ? "dark" : "light";
+const root = document.documentElement;
+const theme = document.getElementById("theme");
+const themes = document.getElementById("themes");
+const openThemes = (open) => {
+  themes.hidden = !open;
+  theme.setAttribute("aria-expanded", open);
+};
+const showTheme = () => {
+  for (const item of themes.children) {
+    const isCurrent = item.dataset.theme === root.dataset.vytraTheme;
+    item.removeAttribute("aria-current");
+    if (isCurrent) {
+      item.setAttribute("aria-current", "true");
+      theme.replaceChildren(item.querySelector("svg").cloneNode(true));
+    }
+  }
+};
+theme.addEventListener("click", () => openThemes(themes.hidden));
+themes.addEventListener("click", (event) => {
+  const item = event.target.closest("[data-theme]");
+  if (!item) return;
+  root.dataset.vytraTheme = item.dataset.theme;
   try {
-    localStorage.setItem("theme", root.dataset.theme);
+    localStorage.setItem("theme", item.dataset.theme);
   } catch {
     // The choice lasts for this page only.
   }
-  nameTheme();
+  showTheme();
+  openThemes(false);
+  theme.focus();
 });
-systemLight.addEventListener("change", nameTheme);
-nameTheme();
+document.addEventListener("click", (event) => {
+  if (!event.target.closest(".theme")) openThemes(false);
+});
+document.querySelector(".theme").addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !themes.hidden) {
+    openThemes(false);
+    theme.focus();
+  }
+});
+document.querySelector(".theme").addEventListener("focusout", (event) => {
+  if (event.relatedTarget && !event.relatedTarget.closest(".theme")) openThemes(false);
+});
+showTheme();
 
 // The list of pages is closed on small screens, where it would push the text away.
 
 const pages = document.querySelector(".pages details");
 if (pages) {
-  const wide = matchMedia("(min-width: 56rem)");
+  const wide = matchMedia("(min-width: 60rem)");
   const fit = () => { pages.open = wide.matches; };
   wide.addEventListener("change", fit);
   fit();
@@ -34,7 +60,7 @@ if (pages) {
 for (const block of document.querySelectorAll(".code")) {
   const button = document.createElement("button");
   button.type = "button";
-  button.className = "copy";
+  button.className = "copy vytra-btn";
   button.textContent = "Copy";
   button.addEventListener("click", async () => {
     try {
@@ -119,6 +145,7 @@ async function search() {
     item.role = "option";
     const link = document.createElement("a");
     link.href = entry.url;
+    link.className = "vytra-list__item";
     link.tabIndex = -1;
     link.textContent = entry.title;
     if (entry.page !== entry.title) {

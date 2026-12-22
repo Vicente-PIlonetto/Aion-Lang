@@ -24,6 +24,8 @@ Recorded as ADRs, linked from `ARCHITECTURE.md`. In addition:
 - Structs are copied (ADR 0011). The strings inside one follow the same rule as others.
 - The documentation site is built by `site/build.py` and published by
   `.github/workflows/pages.yml` from `main`.
+  `site/assets/vytra.css` is a copy of `packages/css/dist/vytra.css` of Vytra UI at `6ad68ad`.
+  Do not edit it; `style.css` has what differs.
 - `install.sh` and `install.ps1` build from source and set up `PATH`. Their tests in
   `scripts/` run in CI; the Windows one changes the PATH of the user while it runs.
 - A file is high-level unless it declares another level (ADR 0013). `lex_at` gives tests

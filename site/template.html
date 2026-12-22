@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-vytra-theme="auto">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -10,21 +10,30 @@
 <meta name="color-scheme" content="dark light">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="vytra.css">
 <link rel="stylesheet" href="style.css">
 <script src="theme.js"></script>
 </head>
-<body class="{{kind}}">
-<a class="skip" href="#main">Skip to content</a>
-<header class="top">
-  <a class="brand" href="index.html">{{logo}}AION</a>
+<body class="vytra-root {{kind}}">
+<a class="skip vytra-btn vytra-btn--primary" href="#main">Skip to content</a>
+<header class="top vytra-surface">
+  <a class="brand vytra-nav__brand" href="index.html">{{logo}}AION</a>
   <div class="search">
-    <input id="search" type="search" placeholder="Search the docs" aria-label="Search the docs" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="results">
-    <ul id="results" role="listbox" aria-label="Search results" hidden></ul>
+    <input id="search" class="vytra-input" type="search" placeholder="Search the docs" aria-label="Search the docs" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="results">
+    <ul id="results" class="vytra-surface vytra-list" role="listbox" aria-label="Search results" hidden></ul>
   </div>
   <nav aria-label="Site">
     {{tabs}}
-    <a href="{{repository}}">GitHub</a>
-    <button id="theme" type="button">Light theme</button>
+    <a class="vytra-nav__link" href="{{repository}}">GitHub</a>
+    <div class="theme">
+      <button id="theme" type="button" class="vytra-btn vytra-btn--ghost" aria-label="Theme" title="Theme" aria-expanded="false" aria-controls="themes"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg></button>
+      <div id="themes" class="vytra-surface vytra-list" role="group" aria-label="Theme" hidden>
+        <button type="button" class="vytra-list__item" data-theme="auto"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg>System</button>
+        <button type="button" class="vytra-list__item" data-theme="dark"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>Dark</button>
+        <button type="button" class="vytra-list__item" data-theme="light"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2m0 15v2m9.5-9.5h-2m-15 0h-2m16.2-6.7-1.4 1.4M6.7 17.3l-1.4 1.4m13.4 0-1.4-1.4M6.7 6.7 5.3 5.3"/></svg>Light</button>
+        <button type="button" class="vytra-list__item" data-theme="oled"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="currentColor"/></svg>OLED</button>
+      </div>
+    </div>
   </nav>
 </header>
 {{body}}
