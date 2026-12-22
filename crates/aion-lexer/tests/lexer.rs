@@ -408,6 +408,17 @@ fn each_level_spells_operators_and_comments_its_way() {
         kinds_high("a and b or not c # d"),
         [ident("a"), T::And, ident("b"), T::Or, T::Not, ident("c")]
     );
+    // `//` starts a comment only at the other levels.
+    assert_eq!(
+        kinds_high("a //= b // c"),
+        [
+            ident("a"),
+            T::SlashSlashEq,
+            ident("b"),
+            T::SlashSlash,
+            ident("c")
+        ]
+    );
     let messages = |text: &str, level| -> Vec<String> {
         lex_at(text, level)
             .diagnostics
@@ -416,7 +427,7 @@ fn each_level_spells_operators_and_comments_its_way() {
             .collect()
     };
     assert_eq!(
-        messages("levelDefine: high\na && b || !c // d", Level::High),
+        messages("levelDefine: high\na && b || !c\n// d", Level::High),
         [
             "`&&` is written `and` in high-level files",
             "`||` is written `or` in high-level files",

@@ -72,7 +72,7 @@ print(digits(2026))
 fn digits(n: int) -> int:
     count = 1
     while n >= 10:
-        n /= 10
+        n //= 10
         count += 1
     return count
 ```
@@ -119,8 +119,6 @@ error: operator `+` cannot be applied to `int` and `string`
 ```
 
 The compiler makes one version of the function for each combination of types it is called with, so leaving types out does not make a program slower.
-
-Whole numbers stay whole: a function that divides its parameters cuts off the fraction when it is called with `10` and not with `10.0`. Write `float` as the type if the result needs a fraction.
 
 ## Recursion
 

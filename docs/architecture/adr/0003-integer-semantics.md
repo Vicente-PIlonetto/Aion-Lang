@@ -6,7 +6,8 @@ Status: accepted, 2026-12-22
 
 - `int` is a 64-bit signed integer on every target.
 - Overflow in `+`, `-`, `*`, `/`, `%` and negation panics. So does dividing by zero.
-- `/` truncates toward zero and `%` takes the sign of the left operand.
+- `/` truncates toward zero and `%` takes the sign of the left operand. High-level files
+  divide as Python does instead, since ADR 0016.
 - A panic flushes standard output, writes `panic: <reason> at <file>:<line>:<column>`
   to standard error and exits with code 101. It does not unwind.
 

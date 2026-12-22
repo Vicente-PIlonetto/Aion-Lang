@@ -14,8 +14,8 @@ Status: accepted, 2026-12-22
 - **Medium** is the way AION was written until now: braces, `let` and `var`.
 - **Low** is medium with every variable type written. Pointers and manual memory will belong
   to it.
-- The level changes how a file is read, not what programs mean. Types, operators and checks
-  are the same, so `7 / 2` is `3` everywhere, and files of any level can import each other.
+- The level changes how a file is read. Types and checks are the same, and files of any level
+  can import each other. Division is the one exception, since ADR 0016.
 - The words one level uses are reserved at all levels, so that every name can be used from
   every file.
 

@@ -46,7 +46,7 @@ A panic stops the program when going on would mean a wrong result:
 ```aion panic
 print(average(10, 0))
 
-fn average(total: int, count: int) -> int:
+fn average(total: int, count: int):
     return total / count
 ```
 
@@ -57,7 +57,7 @@ panic: division by zero at main.aion:4:12
 These cause a panic:
 
 - a whole number that no longer fits its type
-- dividing a whole number by zero, with `/` or `%`
+- dividing by a whole number that is zero, with `/`, `//` or `%`
 - a conversion whose value does not fit, such as `u8(300 + n)`
 - calls nested too deep for the stack
 

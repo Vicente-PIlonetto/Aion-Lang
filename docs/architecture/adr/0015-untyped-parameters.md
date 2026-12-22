@@ -24,6 +24,4 @@ Status: accepted, 2026-12-22
 
 - An error that depends on the types only shows once a call uses those types. Files that offer
   public functions to others should write them.
-- `average(10, 8, 7)` with whole numbers cuts off the fraction inside the function, following
-  ADR 0003.
 - Interfaces or traits can later say what a type has to offer, for errors at the call.

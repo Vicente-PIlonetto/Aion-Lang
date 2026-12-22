@@ -119,7 +119,7 @@ fn the_expressions_example_works() {
     let out = aion(&repo_root(), &["run", "examples/expressions.aion"]);
     assert_eq!(
         stdout(&out),
-        "7\n9\n-3\n-1\n1280\ntrue\nfalse\nOlá, {mundo} \u{1F985}\n"
+        "7\n9\n3.5\n-4\n1\n1280\ntrue\nfalse\nOlá, {mundo} \u{1F985}\n"
     );
 }
 
@@ -1629,7 +1629,7 @@ print(scaled(3, 0.5))
 fn add(a, b): return a + b
 fn size(a, b): return \"{a} is {b}\"
 fn power(base, times: int):
-    if times == 0: return base / base
+    if times == 0: return base // base
     return base * power(base, times - 1)
 fn same(p): return p
 fn even(n):
@@ -1655,4 +1655,60 @@ fn scaled(n: float, by) -> float: return n * by
     let expected =
         "3\n3.5\nab\n6\n4 is four\nfour is 4\n1024.0\n81\n7\n42\nabab\ntrue\nhi!\ntrue!\n1.5\n";
     assert_eq!(stdout(&out), expected);
+}
+
+#[test]
+fn high_level_division_is_that_of_python() {
+    let text = "\
+levelDefine: high
+print(7 / 2)
+print(6 / 2)
+print(7 // 2)
+print(-7 // 2)
+print(7 // -2)
+print(-7 % 3)
+print(7 % -3)
+print(-6 % 3)
+print(u8(200) / u8(100))
+print(3 / 1.5)
+print(7.5 // 2.0)
+print(-7.5 // 2.0)
+print(-7.5 % 2.0)
+print(-5.0 // (1.0 / 0.0))
+print(1.0 // 0.1)
+print(1.0 / 0.0)
+x = 7.0
+x /= 2
+print(x)
+n = 9
+n //= 2
+print(n)
+print(average(10, 8, 7))
+print((1 +
+    2) // 2)
+half: float = 1 / 2
+print(half)
+fn average(a, b, c): return (a + b + c) / 3
+";
+    let out = with_files("pydiv", &[("a.aion", text)], &["run", "a.aion"]);
+    assert_eq!(stderr(&out), "");
+    let expected = "3.5\n3.0\n3\n-4\n-4\n2\n-2\n0\n2.0\n2.0\n3.0\n-4.0\n0.5\n-1.0\n9.0\ninf\n3.5\n4\n8.333333333333334\n1\n0.5\n";
+    assert_eq!(stdout(&out), expected);
+    let low = "levelDefine: low\nfn main() {\n    print(-7 / 2) // cut off\n    print(-7 % 3)\n}\n";
+    let out = with_files("lowdiv", &[("a.aion", low)], &["run", "a.aion"]);
+    assert_eq!(stdout(&out), "-3\n-1\n");
+    for (line, reason) in [
+        ("print(1 / n)", "division by zero"),
+        ("print(1.5 / n)", "division by zero"),
+        ("print(1 // n)", "division by zero"),
+        ("print(1 % n)", "division by zero"),
+        (
+            "print((-9223372036854775807 - 1) // (n - 1))",
+            "integer overflow",
+        ),
+    ] {
+        let text = format!("levelDefine: high\nn = 0\n{line}\n");
+        let out = with_files("divpanic", &[("a.aion", &text)], &["run", "a.aion"]);
+        assert!(stderr(&out).contains(reason), "{line}: {}", stderr(&out));
+    }
 }

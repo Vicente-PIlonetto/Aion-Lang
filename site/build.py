@@ -122,6 +122,7 @@ AION_TOKEN = re.compile(
     rf"|(?P<keyword>\b(?:{'|'.join(KEYWORDS)})\b)"
     rf"|(?P<type>\b(?:{'|'.join(TYPES)}|[A-Z]\w*)\b)"
     r"|(?P<call>\b[a-z_]\w*(?=\())", re.S)
+AION_HIGH_TOKEN = re.compile(AION_TOKEN.pattern.replace("(?://|#)", "#"), re.S)
 LLVM_TOKEN = re.compile(
     r"(?P<comment>;[^\n]*)|(?P<string>c?\"[^\"\n]*\")|(?P<type>\b(?:i\d+|ptr|void|double|label)\b)"
     r"|(?P<keyword>\b(?:define|internal|call|ret|br|alloca|store|load|extractvalue|icmp|"
@@ -136,6 +137,9 @@ def highlight(code, language):
              "bash": SHELL_TOKEN}.get(language)
     if token is None:
         return html.escape(code)
+    is_high = language == "aion" and not re.search(r"levelDefine: *(medium|low)", code)
+    if is_high:
+        token = AION_HIGH_TOKEN
     out, end = [], 0
     for match in token.finditer(code):
         out.append(html.escape(code[end:match.start()]))

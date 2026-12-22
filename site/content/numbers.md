@@ -5,20 +5,22 @@
 ```aion
 print(7 + 3 * 2)
 print(7 / 2)
+print(7 // 2)
 print(7 % 2)
-print(7.0 / 2.0)
 print((7 + 3) * 2)
 ```
 
 ```output
 13
+3.5
 3
 1
-3.5
 20
 ```
 
-Dividing whole numbers cuts off the fraction. `%` gives the remainder, with the sign of the left side.
+`/` divides and always gives a `float`. `//` divides and rounds down to a whole number, and `%` gives the remainder. They work as in Python, so `-7 // 2` is `-4` and `-7 % 2` is `1`.
+
+The [medium and low levels](levels.md) divide as Rust and C do: there, `/` between whole numbers cuts off the fraction.
 
 ## Overflow stops the program
 
@@ -37,11 +39,11 @@ print(level)
 panic: integer overflow at main.aion:4:1
 ```
 
-Dividing a whole number by zero stops the program too. A `float` follows the IEEE 754 standard instead: it never stops, and `1.0 / 0.0` is infinity.
+Dividing by a whole number that is zero stops the program too. Dividing by a `float` follows the IEEE 754 standard instead: it never stops, and `1.0 / 0.0` is infinity.
 
 ## Types do not mix by themselves
 
-Both sides of an operator must have the same type:
+Both sides of an operator must have the same type. Only `/` takes any two numbers.
 
 ```aion error
 items = 3

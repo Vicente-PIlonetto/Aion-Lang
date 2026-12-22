@@ -150,7 +150,7 @@ From the one that binds tightest to the loosest:
 | --- | --- |
 | `a.b`, `f(x)` | Field, call |
 | `-a`, `!a` | Negative, not |
-| `*`, `/`, `%` | Multiply, divide, remainder |
+| `*`, `/`, `%` | Multiply, divide, remainder. Between whole numbers, `/` cuts off the fraction |
 | `+`, `-` | Add or join strings, subtract |
 | `==`, `!=`, `<`, `<=`, `>`, `>=` | Compare. They cannot be chained |
 | `&&` | And |
