@@ -173,7 +173,8 @@ impl<'a> Parser<'a> {
 
     fn import_after_keyword(&mut self) -> Parse<Import> {
         let path = self.path()?;
-        let kind = if self.eat(&TokenKind::Dot) {
+        let continues = !self.peek().newline_before;
+        let kind = if continues && self.eat(&TokenKind::Dot) {
             // `path` stops only at a dot that `{` follows.
             self.expect(&TokenKind::LBrace)?;
             let mut names = Vec::new();
@@ -187,7 +188,7 @@ impl<'a> Parser<'a> {
                 return Err(self.unexpected("`,` or `}`"));
             }
             ImportKind::Functions(names)
-        } else if self.eat(&TokenKind::As) {
+        } else if continues && self.eat(&TokenKind::As) {
             let name = self.name("a name")?;
             ImportKind::Module { name }
         } else {
@@ -201,7 +202,10 @@ impl<'a> Parser<'a> {
         let first = self.name("a name")?;
         let mut span = first.span;
         let mut segments = vec![first];
-        while self.at(&TokenKind::Dot) && self.tokens[self.pos + 1].kind != TokenKind::LBrace {
+        while self.at(&TokenKind::Dot)
+            && !self.peek().newline_before
+            && self.tokens[self.pos + 1].kind != TokenKind::LBrace
+        {
             self.bump();
             let segment = self.name("a name")?;
             span = span.to(segment.span);

@@ -19,7 +19,8 @@ Status: accepted, 2026-12-22
   passed on: importing a module gives no access to what it imports.
 - Modules can import each other. Nothing runs when a module is imported.
 - `main` is special only in the main file.
-- Two imports cannot give the same name. A variable hides a module with its name, as it
+- Two modules, or two functions, cannot go by the same name in a file. A module and a
+  function can, since `f.g()` and `f()` cannot be confused. A variable hides a module with its name, as it
   hides a function.
 
 ## Consequences

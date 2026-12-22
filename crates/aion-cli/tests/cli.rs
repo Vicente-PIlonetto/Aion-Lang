@@ -141,6 +141,10 @@ fn the_modules_example_works() {
     let out = aion(&repo_root(), &["run", "examples/modules/main.aion"]);
     assert_eq!(stderr(&out), "");
     assert_eq!(stdout(&out), "Area: 12.56636\n25\n");
+
+    let indirect = "examples/modules/../modules/main.aion";
+    let out = aion(&repo_root(), &["check", indirect]);
+    assert_eq!(stderr(&out), "");
 }
 
 #[test]

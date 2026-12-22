@@ -598,6 +598,30 @@ fn strings_never_mix_with_other_types() {
 }
 
 #[test]
+fn a_module_and_a_function_can_share_a_name() {
+    let program = check_modules(&[
+        (
+            "main",
+            "import f\nimport f.{f}\nfn main() { f(); f.g(); f.f() }",
+        ),
+        ("f", "public fn f() {}\npublic fn g() {}"),
+    ])
+    .unwrap();
+    let calls: Vec<_> = program.functions[0]
+        .body
+        .iter()
+        .map(|statement| match statement {
+            Stmt::Expr(Expr {
+                kind: ExprKind::Call(id, _),
+                ..
+            }) => id.0,
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    assert_eq!(calls, [1, 2, 1]);
+}
+
+#[test]
 fn imports_are_checked() {
     let errors = check_modules(&[
         (

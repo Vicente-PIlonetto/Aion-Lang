@@ -160,6 +160,22 @@ fn parses_imports() {
 }
 
 #[test]
+fn a_line_break_ends_a_path() {
+    for (text, found) in [
+        ("namespace a\n.b", "`.`"),
+        ("import a\n.b", "`.`"),
+        ("import a\n.{b}", "`.`"),
+        ("import a\nas b", "`as`"),
+    ] {
+        assert_eq!(
+            errors(&format!("{text}\nfn main() {{}}")),
+            [format!("expected a function, found {found}")],
+            "{text}"
+        );
+    }
+}
+
+#[test]
 fn calls_to_modules_are_qualified_by_one_name() {
     assert_eq!(body("1 + m.f(2, m.g()) * 3"), ["(+ 1 (* m.f[2 m.g[]] 3))"]);
     let errors_of = |text: &str| errors(&format!("fn main() {{ {text} }}"));

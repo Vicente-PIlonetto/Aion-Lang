@@ -43,12 +43,13 @@ product        = unary, { ( "*" | "/" | "%" ), unary } ;
 unary          = { "-" | "!" }, primary ;
 primary        = integer | float | string | "true" | "false" | identifier | call
                | "(", expression, ")" ;
-call           = [ identifier, "." ], identifier, "(", [ expression, { ",", expression }, [ "," ] ], ")" ;
+call           = [ identifier, "." ], identifier,
+                 "(", [ expression, { ",", expression }, [ "," ] ], ")" ;
 
-(* Outside parentheses, a binary operator, the operator of an assignment, the "(" of a
-   call, the "." before it and the value of a "return" must be on the same line as the token before
-   them. Inside parentheses line breaks are
-   ignored. See docs/architecture/adr/0002-statement-termination.md.
+(* The "." and "as" of a path or import must be on the same line as the token before
+   them. So must a binary operator, the operator of an assignment, the "." and "(" of
+   a call and the value of a "return", but only outside parentheses. Inside them line
+   breaks are ignored. See docs/architecture/adr/0002-statement-termination.md.
 
    Limits: 256 levels of nesting and 1000 binary operators per expression, and 128
    nested blocks. *)

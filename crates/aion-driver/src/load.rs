@@ -219,8 +219,11 @@ fn root_of(file: &Path, namespace: &ast::Path) -> Option<PathBuf> {
         }
         Some(root)
     };
-    // A relative path may leave out the directories the namespace names.
-    strip(file).or_else(|| strip(&std::path::absolute(file).ok()?))
+    // A relative path may leave out the directories the namespace names, or reach
+    // them through `..`.
+    strip(file)
+        .or_else(|| strip(&std::path::absolute(file).ok()?))
+        .or_else(|| strip(&file.canonicalize().ok()?))
 }
 
 /// The real name of a module's file if it differs from the import only in case,
