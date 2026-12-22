@@ -308,6 +308,35 @@ fn main() {
 
 [Arrays and views](arrays.md) explains them.
 
+## Functions of C
+
+A block `extern "C"` declares functions of C, and `extern "C" fn` makes one that C can call. `fn i32(i32)` is the type of a pointer to a function:
+
+```aion
+levelDefine: low
+
+extern "C" {
+    fn i32 abs(x: i32);
+}
+
+extern "C" fn i32 twice(x: i32) { return x * 2; }
+
+fn main() {
+    let change: fn i32(i32) = &twice;
+    unsafe {
+        println(abs(-4));
+        println(change(4));
+    }
+}
+```
+
+```output
+4
+8
+```
+
+[C and Rust](c-and-rust.md) explains them.
+
 ## Operators
 
 From the one that binds tightest to the loosest:

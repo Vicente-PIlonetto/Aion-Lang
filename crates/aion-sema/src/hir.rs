@@ -1,6 +1,7 @@
 //! The checked program. Every name is resolved, every expression has a type,
 //! and nothing here depends on a particular backend.
 
+pub use aion_ast::Linkage;
 use aion_diagnostics::Span;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -23,6 +24,8 @@ pub enum Type {
     Array(ArrayId),
     /// The address of the first of such values and how many there are.
     View(ViewId),
+    /// The address of a function that is called as in C, or null.
+    Function(CallableId),
     /// Any error, together with its type. Programs cannot name it.
     Error,
     Void,
@@ -61,7 +64,7 @@ impl Type {
     /// The same for numbers with a fraction.
     pub const FLOAT: Type = Type::Float(64);
 
-    pub(crate) const fn signed(bits: u32) -> Type {
+    pub const fn signed(bits: u32) -> Type {
         Type::Int(IntType { bits, signed: true })
     }
 
@@ -145,6 +148,10 @@ pub struct PointerId(pub usize);
 
 /// An index into `Program::pointers`. Each type pointed to has a single one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct CallableId(pub usize);
+
+/// An index into `Program::pointers`. Each type pointed to has a single one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ArrayId(pub usize);
 
 /// An index into `Program::pointers`. Each type pointed to has a single one.
@@ -192,8 +199,11 @@ pub struct Program {
     pub arrays: Vec<(Type, u64)>,
     /// The type of the elements of each type of view, which also has a type of list.
     pub views: Vec<Type>,
+    /// The types of the parameters and result of each type of pointer to a function.
+    pub callables: Vec<(Vec<Type>, Type)>,
     pub functions: Vec<Function>,
-    pub main: FunctionId,
+    /// Only absent from what is not a program of its own.
+    pub main: Option<FunctionId>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -217,6 +227,10 @@ pub struct Function {
     pub throws: bool,
     /// Whether the runtime defines it, so that its body means nothing.
     pub is_native: bool,
+    /// How it is called. The types of one that is not of AION have the same meaning in C.
+    pub linkage: Linkage,
+    /// Whether C can find it by its name.
+    pub is_exported: bool,
     /// Every path returns, unless `result` is `Void`. May contain statements
     /// that no path reaches.
     pub body: Vec<Stmt>,
@@ -373,6 +387,10 @@ pub enum ExprKind {
     Or(Box<Expr>, Box<Expr>),
     /// The arguments match the parameters and run from left to right.
     Call(FunctionId, Vec<Expr>),
+    /// Calls what a pointer leads to. Panics if it is null.
+    CallPointer(Box<Expr>, Vec<Expr>),
+    /// The address of a function that is called as in C.
+    FunctionAddress(FunctionId),
     /// Creates a struct from values for its fields, by index, each at most once.
     /// They run in this order, which may differ from that of the fields. Fields
     /// without a value are zero, which for strings means that there is none.
@@ -491,6 +509,7 @@ impl Expr {
             | ExprKind::Bool(_)
             | ExprKind::Str(_)
             | ExprKind::Bytes(_)
+            | ExprKind::FunctionAddress(_)
             | ExprKind::Null
             | ExprKind::Local(_)
             | ExprKind::IsError(..)
@@ -520,6 +539,9 @@ impl Expr {
                 otherwise,
             } => vec![map, key, otherwise],
             ExprKind::Map(pairs) => pairs.iter().flat_map(|(key, value)| [key, value]).collect(),
+            ExprKind::CallPointer(function, values) => {
+                std::iter::once(&**function).chain(values).collect()
+            }
             ExprKind::Address(_, path) => path.iter().filter_map(Step::expr).collect(),
             ExprKind::Element(base, index) | ExprKind::Offset(base, index, _) => {
                 vec![base, &index.value]
@@ -571,7 +593,8 @@ impl Expr {
     /// Whether evaluating this calls a function, which can change what a pointer leads to
     /// and variables whose address was taken.
     pub fn has_call(&self) -> bool {
-        matches!(self.kind, ExprKind::Call(..)) || self.children().into_iter().any(Expr::has_call)
+        matches!(self.kind, ExprKind::Call(..) | ExprKind::CallPointer(..))
+            || self.children().into_iter().any(Expr::has_call)
     }
 }
 

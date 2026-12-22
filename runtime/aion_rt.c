@@ -1759,9 +1759,6 @@ static void fail_with_open_file(const char *action) {
 
 /* From the input, at most until the end of a line, so that it does not wait for more. */
 int64_t aion_rt_io_read(int64_t id, char *into, int64_t room) {
-    if (room <= 0) {
-        return 0;
-    }
     if (id == STDIN_ID) {
         fflush(stdout);
         int64_t count = 0;
@@ -1787,9 +1784,6 @@ int64_t aion_rt_io_read(int64_t id, char *into, int64_t room) {
 }
 
 void aion_rt_io_write(int64_t id, const char *from, int64_t length) {
-    if (length <= 0) {
-        return;
-    }
     if (id == STDOUT_ID) {
         fwrite(from, 1, (size_t)length, stdout);
         aion_rt_show();

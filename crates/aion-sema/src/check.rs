@@ -2,6 +2,7 @@ mod arrays;
 mod complete;
 mod enums;
 mod errors;
+mod foreign;
 mod generics;
 mod items;
 mod lists;
@@ -46,9 +47,9 @@ pub struct Module {
 /// every error found, each with the index of its module.
 pub fn check(modules: &[Module]) -> Result<hir::Program, Vec<(usize, Diagnostic)>> {
     match check_items(modules) {
-        (Some(program), errors) if errors.is_empty() => Ok(program),
-        (Some(_), errors) => Err(errors),
-        (None, mut errors) => {
+        (program, errors) if errors.is_empty() && program.main.is_some() => Ok(program),
+        (program, errors) if program.main.is_some() => Err(errors),
+        (_, mut errors) => {
             let help = if modules[0].program.level == ast::Level::High {
                 "add statements outside the functions"
             } else {
@@ -65,18 +66,18 @@ pub fn check(modules: &[Module]) -> Result<hir::Program, Vec<(usize, Diagnostic)
 }
 
 /// Like `check`, for modules that need no `main` as they are not a program.
-pub fn check_library(modules: &[Module]) -> Result<(), Vec<(usize, Diagnostic)>> {
-    let (_, errors) = check_items(modules);
+pub fn check_library(modules: &[Module]) -> Result<hir::Program, Vec<(usize, Diagnostic)>> {
+    let (program, errors) = check_items(modules);
     if errors.is_empty() {
-        Ok(())
+        Ok(program)
     } else {
         Err(errors)
     }
 }
 
-/// Returns the program, if it has a `main`, and all other errors in the order of
+/// Returns the program, which may have no `main`, and all other errors in the order of
 /// the modules. The program is only complete if there are none.
-fn check_items(modules: &[Module]) -> (Option<hir::Program>, Vec<(usize, Diagnostic)>) {
+fn check_items(modules: &[Module]) -> (hir::Program, Vec<(usize, Diagnostic)>) {
     let mut checker = Checker::new(modules);
     let main = checker.items();
 
@@ -94,7 +95,7 @@ fn check_items(modules: &[Module]) -> (Option<hir::Program>, Vec<(usize, Diagnos
         errors.extend(checker.empty_lists.hidden.into_iter().take(1));
     }
     errors.sort_by_key(|(module, _)| *module);
-    let program = main.map(|main| hir::Program {
+    let program = hir::Program {
         modules: modules.iter().map(|module| module.name.clone()).collect(),
         names_sizes: modules
             .iter()
@@ -106,9 +107,10 @@ fn check_items(modules: &[Module]) -> (Option<hir::Program>, Vec<(usize, Diagnos
         pointers: checker.pointers,
         arrays: checker.arrays,
         views: checker.views,
+        callables: checker.callables,
         functions,
         main,
-    });
+    };
     (program, errors)
 }
 
@@ -153,6 +155,14 @@ impl<'a> Branches<'a> {
     }
 }
 
+/// A function that C knows by name.
+#[derive(PartialEq)]
+struct InC {
+    linkage: ast::Linkage,
+    params: Vec<Option<Type>>,
+    result: Option<Type>,
+}
+
 struct Checker<'a> {
     modules: &'a [Module],
     /// The index of the module being checked.
@@ -174,6 +184,9 @@ struct Checker<'a> {
     pointers: Vec<Type>,
     arrays: Vec<(Type, u64)>,
     views: Vec<Type>,
+    callables: Vec<(Vec<Type>, Type)>,
+    /// The functions that C knows by name.
+    in_c: HashMap<&'a str, InC>,
     /// Whether the types of all fields are known.
     has_fields: bool,
     /// What pointers in fields lead to, to check once all fields are known, with the module
@@ -248,6 +261,8 @@ impl<'a> Checker<'a> {
             pointers: Vec::new(),
             arrays: Vec::new(),
             views: Vec::new(),
+            callables: Vec::new(),
+            in_c: HashMap::new(),
             has_fields: false,
             unchecked_pointers: Vec::new(),
             in_unsafe: false,
@@ -399,7 +414,8 @@ impl<'a> Checker<'a> {
         let (statements, completes) = self.block(&function.body);
         self.finish_result(function);
         let result = self.result.unwrap_or(Type::Void);
-        if result != Type::Void && completes && !function.is_native {
+        let is_foreign = matches!(function.linkage, ast::Linkage::Foreign { .. });
+        if result != Type::Void && completes && !function.is_native && !is_foreign {
             let name = self.function;
             let result = self.show(result);
             self.error(
@@ -419,6 +435,8 @@ impl<'a> Checker<'a> {
             result,
             throws: function.throws,
             is_native: function.is_native,
+            linkage: function.linkage,
+            is_exported: function.is_public && function.linkage == ast::Linkage::C,
             body: statements,
         }
     }
@@ -1474,6 +1492,9 @@ impl<'a> Checker<'a> {
             self.complete_names();
         }
         let conversion = Type::from_name(name);
+        if let Some(function) = self.callable_variable(callee) {
+            return self.call_pointer(function, args, span);
+        }
         if self.scope.contains_key(name) {
             self.error(
                 callee.span,
@@ -1600,7 +1621,15 @@ impl<'a> Checker<'a> {
             self.needs_unsafe(span, &format!("calling `{name}`"));
         }
         let args = &self.with_defaults(self.bodies[id.0].function, name, args, span)?;
-        let args = self.typed_arguments(name, args, &signature.params, span)?;
+        let is_variadic = matches!(
+            self.bodies[id.0].function.linkage,
+            ast::Linkage::Foreign { is_variadic: true }
+        );
+        let args = if is_variadic {
+            self.variadic_arguments(name, args, &signature.params, span)?
+        } else {
+            self.typed_arguments(name, args, &signature.params, span)?
+        };
         Some((
             hir::ExprKind::Call(id, args),
             self.result_of(id, name, span)?,
@@ -1699,7 +1728,9 @@ impl<'a> Checker<'a> {
     ) -> Option<(hir::ExprKind, Type)> {
         let target = self.resolve_type(ty);
         let mut wanted = self.wanted_in_conversion(value, target.filter(|_| !is_parse));
-        if matches!(wanted, Some(Type::Pointer(_))) && literal_type(value, false).is_some() {
+        if matches!(wanted, Some(Type::Pointer(_) | Type::Function(_)))
+            && literal_type(value, false).is_some()
+        {
             // A number written there is an address.
             wanted = Some(Type::unsigned(64));
         }

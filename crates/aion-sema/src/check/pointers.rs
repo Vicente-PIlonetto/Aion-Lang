@@ -31,7 +31,9 @@ impl Checker<'_> {
     /// Whether a copy of the bytes of a value is a copy of the value.
     fn is_plain(&self, ty: Type) -> bool {
         match ty {
-            Type::Int(_) | Type::Float(_) | Type::Bool | Type::Pointer(_) => true,
+            Type::Int(_) | Type::Float(_) | Type::Bool | Type::Pointer(_) | Type::Function(_) => {
+                true
+            }
             Type::Struct(id) => {
                 let found = &self.structs[id.0];
                 // A field without a type has an error of its own.
@@ -128,6 +130,9 @@ impl Checker<'_> {
             );
             return None;
         };
+        if let Some(id) = self.function_at(&variable, &steps) {
+            return self.function_address(id, span);
+        }
         let place = self.place(&variable, steps)?;
         self.has_address(&place, span)?;
         let ty = place.ty();
@@ -160,7 +165,9 @@ impl Checker<'_> {
         span: Span,
     ) -> Option<(hir::ExprKind, Type)> {
         match wanted {
-            Some(ty @ Type::Pointer(_)) => return Some((hir::ExprKind::Null, ty)),
+            Some(ty @ (Type::Pointer(_) | Type::Function(_))) => {
+                return Some((hir::ExprKind::Null, ty));
+            }
             Some(ty) => {
                 let ty = self.show(ty);
                 self.error(span, format!("expected `{ty}`, found `null`"));
@@ -193,7 +200,8 @@ impl Checker<'_> {
         )
     }
 
-    /// Checks `p as *u8`, `p as u64` and `address as *u8`. `None` if there is no pointer.
+    /// Checks `p as *u8`, `p as u64`, `address as *u8` and `view as *u8`. `None` if there is
+    /// no pointer.
     pub(super) fn pointer_conversion(
         &mut self,
         value: &hir::Expr,
@@ -203,19 +211,20 @@ impl Checker<'_> {
         const ADDRESS: Type = Type::unsigned(64);
         let kind = || hir::ExprKind::Convert(Box::new(value.clone()));
         Some(match (value.ty, target) {
-            (from, to) if from == to && matches!(to, Type::Pointer(_)) => {
-                Some((value.kind.clone(), to))
+            (from, to) if from == to && is_address(to) => Some((value.kind.clone(), to)),
+            (Type::View(view), Type::Pointer(id)) if self.views[view.0] == self.pointers[id.0] => {
+                Some((kind(), target))
             }
-            (Type::Pointer(_), Type::Pointer(_)) => {
+            (from, to) if is_address(from) && is_address(to) => {
                 self.needs_unsafe(span, "changing the type of a pointer");
                 Some((kind(), target))
             }
-            (ADDRESS, Type::Pointer(_)) => {
+            (ADDRESS, to) if is_address(to) => {
                 self.needs_unsafe(span, "making a pointer from an address");
                 Some((kind(), target))
             }
-            (Type::Pointer(_), ADDRESS) => Some((kind(), target)),
-            (Type::Pointer(_), _) | (_, Type::Pointer(_)) => {
+            (from, ADDRESS) if is_address(from) => Some((kind(), target)),
+            (from, to) if is_address(from) || is_address(to) => {
                 let (from, to) = (self.show(value.ty), self.show(target));
                 self.diagnostics.push(
                     Diagnostic::error(span, format!("cannot convert `{from}` to `{to}`"))
@@ -226,4 +235,8 @@ impl Checker<'_> {
             _ => return None,
         })
     }
+}
+
+fn is_address(ty: Type) -> bool {
+    matches!(ty, Type::Pointer(_) | Type::Function(_))
 }

@@ -7,11 +7,14 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use aion_driver::Kind;
+
 const HELP: &str = "\
 The AION compiler
 
 Usage:
   aion build <file> [-o <path>]   Compile to a native executable
+  aion build <file> --shared      Compile to a library that C can use
   aion build <file> --emit-llvm   Print the generated LLVM IR instead
   aion run <file> [arguments]     Compile and run with these arguments
   aion check <file> [options]     Report errors without compiling
@@ -52,6 +55,7 @@ enum Command {
     Build {
         input: PathBuf,
         output: PathBuf,
+        kind: Kind,
     },
     EmitLlvm {
         input: PathBuf,
@@ -204,6 +208,7 @@ fn parse_build(args: &[String]) -> Result<Command, String> {
     let mut positional = Vec::new();
     let mut output = None;
     let mut emit_llvm = false;
+    let mut kind = Kind::Program;
     let mut args = args.iter();
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -212,16 +217,21 @@ fn parse_build(args: &[String]) -> Result<Command, String> {
                 output = Some(PathBuf::from(path));
             }
             "--emit-llvm" => emit_llvm = true,
+            "--shared" => kind = Kind::Library,
             _ => positional.push(arg.clone()),
         }
     }
     let input = only_input(&positional)?;
+    if emit_llvm && kind == Kind::Library {
+        return Err("`--shared` cannot be combined with `--emit-llvm`".to_string());
+    }
     match (emit_llvm, output) {
         (true, Some(_)) => Err("`-o` cannot be combined with `--emit-llvm`".to_string()),
         (true, None) => Ok(Command::EmitLlvm { input }),
         (false, output) => Ok(Command::Build {
-            output: output.unwrap_or_else(|| default_output(&input)),
+            output: output.unwrap_or_else(|| default_output(&input, kind)),
             input,
+            kind,
         }),
     }
 }
@@ -237,9 +247,14 @@ fn only_input(args: &[String]) -> Result<PathBuf, String> {
     }
 }
 
-fn default_output(input: &Path) -> PathBuf {
-    let mut name = input.file_stem().unwrap_or_default().to_os_string();
-    name.push(std::env::consts::EXE_SUFFIX);
+fn default_output(input: &Path, kind: Kind) -> PathBuf {
+    let (prefix, suffix) = match kind {
+        Kind::Program => ("", std::env::consts::EXE_SUFFIX),
+        Kind::Library => (std::env::consts::DLL_PREFIX, std::env::consts::DLL_SUFFIX),
+    };
+    let mut name = std::ffi::OsString::from(prefix);
+    name.push(input.file_stem().unwrap_or_default());
+    name.push(suffix);
     Path::new("build").join(name)
 }
 
@@ -269,7 +284,11 @@ fn execute(command: Command) -> ExitCode {
             uses_stdin,
         } => complete(&input, line, column, uses_stdin),
         Command::EmitLlvm { input } => aion_driver::emit_llvm(&input).map(|ir| write_stdout(&ir)),
-        Command::Build { input, output } => aion_driver::build(&input, &output).map(|()| {
+        Command::Build {
+            input,
+            output,
+            kind,
+        } => aion_driver::build(&input, &output, kind).map(|()| {
             eprintln!("Built {}", output.display());
             ExitCode::SUCCESS
         }),

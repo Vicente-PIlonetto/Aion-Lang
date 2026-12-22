@@ -6,6 +6,11 @@
 
 - `aion update` gets the newest version and installs it, on Linux, macOS and Windows. `aion update
   --check` only looks for one.
+- Low-level files call functions of C, declared in a block `extern "C"`, and pass them pointers to
+  functions. `from "shapes.c"` builds that C file with the program, and also takes built libraries,
+  such as one written in Rust, and names of libraries of the system.
+- `public extern "C" fn` makes a function that C can call, and `aion build --shared` makes a library
+  of them.
 - Pointers in low-level files: `*T`, `&x`, `*p`, `p[i]` and `null`. Using what they lead to needs an
   `unsafe` block, and doing so through `null` stops the program with its line.
 - `std.memory` for low-level files, to take memory and give it back: `alloc::<T>(count)`,

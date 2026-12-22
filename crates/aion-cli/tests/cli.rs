@@ -3829,3 +3829,20 @@ fn main() {
          this file cannot do that\n"
     );
 }
+
+#[test]
+fn an_empty_write_still_needs_an_open_file() {
+    let text = "levelDefine: low\nimport std.io\nfn main() {\n    try {\n        let f: io.File = io.create(\"x\");\n        io.close(f);\n        io.write(f, b\"\");\n        println(\"written\");\n    } catch problem { println(problem); }\n}\n";
+    let dir = workdir("io_empty_write");
+    fs::write(dir.join("t.aion"), text).unwrap();
+    let out = aion(&dir, &["run", "t.aion"]);
+    assert_eq!(stderr(&out), "");
+    assert_eq!(stdout(&out), "the file is closed\n");
+}
+
+#[test]
+fn the_size_of_an_array_counts_the_space_between_fields() {
+    let text = "levelDefine: low\nstruct P { x: u8, y: i64 }\nfn main() {\n    var a: [P; 20000] = [P(x: 0, y: 0); 20000];\n    println(a[0].x);\n}\n";
+    let shown = errors_with_files("array_padding", &[("t.aion", text)], "t.aion");
+    assert!(shown.contains("takes more than 262144 bytes"), "{shown}");
+}

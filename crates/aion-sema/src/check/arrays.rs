@@ -48,22 +48,34 @@ impl Checker<'_> {
         ty
     }
 
-    /// At most how many bytes a plain value takes.
+    /// How many bytes a plain value takes, as in C.
     pub(super) fn bytes_of(&self, ty: Type) -> u64 {
+        self.layout_of(ty).0
+    }
+
+    /// The size and the alignment of a plain value.
+    fn layout_of(&self, ty: Type) -> (u64, u64) {
         match ty {
             Type::Array(id) => {
                 let (element, length) = self.arrays[id.0];
-                self.bytes_of(element).saturating_mul(length)
+                let (size, align) = self.layout_of(element);
+                (size.saturating_mul(length), align)
             }
             Type::Struct(id) => {
-                let fields = self.structs[id.0].fields.iter();
-                let sizes = fields.filter_map(|field| field.ty.map(|ty| self.bytes_of(ty)));
-                sizes.fold(0, u64::saturating_add)
+                let (mut size, mut align) = (0u64, 1);
+                let up_to = |size: u64, align: u64| size.div_ceil(align).saturating_mul(align);
+                for ty in self.structs[id.0].fields.iter().filter_map(|f| f.ty) {
+                    let (field, its) = self.layout_of(ty);
+                    size = up_to(size, its).saturating_add(field);
+                    align = align.max(its);
+                }
+                (up_to(size, align), align)
             }
-            Type::Int(int) => u64::from(int.bits / 8),
-            Type::Bool => 1,
-            Type::View(_) => 16,
-            _ => 8,
+            Type::Int(int) => (u64::from(int.bits / 8), u64::from(int.bits / 8)),
+            Type::Float(bits) => (u64::from(bits / 8), u64::from(bits / 8)),
+            Type::Bool => (1, 1),
+            Type::View(_) => (16, 8),
+            _ => (8, 8),
         }
     }
 

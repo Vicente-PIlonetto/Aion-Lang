@@ -105,6 +105,7 @@ pub enum TokenKind {
     Null,
     Unsafe,
     Defer,
+    Extern,
 
     /// Only in high-level files: more indentation than the line before.
     Indent,
@@ -127,7 +128,6 @@ const RESERVED: &[&str] = &[
     "constructor",
     "destructor",
     "export",
-    "extern",
     "file",
     "include",
     "interface",
@@ -197,6 +197,7 @@ impl TokenKind {
             "null" => TokenKind::Null,
             "unsafe" => TokenKind::Unsafe,
             "defer" => TokenKind::Defer,
+            "extern" => TokenKind::Extern,
             _ => match RESERVED.iter().find(|r| **r == word) {
                 Some(reserved) => TokenKind::Reserved(reserved),
                 None => TokenKind::Ident(word.to_string()),
@@ -236,6 +237,7 @@ impl TokenKind {
                 | TokenKind::Throw
                 | TokenKind::Unsafe
                 | TokenKind::Defer
+                | TokenKind::Extern
         )
     }
 
@@ -278,6 +280,7 @@ impl TokenKind {
             TokenKind::Null => "null",
             TokenKind::Unsafe => "unsafe",
             TokenKind::Defer => "defer",
+            TokenKind::Extern => "extern",
             TokenKind::LParen => "(",
             TokenKind::RParen => ")",
             TokenKind::LBracket => "[",

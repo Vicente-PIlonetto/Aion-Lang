@@ -68,7 +68,7 @@ fn errors_in_main(body: &str) -> Vec<String> {
 #[test]
 fn functions_may_be_called_before_they_are_declared() {
     let program = check("fn main() { later() }\nfn later() {}").unwrap();
-    assert_eq!(program.main, FunctionId(0));
+    assert_eq!(program.main, Some(FunctionId(0)));
     let call = first_expr(&program);
     assert_eq!(call.kind, ExprKind::Call(FunctionId(1), vec![]));
     assert_eq!(call.ty, Type::Void);

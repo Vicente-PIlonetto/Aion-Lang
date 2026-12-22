@@ -4,8 +4,9 @@ use std::fmt::Write;
 
 use aion_diagnostics::{SourceFile, Span};
 use aion_sema::hir::{
-    ArithOp, ArrayId, CompareOp, Expr, ExprKind, Function, Index, IntType, ListChange, ListId,
-    LocalId, MapId, MapPart, Memory, PointerId, Program, Step, Stmt, StructId, Type, ViewId,
+    ArithOp, ArrayId, CallableId, CompareOp, Expr, ExprKind, Function, FunctionId, Index, IntType,
+    Linkage, ListChange, ListId, LocalId, MapId, MapPart, Memory, PointerId, Program, Step, Stmt,
+    StructId, Type, ViewId,
 };
 
 /// Declarations of `runtime/aion_rt.c`.
@@ -121,10 +122,28 @@ pub fn generate(program: &Program, sources: &[SourceFile]) -> String {
     for index in 0..program.maps.len() {
         functions.push_str(&define_entry(&mut module, MapId(index)));
     }
-    for index in 0..program.functions.len() {
+    // Several files may declare the same function of C, but LLVM takes a name only once.
+    let is_exported = |function: &&Function| function.is_exported;
+    let exported = program.functions.iter().filter(is_exported);
+    let mut names: BTreeSet<_> = exported.map(|function| &function.name).collect();
+    for (index, function) in program.functions.iter().enumerate() {
+        if is_foreign(function) && !names.insert(&function.name) {
+            continue;
+        }
         functions.push_str(&define(&mut module, index));
     }
-    let main = &program.functions[program.main.0];
+    let main = program.main.map(|main| define_main(program, main));
+    let main = main.unwrap_or_default();
+    let intrinsics: String = module.intrinsics.into_iter().collect();
+    format!(
+        "{PRELUDE}{structs}{intrinsics}\n{}{functions}\n{main}",
+        module.constants
+    )
+}
+
+/// Emits the function that C starts a program with.
+fn define_main(program: &Program, main: FunctionId) -> String {
+    let main = &program.functions[main.0];
     let call = if main.throws {
         format!(
             "%error = call ptr {}()\n  call void @aion_rt_unhandled(ptr %error)",
@@ -133,18 +152,30 @@ pub fn generate(program: &Program, sources: &[SourceFile]) -> String {
     } else {
         format!("call void {}()", symbol(program, main))
     };
-    let intrinsics: String = module.intrinsics.into_iter().collect();
     format!(
-        "{PRELUDE}{structs}{intrinsics}\n{}{functions}\n\
-         define i32 @main(i32 %count, ptr %args) {{\nentry:\n  \
+        "define i32 @main(i32 %count, ptr %args) {{\nentry:\n  \
          call void @aion_rt_start(i32 %count, ptr %args)\n  {call}\n  \
-         %status = call i32 @aion_rt_finish()\n  ret i32 %status\n}}\n",
-        module.constants
+         %status = call i32 @aion_rt_finish()\n  ret i32 %status\n}}\n"
     )
 }
 
 fn define(module: &mut Module, index: usize) -> String {
     let function = &module.program.functions[index];
+    if is_foreign(function) {
+        let mut params: Vec<_> = function.locals[..function.param_count]
+            .iter()
+            .map(|param| c_type(param.ty))
+            .collect();
+        if is_variadic(function) {
+            params.push("...".into());
+        }
+        return format!(
+            "\ndeclare {} {}({})\n",
+            c_result(function.result),
+            symbol(module.program, function),
+            params.join(", ")
+        );
+    }
     if function.is_native {
         let params: Vec<_> = function.locals[..function.param_count]
             .iter()
@@ -181,7 +212,11 @@ fn define(module: &mut Module, index: usize) -> String {
         params.push("ptr %result".to_string());
     }
     for (index, param) in function.locals[..function.param_count].iter().enumerate() {
-        let ty = operand_type(body.module.program, param.ty);
+        let ty = if function.linkage == Linkage::Aion {
+            operand_type(body.module.program, param.ty)
+        } else {
+            c_type(param.ty)
+        };
         params.push(format!("{ty} %p{index}"));
         body.keep(&format!("%p{index}"), param.ty, &format!("%v{index}"));
     }
@@ -198,9 +233,21 @@ fn define(module: &mut Module, index: usize) -> String {
         // Type checking guarantees that only `void` functions end this way.
         body.leave(None);
     }
+    let result = if function.linkage == Linkage::Aion {
+        returned_type(body.module.program, function)
+    } else {
+        c_result(function.result)
+    };
     format!(
-        "\ndefine internal {} {}({}) {{\nentry:\n{}{}}}\n",
-        returned_type(body.module.program, function),
+        "\ndefine {}{result} {}({}) {{\nentry:\n{}{}}}\n",
+        if function.is_exported && program_is_library(body.module.program) {
+            // Windows only shows what is marked, and the rest of a library is hidden elsewhere.
+            if cfg!(windows) { "dllexport " } else { "" }
+        } else if function.is_exported {
+            ""
+        } else {
+            "internal "
+        },
         symbol(body.module.program, function),
         params.join(", "),
         body.slots,
@@ -304,7 +351,7 @@ fn define_element(module: &mut Module, id: ListId) -> String {
     // As in `AionKind` of the runtime.
     let kind = match ty {
         Type::Int(IntType { signed: true, .. }) => 1,
-        Type::Int(_) | Type::Bool | Type::Pointer(_) => 2,
+        Type::Int(_) | Type::Bool | Type::Pointer(_) | Type::Function(_) => 2,
         Type::Float(_) => 3,
         Type::String => 4,
         Type::List(_) => 5,
@@ -477,6 +524,9 @@ fn symbol(program: &Program, function: &Function) -> String {
         return format!("@aion_rt_{module}_{}", function.name);
     }
     let mut name = escape(function.name.as_bytes());
+    if function.is_exported || is_foreign(function) {
+        return format!("@\"{name}\"");
+    }
     if let Some(version) = function.version {
         // No name in AION has a `#`.
         name += &format!("#{version}");
@@ -2142,6 +2192,20 @@ impl<'m, 'a> Body<'m, 'a> {
                 list
             }
             ExprKind::Null => "null".to_string(),
+            ExprKind::FunctionAddress(id) => {
+                let program = self.module.program;
+                symbol(program, &program.functions[id.0])
+            }
+            ExprKind::CallPointer(function, args) => {
+                let pointer = self.value(function);
+                let values: Vec<_> = args.iter().map(|a| (self.value(a), a.ty)).collect();
+                self.needs_target(&pointer, expr.span);
+                let Type::Function(CallableId(id)) = function.ty else {
+                    unreachable!("only pointers to functions are called");
+                };
+                let program = self.module.program;
+                return self.call_c(&pointer, &program.callables[id].0, false, &values, expr.ty);
+            }
             ExprKind::Memory(action, ty, args) => {
                 return self.memory(*action, *ty, args, expr.span);
             }
@@ -2368,17 +2432,23 @@ impl<'m, 'a> Body<'m, 'a> {
             ExprKind::Or(lhs, rhs) => self.short_circuit(lhs, rhs, true),
             ExprKind::Call(id, args) => {
                 let count = self.waiting.len();
-                let mut values = Vec::new();
+                let (mut values, mut operands) = (Vec::new(), Vec::new());
                 for arg in args {
                     let value = self.value(arg);
                     self.hold(&value, arg.ty);
                     let ty = operand_type(self.module.program, arg.ty);
                     values.push(format!("{ty} {value}"));
+                    operands.push((value, arg.ty));
                 }
                 self.waiting.truncate(count);
                 let program = self.module.program;
                 let function = &program.functions[id.0];
                 let symbol = symbol(program, function);
+                if function.linkage != Linkage::Aion {
+                    let fixed = &function.locals[..function.param_count];
+                    let fixed: Vec<_> = fixed.iter().map(|param| param.ty).collect();
+                    return self.call_c(&symbol, &fixed, is_variadic(function), &operands, expr.ty);
+                }
                 if function.is_native {
                     let ty = llvm_type(expr.ty);
                     let call = format!("call {ty} {symbol}({})", values.join(", "));
@@ -2459,6 +2529,58 @@ impl<'m, 'a> Body<'m, 'a> {
                 return None;
             }
         })
+    }
+
+    /// Calls a function the way C does. It has parameters of the types in `fixed`, and takes
+    /// more values if it `is_variadic`.
+    fn call_c(
+        &mut self,
+        function: &str,
+        fixed: &[Type],
+        is_variadic: bool,
+        args: &[(String, Type)],
+        result: Type,
+    ) -> Option<String> {
+        let mut values = Vec::new();
+        for (index, (value, ty)) in args.iter().enumerate() {
+            let (mut value, mut ty) = (value.clone(), *ty);
+            if index >= fixed.len() {
+                // C passes small numbers on as larger ones where the type is not known.
+                let wide = match ty {
+                    Type::Bool => Type::signed(32),
+                    Type::Int(int) if int.bits < 32 => Type::signed(32),
+                    Type::Float(32) => Type::FLOAT,
+                    _ => ty,
+                };
+                if wide != ty {
+                    let instruction = match ty {
+                        Type::Float(_) => "fpext",
+                        Type::Int(int) if int.signed => "sext",
+                        _ => "zext",
+                    };
+                    let (from, to) = (llvm_type(ty), llvm_type(wide));
+                    value = self.assign(&format!("{instruction} {from} {value} to {to}"));
+                    ty = wide;
+                }
+            }
+            values.push(format!("{} {value}", c_type(ty)));
+        }
+        let mut types = String::new();
+        if is_variadic {
+            let fixed: Vec<_> = fixed.iter().map(|ty| llvm_type(*ty)).collect();
+            let comma = if fixed.is_empty() { "" } else { ", " };
+            types = format!(" ({}{comma}...)", fixed.join(", "));
+        }
+        let call = format!(
+            "call {}{types} {function}({})",
+            c_result(result),
+            values.join(", ")
+        );
+        if result == Type::Void {
+            self.line(&call);
+            return None;
+        }
+        Some(self.assign(&call))
     }
 
     /// Writes a value. The parts of a joined text are written one by one, without
@@ -2549,7 +2671,7 @@ impl<'m, 'a> Body<'m, 'a> {
             Type::List(_) => ("list", format!("ptr {value}")),
             Type::Map(_) => ("map", format!("ptr {value}")),
             Type::Error => ("error", format!("ptr {value}")),
-            Type::Pointer(_) => ("pointer", format!("ptr {value}")),
+            Type::Pointer(_) | Type::Function(_) => ("pointer", format!("ptr {value}")),
             Type::Struct(_) | Type::Array(_) | Type::View(_) | Type::Void => {
                 unreachable!("these are turned into text first, and `void` has no values")
             }
@@ -2795,9 +2917,16 @@ impl<'m, 'a> Body<'m, 'a> {
     fn convert(&mut self, value: &str, from: Type, to: Type, span: Span) -> String {
         let (from_llvm, to_llvm) = (llvm_type(from), llvm_type(to));
         match (from, to) {
-            (Type::Pointer(_), Type::Pointer(_)) => value.to_string(),
-            (Type::Pointer(_), _) => self.assign(&format!("ptrtoint ptr {value} to {to_llvm}")),
-            (_, Type::Pointer(_)) => self.assign(&format!("inttoptr {from_llvm} {value} to ptr")),
+            (Type::View(_), _) => self.parts_of_view(value).0,
+            (Type::Pointer(_) | Type::Function(_), Type::Pointer(_) | Type::Function(_)) => {
+                value.to_string()
+            }
+            (Type::Pointer(_) | Type::Function(_), _) => {
+                self.assign(&format!("ptrtoint ptr {value} to {to_llvm}"))
+            }
+            (_, Type::Pointer(_) | Type::Function(_)) => {
+                self.assign(&format!("inttoptr {from_llvm} {value} to ptr"))
+            }
             (Type::String, Type::Int(target)) if target.bits == 128 => {
                 let name = self.number_name(to);
                 let constant = self.module.constant(&name);
@@ -3050,6 +3179,41 @@ fn operand_type(program: &Program, ty: Type) -> Cow<'static, str> {
     }
 }
 
+/// Whether this is for programs in other languages, which start by themselves.
+fn program_is_library(program: &Program) -> bool {
+    program.main.is_none()
+}
+
+/// Whether a function is defined in another language.
+fn is_foreign(function: &Function) -> bool {
+    matches!(function.linkage, Linkage::Foreign { .. })
+}
+
+fn is_variadic(function: &Function) -> bool {
+    function.linkage == Linkage::Foreign { is_variadic: true }
+}
+
+/// The type of a value that goes to or comes from C. Who gives a small number extends it to
+/// a whole register, on the systems that ask for that.
+fn c_type(ty: Type) -> Cow<'static, str> {
+    match ty {
+        Type::Bool => "i1 zeroext".into(),
+        Type::Int(int) if int.bits < 32 => {
+            let extend = if int.signed { "signext" } else { "zeroext" };
+            format!("i{} {extend}", int.bits).into()
+        }
+        _ => llvm_type(ty),
+    }
+}
+
+/// The same for a result, where LLVM writes this before the type.
+fn c_result(ty: Type) -> Cow<'static, str> {
+    match c_type(ty).split_once(' ') {
+        Some((ty, extend)) => format!("{extend} {ty}").into(),
+        None => llvm_type(ty),
+    }
+}
+
 /// How many bytes a value takes, as a constant of LLVM.
 fn size_of(ty: Type) -> String {
     let ty = llvm_type(ty);
@@ -3067,7 +3231,12 @@ fn llvm_type(ty: Type) -> Cow<'static, str> {
         Type::Float(_) => "double",
         Type::Bool => "i1",
         // An object of the runtime.
-        Type::String | Type::List(_) | Type::Map(_) | Type::Pointer(_) | Type::Error => "ptr",
+        Type::String
+        | Type::List(_)
+        | Type::Map(_)
+        | Type::Pointer(_)
+        | Type::Function(_)
+        | Type::Error => "ptr",
         Type::Struct(StructId(id)) => return Cow::Owned(format!("%struct.{id}")),
         Type::View(_) => "%aion.view",
         Type::Array(ArrayId(id)) => return Cow::Owned(format!("%array.{id}")),

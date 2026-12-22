@@ -223,6 +223,9 @@ impl<'a> Place<'a> {
                     "public",
                     "struct",
                 ]);
+                if self.level == Level::Low {
+                    words.push("extern");
+                }
                 if !is_high {
                     return words;
                 }
@@ -248,7 +251,10 @@ impl<'a> Place<'a> {
             return words;
         }
         match previous {
-            TokenKind::Public | TokenKind::Private => words.extend(["enum", "fn", "struct"]),
+            TokenKind::Public | TokenKind::Private => {
+                words.extend(["enum", "fn", "struct"]);
+                words.extend((self.level == Level::Low).then_some("extern"));
+            }
             TokenKind::Else => words.extend((!is_high).then_some("if")),
             TokenKind::Ident(_) if *self.previous(2) == TokenKind::For => words.push("in"),
             TokenKind::RParen if !is_high && self.is_after_parameters() => words.push("throws"),

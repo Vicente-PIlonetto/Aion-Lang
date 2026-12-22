@@ -95,7 +95,7 @@
         },
         {
           "name": "storage.modifier.aion",
-          "match": "\\b(public|private)\\b"
+          "match": "\\b(public|private|extern)\\b"
         },
         {
           "name": "storage.type.aion",

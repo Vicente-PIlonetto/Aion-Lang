@@ -6,6 +6,7 @@
 | `aion run main.aion one two` | Does the same, and gives the program the [arguments](std-env-high.md) `one` and `two` |
 | `aion build main.aion` | Writes a native executable to `build/main` |
 | `aion build main.aion -o app` | Writes the executable to `app` |
+| `aion build shapes.aion --shared` | Writes a [library that C can use](c-and-rust.md#a-library-for-other-programs) to `build` |
 | `aion build main.aion --emit-llvm` | Prints the LLVM IR instead of building |
 | `aion check main.aion` | Reports errors without building |
 | `aion complete main.aion --at 3:14` | Lists what could be written at line 3, column 14, for editors |

@@ -12,7 +12,7 @@ The words after "```aion" say what an example is:
   (nothing)     a program
   error         a program the compiler must reject
   panic         a program that must panic
-  file=NAME     one file of a program; the first is the main one
+  file=NAME     one file of a program; the first is the main one. A block "```c" can be one too
 
 A lesson is one file that makes a page for each level. A line such as `<!-- medium low -->`
 says which levels the text after it is for, and `<!-- all -->` ends that.
@@ -49,7 +49,7 @@ DOCS = [
 # Files that hold a page for each level, with markers for what is not in all.
 BY_LEVEL = [*LESSONS, "libraries"]
 # Lessons about what the other levels do not have.
-ONLY_LOW = ["pointers", "arrays"]
+ONLY_LOW = ["pointers", "arrays", "c-and-rust"]
 LIBRARIES = ["std-env", "std-io", "std-string"]
 ONLY_LOW_LIBRARIES = ["std-memory"]
 # The tabs at the top. Each has its own list of pages at the side.
@@ -118,14 +118,17 @@ def check_examples(path, bless):
     files = []
     for index, block in enumerate(blocks):
         info, code = block[1].split(), block[2]
-        if not info or info[0] != "aion":
+        is_c = info[:1] == ["c"] and files
+        if not is_c and info[:1] != ["aion"]:
             continue
         kind = info[1] if len(info) > 1 else ""
         following = blocks[index + 1] if index + 1 < len(blocks) else None
         if kind.startswith("file="):
             files.append((kind.removeprefix("file="), code))
-            if following and following[1].startswith("aion file="):
+            if following and re.match(r"(aion|c) file=", following[1]):
                 continue
+            if is_c:
+                code = files[0][1]
         elif kind in ("", "error", "panic"):
             files = [("main.aion", code)]
         else:

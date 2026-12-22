@@ -295,6 +295,7 @@ impl<'a> Checker<'a> {
             | Type::Pointer(_)
             | Type::Array(_)
             | Type::View(_)
+            | Type::Function(_)
             | Type::Error
             | Type::Void => false,
         };

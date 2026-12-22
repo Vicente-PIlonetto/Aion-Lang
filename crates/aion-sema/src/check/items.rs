@@ -495,6 +495,7 @@ impl<'a> Checker<'a> {
             Some(ty) => self.resolve_type(ty),
             None => Some(Type::Void),
         };
+        self.check_linkage(function, &params, result);
         let is_main = self.module == 0 && function.name.text == MAIN;
         // High-level functions may leave the type for `check_functions` to find.
         let is_pending = self.is_high() && function.result.is_none() && !is_main;
@@ -606,6 +607,9 @@ impl<'a> Checker<'a> {
 
     /// Resolves a type without looking at the `*` before it.
     fn resolve_direct(&mut self, ty: &ast::TypeRef) -> Option<Type> {
+        if ty.shape == ast::Shape::Function {
+            return self.function_type(ty);
+        }
         if let (Some(element), true) = (&ty.element, ty.shape != ast::Shape::Named) {
             let found = self.value_type(element)?;
             let ty = match ty.shape {
@@ -739,6 +743,15 @@ impl<'a> Checker<'a> {
                 format!("[{}; {length}]", self.show(element))
             }
             Type::View(id) => format!("[]{}", self.show(self.views[id.0])),
+            Type::Function(id) => {
+                let (params, result) = &self.callables[id.0];
+                let result = match result {
+                    Type::Void => String::new(),
+                    ty => format!(" {}", self.show(*ty)),
+                };
+                let params: Vec<_> = params.iter().map(|ty| self.show(*ty)).collect();
+                format!("fn{result}({})", params.join(", "))
+            }
             Type::Struct(id) => {
                 let found = &self.structs[id.0];
                 if found.module == self.module {

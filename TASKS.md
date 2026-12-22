@@ -79,10 +79,10 @@ ADR 0023 describes it.
 
 ## Other languages
 
-See ADR 0014. In this order, as part of 0.4:
+See ADR 0014 and ADR 0028.
 
-- [ ] ADR for the C ABI: foreign declarations, their types and ownership
-- [ ] Call C functions and link native libraries
-- [ ] Export functions with the C ABI
-- [ ] Build the C files of a project
-- [ ] Call Rust code built as a static library
+- [x] ADR for the C ABI: foreign declarations, their types and ownership
+- [x] Call C functions and link native libraries
+- [x] Export functions with the C ABI
+- [x] Build the C files of a project
+- [x] Call Rust code built as a static library

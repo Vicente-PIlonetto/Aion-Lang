@@ -1,7 +1,7 @@
 use aion_ast::{
     Arg, BinaryOp, Block, Branch, Case, Enum, Expr, ExprKind, Field, Function, Handler, Import,
-    ImportKind, Level, Name, Param, Path, Pattern, Place, Program, Shape, Step, Stmt, Struct,
-    TemplatePart, TypeRef, UnaryOp, Variant, VariantValue,
+    ImportKind, Level, Link, Linkage, Name, Param, Path, Pattern, Place, Program, Shape, Step,
+    Stmt, Struct, TemplatePart, TypeRef, UnaryOp, Variant, VariantValue,
 };
 use aion_diagnostics::{Diagnostic, Span};
 use aion_lexer::{Token, TokenKind};
@@ -187,6 +187,7 @@ impl<'a> Parser<'a> {
                         | TokenKind::Fn
                         | TokenKind::Public
                         | TokenKind::Private
+                        | TokenKind::Extern
                 );
             let parsed = if is_statement {
                 script_start.get_or_insert(self.peek().span);
@@ -245,6 +246,7 @@ impl<'a> Parser<'a> {
                 close: self.peek().span,
             },
             is_native: false,
+            linkage: Linkage::Aion,
             is_script: true,
             throws: false,
         });
@@ -258,6 +260,7 @@ impl<'a> Parser<'a> {
             TokenKind::Public | TokenKind::Private => match self.tokens[self.pos + 1].kind {
                 TokenKind::Struct => TokenKind::Struct,
                 TokenKind::Enum => TokenKind::Enum,
+                TokenKind::Extern => TokenKind::Extern,
                 _ => TokenKind::Fn,
             },
             ref kind => kind.clone(),
@@ -304,6 +307,7 @@ impl<'a> Parser<'a> {
                 let function = self.function()?;
                 program.functions.push(function);
             }
+            TokenKind::Extern => self.external(program)?,
             _ if self.at_level() => return Err(misplaced_level(token.span)),
             _ => return Err(self.unexpected("a function, struct or enum")),
         }
@@ -388,6 +392,9 @@ impl<'a> Parser<'a> {
         if self.at(&TokenKind::LBracket) {
             return self.array_or_view();
         }
+        if self.at(&TokenKind::Fn) {
+            return self.function_type();
+        }
         let name = self.name("a type")?;
         if self.at(&TokenKind::Dot) && !self.peek().newline_before {
             self.bump();
@@ -398,6 +405,7 @@ impl<'a> Parser<'a> {
                 key: None,
                 element: None,
                 shape: Shape::Named,
+                params: Vec::new(),
             });
         }
         let mut key = None;
@@ -423,6 +431,7 @@ impl<'a> Parser<'a> {
             key,
             element,
             shape: Shape::Named,
+            params: Vec::new(),
         })
     }
 
@@ -457,7 +466,95 @@ impl<'a> Parser<'a> {
             key: None,
             element: Some(Box::new(element)),
             shape,
+            params: Vec::new(),
         })
+    }
+
+    /// Parses `fn T(A, B)`.
+    fn function_type(&mut self) -> Parse<TypeRef> {
+        let start = self.bump().span;
+        self.low_only(start, "pointers to functions exist")?;
+        if self.nesting == MAX_NESTING {
+            return Err(too_complex(start));
+        }
+        self.nesting += 1;
+        let result = if self.at(&TokenKind::LParen) {
+            None
+        } else {
+            Some(Box::new(self.type_ref()?))
+        };
+        self.expect(&TokenKind::LParen)?;
+        let params = self.list_after(Vec::new(), Self::type_ref)?;
+        self.nesting -= 1;
+        Ok(TypeRef {
+            pointers: 0,
+            module: None,
+            name: Name {
+                text: String::new(),
+                span: start,
+            },
+            key: None,
+            element: result,
+            shape: Shape::Function,
+            params,
+        })
+    }
+
+    /// Parses `extern "C" fn` or a block `extern "C" { }` with the functions of other code.
+    fn external(&mut self, program: &mut Program) -> Parse<()> {
+        let start = self.pos;
+        let is_public = self.visibility()?;
+        let span = self.bump().span;
+        self.low_only(span, "`extern` exists")?;
+        let abi = self.peek();
+        match &abi.kind {
+            TokenKind::Str(name) if name == "C" => self.bump(),
+            TokenKind::Str(name) => {
+                let message = format!("unknown kind of function `{name}`");
+                return Err(Diagnostic::error(abi.span, message)
+                    .with_help("other languages are reached through `extern \"C\"`"));
+            }
+            _ => return Err(self.unexpected("`\"C\"`")),
+        };
+        if matches!(self.peek().kind, TokenKind::Fn | TokenKind::Unsafe) {
+            let mut function = self.function_with(Linkage::C)?;
+            function.is_public = is_public;
+            program.functions.push(function);
+            return Ok(());
+        }
+        if self.tokens[start].kind != TokenKind::Extern {
+            let message = "each function of the block is public or private, not the block";
+            return Err(Diagnostic::error(self.tokens[start].span, message)
+                .with_help("write `public` before the functions inside it"));
+        }
+        if matches!(&self.peek().kind, TokenKind::Ident(word) if word == "from") {
+            self.bump();
+            loop {
+                let token = self.peek();
+                let TokenKind::Str(name) = &token.kind else {
+                    return Err(self.unexpected("the name of a file or library, as a string"));
+                };
+                self.bump();
+                program.links.push(Link {
+                    name: name.clone(),
+                    span: token.span,
+                });
+                if !self.eat(&TokenKind::Comma) {
+                    break;
+                }
+            }
+        }
+        self.expect(&TokenKind::LBrace)?;
+        loop {
+            while self.eat(&TokenKind::Semicolon) {}
+            if self.eat(&TokenKind::RBrace) {
+                return Ok(());
+            }
+            let linkage = Linkage::Foreign { is_variadic: false };
+            let function = self.function_with(linkage)?;
+            program.functions.push(function);
+            self.end_of_line()?;
+        }
     }
 
     fn array_length(&mut self) -> Parse<u64> {
@@ -648,6 +745,7 @@ impl<'a> Parser<'a> {
         let next = &self.tokens[(self.pos + 1).min(self.tokens.len() - 1)].kind;
         self.at(&TokenKind::Star)
             || self.at(&TokenKind::LBracket)
+            || self.at(&TokenKind::Fn)
             || matches!(self.peek().kind, TokenKind::Ident(_))
                 && matches!(
                     next,
@@ -656,6 +754,10 @@ impl<'a> Parser<'a> {
     }
 
     fn function(&mut self) -> Parse<Function> {
+        self.function_with(Linkage::Aion)
+    }
+
+    fn function_with(&mut self, mut linkage: Linkage) -> Parse<Function> {
         let is_public = self.visibility()?;
         let is_unsafe = self.at(&TokenKind::Unsafe);
         if is_unsafe {
@@ -683,7 +785,25 @@ impl<'a> Parser<'a> {
             self.expect(&TokenKind::Gt)?;
         }
         self.expect(&TokenKind::LParen)?;
-        let params = self.list_after(Vec::new(), Self::param)?;
+        let is_foreign = matches!(linkage, Linkage::Foreign { .. });
+        let mut params = Vec::new();
+        while is_foreign && !self.at(&TokenKind::RParen) {
+            if self.at(&TokenKind::DotDot) && self.tokens[self.pos + 1].kind == TokenKind::Dot {
+                self.pos += 2;
+                linkage = Linkage::Foreign { is_variadic: true };
+                break;
+            }
+            params.push(self.param()?);
+            if !self.eat(&TokenKind::Comma) {
+                break;
+            }
+        }
+        let params = if is_foreign {
+            self.expect_list_end()?;
+            params
+        } else {
+            self.list_after(params, Self::param)?
+        };
         if self.at(&TokenKind::Arrow) {
             let arrow = self.bump().span;
             let ty = self.type_ref()?;
@@ -706,7 +826,13 @@ impl<'a> Parser<'a> {
             }
         }
         let is_native = self.is_library && self.at(&TokenKind::Semicolon);
-        let body = if is_native {
+        if is_foreign && self.at(&TokenKind::LBrace) {
+            let message = "this function is defined in another language";
+            return Err(Diagnostic::error(self.peek().span, message).with_help(
+                "to write one that C can call, put `extern \"C\"` before its `fn`, outside the block",
+            ));
+        }
+        let body = if is_native || is_foreign {
             Block {
                 statements: Vec::new(),
                 close: self.peek().span,
@@ -716,7 +842,7 @@ impl<'a> Parser<'a> {
         };
         Ok(Function {
             is_public,
-            is_unsafe,
+            is_unsafe: is_unsafe || is_foreign,
             name,
             types,
             params,
@@ -724,6 +850,7 @@ impl<'a> Parser<'a> {
             throws,
             body,
             is_native,
+            linkage,
             is_script: false,
         })
     }

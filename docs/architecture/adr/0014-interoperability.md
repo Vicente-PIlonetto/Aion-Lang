@@ -1,6 +1,7 @@
 # ADR 0014: Work with other languages through the C ABI
 
-Status: accepted as a direction, 2026-12-22. **Nothing described here is implemented yet.**
+Status: accepted as a direction, 2026-12-22. ADR 0028 implements the boundary with C, and calls to Rust
+through it. The rest is not implemented.
 
 ## Context
 

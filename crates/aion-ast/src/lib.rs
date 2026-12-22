@@ -41,6 +41,7 @@ pub struct Program {
     pub imports: Vec<Import>,
     pub structs: Vec<Struct>,
     pub enums: Vec<Enum>,
+    pub links: Vec<Link>,
     pub functions: Vec<Function>,
 }
 
@@ -102,8 +103,28 @@ pub struct Function {
     pub body: Block,
     /// Whether the runtime defines it, so that it has no body. Only in the library.
     pub is_native: bool,
+    pub linkage: Linkage,
     /// Whether this is the `main` made of the statements outside functions.
     pub is_script: bool,
+}
+
+/// How a function is called and by what name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Linkage {
+    Aion,
+    /// `extern "C" fn`: called as C calls functions. If public, C can use its name.
+    C,
+    /// Declared in a block `extern "C"`, and defined somewhere else. It has no body.
+    Foreign {
+        is_variadic: bool,
+    },
+}
+
+/// What a block `extern "C" from "name"` needs: a file or a library.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Link {
+    pub name: String,
+    pub span: Span,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -165,6 +186,8 @@ pub struct TypeRef {
     /// array or a view.
     pub element: Option<Box<TypeRef>>,
     pub shape: Shape,
+    /// The types of the parameters of a function.
+    pub params: Vec<TypeRef>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -175,6 +198,9 @@ pub enum Shape {
     Array(u64),
     /// `[]T`. The name is empty too.
     View,
+    /// `fn T(A, B)`, a pointer to a function. The name is empty, and the element is the type
+    /// of the result, if there is one.
+    Function,
 }
 
 impl std::fmt::Display for TypeRef {
@@ -184,9 +210,17 @@ impl std::fmt::Display for TypeRef {
             write!(f, "{}.", module.text)?;
         }
         f.write_str(&self.name.text)?;
+        if self.shape == Shape::Function {
+            f.write_str("fn")?;
+            if let Some(result) = &self.element {
+                write!(f, " {result}")?;
+            }
+            let params: Vec<_> = self.params.iter().map(TypeRef::to_string).collect();
+            return write!(f, "({})", params.join(", "));
+        }
         if let Some(element) = &self.element {
             match self.shape {
-                Shape::Named => {}
+                Shape::Named | Shape::Function => {}
                 Shape::Array(length) => return write!(f, "[{element}; {length}]"),
                 Shape::View => return write!(f, "[]{element}"),
             }

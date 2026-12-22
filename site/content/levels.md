@@ -89,7 +89,7 @@ fn i32 sum(limit: i32) {
 7
 ```
 
-The low level also has [pointers](pointers.md) and [arrays of a fixed size](arrays.md). With [`std.memory`](std-memory-low.md), a program takes memory and gives it back itself.
+The low level also has [pointers](pointers.md) and [arrays of a fixed size](arrays.md). With [`std.memory`](std-memory-low.md), a program takes memory and gives it back itself. It can also call [C and Rust](c-and-rust.md).
 
 ## Use them together
 

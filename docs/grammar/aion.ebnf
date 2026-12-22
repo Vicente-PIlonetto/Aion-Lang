@@ -12,7 +12,7 @@ level          = "high" | "medium" | "low" ;
 (* ---- Syntax ------------------------------------------------------------ *)
 
 program        = { ";" }, [ namespace, { ";" } ], { import, { ";" } },
-                 { ( function | struct | enum ), { ";" } }, end of file ;
+                 { ( function | struct | enum | extern block ), { ";" } }, end of file ;
 
 namespace      = "namespace", path, terminator ;
 import         = "import", path,
@@ -21,7 +21,13 @@ import         = "import", path,
 path           = identifier, { ".", identifier } ;
 
 (* A function without a type gives nothing. *)
-function       = [ visibility ], [ "unsafe" ], "fn", [ type ], identifier, "(", [ parameters ], ")", [ "throws" ], block ;
+function       = [ visibility ], [ "extern", '"C"' ], [ "unsafe" ], "fn", [ type ], identifier, "(", [ parameters ], ")", [ "throws" ], block ;
+
+(* "extern" only at the low level. The strings after "from" name files and libraries. *)
+extern block   = "extern", '"C"', [ "from", string, { ",", string } ],
+                 "{", { ";" }, { foreign function, terminator, { ";" } }, "}" ;
+foreign function = [ visibility ], [ "unsafe" ], "fn", [ type ], identifier,
+                 "(", [ parameters | [ parameter, { ",", parameter }, "," ], "..." ], ")" ;
 
 (* What is private, as everything is by default, can only be used in its own file. *)
 visibility     = "public" | "private" ;
@@ -30,7 +36,8 @@ parameter      = identifier, ":", type, [ default ] ;
 default        = "=", expression ;    (* a number, "true", "false" or a string *)
 type           = { "*" }, plain type ;                     (* "*" only at the low level *)
 plain type     = [ identifier, "." ], identifier | "list", "[", type, "]"
-               | "[", type, ";", integer, "]" | "[", "]", type ;   (* only at the low level *)
+               | "[", type, ";", integer, "]" | "[", "]", type    (* only at the low level *)
+               | "fn", [ type ], "(", [ type, { ",", type }, [ "," ] ], ")" ;    (* same *)
 struct         = [ visibility ], "struct", identifier, "{", { ";" },
                  { field, field end, { ";" } }, "}" ;
 field          = [ visibility ], identifier, ":", type ;
@@ -164,12 +171,12 @@ keyword        = "namespace" | "import" | "as" | "public" | "private" | "fn" | "
                | "and" | "or" | "not" | "elif" | "pass"
                | "try" | "catch" | "throw" | "throws" | "except" | "raise"
                | "finally"
-               | "null" | "unsafe" | "defer" ;
+               | "null" | "unsafe" | "defer" | "extern" ;
 
 (* Reserved for later versions; using one is an error today. *)
 reserved word  = "abstract" | "any" | "async" | "await" | "borrow"
                | "class" | "comptime" | "const" | "constructor"
-               | "destructor" | "export" | "extern" | "file"
+               | "destructor" | "export" | "file"
                | "include" | "interface" | "internal" | "macro"
                | "move" | "never" | "protected"
                | "self" | "static" | "super"

@@ -338,7 +338,12 @@ impl<'a> Checker<'a> {
                 Diagnostic::error(name.span, "`parse` needs the type to convert to")
                     .with_help("write it, as in `text.parse::<i32>()`"),
             ),
-            _ => self.error(name.span, "methods are not supported yet"),
+            _ => {
+                if let Some(function) = self.callable_field(base, name) {
+                    return self.call_pointer(function, args, span);
+                }
+                self.error(name.span, "methods are not supported yet");
+            }
         }
         self.unused_arguments(args);
         None
