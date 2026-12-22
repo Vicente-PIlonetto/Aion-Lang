@@ -1,0 +1,37 @@
+levelDefine: low
+
+import std.memory
+
+// A stack that takes memory as it grows, and gives it back at the end.
+struct Stack {
+    items: *i32
+    length: i64
+    capacity: i64
+}
+
+fn push(stack: *Stack, value: i32) {
+    unsafe {
+        if stack.length == stack.capacity {
+            stack.capacity = stack.capacity * 2 + 4;
+            stack.items = memory.resize(stack.items, stack.capacity);
+        }
+        stack.items[stack.length] = value;
+        stack.length += 1;
+    }
+}
+
+fn i32 pop(stack: *Stack) {
+    unsafe {
+        stack.length -= 1;
+        return stack.items[stack.length];
+    }
+}
+
+fn main() {
+    var stack: Stack = Stack(items: null, length: 0, capacity: 0);
+    defer { unsafe { memory.free(stack.items); } }
+    for n in 1..=6 { push(&stack, n * n); }
+    println("{stack.length} items in room for {stack.capacity}");
+    while stack.length > 0 { print("{pop(&stack)} "); }
+    println("");
+}

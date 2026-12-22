@@ -1,0 +1,21 @@
+# An account that refuses to pay more than it holds.
+struct Account:
+    owner: string
+    balance: int
+
+fn withdraw(account: Account, amount: int) -> Account:
+    if amount <= 0:
+        raise "the amount must be positive"
+    if amount > account.balance:
+        raise "{account.owner} has only {account.balance}"
+    # The function got a copy, so the account of the caller changes only if it keeps this one.
+    account.balance -= amount
+    return account
+
+account = Account(owner: "Ana", balance: 100)
+for amount in [30, 90, -5, 70]:
+    try:
+        account = withdraw(account, amount)
+        println("Took {amount}, {account.balance} left")
+    except error:
+        println("Refused {amount}: {error}")

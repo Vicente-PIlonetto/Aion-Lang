@@ -1,0 +1,25 @@
+# A game: find the secret number. Each guess says where to look next.
+import std.io
+
+secret = 37
+tries = 0
+println("I am thinking of a number from 1 to 100.")
+
+loop:
+    text = io.input("Your guess: ")
+    if text == "":
+        println("It was {secret}.")
+        break
+    try:
+        guess = int(text)
+    except:
+        println("`{text}` is not a number.")
+        continue
+    tries += 1
+    if guess < secret:
+        println("Higher.")
+    elif guess > secret:
+        println("Lower.")
+    else:
+        println("Yes! It took {tries} guesses.")
+        break

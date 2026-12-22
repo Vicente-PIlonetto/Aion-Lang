@@ -1,0 +1,12 @@
+# Counts how often each word is in a text.
+import std.string
+
+text = "the cat saw the dog and the dog saw the bird"
+
+counts: map[string, int] = {}
+for word in string.split(text, " "):
+    counts[word] = counts.get(word, 0) + 1
+
+for word in counts:
+    if counts[word] > 1:
+        println("{word}: {counts[word]}")
