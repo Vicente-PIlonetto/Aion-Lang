@@ -205,9 +205,22 @@ pub struct Program {
     pub views: Vec<Type>,
     /// The types of the parameters and result of each type of pointer to a function.
     pub callables: Vec<(Vec<Type>, Type)>,
+    /// The variables outside functions.
+    pub globals: Vec<Global>,
     pub functions: Vec<Function>,
     /// Only absent from what is not a program of its own.
     pub main: Option<FunctionId>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Global {
+    /// The index of the module it is in.
+    pub module: usize,
+    pub name: String,
+    pub is_mutable: bool,
+    /// Known while compiling: a literal, `Null`, `Bytes`, `FunctionAddress`, one of these
+    /// converted to a pointer, or an `Array`, `Repeat` or `Struct` of them.
+    pub value: Expr,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -251,6 +264,9 @@ pub struct Local {
     pub name: String,
     /// Never `Void`.
     pub ty: Type,
+    /// If this always holds the address of a variable outside functions, its index. Nothing
+    /// stores to it.
+    pub global: Option<usize>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

@@ -313,3 +313,143 @@ fn the_rest_of_the_language_needs_only_the_small_runtime() {
         "-2464\n"
     );
 }
+
+#[test]
+fn variables_outside_functions_are_shared() {
+    let text = "import other
+
+struct Point { x: i32, y: i64 }
+
+let PRIMES: [u8; 4] = [2, 3, 5, 7];
+var count: i64 = -1;
+var points: [Point; 2] = [Point(x: 1, y: 2); 2];
+var text: []u8 = b\"hi\";
+var next: *Point = null;
+var room: [u64; 1000] = [0; 1000];
+var ready: bool = true;
+var half: f32 = 0.5;
+var change: fn i32(i32) = &twice;
+var device: *u8 = 4096 as *u8;
+var table: [[i32; 2]; 2] = [[1, 2], [3, 4]];
+
+extern \"C\" fn i32 twice(x: i32) { return x * 2; }
+
+fn add(by: i64) { unsafe { count += by; } }
+
+fn main() {
+    println(PRIMES);
+    println(PRIMES[2]);
+    for prime in PRIMES { print(prime); }
+    println(len(PRIMES));
+    add(5);
+    add(6);
+    unsafe {
+        println(count);
+        points[1].x = 9;
+        next = &points[1];
+        next.y = 8;
+        println(points);
+        println(text);
+        room[999] = 4;
+        println(room[999] + room[0]);
+        println(ready);
+        println(half);
+        println(change(21));
+        println(device as u64);
+        let row: []i32 = table[1][0..2];
+        row[0] = 30;
+        println(table);
+        let at: *i64 = &count;
+        *at = 100;
+        println(count);
+    }
+    other.show();
+}\n";
+    let other =
+        "levelDefine: low\nvar count: i32 = 7;\npublic fn show() { unsafe { println(count); } }\n";
+    let dir = folder("globals", text);
+    fs::write(dir.join("other.aion"), other).unwrap();
+    let out = aion(&dir, &["run", "t.aion"]);
+    assert_eq!(text_of(&out.stderr), "");
+    assert_eq!(
+        text_of(&out.stdout),
+        "[2, 3, 5, 7]\n5\n23574\n10\n[Point(x: 1, y: 2), Point(x: 9, y: 8)]\n\
+         [104, 105]\n4\ntrue\n0.5\n42\n4096\n[[1, 2], [30, 4]]\n100\n7\n"
+    );
+}
+
+#[test]
+fn wrong_variables_outside_functions_are_errors() {
+    let cases = [
+        (
+            "var x: i32 = 1;\nfn main() { println(x); }",
+            "using `x`, which all functions share, needs `unsafe`",
+        ),
+        (
+            "var x: i32 = 1;\nfn main() { x = 2; }",
+            "using `x`, which all functions share, needs `unsafe`",
+        ),
+        (
+            "let x: i32 = 1;\nfn main() { x = 2; }",
+            "`x` is declared with `let` and cannot change",
+        ),
+        (
+            "let x: i32 = 1;\nfn main() { let p: *i32 = &x; }",
+            "`x` is declared with `let` and cannot change",
+        ),
+        (
+            "var x = 1;\nfn main() {}",
+            "variables need a type in low-level files",
+        ),
+        (
+            "var x: i32 = true;\nfn main() {}",
+            "expected `i32`, found `bool`",
+        ),
+        ("var x: i32 = 1 + 2;\nfn main() {}", "must be known"),
+        (
+            "fn i32 f() { return 1; }\nvar x: i32 = f();\nfn main() {}",
+            "must be known",
+        ),
+        (
+            "var x: i32 = 1;\nvar y: i32 = x;\nfn main() {}",
+            "unknown name `x`",
+        ),
+        (
+            "var x: i32 = 1;\nvar x: i32 = 1;\nfn main() {}",
+            "`x` is already defined",
+        ),
+        (
+            "fn x() {}\nvar x: i32 = 1;\nfn main() {}",
+            "`x` is already defined",
+        ),
+        (
+            "var x: i32 = 1;\nfn f(x: i32) {}\nfn main() {}",
+            "`x` is also a parameter of `f`",
+        ),
+        (
+            "var x: i32 = 1;\nfn main() { var x: i32 = 2; }",
+            "`x` is already declared",
+        ),
+        (
+            "import std.string\nvar x: string = \"a\";\nfn main() {}",
+            "string",
+        ),
+        ("var x: list[i32] = [1];\nfn main() {}", "list"),
+    ];
+    for (index, (text, message)) in cases.iter().enumerate() {
+        let shown = errors(&format!("global_{index}"), &format!("{text}\n"), &[]);
+        assert!(shown.contains(message), "{text}\n{shown}");
+    }
+    let dir = folder("global_medium", "");
+    fs::write(
+        dir.join("t.aion"),
+        "levelDefine: medium\nvar x: int = 1\nfn main() {}\n",
+    )
+    .unwrap();
+    let out = aion(&dir, &["check", "t.aion"]);
+    let shown = text_of(&out.stderr);
+    assert!(
+        shown.contains("variables outside functions exist only in low-level files"),
+        "{shown}"
+    );
+}

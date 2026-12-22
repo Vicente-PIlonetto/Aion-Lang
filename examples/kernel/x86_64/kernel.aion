@@ -10,6 +10,11 @@ import std.memory
 
 extern "C" from "boot.s", "kernel.ld" {}
 
+let LIMITS: [u64; 3] = [10, 100, 1000];
+
+// How many bytes went to the serial port. Interrupts could share it.
+var written: u64 = 0;
+
 // Devices are reached through numbered ports.
 fn out8(port: u16, value: u8) {
     unsafe { asm("out dx, al", dx: port, al: value); }
@@ -40,6 +45,7 @@ fn write_byte(byte: u8) {
 
 fn write(text: []u8) {
     for byte in text { write_byte(byte); }
+    unsafe { written += len(text) as u64; }
 }
 
 fn write_number(number: u64) {
@@ -81,18 +87,19 @@ public extern "C" fn kernel_main() {
     defer power_off();
     write(b"Hello from AION\n");
     show(0, b"Hello from AION");
-    let table: [u64; 3] = [10, 100, 1000];
-    for end in table {
+    for end in LIMITS {
         write(b"1 to ");
         write_number(end);
         write(b" is ");
         write_number(sum(Range(start: 1, end: end)));
         write(b"\n");
     }
+    unsafe { write_number(written); }
+    write(b" bytes of text\n");
     // Indexes are checked here too.
     var i: i64 = 0;
     while true {
-        write_number(table[i]);
+        write_number(LIMITS[i]);
         write(b"\n");
         i += 1;
     }

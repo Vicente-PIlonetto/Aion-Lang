@@ -134,6 +134,22 @@ pub fn generate(program: &Program, sources: &[SourceFile], target: Target) -> St
     // Several files may declare the same function of C, but LLVM takes a name only once.
     let is_exported = |function: &&Function| function.is_exported;
     let exported = program.functions.iter().filter(is_exported);
+    for (index, global) in program.globals.iter().enumerate() {
+        let value = known_value(&mut module, &global.value);
+        let kind = if global.is_mutable {
+            "global"
+        } else {
+            "constant"
+        };
+        let name = global_name(program, index);
+        // Functions find the address of a variable where they would have one of their own.
+        let _ = writeln!(
+            functions,
+            "@\"{name}\" = internal {kind} {} {value}\n\
+             @\"{name}.at\" = internal constant ptr @\"{name}\"",
+            llvm_type(global.value.ty)
+        );
+    }
     let mut names: BTreeSet<_> = exported.map(|function| &function.name).collect();
     for (index, function) in program.functions.iter().enumerate() {
         if is_foreign(function) && !names.insert(&function.name) {
@@ -214,7 +230,13 @@ fn define(module: &mut Module, index: usize) -> String {
     // Variables live in stack slots, which LLVM turns into registers when it
     // optimizes. All are reserved on entry, so none is reserved repeatedly.
     for (index, local) in function.locals.iter().enumerate() {
-        body.line(&format!("%v{index} = alloca {}", llvm_type(local.ty)));
+        body.line(&match local.global {
+            Some(global) => format!(
+                "%v{index} = getelementptr i8, ptr @\"{}.at\", i64 0",
+                global_name(body.module.program, global)
+            ),
+            None => format!("%v{index} = alloca {}", llvm_type(local.ty)),
+        });
     }
     body.check_stack(function);
     let mut params = Vec::new();
@@ -3306,6 +3328,69 @@ fn operand_type(program: &Program, ty: Type) -> Cow<'static, str> {
         Cow::Borrowed("ptr")
     } else {
         llvm_type(ty)
+    }
+}
+
+fn global_name(program: &Program, index: usize) -> String {
+    let global = &program.globals[index];
+    let module = escape(program.modules[global.module].as_bytes());
+    // No function has a name with a `$`.
+    format!("aion.{module}.{}$", escape(global.name.as_bytes()))
+}
+
+/// Writes a value that is known while compiling.
+fn known_value(module: &mut Module, value: &Expr) -> String {
+    match &value.kind {
+        ExprKind::Int(number) => int_constant(*number, value.ty),
+        ExprKind::Float(number) => float_constant(*number),
+        ExprKind::Bool(value) => value.to_string(),
+        ExprKind::Null => "null".to_string(),
+        ExprKind::Bytes(bytes) => module.bytes(bytes),
+        ExprKind::FunctionAddress(id) => symbol(module.program, &module.program.functions[id.0]),
+        ExprKind::Convert(inner) => {
+            let from = known_value(module, inner);
+            match inner.ty {
+                Type::Int(_) => format!("inttoptr ({} {from} to ptr)", llvm_type(inner.ty)),
+                _ => from,
+            }
+        }
+        ExprKind::Array(values) => {
+            let values: Vec<_> = values
+                .iter()
+                .map(|value| {
+                    let known = known_value(module, value);
+                    format!("{} {known}", llvm_type(value.ty))
+                })
+                .collect();
+            format!("[{}]", values.join(", "))
+        }
+        ExprKind::Repeat(element) => {
+            let known = known_value(module, element);
+            if matches!(known.as_str(), "0" | "false" | "null" | "zeroinitializer") {
+                return "zeroinitializer".to_string();
+            }
+            let count = array_length(module.program, value.ty);
+            let count = count.parse().expect("it is the number of elements");
+            let one = format!("{} {known}", llvm_type(element.ty));
+            format!("[{}]", vec![one; count].join(", "))
+        }
+        ExprKind::Struct(fields) => {
+            let Type::Struct(id) = value.ty else {
+                unreachable!("only structs have fields");
+            };
+            let types = &module.program.structs[id.0].fields;
+            let mut values = vec!["zeroinitializer".to_string(); types.len()];
+            for (index, field) in fields {
+                values[*index] = known_value(module, field);
+            }
+            let values: Vec<_> = types
+                .iter()
+                .zip(values)
+                .map(|(ty, value)| format!("{} {value}", llvm_type(*ty)))
+                .collect();
+            format!("{{ {} }}", values.join(", "))
+        }
+        _ => unreachable!("the checker only lets known values through"),
     }
 }
 

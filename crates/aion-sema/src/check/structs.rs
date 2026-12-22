@@ -1,6 +1,6 @@
 //! Creating structs and using their fields.
 
-use super::{Checker, MARKER};
+use super::{Checker, LocalKind, MARKER};
 use crate::hir::{self, LocalId, Step, StructId, Type};
 use aion_ast as ast;
 use aion_diagnostics::{Diagnostic, Span};
@@ -270,7 +270,15 @@ impl Checker<'_> {
         let steps: Vec<_> = steps.into_iter().collect();
         let binding = self.scope.get(variable.text.as_str()).copied();
         // What a pointer leads to can change, even if the pointer cannot.
-        let is_elsewhere = |ty| self.goes_through_pointer(ty, &steps);
+        let is_global = binding.is_some_and(|b| matches!(b.kind, LocalKind::Global { .. }));
+        let is_elsewhere = |ty| {
+            let ty = if is_global {
+                self.innermost_pointee(ty)
+            } else {
+                ty
+            };
+            self.goes_through_pointer(ty, &steps)
+        };
         let found = binding.and_then(|binding| binding.local);
         let (local, local_type) = match found.filter(|(_, ty)| is_elsewhere(*ty)) {
             Some(found) => found,
@@ -282,6 +290,13 @@ impl Checker<'_> {
             steps: Vec::new(),
             span: variable.span,
         };
+        if let Some(LocalKind::Global { is_mutable }) = binding.map(|binding| binding.kind) {
+            if is_mutable {
+                self.needs_unsafe_for_global(&variable.text, variable.span);
+            }
+            let ty = self.innermost_pointee(local_type);
+            place.steps.push((Step::Deref(variable.span), ty));
+        }
         for step in steps {
             let (step, span) = match step {
                 StepRef::Field(name) if name.text == MARKER => {

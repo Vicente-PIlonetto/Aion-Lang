@@ -90,5 +90,4 @@ Recorded as ADRs, linked from `ARCHITECTURE.md`. In addition:
 ## Next
 
 The owner wants everything up to 0.6 finished, with one pull request for each finished version.
-0.4 is finished. Of 0.5, kernels start in QEMU (ADR 0029); variables outside functions and the
-first part of Harpia are left. Fuzzing is left from 0.1. See `ROADMAP.md` and `TASKS.md`.
+0.4 is finished. Of 0.5, kernels start in QEMU (ADR 0029); the first part of Harpia is left. Fuzzing is left from 0.1. See `ROADMAP.md` and `TASKS.md`.

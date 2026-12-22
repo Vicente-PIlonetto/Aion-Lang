@@ -206,6 +206,7 @@ impl<'a> Checker<'a> {
             self.locals.push(Local {
                 name: String::new(),
                 ty: value.ty,
+                global: None,
             });
             Subject {
                 local,

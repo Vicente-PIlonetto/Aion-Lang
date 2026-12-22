@@ -42,6 +42,8 @@ pub struct Program {
     pub structs: Vec<Struct>,
     pub enums: Vec<Enum>,
     pub links: Vec<Link>,
+    /// The `let` and `var` outside functions, which only low-level files have.
+    pub variables: Vec<Stmt>,
     pub functions: Vec<Function>,
 }
 

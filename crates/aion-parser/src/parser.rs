@@ -309,6 +309,12 @@ impl<'a> Parser<'a> {
                 program.functions.push(function);
             }
             TokenKind::Extern => self.external(program)?,
+            TokenKind::Let | TokenKind::Var => {
+                self.low_only(token.span, "variables outside functions exist")?;
+                let variable = self.declaration(token.kind == TokenKind::Var)?;
+                self.end_of_line()?;
+                program.variables.push(variable);
+            }
             _ if self.at_level() => return Err(misplaced_level(token.span)),
             _ => return Err(self.unexpected("a function, struct or enum")),
         }
@@ -1477,6 +1483,7 @@ impl<'a> Parser<'a> {
                 | TokenKind::Enum
                 | TokenKind::Public
                 | TokenKind::Private
+                | TokenKind::Extern
                     if braces == 0 && self.pos > start && self.pos >= error =>
                 {
                     return;

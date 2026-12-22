@@ -11,6 +11,10 @@ pub fn check_bare(program: &Program) -> Vec<(usize, Diagnostic)> {
         module: 0,
         errors: Vec::new(),
     };
+    for global in &program.globals {
+        finder.module = global.module;
+        finder.expr(&global.value);
+    }
     for function in &program.functions {
         finder.function(function);
     }

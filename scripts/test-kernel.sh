@@ -22,6 +22,7 @@ Hello from AION
 1 to 10 is 55
 1 to 100 is 5050
 1 to 1000 is 500500
+46 bytes of text
 10
 100
 1000
@@ -34,5 +35,5 @@ END
     echo "the kernel for $processor works"
 }
 
-check x86_64 95:28 "${QEMU_X86_64:-qemu-system-x86_64}" -accel tcg
-check aarch64 67:28 "${QEMU_AARCH64:-qemu-system-aarch64}" -M virt -cpu cortex-a53
+check x86_64 102:29 "${QEMU_X86_64:-qemu-system-x86_64}" -accel tcg
+check aarch64 74:29 "${QEMU_AARCH64:-qemu-system-aarch64}" -M virt -cpu cortex-a53

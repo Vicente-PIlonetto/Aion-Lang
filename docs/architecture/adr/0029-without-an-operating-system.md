@@ -35,6 +35,22 @@ Numbers with a fraction use registers that a kernel has to save by itself on eac
 the compiler does not touch those registers. On x86-64 it also does not use the space below the
 stack, which an interrupt overwrites.
 
+### Variables outside functions
+
+Low-level files can have them, as interrupts and the rest of a kernel share state:
+
+```rust
+let PRIMES: [u8; 4] = [2, 3, 5, 7];
+var ticks: u64 = 0;
+```
+
+- They hold what a pointer can lead to, and their first value is made of literals, so nothing
+  runs before the program.
+- Only the functions of the same file see them. Others go through a function.
+- Reading or changing a `var` needs `unsafe`, since an interrupt or a thread may do so at the same
+  time. A `let` never changes, so it does not.
+- A variable that an interrupt changes is read with `memory.read_volatile(&ticks)`.
+
 ### Panics
 
 A panic calls `public extern "C" fn aion_panic(message: *u8, length: i64)`, if the program has
@@ -69,5 +85,3 @@ one, and then stops the processor. A panic inside it stops the processor at once
   kernel should leave a page there that cannot be written.
 - A wrong instruction or register is reported by clang, without the line in the AION file.
 - Building needs `ld.lld`, which comes with LLVM but not with the tools of Apple.
-- There are no variables outside functions yet. State that interrupts share lives at an address
-  that the linker script or assembly sets apart.

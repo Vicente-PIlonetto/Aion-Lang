@@ -12,7 +12,7 @@ level          = "high" | "medium" | "low" ;
 (* ---- Syntax ------------------------------------------------------------ *)
 
 program        = { ";" }, [ namespace, { ";" } ], { import, { ";" } },
-                 { ( function | struct | enum | extern block ), { ";" } }, end of file ;
+                 { ( function | struct | enum | extern block | variable ), { ";" } }, end of file ;
 
 namespace      = "namespace", path, terminator ;
 import         = "import", path,
@@ -22,6 +22,8 @@ path           = identifier, { ".", identifier } ;
 
 (* A function without a type gives nothing. *)
 function       = [ visibility ], [ "extern", '"C"', [ "section", string ] ], [ "unsafe" ], "fn", [ type ], identifier, "(", [ parameters ], ")", [ "throws" ], block ;
+
+variable       = declaration, terminator ;                 (* only at the low level *)
 
 (* "extern" only at the low level. The strings after "from" name files and libraries. *)
 extern block   = "extern", '"C"', [ "from", string, { ",", string } ],
