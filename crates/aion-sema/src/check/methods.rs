@@ -1,0 +1,126 @@
+//! The methods of structs and enums: functions declared inside them, whose first parameter
+//! is `self`.
+
+use super::items::Item;
+use super::lists::parts;
+use super::{Checker, Type};
+use crate::hir::{self, StructId};
+use aion_ast as ast;
+use aion_diagnostics::Span;
+
+/// The name that stands for the value before the `.` in the arguments of a call. No name in
+/// a program has a space.
+pub(super) const RECEIVER: &str = "the receiver";
+
+impl<'a> Checker<'a> {
+    /// Declares a method of a struct or enum of the current module.
+    pub(super) fn declare_method(&mut self, owner: &'a ast::Name, name: &'a ast::Name, item: Item) {
+        let methods = self.methods.entry((self.module, &owner.text)).or_default();
+        if methods.contains_key(name.text.as_str()) {
+            let message = format!("`{}` already has a method `{}`", owner.text, name.text);
+            self.error(name.span, message);
+        } else {
+            methods.insert(&name.text, item);
+        }
+    }
+
+    pub(super) fn method_of(&self, id: StructId, name: &str) -> Option<Item> {
+        let found = &self.structs[id.0];
+        let methods = self
+            .methods
+            .get(&(found.module, found.name.text.as_str()))?;
+        methods.get(name).copied()
+    }
+
+    /// Checks a call of a method that the program declares. The outer `None` means that
+    /// there is none for this value, whose errors are then not reported yet.
+    pub(super) fn own_method(
+        &mut self,
+        base: &ast::Expr,
+        name: &ast::Name,
+        args: &[ast::Arg],
+        span: Span,
+        wanted: Option<Type>,
+    ) -> Option<Option<(hir::ExprKind, Type)>> {
+        let text = name.text.as_str();
+        if !self.methods.values().any(|found| found.contains_key(text)) {
+            return None;
+        }
+        let (errors, locals) = (self.diagnostics.len(), self.locals.len());
+        let Some(mut value) = self.expr(base, None) else {
+            self.unused_arguments(args);
+            return Some(None);
+        };
+        let pointee = self.pointed_struct(value.ty);
+        let method = match pointee.unwrap_or(value.ty) {
+            Type::Struct(id) => self.method_of(id, text).map(|item| (id, item)),
+            _ => None,
+        };
+        let receiver = ast::Expr {
+            kind: ast::ExprKind::Name(RECEIVER.to_string()),
+            span: base.span,
+        };
+        let waiting = self.receivers.len();
+        let Some((id, item)) = method else {
+            if parts(base).is_some() {
+                // It may be a list that changes, for which the variable matters.
+                self.diagnostics.truncate(errors);
+                self.locals.truncate(locals);
+                return None;
+            }
+            self.receivers.push(value);
+            let called = self.known_method(&receiver, name, args, span);
+            self.receivers.truncate(waiting);
+            return Some(called);
+        };
+        if !self.is_public(item) && self.structs[id.0].module != self.module {
+            let shown = self.show(Type::Struct(id));
+            self.error(
+                name.span,
+                format!("method `{text}` of `{shown}` is not public"),
+            );
+            self.unused_arguments(args);
+            return Some(None);
+        }
+        if let Some(ty) = pointee {
+            self.needs_unsafe(span, "using what a pointer points to");
+            value = hir::Expr {
+                span: value.span,
+                kind: hir::ExprKind::Deref(Box::new(value)),
+                ty,
+            };
+        }
+        let function = match item {
+            Item::Function(id) => self.bodies[id.0].function,
+            Item::Generic(id) => self.generics[id.0].body.function,
+            _ => unreachable!("methods are functions"),
+        };
+        // `self` is not one of the arguments that messages count.
+        let most = function.params.len() - 1;
+        let needed = function.params[1..].iter();
+        let needed = needed.filter(|param| param.default.is_none()).count();
+        if args.len() < needed || args.len() > most {
+            self.unused_arguments(args);
+            if needed == most {
+                self.expect_args(text, most, args.len(), span);
+            } else {
+                let given = args.len();
+                let verb = if given == 1 { "was" } else { "were" };
+                let message = format!(
+                    "`{text}` takes {needed} to {most} arguments, but {given} {verb} given"
+                );
+                self.error(span, message);
+            }
+            return Some(None);
+        }
+        let mut all = vec![ast::Arg {
+            name: None,
+            value: receiver,
+        }];
+        all.extend_from_slice(args);
+        self.receivers.push(value);
+        let called = self.call_item(item, text, &all, span, wanted);
+        self.receivers.truncate(waiting);
+        Some(called)
+    }
+}

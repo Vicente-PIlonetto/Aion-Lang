@@ -15,6 +15,8 @@ const MAX_BLOCKS: usize = 128;
 const MAX_ARRAY: u64 = 1 << 18;
 
 const COMPARISON: u8 = 3;
+/// The first parameter of a method.
+const SELF: &str = "self";
 
 /// Parses a whole file. `tokens` must end with `Eof`, as `aion_lexer::lex`
 /// guarantees. On failure, returns every error found.
@@ -66,6 +68,8 @@ fn parse_with_errors(
         blocks: 0,
         unclosed_block: false,
         stopped: false,
+        owner: None,
+        methods: Vec::new(),
     };
     let program = parser.program();
     (program, parser.diagnostics)
@@ -93,6 +97,10 @@ struct Parser<'a> {
     /// Whether the file is written in another way, so that going on would only
     /// repeat that.
     stopped: bool,
+    /// The type of `self` in the method being parsed.
+    owner: Option<TypeRef>,
+    /// The methods of the struct or enum being parsed.
+    methods: Vec<Function>,
 }
 
 impl<'a> Parser<'a> {
@@ -201,7 +209,9 @@ impl<'a> Parser<'a> {
                     format!("{keyword} must come before statements"),
                 ))
             } else {
-                self.item(&mut program)
+                let parsed = self.item(&mut program);
+                program.functions.append(&mut self.methods);
+                parsed
             };
             if let Err(diagnostic) = parsed {
                 self.diagnostics.push(diagnostic);
@@ -221,7 +231,10 @@ impl<'a> Parser<'a> {
 
     /// Makes a `main` function of the statements outside functions.
     fn add_script(&mut self, program: &mut Program, statements: Vec<Stmt>, start: Span) {
-        let main = program.functions.iter().find(|f| f.name.text == "main");
+        let main = program
+            .functions
+            .iter()
+            .find(|f| f.name.text == "main" && f.owner.is_none());
         if let Some(main) = main {
             self.diagnostics.push(
                 Diagnostic::error(
@@ -234,6 +247,7 @@ impl<'a> Parser<'a> {
         program.functions.push(Function {
             is_public: false,
             is_unsafe: false,
+            owner: None,
             types: Vec::new(),
             name: Name {
                 text: "main".to_string(),
@@ -590,7 +604,8 @@ impl<'a> Parser<'a> {
         self.expect(&TokenKind::Struct)?;
         let name = self.name("a struct name")?;
         let types = self.type_names()?;
-        let fields = self.in_block(|parser, _| parser.fields())?;
+        let owner = owner_type(&name, &types);
+        let fields = self.in_block(|parser, _| parser.fields(&owner))?;
         Ok(Struct {
             is_public,
             name,
@@ -613,13 +628,51 @@ impl<'a> Parser<'a> {
         Ok(names)
     }
 
-    fn fields(&mut self) -> Parse<Vec<Field>> {
+    /// Parses a method if there is one here.
+    fn method(&mut self, owner: &TypeRef) -> Parse<bool> {
+        let at = match self.peek().kind {
+            TokenKind::Public | TokenKind::Private => self.pos + 1,
+            _ => self.pos,
+        };
+        if !matches!(self.tokens[at].kind, TokenKind::Fn | TokenKind::Unsafe) {
+            return Ok(false);
+        }
+        self.owner = Some(owner.clone());
+        let method = self.function();
+        self.owner = None;
+        let method = method?;
+        if method
+            .params
+            .first()
+            .is_none_or(|param| param.name.text != SELF)
+        {
+            let name = &method.name.text;
+            self.diagnostics.push(
+                Diagnostic::error(
+                    method.name.span,
+                    format!("method `{name}` does not take `self`"),
+                )
+                .with_help(format!(
+                    "write `self` as its first parameter, or move it out of `{}`",
+                    owner.name.text
+                )),
+            );
+        } else {
+            self.methods.push(method);
+        }
+        Ok(true)
+    }
+
+    fn fields(&mut self, owner: &TypeRef) -> Parse<Vec<Field>> {
         let mut fields = Vec::new();
         loop {
             while self.eat(&TokenKind::Semicolon) {}
             if self.at_close() {
                 self.bump();
                 return Ok(fields);
+            }
+            if self.method(owner)? {
+                continue;
             }
             let is_public = self.visibility()?;
             let name = self.name("a field name")?;
@@ -655,7 +708,8 @@ impl<'a> Parser<'a> {
         self.expect(&TokenKind::Enum)?;
         let name = self.name("an enum name")?;
         let types = self.type_names()?;
-        let variants = self.in_block(|parser, _| parser.variants())?;
+        let owner = owner_type(&name, &types);
+        let variants = self.in_block(|parser, _| parser.variants(&owner))?;
         Ok(Enum {
             is_public,
             name,
@@ -664,13 +718,16 @@ impl<'a> Parser<'a> {
         })
     }
 
-    fn variants(&mut self) -> Parse<Vec<Variant>> {
+    fn variants(&mut self, owner: &TypeRef) -> Parse<Vec<Variant>> {
         let mut variants = Vec::new();
         loop {
             while self.eat(&TokenKind::Semicolon) {}
             if self.at_close() {
                 self.bump();
                 return Ok(variants);
+            }
+            if self.method(owner)? {
+                continue;
             }
             let name = self.name("a variant name")?;
             let values = if self.eat(&TokenKind::LParen) {
@@ -686,6 +743,25 @@ impl<'a> Parser<'a> {
 
     fn param(&mut self) -> Parse<Param> {
         let name = self.name("a parameter name")?;
+        if name.text == SELF {
+            let Some(owner) = &self.owner else {
+                let message = "only the methods of a struct or enum take `self`";
+                return Err(Diagnostic::error(name.span, message));
+            };
+            let ty = Some(TypeRef {
+                name: Name {
+                    span: name.span,
+                    ..owner.name.clone()
+                },
+                ..owner.clone()
+            });
+            if self.at(&TokenKind::Colon) {
+                let message = "the type of `self` is always that of its struct or enum";
+                return Err(Diagnostic::error(name.span, message).with_help("write only `self`"));
+            }
+            let default = None;
+            return Ok(Param { name, ty, default });
+        }
         let is_last = matches!(
             self.peek().kind,
             TokenKind::Comma | TokenKind::RParen | TokenKind::Assign
@@ -824,7 +900,11 @@ impl<'a> Parser<'a> {
                     .with_help(format!("write `fn {}(...) -> {ty}`", name.text)),
             );
         }
-        let mut types = self.type_names()?;
+        let mut types = Vec::new();
+        if let Some(owner) = &self.owner {
+            types.extend(owner.args.iter().map(|ty| ty.name.clone()));
+        }
+        types.extend(self.type_names()?);
         if self.is_library && self.eat(&TokenKind::Lt) {
             types.push(self.name("the name of a type")?);
             self.expect(&TokenKind::Gt)?;
@@ -888,6 +968,7 @@ impl<'a> Parser<'a> {
         Ok(Function {
             is_public,
             is_unsafe: is_unsafe || is_foreign,
+            owner: self.owner.as_ref().map(|owner| owner.name.clone()),
             name,
             types,
             params,
@@ -2120,6 +2201,14 @@ fn callee_with_types(expr: &Expr) -> Option<(Vec<Name>, Name, Vec<TypeRef>)> {
     let mut path = short_path(base)?;
     let callee = path.pop()?;
     Some((path, callee, types))
+}
+
+/// The type of `self` in the methods of a struct or enum.
+fn owner_type(name: &Name, types: &[Name]) -> TypeRef {
+    TypeRef {
+        args: types.iter().cloned().map(TypeRef::named).collect(),
+        ..TypeRef::named(name.clone())
+    }
 }
 
 /// The part of a variable that an expression stands for, if it does.

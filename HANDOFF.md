@@ -43,7 +43,8 @@ Recorded as ADRs, linked from `ARCHITECTURE.md`. In addition:
   keywords.
 - A function without parameter types has one version for each combination of types it is
   called with (ADR 0015). They are found together with the result types, in
-  `check/results.rs` and `check/generics.rs`.
+  `check/results.rs` and `check/generics.rs`. Methods are functions with an
+  `owner` (`check/methods.rs`), and an `any` is kept like an error.
 - Structs and enums that take types are a `Template`, which has a version, an ordinary struct,
   for each combination (ADR 0032). `check/templates.rs` makes them and finds the types that calls
   leave out. While a version is checked, `type_arguments` tells what `T` is.

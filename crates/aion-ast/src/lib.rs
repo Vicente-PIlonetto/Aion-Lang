@@ -94,6 +94,9 @@ pub struct Function {
     pub is_public: bool,
     /// Whether calls need an `unsafe` block, which its own body then is.
     pub is_unsafe: bool,
+    /// For a method, the struct or enum it is in. Its first parameter is then `self`, and
+    /// the types that the struct takes come before its own.
+    pub owner: Option<Name>,
     pub name: Name,
     /// The names of the types it takes, as in `fn first[T]`. The library writes `<T>`.
     pub types: Vec<Name>,

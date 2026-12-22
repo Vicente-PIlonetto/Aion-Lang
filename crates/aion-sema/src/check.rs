@@ -10,6 +10,7 @@ mod items;
 mod lists;
 mod maps;
 mod memory;
+mod methods;
 mod pointers;
 mod results;
 mod structs;
@@ -41,6 +42,7 @@ const LEN: &str = "len";
 const FIND_TYPE: &str = "find out the type of an `any` with `match`, as in `int as n`";
 const RANGE: &str = "range";
 const MAIN: &str = "main";
+const SELF: &str = "self";
 
 /// A parsed file and what its imports refer to.
 #[derive(Debug, Clone)]
@@ -219,6 +221,10 @@ struct Checker<'a> {
     unchecked_pointers: Vec<(usize, Span, Type)>,
     /// Whether the current statement is in an `unsafe` block.
     in_unsafe: bool,
+    /// The methods of each struct and enum, by its module and name.
+    methods: HashMap<(usize, &'a str), HashMap<&'a str, Item>>,
+    /// The values before the `.` of calls of methods, already checked, innermost last.
+    receivers: Vec<hir::Expr>,
     /// Structs and enums that take types.
     templates: Vec<Template<'a>>,
     /// The versions of those whose fields are not known yet.
@@ -296,6 +302,8 @@ impl<'a> Checker<'a> {
             has_fields: false,
             unchecked_pointers: Vec::new(),
             in_unsafe: false,
+            methods: HashMap::new(),
+            receivers: Vec::new(),
             templates: Vec::new(),
             unresolved: Vec::new(),
             type_arguments: Vec::new(),
@@ -433,7 +441,8 @@ impl<'a> Checker<'a> {
         self.function = &function.name.text;
         for (param, ty) in function.params.iter().zip(&signature.params) {
             // Like in Python, parameters are variables in high-level files.
-            let kind = if self.is_high() {
+            let is_self = param.name.text == SELF;
+            let kind = if self.is_high() && !is_self {
                 LocalKind::Var
             } else {
                 LocalKind::Param
@@ -466,7 +475,10 @@ impl<'a> Checker<'a> {
         let kept_result = (self.has_finally && result != Type::Void).then(|| self.hidden(result));
         hir::Function {
             module: self.module,
-            name: function.name.text.clone(),
+            name: match &function.owner {
+                Some(owner) => format!("{}.{}", owner.text, function.name.text),
+                None => function.name.text.clone(),
+            },
             version: body.version.map(|(_, number)| number),
             kept_result,
             name_span: function.name.span,
@@ -920,6 +932,10 @@ impl<'a> Checker<'a> {
         kind: LocalKind,
         ty: Option<Type>,
     ) -> Option<LocalId> {
+        if name.text == SELF && !matches!(kind, LocalKind::Param) {
+            self.error(name.span, "`self` is what a method is called on");
+            return None;
+        }
         if Type::from_name(&name.text).is_some() {
             self.type_name_reused(name);
         } else if self.scope.contains_key(name.text.as_str()) {
@@ -1078,6 +1094,10 @@ impl<'a> Checker<'a> {
                 format!("`{name}` is declared with `let` and cannot change"),
                 "declare it with `var` instead",
             ),
+            LocalKind::Param if name == SELF => (
+                "`self` cannot change".to_string(),
+                "a method has a copy of the value, so return a changed one",
+            ),
             LocalKind::Param => (format!("parameter `{name}` cannot change"), copy),
             LocalKind::Loop => (
                 format!("loop variable `{name}` cannot change"),
@@ -1192,6 +1212,10 @@ impl<'a> Checker<'a> {
             ast::ExprKind::Null => self.null(wanted, expr.span)?,
             ast::ExprKind::Str(value) => (hir::ExprKind::Str(value.clone()), Type::String),
             ast::ExprKind::Template(parts) => (self.template(parts, expr.span)?, Type::String),
+            // Looking for the method may read it more than once.
+            ast::ExprKind::Name(name) if name == methods::RECEIVER => {
+                return self.receivers.last().cloned();
+            }
             ast::ExprKind::Name(name) if name == MARKER => {
                 self.complete_names();
                 self.unknown_name(name, expr.span, None);
@@ -1275,7 +1299,7 @@ impl<'a> Checker<'a> {
                 self.slice(base, start.as_deref(), end.as_deref(), expr.span)?
             }
             ast::ExprKind::Method { base, name, args } => {
-                self.method(base, name, args, expr.span)?
+                self.method(base, name, args, expr.span, wanted)?
             }
         };
         Some(hir::Expr {
@@ -1607,7 +1631,7 @@ impl<'a> Checker<'a> {
                 self.error(module.span, format!("`{name}` is a variable, not a module"));
                 self.unused_arguments(args);
             } else {
-                return self.method(&lists::expression(path), callee, args, span);
+                return self.method(&lists::expression(path), callee, args, span, wanted);
             }
             return None;
         }

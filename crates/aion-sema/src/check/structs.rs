@@ -249,6 +249,21 @@ impl Checker<'_> {
     /// Finds a field that the current module can use.
     fn field_of(&mut self, ty: Type, name: &ast::Name) -> Option<(usize, Type)> {
         let shown = self.show(ty);
+        if let Type::Struct(id) = ty {
+            let is_field = self.structs[id.0].variants.is_none()
+                && self.structs[id.0]
+                    .fields
+                    .iter()
+                    .any(|field| field.name.text == name.text);
+            if !is_field && self.method_of(id, &name.text).is_some() {
+                let text = &name.text;
+                self.diagnostics.push(
+                    Diagnostic::error(name.span, format!("`{text}` is a method of `{shown}`"))
+                        .with_help(format!("call it, as in `{text}(...)`")),
+                );
+                return None;
+            }
+        }
         let id = match ty {
             Type::Struct(id) if self.structs[id.0].variants.is_none() => id,
             _ => {

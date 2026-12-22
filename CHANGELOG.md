@@ -6,6 +6,8 @@
 
 - `a, b = b, a + b` in high-level files gives values to several variables at once. All values are
   evaluated before any variable changes.
+- Methods: functions inside a struct or enum that take `self`, at all levels, as in
+  `fn area(self) -> float` and `fn float area(self)`. They are called with `circle.area()`.
 - `any`, a type that holds a value of any other type, at all levels: `fn any pick(n: int)`,
   `list[any]`. A `match` finds out what is in it, as in `int as n => ...`.
 - Structs, enums and functions that take types, at all levels: `struct Box[T]`, `enum Maybe[T]` and

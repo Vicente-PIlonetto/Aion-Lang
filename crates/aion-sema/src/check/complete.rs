@@ -6,7 +6,7 @@
 use super::items::{Item, Signature};
 use super::lists::parts;
 use super::templates::{Declaration, TemplateId};
-use super::{Checker, LEN, LocalKind, Module, PRINT, PRINTLN};
+use super::{Checker, LEN, LocalKind, Module, PRINT, PRINTLN, SELF};
 use crate::hir::{StructId, Type};
 use aion_ast as ast;
 
@@ -244,6 +244,7 @@ impl Checker<'_> {
     pub(super) fn complete_value(&mut self, ty: Type, can_change: bool) {
         match ty {
             Type::Struct(id) if self.structs[id.0].variants.is_none() => self.complete_fields(id),
+            Type::Struct(id) => self.complete_methods(id),
             Type::List(id) => {
                 let element = self.lists[id.0];
                 let shown = self.show(element);
@@ -339,6 +340,26 @@ impl Checker<'_> {
         });
         let fields = fields.collect();
         self.offer(fields);
+        self.complete_methods(id);
+    }
+
+    /// Offers the methods of a struct or enum that the current module can use.
+    fn complete_methods(&mut self, id: StructId) {
+        let found = &self.structs[id.0];
+        let is_own = found.module == self.module;
+        let Some(methods) = self.methods.get(&(found.module, found.name.text.as_str())) else {
+            return;
+        };
+        let methods = methods
+            .iter()
+            .filter(|(_, item)| is_own || self.is_public(**item));
+        let methods = methods.map(|(name, item)| {
+            let mut method = self.describe(name, *item);
+            method.kind = "method";
+            method
+        });
+        let methods = methods.collect();
+        self.offer(methods);
     }
 
     /// Offers the variants of an enum that takes types.
@@ -429,7 +450,8 @@ impl Checker<'_> {
             }
         };
         let detail = self.signature(name, function, signature);
-        Completion::new(name, "function", detail).called(!function.params.is_empty())
+        Completion::new(name, "function", detail)
+            .called(function.params.iter().any(|param| param.name.text != SELF))
     }
 
     /// How a file of this level declares a function.
@@ -439,6 +461,7 @@ impl Checker<'_> {
             .params
             .iter()
             .zip(types)
+            .filter(|(param, _)| param.name.text != SELF)
             .map(|(param, ty)| {
                 let mut shown = param.name.text.clone();
                 if let Some(ty) = ty {

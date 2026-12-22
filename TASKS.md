@@ -85,7 +85,8 @@ ADR 0029 describes it.
 - [x] Generics, with the types in brackets, as in `Box[int]` and `fn T first[T](items: list[T])`
       (ADR 0032)
 - [x] `any`, with a `match` that tells the types apart (ADR 0033)
-- [ ] Pages about generics and `any` on the site
+- [x] Methods of structs and enums (ADR 0034)
+- [ ] Pages about generics, `any` and methods on the site
 - [ ] Traits and interfaces
 - [ ] Classes and inheritance
 - [ ] Destructors, and ownership that the compiler checks

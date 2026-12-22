@@ -568,7 +568,8 @@ fn symbol(program: &Program, function: &Function) -> String {
         let module = program.modules[function.module].trim_start_matches("std.");
         return format!("@aion_rt_{module}_{}", function.name);
     }
-    let mut name = escape(function.name.as_bytes());
+    // So that a method is not mistaken for a function of a module with the name of its struct.
+    let mut name = escape(function.name.replace('.', ":").as_bytes());
     if function.is_exported || is_foreign(function) {
         return format!("@\"{name}\"");
     }

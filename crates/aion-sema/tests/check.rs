@@ -976,8 +976,8 @@ fn enum_values_are_checked() {
             "`E` has no fields",
             "`E` has no fields",
             "type `E` cannot be assigned to",
-            "methods are not supported yet",
-            "methods are not supported yet",
+            "`E` has no `f`",
+            "`E` has no fields",
         ]
     );
 }
@@ -1527,10 +1527,15 @@ fn a_public_function_cannot_give_a_list_of_a_private_struct() {
 }
 
 #[test]
-fn calls_after_an_expression_are_not_methods_yet() {
-    for text in ["a.b.c.d()", "f().g()", "f()[0].g()"] {
+fn unknown_methods_are_reported() {
+    for (text, message) in [
+        ("a.b.c.d()", "unknown name `a`"),
+        ("f().g()", "`int` has no `g`"),
+        ("[f()][0].g()", "`int` has no `g`"),
+        ("(5).g(a)", "`int` has no `g`"),
+    ] {
         let found = errors(&format!("fn main() {{ {text} }} fn int f() {{ return 1 }}"));
-        assert_eq!(found, ["methods are not supported yet"], "{text}");
+        assert!(found.contains(&message.to_string()), "{text}: {found:?}");
     }
 }
 

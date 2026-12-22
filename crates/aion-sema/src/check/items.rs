@@ -8,7 +8,7 @@ use super::enums::TAG;
 use super::generics::{Generic, GenericId, is_generic};
 use super::results::Body;
 use super::templates::{Declaration, TemplateId};
-use super::{Checker, MAIN, MARKER, Module, is_print};
+use super::{Checker, MAIN, MARKER, Module, SELF, is_print};
 
 use crate::hir::{self, FunctionId, StructId, Type};
 use aion_ast as ast;
@@ -194,6 +194,10 @@ impl<'a> Checker<'a> {
                 self.signatures.push(Signature::default());
                 Item::Function(FunctionId(self.bodies.len() - 1))
             };
+            if let Some(owner) = &function.owner {
+                self.declare_method(owner, &function.name, item);
+                continue;
+            }
             items.push((&function.name, item));
             if function.is_script && self.module != 0 {
                 self.diagnostics.push(
@@ -403,6 +407,15 @@ impl<'a> Checker<'a> {
                 );
                 continue;
             }
+            let owner = (self.module, declaration.name.text.as_str());
+            if self
+                .methods
+                .get(&owner)
+                .is_some_and(|methods| methods.contains_key(name))
+            {
+                let message = format!("`{name}` is already the name of a method");
+                self.error(field.name.span, message);
+            }
             let ty = self.value_type(&field.ty);
             if declaration.is_public && field.is_public {
                 self.reject_private(ty, &field.ty, "this field");
@@ -523,13 +536,13 @@ impl<'a> Checker<'a> {
             None => Some(Type::Void),
         };
         self.check_linkage(function, &params, result);
-        let is_main = self.module == 0 && function.name.text == MAIN;
+        let is_main = self.module == 0 && function.name.text == MAIN && function.owner.is_none();
         // High-level functions may leave the type for `check_functions` to find.
         let is_pending = self.is_high() && function.result.is_none() && !is_main;
         if function.is_public {
             let user = format!("function `{}`", function.name.text);
             for (param, ty) in function.params.iter().zip(&params) {
-                if let Some(written) = &param.ty {
+                if let Some(written) = param.ty.as_ref().filter(|_| param.name.text != SELF) {
                     self.reject_private(*ty, written, &user);
                 }
             }

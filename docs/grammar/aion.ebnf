@@ -42,13 +42,14 @@ plain type     = [ identifier, "." ], identifier, [ types ]
                | "[", type, ";", integer, "]" | "[", "]", type    (* only at the low level *)
                | "fn", [ type ], "(", [ type, { ",", type }, [ "," ] ], ")" ;    (* same *)
 struct         = [ visibility ], "struct", identifier, [ type names ], "{", { ";" },
-                 { field, field end, { ";" } }, "}" ;
+                 { ( field, field end | method ), { ";" } }, "}" ;
 type names     = "[", identifier, { ",", identifier }, "]" ;    (* of the types it takes *)
 types          = "[", type, { ",", type }, "]" ;
 field          = [ visibility ], identifier, ":", type ;
 field end      = "," | terminator ;
+method         = function ;    (* its first parameter is only "self", with no type *)
 enum           = [ visibility ], "enum", identifier, [ type names ], "{", { ";" },
-                 { variant, field end, { ";" } }, "}" ;
+                 { ( variant, field end | method ), { ";" } }, "}" ;
 variant        = identifier, [ "(", value, { ",", value }, [ "," ], ")" ] ;
 value          = identifier, ":", type ;
 block          = "{", { ";" }, { statement, { ";" } }, "}" ;
@@ -130,9 +131,9 @@ program        = { ";" }, [ namespace, { ";" } ], { import, { ";" } },
 function       = [ visibility ], "fn", identifier, [ type names ], "(", [ parameters ], ")",
                  [ "->", type ], block ;
 struct         = [ visibility ], "struct", identifier, [ type names ], ":", indent,
-                 { field, field end, { ";" } }, dedent ;
+                 { ( field, field end | method ), { ";" } }, dedent ;
 enum           = [ visibility ], "enum", identifier, [ type names ], ":", indent,
-                 { variant, field end, { ";" } }, dedent ;
+                 { ( variant, field end | method ), { ";" } }, dedent ;
 parameter      = identifier, [ ":", type ], [ default ] ;
 assignment     = place, ( "=" | "+=" | "-=" | "*=" | "/=" | "//=" | "%=" ), expression
                | place, ",", place, { ",", place }, "=", expression, ",", expression,

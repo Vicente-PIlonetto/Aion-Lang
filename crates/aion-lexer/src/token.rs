@@ -135,7 +135,6 @@ const RESERVED: &[&str] = &[
     "move",
     "never",
     "protected",
-    "self",
     "static",
     "super",
     "trait",

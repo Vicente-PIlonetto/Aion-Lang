@@ -4460,3 +4460,152 @@ fn mistakes_with_any_are_explained() {
         assert!(shown.contains(message), "{text}\n{shown}");
     }
 }
+
+#[test]
+fn structs_and_enums_have_methods() {
+    let high = "levelDefine: high
+struct Circle:
+    radius: float
+
+    fn area(self) -> float:
+        return 3.0 * self.radius * self.radius
+
+    fn scaled(self, by: float, more: float = 1): return Circle(radius: self.radius * by * more)
+
+enum Maybe[T]:
+    Some(value: T)
+    None
+
+    fn or_else(self, other: T) -> T:
+        match self:
+            Some(value): return value
+            None: return other
+
+    fn map(self, extra):
+        match self:
+            Some(value): return Maybe.Some(\"{value}{extra}\")
+            None: return Maybe.None
+
+struct Stack[T]:
+    items: list[T]
+    fn length(self): return len(self.items)
+    fn insert(self, item: T) -> Stack[T]: return Stack(items: self.items + [item])
+    fn contains(self, item: T) -> bool: return self.items.contains(item)
+    fn main(self): return 'not the main of the file'
+
+c = Circle(radius: 2)
+println(c.area())
+println(Circle(radius: 1).scaled(2).scaled(1.5, 2).area())
+println(c)
+println(Maybe.Some(4).or_else(5) + Maybe[int].None.or_else(5))
+println(Maybe.Some(1).map('x').or_else('none'))
+s = Stack(items: ['a'])
+s = s.insert('b').insert('c')
+println('{s.length()} {s.contains('b')} {s.contains('z')} {s.items.contains('a')}')
+plain = [1]
+plain.insert(0, 5)
+println(plain)
+println(s.main())
+stacks = [s]
+println(stacks[0].length())
+println(' x '.trim().length())
+";
+    assert_eq!(
+        output_without_leaks("methods_high", high),
+        "12.0\n108.0\nCircle(radius: 2.0)\n9\n1x\n3 true false true\n[5, 1]\n\
+         not the main of the file\n3\n1\n"
+    );
+    let medium = "levelDefine: medium
+import shapes
+import Circle
+fn main() {
+    let c = shapes.make(2.0)
+    println(c.area())
+    println(Circle.area())
+    try { c.check(3.0) } catch e { println(e) }
+}
+";
+    let shapes = "levelDefine: medium
+public struct Circle {
+    radius: float
+    public fn float area(self) { return self.twice() * self.radius }
+    fn float twice(self) { return self.radius * 2.0 }
+    public fn void check(self, least: float) throws {
+        if self.radius < least { throw \"too small\" }
+    }
+}
+public fn Circle make(radius: float) { return Circle(radius: radius) }
+";
+    let circle = "levelDefine: medium\npublic fn int area() { return 1 }\n";
+    let files = [
+        ("t.aion", medium),
+        ("shapes.aion", shapes),
+        ("Circle.aion", circle),
+    ];
+    let out = with_files("methods_medium", &files, &["run", "t.aion"]);
+    assert_eq!(stderr(&out), "");
+    assert_eq!(stdout(&out), "8.0\n1\ntoo small\n");
+    let low = "levelDefine: low
+struct Point {
+    x: i32, y: i32
+    fn i32 sum(self) { return self.x + self.y }
+    unsafe fn void clear(self, p: *Point) { p.x = 0 }
+}
+fn main() {
+    var p: Point = Point(x: 1, y: 2)
+    let q: *Point = &p
+    unsafe { println(q.sum()); p.clear(q) }
+    println(p.sum())
+}
+";
+    assert_eq!(output_without_leaks("methods_low", low), "3\n2\n");
+}
+
+#[test]
+fn mistakes_with_methods_are_explained() {
+    let start = "levelDefine: high
+struct A:
+    x: int
+    fn one(self): return self.x
+    fn two(self, n, m = 1): return n + m
+a = A(x: 1)
+";
+    let cases = [
+        ("a.three()", "`A` has no `three`"),
+        ("println((5).one())", "`int` has no `one`"),
+        ("a.one(1)", "`one` takes 0 arguments, but 1 was given"),
+        ("a.two()", "`two` takes 1 to 2 arguments, but 0 were given"),
+        ("println(a.one)", "`one` is a method"),
+        (
+            "fn f(self): return 1",
+            "only the methods of a struct or enum take `self`",
+        ),
+        ("self = 1", "`self` is what a method is called on"),
+        (
+            "struct B:\n    x: int\n    fn f(y): return 1",
+            "does not take `self`",
+        ),
+        (
+            "struct B:\n    x: int\n    fn x(self): return 1",
+            "already the name of a method",
+        ),
+        (
+            "struct B:\n    x: int\n    fn f(self): return 1\n    fn f(self): return 2",
+            "already has a method `f`",
+        ),
+        (
+            "struct B:\n    x: int\n    fn f(self): self.x = 2",
+            "`self` cannot change",
+        ),
+        (
+            "struct B:\n    x: int\n    fn f(self: int): return 2",
+            "the type of `self`",
+        ),
+    ];
+    for (index, (text, message)) in cases.iter().enumerate() {
+        let text = format!("{start}{text}\n");
+        let shown = errors_with_files(&format!("methods_{index}"), &[("t.aion", &text)], "t.aion");
+        assert!(shown.contains(message), "{text}\n{shown}");
+        assert_eq!(shown.matches("error:").count(), 1, "{text}\n{shown}");
+    }
+}

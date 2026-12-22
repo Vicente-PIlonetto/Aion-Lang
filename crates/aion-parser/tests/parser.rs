@@ -614,7 +614,7 @@ fn parses_structs() {
         [
             "expected a line break or `,`, found name `y`",
             "expected a struct name, found `{`",
-            "expected a field name, found `fn`",
+            "expected a function name, found `}`",
         ]
     );
 }

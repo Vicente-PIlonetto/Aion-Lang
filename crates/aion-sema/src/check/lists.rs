@@ -305,6 +305,7 @@ impl<'a> Checker<'a> {
         name: &ast::Name,
         args: &[ast::Arg],
         span: Span,
+        wanted: Option<Type>,
     ) -> Option<(hir::ExprKind, Type)> {
         let text = name.text.as_str();
         if text == MARKER {
@@ -313,6 +314,21 @@ impl<'a> Checker<'a> {
         if let Some(ty) = self.type_before(base) {
             return self.variant_of(ty, name, Some(args), span);
         }
+        if let Some(called) = self.own_method(base, name, args, span, wanted) {
+            return called;
+        }
+        self.known_method(base, name, args, span)
+    }
+
+    /// Checks a call of a method that the language has.
+    pub(super) fn known_method(
+        &mut self,
+        base: &ast::Expr,
+        name: &ast::Name,
+        args: &[ast::Arg],
+        span: Span,
+    ) -> Option<(hir::ExprKind, Type)> {
+        let text = name.text.as_str();
         match text {
             "contains" | "find" => return self.search(base, name, args, span),
             "get" | "keys" | "values" => {
@@ -352,7 +368,10 @@ impl<'a> Checker<'a> {
                     };
                     return self.text_method(base, name, args, span);
                 }
-                self.error(name.span, "methods are not supported yet");
+                if let Some(base) = self.expr(base, None) {
+                    let shown = self.show(base.ty);
+                    self.error(name.span, format!("`{shown}` has no `{text}`"));
+                }
             }
         }
         self.unused_arguments(args);
