@@ -35,6 +35,8 @@ impl Checker<'_> {
     /// Checks the bodies of all functions.
     pub(super) fn check_functions(&mut self) -> Vec<hir::Function> {
         self.infer_results();
+        // More was known at the end than when these were found.
+        self.empty_lists.hidden.clear();
         let mut errors: Vec<((usize, usize), Vec<Diagnostic>)> = Vec::new();
         // Without the types of its parameters, a function that is never called
         // still shows most of its errors.
@@ -243,7 +245,10 @@ impl Checker<'_> {
         if self.is_pending() && !self.returns_value {
             self.set_result(Type::Void);
         }
-        let Some(Type::Struct(id)) = self.result.filter(|_| self.is_inferred) else {
+        let Some(result) = self.result.filter(|_| self.is_inferred) else {
+            return;
+        };
+        let Type::Struct(id) = self.innermost(result) else {
             return;
         };
         let found = &self.structs[id.0];

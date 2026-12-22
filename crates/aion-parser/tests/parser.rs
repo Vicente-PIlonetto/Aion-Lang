@@ -1,5 +1,5 @@
 use aion_ast::{
-    Block, Expr, ExprKind, ImportKind, Level, Pattern, Program, Stmt, TemplatePart, TypeRef,
+    Block, Expr, ExprKind, ImportKind, Level, Pattern, Program, Step, Stmt, TemplatePart, TypeRef,
 };
 use aion_diagnostics::Diagnostic;
 
@@ -48,6 +48,15 @@ fn show(e: &Expr) -> String {
             format!("{path}{}[{}]", callee.text, args.join(" "))
         }
         ExprKind::Field { base, name } => format!("{}.{}", show(base), name.text),
+        ExprKind::List(elements) => {
+            let elements: Vec<_> = elements.iter().map(show).collect();
+            format!("[{}]", elements.join(" "))
+        }
+        ExprKind::Index { base, index } => format!("({})[{}]", show(base), show(index)),
+        ExprKind::Method { base, name, args } => {
+            let args: Vec<_> = args.iter().map(|arg| show(&arg.value)).collect();
+            format!("({}).{}[{}]", show(base), name.text, args.join(" "))
+        }
     }
 }
 
@@ -88,8 +97,11 @@ fn show_stmt(s: &Stmt) -> String {
         Stmt::Assign { target, op, value } => {
             let op = op.map_or("", |op| op.symbol());
             let mut place = target.variable.text.clone();
-            for field in &target.fields {
-                place += &format!(".{}", field.text);
+            for step in &target.steps {
+                place += &match step {
+                    Step::Field(name) => format!(".{}", name.text),
+                    Step::Index(index) => format!("[{}]", show(index)),
+                };
             }
             format!("{place} {op}= {}", show(value))
         }
@@ -103,6 +115,9 @@ fn show_stmt(s: &Stmt) -> String {
             let dots = if *inclusive { "..=" } else { ".." };
             let range = format!("{}{dots}{}", show(start), show(end));
             format!("for {} in {range} {}", name.text, show_block(body))
+        }
+        Stmt::ForEach { name, list, body } => {
+            format!("for {} in {} {}", name.text, show(list), show_block(body))
         }
         Stmt::Return { value: None, .. } => "return".to_string(),
         Stmt::Return { value: Some(v), .. } => format!("return {}", show(v)),
@@ -219,8 +234,7 @@ fn a_line_break_ends_a_path() {
 fn calls_to_modules_are_qualified_by_one_name() {
     assert_eq!(body("1 + m.f(2, m.g()) * 3"), ["(+ 1 (* m.f[2 m.g[]] 3))"]);
     let errors_of = |text: &str| errors(&format!("fn main() {{ {text} }}"));
-    assert_eq!(errors_of("a.b.c.d()"), ["methods are not supported yet"]);
-    assert_eq!(errors_of("f().g()"), ["methods are not supported yet"]);
+    assert_eq!(body("a.b.c.d(1); f().g()"), ["(a.b.c).d[1]", "(f[]).g[]"]);
     assert_eq!(errors_of("a.1()"), ["expected a name, found an integer"]);
     assert_eq!(
         errors("import a.{}\nfn main() {}"),
@@ -396,9 +410,9 @@ fn malformed_statements_and_signatures_are_explained() {
             "expected `,` or `)`, found name `b`",
             "expected a variable name, found `=`",
             "expected `=`, found an integer",
-            "only a variable or its fields can be assigned to",
-            "only a variable or its fields can be assigned to",
-            "only a variable or its fields can be assigned to",
+            "only a variable or a part of it can be assigned to",
+            "only a variable or a part of it can be assigned to",
+            "only a variable or a part of it can be assigned to",
         ]
     );
 }
@@ -451,11 +465,12 @@ fn a_missing_brace_before_else_is_one_error() {
 fn parses_for_and_compound_assignment() {
     assert_eq!(
         body(
-            "for i in 0..n + 1 { a += i * 2 }\nfor i in f(1)..=9 {}\na -= 1; a *= 1; a /= 1; a %= 1"
+            "for i in 0..n + 1 { a += i * 2 }\nfor i in f(1)..=9 {}\nfor i in a.b {}\na -= 1; a *= 1; a /= 1; a %= 1"
         ),
         [
             "for i in 0..(+ n 1) {a += (* i 2)}",
             "for i in f[1]..=9 {}",
+            "for i in a.b {}",
             "a -= 1",
             "a *= 1",
             "a /= 1",
@@ -463,11 +478,10 @@ fn parses_for_and_compound_assignment() {
         ]
     );
     assert_eq!(
-        errors("fn main() {\nfor i in 5 {}\nfor i 0..5 {}\nf() += 1\nlet r = 0..5\n}"),
+        errors("fn main() {\nfor i 0..5 {}\nf() += 1\nlet r = 0..5\n}"),
         [
-            "expected `..` or `..=`, found `{`",
             "expected `in`, found an integer",
-            "only a variable or its fields can be assigned to",
+            "only a variable or a part of it can be assigned to",
             "expected a line break or `;`, found `..`",
         ]
     );
@@ -557,7 +571,7 @@ fn fields_bind_tighter_than_operators() {
     assert_eq!(errors(&chain), ["expression is too complex"]);
     assert_eq!(
         errors("fn main() { f().a = 1 }"),
-        ["only a variable or its fields can be assigned to"]
+        ["only a variable or a part of it can be assigned to"]
     );
 }
 
@@ -892,4 +906,21 @@ fn only_high_level_parameters_can_leave_out_their_types() {
     let help = "parameters need a type, as in `a: int`; only high-level files can leave it out";
     assert_eq!(errors[0].help.as_deref(), Some(help));
     assert!(parse_high("enum E:\n  A(x)").is_err());
+}
+
+#[test]
+fn parses_lists_and_indexes() {
+    assert_eq!(
+        body("[1, [2,], []][0].x[i + 1]"),
+        ["(([1 [2] []])[0].x)[(+ i 1)]"]
+    );
+    // A line break ends an expression, but not inside brackets.
+    assert_eq!(body("a\n[1]"), ["a", "[1]"]);
+    assert_eq!(body("a[\n1\n]"), ["(a)[1]"]);
+    let deep = format!(
+        "let a: {}int{} = b",
+        "list[".repeat(100_000),
+        "]".repeat(100_000)
+    );
+    assert!(!errors(&deep).is_empty());
 }

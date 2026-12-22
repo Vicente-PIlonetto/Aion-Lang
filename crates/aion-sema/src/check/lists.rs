@@ -1,0 +1,425 @@
+//! Lists: creating them, their elements, and what changes them.
+
+use super::structs::{Place, StepRef};
+use super::{Checker, LocalKind, literal_type};
+use crate::hir::{self, Index, ListId, Local, LocalId, Step, Type};
+use aion_ast as ast;
+use aion_diagnostics::{Diagnostic, Span};
+
+const APPEND: &str = "append";
+
+/// In a high-level file, `items = []` leaves the type of the elements to a later
+/// use of the variable. The body is then checked once more with that type.
+#[derive(Default)]
+pub(super) struct EmptyLists {
+    /// The types found, by variable.
+    found: Vec<(String, Type)>,
+    /// The variables without a type and where they are created. The type is not
+    /// missed where another error, or a type not known yet, may have hidden it.
+    untyped: Vec<(String, Span, bool)>,
+    /// The errors not reported because of that, with their modules. They are
+    /// needed if it turns out that there is no other error.
+    pub hidden: Vec<(usize, Diagnostic)>,
+}
+
+impl EmptyLists {
+    /// Starts another function.
+    pub fn forget(&mut self) {
+        self.found.clear();
+        self.untyped.clear();
+    }
+
+    fn type_of(&self, name: &str) -> Option<Type> {
+        let found = self.found.iter().find(|(known, _)| known == name);
+        found.map(|(_, ty)| *ty)
+    }
+}
+
+impl<'a> Checker<'a> {
+    /// The type of a list with elements of this type.
+    pub(super) fn list_of(&mut self, element: Type) -> Type {
+        let known = self.lists.iter().position(|ty| *ty == element);
+        Type::List(ListId(known.unwrap_or_else(|| {
+            self.lists.push(element);
+            self.lists.len() - 1
+        })))
+    }
+
+    /// The type inside any number of lists.
+    pub(super) fn innermost(&self, mut ty: Type) -> Type {
+        while let Type::List(id) = ty {
+            ty = self.lists[id.0];
+        }
+        ty
+    }
+
+    /// Checks a list between brackets.
+    pub(super) fn list(
+        &mut self,
+        elements: &[ast::Expr],
+        wanted: Option<Type>,
+        span: Span,
+    ) -> Option<(hir::ExprKind, Type)> {
+        let mut element = match wanted {
+            Some(Type::List(id)) => Some(self.lists[id.0]),
+            _ => None,
+        };
+        if elements.is_empty() {
+            let Some(element) = element else {
+                self.unknown_elements(span, "this list");
+                return None;
+            };
+            return Some((hir::ExprKind::List(Vec::new()), self.list_of(element)));
+        }
+        let is_high = self.is_high();
+        let mut first = None;
+        if element.is_none() {
+            // Number literals adapt to the other elements, as they do to the
+            // other side of an operator.
+            let types: Vec<_> = elements.iter().map(|e| literal_type(e, is_high)).collect();
+            let literals = if types.contains(&Some(Type::Float)) {
+                Type::Float
+            } else {
+                Type::INT
+            };
+            if let Some(index) = types.iter().position(Option::is_none) {
+                let value = self.expr(&elements[index], None);
+                let mut value = self.storable(value);
+                element = value.as_ref().map(|value| value.ty);
+                if index > 0 && element.is_some_and(|ty| !ty.is_number()) {
+                    // The literals before it cannot adapt, so it is the mistake.
+                    element = Some(literals);
+                    value = self.expect(value, element);
+                }
+                first = Some((index, value));
+            } else {
+                element = Some(literals);
+            }
+        }
+        let mut values = Vec::new();
+        for (index, value) in elements.iter().enumerate() {
+            values.push(match &mut first {
+                Some((at, value)) if *at == index => value.take(),
+                _ => {
+                    let value = self.expr(value, element);
+                    self.expect(value, element)
+                }
+            });
+        }
+        let values = values.into_iter().collect::<Option<Vec<_>>>()?;
+        Some((hir::ExprKind::List(values), self.list_of(element?)))
+    }
+
+    fn unknown_elements(&mut self, span: Span, what: &str) {
+        self.diagnostics.push(unknown_elements(span, what));
+    }
+
+    /// Checks an expression such as `items[0]`.
+    pub(super) fn element(
+        &mut self,
+        base: &ast::Expr,
+        index: &ast::Expr,
+    ) -> Option<(hir::ExprKind, Type)> {
+        let base = self.expr(base, None);
+        let index = self.index(index);
+        let base = base?;
+        let ty = self.element_of(base.ty, base.span)?;
+        Some((hir::ExprKind::Element(Box::new(base), index?), ty))
+    }
+
+    pub(super) fn element_of(&mut self, ty: Type, span: Span) -> Option<Type> {
+        if let Type::List(id) = ty {
+            return Some(self.lists[id.0]);
+        }
+        let ty = self.show(ty);
+        self.diagnostics.push(
+            Diagnostic::error(span, format!("cannot take an element of `{ty}`"))
+                .with_help("only lists have elements"),
+        );
+        None
+    }
+
+    pub(super) fn index(&mut self, index: &ast::Expr) -> Option<Index> {
+        let value = self.expr(index, None);
+        Some(Index {
+            value: Box::new(self.integer(value)?),
+            from_end: self.is_high(),
+        })
+    }
+
+    /// Checks `len(items)`.
+    pub(super) fn length(
+        &mut self,
+        args: &[ast::Arg],
+        span: Span,
+    ) -> Option<(hir::ExprKind, Type)> {
+        let mut args_checked = self.arguments(args, &[]);
+        self.expect_args("len", 1, args.len(), span)?;
+        let list = args_checked.remove(0)?;
+        if !matches!(list.ty, Type::List(_)) {
+            let found = self.show(list.ty);
+            self.error(list.span, format!("`len` takes a list, found `{found}`"));
+            return None;
+        }
+        Some((hir::ExprKind::Length(Box::new(list)), Type::INT))
+    }
+
+    /// Checks a statement such as `items.append(1)`. Returns `None` if the
+    /// expression is something else.
+    pub(super) fn append(&mut self, expr: &ast::Expr) -> Option<Option<hir::Stmt>> {
+        let (variable, steps, args) = match &expr.kind {
+            ast::ExprKind::Call { path, callee, args } if callee.text == APPEND => {
+                let (variable, fields) = path.split_first()?;
+                let steps = fields.iter().map(StepRef::Field).collect();
+                (variable.clone(), steps, args)
+            }
+            ast::ExprKind::Method { base, name, args } if name.text == APPEND => {
+                let (variable, steps) = parts(base)?;
+                (variable, steps, args)
+            }
+            _ => return None,
+        };
+        let name = variable.text.as_str();
+        let binding = self.scope.get(name).copied()?;
+        if steps.is_empty() && binding.local.is_none() {
+            let value = self.arguments(args, &[]).into_iter().next().flatten();
+            let ty = value.map(|value| self.list_of(value.ty));
+            self.settle(name, ty);
+            return Some(None);
+        }
+        let place = self.place(&variable, steps);
+        Some(self.append_to(place, args, expr.span))
+    }
+
+    fn append_to(
+        &mut self,
+        place: Option<Place>,
+        args: &[ast::Arg],
+        span: Span,
+    ) -> Option<hir::Stmt> {
+        let Some(place) = place else {
+            self.unused_arguments(args);
+            return None;
+        };
+        let Type::List(id) = place.ty() else {
+            let ty = self.show(place.ty());
+            self.error(place.span, format!("`{ty}` has no `append`"));
+            self.unused_arguments(args);
+            return None;
+        };
+        let element = self.lists[id.0];
+        let value = self
+            .typed_arguments(APPEND, args, &[Some(element)], span)?
+            .remove(0);
+        Some(hir::Stmt::Append {
+            local: place.local,
+            path: place.path(),
+            value,
+        })
+    }
+
+    /// Reports a call after an expression, where it cannot be a statement.
+    pub(super) fn method(&mut self, name: &ast::Name, args: &[ast::Arg], is_in_variable: bool) {
+        if name.text != APPEND {
+            self.error(name.span, "methods are not supported yet");
+        } else {
+            let diagnostic = if is_in_variable {
+                Diagnostic::error(name.span, "`append` gives no value")
+                    .with_help("it changes the list, so write it as a statement of its own")
+            } else {
+                Diagnostic::error(name.span, "`append` needs a variable to change")
+                    .with_help("put the list in a variable first")
+            };
+            self.diagnostics.push(diagnostic);
+        }
+        self.unused_arguments(args);
+    }
+
+    /// Checks `for name in list`. It goes through the list as it is before the
+    /// first round, whatever happens to the variable it came from.
+    pub(super) fn for_each(
+        &mut self,
+        name: &'a ast::Name,
+        list: &ast::Expr,
+        body: &'a ast::Block,
+    ) -> Option<hir::Stmt> {
+        let span = list.span;
+        let list = self.expr(list, None);
+        let mut element = None;
+        if let Some(list) = &list {
+            if let Type::List(id) = list.ty {
+                element = Some(self.lists[id.0]);
+            } else {
+                let ty = self.show(list.ty);
+                let mut error = Diagnostic::error(span, format!("cannot go through `{ty}`"));
+                error = error.with_help(if matches!(list.ty, Type::Int(_)) {
+                    "write a range, as in `0..10`"
+                } else {
+                    "`for` takes a list or a range"
+                });
+                self.diagnostics.push(error);
+            }
+        }
+        let is_new = !self.scope.contains_key(name.text.as_str());
+        let variable = self.declare(name, LocalKind::Loop, element);
+        let (body, _) = self.loop_body(body);
+        if is_new {
+            self.scope.remove(name.text.as_str());
+        }
+        let (list, element, variable) = (list?, element?, variable?);
+
+        let ty = list.ty;
+        let expr = |kind, ty| hir::Expr { kind, ty, span };
+        let whole = self.hidden(ty);
+        let position = self.hidden(Type::INT);
+        let read = || Box::new(expr(hir::ExprKind::Local(whole), ty));
+        let index = Index {
+            value: Box::new(expr(hir::ExprKind::Local(position), Type::INT)),
+            from_end: false,
+        };
+        let set = |local, value| hir::Stmt::Store {
+            local,
+            path: Vec::new(),
+            value,
+        };
+        let next = expr(hir::ExprKind::Element(read(), index), element);
+        let mut rounds = vec![set(variable, next)];
+        rounds.extend(body);
+        Some(hir::Stmt::Block(vec![
+            set(whole, list),
+            hir::Stmt::For {
+                variable: position,
+                start: expr(hir::ExprKind::Int(0), Type::INT),
+                end: expr(hir::ExprKind::Length(read()), Type::INT),
+                inclusive: false,
+                body: rounds,
+            },
+            // Without this, changing the list later would copy it.
+            set(whole, expr(hir::ExprKind::List(Vec::new()), ty)),
+        ]))
+    }
+
+    /// Adds a variable that the program cannot name.
+    fn hidden(&mut self, ty: Type) -> LocalId {
+        self.locals.push(Local {
+            name: String::new(),
+            ty,
+        });
+        LocalId(self.locals.len() - 1)
+    }
+
+    /// Makes reading a place twice evaluate its indexes once. Returns the
+    /// statements that do it before.
+    pub(super) fn fix_indexes(&mut self, place: &mut Place) -> Vec<hir::Stmt> {
+        let mut statements = Vec::new();
+        for (step, _) in &mut place.steps {
+            let Step::Index(index) = step else {
+                continue;
+            };
+            if matches!(
+                index.value.kind,
+                hir::ExprKind::Int(_) | hir::ExprKind::Local(_)
+            ) {
+                continue;
+            }
+            let (ty, span) = (index.value.ty, index.value.span);
+            let local = self.hidden(ty);
+            let kind = hir::ExprKind::Local(local);
+            let value = std::mem::replace(&mut *index.value, hir::Expr { kind, ty, span });
+            statements.push(hir::Stmt::Store {
+                local,
+                path: Vec::new(),
+                value,
+            });
+        }
+        statements
+    }
+
+    // Empty lists without a type
+
+    /// Whether a value is an empty list whose type its variable must find.
+    pub(super) fn is_untyped_list(&self, value: &ast::Expr) -> bool {
+        self.is_high() && matches!(&value.kind, ast::ExprKind::List(list) if list.is_empty())
+    }
+
+    /// The type a variable created as an empty list was found to have. Without
+    /// one, uses of the variable are watched from here on.
+    pub(super) fn empty_list(&mut self, name: &str, span: Span) -> Option<Type> {
+        let found = self.empty_lists.type_of(name);
+        let untyped = &mut self.empty_lists.untyped;
+        if found.is_none() && !untyped.iter().any(|(known, ..)| known == name) {
+            untyped.push((name.to_string(), span, true));
+        }
+        found
+    }
+
+    /// Notes what a use of a variable tells about its type. `None` if the type
+    /// there is itself unknown.
+    pub(super) fn settle(&mut self, name: &str, ty: Option<Type>) {
+        let lists = &mut self.empty_lists;
+        let Some(entry) = lists.untyped.iter_mut().find(|(known, ..)| known == name) else {
+            return;
+        };
+        match ty {
+            Some(ty @ Type::List(_)) if lists.found.iter().all(|(known, _)| known != name) => {
+                lists.found.push((name.to_string(), ty));
+            }
+            Some(_) => {}
+            None => entry.2 = false,
+        }
+    }
+
+    /// Whether checking the body again would find more types. If not, reports the
+    /// lists that are left without one.
+    pub(super) fn found_lists(&mut self) -> bool {
+        let untyped = std::mem::take(&mut self.empty_lists.untyped);
+        if untyped
+            .iter()
+            .any(|(name, ..)| self.empty_lists.type_of(name).is_some())
+        {
+            return true;
+        }
+        for (name, span, is_missed) in untyped {
+            let error = unknown_elements(span, &format!("`{name}`"));
+            if is_missed {
+                self.diagnostics.push(error);
+            } else if self.current.is_some()
+                && !self.empty_lists.hidden.iter().any(|(_, e)| *e == error)
+            {
+                self.empty_lists.hidden.push((self.module, error));
+            }
+        }
+        false
+    }
+}
+
+fn unknown_elements(span: Span, what: &str) -> Diagnostic {
+    let message = format!("nothing tells the type of the elements of {what}");
+    Diagnostic::error(span, message).with_help("write it, as in `items: list[int] = []`")
+}
+
+/// The variable an expression is a part of and the way there.
+pub(super) fn parts(mut expr: &ast::Expr) -> Option<(ast::Name, Vec<StepRef<'_>>)> {
+    let mut steps = Vec::new();
+    loop {
+        match &expr.kind {
+            ast::ExprKind::Field { base, name } => {
+                steps.push(StepRef::Field(name));
+                expr = base;
+            }
+            ast::ExprKind::Index { base, index } => {
+                steps.push(StepRef::Index(index));
+                expr = base;
+            }
+            ast::ExprKind::Name(text) => {
+                steps.reverse();
+                let name = ast::Name {
+                    text: text.clone(),
+                    span: expr.span,
+                };
+                return Some((name, steps));
+            }
+            _ => return None,
+        }
+    }
+}

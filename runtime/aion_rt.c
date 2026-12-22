@@ -162,11 +162,11 @@ typedef struct {
 static const int64_t MAX_STRING_LENGTH = PTRDIFF_MAX / 4;
 
 #ifdef AION_RT_CHECK_LEAKS
-/* How many strings are allocated. Tests check that it ends at zero. */
-static int64_t strings_in_use = 0;
-#define COUNT_STRING(change) (strings_in_use += (change))
+/* How many strings and lists are allocated. Tests check that it ends at zero. */
+static int64_t objects_in_use = 0;
+#define COUNT_OBJECT(change) (objects_in_use += (change))
 #else
-#define COUNT_STRING(change) ((void)0)
+#define COUNT_OBJECT(change) ((void)0)
 #endif
 
 /* Allocates a string, or resizes one that has a single reference. */
@@ -185,7 +185,7 @@ static AionString *new_string(const char *bytes, int64_t length, int64_t capacit
     string->references = 1;
     string->length = length;
     memcpy(string->bytes, bytes, (size_t)length);
-    COUNT_STRING(1);
+    COUNT_OBJECT(1);
     return string;
 }
 
@@ -205,7 +205,7 @@ void aion_rt_string_release(AionString *string) {
         return;
     }
     if (--string->references == 0) {
-        COUNT_STRING(-1);
+        COUNT_OBJECT(-1);
         free(string);
     }
 }
@@ -273,6 +273,168 @@ void aion_rt_print_string(AionString *string) {
     aion_rt_string_release(string);
 }
 
+/* The string as it is written in a program. */
+AionString *aion_rt_string_quote(AionString *string) {
+    int64_t escapes = 0;
+    for (int64_t i = 0; i < string->length; i++) {
+        escapes += string->bytes[i] != 0 && strchr("\"\\{}\n\r\t", string->bytes[i]) != NULL;
+        escapes += string->bytes[i] == 0;
+    }
+    int64_t length = string->length + escapes + 2;
+    AionString *result = new_string("\"", 1, length);
+    char *out = result->bytes + 1;
+    for (int64_t i = 0; i < string->length; i++) {
+        char byte = string->bytes[i];
+        switch (byte) {
+        case '\n': *out++ = '\\'; byte = 'n'; break;
+        case '\r': *out++ = '\\'; byte = 'r'; break;
+        case '\t': *out++ = '\\'; byte = 't'; break;
+        case '\0': *out++ = '\\'; byte = '0'; break;
+        case '"': case '\\': case '{': case '}': *out++ = '\\'; break;
+        default: break;
+        }
+        *out++ = byte;
+    }
+    *out = '"';
+    result->length = length;
+    aion_rt_string_release(string);
+    return result;
+}
+
+/* What the compiler tells about a type of element. The functions take the address
+ * of one and are NULL if there is nothing to do or no text. */
+typedef struct {
+    int64_t size;
+    void (*retain)(const char *slot);
+    void (*release)(const char *slot);
+    AionString *(*text)(const char *slot);
+} AionElement;
+
+/* A list, shared by counted references like a string. The compiler knows this
+ * layout. The elements follow, aligned to 8 bytes, which is enough for all. */
+typedef struct AionList {
+    int64_t references;
+    int64_t length;
+    union {
+        int64_t capacity;
+        /* Once released: the next one to free. */
+        struct AionList *next;
+    } u;
+    const AionElement *element;
+} AionList;
+
+_Static_assert(sizeof(AionList) % 8 == 0, "elements must be aligned");
+
+/* All lists without elements begin as this one, which never changes. */
+AionList aion_rt_empty_list = {-1, 0, {0}, NULL};
+
+static char *element_at(AionList *list, int64_t index) {
+    return (char *)(list + 1) + index * list->element->size;
+}
+
+/* Every function below takes over the references it is given, like those for
+ * strings. */
+
+void aion_rt_list_retain(AionList *list) {
+    if (list != NULL && list->references > 0) {
+        list->references++;
+    }
+}
+
+/* Accepts NULL, like for strings. */
+void aion_rt_list_release(AionList *list) {
+    /* Lists can be nested without limit, so the ones inside wait here instead of
+     * being freed by recursion. */
+    static AionList *waiting = NULL;
+    static int is_freeing = 0;
+    if (list == NULL || list->references < 0 || --list->references > 0) {
+        return;
+    }
+    list->u.next = waiting;
+    waiting = list;
+    if (is_freeing) {
+        return;
+    }
+    is_freeing = 1;
+    while (waiting != NULL) {
+        AionList *current = waiting;
+        waiting = current->u.next;
+        if (current->element->release != NULL) {
+            for (int64_t i = 0; i < current->length; i++) {
+                current->element->release(element_at(current, i));
+            }
+        }
+        COUNT_OBJECT(-1);
+        free(current);
+    }
+    is_freeing = 0;
+}
+
+/* Allocates a list, or resizes one that has a single reference. */
+static AionList *allocate_list(AionList *list, const AionElement *element, int64_t capacity) {
+    if (capacity > MAX_STRING_LENGTH / element->size) {
+        static const char message[] = "list is too long";
+        aion_rt_panic(message, sizeof message - 1);
+    }
+    AionList *result = realloc(list, sizeof(AionList) + (size_t)(capacity * element->size));
+    if (result == NULL) {
+        static const char message[] = "out of memory";
+        aion_rt_panic(message, sizeof message - 1);
+    }
+    result->u.capacity = capacity;
+    return result;
+}
+
+static AionList *copy_list(AionList *list, const AionElement *element, int64_t capacity) {
+    AionList *copy = allocate_list(NULL, element, capacity);
+    COUNT_OBJECT(1);
+    copy->references = 1;
+    copy->length = list->length;
+    copy->element = element;
+    memcpy(copy + 1, list + 1, (size_t)(list->length * element->size));
+    if (element->retain != NULL) {
+        for (int64_t i = 0; i < copy->length; i++) {
+            element->retain(element_at(copy, i));
+        }
+    }
+    aion_rt_list_release(list);
+    return copy;
+}
+
+/* Returns a list with the same elements that nothing else shares. */
+AionList *aion_rt_list_own(AionList *list) {
+    if (list->references == 1 || list->length == 0) {
+        return list;
+    }
+    return copy_list(list, list->element, list->length);
+}
+
+/* Like `own`, and with room for `count` more elements. */
+AionList *aion_rt_list_reserve(AionList *list, const AionElement *element, int64_t count) {
+    int64_t needed = list->length + count;
+    if (list->references != 1) {
+        return copy_list(list, element, needed);
+    }
+    if (needed > list->u.capacity) {
+        /* Doubling keeps repeated appending linear. */
+        int64_t doubled = list->u.capacity * 2;
+        list = allocate_list(list, element, needed > doubled ? needed : doubled);
+    }
+    return list;
+}
+
+AionString *aion_rt_string_from_list(AionList *list) {
+    AionString *text = new_string("[", 1, 16);
+    for (int64_t i = 0; i < list->length; i++) {
+        if (i > 0) {
+            text = aion_rt_string_append(text, new_string(", ", 2, 2));
+        }
+        text = aion_rt_string_append(text, list->element->text(element_at(list, i)));
+    }
+    aion_rt_list_release(list);
+    return aion_rt_string_append(text, new_string("]", 1, 1));
+}
+
 /* The lowest address a function's frame may reach. Every function checks it on
  * entry. With threads, each will need its own. */
 char *aion_rt_stack_limit = NULL;
@@ -318,7 +480,7 @@ void aion_rt_start(void) {
  * could not be written, for example to a full disk, is a failure. */
 int32_t aion_rt_finish(void) {
 #ifdef AION_RT_CHECK_LEAKS
-    fprintf(stderr, "strings still in use: %" PRId64 "\n", strings_in_use);
+    fprintf(stderr, "objects still in use: %" PRId64 "\n", objects_in_use);
 #endif
     if (fflush(stdout) != 0 || ferror(stdout)) {
         fputs("error: could not write to standard output\n", stderr);

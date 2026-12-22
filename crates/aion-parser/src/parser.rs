@@ -1,6 +1,6 @@
 use aion_ast::{
     Arg, BinaryOp, Block, Branch, Case, Enum, Expr, ExprKind, Field, Function, Import, ImportKind,
-    Level, Name, Param, Path, Pattern, Place, Program, Stmt, Struct, TemplatePart, TypeRef,
+    Level, Name, Param, Path, Pattern, Place, Program, Step, Stmt, Struct, TemplatePart, TypeRef,
     UnaryOp, Variant, VariantValue,
 };
 use aion_diagnostics::{Diagnostic, Span};
@@ -326,9 +326,25 @@ impl<'a> Parser<'a> {
             return Ok(TypeRef {
                 module: Some(name),
                 name: self.name("a type")?,
+                element: None,
             });
         }
-        Ok(TypeRef { module: None, name })
+        let mut element = None;
+        if self.at(&TokenKind::LBracket) && !self.peek().newline_before {
+            let open = self.bump().span;
+            if self.nesting == MAX_NESTING {
+                return Err(too_complex(open));
+            }
+            self.nesting += 1;
+            element = Some(Box::new(self.type_ref()?));
+            self.nesting -= 1;
+            self.expect(&TokenKind::RBracket)?;
+        }
+        Ok(TypeRef {
+            module: None,
+            name,
+            element,
+        })
     }
 
     fn structure(&mut self) -> Parse<Struct> {
@@ -868,7 +884,7 @@ impl<'a> Parser<'a> {
         let Some(target) = place(expr).filter(|_| starts_with_name) else {
             return Err(Diagnostic::error(
                 span,
-                "only a variable or its fields can be assigned to",
+                "only a variable or a part of it can be assigned to",
             ));
         };
         self.bump();
@@ -887,7 +903,11 @@ impl<'a> Parser<'a> {
         let start = self.expression()?;
         let inclusive = self.at(&TokenKind::DotDotEq);
         if !inclusive && !self.at(&TokenKind::DotDot) {
-            return Err(self.unexpected("`..` or `..=`"));
+            return Ok(Stmt::ForEach {
+                name,
+                list: start,
+                body: self.block()?,
+            });
         }
         self.bump();
         Ok(Stmt::For {
@@ -952,8 +972,8 @@ impl<'a> Parser<'a> {
                 TokenKind::Semicolon if past_error && braces == 0 => return,
                 kind if *kind == open => braces += 1,
                 kind if *kind == close => braces -= 1,
-                TokenKind::LParen => parens += 1,
-                TokenKind::RParen => parens = parens.saturating_sub(1),
+                TokenKind::LParen | TokenKind::LBracket => parens += 1,
+                TokenKind::RParen | TokenKind::RBracket => parens = parens.saturating_sub(1),
                 _ => {}
             }
             self.bump();
@@ -1133,6 +1153,7 @@ impl<'a> Parser<'a> {
                     kind: inner.kind,
                 });
             }
+            TokenKind::LBracket => return self.list(),
             _ => return Err(self.expected_expression()),
         };
         self.bump();
@@ -1176,24 +1197,42 @@ impl<'a> Parser<'a> {
     /// Parses a primary expression and the fields or call after it.
     fn postfix(&mut self) -> Parse<Expr> {
         let mut expr = self.primary()?;
-        while self.continues_with(&TokenKind::Dot) {
+        while self.continues_with(&TokenKind::Dot) || self.continues_with(&TokenKind::LBracket) {
             // Each field adds a level to the tree, like an operator.
             self.operators += 1;
             if self.operators > MAX_OPERATORS {
                 return Err(too_complex(self.peek().span));
             }
-            self.bump();
+            let is_index = self.bump().kind == TokenKind::LBracket;
+            if is_index {
+                self.parens += 1;
+                let index = self.expr(0)?;
+                let close = self.expect(&TokenKind::RBracket)?;
+                self.parens -= 1;
+                expr = Expr {
+                    span: expr.span.to(close.span),
+                    kind: ExprKind::Index {
+                        base: Box::new(expr),
+                        index: Box::new(index),
+                    },
+                };
+                continue;
+            }
             let name = self.name("a name")?;
             if self.continues_with(&TokenKind::LParen) {
-                let path = place(expr).map(|place| {
-                    let mut path = vec![place.variable];
-                    path.extend(place.fields);
-                    path
-                });
-                let Some(path) = path.filter(|path| path.len() <= 2) else {
-                    return Err(unsupported(name.span, "methods are"));
+                if let Some(path) = short_path(&expr) {
+                    expr = self.call(path, name)?;
+                    continue;
+                }
+                let (args, end) = self.arguments()?;
+                expr = Expr {
+                    span: expr.span.to(end),
+                    kind: ExprKind::Method {
+                        base: Box::new(expr),
+                        name,
+                        args,
+                    },
                 };
-                expr = self.call(path, name)?;
             } else {
                 expr = Expr {
                     span: expr.span.to(name.span),
@@ -1210,6 +1249,37 @@ impl<'a> Parser<'a> {
     /// Parses the arguments of a call, from its `(`.
     fn call(&mut self, path: Vec<Name>, callee: Name) -> Parse<Expr> {
         let start = path.first().map_or(callee.span, |first| first.span);
+        let (args, end) = self.arguments()?;
+        Ok(Expr {
+            span: start.to(end),
+            kind: ExprKind::Call { path, callee, args },
+        })
+    }
+
+    /// Parses the elements of a list between brackets.
+    fn list(&mut self) -> Parse<Expr> {
+        let open = self.bump().span;
+        self.parens += 1;
+        let mut elements = Vec::new();
+        while !self.at(&TokenKind::RBracket) {
+            elements.push(self.expr(0)?);
+            if !self.eat(&TokenKind::Comma) {
+                break;
+            }
+        }
+        if !self.at(&TokenKind::RBracket) {
+            return Err(self.unexpected("`,` or `]`"));
+        }
+        let close = self.bump().span;
+        self.parens -= 1;
+        Ok(Expr {
+            span: open.to(close),
+            kind: ExprKind::List(elements),
+        })
+    }
+
+    /// Parses the arguments of a call. Also returns where they end.
+    fn arguments(&mut self) -> Parse<(Vec<Arg>, Span)> {
         self.expect(&TokenKind::LParen)?;
         self.parens += 1;
         let mut args = Vec::new();
@@ -1231,33 +1301,47 @@ impl<'a> Parser<'a> {
         }
         let close = self.expect_list_end()?;
         self.parens -= 1;
-        Ok(Expr {
-            span: start.to(close.span),
-            kind: ExprKind::Call { path, callee, args },
-        })
+        Ok((args, close.span))
     }
 }
 
-/// Recognizes `=` and compound assignments such as `+=`, whose binary operator
-/// is returned inside. An assignment operator cannot start a line.
-/// Reads an expression as something that can be assigned to.
-fn place(expr: Expr) -> Option<Place> {
-    let mut fields = Vec::new();
-    let mut expr = expr;
+/// The names in an expression such as `a` or `a.b`, if it is only one or two.
+fn short_path(expr: &Expr) -> Option<Vec<Name>> {
+    match &expr.kind {
+        ExprKind::Name(text) => Some(vec![Name {
+            text: text.clone(),
+            span: expr.span,
+        }]),
+        ExprKind::Field { base, name } if matches!(base.kind, ExprKind::Name(_)) => {
+            let mut path = short_path(base)?;
+            path.push(name.clone());
+            Some(path)
+        }
+        _ => None,
+    }
+}
+
+/// The part of a variable that an expression stands for, if it does.
+fn place(mut expr: Expr) -> Option<Place> {
+    let mut steps = Vec::new();
     loop {
         match expr.kind {
             ExprKind::Field { base, name } => {
-                fields.push(name);
+                steps.push(Step::Field(name));
+                expr = *base;
+            }
+            ExprKind::Index { base, index } => {
+                steps.push(Step::Index(*index));
                 expr = *base;
             }
             ExprKind::Name(text) => {
-                fields.reverse();
+                steps.reverse();
                 return Some(Place {
                     variable: Name {
                         text,
                         span: expr.span,
                     },
-                    fields,
+                    steps,
                 });
             }
             _ => return None,
@@ -1265,6 +1349,8 @@ fn place(expr: Expr) -> Option<Place> {
     }
 }
 
+/// Recognizes `=` and compound assignments such as `+=`, whose binary operator
+/// is returned inside. An assignment operator cannot start a line.
 fn assignment_operator(token: &Token) -> Option<Option<BinaryOp>> {
     if token.newline_before {
         return None;

@@ -266,8 +266,8 @@ impl<'a> Lexer<'a> {
             };
             match kind {
                 _ if !self.interpolations.is_empty() => {}
-                TokenKind::LParen | TokenKind::LBrace => self.brackets += 1,
-                TokenKind::RParen | TokenKind::RBrace => {
+                TokenKind::LParen | TokenKind::LBracket | TokenKind::LBrace => self.brackets += 1,
+                TokenKind::RParen | TokenKind::RBracket | TokenKind::RBrace => {
                     self.brackets = self.brackets.saturating_sub(1);
                 }
                 _ => {}
@@ -431,6 +431,8 @@ impl<'a> Lexer<'a> {
             ("||", TokenKind::OrOr),
             ("(", TokenKind::LParen),
             (")", TokenKind::RParen),
+            ("[", TokenKind::LBracket),
+            ("]", TokenKind::RBracket),
             (",", TokenKind::Comma),
             (".", TokenKind::Dot),
             (":", TokenKind::Colon),

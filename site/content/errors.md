@@ -58,6 +58,7 @@ These cause a panic:
 
 - a whole number that no longer fits its type
 - dividing by a whole number that is zero, with `/`, `//` or `%`
+- an index that is not in the list
 - a conversion whose value does not fit, such as `u8(300 + n)`
 - calls nested too deep for the stack
 

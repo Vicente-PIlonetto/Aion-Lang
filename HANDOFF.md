@@ -36,6 +36,8 @@ Recorded as ADRs, linked from `ARCHITECTURE.md`. In addition:
   `check/results.rs` and `check/generics.rs`.
 - High-level files divide as Python does (ADR 0016). There `//` is an operator, and only a
   line that starts with it is reported as a wrong comment.
+- Lists are copied when they change (ADR 0017). `check/lists.rs` checks them. In the code
+  generator `Part` is a place inside variables, and `locate` finds its address.
 - All planned keywords are already reserved.
 - `aion-driver/src/load.rs` finds and parses the files of a program (ADR 0010).
   Diagnostics carry the index of their file.
@@ -55,4 +57,5 @@ Recorded as ADRs, linked from `ARCHITECTURE.md`. In addition:
 
 ## Next
 
-Collections. See `TASKS.md`.
+Errors that a program can handle, at every level. Then `std.io`, which reports its failures with
+them, and a part of the documentation for libraries. See `TASKS.md`.

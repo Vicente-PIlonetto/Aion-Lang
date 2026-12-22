@@ -1,0 +1,18 @@
+namespace examples.lists
+
+struct Student:
+    name: string
+    grades: list[float]
+
+students = []
+students.append(Student(name: "Ana", grades: [9, 7.5]))
+students.append(Student(name: "Bia", grades: [8]))
+students[-1].grades.append(10)
+
+for student in students:
+    print("{student.name}: {average(student.grades)} from {student.grades}")
+
+fn average(numbers):
+    total = 0.0
+    for number in numbers: total += number
+    return total / len(numbers)

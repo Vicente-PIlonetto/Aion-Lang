@@ -8,9 +8,13 @@ use super::enums::TAG;
 use super::generics::{Generic, GenericId, is_generic};
 use super::results::Body;
 use super::{Checker, MAIN, Module, PRINT};
+
 use crate::hir::{self, FunctionId, StructId, Type};
 use aion_ast as ast;
 use aion_diagnostics::Diagnostic;
+
+/// The name of the type of lists, unless a file gives it to something else.
+const LIST: &str = "list";
 
 /// How many values a struct may hold, counting those inside its fields. Structs
 /// are copied whole, and nesting them multiplies their size.
@@ -485,9 +489,13 @@ impl<'a> Checker<'a> {
     /// Reports a struct that `user`, which is public, would give to files that
     /// cannot use it.
     fn reject_private(&mut self, ty: Option<Type>, written: &ast::TypeRef, user: &str) {
-        let Some(Type::Struct(id)) = ty else {
+        let Some(Type::Struct(id)) = ty.map(|ty| self.innermost(ty)) else {
             return;
         };
+        let mut written = written;
+        while let Some(element) = &written.element {
+            written = element;
+        }
         if !self.structs[id.0].is_public {
             let name = &written.name.text;
             let noun = self.structs[id.0].noun();
@@ -503,6 +511,22 @@ impl<'a> Checker<'a> {
 
     fn resolve_type(&mut self, ty: &ast::TypeRef) -> Option<Type> {
         let name = &ty.name;
+        let is_list = name.text == LIST && ty.module.is_none() && self.item_named(LIST).is_none();
+        if let Some(element) = &ty.element {
+            if !is_list {
+                self.error(name.span, format!("`{}` has no elements", name.text));
+                return None;
+            }
+            let element = self.value_type(element)?;
+            return Some(self.list_of(element));
+        }
+        if is_list {
+            self.diagnostics.push(
+                Diagnostic::error(name.span, "a `list` needs the type of its elements")
+                    .with_help("write it in brackets, as in `list[int]`"),
+            );
+            return None;
+        }
         let item = if let Some(module) = &ty.module {
             let Some(target) = self.module_named(&module.text) else {
                 self.unknown_module(module);
@@ -555,6 +579,7 @@ impl<'a> Checker<'a> {
             Type::Bool => "bool".to_string(),
             Type::String => "string".to_string(),
             Type::Void => "void".to_string(),
+            Type::List(id) => format!("{LIST}[{}]", self.show(self.lists[id.0])),
             Type::Struct(id) => {
                 let found = &self.structs[id.0];
                 if found.module == self.module {

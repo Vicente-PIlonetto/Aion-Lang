@@ -116,7 +116,7 @@
         },
         {
           "name": "support.type.aion",
-          "match": "\\b(int|uint|[iu](8|16|32|64)|float|f64|bool|string|void)\\b"
+          "match": "\\b(int|uint|[iu](8|16|32|64)|float|f64|bool|string|void|list)\\b"
         },
         {
           "name": "constant.numeric.aion",

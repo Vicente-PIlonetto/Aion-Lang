@@ -142,11 +142,13 @@ pub struct VariantValue {
     pub ty: TypeRef,
 }
 
-/// The name of a type, such as `int` or `geometry.Point`.
+/// The name of a type, such as `int`, `geometry.Point` or `list[int]`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TypeRef {
     pub module: Option<Name>,
     pub name: Name,
+    /// The type in brackets after the name.
+    pub element: Option<Box<TypeRef>>,
 }
 
 impl std::fmt::Display for TypeRef {
@@ -154,7 +156,11 @@ impl std::fmt::Display for TypeRef {
         if let Some(module) = &self.module {
             write!(f, "{}.", module.text)?;
         }
-        f.write_str(&self.name.text)
+        f.write_str(&self.name.text)?;
+        match &self.element {
+            Some(element) => write!(f, "[{element}]"),
+            None => Ok(()),
+        }
     }
 }
 
@@ -205,6 +211,12 @@ pub enum Stmt {
         inclusive: bool,
         body: Block,
     },
+    /// `for name in list`.
+    ForEach {
+        name: Name,
+        list: Expr,
+        body: Block,
+    },
     Match {
         subject: Expr,
         cases: Vec<Case>,
@@ -238,7 +250,14 @@ pub enum Pattern {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Place {
     pub variable: Name,
-    pub fields: Vec<Name>,
+    /// How to get from the variable to the part that changes.
+    pub steps: Vec<Step>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Step {
+    Field(Name),
+    Index(Expr),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -283,6 +302,20 @@ pub enum ExprKind {
     Field {
         base: Box<Expr>,
         name: Name,
+    },
+    /// `[1, 2]`
+    List(Vec<Expr>),
+    /// `base[index]`
+    Index {
+        base: Box<Expr>,
+        index: Box<Expr>,
+    },
+    /// A call after an expression that is more than one or two names, such as
+    /// `grid[0].append(1)`. `Call` stands for all others.
+    Method {
+        base: Box<Expr>,
+        name: Name,
+        args: Vec<Arg>,
     },
 }
 

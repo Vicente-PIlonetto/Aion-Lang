@@ -35,7 +35,12 @@
 - [x] Parameters without types in high-level files (ADR 0015)
 - [x] Division as in Python in high-level files (ADR 0016)
 - [ ] Compare structs and enums with `==`
-- [ ] Collections
+- [x] Lists, copied by value (ADR 0017)
+- [ ] Errors that a program can handle, at every level (needs an ADR; the owner asked for it)
+- [ ] `std.io`, after them: read lines and files, write files and text without a line break
+- [ ] A part of the documentation for libraries, apart from the language
+- [ ] Remove, sort, search and slice lists
+- [ ] Other collections, such as maps
 
 ## Tools
 

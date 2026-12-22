@@ -768,7 +768,7 @@ fn output_without_leaks(test: &str, text: &str) -> String {
     assert!(built.status.success(), "{}", stderr(&built));
 
     let out = Command::new(&exe).output().unwrap();
-    assert_eq!(stderr(&out), "strings still in use: 0\n");
+    assert_eq!(stderr(&out), "objects still in use: 0\n");
     stdout(&out)
 }
 
@@ -1713,4 +1713,177 @@ fn average(a, b, c): return (a + b + c) / 3
         let out = with_files("divpanic", &[("a.aion", &text)], &["run", "a.aion"]);
         assert!(stderr(&out).contains(reason), "{line}: {}", stderr(&out));
     }
+}
+
+#[test]
+fn lists_work_as_in_python_at_the_high_level() {
+    let text = r#"levelDefine: high
+struct Player:
+    name: string
+    scores: list[int]
+
+items = [3, 1, 2]
+items.append(4)
+items[0] = 10
+items[-1] += 5
+print(items)
+print(len(items))
+print(items[1] + items[-2])
+
+copy = items
+copy.append(99)
+print("{len(items)} {len(copy)}")
+
+names = []
+for item in items:
+    if item == 1: continue
+    names.append("n{item}")
+print(names)
+names[0] += "!"
+print(names[0])
+
+grid = [[1, 2], [3]]
+row = grid[1]
+grid[1].append(4)
+grid[0][1] *= 7
+print(grid)
+print(row)
+
+ana = Player(name: "Ana", scores: [])
+team = [ana]
+team[0].scores.append(8)
+team[0].name += " B"
+print("{ana.name} {len(ana.scores)} {team[0].name} {team[0].scores}")
+
+print(total([1.5, 2, 3]))
+print(total([1, 2, 3]))
+print(doubled(items))
+print(items)
+print([])
+print([[], [1]])
+
+fn total(numbers):
+    sum = numbers[0]
+    for i in 1..len(numbers): sum += numbers[i]
+    return sum
+
+fn doubled(numbers):
+    numbers.append(0)
+    result = []
+    for n in numbers: result.append(n * 2)
+    return result
+"#;
+    let text = text.replace(
+        "print([])\nprint([[], [1]])\n",
+        "print([\"a\\\"\\{\\n\", \"é\"])\nprint([true, false])\n",
+    );
+    let out = with_files("lists", &[("a.aion", &text)], &["run", "a.aion"]);
+    assert_eq!(stderr(&out), "");
+    let expected = r#"[10, 1, 2, 9]
+4
+3
+4 5
+["n10", "n2", "n9"]
+n10!
+[[1, 14], [3, 4]]
+[3]
+Ana 0 Ana B [8]
+6.5
+6
+[20, 2, 4, 18, 0]
+[10, 1, 2, 9]
+["a\"\{\n", "é"]
+[true, false]
+"#;
+    assert_eq!(stdout(&out), expected);
+}
+
+#[test]
+fn an_index_outside_a_list_panics() {
+    for (line, panics) in [
+        ("print(a[2])", true),
+        ("print(a[-3])", true),
+        ("a[2] = 1", true),
+        ("a[-3] += 1", true),
+        ("print([1][1])", true),
+        ("print(a[-2])", false),
+        ("print(a[u8(1)])", false),
+    ] {
+        let text = format!("levelDefine: high\na = [1, 2]\n{line}\n");
+        let out = with_files("index", &[("a.aion", &text)], &["run", "a.aion"]);
+        let error = "index out of range at a.aion:3:";
+        assert_eq!(
+            stderr(&out).contains(error),
+            panics,
+            "{line}: {}",
+            stderr(&out)
+        );
+        assert_eq!(out.status.success(), !panics, "{line}");
+    }
+    // Counting from the end is only for the high level.
+    let body = "let a: list[int] = [1, 2]\nlet i = -1\nprint(a[i])";
+    assert_panics("negative", body, "index out of range at t.aion:4:9");
+}
+
+#[test]
+fn an_index_with_effects_runs_once() {
+    let body = "var a = [1, 2]\na[next()] += 10\na[next()] = value()\nprint(a)\n}\n\
+                fn next() -> int { print(\"next\") return 0 }\n\
+                fn value() -> int { print(\"value\") return 5";
+    let body = body.replace(") return", "); return");
+    assert_eq!(output_of("once", &body), "next\nvalue\nnext\n[5, 2]\n");
+}
+
+#[test]
+fn lists_are_freed_exactly_once() {
+    let text = r#"enum Tree { Leaf(text: string), Node(children: list[Tree]) }
+    struct Bag { names: list[string], other: list[list[string]] }
+    fn main() {
+        var bag = Bag(names: ["a{1}"], other: [])
+        for i in 0..20 {
+            bag.names.append("x{i}")
+            bag.other.append(bag.names)
+            bag.other[i / 2].append("y")
+            bag.other[0][0] += "z"
+            let copy = bag
+            if i == 3 { continue }
+            bag.names = copy.other[i]
+            bag.names[0] = bag.names[len(bag.names) - 1]
+        }
+        for name in bag.names { for other in bag.names { if name == other { break } } }
+        for name in bag.names { if len(name_list(name)) == 2 { print("two") } }
+        make(3)
+        make(2)[1]
+        print(make(4)[3][0])
+        print(len(make(5)))
+        print(first(["p", "q{1}"]))
+        print("{make(2)}")
+        var tree = Tree.Leaf("t{0}")
+        for i in 0..200000 { tree = Tree.Node([tree]) }
+        tree = Tree.Leaf("done{1}")
+        print(len(bag.other))
+    }
+    fn first(names: list[string]) -> string {
+        for name in names { return name }
+        return ""
+    }
+    fn name_list(name: string) -> list[string] { return [name] }
+    fn make(n: int) -> list[list[string]] {
+        var all: list[list[string]] = []
+        for i in 0..n { all.append(["m{i}"]) }
+        return all
+    }"#;
+    assert_eq!(
+        output_without_leaks("listleaks", text),
+        "m3\n5\np\n[[\"m0\"], [\"m1\"]]\n20\n"
+    );
+}
+
+#[test]
+fn the_lists_example_works() {
+    let out = aion(&repo_root(), &["run", "examples/lists.aion"]);
+    assert_eq!(
+        stdout(&out),
+        "Ana: 8.25 from [9.0, 7.5]\nBia: 9.0 from [8.0, 10.0]\n"
+    );
 }

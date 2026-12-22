@@ -933,7 +933,7 @@ fn enum_values_are_checked() {
             "cannot print a value of type `E`",
             "operator `==` cannot be applied to `E` and `E`",
             "type `E` cannot be assigned to",
-            "`e` is a variable, not a module",
+            "methods are not supported yet",
             "methods are not supported yet",
         ]
     );
@@ -1364,4 +1364,122 @@ fn high_level_division_gives_a_float() {
         found[0].message,
         "operator `/` cannot be applied to `string` and `int`"
     );
+}
+
+#[test]
+fn lists_have_elements_of_one_type() {
+    let high = |text: &str| -> Vec<String> {
+        let text = format!("levelDefine: high\n{text}");
+        let found = check(&text).err().unwrap_or_default();
+        found.into_iter().map(|error| error.message).collect()
+    };
+    for (text, error) in [
+        ("a = [1, \"b\"]", "expected `int`, found `string`"),
+        (
+            "a: list[u8] = [1, 300]",
+            "integer literal does not fit in `u8`",
+        ),
+        ("a = []", "nothing tells the type of the elements of `a`"),
+        // Its own type would have no end.
+        (
+            "a = []\na.append(a)",
+            "nothing tells the type of the elements of `a`",
+        ),
+        (
+            "a = []\nb = []\na.append(b)\nb.append(a)",
+            "nothing tells the type of the elements of `a`",
+        ),
+        (
+            "f(1)\nf(true)\nfn f(x):\n    a = []\n    a.append([a])",
+            "nothing tells the type of the elements of `a`",
+        ),
+        // Only the cause is reported.
+        ("a = []\na.append(c)", "unknown name `c`"),
+        (
+            "print([])",
+            "nothing tells the type of the elements of this list",
+        ),
+        ("a: list = [1]", "a `list` needs the type of its elements"),
+        ("a: int[int] = 1", "`int` has no elements"),
+        (
+            "a: list[void] = []",
+            "`void` can only be used as a result type",
+        ),
+        ("a = [1]\na.append(\"b\")", "expected `int`, found `string`"),
+        ("a = [1]\na = a.append(2)", "`append` gives no value"),
+        (
+            "a = [1]\na.append()",
+            "`append` takes 1 argument, but 0 were given",
+        ),
+        ("a = 1\na.append(2)", "`int` has no `append`"),
+        ("a = [1]\na.sort()", "methods are not supported yet"),
+        ("[1].append(2)", "`append` needs a variable to change"),
+        ("a = 1\nprint(a[0])", "cannot take an element of `int`"),
+        (
+            "a = [1]\nprint(a[1.5])",
+            "expected an integer, found `float`",
+        ),
+        (
+            "a = [1]\nprint(a == a)",
+            "operator `==` cannot be applied to `list[int]` and `list[int]`",
+        ),
+        ("for i in 3: print(i)", "cannot go through `int`"),
+        ("print(len(3))", "`len` takes a list, found `int`"),
+        (
+            "struct P:\n    x: int\nprint([P(x: 1)])",
+            "cannot print a value of type `list[P]`",
+        ),
+    ] {
+        assert_eq!(high(text), [error], "{text}");
+    }
+    assert_eq!(
+        errors_in_main("let a = [1]; a.append(2)"),
+        ["`a` is declared with `let` and cannot change"]
+    );
+    assert_eq!(
+        errors_in_main("let a = [1]; a[0] = 2"),
+        ["`a` is declared with `let` and cannot change"]
+    );
+}
+
+#[test]
+fn an_empty_list_takes_its_type_from_its_uses() {
+    for text in [
+        "a = []\na.append(1)\nb: int = a[0]",
+        "a = []\na = [1.5]\nb: float = a[0]",
+        "a = []\nf(a)\nfn f(x: list[string]): pass",
+        // Each needs the type of the one before.
+        "a = []\nb = []\nc = []\nc.append(b)\nb.append(a)\na.append(1)\nd: list[list[list[int]]] = c",
+        "x: list[float] = f(true)\nfn f(c):\n    r = []\n    if c: return r\n    r.append(0.5)\n    return r",
+        "x: list[int] = twice([1])\nfn twice(items):\n    out = []\n    for i in items: out.append(i * 2)\n    return out",
+        "x: list[int] = f()\nfn f():\n    out = []\n    out.append(g())\n    return out\nfn g(): return 1",
+        "a: list[int] = []\na = []\na.append(1)",
+        "struct T:\n    kids: list[T]\nt = T(kids: [])\nt.kids.append(t)",
+    ] {
+        check(&format!("levelDefine: high\n{text}")).unwrap_or_else(|e| panic!("{text}: {e:?}"));
+    }
+}
+
+#[test]
+fn a_public_function_cannot_give_a_list_of_a_private_struct() {
+    let text = "levelDefine: high\nstruct P:\n    x: int\npublic fn f(p: list[P]): pass\npublic fn g(): return [P(x: 1)]\npass";
+    let found = check(text).unwrap_err();
+    let messages: Vec<_> = found.iter().map(|e| e.message.as_str()).collect();
+    assert_eq!(
+        messages,
+        [
+            "`P` is not public, but function `f` is",
+            "`P` is not public, but function `g` is"
+        ]
+    );
+}
+
+#[test]
+fn calls_after_an_expression_are_not_methods_yet() {
+    for text in ["a.b.c.d()", "f().g()", "f()[0].g()"] {
+        let found = errors(&format!(
+            "fn main() {{ {text} }} fn f() -> int {{ return 1 }}"
+        ));
+        assert_eq!(found, ["methods are not supported yet"], "{text}");
+    }
 }

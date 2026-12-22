@@ -10,7 +10,7 @@ AION can be written in three ways. The first line of a file chooses one:
 
 `levelDefine: <low>`, `level_define: low`, `LevelDefine: low` and `defineLevel: low` mean the same. Only comments can come before this line.
 
-The level changes how a file is written and how it divides. Types and checks are the same, so choosing one costs no safety.
+The level changes how a file is written and how it divides and counts from the end of a list. Types and checks are the same, so choosing one costs no safety.
 
 For everything you can write at a level, see the syntax of [high](syntax-high.md), [medium](syntax-medium.md) and [low](syntax-low.md).
 
@@ -120,6 +120,7 @@ public fn mix(a: u8, b: u8) -> u8 {
 | `-7 / 2` | `-3.5` | `-3`, cut off |
 | `-7 // 2` | `-4`, rounded down | `//` starts a comment |
 | `-7 % 2` | `1` | `-1` |
+| `items[-1]` | The last element | Stops the program |
 | New variable | `x = 1`, `x: u8 = 1` | `var x = 1`, `let x = 1` |
 | Start of the program | Statements outside functions, or `main` | `main` |
 | Parameters | Can change, and can leave out their type | Cannot change, and need a type |

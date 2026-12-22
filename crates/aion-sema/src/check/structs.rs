@@ -1,7 +1,7 @@
 //! Creating structs and using their fields.
 
 use super::Checker;
-use crate::hir::{self, LocalId, StructId, Type};
+use crate::hir::{self, LocalId, Step, StructId, Type};
 use aion_ast as ast;
 use aion_diagnostics::{Diagnostic, Span};
 
@@ -9,14 +9,29 @@ use aion_diagnostics::{Diagnostic, Span};
 pub(super) struct Place {
     pub local: LocalId,
     pub local_type: Type,
-    /// The index and type of each field on the way, outermost first.
-    pub fields: Vec<(usize, Type)>,
+    /// The way there, with the type of what each step leads to.
+    pub steps: Vec<(Step, Type)>,
     pub span: Span,
+}
+
+/// `ast::Step` for places that are part of an expression.
+pub(super) enum StepRef<'e> {
+    Field(&'e ast::Name),
+    Index(&'e ast::Expr),
+}
+
+impl<'e> From<&'e ast::Step> for StepRef<'e> {
+    fn from(step: &'e ast::Step) -> Self {
+        match step {
+            ast::Step::Field(name) => StepRef::Field(name),
+            ast::Step::Index(index) => StepRef::Index(index),
+        }
+    }
 }
 
 impl Place {
     pub fn ty(&self) -> Type {
-        self.fields.last().map_or(self.local_type, |(_, ty)| *ty)
+        self.steps.last().map_or(self.local_type, |(_, ty)| *ty)
     }
 
     /// The expression that reads it.
@@ -26,20 +41,28 @@ impl Place {
             ty: self.local_type,
             span: self.span,
         };
-        for &(index, ty) in &self.fields {
+        for (step, ty) in &self.steps {
+            let base = Box::new(expr);
             expr = hir::Expr {
-                kind: hir::ExprKind::Field(Box::new(expr), index),
-                ty,
+                kind: match step {
+                    Step::Field(index) => hir::ExprKind::Field(base, *index),
+                    Step::Index(index) => hir::ExprKind::Element(base, index.clone()),
+                },
+                ty: *ty,
                 span: self.span,
             };
         }
         expr
     }
 
+    pub fn path(self) -> Vec<Step> {
+        self.steps.into_iter().map(|(step, _)| step).collect()
+    }
+
     pub fn store(self, value: hir::Expr) -> hir::Stmt {
         hir::Stmt::Store {
             local: self.local,
-            path: self.fields.into_iter().map(|(index, _)| index).collect(),
+            path: self.path(),
             value,
         }
     }
@@ -215,18 +238,32 @@ impl Checker<'_> {
     }
 
     /// Finds what an assignment changes.
-    pub(super) fn place(&mut self, target: &ast::Place) -> Option<Place> {
-        let (local, local_type) = self.assignable(&target.variable)?;
+    pub(super) fn place<'e>(
+        &mut self,
+        variable: &ast::Name,
+        steps: impl IntoIterator<Item = StepRef<'e>>,
+    ) -> Option<Place> {
+        let (local, local_type) = self.assignable(variable)?;
         let mut place = Place {
             local,
             local_type,
-            fields: Vec::new(),
-            span: target.variable.span,
+            steps: Vec::new(),
+            span: variable.span,
         };
-        for name in &target.fields {
-            let field = self.field_of(place.ty(), name)?;
-            place.fields.push(field);
-            place.span = place.span.to(name.span);
+        for step in steps {
+            let (step, span) = match step {
+                StepRef::Field(name) => {
+                    let (index, ty) = self.field_of(place.ty(), name)?;
+                    ((Step::Field(index), ty), name.span)
+                }
+                StepRef::Index(index) => {
+                    let ty = self.element_of(place.ty(), place.span);
+                    let found = self.index(index);
+                    ((Step::Index(found?), ty?), index.span)
+                }
+            };
+            place.steps.push(step);
+            place.span = place.span.to(span);
         }
         Some(place)
     }
