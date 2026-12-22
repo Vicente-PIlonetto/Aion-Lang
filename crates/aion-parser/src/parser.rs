@@ -1292,17 +1292,7 @@ impl<'a> Parser<'a> {
             }
             let is_index = self.bump().kind == TokenKind::LBracket;
             if is_index {
-                self.parens += 1;
-                let index = self.expr(0)?;
-                let close = self.expect(&TokenKind::RBracket)?;
-                self.parens -= 1;
-                expr = Expr {
-                    span: expr.span.to(close.span),
-                    kind: ExprKind::Index {
-                        base: Box::new(expr),
-                        index: Box::new(index),
-                    },
-                };
+                expr = self.index(expr)?;
                 continue;
             }
             let name = self.name("a name")?;
@@ -1331,6 +1321,42 @@ impl<'a> Parser<'a> {
             }
         }
         Ok(expr)
+    }
+
+    /// Parses an index or slice, after its `[`.
+    fn index(&mut self, base: Expr) -> Parse<Expr> {
+        self.parens += 1;
+        let start = if self.at_slice() {
+            None
+        } else {
+            Some(Box::new(self.expr(0)?))
+        };
+        let base = Box::new(base);
+        let start_span = base.span;
+        let kind = if self.at_slice() {
+            self.bump();
+            let end = if self.at(&TokenKind::RBracket) {
+                None
+            } else {
+                Some(Box::new(self.expr(0)?))
+            };
+            ExprKind::Slice { base, start, end }
+        } else {
+            let index = start.expect("only a slice may have no start");
+            ExprKind::Index { base, index }
+        };
+        let close = self.expect(&TokenKind::RBracket)?;
+        self.parens -= 1;
+        Ok(Expr {
+            span: start_span.to(close.span),
+            kind,
+        })
+    }
+
+    /// Whether the ends of a slice are separated here. High-level files may write
+    /// `:` for it, as in Python.
+    fn at_slice(&self) -> bool {
+        self.at(&TokenKind::DotDot) || self.is_high() && self.at(&TokenKind::Colon)
     }
 
     /// Parses the arguments of a call, from its `(`.

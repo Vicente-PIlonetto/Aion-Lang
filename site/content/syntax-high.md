@@ -102,15 +102,21 @@ println("{p.x} {p.y}")
 items = [1, 2]
 items.append(3)
 items[0] = 10
+println(items.pop())
+items.insert(0, 7)
+items.sort()
+println("{items[1:]} {items.contains(7)}")
 for item in items: println(item)
 empty: list[int] = []
 println(len(empty))
 ```
 
 ```output
-10
-2
 3
+[7, 10] true
+2
+7
+10
 0
 ```
 

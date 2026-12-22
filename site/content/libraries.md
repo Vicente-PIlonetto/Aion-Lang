@@ -51,5 +51,6 @@ These need no import:
 | `print(value)` | Writes a value and leaves the line open |
 | `len(list)` | How many elements a [list](lists.md) has |
 | `list.append(value)` | Adds an element to the end of a list |
+| `list.insert`, `pop`, `remove`, `clear`, `sort`, `reverse`, `contains`, `find` | [Change and search a list](lists.md) |
 | `string(value)` | The [text](strings.md) of a value |
 | `int(value)`, `u8(value)`, `float(value)` and the other [number types](numbers.md) | Converts a number, or a text that holds one |

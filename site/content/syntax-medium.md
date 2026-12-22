@@ -133,6 +133,10 @@ fn main() {
     var items = [1, 2]
     items.append(3)
     items[0] = 10
+    println(items.pop())
+    items.insert(0, 7)
+    items.sort()
+    println("{items[1..]} {items.contains(7)}")
     for item in items { println(item) }
     let empty: list[int] = []
     println(len(empty))
@@ -140,9 +144,11 @@ fn main() {
 ```
 
 ```output
-10
-2
 3
+[7, 10] true
+2
+7
+10
 0
 ```
 

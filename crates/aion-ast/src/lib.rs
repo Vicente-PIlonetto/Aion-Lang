@@ -326,6 +326,12 @@ pub enum ExprKind {
         base: Box<Expr>,
         index: Box<Expr>,
     },
+    /// `base[start..end]`, where each end is optional.
+    Slice {
+        base: Box<Expr>,
+        start: Option<Box<Expr>>,
+        end: Option<Box<Expr>>,
+    },
     /// A call after an expression that is more than one or two names, such as
     /// `grid[0].append(1)`. `Call` stands for all others.
     Method {

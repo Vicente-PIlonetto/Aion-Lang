@@ -53,6 +53,10 @@ fn show(e: &Expr) -> String {
             format!("[{}]", elements.join(" "))
         }
         ExprKind::Index { base, index } => format!("({})[{}]", show(base), show(index)),
+        ExprKind::Slice { base, start, end } => {
+            let end_of = |end: &Option<Box<Expr>>| end.as_deref().map(show).unwrap_or_default();
+            format!("({})[{}..{}]", show(base), end_of(start), end_of(end))
+        }
         ExprKind::Method { base, name, args } => {
             let args: Vec<_> = args.iter().map(|arg| show(&arg.value)).collect();
             format!("({}).{}[{}]", show(base), name.text, args.join(" "))
@@ -980,4 +984,17 @@ fn deep_try_blocks_are_an_error() {
     text += &" ".repeat(300);
     text += "b()\n";
     assert_eq!(high_errors(&text)[0], "blocks are nested too deeply");
+}
+
+#[test]
+fn slices_have_optional_ends() {
+    for (text, shown) in [
+        ("a[1..2]", "(a)[1..2]"),
+        ("a[1..]", "(a)[1..]"),
+        ("a[..2]", "(a)[..2]"),
+        ("a[..]", "(a)[..]"),
+        ("a[1 + 1..b][0]", "((a)[(+ 1 1)..b])[0]"),
+    ] {
+        assert_eq!(body(text), [shown], "{text}");
+    }
 }

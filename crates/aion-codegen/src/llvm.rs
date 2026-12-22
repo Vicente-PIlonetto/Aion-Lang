@@ -4,8 +4,8 @@ use std::fmt::Write;
 
 use aion_diagnostics::{SourceFile, Span};
 use aion_sema::hir::{
-    ArithOp, CompareOp, Expr, ExprKind, Function, Index, IntType, ListId, LocalId, Program, Step,
-    Stmt, StructId, Type,
+    ArithOp, CompareOp, Expr, ExprKind, Function, Index, IntType, ListChange, ListId, LocalId,
+    Program, Step, Stmt, StructId, Type,
 };
 
 /// Declarations of `runtime/aion_rt.c`.
@@ -30,6 +30,13 @@ declare ptr @aion_rt_string_quote(ptr)
 declare void @aion_rt_list_retain(ptr)
 declare void @aion_rt_list_release(ptr)
 declare ptr @aion_rt_list_own(ptr)
+declare void @aion_rt_list_open(ptr, i64)
+declare void @aion_rt_list_close(ptr, i64)
+declare ptr @aion_rt_list_slice(ptr, i64, i64)
+declare i64 @aion_rt_list_find(ptr, ptr)
+declare i32 @aion_rt_list_equals(ptr, ptr)
+declare void @aion_rt_list_sort(ptr)
+declare void @aion_rt_list_reverse(ptr)
 declare ptr @aion_rt_list_reserve(ptr, ptr, i64)
 declare double @aion_rt_floor_div(double, double)
 declare double @aion_rt_floor_rem(double, double)
@@ -205,13 +212,31 @@ fn define_element(module: &mut Module, id: ListId) -> String {
         })
     };
     let [retain, release] = change;
+    // As in `AionKind` of the runtime.
+    let kind = match ty {
+        Type::Int(IntType { signed: true, .. }) => 1,
+        Type::Int(_) | Type::Bool => 2,
+        Type::Float => 3,
+        Type::String => 4,
+        Type::List(_) => 5,
+        _ => 0,
+    };
     let _ = writeln!(
         code,
-        "\n{name} = private constant {{ i64, ptr, ptr, ptr }} {{ \
+        "\n{name} = private constant {{ i64, ptr, ptr, ptr, i64 }} {{ \
          i64 ptrtoint (ptr getelementptr ({element}, ptr null, i64 1) to i64), \
-         ptr {retain}, ptr {release}, ptr {text} }}"
+         ptr {retain}, ptr {release}, ptr {text}, i64 {kind} }}"
     );
     code
+}
+
+const OUT_OF_RANGE: &str = "index out of range";
+
+fn index_type(index: &Index) -> IntType {
+    let Type::Int(int) = index.value.ty else {
+        unreachable!("indexes are integers");
+    };
+    int
 }
 
 /// What a function returns. One that can fail adds a string to its result: the error,
@@ -404,6 +429,8 @@ impl<'e> Part<'e> {
                     path.push(StepRef::Field(*index));
                     expr = base;
                 }
+                // The list has to be read before such an index changes it.
+                ExprKind::Element(_, index) if index.value.has_change() => return None,
                 ExprKind::Element(base, index) => {
                     path.push(StepRef::Index(index));
                     expr = base;
@@ -824,6 +851,24 @@ impl<'m, 'a> Body<'m, 'a> {
     /// Finds the address of a part of a variable. To change it, `is_changed` makes
     /// sure that nothing else shares the lists on the way.
     fn locate(&mut self, part: &Part, is_changed: bool) -> String {
+        let indexes = self.indexes(part);
+        self.locate_at(part, &indexes, is_changed)
+    }
+
+    /// Evaluates the indexes of a part, from left to right.
+    fn indexes(&mut self, part: &Part) -> Vec<String> {
+        let mut indexes = Vec::new();
+        for step in &part.path {
+            if let StepRef::Index(index) = step {
+                indexes.push(self.index(index));
+            }
+        }
+        indexes
+    }
+
+    /// Like `locate`, with the indexes already evaluated.
+    fn locate_at(&mut self, part: &Part, indexes: &[String], is_changed: bool) -> String {
+        let mut indexes = indexes.iter();
         let mut ty = self.module.program.functions[self.function].locals[part.local.0].ty;
         let mut slot = format!("%v{}", part.local.0);
         for step in &part.path {
@@ -833,50 +878,211 @@ impl<'m, 'a> Body<'m, 'a> {
                     slot = self.assign(&format!(
                         "getelementptr inbounds {whole}, ptr {slot}, i32 0, i32 {index}"
                     ));
-                    let Type::Struct(StructId(id)) = ty else {
-                        unreachable!("only structs have fields");
-                    };
-                    ty = self.module.program.structs[id].fields[*index];
                 }
                 StepRef::Index(index) => {
                     let mut list = self.assign(&format!("load ptr, ptr {slot}"));
-                    let position = self.position(&list, index);
+                    let value = indexes.next().expect("each index was evaluated");
+                    let position = self.position(&list, index, value);
                     if is_changed {
                         list = self.assign(&format!("call ptr @aion_rt_list_own(ptr {list})"));
                         self.line(&format!("store ptr {list}, ptr {slot}"));
                     }
-                    ty = element_type(self.module.program, ty);
-                    slot = self.element(&list, ty, &position);
+                    slot = self.element(&list, self.step_type(ty, step), &position);
                 }
             }
+            ty = self.step_type(ty, step);
         }
         slot
     }
 
-    /// Evaluates an index and checks that the list has such an element.
-    fn position(&mut self, list: &str, index: &Index) -> String {
+    /// The type that a step from this type leads to.
+    fn step_type(&self, ty: Type, step: &StepRef) -> Type {
+        match (step, ty) {
+            (StepRef::Field(index), Type::Struct(StructId(id))) => {
+                self.module.program.structs[id].fields[*index]
+            }
+            (StepRef::Field(_), _) => unreachable!("only structs have fields"),
+            (StepRef::Index(_), _) => element_type(self.module.program, ty),
+        }
+    }
+
+    fn type_of(&self, part: &Part) -> Type {
+        let local = self.module.program.functions[self.function].locals[part.local.0].ty;
+        part.path
+            .iter()
+            .fold(local, |ty, step| self.step_type(ty, step))
+    }
+
+    /// Evaluates an index and extends it to 64 bits.
+    fn index(&mut self, index: &Index) -> String {
         let value = self.value(&index.value);
-        let Type::Int(int) = index.value.ty else {
-            unreachable!("indexes are integers");
-        };
-        let mut position = value;
-        if int.bits < 64 {
-            let extend = if int.signed { "sext" } else { "zext" };
-            let narrow = llvm_type(index.value.ty);
-            position = self.assign(&format!("{extend} {narrow} {position} to i64"));
+        let int = index_type(index);
+        if int.bits == 64 {
+            return value;
         }
+        let extend = if int.signed { "sext" } else { "zext" };
+        let narrow = llvm_type(index.value.ty);
+        self.assign(&format!("{extend} {narrow} {value} to i64"))
+    }
+
+    /// Makes a negative index count from the end, if it does.
+    fn count_from_end(&mut self, index: &Index, value: &str, length: &str) -> String {
+        if !index.from_end || !index_type(index).signed {
+            return value.to_string();
+        }
+        let is_negative = self.assign(&format!("icmp slt i64 {value}, 0"));
+        let from_end = self.assign(&format!("add i64 {value}, {length}"));
+        self.assign(&format!(
+            "select i1 {is_negative}, i64 {from_end}, i64 {value}"
+        ))
+    }
+
+    /// Checks that a list has an element at an evaluated index. Returns its position.
+    fn position(&mut self, list: &str, index: &Index, value: &str) -> String {
         let length = self.length(list);
-        if index.from_end && int.signed {
-            let is_negative = self.assign(&format!("icmp slt i64 {position}, 0"));
-            let from_end = self.assign(&format!("add i64 {position}, {length}"));
-            position = self.assign(&format!(
-                "select i1 {is_negative}, i64 {from_end}, i64 {position}"
-            ));
-        }
+        let position = self.count_from_end(index, value, &length);
         // As unsigned numbers, negative ones are larger than any length.
         let is_outside = self.assign(&format!("icmp uge i64 {position}, {length}"));
-        self.panic_if(&is_outside, "index out of range", index.value.span);
+        self.panic_if(&is_outside, OUT_OF_RANGE, index.value.span);
         position
+    }
+
+    /// The position between two elements, or at an end, that an evaluated index stands
+    /// for. At the high level those outside the list stand for its ends.
+    fn boundary(&mut self, length: &str, index: &Index, value: &str) -> String {
+        let mut position = self.count_from_end(index, value, length);
+        if !index.from_end {
+            let is_outside = self.assign(&format!("icmp ugt i64 {position}, {length}"));
+            self.panic_if(&is_outside, OUT_OF_RANGE, index.value.span);
+            return position;
+        }
+        if index_type(index).signed {
+            let is_negative = self.assign(&format!("icmp slt i64 {position}, 0"));
+            position = self.assign(&format!("select i1 {is_negative}, i64 0, i64 {position}"));
+        }
+        let is_outside = self.assign(&format!("icmp ugt i64 {position}, {length}"));
+        self.assign(&format!(
+            "select i1 {is_outside}, i64 {length}, i64 {position}"
+        ))
+    }
+
+    fn slice(&mut self, list: &Expr, start: Option<&Index>, end: Option<&Index>) -> String {
+        let value = self.value(list);
+        self.hold(&value, list.ty);
+        let start = start.map(|start| (start, self.index(start)));
+        let end = end.map(|end| (end, self.index(end)));
+        self.waiting.pop();
+        let length = self.length(&value);
+        let first = match &start {
+            Some((index, value)) => self.boundary(&length, index, value),
+            None => "0".to_string(),
+        };
+        let last = match &end {
+            Some((index, value)) => self.boundary(&length, index, value),
+            None => length,
+        };
+        if let Some((index, _)) = start.filter(|(index, _)| !index.from_end) {
+            let is_backwards = self.assign(&format!("icmp ugt i64 {first}, {last}"));
+            self.panic_if(&is_backwards, OUT_OF_RANGE, index.value.span);
+        }
+        self.assign(&format!(
+            "call ptr @aion_rt_list_slice(ptr {value}, i64 {first}, i64 {last})"
+        ))
+    }
+
+    /// Changes the list in a part of a variable. Returns the element that `Pop` gives.
+    fn change(&mut self, part: &Part, change: &ListChange, span: Span) -> Option<String> {
+        let indexes = self.indexes(part);
+        let ty = self.type_of(part);
+        let element = element_type(self.module.program, ty);
+        match change {
+            ListChange::Insert(index, value) => {
+                let at = self.index(index);
+                let new = self.value(value);
+                let slot = self.locate_at(part, &indexes, true);
+                let list = self.assign(&format!("load ptr, ptr {slot}"));
+                let length = self.length(&list);
+                let position = self.boundary(&length, index, &at);
+                let list = self.reserve(&list, ty, 1);
+                self.line(&format!("store ptr {list}, ptr {slot}"));
+                self.line(&format!(
+                    "call void @aion_rt_list_open(ptr {list}, i64 {position})"
+                ));
+                let place = self.element(&list, element, &position);
+                self.line(&format!("store {} {new}, ptr {place}", llvm_type(element)));
+                None
+            }
+            ListChange::Pop(index) => {
+                let at = index.as_ref().map(|index| (index, self.index(index)));
+                let slot = self.locate_at(part, &indexes, true);
+                let list = self.assign(&format!("load ptr, ptr {slot}"));
+                let position = if let Some((index, value)) = at {
+                    self.position(&list, index, &value)
+                } else {
+                    let length = self.length(&list);
+                    let is_empty = self.assign(&format!("icmp eq i64 {length}, 0"));
+                    self.panic_if(&is_empty, "cannot take an element from an empty list", span);
+                    self.assign(&format!("sub i64 {length}, 1"))
+                };
+                Some(self.take(&slot, element, &position))
+            }
+            ListChange::Remove(wanted) => {
+                let value = self.value(wanted);
+                let slot = self.locate_at(part, &indexes, true);
+                let list = self.assign(&format!("load ptr, ptr {slot}"));
+                let position = self.find(&list, &value);
+                self.release(&value, Reference::List);
+                let is_absent = self.assign(&format!("icmp slt i64 {position}, 0"));
+                self.panic_if(&is_absent, "the list does not have this value", span);
+                let removed = self.take(&slot, element, &position);
+                self.release_all(&removed, element, None);
+                None
+            }
+            ListChange::Sort | ListChange::Reverse => {
+                let slot = self.locate_at(part, &indexes, true);
+                let list = self.own(&slot);
+                let name = if *change == ListChange::Sort {
+                    "sort"
+                } else {
+                    "reverse"
+                };
+                self.line(&format!("call void @aion_rt_list_{name}(ptr {list})"));
+                None
+            }
+            ListChange::Clear => {
+                let slot = self.locate_at(part, &indexes, true);
+                let list = self.assign(&format!("load ptr, ptr {slot}"));
+                self.line(&format!("store ptr @aion_rt_empty_list, ptr {slot}"));
+                self.release(&list, Reference::List);
+                None
+            }
+        }
+    }
+
+    /// Makes the list at an address one that nothing else shares.
+    fn own(&mut self, slot: &str) -> String {
+        let list = self.assign(&format!("load ptr, ptr {slot}"));
+        let own = self.assign(&format!("call ptr @aion_rt_list_own(ptr {list})"));
+        self.line(&format!("store ptr {own}, ptr {slot}"));
+        own
+    }
+
+    /// Takes the element at a position out of the list at an address.
+    fn take(&mut self, slot: &str, ty: Type, position: &str) -> String {
+        let list = self.own(slot);
+        let place = self.element(&list, ty, position);
+        let value = self.assign(&format!("load {}, ptr {place}", llvm_type(ty)));
+        self.line(&format!(
+            "call void @aion_rt_list_close(ptr {list}, i64 {position})"
+        ));
+        value
+    }
+
+    /// Finds the only element of a list in another one. Both keep their references.
+    fn find(&mut self, list: &str, wanted: &str) -> String {
+        self.assign(&format!(
+            "call i64 @aion_rt_list_find(ptr {list}, ptr {wanted})"
+        ))
     }
 
     fn length(&mut self, list: &str) -> String {
@@ -918,15 +1124,7 @@ impl<'m, 'a> Body<'m, 'a> {
         let slot = self.locate(part, true);
         self.waiting.pop();
         let held = self.assign(&format!("load ptr, ptr {slot}"));
-        let mut ty = self.module.program.functions[self.function].locals[part.local.0].ty;
-        for step in &part.path {
-            ty = match (step, ty) {
-                (StepRef::Field(index), Type::Struct(StructId(id))) => {
-                    self.module.program.structs[id].fields[*index]
-                }
-                _ => element_type(self.module.program, ty),
-            };
-        }
+        let ty = self.type_of(part);
         let list = self.reserve(&held, ty, 1);
         self.line(&format!("store ptr {list}, ptr {slot}"));
         let length = self.length(&list);
@@ -939,7 +1137,13 @@ impl<'m, 'a> Body<'m, 'a> {
     fn store(&mut self, part: &Part, value: &Expr) {
         if let ExprKind::Concat(parts) = &value.kind {
             if let [first, rest] = parts.as_slice() {
-                if Part::of(first).is_some_and(|first| first.is_same(part)) {
+                let is_same = Part::of(first).is_some_and(|first| first.is_same(part));
+                let has_index = part
+                    .path
+                    .iter()
+                    .any(|step| matches!(step, StepRef::Index(_)));
+                // `rest` could move the first string elsewhere before it is read.
+                if is_same && !(has_index && rest.has_change()) {
                     // Appending to a variable hands over its own reference. If
                     // there is no other, the runtime can grow the string in place.
                     let rest = self.value(rest);
@@ -1044,7 +1248,8 @@ impl<'m, 'a> Body<'m, 'a> {
             ExprKind::Element(base, index) => {
                 let list = self.value(base);
                 self.hold(&list, base.ty);
-                let position = self.position(&list, index);
+                let at = self.index(index);
+                let position = self.position(&list, index, &at);
                 self.waiting.pop();
                 let slot = self.element(&list, expr.ty, &position);
                 let value = self.assign(&format!("load {}, ptr {slot}", llvm_type(expr.ty)));
@@ -1052,6 +1257,22 @@ impl<'m, 'a> Body<'m, 'a> {
                 self.release(&list, Reference::List);
                 value
             }
+            ExprKind::Slice { list, start, end } => self.slice(list, start.as_ref(), end.as_ref()),
+            ExprKind::Find(list, wanted) => {
+                let value = self.value(list);
+                self.hold(&value, list.ty);
+                let wanted = self.value(wanted);
+                self.waiting.pop();
+                let position = self.find(&value, &wanted);
+                self.release(&value, Reference::List);
+                self.release(&wanted, Reference::List);
+                position
+            }
+            ExprKind::Change {
+                local,
+                path,
+                change,
+            } => return self.change(&Part::new(*local, path), change, expr.span),
             ExprKind::Length(list) => {
                 if let Some(part) = Part::of(list) {
                     let slot = self.locate(&part, false);
@@ -1118,9 +1339,14 @@ impl<'m, 'a> Body<'m, 'a> {
                 self.hold(&lhs, ty);
                 let rhs = self.value(rhs);
                 self.waiting.pop();
-                if ty == Type::String {
+                let kind = match ty {
+                    Type::String => Some("string"),
+                    Type::List(_) => Some("list"),
+                    _ => None,
+                };
+                if let Some(kind) = kind {
                     let equal = self.assign(&format!(
-                        "call i32 @aion_rt_string_equals(ptr {lhs}, ptr {rhs})"
+                        "call i32 @aion_rt_{kind}_equals(ptr {lhs}, ptr {rhs})"
                     ));
                     let wanted = if *op == CompareOp::Eq { "ne" } else { "eq" };
                     return Some(self.assign(&format!("icmp {wanted} i32 {equal}, 0")));

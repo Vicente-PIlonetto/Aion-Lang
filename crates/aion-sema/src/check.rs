@@ -951,10 +951,11 @@ impl<'a> Checker<'a> {
             ast::ExprKind::Field { base, name } => self.field(base, name, expr.span)?,
             ast::ExprKind::List(elements) => self.list(elements, wanted, expr.span)?,
             ast::ExprKind::Index { base, index } => self.element(base, index)?,
+            ast::ExprKind::Slice { base, start, end } => {
+                self.slice(base, start.as_deref(), end.as_deref())?
+            }
             ast::ExprKind::Method { base, name, args } => {
-                let is_in_variable = lists::parts(base).is_some();
-                self.method(name, args, is_in_variable);
-                return None;
+                self.method(base, name, args, expr.span)?
             }
         };
         Some(hir::Expr {
@@ -1101,9 +1102,12 @@ impl<'a> Checker<'a> {
         let ty = lhs.ty;
         let is_same = lhs.ty == rhs.ty;
         let numbers = is_same && ty.is_number();
-        let comparable = is_same && (ty.is_number() || matches!(ty, Type::Bool | Type::String));
+        let comparable = is_same && self.is_comparable(ty);
 
-        if is_same && ty == Type::String && matches!(op, BinaryOp::Eq | BinaryOp::Ne) {
+        if is_same
+            && self.innermost(ty) == Type::String
+            && matches!(op, BinaryOp::Eq | BinaryOp::Ne)
+        {
             self.uses_string(span);
         }
 
@@ -1171,7 +1175,7 @@ impl<'a> Checker<'a> {
                 self.error(module.span, format!("`{name}` is a variable, not a module"));
                 self.unused_arguments(args);
             } else {
-                self.method(callee, args, true);
+                return self.method(&lists::expression(path), callee, args, span);
             }
             return None;
         }

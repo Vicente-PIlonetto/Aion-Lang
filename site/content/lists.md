@@ -55,6 +55,91 @@ panic: index out of range at main.aion:2:15
 
 In [medium and low files](levels.md), a negative index stops the program too.
 
+## Add and remove
+
+| Call | What it does |
+| --- | --- |
+| `items.append(value)` | Adds a value to the end |
+| `items.insert(position, value)` | Adds a value before the element at a position |
+| `items.pop()` | Removes the last element and gives it |
+| `items.pop(position)` | Removes the element at a position and gives it |
+| `items.remove(value)` | Removes the first element equal to a value |
+| `items.clear()` | Removes everything |
+
+```aion
+queue = ["Ana", "Bia", "Caio"]
+queue.insert(0, "Davi")
+println(queue.pop())
+println(queue.pop(0))
+queue.remove("Bia")
+println(queue)
+```
+
+```output
+Caio
+Davi
+["Ana"]
+```
+
+The program stops if `pop` finds no element there, or if `remove` does not find the value. The calls change a variable, so the list must be in one.
+
+## Sort
+
+`sort` puts numbers and strings in order, and `reverse` turns a list around:
+
+```aion
+scores = [70, 95, 82]
+scores.sort()
+println(scores)
+scores.reverse()
+println(scores)
+```
+
+```output
+[70, 82, 95]
+[95, 82, 70]
+```
+
+Strings follow the codes of their characters: capital letters come before small ones, and letters with accents after both.
+
+## Search and compare
+
+`contains` tells whether a value is in a list. `find` gives its position, or `-1`. `==` and `!=` compare whole lists:
+
+```aion
+colors = ["red", "green", "blue"]
+println(colors.contains("green"))
+println(colors.find("blue"))
+println(colors.find("pink"))
+println(colors == ["red", "green", "blue"])
+```
+
+```output
+true
+2
+-1
+true
+```
+
+## Take a part
+
+`items[a:b]` is a new list with the elements from `a` up to `b`, without `b`. Either end can be left out:
+
+```aion
+items = [10, 20, 30, 40, 50]
+println(items[1:3])
+println(items[:2])
+println(items[-2:])
+```
+
+```output
+[20, 30]
+[10, 20]
+[40, 50]
+```
+
+Medium and low files write `items[1..3]`, which also works here. In them a position outside the list, or a negative one, stops the program. In high-level files it stands for the nearest end.
+
 ## Empty lists
 
 An empty list takes its type from what the function does with it:
@@ -148,4 +233,4 @@ println(grid)
 
 ## Not there yet
 
-Lists cannot be compared, joined with `+`, sorted, searched or cut into parts, and elements cannot be removed. Lists of structs or enums cannot be printed.
+Lists cannot be joined with `+`. Lists of structs or enums cannot be printed, compared or searched.

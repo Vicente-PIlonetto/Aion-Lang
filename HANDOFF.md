@@ -43,6 +43,8 @@ Recorded as ADRs, linked from `ARCHITECTURE.md`. In addition:
 - `std/io.aion` declares `std.io` and the runtime defines it (ADR 0019). A new module also
   goes in `LIBRARY` in `aion-driver/src/load.rs` and in `LIBRARIES` in `site/build.py`, with
   one page for each level, as the owner asked.
+- `pop` changes a variable inside an expression (ADR 0021). In the code generator, evaluate
+  everything that may hold one before taking the address of a part of a variable.
 - Below the high level, strings need `import std.string` (ADR 0020). `Checker::uses_string`
   is called wherever a file needs it.
 - All planned keywords are already reserved.
@@ -64,4 +66,5 @@ Recorded as ADRs, linked from `ARCHITECTURE.md`. In addition:
 
 ## Next
 
-Work on lists: remove, sort, search and slice. Then comparing structs and enums. See `TASKS.md`.
+Conversions at the low level in the style of Rust. `int(text)` already works at every level.
+Then comparing structs and enums. See `TASKS.md`.

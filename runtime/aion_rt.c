@@ -357,7 +357,11 @@ typedef struct {
     void (*retain)(const char *slot);
     void (*release)(const char *slot);
     AionString *(*text)(const char *slot);
+    int64_t kind;
 } AionElement;
+
+/* How elements are compared. The compiler knows these numbers. */
+enum AionKind { KIND_OTHER, KIND_SIGNED, KIND_UNSIGNED, KIND_FLOAT, KIND_STRING, KIND_LIST };
 
 /* A list, shared by counted references like a string. The compiler knows this
  * layout. The elements follow, aligned to 8 bytes, which is enough for all. */
@@ -470,6 +474,191 @@ AionList *aion_rt_list_reserve(AionList *list, const AionElement *element, int64
         list = allocate_list(list, element, needed > doubled ? needed : doubled);
     }
     return list;
+}
+
+/* The functions from here to `aion_rt_list_find` keep the references of the program.
+ * The ones that change a list need one that nothing else shares. */
+
+/* Moves the elements from an index on, to make room for one. The list has room. */
+void aion_rt_list_open(AionList *list, int64_t index) {
+    char *slot = element_at(list, index);
+    int64_t size = list->element->size;
+    memmove(slot + size, slot, (size_t)((list->length - index) * size));
+    list->length++;
+}
+
+/* Closes the gap of an element that was taken out. */
+void aion_rt_list_close(AionList *list, int64_t index) {
+    char *slot = element_at(list, index);
+    int64_t size = list->element->size;
+    list->length--;
+    memmove(slot, slot + size, (size_t)((list->length - index) * size));
+}
+
+static _Bool same_lists(AionList *left, AionList *right);
+
+static _Bool same_elements(const AionElement *element, const char *left, const char *right) {
+    switch (element->kind) {
+    case KIND_FLOAT:
+        return *(const double *)left == *(const double *)right;
+    case KIND_STRING: {
+        const AionString *a = *(AionString *const *)left;
+        const AionString *b = *(AionString *const *)right;
+        return a->length == b->length && memcmp(a->bytes, b->bytes, (size_t)a->length) == 0;
+    }
+    case KIND_LIST:
+        /* As deep as the type, which is written in the program. */
+        return same_lists(*(AionList *const *)left, *(AionList *const *)right);
+    default:
+        return memcmp(left, right, (size_t)element->size) == 0;
+    }
+}
+
+static _Bool same_lists(AionList *left, AionList *right) {
+    if (left->length != right->length) {
+        return 0;
+    }
+    for (int64_t i = 0; i < left->length; i++) {
+        if (!same_elements(left->element, element_at(left, i), element_at(right, i))) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+/* Whether an element comes before another one. NaN comes last. */
+static _Bool goes_before(const AionElement *element, const char *left, const char *right) {
+    switch (element->kind) {
+    case KIND_FLOAT: {
+        double a = *(const double *)left, b = *(const double *)right;
+        return a < b || (b != b && a == a);
+    }
+    case KIND_STRING: {
+        const AionString *a = *(AionString *const *)left;
+        const AionString *b = *(AionString *const *)right;
+        int64_t shorter = a->length < b->length ? a->length : b->length;
+        int order = memcmp(a->bytes, b->bytes, (size_t)shorter);
+        return order < 0 || (order == 0 && a->length < b->length);
+    }
+    case KIND_SIGNED:
+        switch (element->size) {
+        case 1: return *(const int8_t *)left < *(const int8_t *)right;
+        case 2: return *(const int16_t *)left < *(const int16_t *)right;
+        case 4: return *(const int32_t *)left < *(const int32_t *)right;
+        default: return *(const int64_t *)left < *(const int64_t *)right;
+        }
+    default:
+        switch (element->size) {
+        case 1: return *(const uint8_t *)left < *(const uint8_t *)right;
+        case 2: return *(const uint16_t *)left < *(const uint16_t *)right;
+        case 4: return *(const uint32_t *)left < *(const uint32_t *)right;
+        default: return *(const uint64_t *)left < *(const uint64_t *)right;
+        }
+    }
+}
+
+/* Merges sorted runs, each time twice as long. Equal elements keep their order. */
+void aion_rt_list_sort(AionList *list) {
+    int64_t count = list->length;
+    if (count < 2) {
+        return;
+    }
+    const AionElement *element = list->element;
+    int64_t size = element->size;
+    char *elements = element_at(list, 0);
+    char *spare = malloc((size_t)(count * size));
+    if (spare == NULL) {
+        static const char message[] = "out of memory";
+        aion_rt_panic(message, sizeof message - 1);
+    }
+    char *from = elements;
+    char *to = spare;
+    for (int64_t width = 1; width < count; width *= 2) {
+        char *out = to;
+        for (int64_t start = 0; start < count; start += 2 * width) {
+            int64_t middle = start + width < count ? start + width : count;
+            int64_t stop = middle + width < count ? middle + width : count;
+            const char *left = from + start * size, *left_end = from + middle * size;
+            const char *right = left_end, *right_end = from + stop * size;
+            /* Runs already in order are only copied. */
+            if (right < right_end && goes_before(element, right, left_end - size)) {
+                while (left < left_end && right < right_end) {
+                    const char **next = goes_before(element, right, left) ? &right : &left;
+                    memcpy(out, *next, (size_t)size);
+                    *next += size;
+                    out += size;
+                }
+            }
+            memcpy(out, left, (size_t)(left_end - left));
+            out += left_end - left;
+            memcpy(out, right, (size_t)(right_end - right));
+            out += right_end - right;
+        }
+        char *sorted = to;
+        to = from;
+        from = sorted;
+    }
+    if (from != elements) {
+        memcpy(elements, from, (size_t)(count * size));
+    }
+    free(spare);
+}
+
+void aion_rt_list_reverse(AionList *list) {
+    if (list->length < 2) {
+        return;
+    }
+    size_t size = (size_t)list->element->size;
+    char *left = element_at(list, 0);
+    char *right = element_at(list, list->length - 1);
+    for (; left < right; left += size, right -= size) {
+        for (size_t i = 0; i < size; i++) {
+            char byte = left[i];
+            left[i] = right[i];
+            right[i] = byte;
+        }
+    }
+}
+
+/* The position of the only element of `wanted`, or -1. */
+int64_t aion_rt_list_find(AionList *list, AionList *wanted) {
+    for (int64_t i = 0; i < list->length; i++) {
+        if (same_elements(wanted->element, element_at(list, i), element_at(wanted, 0))) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+int32_t aion_rt_list_equals(AionList *left, AionList *right) {
+    int32_t equal = same_lists(left, right);
+    aion_rt_list_release(left);
+    aion_rt_list_release(right);
+    return equal;
+}
+
+/* The elements from `start` up to `end`, which are inside the list. */
+AionList *aion_rt_list_slice(AionList *list, int64_t start, int64_t end) {
+    if (start == 0 && end == list->length) {
+        return list;
+    }
+    AionList *part = &aion_rt_empty_list;
+    if (start < end) {
+        const AionElement *element = list->element;
+        part = allocate_list(NULL, element, end - start);
+        COUNT_OBJECT(1);
+        part->references = 1;
+        part->length = end - start;
+        part->element = element;
+        memcpy(part + 1, element_at(list, start), (size_t)((end - start) * element->size));
+        if (element->retain != NULL) {
+            for (int64_t i = 0; i < part->length; i++) {
+                element->retain(element_at(part, i));
+            }
+        }
+    }
+    aion_rt_list_release(list);
+    return part;
 }
 
 AionString *aion_rt_string_from_list(AionList *list) {
@@ -742,7 +931,7 @@ static AionString *quote_element(const char *slot) {
 }
 
 static const AionElement STRING_ELEMENT = {sizeof(AionString *), retain_element, release_element,
-                                           quote_element};
+                                           quote_element, KIND_STRING};
 
 /* Adds a new string with these bytes to a list. */
 static AionList *add_text(AionList *list, const char *start, const char *end) {
