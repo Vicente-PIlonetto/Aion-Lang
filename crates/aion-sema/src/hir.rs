@@ -278,6 +278,8 @@ pub enum Stmt {
         path: Vec<Step>,
         value: Expr,
     },
+    /// Evaluates all values, in order, and then stores each as `Store` does.
+    StoreAll(Vec<(LocalId, Vec<Step>, Expr)>),
     /// Adds a value to the end of the list that `path` leads to. The value is
     /// evaluated before the path.
     Append {

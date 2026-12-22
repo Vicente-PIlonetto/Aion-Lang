@@ -117,6 +117,7 @@ fn show_stmt(s: &Stmt) -> String {
             let keyword = if *mutable { "var" } else { "let" };
             format!("{keyword} {}{} = {}", name.text, show_type(ty), show(value))
         }
+        Stmt::Together(all) => all.iter().map(show_stmt).collect::<Vec<_>>().join(" & "),
         Stmt::Assign { target, op, value } => {
             let op = op.map_or("", |op| op.symbol());
             let mut place = target.variable.text.clone();

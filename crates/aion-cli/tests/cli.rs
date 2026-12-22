@@ -3846,3 +3846,89 @@ fn the_size_of_an_array_counts_the_space_between_fields() {
     let shown = errors_with_files("array_padding", &[("t.aion", text)], "t.aion");
     assert!(shown.contains("takes more than 262144 bytes"), "{shown}");
 }
+
+#[test]
+fn several_variables_get_values_at_once() {
+    let text = "levelDefine: high
+struct P:
+    x: int
+    name: string
+
+fn show(x: int) -> int:
+    print(\"show {x}\")
+    return x
+
+fn fail() -> string:
+    raise \"no\"
+
+a, b = 0, 1
+for _ in 0..10:
+    a, b = b, a + b
+println(\"{a} {b}\")
+one, two, three = \"1\", 2.5, [1]
+one, three = one + one, three + [2]
+println(\"{one} {two} {three}\")
+left, right = \"left {a}\", \"right {b}\"
+left, right = right, left
+println(\"{left} {right}\")
+xs = [1, 2, 3]
+xs[0], xs[2] = xs[2], xs[0]
+println(xs)
+p = P(x: 1, name: \"p{a}\")
+p.x, p.name, a = a, p.name + \"!\", p.x
+println(\"{p} {a}\")
+ages = {\"a\": 1}
+ages[\"b\"], ages[\"a\"] = ages[\"a\"], 5
+println(ages)
+xs[show(1)], xs[show(0)] = show(7), show(8)
+println(xs)
+try:
+    left, right = \"new {a}\", fail()
+except:
+    println(left)
+empty, full = [], [\"x{a}\"]
+empty.append(\"y\")
+empty, full = full, empty
+println(\"{empty} {full}\")
+if a > 0: a, b = 3, 4
+println(a * b)
+";
+    assert_eq!(
+        output_without_leaks("together", text),
+        "55 89\n11 2.5 [1, 2]\nright 89 left 55\n[3, 2, 1]\nP(x: 55, name: \"p55!\") 1\n\
+         {\"a\": 5, \"b\": 1}\nshow 7show 8show 1show 0[8, 7, 1]\nright 89\n\
+         [\"x1\"] [\"y\"]\n12\n"
+    );
+}
+
+#[test]
+fn wrong_assignments_of_several_variables_are_errors() {
+    let cases = [
+        ("a, b = 1", "2 variables, but 1 value"),
+        ("a, b = 1, 2, 3", "2 variables, but 3 values"),
+        ("a, a = 1, 2", "`a` is given two values at once"),
+        ("a, b = 1, a", "`a` may have no value here"),
+        (
+            "a, 1 = 1, 2",
+            "only a variable or a part of it can be assigned to",
+        ),
+        (
+            "a = 1\nb = 2\na, b += 1, 2",
+            "expected `=` after the variables",
+        ),
+        ("a = 1\na, b = \"x\", 2", "expected `int`, found `string`"),
+        (
+            "levelDefine: medium\nfn main() {\n    var a = 1\n    var b = 2\n    a, b = b, a\n}",
+            "several variables get values at once only in high-level files",
+        ),
+    ];
+    for (index, (text, message)) in cases.iter().enumerate() {
+        let text = if text.starts_with("levelDefine") {
+            format!("{text}\n")
+        } else {
+            format!("levelDefine: high\n{text}\n")
+        };
+        let shown = errors_with_files(&format!("together_{index}"), &[("t.aion", &text)], "t.aion");
+        assert!(shown.contains(message), "{text}\n{shown}");
+    }
+}

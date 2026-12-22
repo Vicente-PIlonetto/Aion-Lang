@@ -676,9 +676,10 @@ impl<'a> Checker<'a> {
             }
             // Only the block around it knows what comes before.
             ast::Stmt::Defer(_) => unreachable!("handled with the block it is in"),
-            ast::Stmt::Let { .. } | ast::Stmt::Assign { .. } | ast::Stmt::Expr(_) => {
-                (self.simple_statement(statement), true)
-            }
+            ast::Stmt::Let { .. }
+            | ast::Stmt::Assign { .. }
+            | ast::Stmt::Together(_)
+            | ast::Stmt::Expr(_) => (self.simple_statement(statement), true),
         }
     }
 
@@ -825,6 +826,7 @@ impl<'a> Checker<'a> {
                 before.push(store);
                 Some(hir::Stmt::Block(before))
             }
+            ast::Stmt::Together(statements) => self.together(statements),
             ast::Stmt::Return { span, value: None } => match self.result_of_bare_return()? {
                 Type::Void => Some(hir::Stmt::Return(None)),
                 ty => {
@@ -946,8 +948,12 @@ impl<'a> Checker<'a> {
                     .statements
                     .iter()
                     .any(|statement| match statement {
-                        ast::Stmt::Assign { target, .. } => target.variable.text == name,
-                        ast::Stmt::Let { name: found, .. } => found.text == name,
+                        ast::Stmt::Together(all) => {
+                            all.iter().any(|one| variable_of(one).text == name)
+                        }
+                        ast::Stmt::Assign { .. } | ast::Stmt::Let { .. } => {
+                            variable_of(statement).text == name
+                        }
                         _ => false,
                     })
         });
@@ -961,6 +967,40 @@ impl<'a> Checker<'a> {
         let mut diagnostic = Diagnostic::error(span, format!("unknown name `{name}`"));
         diagnostic.help = help;
         self.diagnostics.push(diagnostic);
+    }
+
+    /// Checks `a, b = b, a`.
+    fn together(&mut self, statements: &'a [ast::Stmt]) -> Option<hir::Stmt> {
+        for (index, statement) in statements.iter().enumerate() {
+            let is_whole = |statement: &ast::Stmt| matches!(statement, ast::Stmt::Assign { target, .. } if target.steps.is_empty());
+            let name = variable_of(statement);
+            let mut earlier = statements[..index].iter();
+            if is_whole(statement)
+                && earlier.any(|other| is_whole(other) && variable_of(other).text == name.text)
+            {
+                let message = format!("`{}` is given two values at once", name.text);
+                self.error(name.span, message);
+                return None;
+            }
+        }
+        let mut stores = Vec::new();
+        let mut created = Vec::new();
+        for statement in statements {
+            let name = variable_of(statement).text.as_str();
+            let is_new = !self.scope.contains_key(name);
+            stores.push(match self.simple_statement(statement) {
+                Some(hir::Stmt::Store { local, path, value }) => Some((local, path, value)),
+                Some(_) => unreachable!("without an operator, it only stores"),
+                None => None,
+            });
+            // The values after it cannot use it yet.
+            if is_new {
+                created.extend(self.scope.remove(name).map(|binding| (name, binding)));
+            }
+        }
+        self.scope.extend(created);
+        let stores = stores.into_iter().collect::<Option<Vec<_>>>()?;
+        Some(hir::Stmt::StoreAll(stores))
     }
 
     /// Finds the variable an assignment changes.
@@ -1881,6 +1921,15 @@ fn fits(magnitude: u128, negative: bool, ty: Type) -> bool {
         int.max()
     };
     magnitude <= limit
+}
+
+/// The variable that a declaration or assignment is about.
+fn variable_of(statement: &ast::Stmt) -> &ast::Name {
+    match statement {
+        ast::Stmt::Let { name, .. } => name,
+        ast::Stmt::Assign { target, .. } => &target.variable,
+        _ => unreachable!("only these have a variable"),
+    }
 }
 
 /// The type an expression made only of number literals has by itself, or `None`

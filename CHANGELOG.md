@@ -4,6 +4,8 @@
 
 ### Added
 
+- `a, b = b, a + b` in high-level files gives values to several variables at once. All values are
+  evaluated before any variable changes.
 - Programs without an operating system: `aion build --target x86_64-none` and `aarch64-none`, with
   assembly files and linker scripts in `from`. `examples/kernel` has a kernel for each, which
   start in QEMU.

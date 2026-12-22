@@ -1335,6 +1335,50 @@ impl<'a> Parser<'a> {
         })
     }
 
+    /// Parses the rest of `a, b = b, a`, after the first variable.
+    fn together(&mut self, first: Place) -> Parse<Stmt> {
+        let comma = self.peek().span;
+        if !self.is_high() {
+            return Err(Diagnostic::error(
+                comma,
+                "several variables get values at once only in high-level files",
+            )
+            .with_help("write one assignment for each"));
+        }
+        let mut targets = vec![first];
+        while self.eat(&TokenKind::Comma) {
+            let starts_with_name = matches!(self.peek().kind, TokenKind::Ident(_));
+            targets.push(assigned(self.expression()?, starts_with_name)?);
+        }
+        if !matches!(assignment_operator(self.peek()), Some(None)) {
+            return Err(self.unexpected("`=` after the variables"));
+        }
+        self.bump();
+        let mut values = vec![self.expression()?];
+        while self.eat(&TokenKind::Comma) {
+            values.push(self.expression()?);
+        }
+        if targets.len() != values.len() {
+            let span = values[0].span.to(values[values.len() - 1].span);
+            let (wanted, found) = (targets.len(), values.len());
+            let noun = if found == 1 { "value" } else { "values" };
+            return Err(
+                Diagnostic::error(span, format!("{wanted} variables, but {found} {noun}"))
+                    .with_help("give each variable its own value, as in `a, b = 0, 1`"),
+            );
+        }
+        let pairs = targets.into_iter().zip(values);
+        Ok(Stmt::Together(
+            pairs
+                .map(|(target, value)| Stmt::Assign {
+                    target,
+                    op: None,
+                    value,
+                })
+                .collect(),
+        ))
+    }
+
     fn assignment_or_expression(&mut self) -> Parse<Stmt> {
         let starts_with_name = matches!(self.peek().kind, TokenKind::Ident(_));
         let expr = self.expression()?;
@@ -1354,22 +1398,25 @@ impl<'a> Parser<'a> {
                 value: self.expression()?,
             });
         }
+        // At the other levels, a comma also ends a case of a `match`.
+        let is_second = |tokens: &[Token]| {
+            matches!(
+                tokens,
+                [_, name, equals, ..]
+                    if matches!(name.kind, TokenKind::Ident(_)) && equals.kind == TokenKind::Assign
+            )
+        };
+        if self.at(&TokenKind::Comma)
+            && !self.peek().newline_before
+            && (self.is_high() || is_second(&self.tokens[self.pos..]))
+        {
+            let first = assigned(expr, starts_with_name)?;
+            return self.together(first);
+        }
         let Some(op) = assignment_operator(self.peek()) else {
             return Ok(Stmt::Expr(expr));
         };
-        let span = expr.span;
-        // Parentheses are only of use around `*p`, as in `(*p).x`.
-        let has_pointer = |target: &Place| {
-            let mut steps = target.steps.iter();
-            steps.any(|step| matches!(step, Step::Deref(_)))
-        };
-        let target = place(expr).filter(|target| starts_with_name || has_pointer(target));
-        let Some(target) = target else {
-            return Err(Diagnostic::error(
-                span,
-                "only a variable or a part of it can be assigned to",
-            ));
-        };
+        let target = assigned(expr, starts_with_name)?;
         self.bump();
         Ok(Stmt::Assign {
             target,
@@ -2007,6 +2054,20 @@ fn place(mut expr: Expr) -> Option<Place> {
             _ => return None,
         }
     }
+}
+
+/// What an assignment to an expression changes.
+fn assigned(expr: Expr, starts_with_name: bool) -> Parse<Place> {
+    let span = expr.span;
+    // Parentheses are only of use around `*p`, as in `(*p).x`.
+    let has_pointer = |target: &Place| {
+        let mut steps = target.steps.iter();
+        steps.any(|step| matches!(step, Step::Deref(_)))
+    };
+    let target = place(expr).filter(|target| starts_with_name || has_pointer(target));
+    target.ok_or_else(|| {
+        Diagnostic::error(span, "only a variable or a part of it can be assigned to")
+    })
 }
 
 /// Recognizes `=` and compound assignments such as `+=`, whose binary operator

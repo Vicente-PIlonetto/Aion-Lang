@@ -78,6 +78,14 @@ ADR 0029 describes it.
 - [x] Variables outside functions, which interrupts need
 - [ ] Pages about it on the site
 
+## 0.6 Objects
+
+- [x] `a, b = b, a` in high-level files
+- [ ] Generics
+- [ ] Traits and interfaces
+- [ ] Classes and inheritance
+- [ ] Destructors, and ownership that the compiler checks
+
 ## Tools
 
 - [x] Installers that set up `PATH`

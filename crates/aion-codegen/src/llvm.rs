@@ -1059,6 +1059,7 @@ impl<'m, 'a> Body<'m, 'a> {
     fn statement(&mut self, statement: &Stmt) {
         match statement {
             Stmt::Store { local, path, value } => self.store(&Part::new(*local, path), value),
+            Stmt::StoreAll(stores) => self.store_all(stores),
             Stmt::Append { local, path, value } => self.push(&Part::new(*local, path), value),
             Stmt::Return(None) => {
                 self.leave(None);
@@ -2137,6 +2138,21 @@ impl<'m, 'a> Body<'m, 'a> {
         let slot = self.locate_or_add(part, &indexes, true, true);
         self.waiting.pop();
         self.replace(&slot, &new, value.ty);
+    }
+
+    fn store_all(&mut self, stores: &[(LocalId, Vec<Step>, Expr)]) {
+        let start = self.waiting.len();
+        for (_, _, value) in stores {
+            let new = self.value(value);
+            self.hold(&new, value.ty);
+        }
+        for (local, path, _) in stores {
+            let part = Part::new(*local, path);
+            let indexes = self.indexes(&part);
+            let slot = self.locate_or_add(&part, &indexes, true, true);
+            let (new, ty) = self.waiting.remove(start);
+            self.replace(&slot, &new, ty);
+        }
     }
 
     /// Reads a part of a variable, with a new reference for each in it.

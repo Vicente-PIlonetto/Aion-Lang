@@ -127,7 +127,9 @@ struct         = [ visibility ], "struct", identifier, ":", indent,
 enum           = [ visibility ], "enum", identifier, ":", indent,
                  { variant, field end, { ";" } }, dedent ;
 parameter      = identifier, [ ":", type ], [ default ] ;
-assignment     = place, ( "=" | "+=" | "-=" | "*=" | "/=" | "//=" | "%=" ), expression ;
+assignment     = place, ( "=" | "+=" | "-=" | "*=" | "/=" | "//=" | "%=" ), expression
+               | place, ",", place, { ",", place }, "=", expression, ",", expression,
+                 { ",", expression } ;                    (* as many values as places *)
 block          = ":", indent, { statement, { ";" } }, dedent
                | ":", simple statement, { ";", simple statement } ;
 statement      = ( simple statement | if | while | loop | for | match | try ), terminator ;

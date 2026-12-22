@@ -96,6 +96,14 @@ impl Finder<'_> {
 
     fn statement(&mut self, statement: &Stmt) {
         match statement {
+            Stmt::StoreAll(stores) => {
+                for (_, path, value) in stores {
+                    self.expr(value);
+                    for step in path.iter().filter_map(|step| step.expr()) {
+                        self.expr(step);
+                    }
+                }
+            }
             Stmt::Store { path, value, .. } | Stmt::Append { path, value, .. } => {
                 self.expr(value);
                 for step in path.iter().filter_map(|step| step.expr()) {

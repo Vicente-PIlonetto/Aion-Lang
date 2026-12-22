@@ -260,6 +260,9 @@ pub enum Stmt {
         op: Option<BinaryOp>,
         value: Expr,
     },
+    /// `a, b = b, a`: at least two `Assign` without operators, whose values are all
+    /// evaluated before any variable changes. Only in high-level files.
+    Together(Vec<Stmt>),
     Return {
         /// The `return` keyword.
         span: Span,
