@@ -422,7 +422,7 @@ fn parses_declarations_assignments_and_returns() {
 
 #[test]
 fn parses_parameters_and_results() {
-    let program = parse("fn f(a: int, b: bool,) -> string { return a }\nfn g(\n) {}").unwrap();
+    let program = parse("fn string f(a: int, b: bool,) { return a }\nfn g(\n) {}").unwrap();
     let f = &program.functions[0];
     let params: Vec<_> = f
         .params
@@ -986,7 +986,7 @@ fn parses_error_handling() {
             "try {f[]} finally {}"
         ]
     );
-    let program = parse("fn f() -> int throws { }\nfn g() throws { }\nfn h() { }").unwrap();
+    let program = parse("fn int f() throws { }\nfn g() throws { }\nfn h() { }").unwrap();
     let throws: Vec<_> = program.functions.iter().map(|f| f.throws).collect();
     assert_eq!(throws, [true, true, false]);
     assert_eq!(
@@ -1059,4 +1059,66 @@ fn low_files_convert_with_as_and_parse() {
     // The other levels call the type instead.
     let found = errors("fn main() { let a = b as u8 }");
     assert_eq!(found, ["`as` converts numbers only at the low level"]);
+}
+
+#[test]
+fn the_type_of_a_result_goes_where_the_level_writes_it() {
+    let help = |text: &str| {
+        let errors = parse(text).unwrap_err();
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        (errors[0].message.clone(), errors[0].help.clone().unwrap())
+    };
+    for level in ["medium", "low"] {
+        let start = format!("levelDefine: {level}\n");
+        let program = parse(&format!(
+            "{start}fn m.P a() {{ }}\nfn list[int] b() throws {{ }}\nfn c() {{ }}"
+        ))
+        .unwrap();
+        let results: Vec<_> = program
+            .functions
+            .iter()
+            .map(|f| f.result.as_ref().map(TypeRef::to_string))
+            .collect();
+        assert_eq!(
+            results,
+            [Some("m.P".into()), Some("list[int]".into()), None]
+        );
+        assert_eq!(
+            help(&format!("{start}fn f() -> list[u8] {{ }}")),
+            (
+                "the type of the result goes before the name of the function".into(),
+                "write `fn list[u8] f(...)`".into()
+            )
+        );
+    }
+    parse("levelDefine: high\nfn f() -> int: return 1").unwrap();
+    assert_eq!(
+        help("levelDefine: high\nfn int f(): return 1"),
+        (
+            "high-level files write the type of the result after the parameters".into(),
+            "write `fn f(...) -> int`".into()
+        )
+    );
+}
+
+#[test]
+fn declarations_are_private_unless_public() {
+    let program = parse(
+        "public struct A { private x: int, public y: int, z: int }\nprivate enum B { C }\n\
+         private fn f() { }\npublic fn g() { }\nfn h() { }",
+    )
+    .unwrap();
+    let fields: Vec<_> = program.structs[0]
+        .fields
+        .iter()
+        .map(|f| f.is_public)
+        .collect();
+    assert_eq!(fields, [false, true, false]);
+    assert!(program.structs[0].is_public && !program.enums[0].is_public);
+    let functions: Vec<_> = program.functions.iter().map(|f| f.is_public).collect();
+    assert_eq!(functions, [false, true, false]);
+    assert_eq!(
+        errors("public private fn f() { }"),
+        ["a declaration is either `public` or `private`, written once"]
+    );
 }

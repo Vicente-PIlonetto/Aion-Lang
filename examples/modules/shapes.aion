@@ -2,11 +2,11 @@ levelDefine: medium
 
 namespace examples.modules.shapes
 
-public fn circle_area(radius: float) -> float {
+public fn float circle_area(radius: float) {
     return pi() * radius * radius
 }
 
 // Without `public`, only this file can use it.
-fn pi() -> float {
+fn float pi() {
     return 3.14159
 }

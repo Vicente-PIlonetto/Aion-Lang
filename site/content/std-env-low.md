@@ -10,7 +10,7 @@ The function is the same at the [high](std-env-high.md) and [medium](std-env-med
 
 ## args
 
-`env.args() -> list[string]` returns what was written after the name of the program, without the name itself: Its elements are strings, so a file that names them also imports [`std.string`](std-string-low.md).
+`list[string] env.args()` returns what was written after the name of the program, without the name itself: Its elements are strings, so a file that names them also imports [`std.string`](std-string-low.md).
 
 ```aion
 levelDefine: low

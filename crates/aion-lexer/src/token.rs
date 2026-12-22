@@ -28,6 +28,7 @@ pub enum TokenKind {
     Import,
     As,
     Public,
+    Private,
     Struct,
     Enum,
     Match,
@@ -129,7 +130,6 @@ const RESERVED: &[&str] = &[
     "move",
     "never",
     "null",
-    "private",
     "protected",
     "self",
     "static",
@@ -160,6 +160,7 @@ impl TokenKind {
             "import" => TokenKind::Import,
             "as" => TokenKind::As,
             "public" => TokenKind::Public,
+            "private" => TokenKind::Private,
             "struct" => TokenKind::Struct,
             "enum" => TokenKind::Enum,
             "match" => TokenKind::Match,
@@ -204,6 +205,7 @@ impl TokenKind {
             TokenKind::Namespace
                 | TokenKind::Import
                 | TokenKind::Public
+                | TokenKind::Private
                 | TokenKind::Struct
                 | TokenKind::Enum
                 | TokenKind::Fn
@@ -245,6 +247,7 @@ impl TokenKind {
             TokenKind::Import => "import",
             TokenKind::As => "as",
             TokenKind::Public => "public",
+            TokenKind::Private => "private",
             TokenKind::Struct => "struct",
             TokenKind::Enum => "enum",
             TokenKind::Match => "match",

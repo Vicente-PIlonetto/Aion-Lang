@@ -202,9 +202,9 @@ fn variables_and_functions_type_check() {
         let c = twice(a) == 2 && same(true)
         println(c)
     }
-    fn twice(n: int) -> int { return n * 2 }
-    fn same(b: bool) -> bool { return b }
-    fn nothing() -> void { return }";
+    fn int twice(n: int) { return n * 2 }
+    fn bool same(b: bool) { return b }
+    fn void nothing() { return }";
     assert!(check(program).is_ok());
 }
 
@@ -268,7 +268,7 @@ fn types_must_match_everywhere() {
                 let a: int = \"x\"
                 f(true, 1)
             }
-            fn f(a: int, b: bool) -> string { return a }"
+            fn string f(a: int, b: bool) { return a }"
         ),
         [
             "expected `int`, found `string`",
@@ -284,7 +284,7 @@ fn type_names_are_checked_once() {
     assert_eq!(
         errors(
             "fn main() { let a: decimal = 1; println(a); println(f(1)) }
-            fn f(p: foo) -> bar { return p }"
+            fn bar f(p: foo) { return p }"
         ),
         [
             "unknown type `foo`",
@@ -310,9 +310,9 @@ fn returns_match_the_signature() {
     assert_eq!(
         errors(
             "fn main() { return 1 }
-            fn a() -> int {}
-            fn b() -> int { return }
-            fn c() -> int { return 1; println(2) }"
+            fn int a() {}
+            fn int b() { return }
+            fn int c() { return 1; println(2) }"
         ),
         [
             "function `main` does not return a value",
@@ -326,7 +326,7 @@ fn returns_match_the_signature() {
 fn main_has_a_fixed_signature() {
     let message = ["`main` cannot take parameters or return a value"];
     assert_eq!(errors("fn main(a: int) {}"), message);
-    assert_eq!(errors("fn main() -> int { return 1 }"), message);
+    assert_eq!(errors("fn int main() { return 1 }"), message);
 }
 
 #[test]
@@ -350,7 +350,7 @@ fn functions_cannot_be_assigned_to() {
 
 #[test]
 fn main_may_spell_out_its_void_result() {
-    assert!(check("fn main() -> void {}").is_ok());
+    assert!(check("fn void main() {}").is_ok());
 }
 
 #[test]
@@ -397,17 +397,17 @@ fn break_and_continue_need_a_loop() {
 #[test]
 fn every_path_must_return() {
     let ok = "fn main() {}
-        fn a(b: bool) -> int { if b { return 1 } else if !b { return 2 } else { return 3 } }
-        fn c() -> int { loop { if true { return 1 } } }
-        fn d() -> int { loop { while true { break }; return 1 } }";
+        fn int a(b: bool) { if b { return 1 } else if !b { return 2 } else { return 3 } }
+        fn int c() { loop { if true { return 1 } } }
+        fn int d() { loop { while true { break }; return 1 } }";
     assert!(check(ok).is_ok(), "{:?}", check(ok));
     assert_eq!(
         errors(
             "fn main() {}
-            fn no_else(b: bool) -> int { if b { return 1 } }
-            fn one_path(b: bool) -> int { if b { return 1 } else { println(1) } }
-            fn may_skip(b: bool) -> int { while b { return 1 } }
-            fn breaks() -> int { loop { break } }"
+            fn int no_else(b: bool) { if b { return 1 } }
+            fn int one_path(b: bool) { if b { return 1 } else { println(1) } }
+            fn int may_skip(b: bool) { while b { return 1 } }
+            fn int breaks() { loop { break } }"
         ),
         [
             "function `no_else` can end without returning `int`",
@@ -421,11 +421,11 @@ fn every_path_must_return() {
 #[test]
 fn only_a_reachable_break_ends_a_loop() {
     let ok = "fn main() {}
-        fn a() -> int { loop { continue; break } }
-        fn b() -> int { loop { return 1; if true { break } } }";
+        fn int a() { loop { continue; break } }
+        fn int b() { loop { return 1; if true { break } } }";
     assert!(check(ok).is_ok(), "{:?}", check(ok));
     assert_eq!(
-        errors("fn main() {}\nfn a() -> int { loop { if true { break }; return 1 } }"),
+        errors("fn main() {}\nfn int a() { loop { if true { break }; return 1 } }"),
         ["function `a` can end without returning `int`"]
     );
 }
@@ -474,7 +474,7 @@ fn for_loops_check_their_range_and_variable() {
 #[test]
 fn a_for_loop_may_run_zero_times() {
     assert_eq!(
-        errors("fn main() {}\nfn a() -> int { for i in 0..3 { return i } }"),
+        errors("fn main() {}\nfn int a() { for i in 0..3 { return i } }"),
         ["function `a` can end without returning `int`"]
     );
 }
@@ -501,7 +501,7 @@ fn literals_take_the_type_that_is_expected() {
         take(1, 2)
         for o in 0..a { let p: u8 = o }
     }
-    fn take(a: i32, b: float) -> u16 { return 9 }";
+    fn u16 take(a: i32, b: float) { return 9 }";
     assert!(check(program).is_ok(), "{:?}", check(program));
 }
 
@@ -790,9 +790,9 @@ fn public_items_cannot_use_private_structs() {
             "fn main() {}
             struct Hidden { public a: int }
             public struct Shown { public h: Hidden, h2: Hidden }
-            public fn f(a: int, b: Hidden) -> Hidden { return b }
-            public fn g(s: Shown) -> Shown { return s }
-            fn own(h: Hidden) -> Hidden { return h }"
+            public fn Hidden f(a: int, b: Hidden) { return b }
+            public fn Shown g(s: Shown) { return s }
+            fn Hidden own(h: Hidden) { return h }"
         ),
         [
             "`Hidden` is not public, but this field is",
@@ -881,7 +881,7 @@ fn other_modules_see_only_public_structs_and_fields() {
             "m",
             "struct Hidden { public a: int }
             public struct Open { public shown: int, secret: int }
-            public fn open() -> Open { return Open(shown: 1, secret: 2) }",
+            public fn Open open() { return Open(shown: 1, secret: 2) }",
         ),
     ])
     .unwrap_err();
@@ -998,8 +998,8 @@ fn match_must_cover_every_case() {
                 match 1 { 1 => {} }
                 match \"\" { \"a\" => {} }
             }
-            fn f(e: E) -> int { match e { A => return 1; B(x) => return x; C => {} } }
-            fn g(e: E) -> int { match e { A => return 1; else => loop {} } }"
+            fn int f(e: E) { match e { A => return 1; B(x) => return x; C => {} } }
+            fn int g(e: E) { match e { A => return 1; else => loop {} } }"
         ),
         [
             "this `match` does not cover `B` and `C`",
@@ -1529,16 +1529,14 @@ fn a_public_function_cannot_give_a_list_of_a_private_struct() {
 #[test]
 fn calls_after_an_expression_are_not_methods_yet() {
     for text in ["a.b.c.d()", "f().g()", "f()[0].g()"] {
-        let found = errors(&format!(
-            "fn main() {{ {text} }} fn f() -> int {{ return 1 }}"
-        ));
+        let found = errors(&format!("fn main() {{ {text} }} fn int f() {{ return 1 }}"));
         assert_eq!(found, ["methods are not supported yet"], "{text}");
     }
 }
 
 #[test]
 fn functions_that_can_fail_are_declared_below_the_high_level() {
-    let fail = "fn f() -> int throws { throw \"a\" }\n";
+    let fail = "fn int f() throws { throw \"a\" }\n";
     let message = "`f` can fail, but nothing handles its error";
     for (text, found) in [
         ("fn main() { f() }", vec![message]),
@@ -1556,11 +1554,11 @@ fn functions_that_can_fail_are_declared_below_the_high_level() {
             vec!["an error is a `string`, struct or enum, but this is `int`"],
         ),
         (
-            "fn g() -> int throws { try { return 1 } catch { } }\nfn main() { }",
+            "fn int g() throws { try { return 1 } catch { } }\nfn main() { }",
             vec!["function `g` can end without returning `int`"],
         ),
         (
-            "fn g() -> int throws { try { return f() } catch e { throw e } }\nfn main() { }",
+            "fn int g() throws { try { return f() } catch e { throw e } }\nfn main() { }",
             vec![],
         ),
         (
@@ -1606,7 +1604,7 @@ fn high_level_functions_that_can_fail_are_found() {
 
 #[test]
 fn strings_need_their_library_below_the_high_level() {
-    let io = "levelDefine: low\npublic fn read() -> string { return \"\" }\npublic fn all() -> list[string] { return [\"\"] }\npublic fn take(text: string) { }";
+    let io = "levelDefine: low\npublic fn string read() { return \"\" }\npublic fn list[string] all() { return [\"\"] }\npublic fn take(text: string) { }";
     let found = |text: &str| {
         let errors = check_exactly(&[
             ("main", text),
@@ -1619,7 +1617,7 @@ fn strings_need_their_library_below_the_high_level() {
     for level in ["medium", "low"] {
         for body in [
             "fn main() { }\nfn f(a: string) { }",
-            "fn main() { }\nfn f() -> list[string] { return [] }",
+            "fn main() { }\nfn list[string] f() { return [] }",
             "struct A { a: string }\nfn main() { }",
             "enum A { B(a: string) }\nfn main() { }",
             "fn main() { let a: string = \"a\"; let b: string = \"b\" }",
@@ -1756,7 +1754,7 @@ fn nothing_but_an_error_leaves_a_finally() {
     assert_eq!(
         errors(
             "fn main() { while true { try { break } finally { break } } }
-             fn f() -> int { for i in 0..3 { try { } finally { continue } }; try { return 1 } finally { return 2 } }"
+             fn int f() { for i in 0..3 { try { } finally { continue } }; try { return 1 } finally { return 2 } }"
         ),
         [
             "`break` cannot leave a `finally`",
@@ -1776,11 +1774,11 @@ fn nothing_but_an_error_leaves_a_finally() {
         ["nothing handles this error"]
     );
     assert_eq!(
-        errors("fn main() { }\nfn f() -> int { try { println(1) } finally { println(2) } }"),
+        errors("fn main() { }\nfn int f() { try { println(1) } finally { println(2) } }"),
         ["function `f` can end without returning `int`"]
     );
-    check("fn main() { }\nfn f() -> int { try { return 1 } finally { println(2) } }").unwrap();
-    check("fn main() { }\nfn f() -> int throws { try { println(1) } finally { throw \"a\" } }")
+    check("fn main() { }\nfn int f() { try { return 1 } finally { println(2) } }").unwrap();
+    check("fn main() { }\nfn int f() throws { try { println(1) } finally { throw \"a\" } }")
         .unwrap();
 }
 
@@ -1963,4 +1961,27 @@ fn handlers_are_checked() {
             .collect();
         assert_eq!(messages, found, "{body}");
     }
+}
+
+#[test]
+fn functions_declare_their_result_and_who_can_use_them() {
+    for level in ["medium", "low"] {
+        check(&format!(
+            "levelDefine: {level}\nprivate struct P {{ private x: u8, public y: u8 }}\n\
+             private enum E {{ A }}\nprivate fn P a() {{ return P(x: 1, y: 2) }}\n\
+             fn list[u8] b() throws {{ return [a().x] }}\nfn void c() {{ }}\nfn main() {{ }}"
+        ))
+        .unwrap();
+        assert_eq!(
+            errors(&format!(
+                "levelDefine: {level}\nfn main() {{ }}\nfn u8 f(a: bool) {{ return a }}"
+            )),
+            ["expected `u8`, found `bool`"]
+        );
+    }
+    check(
+        "levelDefine: high\nprivate struct A:\n    private x: int\n\
+         private fn f() -> int: return A(x: 1).x\nprintln(f())",
+    )
+    .unwrap();
 }

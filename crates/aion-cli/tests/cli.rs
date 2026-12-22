@@ -275,27 +275,27 @@ fn functions_take_and_return_values_of_every_type() {
         println(second(true, \"no\", \"yes\"))
         println(flip(false))
     }
-    fn sub(a: int, b: int) -> int { return a - b }
-    fn second(flag: bool, a: string, b: string) -> string {
+    fn int sub(a: int, b: int) { return a - b }
+    fn string second(flag: bool, a: string, b: string) {
         let kept = b
         return kept
     }
-    fn flip(b: bool) -> bool { return !b }";
+    fn bool flip(b: bool) { return !b }";
     assert_eq!(output_of_program("functions", text), "6\nyes\ntrue\n");
 }
 
 #[test]
 fn recursion_stops_through_short_circuit() {
     let text = "fn main() { println(even(10)); println(even(7)) }
-    fn even(n: int) -> bool { return n == 0 || n > 1 && even(n - 2) }";
+    fn bool even(n: int) { return n == 0 || n > 1 && even(n - 2) }";
     assert_eq!(output_of_program("recursion", text), "true\nfalse\n");
 }
 
 #[test]
 fn operands_and_arguments_run_from_left_to_right() {
     let text = "fn main() { println(add(say(1), say(2)) + say(3)) }
-    fn say(n: int) -> int { println(n); return n }
-    fn add(a: int, b: int) -> int { return a + b }";
+    fn int say(n: int) { println(n); return n }
+    fn int add(a: int, b: int) { return a + b }";
     assert_eq!(output_of_program("order", text), "1\n2\n3\n6\n");
 }
 
@@ -353,7 +353,7 @@ fn break_and_continue_act_on_the_innermost_loop() {
 fn a_block_that_only_leaves_is_valid_everywhere() {
     let text =
         "fn main() { println(f(true)); println(f(false)); loop { return; break }; println(9) }
-    fn f(b: bool) -> int {
+    fn int f(b: bool) {
         loop {
             if b { return 1 } else { break }
             println(8)
@@ -474,7 +474,7 @@ fn small_and_unsigned_types_pass_through_functions_and_loops() {
         for i in n..=255 { println(half(i)) }
         for i in i8(-128)..-126 { println(i) }
     }
-    fn half(n: u8) -> float { return float(n) / 2 }";
+    fn float half(n: u8) { return float(n) / 2 }";
     assert_eq!(
         output_of_program("small_types", text),
         "125.0\n125.5\n126.0\n126.5\n127.0\n127.5\n-128\n-127\n"
@@ -522,7 +522,7 @@ fn for_evaluates_its_bounds_once_in_order() {
         var end = 2
         for i in say(0)..say(end) { end += 1; println(end) }
     }
-    fn say(n: int) -> int { println(n); return n }";
+    fn int say(n: int) { println(n); return n }";
     assert_eq!(output_of_program("for_bounds", text), "0\n2\n3\n4\n");
 }
 
@@ -922,12 +922,12 @@ fn every_string_is_freed_exactly_once() {
         s = "literal"
         println(s)
     }
-    fn pick(first: bool, a: string, b: string) -> string {
+    fn string pick(first: bool, a: string, b: string) {
         if first { return a }
         let copy = b
         return copy
     }
-    fn early(s: string) -> int {
+    fn int early(s: string) {
         let t = s + "!"
         while true {
             let u = t + t
@@ -936,7 +936,7 @@ fn every_string_is_freed_exactly_once() {
         }
         return 0
     }
-    fn repeat(s: string, times: int) -> string {
+    fn string repeat(s: string, times: int) {
         if times == 0 { return "" }
         return s + repeat(s, times - 1)
     }"#;
@@ -973,11 +973,11 @@ fn strings_in_structs_are_freed_exactly_once() {
         println(make(7).plain.n + early(o, make(8).inner))
         if false { let unused = make(9) }
     }
-    fn make(n: int) -> Outer {
+    fn Outer make(n: int) {
         let inner = Inner(text: "t{n}", n: n)
         return Outer(label: "l{n}", inner: inner, plain: Plain(n: n))
     }
-    fn early(o: Outer, i: Inner) -> int {
+    fn int early(o: Outer, i: Inner) {
         let copy = Outer(inner: i, label: o.label, plain: o.plain)
         if copy.inner.n == 8 { return copy.inner.n }
         let later = copy
@@ -1014,9 +1014,9 @@ fn assert_program_panics(test: &str, text: &str, output: &str, message: &str) {
 fn endless_recursion_panics_and_names_the_function() {
     assert_program_panics(
         "endless",
-        "fn main() {\n    println(\"before\")\n    println(down(1))\n}\nfn down(n: int) -> int { return down(n) + 1 }",
+        "fn main() {\n    println(\"before\")\n    println(down(1))\n}\nfn int down(n: int) { return down(n) + 1 }",
         "before\n",
-        "stack overflow in `down` at t.aion:5:4",
+        "stack overflow in `down` at t.aion:5:8",
     );
     assert_program_panics(
         "endless_main",
@@ -1039,16 +1039,16 @@ fn endless_recursion_through_large_frames_and_strings_panics() {
     );
     assert_program_panics(
         "endless_strings",
-        "fn main() { println(grow(\"a\")) }\nfn grow(s: string) -> string { return grow(\"{s == s}{1.5}\") + s }",
+        "fn main() { println(grow(\"a\")) }\nfn string grow(s: string) { return grow(\"{s == s}{1.5}\") + s }",
         "",
-        "stack overflow in `grow` at t.aion:2:4",
+        "stack overflow in `grow` at t.aion:2:11",
     );
 }
 
 #[test]
 fn deep_recursion_that_ends_still_works() {
     let text = "fn main() { println(depth(5000)) }
-    fn depth(n: int) -> int { if n == 0 { return 0 }; return depth(n - 1) + 1 }";
+    fn int depth(n: int) { if n == 0 { return 0 }; return depth(n - 1) + 1 }";
     assert_eq!(output_of_program("deep", text), "5000\n");
 }
 
@@ -1090,14 +1090,14 @@ fn a_program_can_span_several_files() {
         (
             "app/math.aion",
             "namespace app.math
-            public fn square(n: int) -> int { helper(); return n * n }
-            public fn half(x: float) -> float { return x / 2 }
+            public fn int square(n: int) { helper(); return n * n }
+            public fn float half(x: float) { return x / 2 }
             fn helper() { println(\"math\") }",
         ),
         (
             "app/text/format.aion",
             "import app.math
-            public fn label(name: string, value: float) -> string {
+            public fn string label(name: string, value: float) {
                 return \"{name}: {value}, {math.half(value)}\"
             }",
         ),
@@ -1123,13 +1123,13 @@ fn modules_may_import_each_other() {
             "even.aion",
             "import odd
             fn main() { println(is_even(10)); println(odd.is_odd(10)) }
-            public fn is_even(n: int) -> bool { return n == 0 || odd.is_odd(n - 1) }",
+            public fn bool is_even(n: int) { return n == 0 || odd.is_odd(n - 1) }",
         ),
         (
             "odd.aion",
             "import even
-            fn main() -> int { return 1 }
-            public fn is_odd(n: int) -> bool { return n != 0 && even.is_even(n - 1) }",
+            fn int main() { return 1 }
+            public fn bool is_odd(n: int) { return n != 0 && even.is_even(n - 1) }",
         ),
     ];
     let out = with_files("cycle", &files, &["run", "even.aion"]);
@@ -1146,13 +1146,13 @@ fn panics_name_the_file_they_happen_in() {
         ),
         (
             "lib/math.aion",
-            "\n\npublic fn div(a: int, b: int) -> int { return a / b }",
+            "\n\npublic fn int div(a: int, b: int) { return a / b }",
         ),
     ];
     let out = with_files("module_panic", &files, &["run", "main.aion"]);
     assert_eq!(
         stderr(&out).replace('\\', "/"),
-        "panic: division by zero at lib/math.aion:3:47\n"
+        "panic: division by zero at lib/math.aion:3:44\n"
     );
 }
 
@@ -1275,7 +1275,7 @@ fn structs_are_copied_by_value() {
         for i in 0..3 { let p = Point(x: i, y: i * i); a.x += p.y }
         println(a.x)
     }
-    fn flip(l: Line) -> Line { return Line(from: l.to, to: l.from, name: \"-\" + l.name) }
+    fn Line flip(l: Line) { return Line(from: l.to, to: l.from, name: \"-\" + l.name) }
     fn show(l: Line) { println(\"{l.name}: {l.from.x},{l.from.y} {l.to.x},{l.to.y}\") }";
     assert_eq!(
         output_of_program("structs", text),
@@ -1292,7 +1292,7 @@ fn struct_fields_hold_every_type_and_run_in_written_order() {
         var small = all
         small.a -= 1
     }
-    fn say(s: string) -> string { println(s); return s }";
+    fn string say(s: string) { println(s); return s }";
     assert_program_panics(
         "all_fields",
         text,
@@ -1323,9 +1323,9 @@ fn structs_can_be_used_across_modules() {
                 side: int
                 public label: string
             }
-            public fn unit() -> Size { return Size(side: 1, label: \"u\") }
-            public fn doubled(s: Size) -> Size { return Size(side: s.side * 2, label: s.label) }
-            public fn area(s: Size) -> int { return s.side * s.side }",
+            public fn Size unit() { return Size(side: 1, label: \"u\") }
+            public fn Size doubled(s: Size) { return Size(side: s.side * 2, label: s.label) }
+            public fn int area(s: Size) { return s.side * s.side }",
         ),
     ];
     let out = with_files("struct_modules", &files, &["run", "main.aion"]);
@@ -1362,7 +1362,7 @@ fn match_runs_the_case_of_the_variant() {
             Pair(a, b) => println(\"pair {area(a)} {area(b)}\")
         }
     }
-    fn area(s: Shape) -> float {
+    fn float area(s: Shape) {
         match s {
             Circle(r) => return r * r * 3
             Rect(w, h) => return w * h
@@ -1383,7 +1383,7 @@ fn match_compares_numbers_strings_and_bools() {
         match next(\"once\") == 1 { true => println(\"yes\"), false => println(\"no\") }
         match 7 { else => println(\"always\") }
     }
-    fn name(n: i8) -> string {
+    fn string name(n: i8) {
         match n {
             -2 => return \"minus two\"
             0, 1 => return \"small\"
@@ -1392,10 +1392,10 @@ fn match_compares_numbers_strings_and_bools() {
         }
         return \"two\"
     }
-    fn code(s: string) -> int {
+    fn int code(s: string) {
         match s { \"get\", \"put\" => return 1; \"\" => return 10; else => return 100 }
     }
-    fn next(s: string) -> int { println(s); return 1 }";
+    fn int next(s: string) { println(s); return 1 }";
     assert_eq!(
         output_of_program("match_values", text),
         "minus two\nother\nsmall\nsmall\ntwo\nother\nother\n112\nonce\nyes\nalways\n"
@@ -1420,7 +1420,7 @@ fn enums_can_be_used_across_modules() {
         (
             "state.aion",
             "public enum Light { Off, On(level: int) }
-            public fn next(l: Light) -> Light {
+            public fn Light next(l: Light) {
                 match l { Off => return Light.On(1), On(_) => return Light.Off }
             }",
         ),
@@ -1455,7 +1455,7 @@ fn strings_in_enums_are_freed_exactly_once() {
         match "a{1}" + "b" { "a1b" => println("same"); else => println("other") }
         t = Token.End
     }
-    fn text(t: Token) -> string {
+    fn string text(t: Token) {
         match t {
             Word(s) => return s
             Pair(a, _) => return a + "!"
@@ -1536,7 +1536,7 @@ fn files_of_different_levels_work_together() {
         ),
         (
             "middle.aion",
-            "levelDefine: medium\nimport top\npublic fn twice(n: int) -> int { let r = top.add(n, n); return r }\n",
+            "levelDefine: medium\nimport top\npublic fn int twice(n: int) { let r = top.add(n, n); return r }\n",
         ),
         (
             "top.aion",
@@ -1545,7 +1545,7 @@ fn files_of_different_levels_work_together() {
         (
             "low.aion",
             "levelDefine: low\npublic struct Pair { public a: i64, public b: i64 }
-            public fn sum(p: Pair) -> i64 { let s: i64 = p.a + p.b; return s }\n",
+            public fn i64 sum(p: Pair) { let s: i64 = p.a + p.b; return s }\n",
         ),
     ];
     // Without a level, as `with_files` would add one.
@@ -1962,8 +1962,8 @@ fn an_index_outside_a_list_panics() {
 #[test]
 fn an_index_with_effects_runs_once() {
     let body = "var a = [1, 2]\na[next()] += 10\na[next()] = value()\nprintln(a)\n}\n\
-                fn next() -> int { println(\"next\") return 0 }\n\
-                fn value() -> int { println(\"value\") return 5";
+                fn int next() { println(\"next\") return 0 }\n\
+                fn int value() { println(\"value\") return 5";
     let body = body.replace(") return", "); return");
     assert_eq!(output_of("once", &body), "next\nvalue\nnext\n[5, 2]\n");
 }
@@ -1997,12 +1997,12 @@ fn lists_are_freed_exactly_once() {
         tree = Tree.Leaf("done{1}")
         println(len(bag.other))
     }
-    fn first(names: list[string]) -> string {
+    fn string first(names: list[string]) {
         for name in names { return name }
         return ""
     }
-    fn name_list(name: string) -> list[string] { return [name] }
-    fn make(n: int) -> list[list[string]] {
+    fn list[string] name_list(name: string) { return [name] }
+    fn list[list[string]] make(n: int) {
         var all: list[list[string]] = []
         for i in 0..n { all.append(["m{i}"]) }
         return all
@@ -2139,14 +2139,14 @@ fn values_are_freed_when_an_error_leaves_an_expression() {
             }
         }
     }
-    fn fail(text: string) -> string throws {
+    fn string fail(text: string) throws {
         let local = text + "!"
         if local != "" { throw local }
         return local
     }
-    fn number() -> int throws { throw "n{1}" }
-    fn both(a: string, b: string) -> string { return a + b }
-    fn pass_on(text: string) -> list[string] throws {
+    fn int number() throws { throw "n{1}" }
+    fn string both(a: string, b: string) { return a + b }
+    fn list[string] pass_on(text: string) throws {
         let before = [text]
         try { return [fail(text)] } catch error { throw "{error}{before}" }
     }"#;
@@ -2449,7 +2449,7 @@ fn the_name_std_belongs_to_the_library() {
     assert_eq!(
         error(&[(
             "a.aion",
-            "levelDefine: medium\npublic fn f(a: string) -> string throws;\n"
+            "levelDefine: medium\npublic fn string f(a: string) throws;\n"
         )]),
         "error: expected `{`, found `;`"
     );
@@ -2509,7 +2509,7 @@ println("{string.upper("coração, straße ÿ ñ 😀 ελλάς жук ż")} {s
 fn printing_builds_no_string_and_waits_for_every_part() {
     let text = "levelDefine: low\nfn main() {\n    println(\"a{1} {2 as u8} {true} {1.5}!\")\n    \
                 try { println(\"never {1} {f()}\") } catch error { println(\"b {error}\") }\n}\n\
-                fn f() -> i32 throws { throw \"failed\" }\n";
+                fn i32 f() throws { throw \"failed\" }\n";
     let out = with_files("printparts", &[("a.aion", text)], &["run", "a.aion"]);
     assert_eq!(stderr(&out), "");
     assert_eq!(stdout(&out), "a1 2 true 1.5!\nb failed\n");
@@ -2726,11 +2726,11 @@ fn structs_and_enums_are_compared_by_their_values() {
     let text = r#"struct Point { x: int, y: float }
     struct Tree { name: string, at: Point, below: list[Tree] }
     enum Shape { Empty, Round(name: string, size: float), Many(all: list[Shape]), Placed(at: Point) }
-    fn tree(name: string, x: int) -> Tree {
+    fn Tree tree(name: string, x: int) {
         let leaf = Tree(name: name + "leaf", at: Point(x: x, y: 0.5), below: [])
         return Tree(name: name, at: Point(x: 1, y: 2.0), below: [leaf, leaf])
     }
-    fn round(name: string) -> Shape { return Shape.Round(name + "!", 1.5) }
+    fn Shape round(name: string) { return Shape.Round(name + "!", 1.5) }
     fn main() {
         let p = Point(x: 1, y: 2.0)
         println("{p == Point(x: 1, y: 2.0)} {p != Point(x: 1, y: 2.5)} {p == Point(x: 2, y: 2.0)}")
@@ -2755,7 +2755,7 @@ fn structs_and_enums_are_compared_by_their_values() {
 #[test]
 fn comparing_with_an_error_halfway_frees_the_other_side() {
     let text = r#"struct Named { name: string }
-    fn fail() -> Named throws { throw "no{1}" }
+    fn Named fail() throws { throw "no{1}" }
     fn main() {
         try { println(Named(name: "a{1}") == fail()) } catch error { println(error) }
     }"#;
@@ -2765,7 +2765,7 @@ fn comparing_with_an_error_halfway_frees_the_other_side() {
 #[test]
 fn comparing_values_too_deep_for_the_stack_panics() {
     let text = "struct Node { next: list[Node] }
-    fn chain() -> Node {
+    fn Node chain() {
         var node = Node(next: [])
         for i in 0..3000000 { node = Node(next: [node]) }
         return node
@@ -2852,7 +2852,7 @@ fn values_are_freed_when_a_finally_runs() {
             try { println(f(i).a) } catch error { println("error {error}") }
         }
     }
-    fn f(i: int) -> Pair throws {
+    fn Pair f(i: int) throws {
         var n = 0
         loop {
             n += 1
@@ -2875,7 +2875,7 @@ fn values_are_freed_when_a_finally_runs() {
         }
         return Pair(a: "broke{i}", b: [])
     }
-    fn fail(text: string) -> string throws { throw text }"#;
+    fn string fail(text: string) throws { throw text }"#;
     assert_eq!(
         output_without_leaks("finallyleaks", text),
         "f0 r0\nf1 error t1\nf2 broke2\nf3 f3 f3 n3\nf4 error instead4\n\
@@ -2937,7 +2937,7 @@ fn lists_are_joined_with_a_plus() {
         try { println(b + fail()) } catch error { println(error) }
         try { a += fail() } catch error { println(len(a)) }
     }
-    fn fail() -> list[string] throws { throw "no{1}" }"#;
+    fn list[string] fail() throws { throw "no{1}" }"#;
     assert_eq!(
         output_without_leaks("listjoin", text),
         "[\"a1\"] [\"a1\", \"b2\", \"c3\"] [\"a1\"] [\"a1\"] [\"a1\", \"a1\"]\n\
@@ -3006,8 +3006,8 @@ fn a_missing_key_panics() {
 fn maps_are_freed_exactly_once() {
     let text = r#"struct Person { name: string, friends: map[string, list[Person]] }
     enum Tree { Leaf, Node(inner: map[string, Tree]) }
-    fn fail(text: string) -> string throws { throw "no {text}" }
-    fn make(i: int) -> map[string, string] { return {"a{i}": "b{i}", "c": "d{i}"} }
+    fn string fail(text: string) throws { throw "no {text}" }
+    fn map[string, string] make(i: int) { return {"a{i}": "b{i}", "c": "d{i}"} }
     fn main() {
         for i in 0..3 {
             var all: map[string, map[string, string]] = {"x{i}": make(i)}
@@ -3053,7 +3053,7 @@ fn calls_can_leave_out_parameters_with_a_default() {
         ),
         (
             "lib.aion",
-            "levelDefine: low\npublic fn add(a: i64 = 2, b: i64 = -3) -> i64 { return a * b; }\n",
+            "levelDefine: low\npublic fn i64 add(a: i64 = 2, b: i64 = -3) { return a * b; }\n",
         ),
     ];
     let out = with_files("defaults", &files, &["run", "a.aion"]);

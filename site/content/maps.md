@@ -343,7 +343,7 @@ fn main() {
     println(total(scores, "Ana"))
 }
 
-fn total(scores: map[string, list[int]], name: string) -> int {
+fn int total(scores: map[string, list[int]], name: string) {
     var sum = 0
     for score in scores[name] { sum += score }
     return sum
@@ -368,7 +368,7 @@ fn main() {
     println(total(scores, "Ana"))
 }
 
-fn total(scores: map[string, list[i32]], name: string) -> i32 {
+fn i32 total(scores: map[string, list[i32]], name: string) {
     var sum: i32 = 0
     for score in scores[name] { sum += score }
     return sum

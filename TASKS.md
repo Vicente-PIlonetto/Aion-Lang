@@ -52,6 +52,7 @@
 - [x] Maps (ADR 0024)
 - [x] Parameters with a default (ADR 0025), and `io.input` as in Python
 - [x] Lessons of the documentation for each level
+- [x] The type of a function before its name below the high level, and `private` (ADR 0027)
 
 ## 0.4 Memory and C
 

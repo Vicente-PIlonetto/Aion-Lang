@@ -12,7 +12,7 @@ fn main() {
     println("The final grade is {final_grade}");
 }
 
-fn average(a: f64, b: f64, c: f64) -> f64 {
+fn f64 average(a: f64, b: f64, c: f64) {
     return (a + b + c) / 3;
 }
 ```
@@ -24,7 +24,8 @@ The final grade is 8.0
 - Everything goes inside functions, and the program starts in `main`.
 - `let` declares a variable that stays the same, and `var` one that can change. Both need a type.
 - Parameters need a type and no `let`. They cannot change.
-- The type of a result comes after `->`. Without it, the function returns nothing.
+- The type of a result comes before the name of the function, as in C. Without it, the function returns nothing.
+- Other files can use only what is `public`. Writing `private` is optional.
 - `println` writes a value and ends the line, and `print` leaves it open. `{ }` inside a string shows a value.
 - Printing a text needs nothing else. Other uses of strings need [`import std.string`](std-string-low.md).
 - A `;` at the end of a line is optional.
@@ -156,14 +157,14 @@ fn main() {
     println("{p.x} {p.y}")
 }
 
-fn apply(p: Point, move_by: Move) -> Point {
+fn Point apply(p: Point, move_by: Move) {
     match move_by {
         Stay => return p
         By(offset) => return add(p, offset)
     }
 }
 
-fn add(a: Point, b: Point) -> Point {
+fn Point add(a: Point, b: Point) {
     return Point(x: a.x + b.x, y: a.y + b.y)
 }
 ```
@@ -241,7 +242,7 @@ fn main() {
     }
 }
 
-fn half(n: i32) -> i32 throws {
+fn i32 half(n: i32) throws {
     if n % 2 != 0 { throw "the number is odd"; }
     return n / 2;
 }

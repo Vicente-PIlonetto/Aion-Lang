@@ -20,16 +20,20 @@ import         = "import", path,
                  | ".", "{", identifier, { ",", identifier }, [ "," ], "}" ], terminator ;
 path           = identifier, { ".", identifier } ;
 
-function       = [ "public" ], "fn", identifier, "(", [ parameters ], ")", [ "->", type ], [ "throws" ], block ;
+(* A function without a type gives nothing. *)
+function       = [ visibility ], "fn", [ type ], identifier, "(", [ parameters ], ")", [ "throws" ], block ;
+
+(* What is private, as everything is by default, can only be used in its own file. *)
+visibility     = "public" | "private" ;
 parameters     = parameter, { ",", parameter }, [ "," ] ;
 parameter      = identifier, ":", type, [ default ] ;
 default        = "=", expression ;    (* a number, "true", "false" or a string *)
 type           = [ identifier, "." ], identifier | "list", "[", type, "]" ;
-struct         = [ "public" ], "struct", identifier, "{", { ";" },
+struct         = [ visibility ], "struct", identifier, "{", { ";" },
                  { field, field end, { ";" } }, "}" ;
-field          = [ "public" ], identifier, ":", type ;
+field          = [ visibility ], identifier, ":", type ;
 field end      = "," | terminator ;
-enum           = [ "public" ], "enum", identifier, "{", { ";" },
+enum           = [ visibility ], "enum", identifier, "{", { ";" },
                  { variant, field end, { ";" } }, "}" ;
 variant        = identifier, [ "(", value, { ",", value }, [ "," ], ")" ] ;
 value          = identifier, ":", type ;
@@ -101,9 +105,10 @@ argument       = [ identifier, ":" ], expression ;
    keyword that begins a statement. Every line of a block has the same indentation. *)
 program        = { ";" }, [ namespace, { ";" } ], { import, { ";" } },
                  { ( function | struct | enum | statement ), { ";" } }, end of file ;
-struct         = [ "public" ], "struct", identifier, ":", indent,
+function       = [ visibility ], "fn", identifier, "(", [ parameters ], ")", [ "->", type ], block ;
+struct         = [ visibility ], "struct", identifier, ":", indent,
                  { field, field end, { ";" } }, dedent ;
-enum           = [ "public" ], "enum", identifier, ":", indent,
+enum           = [ visibility ], "enum", identifier, ":", indent,
                  { variant, field end, { ";" } }, dedent ;
 parameter      = identifier, [ ":", type ], [ default ] ;
 assignment     = place, ( "=" | "+=" | "-=" | "*=" | "/=" | "//=" | "%=" ), expression ;
@@ -145,7 +150,7 @@ word           = word start, { word part } ;
 word start     = "_" | ? Unicode Alphabetic character ? ;
 word part      = "_" | ? Unicode Alphabetic or Numeric character ? ;
 
-keyword        = "namespace" | "import" | "as" | "public" | "fn" | "struct" | "enum" | "match" | "let" | "var" | "return"
+keyword        = "namespace" | "import" | "as" | "public" | "private" | "fn" | "struct" | "enum" | "match" | "let" | "var" | "return"
                | "if" | "else" | "while" | "loop" | "for" | "in"
                | "break" | "continue"
                | "true" | "false"
@@ -158,7 +163,7 @@ reserved word  = "abstract" | "any" | "async" | "await" | "borrow"
                | "class" | "comptime" | "const" | "constructor"
                | "defer" | "destructor" | "export" | "extern" | "file"
                | "include" | "interface" | "internal" | "macro"
-               | "move" | "never" | "null" | "private" | "protected"
+               | "move" | "never" | "null" | "protected"
                | "self" | "static" | "super"
                | "trait" | "type" | "union" | "unsafe" ;
 

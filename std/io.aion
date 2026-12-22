@@ -5,16 +5,16 @@ levelDefine: low
 // `site/content/std-io-*.md`, one page for each level.
 
 // Waits for a line from the keyboard and returns it without its line break.
-public fn read_line() -> string throws;
+public fn string read_line() throws;
 
 // Writes a question, without ending the line, and waits for the answer.
-public fn input(prompt: string = "") -> string throws;
+public fn string input(prompt: string = "") throws;
 
 // Returns the text of a file.
-public fn read_file(path: string) -> string throws;
+public fn string read_file(path: string) throws;
 
 // Returns the lines of a file without their line breaks.
-public fn read_lines(path: string) -> list[string] throws;
+public fn list[string] read_lines(path: string) throws;
 
 // Creates a file with a text, or replaces what the file held.
 public fn write_file(path: string, text: string) throws;
@@ -26,4 +26,4 @@ public fn append_file(path: string, text: string) throws;
 public fn delete_file(path: string) throws;
 
 // Returns the names of the files and folders in a folder, in order.
-public fn list_folder(path: string) -> list[string] throws;
+public fn list[string] list_folder(path: string) throws;

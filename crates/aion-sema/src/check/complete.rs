@@ -240,10 +240,11 @@ impl Checker<'_> {
                     methods.push(("sort", "()".to_string(), false));
                 }
                 methods.retain(|(name, ..)| can_change || matches!(*name, "contains" | "find"));
-                let methods = methods.into_iter().map(|(name, detail, takes_values)| {
-                    Completion::new(name, "method", format!("{name}{detail}")).called(takes_values)
+                let methods = methods.iter().map(|(name, detail, takes_values)| {
+                    self.method_named(name, detail, *takes_values)
                 });
-                self.offer(methods.collect());
+                let methods = methods.collect();
+                self.offer(methods);
             }
             Type::Map(id) => {
                 let (key, value) = self.maps[id.0];
@@ -263,13 +264,13 @@ impl Checker<'_> {
                     ("values", format!("() -> {values}"), false),
                 ];
                 let methods = methods
-                    .into_iter()
+                    .iter()
                     .filter(|(name, ..)| can_change || !matches!(*name, "clear" | "remove"))
                     .map(|(name, detail, takes_values)| {
-                        Completion::new(name, "method", format!("{name}{detail}"))
-                            .called(takes_values)
+                        self.method_named(name, detail, *takes_values)
                     });
-                self.offer(methods.collect());
+                let methods = methods.collect();
+                self.offer(methods);
             }
             Type::String if self.is_low() => {
                 let detail = "parse::<T>()";
@@ -332,11 +333,12 @@ impl Checker<'_> {
                 };
             }
         };
-        let detail = format!("fn {name}{}", self.types_of(function, signature));
+        let detail = self.signature(name, function, signature);
         Completion::new(name, "function", detail).called(!function.params.is_empty())
     }
 
-    fn types_of(&self, function: &ast::Function, signature: &Signature) -> String {
+    /// How a file of this level declares a function.
+    fn signature(&self, name: &str, function: &ast::Function, signature: &Signature) -> String {
         let types = signature.params.iter().chain(std::iter::repeat(&None));
         let params: Vec<_> = function
             .params
@@ -353,11 +355,28 @@ impl Checker<'_> {
                 shown
             })
             .collect();
-        let result = match signature.result {
-            Some(ty) if ty != Type::Void => format!(" -> {}", self.show(ty)),
-            _ => String::new(),
+        let params = format!("({})", params.join(", "));
+        let result = signature.result.filter(|ty| *ty != Type::Void);
+        let result = result.map(|ty| self.show(ty));
+        format!("fn {}", self.declared(name, &params, result.as_deref()))
+    }
+
+    /// Puts the type of a result where this level writes it.
+    fn declared(&self, name: &str, params: &str, result: Option<&str>) -> String {
+        match result {
+            None => format!("{name}{params}"),
+            Some(ty) if self.is_high() => format!("{name}{params} -> {ty}"),
+            Some(ty) => format!("{ty} {name}{params}"),
+        }
+    }
+
+    /// A method, from its name and `(parameters)` or `(parameters) -> result`.
+    fn method_named(&self, name: &str, detail: &str, takes_values: bool) -> Completion {
+        let detail = match detail.split_once(" -> ") {
+            Some((params, result)) => self.declared(name, params, Some(result)),
+            None => self.declared(name, detail, None),
         };
-        format!("({}){result}", params.join(", "))
+        Completion::new(name, "method", detail).called(takes_values)
     }
 }
 

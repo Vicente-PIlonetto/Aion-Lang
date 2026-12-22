@@ -90,12 +90,12 @@ fn has(text: &str, wanted: &[&str], unwanted: &[&str]) {
 #[test]
 fn offers_what_is_in_scope() {
     let dir = workdir("scope");
-    let text = "levelDefine: medium\nimport std.io\nfn twice(x: int) -> int { return x * 2 }\n\
+    let text = "levelDefine: medium\nimport std.io\nfn int twice(x: int) { return x * 2 }\n\
                 fn main() {\n    let count = 3\n    if count > 1 { let inner = 1.5; println(inner) }\n    \
                 let name = c|\n    let later = 1\n}\n";
     assert_eq!(
         own(&dir, text),
-        ["count: int", "io", "twice: fn twice(x: int) -> int"]
+        ["count: int", "io", "twice: fn int twice(x: int)"]
     );
     // At the high level, types come from the values.
     let text = "fn half(x): return x / 2\ntotal = 1.5\nnames = [\"a\"]\nfor name in names:\n    print(|)\n";
@@ -144,14 +144,14 @@ fn offers_members() {
         "{methods:?}"
     );
     assert!(
-        methods.contains(&"pop: pop() -> int".to_string()),
+        methods.contains(&"pop: int pop()".to_string()),
         "{methods:?}"
     );
     assert_eq!(own_in("let n = 1\nn.|"), [] as [&str; 0]);
     // What changes a list needs a variable that can change.
     let reading = [
-        "contains: contains(value: int) -> bool",
-        "find: find(value: int) -> int",
+        "contains: bool contains(value: int)",
+        "find: int find(value: int)",
     ];
     assert_eq!(own_in("let list = [1]\nlist.|"), reading);
     assert_eq!(own_in("println([1].|)"), reading);
@@ -195,9 +195,9 @@ fn offers_modules_and_what_they_share() {
     fs::create_dir_all(dir.join("shapes/round")).unwrap();
     fs::create_dir_all(dir.join("notes")).unwrap();
     fs::write(dir.join("notes/readme.txt"), "").unwrap();
-    let shapes = "levelDefine: medium\nnamespace shapes.round.circle\npublic fn area(r: float) -> float { return r }\n\
+    let shapes = "levelDefine: medium\nnamespace shapes.round.circle\npublic fn float area(r: float) { return r }\n\
                   fn hidden() {}\npublic struct Ring { public size: int, secret: int }\n\
-                  public fn ring() -> Ring { return Ring(size: 1, secret: 2) }\n";
+                  public fn Ring ring() { return Ring(size: 1, secret: 2) }\n";
     fs::write(dir.join("shapes/round/circle.aion"), shapes).unwrap();
     fs::write(dir.join("tools.aion"), "public fn one(): return 1\n").unwrap();
     fs::write(dir.join("main.aion"), "").unwrap();
@@ -403,4 +403,25 @@ fn offers_types_of_errors() {
     let text =
         "struct NotFound:\n    path: string\ntry: raise NotFound(path: \"a\")\nexcept Not|: pass";
     assert_eq!(own(&dir, text), ["NotFound: struct NotFound"]);
+}
+
+#[test]
+fn offers_types_before_the_name_of_a_function() {
+    let text = "levelDefine: medium\nstruct Point { x: int }\n";
+    has(
+        &format!("{text}fn | "),
+        &["int", "list", "Point", "void"],
+        &["println", "true"],
+    );
+    has(
+        &format!("{text}public fn P| make() {{ }}"),
+        &["Point"],
+        &["println"],
+    );
+    assert_eq!(labels("fn |"), [] as [&str; 0]);
+    has(
+        &format!("{text}private |"),
+        &["enum", "fn", "struct"],
+        &["int"],
+    );
 }

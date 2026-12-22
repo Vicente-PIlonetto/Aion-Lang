@@ -184,6 +184,7 @@ impl<'a> Parser<'a> {
                         | TokenKind::Enum
                         | TokenKind::Fn
                         | TokenKind::Public
+                        | TokenKind::Private
                 );
             let parsed = if is_statement {
                 script_start.get_or_insert(self.peek().span);
@@ -247,7 +248,16 @@ impl<'a> Parser<'a> {
 
     fn item(&mut self, program: &mut Program) -> Parse<()> {
         let token = self.peek();
-        match token.kind {
+        // What is declared comes after `public` or `private`.
+        let kind = match token.kind {
+            TokenKind::Public | TokenKind::Private => match self.tokens[self.pos + 1].kind {
+                TokenKind::Struct => TokenKind::Struct,
+                TokenKind::Enum => TokenKind::Enum,
+                _ => TokenKind::Fn,
+            },
+            ref kind => kind.clone(),
+        };
+        match kind {
             TokenKind::Namespace => {
                 let is_first = *program == Program::default();
                 self.bump();
@@ -281,19 +291,11 @@ impl<'a> Parser<'a> {
                 let declaration = self.structure()?;
                 program.structs.push(declaration);
             }
-            TokenKind::Public if self.tokens[self.pos + 1].kind == TokenKind::Struct => {
-                let declaration = self.structure()?;
-                program.structs.push(declaration);
-            }
             TokenKind::Enum => {
                 let declaration = self.enumeration()?;
                 program.enums.push(declaration);
             }
-            TokenKind::Public if self.tokens[self.pos + 1].kind == TokenKind::Enum => {
-                let declaration = self.enumeration()?;
-                program.enums.push(declaration);
-            }
-            TokenKind::Fn | TokenKind::Public => {
+            TokenKind::Fn => {
                 let function = self.function()?;
                 program.functions.push(function);
             }
@@ -388,7 +390,7 @@ impl<'a> Parser<'a> {
     }
 
     fn structure(&mut self) -> Parse<Struct> {
-        let is_public = self.eat(&TokenKind::Public);
+        let is_public = self.visibility()?;
         self.expect(&TokenKind::Struct)?;
         let name = self.name("a struct name")?;
         let fields = self.in_block(|parser, _| parser.fields())?;
@@ -407,7 +409,7 @@ impl<'a> Parser<'a> {
                 self.bump();
                 return Ok(fields);
             }
-            let is_public = self.eat(&TokenKind::Public);
+            let is_public = self.visibility()?;
             let name = self.name("a field name")?;
             self.expect(&TokenKind::Colon)?;
             let ty = self.type_ref()?;
@@ -437,7 +439,7 @@ impl<'a> Parser<'a> {
     }
 
     fn enumeration(&mut self) -> Parse<Enum> {
-        let is_public = self.eat(&TokenKind::Public);
+        let is_public = self.visibility()?;
         self.expect(&TokenKind::Enum)?;
         let name = self.name("an enum name")?;
         let variants = self.in_block(|parser, _| parser.variants())?;
@@ -538,17 +540,61 @@ impl<'a> Parser<'a> {
         Ok(list)
     }
 
+    /// Parses `public` or `private`, if there is one. Without it, a declaration is private.
+    fn visibility(&mut self) -> Parse<bool> {
+        let is_public = self.at(&TokenKind::Public);
+        if is_public || self.at(&TokenKind::Private) {
+            self.bump();
+            let token = self.peek();
+            if matches!(token.kind, TokenKind::Public | TokenKind::Private) {
+                let message = "a declaration is either `public` or `private`, written once";
+                return Err(Diagnostic::error(token.span, message));
+            }
+        }
+        Ok(is_public)
+    }
+
+    /// Whether the type of a result comes next, before the name of a function.
+    fn at_result(&self) -> bool {
+        let next = &self.tokens[(self.pos + 1).min(self.tokens.len() - 1)].kind;
+        matches!(self.peek().kind, TokenKind::Ident(_))
+            && matches!(
+                next,
+                TokenKind::Ident(_) | TokenKind::Dot | TokenKind::LBracket
+            )
+    }
+
     fn function(&mut self) -> Parse<Function> {
-        let is_public = self.eat(&TokenKind::Public);
+        let is_public = self.visibility()?;
         self.expect(&TokenKind::Fn)?;
-        let name = self.name("a function name")?;
-        self.expect(&TokenKind::LParen)?;
-        let params = self.list_after(Vec::new(), Self::param)?;
-        let result = if self.eat(&TokenKind::Arrow) {
+        let start = self.peek().span;
+        let mut result = if self.at_result() {
             Some(self.type_ref()?)
         } else {
             None
         };
+        let name = self.name("a function name")?;
+        if let (true, Some(ty)) = (self.is_high(), &result) {
+            let message = "high-level files write the type of the result after the parameters";
+            self.diagnostics.push(
+                Diagnostic::error(start, message)
+                    .with_help(format!("write `fn {}(...) -> {ty}`", name.text)),
+            );
+        }
+        self.expect(&TokenKind::LParen)?;
+        let params = self.list_after(Vec::new(), Self::param)?;
+        if self.at(&TokenKind::Arrow) {
+            let arrow = self.bump().span;
+            let ty = self.type_ref()?;
+            if !self.is_high() {
+                let message = "the type of the result goes before the name of the function";
+                self.diagnostics.push(
+                    Diagnostic::error(arrow, message)
+                        .with_help(format!("write `fn {ty} {}(...)`", name.text)),
+                );
+            }
+            result = Some(ty);
+        }
         let throws = self.at(&TokenKind::Throws);
         if throws {
             let span = self.bump().span;
@@ -1154,7 +1200,11 @@ impl<'a> Parser<'a> {
         loop {
             match self.peek().kind {
                 TokenKind::Eof => return,
-                TokenKind::Fn | TokenKind::Struct | TokenKind::Enum | TokenKind::Public
+                TokenKind::Fn
+                | TokenKind::Struct
+                | TokenKind::Enum
+                | TokenKind::Public
+                | TokenKind::Private
                     if braces == 0 && self.pos > start && self.pos >= error =>
                 {
                     return;

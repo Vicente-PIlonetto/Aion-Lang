@@ -4,6 +4,9 @@
 
 ### Added
 
+- Medium and low files write the type of a result before the name of the function, as in
+  `fn int area(side: int)`, instead of `-> int` after it.
+- `private` before functions, structs, enums and fields, which is what they are without `public`.
 - The documentation teaches each level on its own: every lesson exists for high, medium and low,
   with its examples written and run at that level.
 - The VS Code extension suggests what fits while you type: variables, functions, fields, methods,

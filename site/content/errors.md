@@ -156,7 +156,7 @@ fn main() {
     }
 }
 
-fn half(n: int) -> int throws {
+fn int half(n: int) throws {
     if n % 2 != 0 { throw "the number is odd" }
     return n / 2
 }
@@ -181,7 +181,7 @@ fn main() {
     }
 }
 
-fn half(n: i32) -> i32 throws {
+fn i32 half(n: i32) throws {
     if n % 2 != 0 { throw "the number is odd" }
     return n / 2
 }
@@ -239,7 +239,7 @@ fn main() {
     println(half(7))
 }
 
-fn half(n: int) -> int throws {
+fn int half(n: int) throws {
     if n % 2 != 0 { throw "the number is odd" }
     return n / 2
 }
@@ -263,7 +263,7 @@ fn main() {
     println(half(7))
 }
 
-fn half(n: i32) -> i32 throws {
+fn i32 half(n: i32) throws {
     if n % 2 != 0 { throw "the number is odd" }
     return n / 2
 }
@@ -493,7 +493,7 @@ fn main() {
     println(share(10, 0))
 }
 
-fn share(total: int, people: int) -> int {
+fn int share(total: int, people: int) {
     println("sharing {total}")
     try {
         if people == 0 { throw "there is nobody" }
@@ -527,7 +527,7 @@ fn main() {
     println(share(10, 0))
 }
 
-fn share(total: i32, people: i32) -> i32 {
+fn i32 share(total: i32, people: i32) {
     println("sharing {total}")
     try {
         if people == 0 { throw "there is nobody" }
@@ -591,7 +591,7 @@ fn main() {
     println(average(10, 0))
 }
 
-fn average(total: int, count: int) -> int {
+fn int average(total: int, count: int) {
     return total / count
 }
 ```
@@ -609,7 +609,7 @@ fn main() {
     println(average(10, 0))
 }
 
-fn average(total: i32, count: i32) -> i32 {
+fn i32 average(total: i32, count: i32) {
     return total / count
 }
 ```

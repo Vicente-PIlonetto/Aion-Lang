@@ -44,7 +44,7 @@ fn main() {
     println(area(Shape.Empty))
 }
 
-fn area(shape: Shape) -> float {
+fn float area(shape: Shape) {
     match shape {
         Circle(r) => return 3.14 * r * r
         Rect(w, h) => return w * h
@@ -76,7 +76,7 @@ fn main() {
     println(area(Shape.Empty))
 }
 
-fn area(shape: Shape) -> f64 {
+fn f64 area(shape: Shape) {
     match shape {
         Circle(r) => return 3.14 * r * r
         Rect(w, h) => return w * h
@@ -229,7 +229,7 @@ fn main() {
     }
 }
 
-fn hours(day: int) -> int {
+fn int hours(day: int) {
     match day {
         1, 7 => return 0
         2, 3, 4, 5, 6 => return 8
@@ -260,7 +260,7 @@ fn main() {
     }
 }
 
-fn hours(day: i32) -> i32 {
+fn i32 hours(day: i32) {
     match day {
         1, 7 => return 0
         2, 3, 4, 5, 6 => return 8
