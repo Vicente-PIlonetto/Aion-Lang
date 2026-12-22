@@ -28,6 +28,8 @@ SANS = "Inter, 'Segoe UI', system-ui, -apple-system, sans-serif"
 MONO = "'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace"
 
 ERROR_DEMO = """\
+levelDefine: medium
+
 fn main() {
     let total = 6 * 7
     total = total + 1

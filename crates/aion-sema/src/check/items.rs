@@ -38,6 +38,8 @@ pub(super) struct Signature {
     pub is_public: bool,
     pub params: Vec<Option<Type>>,
     pub result: Option<Type>,
+    /// Whether the result type was left out and is not known yet.
+    pub is_pending: bool,
 }
 
 /// A struct or an enum.
@@ -59,7 +61,7 @@ pub(super) struct Variant<'a> {
 }
 
 impl Struct<'_> {
-    fn noun(&self) -> &'static str {
+    pub fn noun(&self) -> &'static str {
         if self.variants.is_some() {
             "enum"
         } else {
@@ -139,7 +141,17 @@ impl<'a> Checker<'a> {
                 is_public: function.is_public,
                 params: Vec::new(),
                 result: None,
+                is_pending: false,
             });
+            if function.is_script && self.module != 0 {
+                self.diagnostics.push(
+                    Diagnostic::error(
+                        function.name.span,
+                        "only the main file can have statements outside functions",
+                    )
+                    .with_help("move them into a function"),
+                );
+            }
         }
         for declaration in &module.program.structs {
             let item = self.declare_type(declaration.is_public, &declaration.name, None);
@@ -427,6 +439,9 @@ impl<'a> Checker<'a> {
             Some(ty) => self.resolve_type(ty),
             None => Some(Type::Void),
         };
+        let is_main = self.module == 0 && function.name.text == MAIN;
+        // High-level functions may leave the type for `check_functions` to find.
+        let is_pending = self.is_high() && function.result.is_none() && !is_main;
         if function.is_public {
             let user = format!("function `{}`", function.name.text);
             for (param, ty) in function.params.iter().zip(&params) {
@@ -437,7 +452,6 @@ impl<'a> Checker<'a> {
             }
         }
         let returns_value = result.is_some_and(|ty| ty != Type::Void);
-        let is_main = self.module == 0 && function.name.text == MAIN;
         if is_main && (returns_value || !params.is_empty()) {
             self.error(
                 function.name.span,
@@ -446,7 +460,8 @@ impl<'a> Checker<'a> {
         }
         let signature = &mut self.signatures[id.0];
         signature.params = params;
-        signature.result = result;
+        signature.result = result.filter(|_| !is_pending);
+        signature.is_pending = is_pending;
     }
 
     /// Reports a struct that `user`, which is public, would give to files that

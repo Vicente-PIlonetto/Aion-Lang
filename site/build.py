@@ -10,7 +10,6 @@ before committing them.
 
 The words after "```aion" say what an example is:
   (nothing)     a program
-  body          statements, to be put inside `main`
   error         a program the compiler must reject
   panic         a program that must panic
   file=NAME     one file of a program; the first is the main one
@@ -38,7 +37,7 @@ ADRS = sorted((ROOT / "docs/architecture/adr").glob("*.md"))
 SECTIONS = [
     ("Start here", ["install", "first-program"]),
     ("The language", ["variables", "numbers", "strings", "functions", "control-flow",
-                      "structs", "enums", "modules", "errors"]),
+                      "structs", "enums", "modules", "errors", "levels"]),
     ("Reference", ["command-line", "syntax", "grammar"]),
     ("The project", ["name", "roadmap", "changelog", "decisions"]),
 ]
@@ -87,8 +86,6 @@ def check_examples(path, bless):
             files.append((kind.removeprefix("file="), code))
             if following and following[1].startswith("aion file="):
                 continue
-        elif kind == "body":
-            files = [("main.aion", f"fn main() {{\n{code}}}\n")]
         elif kind in ("", "error", "panic"):
             files = [("main.aion", code)]
         else:
@@ -115,10 +112,10 @@ def check_examples(path, bless):
 # ---- Highlighting ----
 
 KEYWORDS = ("namespace import as public fn struct enum match let var return if else while loop for in "
-            "break continue true false").split()
+            "break continue true false and or not elif pass levelDefine").split()
 TYPES = "int uint i8 i16 i32 i64 u8 u16 u32 u64 float f64 bool string void".split()
 AION_TOKEN = re.compile(
-    r"(?P<comment>//[^\n]*|/\*.*?\*/)"
+    r"(?P<comment>(?://|#)[^\n]*|/\*.*?\*/)"
     r"|(?P<string>\"(?:\\.|\{[^{}\n]*\}|[^\"\\\n])*\")"
     r"|(?P<number>\b\d[\w]*(?:\.\d[\w]*)?)"
     rf"|(?P<keyword>\b(?:{'|'.join(KEYWORDS)})\b)"
@@ -402,13 +399,10 @@ def search_entries(name, content):
 
 
 HOME_PROGRAM = """\
-fn main() {
-    print(area(6, 7))
-}
+print(area(6, 7))
 
-fn area(width: int, height: int) -> int {
+fn area(width: int, height: int):
     return width * height
-}
 """
 
 

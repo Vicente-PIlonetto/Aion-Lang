@@ -1,8 +1,9 @@
 mod enums;
 mod items;
+mod results;
 mod structs;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::hir::{self, ArithOp, CompareOp, FunctionId, IntType, Local, LocalId, Type};
 use aion_ast::{self as ast, BinaryOp, UnaryOp};
@@ -34,28 +35,37 @@ pub fn check(modules: &[Module]) -> Result<hir::Program, Vec<(usize, Diagnostic)
         reported: Vec::new(),
         diagnostics: Vec::new(),
         scope: HashMap::new(),
+        declared: Vec::new(),
+        known: HashMap::new(),
         locals: Vec::new(),
         function: "",
         result: None,
+        current: FunctionId(0),
+        is_inferred: false,
+        returns_value: false,
+        waits_for: Vec::new(),
+        reports_cycles: false,
+        decides_late: false,
+        skipped_return: false,
         loops: Vec::new(),
         reachable: true,
     };
     let main = checker.items();
 
-    let mut functions = Vec::new();
-    checker.for_each_module(|checker, module| {
-        for function in &module.program.functions {
-            functions.push(checker.function(function, functions.len()));
-        }
-    });
+    let functions = checker.check_functions();
 
     let structs = checker.structs.iter().map(Struct::lower).collect();
     let mut errors = checker.reported;
     let Some(main) = main else {
         errors.push((
             0,
-            Diagnostic::error(Span::new(0, 0), "program has no `main` function")
-                .with_help("add `fn main() { }`"),
+            Diagnostic::error(Span::new(0, 0), "program has no `main` function").with_help(
+                if modules[0].program.level == ast::Level::High {
+                    "add statements outside the functions"
+                } else {
+                    "add `fn main() { }`"
+                },
+            ),
         ));
         errors.sort_by_key(|(module, _)| *module);
         return Err(errors);
@@ -90,6 +100,27 @@ struct Binding {
     local: Option<(LocalId, Type)>,
 }
 
+/// What the blocks of an `if` or `match` leave behind.
+#[derive(Default)]
+struct Branches<'a> {
+    /// The variables that got a value in every block whose end can be reached.
+    /// `None` if there is no such block.
+    variables: Option<HashSet<&'a str>>,
+}
+
+impl<'a> Branches<'a> {
+    /// Adds a block whose end can be reached.
+    fn add(&mut self, variables: HashSet<&'a str>) {
+        self.variables = Some(match self.variables.take() {
+            Some(mut common) => {
+                common.retain(|name| variables.contains(name));
+                common
+            }
+            None => variables,
+        });
+    }
+}
+
 struct Checker<'a> {
     modules: &'a [Module],
     /// The index of the module being checked.
@@ -108,9 +139,28 @@ struct Checker<'a> {
     // State of the function being checked.
     /// Every visible variable.
     scope: HashMap<&'a str, Binding>,
+    /// The names added to `scope` in the blocks around the current statement, in
+    /// order. Some may have left it already.
+    declared: Vec<&'a str>,
+    /// In high-level files, every variable that got a value so far, even where it
+    /// is out of scope. It keeps its type in the whole function.
+    known: HashMap<&'a str, Option<(LocalId, Type)>>,
     locals: Vec<Local>,
     function: &'a str,
     result: Option<Type>,
+    current: FunctionId,
+    /// Whether the current function leaves out its result type.
+    is_inferred: bool,
+    /// Whether the current function has a `return` with a value.
+    returns_value: bool,
+    /// The functions whose result the current one uses before it is known.
+    waits_for: Vec<FunctionId>,
+    /// Whether to report such uses, as they can never be resolved.
+    reports_cycles: bool,
+    /// Whether a `return` can decide the result type though one before it could not.
+    decides_late: bool,
+    /// Whether the type of a `return` before this point is unknown.
+    skipped_return: bool,
     /// For each loop around the current statement, whether a `break` that can
     /// run leaves it.
     loops: Vec<bool>,
@@ -132,6 +182,10 @@ impl<'a> Checker<'a> {
         }
     }
 
+    fn is_high(&self) -> bool {
+        self.modules[self.module].program.level == ast::Level::High
+    }
+
     fn is_function(&self, name: &str) -> bool {
         name == PRINT || matches!(self.item_named(name), Some(Item::Function(_)))
     }
@@ -142,17 +196,30 @@ impl<'a> Checker<'a> {
 
     fn function(&mut self, function: &'a ast::Function, index: usize) -> hir::Function {
         self.scope.clear();
+        self.declared.clear();
+        self.known.clear();
         self.locals.clear();
         let signature = self.signatures[index].clone();
         for (param, ty) in function.params.iter().zip(&signature.params) {
-            self.declare(&param.name, LocalKind::Param, *ty);
+            // Like in Python, parameters are variables in high-level files.
+            let kind = if self.is_high() {
+                LocalKind::Var
+            } else {
+                LocalKind::Param
+            };
+            self.declare(&param.name, kind, *ty);
         }
 
         self.function = &function.name.text;
         self.result = signature.result;
+        self.current = FunctionId(index);
+        self.is_inferred = self.is_high() && function.result.is_none() && !function.is_script;
+        self.returns_value = false;
+        self.skipped_return = false;
 
         let (body, completes) = self.block(&function.body);
-        let result = signature.result.unwrap_or(Type::Void);
+        self.finish_result(function);
+        let result = self.result.unwrap_or(Type::Void);
         if result != Type::Void && completes {
             let name = self.function;
             let result = self.show(result);
@@ -177,16 +244,21 @@ impl<'a> Checker<'a> {
     /// Checks a block in its own scope. Also returns whether running it can
     /// reach its end.
     fn block(&mut self, block: &'a ast::Block) -> (Vec<hir::Stmt>, bool) {
+        let (statements, completes, _) = self.block_and_variables(block);
+        (statements, completes)
+    }
+
+    /// Like `block`, and also returns the variables that have a value at its end
+    /// but are not visible before it.
+    fn block_and_variables(
+        &mut self,
+        block: &'a ast::Block,
+    ) -> (Vec<hir::Stmt>, bool, HashSet<&'a str>) {
         let mut statements = Vec::new();
         let mut completes = true;
-        let mut declared = Vec::new();
+        let outer = self.declared.len();
         let block_reachable = self.reachable;
         for statement in &block.statements {
-            if let ast::Stmt::Let { name, .. } = statement {
-                if !self.scope.contains_key(name.text.as_str()) {
-                    declared.push(name.text.as_str());
-                }
-            }
             self.reachable = block_reachable && completes;
             let (checked, statement_completes) = self.statement(statement);
             // Failed statements are dropped, which is safe because each one
@@ -195,10 +267,40 @@ impl<'a> Checker<'a> {
             completes &= statement_completes;
         }
         self.reachable = block_reachable;
-        for name in declared {
-            self.scope.remove(name);
+        let mut variables = HashSet::new();
+        for name in self.declared.drain(outer..) {
+            if self.scope.remove(name).is_some() {
+                variables.insert(name);
+            }
         }
-        (statements, completes)
+        (statements, completes, variables)
+    }
+
+    /// Checks one of the blocks of an `if` or `match`, of which one runs.
+    fn branch(&mut self, block: &'a ast::Block, branches: &mut Branches<'a>) -> Vec<hir::Stmt> {
+        let (statements, completes, variables) = self.block_and_variables(block);
+        if completes {
+            branches.add(variables);
+        }
+        statements
+    }
+
+    /// In high-level files, a variable stays after an `if` or `match` if every
+    /// path through it gave it a value. Returns whether there is such a path.
+    fn join(&mut self, branches: Branches<'a>) -> bool {
+        let Some(variables) = branches.variables else {
+            return false;
+        };
+        if self.is_high() {
+            for name in variables {
+                if let Some(local) = self.known.get(name).copied() {
+                    let kind = LocalKind::Var;
+                    self.scope.insert(name, Binding { kind, local });
+                    self.declared.push(name);
+                }
+            }
+        }
+        true
     }
 
     /// Checks a statement. Also returns whether running it can continue with
@@ -210,22 +312,17 @@ impl<'a> Checker<'a> {
                 branches,
                 otherwise,
             } => {
-                let mut completes = false;
+                let mut paths = Branches::default();
                 let mut checked = Vec::new();
                 for branch in branches {
                     let condition = self.condition(&branch.condition);
-                    let (body, body_completes) = self.block(&branch.body);
-                    completes |= body_completes;
+                    let body = self.branch(&branch.body, &mut paths);
                     checked.extend(condition.map(|condition| (condition, body)));
                 }
                 let otherwise = match otherwise {
-                    Some(block) => {
-                        let (body, body_completes) = self.block(block);
-                        completes |= body_completes;
-                        body
-                    }
+                    Some(block) => self.branch(block, &mut paths),
                     None => {
-                        completes = true;
+                        paths.add(HashSet::new());
                         Vec::new()
                     }
                 };
@@ -233,7 +330,7 @@ impl<'a> Checker<'a> {
                     branches: checked,
                     otherwise,
                 };
-                (Some(statement), completes)
+                (Some(statement), self.join(paths))
             }
             ast::Stmt::While { condition, body } => {
                 let condition = self.condition(condition);
@@ -336,6 +433,7 @@ impl<'a> Checker<'a> {
                 ty,
                 value,
             } => {
+                let written = ty.is_some();
                 let annotation = ty.as_ref().map(|ty| self.value_type(ty));
                 // The value is checked first, so it cannot refer to the
                 // variable being declared.
@@ -347,12 +445,43 @@ impl<'a> Checker<'a> {
                         (value.as_ref().map(|value| value.ty), value)
                     }
                 };
+                if !written && self.modules[self.module].program.level == ast::Level::Low {
+                    let mut diagnostic =
+                        Diagnostic::error(name.span, "variables need a type in low-level files");
+                    if let Some(ty) = ty {
+                        let ty = self.show(ty);
+                        diagnostic =
+                            diagnostic.with_help(format!("write it, as in `{}: {ty}`", name.text));
+                    }
+                    self.diagnostics.push(diagnostic);
+                }
                 let kind = if *mutable {
                     LocalKind::Var
                 } else {
                     LocalKind::Let
                 };
                 let id = self.declare(name, kind, ty);
+                Some(hir::Stmt::Store {
+                    local: id?,
+                    path: Vec::new(),
+                    value: value?,
+                })
+            }
+            ast::Stmt::Assign {
+                target,
+                op: None,
+                value,
+            } if self.creates(target) => {
+                let name = &target.variable;
+                let known = self.known.get(name.text.as_str()).copied().flatten();
+                let wanted = known.map(|(_, ty)| ty);
+                let value = self.expr(value, wanted);
+                let value = match wanted {
+                    Some(_) => self.expect(value, wanted),
+                    None => self.storable(value),
+                };
+                let ty = wanted.or(value.as_ref().map(|value| value.ty));
+                let id = self.declare(name, LocalKind::Var, ty);
                 Some(hir::Stmt::Store {
                     local: id?,
                     path: Vec::new(),
@@ -374,7 +503,7 @@ impl<'a> Checker<'a> {
                 };
                 Some(place.store(value))
             }
-            ast::Stmt::Return { span, value: None } => match self.result? {
+            ast::Stmt::Return { span, value: None } => match self.result_of_bare_return()? {
                 Type::Void => Some(hir::Stmt::Return(None)),
                 ty => {
                     let ty = self.show(ty);
@@ -386,14 +515,31 @@ impl<'a> Checker<'a> {
                 value: Some(value), ..
             } => {
                 let span = value.span;
+                let is_inferred = self.is_inferred;
                 let value = self.expr(value, self.result);
+                let value = self.infer_result(value);
                 let result = self.result?;
                 if result == Type::Void {
                     let name = self.function;
                     self.error(span, format!("function `{name}` does not return a value"));
                     return None;
                 }
-                Some(hir::Stmt::Return(Some(self.expect(value, Some(result))?)))
+                let value = value?;
+                if is_inferred && value.ty != result {
+                    let (wanted, found) = (self.show(result), self.show(value.ty));
+                    let help = format!(
+                        "the first `return` decided the type; to choose another, \
+                         write it after the parameters, as in `-> {found}`"
+                    );
+                    self.diagnostics.push(
+                        Diagnostic::error(span, format!("expected `{wanted}`, found `{found}`"))
+                            .with_help(help),
+                    );
+                    return None;
+                }
+                Some(hir::Stmt::Return(Some(
+                    self.expect(Some(value), Some(result))?,
+                )))
             }
             ast::Stmt::Expr(expr) => Some(hir::Stmt::Expr(self.expr(expr, None)?)),
             _ => unreachable!("`statement` handles statements with blocks"),
@@ -414,16 +560,77 @@ impl<'a> Checker<'a> {
             self.error(name.span, format!("`{name_text}` is already declared"));
             return None;
         }
-        let local = ty.map(|ty| {
-            let id = LocalId(self.locals.len());
-            self.locals.push(Local {
-                name: name.text.clone(),
-                ty,
-            });
-            (id, ty)
+        let known = self.known.get(name.text.as_str()).copied().flatten();
+        let is_kept = self.is_high() && matches!(kind, LocalKind::Var);
+        if let Some((_, known)) =
+            known.filter(|(_, known)| is_kept && ty.is_some_and(|ty| ty != *known))
+        {
+            let (name_text, known) = (&name.text, self.show(known));
+            self.error(
+                name.span,
+                format!("`{name_text}` is `{known}` elsewhere in this function"),
+            );
+        }
+        let local = known.filter(|_| is_kept).or_else(|| {
+            ty.map(|ty| {
+                let id = LocalId(self.locals.len());
+                self.locals.push(Local {
+                    name: name.text.clone(),
+                    ty,
+                });
+                (id, ty)
+            })
         });
         self.scope.insert(&name.text, Binding { kind, local });
+        self.declared.push(&name.text);
+        if is_kept {
+            self.known.insert(&name.text, local);
+        }
         local.map(|(id, _)| id)
+    }
+
+    /// Whether an assignment gives a high-level variable its first value.
+    fn creates(&self, target: &ast::Place) -> bool {
+        let name = target.variable.text.as_str();
+        self.is_high()
+            && target.fields.is_empty()
+            && !self.scope.contains_key(name)
+            && !self.is_function(name)
+            && !matches!(self.item_named(name), Some(Item::Struct(_)))
+    }
+
+    /// Reports the use of a variable that is not in scope.
+    fn unknown_name(&mut self, name: &str, span: Span, help: Option<String>) {
+        if self.known.contains_key(name) {
+            self.diagnostics.push(
+                Diagnostic::error(span, format!("`{name}` may have no value here"))
+                    .with_help("give it a value before, so that every path to this line sets it"),
+            );
+            return;
+        }
+        let functions = &self.modules[self.module].program.functions;
+        let is_outside = functions.iter().any(|function| {
+            function.is_script
+                && function
+                    .body
+                    .statements
+                    .iter()
+                    .any(|statement| match statement {
+                        ast::Stmt::Assign { target, .. } => target.variable.text == name,
+                        ast::Stmt::Let { name: found, .. } => found.text == name,
+                        _ => false,
+                    })
+        });
+        let help = if is_outside && self.function != MAIN {
+            Some("functions do not see the variables outside them; pass it as a parameter".into())
+        } else if matches!(name, "True" | "False") {
+            Some(format!("it is written `{}`", name.to_lowercase()))
+        } else {
+            help
+        };
+        let mut diagnostic = Diagnostic::error(span, format!("unknown name `{name}`"));
+        diagnostic.help = help;
+        self.diagnostics.push(diagnostic);
     }
 
     /// Finds the variable an assignment changes.
@@ -441,11 +648,16 @@ impl<'a> Checker<'a> {
                 self.error(target.span, format!("type `{name}` cannot be assigned to"));
                 return None;
             }
-            self.diagnostics.push(
-                Diagnostic::error(target.span, format!("unknown name `{name}`"))
-                    .with_help(format!("declare it first, as in `var {name} = ...`")),
-            );
+            let example = if self.is_high() { "" } else { "var " };
+            let help = format!("declare it first, as in `{example}{name} = ...`");
+            self.unknown_name(name, target.span, Some(help));
             return None;
+        };
+        let is_high = self.is_high();
+        let copy = if is_high {
+            "copy it into another variable first"
+        } else {
+            "copy it into a `var` first"
         };
         let (message, help) = match binding.kind {
             LocalKind::Var => return binding.local,
@@ -453,17 +665,18 @@ impl<'a> Checker<'a> {
                 format!("`{name}` is declared with `let` and cannot change"),
                 "declare it with `var` instead",
             ),
-            LocalKind::Param => (
-                format!("parameter `{name}` cannot change"),
-                "copy it into a `var` first",
-            ),
+            LocalKind::Param => (format!("parameter `{name}` cannot change"), copy),
             LocalKind::Loop => (
                 format!("loop variable `{name}` cannot change"),
-                "copy it into a `var`, or use `while` to control the steps",
+                if is_high {
+                    "copy it into another variable, or use `while` to control the steps"
+                } else {
+                    "copy it into a `var`, or use `while` to control the steps"
+                },
             ),
             LocalKind::Pattern => (
                 format!("`{name}` comes from a `match` and cannot change"),
-                "copy it into a `var` first",
+                copy,
             ),
         };
         self.diagnostics
@@ -533,14 +746,18 @@ impl<'a> Checker<'a> {
                     let (id, ty) = binding.local?;
                     (hir::ExprKind::Local(id), ty)
                 } else {
-                    let message = if self.is_type(name) {
+                    let message = if self.known.contains_key(name.as_str()) {
+                        self.unknown_name(name, expr.span, None);
+                        return None;
+                    } else if self.is_type(name) {
                         format!("type `{name}` is not a value")
                     } else if self.is_function(name) {
                         format!("function `{name}` must be called")
                     } else if self.module_named(name).is_some() {
                         format!("module `{name}` is not a value")
                     } else {
-                        format!("unknown name `{name}`")
+                        self.unknown_name(name, expr.span, None);
+                        return None;
                     };
                     self.error(expr.span, message);
                     return None;
@@ -868,7 +1085,10 @@ impl<'a> Checker<'a> {
     ) -> Option<(hir::ExprKind, Type)> {
         let signature = self.signatures[id.0].clone();
         let args = self.typed_arguments(name, args, &signature.params, span)?;
-        Some((hir::ExprKind::Call(id, args), signature.result?))
+        Some((
+            hir::ExprKind::Call(id, args),
+            self.result_of(id, name, span)?,
+        ))
     }
 
     /// Checks the arguments of something that takes values of these types.

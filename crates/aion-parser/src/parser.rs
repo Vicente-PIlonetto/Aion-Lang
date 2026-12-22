@@ -1,7 +1,7 @@
 use aion_ast::{
     Arg, BinaryOp, Block, Branch, Case, Enum, Expr, ExprKind, Field, Function, Import, ImportKind,
-    Name, Param, Path, Pattern, Place, Program, Stmt, Struct, TemplatePart, TypeRef, UnaryOp,
-    Variant,
+    Level, Name, Param, Path, Pattern, Place, Program, Stmt, Struct, TemplatePart, TypeRef,
+    UnaryOp, Variant,
 };
 use aion_diagnostics::{Diagnostic, Span};
 use aion_lexer::{Token, TokenKind};
@@ -18,9 +18,10 @@ const COMPARISON: u8 = 3;
 /// guarantees. On failure, returns every error found.
 ///
 /// The deepest nesting it accepts takes up to 3 MiB of stack in debug builds.
-pub fn parse(tokens: &[Token]) -> Result<Program, Vec<Diagnostic>> {
+pub fn parse(tokens: &[Token], level: Level) -> Result<Program, Vec<Diagnostic>> {
     let mut parser = Parser {
         tokens,
+        level,
         pos: 0,
         diagnostics: Vec::new(),
         nesting: 0,
@@ -28,6 +29,7 @@ pub fn parse(tokens: &[Token]) -> Result<Program, Vec<Diagnostic>> {
         parens: 0,
         blocks: 0,
         unclosed_block: false,
+        stopped: false,
     };
     let program = parser.program();
     if parser.diagnostics.is_empty() {
@@ -41,6 +43,7 @@ type Parse<T> = Result<T, Diagnostic>;
 
 struct Parser<'a> {
     tokens: &'a [Token],
+    level: Level,
     pos: usize,
     diagnostics: Vec<Diagnostic>,
     /// Current expression recursion depth.
@@ -54,6 +57,9 @@ struct Parser<'a> {
     blocks: usize,
     /// Whether a block that is never closed was reported.
     unclosed_block: bool,
+    /// Whether the file is written in another way, so that going on would only
+    /// repeat that.
+    stopped: bool,
 }
 
 impl<'a> Parser<'a> {
@@ -63,6 +69,19 @@ impl<'a> Parser<'a> {
 
     fn at(&self, kind: &TokenKind) -> bool {
         self.peek().kind == *kind
+    }
+
+    fn is_high(&self) -> bool {
+        self.level == Level::High
+    }
+
+    /// Whether the current token ends the innermost block.
+    fn at_close(&self) -> bool {
+        self.at(if self.is_high() {
+            &TokenKind::Dedent
+        } else {
+            &TokenKind::RBrace
+        })
     }
 
     /// Consumes the current token. `Eof` is never passed.
@@ -116,24 +135,81 @@ impl<'a> Parser<'a> {
     // Files and declarations
 
     fn program(&mut self) -> Program {
-        let mut program = Program {
-            namespace: None,
-            imports: Vec::new(),
-            structs: Vec::new(),
-            enums: Vec::new(),
-            functions: Vec::new(),
-        };
+        let mut program = Program::default();
+        let mut script = Vec::new();
+        let mut script_start = None;
         loop {
-            while self.eat(&TokenKind::Semicolon) {}
+            while self.eat(&TokenKind::Semicolon) || self.eat(&TokenKind::Dedent) {}
             if self.at(&TokenKind::Eof) {
-                return program;
+                break;
             }
             let start = self.pos;
-            if let Err(diagnostic) = self.item(&mut program) {
+            let is_statement = self.is_high()
+                && !matches!(
+                    self.peek().kind,
+                    TokenKind::Namespace
+                        | TokenKind::Import
+                        | TokenKind::Struct
+                        | TokenKind::Enum
+                        | TokenKind::Fn
+                        | TokenKind::Public
+                );
+            let parsed = if is_statement {
+                script_start.get_or_insert(self.peek().span);
+                self.statement(&mut script)
+            } else if script_start.is_some()
+                && matches!(self.peek().kind, TokenKind::Namespace | TokenKind::Import)
+            {
+                let keyword = self.peek().kind.describe();
+                Err(Diagnostic::error(
+                    self.peek().span,
+                    format!("{keyword} must come before statements"),
+                ))
+            } else {
+                self.item(&mut program)
+            };
+            if let Err(diagnostic) = parsed {
                 self.diagnostics.push(diagnostic);
-                self.recover_to_item(start);
+                if self.is_high() {
+                    self.recover_to_statement(start);
+                } else {
+                    self.recover_to_item(start);
+                }
             }
         }
+        if let Some(span) = script_start {
+            self.add_script(&mut program, script, span);
+        }
+        program.level = self.level;
+        program
+    }
+
+    /// Makes a `main` function of the statements outside functions.
+    fn add_script(&mut self, program: &mut Program, statements: Vec<Stmt>, start: Span) {
+        let main = program.functions.iter().find(|f| f.name.text == "main");
+        if let Some(main) = main {
+            self.diagnostics.push(
+                Diagnostic::error(
+                    main.name.span,
+                    "statements outside functions already are the `main` of this file",
+                )
+                .with_help("give this function another name, or move them into it"),
+            );
+        }
+        program.functions.push(Function {
+            is_public: false,
+            name: Name {
+                text: "main".to_string(),
+                span: start,
+            },
+            params: Vec::new(),
+            result: None,
+            body: Block {
+                statements,
+                close: self.peek().span,
+            },
+            is_script: true,
+        });
     }
 
     fn item(&mut self, program: &mut Program) -> Parse<()> {
@@ -188,9 +264,16 @@ impl<'a> Parser<'a> {
                 let function = self.function()?;
                 program.functions.push(function);
             }
+            _ if self.at_level() => return Err(misplaced_level(token.span)),
             _ => return Err(self.unexpected("a function, struct or enum")),
         }
         Ok(())
+    }
+
+    /// Whether a line such as `levelDefine: medium` comes next.
+    fn at_level(&self) -> bool {
+        matches!(&self.peek().kind, TokenKind::Ident(name) if TokenKind::is_level_keyword(name))
+            && self.tokens[self.pos + 1].kind == TokenKind::Colon
     }
 
     fn import_after_keyword(&mut self) -> Parse<Import> {
@@ -252,16 +335,21 @@ impl<'a> Parser<'a> {
         let is_public = self.eat(&TokenKind::Public);
         self.expect(&TokenKind::Struct)?;
         let name = self.name("a struct name")?;
-        self.expect(&TokenKind::LBrace)?;
+        let fields = self.in_block(|parser, _| parser.fields())?;
+        Ok(Struct {
+            is_public,
+            name,
+            fields,
+        })
+    }
+
+    fn fields(&mut self) -> Parse<Vec<Field>> {
         let mut fields = Vec::new();
         loop {
             while self.eat(&TokenKind::Semicolon) {}
-            if self.eat(&TokenKind::RBrace) {
-                return Ok(Struct {
-                    is_public,
-                    name,
-                    fields,
-                });
+            if self.at_close() {
+                self.bump();
+                return Ok(fields);
             }
             let is_public = self.eat(&TokenKind::Public);
             let name = self.name("a field name")?;
@@ -296,16 +384,21 @@ impl<'a> Parser<'a> {
         let is_public = self.eat(&TokenKind::Public);
         self.expect(&TokenKind::Enum)?;
         let name = self.name("an enum name")?;
-        self.expect(&TokenKind::LBrace)?;
+        let variants = self.in_block(|parser, _| parser.variants())?;
+        Ok(Enum {
+            is_public,
+            name,
+            variants,
+        })
+    }
+
+    fn variants(&mut self) -> Parse<Vec<Variant>> {
         let mut variants = Vec::new();
         loop {
             while self.eat(&TokenKind::Semicolon) {}
-            if self.eat(&TokenKind::RBrace) {
-                return Ok(Enum {
-                    is_public,
-                    name,
-                    variants,
-                });
+            if self.at_close() {
+                self.bump();
+                return Ok(variants);
             }
             let name = self.name("a variant name")?;
             let values = if self.eat(&TokenKind::LParen) {
@@ -361,6 +454,7 @@ impl<'a> Parser<'a> {
             params,
             result,
             body,
+            is_script: false,
         })
     }
 
@@ -382,18 +476,81 @@ impl<'a> Parser<'a> {
     /// Parses a block. A statement cannot start with `follower`, a token that
     /// may come after the block, so finding it means the `}` is missing.
     fn block_ending_at(&mut self, follower: Option<&TokenKind>) -> Parse<Block> {
-        self.in_braces(|parser, open| parser.block_after(open, follower))
+        if self.is_high() && self.at(&TokenKind::Colon) {
+            let next = &self.tokens[self.pos + 1];
+            if !next.newline_before && next.kind != TokenKind::Eof {
+                self.bump();
+                return self.inline_block();
+            }
+        }
+        self.in_block(|parser, open| parser.block_after(open, follower))
     }
 
-    /// Runs `parse` after a `{`, whose span it receives.
-    fn in_braces<T>(&mut self, parse: impl FnOnce(&mut Self, Span) -> Parse<T>) -> Parse<T> {
-        if self.at(&TokenKind::LBrace) && self.blocks == MAX_BLOCKS {
+    /// Parses the statements after a `:` on the same line.
+    fn inline_block(&mut self) -> Parse<Block> {
+        let mut statements = Vec::new();
+        loop {
+            let token = self.peek();
+            let has_block = matches!(
+                token.kind,
+                TokenKind::If
+                    | TokenKind::While
+                    | TokenKind::Loop
+                    | TokenKind::For
+                    | TokenKind::Match
+            );
+            if has_block {
+                return Err(Diagnostic::error(
+                    token.span,
+                    "a block on the same line can only hold simple statements",
+                )
+                .with_help("put it on the next line, with more indentation"));
+            }
+            self.unended_statement(&mut statements)?;
+            let continues = self.at(&TokenKind::Semicolon)
+                && !self.tokens[self.pos + 1].newline_before
+                && self.tokens[self.pos + 1].kind != TokenKind::Eof;
+            if !continues {
+                let close = self.tokens[self.pos - 1].span;
+                return Ok(Block { statements, close });
+            }
+            self.bump();
+        }
+    }
+
+    /// Runs `parse` at the start of a block, after its `{` or its indentation.
+    /// `parse` receives the span of what opened it and consumes what closes it.
+    fn in_block<T>(&mut self, parse: impl FnOnce(&mut Self, Span) -> Parse<T>) -> Parse<T> {
+        let open = if self.is_high() {
+            if self.at(&TokenKind::LBrace) {
+                self.stopped = true;
+                return Err(Diagnostic::error(
+                    self.peek().span,
+                    "blocks are written with `:` and indentation in high-level files",
+                )
+                .with_help("to use braces, make `levelDefine: medium` the first line"));
+            }
+            let colon = self.expect(&TokenKind::Colon)?.span;
+            if !self.at(&TokenKind::Indent) {
+                return Err(
+                    Diagnostic::error(self.peek().span, "expected an indented block")
+                        .with_help("indent the lines of the block, or write `pass` if it is empty"),
+                );
+            }
+            colon
+        } else {
+            if !self.at(&TokenKind::LBrace) {
+                return Err(self.unexpected(&TokenKind::LBrace.describe()));
+            }
+            self.peek().span
+        };
+        if self.blocks == MAX_BLOCKS {
             return Err(
                 Diagnostic::error(self.peek().span, "blocks are nested too deeply")
                     .with_help("move the inner blocks to a function"),
             );
         }
-        let open = self.expect(&TokenKind::LBrace)?.span;
+        self.bump();
         self.blocks += 1;
         let parsed = parse(self, open);
         self.blocks -= 1;
@@ -415,7 +572,7 @@ impl<'a> Parser<'a> {
         let mut statements = Vec::new();
         loop {
             while self.eat(&TokenKind::Semicolon) {}
-            if self.at(&TokenKind::RBrace) {
+            if self.at_close() {
                 let close = self.bump().span;
                 return Ok(Block { statements, close });
             }
@@ -437,26 +594,46 @@ impl<'a> Parser<'a> {
                 return Ok(Block { statements, close });
             }
             let start = self.pos;
-            match self.statement() {
-                Ok(statement) => statements.push(statement),
-                Err(diagnostic) => {
-                    self.diagnostics.push(diagnostic);
-                    self.recover_to_statement(start);
-                }
+            if let Err(diagnostic) = self.statement(&mut statements) {
+                self.diagnostics.push(diagnostic);
+                self.recover_to_statement(start);
             }
         }
     }
 
-    fn statement(&mut self) -> Parse<Stmt> {
-        let statement = self.unended_statement()?;
-        self.end_of_line()?;
-        Ok(statement)
+    /// Parses a statement and adds it to `statements`. `pass` adds nothing.
+    fn statement(&mut self, statements: &mut Vec<Stmt>) -> Parse<()> {
+        let first = &self.peek().kind;
+        self.unended_statement(statements)?;
+        self.end_of_line().map_err(|diagnostic| match first {
+            TokenKind::Ident(name) if name == "def" => {
+                diagnostic.with_help("functions are declared with `fn`")
+            }
+            _ => diagnostic,
+        })
     }
 
     /// Parses a statement without checking what follows it.
-    fn unended_statement(&mut self) -> Parse<Stmt> {
+    fn unended_statement(&mut self, statements: &mut Vec<Stmt>) -> Parse<()> {
         let token = self.peek();
-        Ok(match token.kind {
+        let statement = match token.kind {
+            TokenKind::Pass if self.is_high() => {
+                self.bump();
+                return Ok(());
+            }
+            TokenKind::Indent => {
+                return Err(Diagnostic::error(token.span, "unexpected indentation")
+                    .with_help("only the lines of a block, after a `:`, have more indentation"));
+            }
+            TokenKind::Let | TokenKind::Var if self.is_high() => {
+                let keyword = token.kind.describe();
+                return Err(Diagnostic::error(
+                    token.span,
+                    "variables are declared by giving them a value in high-level files",
+                )
+                .with_help(format!("remove {keyword}")));
+            }
+            _ if self.at_level() => return Err(misplaced_level(token.span)),
             TokenKind::Let => self.declaration(false)?,
             TokenKind::Var => self.declaration(true)?,
             TokenKind::Return => {
@@ -495,13 +672,15 @@ impl<'a> Parser<'a> {
             TokenKind::Continue => Stmt::Continue(self.bump().span),
             TokenKind::Match => self.match_statement()?,
             _ => self.assignment_or_expression()?,
-        })
+        };
+        statements.push(statement);
+        Ok(())
     }
 
     fn match_statement(&mut self) -> Parse<Stmt> {
         self.bump();
         let subject = self.expression()?;
-        let (cases, otherwise) = self.in_braces(Self::cases)?;
+        let (cases, otherwise) = self.in_block(Self::cases)?;
         Ok(Stmt::Match {
             subject,
             cases,
@@ -515,7 +694,8 @@ impl<'a> Parser<'a> {
         let mut otherwise = None;
         loop {
             while self.eat(&TokenKind::Semicolon) {}
-            if self.eat(&TokenKind::RBrace) {
+            if self.at_close() {
+                self.bump();
                 return Ok((cases, otherwise));
             }
             if self.at(&TokenKind::Eof) {
@@ -542,13 +722,18 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// Parses `=>` and the block or single statement after it.
+    /// Parses `=>` and the block or single statement after it. In high-level
+    /// files, a case has a block like any other.
     fn case_body(&mut self) -> Parse<Block> {
+        if self.is_high() {
+            return self.block();
+        }
         self.expect(&TokenKind::FatArrow)?;
         if self.at(&TokenKind::LBrace) {
             return self.block();
         }
-        let statements = vec![self.unended_statement()?];
+        let mut statements = Vec::new();
+        self.unended_statement(&mut statements)?;
         let close = self.tokens[self.pos - 1].span;
         Ok(Block { statements, close })
     }
@@ -587,13 +772,22 @@ impl<'a> Parser<'a> {
     fn if_statement(&mut self) -> Parse<Stmt> {
         let mut branches = Vec::new();
         let mut otherwise = None;
-        while self.eat(&TokenKind::If) {
+        while self.eat(&TokenKind::If) || self.eat(&TokenKind::Elif) {
             branches.push(Branch {
                 condition: self.expression()?,
                 body: self.branch_body()?,
             });
+            if self.is_high() && self.at(&TokenKind::Elif) {
+                continue;
+            }
             if !self.eat(&TokenKind::Else) {
                 break;
+            }
+            if self.is_high() && self.at(&TokenKind::If) {
+                return Err(Diagnostic::error(
+                    self.tokens[self.pos - 1].span.to(self.peek().span),
+                    "`else if` is written `elif` in high-level files",
+                ));
             }
             if !self.at(&TokenKind::If) {
                 otherwise = Some(self.block()?);
@@ -627,6 +821,22 @@ impl<'a> Parser<'a> {
     fn assignment_or_expression(&mut self) -> Parse<Stmt> {
         let starts_with_name = matches!(self.peek().kind, TokenKind::Ident(_));
         let expr = self.expression()?;
+        let is_typed = self.is_high() && self.at(&TokenKind::Colon) && !self.peek().newline_before;
+        if let (true, ExprKind::Name(text)) = (is_typed, &expr.kind) {
+            let name = Name {
+                text: text.clone(),
+                span: expr.span,
+            };
+            self.bump();
+            let ty = Some(self.type_ref()?);
+            self.expect(&TokenKind::Assign)?;
+            return Ok(Stmt::Let {
+                name,
+                mutable: true,
+                ty,
+                value: self.expression()?,
+            });
+        }
         let Some(op) = assignment_operator(self.peek()) else {
             return Ok(Stmt::Expr(expr));
         };
@@ -686,21 +896,38 @@ impl<'a> Parser<'a> {
     fn recover_to_statement(&mut self, start: usize) {
         let error = self.pos;
         let (mut braces, mut parens) = (0usize, 0usize);
+        if self.stopped {
+            self.pos = self.tokens.len() - 1;
+            return;
+        }
         self.pos = start;
+        let (open, close) = if self.is_high() {
+            (TokenKind::Indent, TokenKind::Dedent)
+        } else {
+            (TokenKind::LBrace, TokenKind::RBrace)
+        };
         loop {
             let token = self.peek();
             let past_error = self.pos > start && self.pos >= error;
-            // An `else` belongs to the broken statement even on its own line.
-            let may_start = token.newline_before && token.kind != TokenKind::Else;
+            // These belong to the broken statement even on a line of their own.
+            let continues = matches!(
+                token.kind,
+                TokenKind::Else | TokenKind::Elif | TokenKind::Indent
+            );
+            let may_start = token.newline_before && !continues;
+            if matches!(token.kind, TokenKind::Indent | TokenKind::Dedent) {
+                // Indentation has a meaning only outside parentheses.
+                parens = 0;
+            }
             if past_error && braces == 0 && parens == 0 && may_start {
                 return;
             }
-            match token.kind {
+            match &token.kind {
                 TokenKind::Eof => return,
-                TokenKind::RBrace if braces == 0 => return,
+                kind if *kind == close && braces == 0 => return,
                 TokenKind::Semicolon if past_error && braces == 0 => return,
-                TokenKind::LBrace => braces += 1,
-                TokenKind::RBrace => braces -= 1,
+                kind if *kind == open => braces += 1,
+                kind if *kind == close => braces -= 1,
                 TokenKind::LParen => parens += 1,
                 TokenKind::RParen => parens = parens.saturating_sub(1),
                 _ => {}
@@ -740,9 +967,31 @@ impl<'a> Parser<'a> {
         self.expr(0)
     }
 
+    /// Parses `not` and its operand, which reaches to the next `and` or `or`.
+    fn negation(&mut self) -> Parse<Expr> {
+        if self.nesting == MAX_NESTING {
+            return Err(too_complex(self.peek().span));
+        }
+        self.nesting += 1;
+        let start = self.bump().span;
+        let operand = self.expr(COMPARISON)?;
+        self.nesting -= 1;
+        Ok(Expr {
+            span: start.to(operand.span),
+            kind: ExprKind::Unary {
+                op: UnaryOp::Not,
+                operand: Box::new(operand),
+            },
+        })
+    }
+
     /// Pratt parser: parses operators that bind at least as tightly as `min`.
     fn expr(&mut self, min: u8) -> Parse<Expr> {
-        let mut lhs = self.unary()?;
+        let mut lhs = if self.at(&TokenKind::Not) && min <= COMPARISON {
+            self.negation()?
+        } else {
+            self.unary()?
+        };
         let mut after_comparison = false;
         loop {
             let token = self.peek();
@@ -760,7 +1009,10 @@ impl<'a> Parser<'a> {
                     token.span,
                     "comparison operators cannot be chained",
                 )
-                .with_help("group them with parentheses or join them with `&&`"));
+                .with_help(format!(
+                    "group them with parentheses or join them with {}",
+                    if self.is_high() { "`and`" } else { "`&&`" }
+                )));
             }
             after_comparison = power == COMPARISON;
 
@@ -869,7 +1121,9 @@ impl<'a> Parser<'a> {
     fn expected_expression(&self) -> Diagnostic {
         let diagnostic = self.unexpected("an expression");
         let token = self.peek();
-        if token.newline_before && self.parens == 0 && binary_op(&token.kind).is_some() {
+        if self.is_high() && token.kind == TokenKind::Indent {
+            diagnostic.with_help("to continue on the next line, put the expression in parentheses")
+        } else if token.newline_before && self.parens == 0 && binary_op(&token.kind).is_some() {
             diagnostic.with_help(
                 "to continue an expression, put the operator at the end of the previous line",
             )
@@ -1006,8 +1260,8 @@ fn assignment_operator(token: &Token) -> Option<Option<BinaryOp>> {
 /// except comparisons, which do not associate.
 fn binary_op(kind: &TokenKind) -> Option<(BinaryOp, u8)> {
     Some(match kind {
-        TokenKind::OrOr => (BinaryOp::Or, 1),
-        TokenKind::AndAnd => (BinaryOp::And, 2),
+        TokenKind::OrOr | TokenKind::Or => (BinaryOp::Or, 1),
+        TokenKind::AndAnd | TokenKind::And => (BinaryOp::And, 2),
         TokenKind::EqEq => (BinaryOp::Eq, COMPARISON),
         TokenKind::BangEq => (BinaryOp::Ne, COMPARISON),
         TokenKind::Lt => (BinaryOp::Lt, COMPARISON),
@@ -1021,6 +1275,10 @@ fn binary_op(kind: &TokenKind) -> Option<(BinaryOp, u8)> {
         TokenKind::Percent => (BinaryOp::Rem, 5),
         _ => return None,
     })
+}
+
+fn misplaced_level(span: Span) -> Diagnostic {
+    Diagnostic::error(span, "the level must be the first line of the file")
 }
 
 fn unsupported(span: Span, what: &str) -> Diagnostic {

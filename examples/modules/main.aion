@@ -1,9 +1,9 @@
+levelDefine: high
+
 namespace examples.modules.main
 
 import examples.modules.shapes
 import examples.modules.math.{square}
 
-fn main() {
-    print("Area: {shapes.circle_area(2.0)}")
-    print(square(5))
-}
+print("Area: {shapes.circle_area(2.0)}")
+print(square(5))

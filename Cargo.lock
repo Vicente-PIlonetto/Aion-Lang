@@ -46,6 +46,7 @@ dependencies = [
 name = "aion-lexer"
 version = "0.1.0-dev"
 dependencies = [
+ "aion-ast",
  "aion-diagnostics",
 ]
 

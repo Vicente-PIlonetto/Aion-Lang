@@ -1,0 +1,124 @@
+# Levels
+
+AION can be written in three ways. The first line of a file chooses one:
+
+| First line | Blocks | Variables |
+| --- | --- | --- |
+| `levelDefine: high`, or nothing | Indentation, as in Python | Created by assigning to them |
+| `levelDefine: medium` | Braces | Declared with `let` or `var` |
+| `levelDefine: low` | Braces | Declared, always with their type |
+
+`level_define: low` and `LevelDefine: low` mean the same. Only comments can come before this line.
+
+The level only changes how a file is written. Types, checks and the executable are the same, so choosing one costs no speed and no safety.
+
+## The same program three times
+
+High, for programs that are quick to write and read:
+
+```aion
+print(sum(4))
+
+fn sum(limit: int):
+    total = 0
+    for i in 1..=limit:
+        if i != 3 and i > 0:
+            total += i
+    return total
+```
+
+```output
+7
+```
+
+Medium, for when you want to say what can change:
+
+```aion
+levelDefine: medium
+
+fn main() {
+    print(sum(4))
+}
+
+fn sum(limit: int) -> int {
+    var total = 0
+    for i in 1..=limit {
+        if i != 3 && i > 0 {
+            total += i
+        }
+    }
+    return total
+}
+```
+
+```output
+7
+```
+
+Low, for code where the size of every value matters:
+
+```aion
+levelDefine: low
+
+fn main() {
+    print(sum(4))
+}
+
+fn sum(limit: i32) -> i32 {
+    var total: i32 = 0
+    for i in 1..=limit {
+        if i != 3 && i > 0 {
+            total += i
+        }
+    }
+    return total
+}
+```
+
+```output
+7
+```
+
+Pointers and manual memory are planned for the low level. They do not exist yet.
+
+## Use them together
+
+Files of different levels can [import](modules.md) each other. Write most of a program at the high level and move only the parts that need it to another:
+
+```aion file=main.aion
+import colors
+
+print(colors.mix(200, 100))
+```
+
+```aion file=colors.aion
+levelDefine: low
+
+public fn mix(a: u8, b: u8) -> u8 {
+    let total: u16 = u16(a) + u16(b)
+    return u8(total / 2)
+}
+```
+
+```output
+150
+```
+
+## What changes
+
+| | High | Medium and low |
+| --- | --- | --- |
+| Block | `if a:` and indented lines | `if a { }` |
+| Otherwise, if | `elif b:` | `else if b { }` |
+| Empty block | `pass` | `{ }` |
+| Case of a `match` | `Circle(r): return r` | `Circle(r) => return r` |
+| And, or, not | `and`, `or`, `not` | `&&`, `\|\|`, `!` |
+| Comment | `#` | `//` and `/* */` |
+| New variable | `x = 1`, `x: u8 = 1` | `var x = 1`, `let x = 1` |
+| Start of the program | Statements outside functions, or `main` | `main` |
+| Parameters | Can change | Cannot change |
+| Type of a result | Found from the first `return` | Written after `->` |
+
+`!` binds tighter than a comparison, and `not` does not: `not a == b` means `not (a == b)`.
+
+In medium and low files, a variable lives until the end of the block that declares it. In high files it can also be used [after an `if`](variables.md) in which every path sets it.

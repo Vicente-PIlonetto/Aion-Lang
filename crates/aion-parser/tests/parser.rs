@@ -1,10 +1,12 @@
-use aion_ast::{Block, Expr, ExprKind, ImportKind, Pattern, Program, Stmt, TemplatePart, TypeRef};
+use aion_ast::{
+    Block, Expr, ExprKind, ImportKind, Level, Pattern, Program, Stmt, TemplatePart, TypeRef,
+};
 use aion_diagnostics::Diagnostic;
 
 fn parse(text: &str) -> Result<Program, Vec<Diagnostic>> {
-    let out = aion_lexer::lex(text);
+    let out = aion_lexer::lex_at(text, Level::Medium);
     assert_eq!(out.diagnostics, []);
-    aion_parser::parse(&out.tokens)
+    aion_parser::parse(&out.tokens, out.level)
 }
 
 fn errors(text: &str) -> Vec<String> {
@@ -154,7 +156,7 @@ fn body(statements: &str) -> Vec<String> {
 
 #[test]
 fn parses_the_hello_world_example() {
-    let program = parse(include_str!("../../../examples/hello.aion")).unwrap();
+    let program = parse_high(include_str!("../../../examples/hello.aion")).unwrap();
     let namespace: Vec<_> = program
         .namespace
         .unwrap()
@@ -336,16 +338,16 @@ fn extreme_nesting_is_an_error_not_a_crash() {
 #[test]
 fn never_panics_on_damaged_input() {
     let text = include_str!("../../../examples/expressions.aion");
-    let tokens = aion_lexer::lex(text).tokens;
+    let tokens = aion_lexer::lex_at(text, Level::Medium).tokens;
     let (eof, rest) = tokens.split_last().unwrap();
     for i in 0..rest.len() {
         let mut cut = rest[..i].to_vec();
         cut.push(eof.clone());
-        let _ = aion_parser::parse(&cut);
+        let _ = aion_parser::parse(&cut, Level::Medium);
 
         let mut without_one = tokens.clone();
         without_one.remove(i);
-        let _ = aion_parser::parse(&without_one);
+        let _ = aion_parser::parse(&without_one, Level::Medium);
     }
 }
 
@@ -644,4 +646,229 @@ fn malformed_matches_are_explained() {
     );
     let deep = format!("fn main() {{ {} }}", "match a { else => ".repeat(5000));
     assert_eq!(errors(&deep)[0], "blocks are nested too deeply");
+}
+
+fn parse_high(text: &str) -> Result<Program, Vec<Diagnostic>> {
+    let out = aion_lexer::lex(text);
+    assert_eq!(out.diagnostics, []);
+    aion_parser::parse(&out.tokens, out.level)
+}
+
+fn high_errors(text: &str) -> Vec<String> {
+    let errors = parse_high(text).expect_err("expected a syntax error");
+    errors.into_iter().map(|d| d.message).collect()
+}
+
+/// The statements of a high-level file outside its functions.
+fn script(text: &str) -> Vec<String> {
+    let program = parse_high(text).unwrap();
+    let main = program.functions.last().unwrap();
+    assert!(main.is_script);
+    assert_eq!(main.name.text, "main");
+    main.body.statements.iter().map(show_stmt).collect()
+}
+
+#[test]
+fn both_ways_of_writing_give_the_same_tree() {
+    let high = "\
+x = 1
+if x == 1 and not x > 2:
+    f(x)
+elif x < 0 or g():
+    y = -x
+    pass
+else:
+    pass
+while h(): break
+for i in 0..=3:
+    continue
+loop:
+    if a: return
+    match b.c:
+        A: f()
+        B(p, _), C:
+            f()
+            g()
+        -1, \"s\": z.w += 1
+        else: pass
+";
+    let medium = "
+x = 1
+if x == 1 && !(x > 2) {
+    f(x)
+} else if x < 0 || g() {
+    y = -x
+} else {
+}
+while h() { break }
+for i in 0..=3 {
+    continue
+}
+loop {
+    if a { return }
+    match b.c {
+        A => f()
+        B(p, _), C => {
+            f()
+            g()
+        }
+        -1, \"s\" => z.w += 1
+        else => {}
+    }
+}
+";
+    assert_eq!(script(high), body(medium));
+}
+
+#[test]
+fn high_level_files_hold_declarations_and_statements() {
+    let program = parse_high(
+        "namespace a.b\nimport c.{\n  d,\n  e\n}\n
+struct P:
+    public x: int
+    y: m.T
+
+public enum E:
+    A
+    B(x: int,
+        y: int), C
+
+public fn f(a: int) -> int:
+    return a
+
+x: u8 = 1; f(x)
+",
+    )
+    .unwrap();
+    assert_eq!(program.level, Level::High);
+    assert_eq!(program.imports.len(), 1);
+    assert_eq!(program.structs[0].fields.len(), 2);
+    assert_eq!(program.enums[0].variants.len(), 3);
+    let names: Vec<_> = program
+        .functions
+        .iter()
+        .map(|f| (f.name.text.as_str(), f.is_script))
+        .collect();
+    assert_eq!(names, [("f", false), ("main", true)]);
+    assert_eq!(program.functions[1].body.statements.len(), 2);
+}
+
+#[test]
+fn not_binds_looser_than_comparisons_only_in_high_level_files() {
+    assert_eq!(script("not a == b and c"), ["(&& (! (== a b)) c)"]);
+    assert_eq!(
+        high_errors("a == not b"),
+        ["expected an expression, found `not`"]
+    );
+    let deep = "not ".repeat(5000) + "a";
+    assert_eq!(high_errors(&deep), ["expression is too complex"]);
+}
+
+#[test]
+fn layout_mistakes_are_explained() {
+    let first = |text: &str| high_errors(text)[0].clone();
+    assert_eq!(first("if a:\nb()"), "expected an indented block");
+    assert_eq!(first("if a:"), "expected an indented block");
+    assert_eq!(first("a()\n  b()"), "unexpected indentation");
+    assert_eq!(first("  a()"), "unexpected indentation");
+    assert_eq!(first("if a\n  b()"), "expected `:`, found an indented line");
+    assert_eq!(
+        first("if a: if b: c()"),
+        "a block on the same line can only hold simple statements"
+    );
+    assert_eq!(
+        first("if a:\n  b()\nelse if c:\n  d()"),
+        "`else if` is written `elif` in high-level files"
+    );
+    assert_eq!(
+        first("let a = 1"),
+        "variables are declared by giving them a value in high-level files"
+    );
+    assert_eq!(
+        first("x = a +\n  b"),
+        "expected an expression, found an indented line"
+    );
+    assert_eq!(
+        first("fn main():\n  a()\nb()"),
+        "statements outside functions already are the `main` of this file"
+    );
+    assert_eq!(
+        first("a()\nlevelDefine: medium"),
+        "the level must be the first line of the file"
+    );
+    let def = parse_high("def f():\n  pass").unwrap_err();
+    assert_eq!(
+        def[0].help.as_deref(),
+        Some("functions are declared with `fn`")
+    );
+    // Each mistake is reported once.
+    assert_eq!(
+        high_errors("if a b:\n  c()\n  d(\nfn f(x):\n  y()\nz = = 1\nw()\n}\ne() e()"),
+        [
+            "expected `:`, found name `b`",
+            "expected `:`, found `)`",
+            "expected an expression, found `=`",
+            "expected an expression, found `}`",
+            "expected a line break or `;`, found name `e`",
+        ]
+    );
+}
+
+#[test]
+fn braces_without_a_level_are_reported_once() {
+    let text = "fn main() {\n    let a = 1\n    print(a)\n}\nfn f() { let b = 2 }\n";
+    let errors = parse_high(text).unwrap_err();
+    assert_eq!(errors.len(), 1);
+    assert_eq!(
+        errors[0].message,
+        "blocks are written with `:` and indentation in high-level files"
+    );
+    assert_eq!(
+        errors[0].help.as_deref(),
+        Some("to use braces, make `levelDefine: medium` the first line")
+    );
+}
+
+#[test]
+fn broken_high_level_files_never_crash_the_parser() {
+    let text = "import a.{b}\nstruct S:\n  x: int\nenum E:\n  A(x: int)\nfn f(a: int) -> int:\n  \
+                match a:\n    A(x), B: return 1\n    else:\n      pass\n  if a: b()\n  elif not c:\n    d = \"{e}\"\n  \
+                else: pass\nx: int = 1\nfor i in 0..2:\n  loop: break\n";
+    parse_high(text).unwrap();
+    let tokens = aion_lexer::lex(text).tokens;
+    let (eof, rest) = tokens.split_last().unwrap();
+    for i in 0..rest.len() {
+        let mut cut = rest[..i].to_vec();
+        cut.push(eof.clone());
+        let _ = aion_parser::parse(&cut, Level::High);
+        for j in 0..rest.len() {
+            let mut changed = tokens.clone();
+            changed[i].kind = tokens[j].kind.clone();
+            let _ = aion_parser::parse(&changed, Level::High);
+        }
+        let mut without_one = tokens.clone();
+        without_one.remove(i);
+        let _ = aion_parser::parse(&without_one, Level::High);
+    }
+}
+
+#[test]
+fn deep_high_level_blocks_are_an_error() {
+    let mut text = String::new();
+    for depth in 0..300 {
+        text += &format!("{}if a:\n", " ".repeat(depth));
+    }
+    text += &" ".repeat(300);
+    text += "b()\n";
+    assert_eq!(high_errors(&text)[0], "blocks are nested too deeply");
+}
+
+#[test]
+fn names_can_follow_any_convention() {
+    let text =
+        "snake_case = 1\ncamelCase = 2\nPascalCase = 3\nSCREAMING_CASE = snake_case + camelCase";
+    assert_eq!(script(text).len(), 4);
+    let program =
+        parse_high("struct my_point:\n  XPos: int\nfn DoThis(some_value: my_point): pass").unwrap();
+    assert_eq!(program.functions[0].name.text, "DoThis");
 }

@@ -79,7 +79,16 @@ pub enum TokenKind {
     GtEq,
     AndAnd,
     OrOr,
+    And,
+    Or,
+    Not,
+    Elif,
+    Pass,
 
+    /// Only in high-level files: more indentation than the line before.
+    Indent,
+    /// Closes an `Indent`. Covers the last token inside it.
+    Dedent,
     Eof,
 }
 
@@ -123,6 +132,11 @@ const RESERVED: &[&str] = &[
 ];
 
 impl TokenKind {
+    /// Whether a word sets the level of a file, as in `levelDefine: low`.
+    pub fn is_level_keyword(word: &str) -> bool {
+        matches!(word, "levelDefine" | "level_define" | "LevelDefine")
+    }
+
     pub(crate) fn from_word(word: &str) -> TokenKind {
         match word {
             "namespace" => TokenKind::Namespace,
@@ -145,12 +159,44 @@ impl TokenKind {
             "break" => TokenKind::Break,
             "continue" => TokenKind::Continue,
             "true" => TokenKind::True,
+            "and" => TokenKind::And,
+            "or" => TokenKind::Or,
+            "not" => TokenKind::Not,
+            "elif" => TokenKind::Elif,
+            "pass" => TokenKind::Pass,
             "false" => TokenKind::False,
             _ => match RESERVED.iter().find(|r| **r == word) {
                 Some(reserved) => TokenKind::Reserved(reserved),
                 None => TokenKind::Ident(word.to_string()),
             },
         }
+    }
+
+    /// Whether this is a word that only statements and declarations begin with,
+    /// so it never belongs to an expression.
+    pub(crate) fn starts_statement(&self) -> bool {
+        matches!(
+            self,
+            TokenKind::Namespace
+                | TokenKind::Import
+                | TokenKind::Public
+                | TokenKind::Struct
+                | TokenKind::Enum
+                | TokenKind::Fn
+                | TokenKind::Let
+                | TokenKind::Var
+                | TokenKind::Return
+                | TokenKind::If
+                | TokenKind::Elif
+                | TokenKind::Else
+                | TokenKind::While
+                | TokenKind::Loop
+                | TokenKind::For
+                | TokenKind::Match
+                | TokenKind::Break
+                | TokenKind::Continue
+                | TokenKind::Pass
+        )
     }
 
     /// How error messages refer to this token.
@@ -163,6 +209,8 @@ impl TokenKind {
             // What the source shows where these begin.
             TokenKind::StrMiddle(_) | TokenKind::StrEnd(_) => "}",
             TokenKind::Eof => return "end of file".to_string(),
+            TokenKind::Indent => return "an indented line".to_string(),
+            TokenKind::Dedent => return "the end of the block".to_string(),
             TokenKind::Reserved(word) => word,
             TokenKind::Namespace => "namespace",
             TokenKind::Import => "import",
@@ -217,6 +265,11 @@ impl TokenKind {
             TokenKind::GtEq => ">=",
             TokenKind::AndAnd => "&&",
             TokenKind::OrOr => "||",
+            TokenKind::And => "and",
+            TokenKind::Or => "or",
+            TokenKind::Not => "not",
+            TokenKind::Elif => "elif",
+            TokenKind::Pass => "pass",
         };
         format!("`{text}`")
     }

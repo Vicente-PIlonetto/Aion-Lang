@@ -1,17 +1,13 @@
 namespace examples.functions
 
-fn main() {
-    let width = 6
-    var total = area(width, 7)
-    total = total + 1
-    print(total)
-    print(is_even(total))
-}
+width = 6
+total = area(width, 7)
+total = total + 1
+print(total)
+print(is_even(total))
 
-fn area(width: int, height: int) -> int {
+fn area(width: int, height: int) -> int:
     return width * height
-}
 
-fn is_even(n: int) -> bool {
+fn is_even(n: int) -> bool:
     return n % 2 == 0
-}

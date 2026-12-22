@@ -3,9 +3,7 @@
 Create a file called `hello.aion`:
 
 ```aion
-fn main() {
-    print("Hello, AION!")
-}
+print("Hello, AION!")
 ```
 
 ```output
@@ -18,33 +16,26 @@ Run it:
 aion run hello.aion
 ```
 
-Every program starts in `main`. `print` writes one value and ends the line. Statements end with the line, so semicolons are optional.
+The statements of a file run from top to bottom. `print` writes one value and ends the line.
 
 ## Something with more to it
 
 This program counts the primes up to 30:
 
 ```aion
-fn main() {
-    var count = 0
-    for n in 2..=30 {
-        if is_prime(n) {
-            count += 1
-        }
-    }
-    print("Found {count} primes")
-}
+count = 0
+for n in 2..=30:
+    if is_prime(n):
+        count += 1
+print("Found {count} primes")
 
-fn is_prime(n: int) -> bool {
-    var divisor = 2
-    while divisor * divisor <= n {
-        if n % divisor == 0 {
+fn is_prime(n: int) -> bool:
+    divisor = 2
+    while divisor * divisor <= n:
+        if n % divisor == 0:
             return false
-        }
         divisor += 1
-    }
     return n > 1
-}
 ```
 
 ```output
@@ -53,7 +44,8 @@ Found 10 primes
 
 A few things to notice:
 
-- `let` declares a variable that stays the same, and `var` one that can change.
+- A line that ends with `:` starts a block, and the lines of the block have more indentation.
+- `count = 0` creates a variable. No declaration is needed.
 - `2..=30` includes 30. Written `2..30`, it would stop at 29.
 - `"Found {count} primes"` puts a value inside a string.
 - `is_prime` can be used before the line that declares it.

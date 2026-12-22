@@ -2,6 +2,12 @@
    Implemented by crates/aion-lexer and crates/aion-parser. Change them
    together with this file. *)
 
+(* A file may begin with its level. Without one it is "high". The rules under
+   "Syntax" are for "medium" and "low". Those of "high" follow them. *)
+level line     = ( "levelDefine" | "level_define" | "LevelDefine" ), ":",
+                 ( level | "<", level, ">" ), ( ";" | ? line break ? ) ;
+level          = "high" | "medium" | "low" ;
+
 (* ---- Syntax ------------------------------------------------------------ *)
 
 program        = { ";" }, [ namespace, { ";" } ], { import, { ";" } },
@@ -71,6 +77,34 @@ argument       = [ identifier, ":" ], expression ;
    fields per expression, and 128
    nested blocks. *)
 
+(* ---- Syntax of high-level files ---------------------------------------- *)
+
+(* These replace the rules of the same name. "indent" is a line with more
+   indentation than the one before it, and "dedent" a return to an earlier
+   indentation. Lines in parentheses or braces have neither, unless one starts with a
+   keyword that begins a statement. Every line of a block has the same indentation. *)
+program        = { ";" }, [ namespace, { ";" } ], { import, { ";" } },
+                 { ( function | struct | enum | statement ), { ";" } }, end of file ;
+struct         = [ "public" ], "struct", identifier, ":", indent,
+                 { field, field end, { ";" } }, dedent ;
+enum           = [ "public" ], "enum", identifier, ":", indent,
+                 { variant, field end, { ";" } }, dedent ;
+block          = ":", indent, { statement, { ";" } }, dedent
+               | ":", simple statement, { ";", simple statement } ;
+statement      = ( simple statement | if | while | loop | for | match ), terminator ;
+simple statement = declaration | assignment | return | "break" | "continue" | "pass"
+               | expression ;
+declaration    = identifier, ":", type, "=", expression ;
+if             = "if", expression, block, { "elif", expression, block }, [ "else", block ] ;
+match          = "match", expression, ":", indent, { case, field end, { ";" } },
+                 [ "else", block, field end, { ";" } ], dedent ;
+case           = pattern, { ",", pattern }, block ;
+terminator     = ";" | ? line break, dedent or end of file ? ;
+or             = and, { "or", and } ;
+and            = not, { "and", not } ;
+not            = "not", not | comparison ;
+unary          = { "-" }, postfix ;
+
 (* ---- Tokens ------------------------------------------------------------ *)
 
 (* Source is UTF-8. One byte order mark is allowed at the start of the file.
@@ -79,7 +113,9 @@ argument       = [ identifier, ":" ], expression ;
    CRLF; a carriage return anywhere else is an error. *)
 
 line comment   = "//", { ? any character except line feed ? } ;
+                                     (* "#" instead of "//" in high-level files *)
 block comment  = "/*", { block comment | ? any character ? }, "*/" ;
+                                     (* not in high-level files *)
 
 identifier     = word - ( keyword | reserved word ) ;
 word           = word start, { word part } ;
@@ -89,7 +125,8 @@ word part      = "_" | ? Unicode Alphabetic or Numeric character ? ;
 keyword        = "namespace" | "import" | "as" | "public" | "fn" | "struct" | "enum" | "match" | "let" | "var" | "return"
                | "if" | "else" | "while" | "loop" | "for" | "in"
                | "break" | "continue"
-               | "true" | "false" ;
+               | "true" | "false"
+               | "and" | "or" | "not" | "elif" | "pass" ;
 
 (* Reserved for later versions; using one is an error today. *)
 reserved word  = "abstract" | "any" | "async" | "await" | "borrow"
@@ -126,7 +163,10 @@ escape         = "\", ( "n" | "r" | "t" | "0" | "\" | '"' | "{" | "}" )
 
 (* - Modules follow docs/architecture/adr/0010-modules.md.
    - A program needs a function named "main" without parameters. Its result is
-     "void", written or not.
+     "void", written or not. In a high-level main file, statements outside functions
+     take its place.
+   - Levels follow docs/architecture/adr/0013-levels.md. At the low level, a
+     declaration needs its type.
    - The types are "i8", "i16", "i32", "i64" (or "int"), "u8", "u16", "u32", "u64"
      (or "uint"), "float" (or "f64"), "bool", "string" and, for results only, "void".
    - Structs are types too. They follow 0011-structs.md in the directory below. Only

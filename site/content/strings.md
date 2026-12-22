@@ -2,9 +2,9 @@
 
 A string is text in UTF-8, between double quotes. Put any expression between `{` and `}` to write its value inside:
 
-```aion body
-let name = "Ana"
-let year = 2026
+```aion
+name = "Ana"
+year = 2026
 print("Hello, {name}! Next year is {year + 1}.")
 ```
 
@@ -16,11 +16,10 @@ Hello, Ana! Next year is 2027.
 
 `+` joins two strings, `+=` appends to one, and `==` and `!=` compare them:
 
-```aion body
-var line = "="
-for i in 0..3 {
+```aion
+line = "="
+for i in 0..3:
     line += line
-}
 print(line)
 print(line + ">")
 print(line == "========")
@@ -34,7 +33,7 @@ true
 
 Only strings can be joined to strings. Turn other values into text with `string(...)`, or put them between braces:
 
-```aion body
+```aion
 print("Total: " + string(42))
 print("Total: {42}")
 ```
@@ -54,7 +53,7 @@ Total: 42
 | `\0` | The character with code zero |
 | `\u{1F980}` | Any Unicode character, by its code |
 
-```aion body
+```aion
 print("A brace: \{ and a crab: \u{1F980}")
 ```
 

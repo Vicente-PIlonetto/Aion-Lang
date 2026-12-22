@@ -27,32 +27,27 @@
   <a href="AGENTS.md">Contributing</a>
 </p>
 
-```rust
-namespace examples.primes
+```python
+# Counts and prints the primes up to 30.
+count = 0
+for n in 2..=30:
+    if is_prime(n):
+        print(n)
+        count += 1
+print(count)
 
-// Counts and prints the primes up to 30.
-fn main() {
-    var count = 0
-    for n in 2..=30 {
-        if is_prime(n) {
-            print(n)
-            count += 1
-        }
-    }
-    print(count)
-}
-
-fn is_prime(n: int) -> bool {
-    var divisor = 2
-    while divisor * divisor <= n {
-        if n % divisor == 0 {
+fn is_prime(n: int) -> bool:
+    divisor = 2
+    while divisor * divisor <= n:
+        if n % divisor == 0:
             return false
-        }
         divisor += 1
-    }
     return n > 1
-}
 ```
+
+Files can also start with `levelDefine: medium`, for braces and `let` or `var`, or `levelDefine: low`, where
+every variable has its type written. Files of [different levels](https://vicente-pilonetto.github.io/Aion-Lang/levels.html)
+work together in one program.
 
 ## Quick start
 
