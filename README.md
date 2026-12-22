@@ -87,8 +87,8 @@ with a location too, instead of giving a wrong result.
 | | Supported | Not yet |
 | --- | --- | --- |
 | **Functions** | Parameters, results, recursion | Closures, functions as values |
-| **Types** | `int`, `i8` to `u64`, `float`, `bool`, string literals | Structs, classes, generics |
-| **Operators** | `+ - * / %`, comparisons, `&& \|\| !` | Anything on strings |
+| **Types** | `int`, `i8` to `u64`, `float`, `bool`, `string` | Structs, classes, generics |
+| **Operators** | `+ - * / %`, comparisons, `&& \|\| !`, joining and interpolating strings | Slicing, indexing and searching strings |
 | **Statements** | `let`, `var`, assignment, `return`, `if`, `while`, `loop`, `for` over ranges | `match`, `for` over collections |
 | **Output** | `print` for one value | Files, input, formatting |
 | **Platforms** | x86_64 Linux, macOS in CI | Windows and everything else is untested |

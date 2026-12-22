@@ -106,13 +106,6 @@ fn string_errors_point_at_the_problem() {
     );
     assert_eq!(error(r#""\u{D800}""#).0, "invalid Unicode escape");
     assert_eq!(error(r#""\u{""#).0, "invalid Unicode escape");
-    assert_eq!(
-        error(r#""{x}""#),
-        (
-            "string interpolation is not supported yet".into(),
-            Span::new(1, 2)
-        )
-    );
 }
 
 #[test]
@@ -209,4 +202,61 @@ fn floating_point_numbers() {
     );
     assert_eq!(error("1e999").0, "floating-point literal is too large");
     assert_eq!(kinds("0xe+1"), [T::Int(14), T::Plus, T::Int(1)]);
+}
+
+#[test]
+fn interpolation_splits_a_string_around_its_values() {
+    assert_eq!(
+        kinds(r#""a{x}b{1}" "{"{y}"}""#),
+        [
+            T::StrStart("a".into()),
+            T::Ident("x".into()),
+            T::StrMiddle("b".into()),
+            T::Int(1),
+            T::StrEnd("".into()),
+            T::StrStart("".into()),
+            T::StrStart("".into()),
+            T::Ident("y".into()),
+            T::StrEnd("".into()),
+            T::StrEnd("".into()),
+        ]
+    );
+    assert_eq!(kinds(r#""\{x}""#), [T::Str("{x}".into())]);
+}
+
+#[test]
+fn an_interpolation_must_close_on_its_line() {
+    for text in [
+        "\"a{x",
+        "\"a{x\"",
+        "\"a{x\ny",
+        "\"a{x /*\n*/ y",
+        "\"a{x\n}\"",
+        "\"a{1\n+ 2}\" + \"b\")",
+    ] {
+        assert_eq!(
+            error(text),
+            (
+                "string interpolation is never closed".into(),
+                Span::new(2, 3)
+            ),
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn an_unclosed_interpolation_hides_only_the_error_it_causes() {
+    let messages: Vec<_> = lex("\"a{x\n}\"\n\"b")
+        .diagnostics
+        .into_iter()
+        .map(|d| d.message)
+        .collect();
+    assert_eq!(
+        messages,
+        [
+            "string interpolation is never closed",
+            "unterminated string"
+        ]
+    );
 }

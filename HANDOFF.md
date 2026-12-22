@@ -16,7 +16,9 @@ From 0.2: variables, assignment, function parameters, results, `return`,
 
 Recorded as ADRs, linked from `ARCHITECTURE.md`. In addition:
 
-- An unescaped `{` in a string is an error, which keeps it free for interpolation.
+- Strings are counted references (ADR 0008). In the code generator the value of a string
+  expression must be stored, returned, passed on or released exactly once. The test
+  `every_string_is_freed_exactly_once` counts them.
 - All planned keywords are already reserved.
 - `import` parses but is rejected, since nothing can be imported yet.
 
@@ -34,6 +36,4 @@ Recorded as ADRs, linked from `ARCHITECTURE.md`. In addition:
 
 ## Next
 
-Decide with the owner who owns a string computed at run time. Joining strings,
-interpolation, collections and classes all depend on it, and it must fit the ownership
-planned for 0.5. See `TASKS.md`.
+Finish 0.2. See `TASKS.md`.

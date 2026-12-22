@@ -1,0 +1,21 @@
+namespace examples.strings
+
+fn main() {
+    let name = "AION"
+    print("Hello, {name}! 6 * 7 = {6 * 7}")
+    print(repeat("=", 16))
+
+    var countdown = ""
+    for i in 0..3 {
+        countdown += "{3 - i}... "
+    }
+    print(countdown + "go!")
+}
+
+fn repeat(text: string, times: int) -> string {
+    var result = ""
+    for _i in 0..times {
+        result += text
+    }
+    return result
+}

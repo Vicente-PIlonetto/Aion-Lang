@@ -181,7 +181,8 @@ pub enum ExprKind {
     /// Arithmetic on two numbers of the same type. For integers it panics on
     /// overflow and on division by zero; `float` follows IEEE 754.
     Arith(ArithOp, Box<Expr>, Box<Expr>),
-    /// Both operands are numbers of the same type, or `bool` for `Eq` and `Ne`.
+    /// Both operands have the same type: a number, or for `Eq` and `Ne` also `bool`
+    /// or `string`.
     Compare(CompareOp, Box<Expr>, Box<Expr>),
     /// Evaluates the right side only when the left side is true.
     And(Box<Expr>, Box<Expr>),
@@ -192,6 +193,10 @@ pub enum ExprKind {
     /// Converts a number to the expression's type. Fractions are cut off when
     /// converting to an integer. Panics if the result does not fit.
     Convert(Box<Expr>),
+    /// The text of a number or `bool`, as `print` writes it.
+    ToString(Box<Expr>),
+    /// Joins two or more strings.
+    Concat(Vec<Expr>),
     /// The built-in `print`: writes any value but `void`, and a newline.
     Print(Box<Expr>),
 }

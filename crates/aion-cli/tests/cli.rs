@@ -128,6 +128,15 @@ fn the_numbers_example_works() {
 }
 
 #[test]
+fn the_strings_example_works() {
+    let out = aion(&repo_root(), &["run", "examples/strings.aion"]);
+    assert_eq!(
+        stdout(&out),
+        "Hello, AION! 6 * 7 = 42\n================\n3... 2... 1... go!\n"
+    );
+}
+
+#[test]
 fn build_honours_the_output_path() {
     let dir = workdir("output_path");
     fs::write(dir.join("a.aion"), "fn main() { print(1) }").unwrap();
@@ -665,4 +674,95 @@ fn help_and_version() {
     assert!(stdout(&aion(&dir, &["--help"])).contains("aion build <file>"));
     let version = format!("aion {}\n", env!("CARGO_PKG_VERSION"));
     assert_eq!(stdout(&aion(&dir, &["--version"])), version);
+}
+
+#[test]
+fn strings_can_be_built_at_run_time() {
+    let body = r#"let name = "Ana"
+    var s = "Olá, " + name + "!"
+    print(s); print("{name} tem {20 + 1} anos, {1.5}m, {true}, {u8(7)}, {-3}")
+    print("{"<{name}>"}{name == "A" + "na"}{name != "Ana"}{"" == ""}{"a" == "a\0"}")
+    let before = s
+    s += s; s += "{s == before}"
+    print(s); print(before)
+    print("\{{string(-0.5) + string(18446744073709551615 / u64(1))}}")"#;
+    assert_eq!(
+        output_of("strings", body),
+        "Olá, Ana!\nAna tem 21 anos, 1.5m, true, 7, -3\n<Ana>truefalsetruefalse\n\
+         Olá, Ana!Olá, Ana!false\nOlá, Ana!\n{-0.518446744073709551615}\n"
+    );
+}
+
+/// Builds with a runtime that counts strings, then runs the program.
+#[test]
+fn every_string_is_freed_exactly_once() {
+    let text = r#"fn main() {
+        var s = ""
+        for i in 0..1000 {
+            let part = "{i}," + ""
+            if i % 3 == 0 { continue }
+            if i == 900 { break }
+            s += part
+        }
+        s = s
+        s += s
+        "unused {s}"
+        pick(true, "a{1}", s)
+        print(pick(false, s, "b" + pick(true, "c{2}", s)))
+        print(early("x{1}") + early(""))
+        if s == "{s}" && s == s + "" { print(repeat("ab", 3)) }
+        let last = s
+        s = "literal"
+        print(s)
+    }
+    fn pick(first: bool, a: string, b: string) -> string {
+        if first { return a }
+        let copy = b
+        return copy
+    }
+    fn early(s: string) -> int {
+        let t = s + "!"
+        while true {
+            let u = t + t
+            if u == "!!" { return 1 }
+            return 2
+        }
+        return 0
+    }
+    fn repeat(s: string, times: int) -> string {
+        if times == 0 { return "" }
+        return s + repeat(s, times - 1)
+    }"#;
+    let dir = workdir("leaks");
+    fs::write(dir.join("t.aion"), text).unwrap();
+    let ir = aion(&dir, &["build", "t.aion", "--emit-llvm"]);
+    assert!(ir.status.success(), "{}", stderr(&ir));
+    fs::write(dir.join("t.ll"), &ir.stdout).unwrap();
+
+    let clang = std::env::var_os("AION_CLANG").unwrap_or_else(|| "clang".into());
+    let exe = dir.join("counted");
+    let built = Command::new(clang)
+        .args(["-Wno-override-module", "-DAION_RT_CHECK_LEAKS"])
+        .args([dir.join("t.ll"), repo_root().join("runtime/aion_rt.c")])
+        .arg("-o")
+        .arg(&exe)
+        .args(if cfg!(windows) { &[][..] } else { &["-lm"] })
+        .output()
+        .unwrap();
+    assert!(built.status.success(), "{}", stderr(&built));
+
+    let out = Command::new(&exe).output().unwrap();
+    assert_eq!(stderr(&out), "strings still in use: 0\n");
+    assert_eq!(stdout(&out), "bc2\n3\nababab\nliteral\n");
+}
+
+#[test]
+fn appending_in_a_loop_takes_linear_time() {
+    let body = "var s = \"\"
+    for i in 0..3000000 { s += \"x\" }
+    print(s == s + \"\")";
+    let start = std::time::Instant::now();
+    assert_eq!(output_of("append", body), "true\n");
+    // Copying the whole string each time would take minutes.
+    assert!(start.elapsed().as_secs() < 20);
 }

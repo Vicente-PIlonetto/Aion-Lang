@@ -1,4 +1,4 @@
-use aion_ast::{Block, Expr, ExprKind, Name, Program, Stmt};
+use aion_ast::{Block, Expr, ExprKind, Name, Program, Stmt, TemplatePart};
 use aion_diagnostics::Diagnostic;
 
 fn parse(text: &str) -> Result<Program, Vec<Diagnostic>> {
@@ -19,6 +19,16 @@ fn show(e: &Expr) -> String {
         ExprKind::Float(n) => format!("{n:?}"),
         ExprKind::Bool(b) => b.to_string(),
         ExprKind::Str(s) => format!("{s:?}"),
+        ExprKind::Template(parts) => {
+            let parts: Vec<_> = parts
+                .iter()
+                .map(|part| match part {
+                    TemplatePart::Text(text) => format!("{text:?}"),
+                    TemplatePart::Value(value) => show(value),
+                })
+                .collect();
+            format!("(join {})", parts.join(" "))
+        }
         ExprKind::Name(n) => n.clone(),
         ExprKind::Unary { op, operand } => format!("({} {})", op.symbol(), show(operand)),
         ExprKind::Binary { op, lhs, rhs } => {
@@ -365,4 +375,27 @@ fn parses_for_and_compound_assignment() {
 fn each_bound_of_a_range_has_its_own_operator_limit() {
     let sum = format!("1{}", " + 1".repeat(600));
     assert!(parse(&format!("fn main() {{ for i in {sum}..{sum} {{}} }}")).is_ok());
+}
+
+#[test]
+fn interpolated_strings_hold_whole_expressions() {
+    let program = parse(r#"fn main() { f("a{1 + 2 * 3}{"<{x}>"}b" + "c") }"#).unwrap();
+    let Stmt::Expr(expr) = &program.functions[0].body.statements[0] else {
+        panic!("{program:?}");
+    };
+    assert_eq!(
+        show(expr),
+        r#"f[(+ (join "a" (+ 1 (* 2 3)) (join "<" x ">") "b") "c")]"#
+    );
+    assert_eq!(expr.span.end, 45);
+}
+
+#[test]
+fn bad_interpolations_are_reported() {
+    let in_main = |text: &str| errors(&format!("fn main() {{ print({text}) }}"));
+    assert_eq!(in_main(r#""{}""#), ["expected an expression, found `}`"]);
+    assert_eq!(in_main(r#""{a b}""#), ["expected `}`, found name `b`"]);
+    assert_eq!(in_main(r#""{a:2}""#), ["expected `}`, found `:`"]);
+    let nested = format!("{}1{}", "\"{".repeat(5000), "}\"".repeat(5000));
+    assert_eq!(in_main(&nested), ["expression is too complex"]);
 }
