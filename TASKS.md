@@ -21,6 +21,6 @@
 - [x] `if`, `while`, `loop`, `break`, `continue`
 - [ ] `float` and sized integers
 - [x] Decide when the MIR arrives (ADR 0005: with ownership)
-- [ ] Compound assignment (`+=` and friends) and `for` over ranges
+- [x] Compound assignment (`+=` and friends) and `for` over ranges
 - [ ] Decide what owns a computed string, before adding interpolation or `+`
 - [ ] A clear error for stack overflow

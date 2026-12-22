@@ -360,3 +360,52 @@ fn only_a_reachable_break_ends_a_loop() {
         ["function `a` can end without returning `int`"]
     );
 }
+
+#[test]
+fn compound_assignment_follows_both_operator_and_assignment_rules() {
+    assert_eq!(
+        errors_in_main(
+            "let a = 1\na += 1\nvar b = 1\nb -= true\nc *= 2\nvar s = \"x\"\ns += \"y\""
+        ),
+        [
+            "`a` is declared with `let` and cannot change",
+            "operator `-` cannot be applied to `int` and `bool`",
+            "unknown name `c`",
+            "operator `+` cannot be applied to `string` and `string`",
+        ]
+    );
+}
+
+#[test]
+fn for_loops_check_their_range_and_variable() {
+    assert_eq!(
+        errors_in_main(
+            "for i in 0..true {}
+            for i in \"a\"..=x { print(i) }
+            for i in 0..3 { i = 1 }
+            print(i)
+            for j in j..3 {}
+            let k = 1
+            for k in 0..3 {}
+            for m in 0..3 { let m = 1 }"
+        ),
+        [
+            "expected `int`, found `bool`",
+            "expected `int`, found `string`",
+            "unknown name `x`",
+            "loop variable `i` cannot change",
+            "unknown name `i`",
+            "unknown name `j`",
+            "`k` is already declared",
+            "`m` is already declared",
+        ]
+    );
+}
+
+#[test]
+fn a_for_loop_may_run_zero_times() {
+    assert_eq!(
+        errors("fn main() {}\nfn a() -> int { for i in 0..3 { return i } }"),
+        ["function `a` can end without returning `int`"]
+    );
+}

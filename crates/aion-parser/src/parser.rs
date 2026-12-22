@@ -42,9 +42,9 @@ struct Parser<'a> {
     diagnostics: Vec<Diagnostic>,
     /// Current expression recursion depth.
     nesting: usize,
-    /// Binary operators seen in the current statement.
+    /// Binary operators seen in the current expression.
     operators: usize,
-    /// Open parentheses in the current statement. Line breaks inside them do
+    /// Open parentheses in the current expression. Line breaks inside them do
     /// not end anything.
     parens: usize,
     /// Blocks around the current position.
@@ -285,9 +285,6 @@ impl<'a> Parser<'a> {
     }
 
     fn statement(&mut self) -> Parse<Stmt> {
-        self.nesting = 0;
-        self.operators = 0;
-        self.parens = 0;
         let token = self.peek();
         let statement = match token.kind {
             TokenKind::Let => self.declaration(false)?,
@@ -302,14 +299,18 @@ impl<'a> Parser<'a> {
                     );
                 Stmt::Return {
                     span: token.span,
-                    value: if is_bare { None } else { Some(self.expr(0)?) },
+                    value: if is_bare {
+                        None
+                    } else {
+                        Some(self.expression()?)
+                    },
                 }
             }
             TokenKind::If => self.if_statement()?,
             TokenKind::While => {
                 self.bump();
                 Stmt::While {
-                    condition: self.expr(0)?,
+                    condition: self.expression()?,
                     body: self.block()?,
                 }
             }
@@ -319,6 +320,7 @@ impl<'a> Parser<'a> {
                     body: self.block()?,
                 }
             }
+            TokenKind::For => self.for_statement()?,
             TokenKind::Break => Stmt::Break(self.bump().span),
             TokenKind::Continue => Stmt::Continue(self.bump().span),
             _ => self.assignment_or_expression()?,
@@ -336,11 +338,8 @@ impl<'a> Parser<'a> {
         let mut branches = Vec::new();
         let mut otherwise = None;
         while self.eat(&TokenKind::If) {
-            // Each condition is limited on its own, as chains can be long.
-            self.nesting = 0;
-            self.operators = 0;
             branches.push(Branch {
-                condition: self.expr(0)?,
+                condition: self.expression()?,
                 body: self.branch_body()?,
             });
             if !self.eat(&TokenKind::Else) {
@@ -371,20 +370,22 @@ impl<'a> Parser<'a> {
             name,
             mutable,
             ty,
-            value: self.expr(0)?,
+            value: self.expression()?,
         })
     }
 
     fn assignment_or_expression(&mut self) -> Parse<Stmt> {
-        if self.assignment_follows() {
+        let next = self.tokens.get(self.pos + 1);
+        if let (TokenKind::Ident(_), Some(op)) =
+            (&self.peek().kind, next.and_then(assignment_operator))
+        {
             let target = self.name("a variable name")?;
-            self.expect(&TokenKind::Assign)?;
-            let value = self.expr(0)?;
-            return Ok(Stmt::Assign { target, value });
+            self.bump();
+            let value = self.expression()?;
+            return Ok(Stmt::Assign { target, op, value });
         }
-        let expr = self.expr(0)?;
-        let next = self.peek();
-        if next.kind == TokenKind::Assign && !next.newline_before {
+        let expr = self.expression()?;
+        if assignment_operator(self.peek()).is_some() {
             return Err(Diagnostic::error(
                 expr.span,
                 "only a variable can be assigned to",
@@ -393,12 +394,24 @@ impl<'a> Parser<'a> {
         Ok(Stmt::Expr(expr))
     }
 
-    fn assignment_follows(&self) -> bool {
-        matches!(self.peek().kind, TokenKind::Ident(_))
-            && self
-                .tokens
-                .get(self.pos + 1)
-                .is_some_and(|next| next.kind == TokenKind::Assign && !next.newline_before)
+    /// Parses a `for` statement.
+    fn for_statement(&mut self) -> Parse<Stmt> {
+        self.bump();
+        let name = self.name("a variable name")?;
+        self.expect(&TokenKind::In)?;
+        let start = self.expression()?;
+        let inclusive = self.at(&TokenKind::DotDotEq);
+        if !inclusive && !self.at(&TokenKind::DotDot) {
+            return Err(self.unexpected("`..` or `..=`"));
+        }
+        self.bump();
+        Ok(Stmt::For {
+            name,
+            start,
+            end: self.expression()?,
+            inclusive,
+            body: self.block()?,
+        })
     }
 
     /// Checks that a statement or declaration may end here.
@@ -463,6 +476,14 @@ impl<'a> Parser<'a> {
     }
 
     // Expressions
+
+    /// Parses an expression that is not part of another one.
+    fn expression(&mut self) -> Parse<Expr> {
+        self.nesting = 0;
+        self.operators = 0;
+        self.parens = 0;
+        self.expr(0)
+    }
 
     /// Pratt parser: parses operators that bind at least as tightly as `min`.
     fn expr(&mut self, min: u8) -> Parse<Expr> {
@@ -602,6 +623,23 @@ impl<'a> Parser<'a> {
             kind: ExprKind::Call { callee: name, args },
         })
     }
+}
+
+/// Recognizes `=` and compound assignments such as `+=`, whose binary operator
+/// is returned inside. An assignment operator cannot start a line.
+fn assignment_operator(token: &Token) -> Option<Option<BinaryOp>> {
+    if token.newline_before {
+        return None;
+    }
+    Some(match token.kind {
+        TokenKind::Assign => None,
+        TokenKind::PlusEq => Some(BinaryOp::Add),
+        TokenKind::MinusEq => Some(BinaryOp::Sub),
+        TokenKind::StarEq => Some(BinaryOp::Mul),
+        TokenKind::SlashEq => Some(BinaryOp::Div),
+        TokenKind::PercentEq => Some(BinaryOp::Rem),
+        _ => return None,
+    })
 }
 
 /// Binary operators and how tightly they bind. All associate to the left,

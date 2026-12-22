@@ -233,6 +233,54 @@ impl<'m, 'a> Body<'m, 'a> {
         }
     }
 
+    fn for_statement(
+        &mut self,
+        variable: LocalId,
+        start: &Expr,
+        end: &Expr,
+        inclusive: bool,
+        body: &[Stmt],
+    ) {
+        let slot = format!("%v{}", variable.0);
+        let start = self.value(start);
+        let last = self.value(end);
+        let head = self.label("for");
+        let inside = self.label("body");
+        let next = self.label("next");
+        let end = self.label("endfor");
+
+        self.line(&format!("store i64 {start}, ptr {slot}"));
+        self.jump(&head);
+        self.start_block(head.clone());
+        let current = self.assign(&format!("load i64, ptr {slot}"));
+        let predicate = if inclusive { "sle" } else { "slt" };
+        let more = self.assign(&format!("icmp {predicate} i64 {current}, {last}"));
+        self.line(&format!("br i1 {more}, label %{inside}, label %{end}"));
+
+        self.start_block(inside);
+        self.loops.push(LoopLabels {
+            next: next.clone(),
+            end: end.clone(),
+            has_break: false,
+        });
+        self.statements(body);
+        self.loops.pop();
+        self.jump(&next);
+
+        self.start_block(next);
+        if inclusive {
+            // Stop before adding, since the last value may be the largest `int`.
+            let is_last = self.assign(&format!("icmp eq i64 {current}, {last}"));
+            let step = self.label("step");
+            self.line(&format!("br i1 {is_last}, label %{end}, label %{step}"));
+            self.start_block(step);
+        }
+        let following = self.assign(&format!("add i64 {current}, 1"));
+        self.line(&format!("store i64 {following}, ptr {slot}"));
+        self.jump(&head);
+        self.start_block(end);
+    }
+
     fn statement(&mut self, statement: &Stmt) {
         match statement {
             Stmt::Store(LocalId(id), value) => {
@@ -255,6 +303,13 @@ impl<'m, 'a> Body<'m, 'a> {
                 otherwise,
             } => self.if_statement(branches, otherwise),
             Stmt::Loop { condition, body } => self.loop_statement(condition.as_ref(), body),
+            Stmt::For {
+                variable,
+                start,
+                end,
+                inclusive,
+                body,
+            } => self.for_statement(*variable, start, end, *inclusive, body),
             Stmt::Break => {
                 let innermost = self.innermost_loop();
                 innermost.has_break = true;

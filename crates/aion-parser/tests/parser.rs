@@ -51,7 +51,21 @@ fn show_stmt(s: &Stmt) -> String {
             let keyword = if *mutable { "var" } else { "let" };
             format!("{keyword} {}{} = {}", name.text, show_type(ty), show(value))
         }
-        Stmt::Assign { target, value } => format!("{} = {}", target.text, show(value)),
+        Stmt::Assign { target, op, value } => {
+            let op = op.map_or("", |op| op.symbol());
+            format!("{} {op}= {}", target.text, show(value))
+        }
+        Stmt::For {
+            name,
+            start,
+            end,
+            inclusive,
+            body,
+        } => {
+            let dots = if *inclusive { "..=" } else { ".." };
+            let range = format!("{}{dots}{}", show(start), show(end));
+            format!("for {} in {range} {}", name.text, show_block(body))
+        }
         Stmt::Return { value: None, .. } => "return".to_string(),
         Stmt::Return { value: Some(v), .. } => format!("return {}", show(v)),
         Stmt::Expr(e) => show(e),
@@ -318,4 +332,36 @@ fn a_missing_brace_before_else_is_one_error() {
         errors("fn main() {\nif a {\nb()\nelse if c {\nd()\nelse { e() }\n}\nfn f() {}"),
         ["expected `}` before `else`", "expected `}` before `else`"]
     );
+}
+
+#[test]
+fn parses_for_and_compound_assignment() {
+    assert_eq!(
+        body(
+            "for i in 0..n + 1 { a += i * 2 }\nfor i in f(1)..=9 {}\na -= 1; a *= 1; a /= 1; a %= 1"
+        ),
+        [
+            "for i in 0..(+ n 1) {a += (* i 2)}",
+            "for i in f[1]..=9 {}",
+            "a -= 1",
+            "a *= 1",
+            "a /= 1",
+            "a %= 1",
+        ]
+    );
+    assert_eq!(
+        errors("fn main() {\nfor i in 5 {}\nfor i 0..5 {}\nf() += 1\nlet r = 0..5\n}"),
+        [
+            "expected `..` or `..=`, found `{`",
+            "expected `in`, found an integer",
+            "only a variable can be assigned to",
+            "expected a line break or `;`, found `..`",
+        ]
+    );
+}
+
+#[test]
+fn each_bound_of_a_range_has_its_own_operator_limit() {
+    let sum = format!("1{}", " + 1".repeat(600));
+    assert!(parse(&format!("fn main() {{ for i in {sum}..{sum} {{}} }}")).is_ok());
 }

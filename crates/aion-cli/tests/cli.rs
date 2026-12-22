@@ -118,7 +118,7 @@ fn the_functions_example_works() {
 #[test]
 fn the_primes_example_works() {
     let out = aion(&repo_root(), &["run", "examples/primes.aion"]);
-    assert_eq!(stdout(&out), "2\n3\n5\n7\n11\n13\n17\n19\n23\n29\n");
+    assert_eq!(stdout(&out), "2\n3\n5\n7\n11\n13\n17\n19\n23\n29\n10\n");
 }
 
 #[test]
@@ -288,6 +288,68 @@ fn a_block_that_only_leaves_is_valid_everywhere() {
         while true { return 3 }
     }";
     assert_eq!(output_of_program("leaving", text), "1\n2\n");
+}
+
+#[test]
+fn compound_assignment_updates_the_variable() {
+    let body = "var a = 7\na += 3\nprint(a)\na -= 1\nprint(a)\na *= 4\nprint(a)\n\
+                a /= 5\nprint(a)\na %= 4\nprint(a)\na -= 1 - 2\nprint(a)";
+    assert_eq!(output_of("compound", body), "10\n9\n36\n7\n3\n4\n");
+    assert_panics(
+        "compound_panic",
+        "var a = 1\na /= 0",
+        "division by zero at t.aion:3:1",
+    );
+}
+
+#[test]
+fn for_counts_through_exclusive_and_inclusive_ranges() {
+    let body = "for i in 0..3 { print(i) }
+    for i in -1..=1 { print(i) }
+    for i in 5..5 { print(100) }
+    for i in 5..=4 { print(200) }
+    for i in 7..=7 { print(i) }";
+    assert_eq!(output_of("for", body), "0\n1\n2\n-1\n0\n1\n7\n");
+}
+
+#[test]
+fn for_supports_break_continue_and_nesting() {
+    let body = "for i in 1..=3 {
+        for j in 1..10 {
+            if j == 2 { continue }
+            if j == 4 { break }
+            print(i * 10 + j)
+        }
+        if i == 2 { break }
+    }";
+    assert_eq!(output_of("for_nested", body), "11\n13\n21\n23\n");
+}
+
+#[test]
+fn for_evaluates_its_bounds_once_in_order() {
+    let text = "fn main() {
+        var end = 2
+        for i in say(0)..say(end) { end += 1; print(end) }
+    }
+    fn say(n: int) -> int { print(n); return n }";
+    assert_eq!(output_of_program("for_bounds", text), "0\n2\n3\n4\n");
+}
+
+#[test]
+fn a_range_may_reach_the_limits_of_int() {
+    let body = "for i in 9223372036854775806..=9223372036854775807 { print(i); continue }
+    for i in 9223372036854775806..9223372036854775807 { print(i) }
+    for i in 9223372036854775807..=-9223372036854775808 { print(1) }";
+    assert_eq!(
+        output_of("for_limits", body),
+        "9223372036854775806\n9223372036854775807\n9223372036854775806\n"
+    );
+}
+
+#[test]
+fn a_for_body_that_always_leaves_is_valid() {
+    let body = "for i in 0..3 { print(i); break }\nfor i in 0..3 { return }";
+    assert_eq!(output_of("for_leaves", body), "0\n");
 }
 
 #[test]
