@@ -80,15 +80,24 @@ fn build_produces_a_standalone_native_executable() {
 #[test]
 fn run_prints_hello_and_leaves_no_files_behind() {
     let dir = workdir("run_hello");
+    let temp = workdir("run_hello_temp");
     fs::copy(
         repo_root().join("examples/hello.aion"),
         dir.join("hello.aion"),
     )
     .unwrap();
-    let out = aion(&dir, &["run", "hello.aion"]);
+    let out = Command::new(env!("CARGO_BIN_EXE_aion"))
+        .current_dir(&dir)
+        // Unix reads TMPDIR and Windows reads TMP.
+        .env("TMPDIR", &temp)
+        .env("TMP", &temp)
+        .args(["run", "hello.aion"])
+        .output()
+        .unwrap();
     assert!(out.status.success(), "{}", stderr(&out));
     assert_eq!(stdout(&out), "Hello, AION!\n");
     assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+    assert_eq!(fs::read_dir(&temp).unwrap().count(), 0);
 }
 
 #[test]
@@ -117,6 +126,19 @@ fn build_never_overwrites_the_source() {
     let out = aion(&dir, &["build", "a.aion", "-o", "./a.aion"]);
     assert_eq!(out.status.code(), Some(1));
     assert!(stderr(&out).contains("would overwrite the source file"));
+    assert_eq!(
+        fs::read_to_string(dir.join("a.aion")).unwrap(),
+        "fn main() {}"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn building_over_a_hard_link_to_the_source_keeps_the_source() {
+    let dir = workdir("hard_link");
+    fs::write(dir.join("a.aion"), "fn main() {}").unwrap();
+    fs::hard_link(dir.join("a.aion"), dir.join("out")).unwrap();
+    aion(&dir, &["build", "a.aion", "-o", "out"]);
     assert_eq!(
         fs::read_to_string(dir.join("a.aion")).unwrap(),
         "fn main() {}"

@@ -50,6 +50,16 @@ impl Diagnostic {
             None => String::new(),
         };
 
+        // Raw control characters could rewrite what the terminal shows.
+        let line: String = line
+            .chars()
+            .map(|c| match c {
+                '\t' => c,
+                _ if c.is_control() => char::REPLACEMENT_CHARACTER,
+                _ => c,
+            })
+            .collect();
+
         let gutter = " ".repeat(at.line.to_string().len());
         let mut out = format!(
             "error: {}\n{gutter}--> {}:{}:{}\n{gutter} |\n{} | {line}\n{gutter} | {indent}{carets}{label}\n",

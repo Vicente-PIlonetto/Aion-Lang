@@ -41,7 +41,8 @@ call           = identifier, "(", [ expression, { ",", expression }, [ "," ] ], 
 
 (* Source is UTF-8. One byte order mark is allowed at the start of the file.
    Whitespace and comments separate tokens and are otherwise ignored. A line
-   break inside a block comment counts as a line break. *)
+   break inside a block comment counts as a line break. Lines end with LF or
+   CRLF; a carriage return anywhere else is an error. *)
 
 line comment   = "//", { ? any character except line feed ? } ;
 block comment  = "/*", { block comment | ? any character ? }, "*/" ;

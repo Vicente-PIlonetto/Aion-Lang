@@ -17,6 +17,7 @@ pub fn lex(text: &str) -> LexOutput {
         diagnostics: Vec::new(),
     };
     lexer.eat("\u{feff}");
+    lexer.reject_lone_carriage_return();
     lexer.run();
     LexOutput {
         tokens: lexer.tokens,
@@ -56,6 +57,23 @@ impl Lexer<'_> {
                 continue;
             };
             self.push(kind, start);
+        }
+    }
+
+    /// Editors disagree on whether a lone carriage return ends a line, so it
+    /// could hide code. Only the first is reported: such files tend to use
+    /// them on every line.
+    fn reject_lone_carriage_return(&mut self) {
+        let lone = self
+            .text
+            .match_indices('\r')
+            .map(|(at, _)| at)
+            .find(|at| !self.text[at + 1..].starts_with('\n'));
+        if let Some(at) = lone {
+            self.report(
+                Diagnostic::error(Span::new(at, at + 1), "carriage return without a line feed")
+                    .with_help("save the file with LF or CRLF line endings"),
+            );
         }
     }
 
