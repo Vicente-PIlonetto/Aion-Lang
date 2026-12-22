@@ -1321,6 +1321,15 @@ impl<'a> Checker<'a> {
 
         let operand = self.expr(operand, wanted)?;
         match (op, operand.ty) {
+            // Variables outside functions need a literal, and this is one to the reader.
+            (UnaryOp::Neg, ty @ Type::Float(_))
+                if matches!(operand.kind, hir::ExprKind::Float(_)) =>
+            {
+                let hir::ExprKind::Float(value) = operand.kind else {
+                    unreachable!("the guard tells that it is a literal");
+                };
+                Some((hir::ExprKind::Float(-value), ty))
+            }
             (UnaryOp::Neg, ty @ (Type::Int(IntType { signed: true, .. }) | Type::Float(_))) => {
                 Some((hir::ExprKind::Neg(Box::new(operand)), ty))
             }

@@ -351,6 +351,9 @@ var next: *Point = null;
 var room: [u64; 1000] = [0; 1000];
 var ready: bool = true;
 var half: f32 = 0.5;
+let LOW: [f64; 2] = [-1.25, -0.0];
+let SMALL: f32 = -2.5;
+let LEAST: i8 = -128;
 var change: fn i32(i32) = &twice;
 var device: *u8 = 4096 as *u8;
 var table: [[i32; 2]; 2] = [[1, 2], [3, 4]];
@@ -377,6 +380,9 @@ fn main() {
         println(room[999] + room[0]);
         println(ready);
         println(half);
+        println(LOW);
+        println(SMALL);
+        println(LEAST);
         println(change(21));
         println(device as u64);
         let row: []i32 = table[1][0..2];
@@ -397,7 +403,7 @@ fn main() {
     assert_eq!(
         text_of(&out.stdout),
         "[2, 3, 5, 7]\n5\n23574\n10\n[Point(x: 1, y: 2), Point(x: 9, y: 8)]\n\
-         [104, 105]\n4\ntrue\n0.5\n42\n4096\n[[1, 2], [30, 4]]\n100\n7\n"
+         [104, 105]\n4\ntrue\n0.5\n[-1.25, -0.0]\n-2.5\n-128\n42\n4096\n[[1, 2], [30, 4]]\n100\n7\n"
     );
 }
 
