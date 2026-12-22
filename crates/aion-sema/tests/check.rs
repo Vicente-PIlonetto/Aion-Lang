@@ -267,3 +267,19 @@ fn a_broken_variable_causes_no_further_errors() {
         ["unknown name `x`"]
     );
 }
+
+#[test]
+fn functions_cannot_be_assigned_to() {
+    assert_eq!(
+        errors_in_main("main = 1\nprint = 1"),
+        [
+            "function `main` cannot be assigned to",
+            "function `print` cannot be assigned to",
+        ]
+    );
+}
+
+#[test]
+fn main_may_spell_out_its_void_result() {
+    assert!(check("fn main() -> void {}").is_ok());
+}

@@ -120,6 +120,10 @@ impl<'a> Checker<'a> {
         }
     }
 
+    fn is_function(&self, name: &str) -> bool {
+        name == PRINT || self.functions.contains_key(name)
+    }
+
     fn resolve_type(&mut self, name: &ast::Name) -> Option<Type> {
         match name.text.as_str() {
             "int" => Some(Type::Int),
@@ -274,6 +278,13 @@ impl<'a> Checker<'a> {
     fn assignable(&mut self, target: &ast::Name) -> Option<(LocalId, Type)> {
         let name = &target.text;
         let Some(binding) = self.scope.get(name.as_str()).copied() else {
+            if self.is_function(name) {
+                self.error(
+                    target.span,
+                    format!("function `{name}` cannot be assigned to"),
+                );
+                return None;
+            }
             self.diagnostics.push(
                 Diagnostic::error(target.span, format!("unknown name `{name}`"))
                     .with_help(format!("declare it first, as in `var {name} = ...`")),
@@ -333,8 +344,7 @@ impl<'a> Checker<'a> {
                     let (id, ty) = binding.local?;
                     (hir::ExprKind::Local(id), ty)
                 } else {
-                    let is_function = name == PRINT || self.functions.contains_key(name.as_str());
-                    let message = if is_function {
+                    let message = if self.is_function(name) {
                         format!("function `{name}` must be called")
                     } else {
                         format!("unknown name `{name}`")

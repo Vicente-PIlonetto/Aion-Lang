@@ -94,6 +94,7 @@ escape         = "\", ( "n" | "r" | "t" | "0" | "\" | '"' | "{" | "}" )
 (* ---- Checked after parsing --------------------------------------------- *)
 
 (* - Imports are rejected until modules exist (planned for 0.3).
-   - A program needs a function named "main" without parameters or a result.
+   - A program needs a function named "main" without parameters. Its result is
+     "void", written or not.
    - The types are "int", "bool", "string" and, for results only, "void".
    - Variables follow docs/architecture/adr/0004-variables-and-functions.md. *)
