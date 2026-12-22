@@ -7,7 +7,8 @@ cd "$(dirname "$0")/.."
 # Rust stays where it is, while the home folder moves.
 export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
 home=$(mktemp -d)
-trap 'rm -rf "$home"' EXIT
+# Cargo keeps what it downloads for `aion update` under the name of its folder.
+trap 'rm -rf "$home" "$CARGO_HOME"/git/{db,checkouts}/"aion-test-$$-"*' EXIT
 export HOME="$home"
 unset AION_HOME ZDOTDIR XDG_CONFIG_HOME
 
@@ -34,7 +35,7 @@ $HOME/.aion/bin/aion
 Hello, AION!" ] || fail "a new shell must find aion, but gave: $found"
 
 # Updates from a repository made of the current commit.
-source="$HOME/source"
+source="$HOME/aion-test-$$"
 mkdir "$source"
 git archive HEAD | tar -x -C "$source"
 git -C "$source" init -q -b main
@@ -43,9 +44,9 @@ git -C "$source" -c user.name=test -c user.email=test@example.com commit -qm tes
 commit=$(git -C "$source" rev-parse HEAD)
 aion="$HOME/.aion/bin/aion"
 export AION_UPDATE_REPOSITORY="file://$source"
-"$aion" update --check | grep -q "newer aion: ${commit:0:7}" || fail "it must find the new version"
+[[ "$("$aion" update --check)" = *"newer aion: ${commit:0:7}"* ]] || fail "it must find the new version"
 "$aion" update || fail "it must update"
-"$aion" update | grep -q "up to date" || fail "it must know that it is up to date"
+[[ "$("$aion" update)" = *"up to date"* ]] || fail "it must know that it is up to date"
 [ "$("$aion" run examples/hello.aion)" = "Hello, AION!" ] || fail "the new aion must work"
 if AION_UPDATE_REPOSITORY="file://$HOME/none" "$aion" update 2>/dev/null; then fail "it must need the repository"; fi
 
