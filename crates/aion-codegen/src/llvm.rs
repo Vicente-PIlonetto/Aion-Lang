@@ -429,6 +429,7 @@ impl<'m, 'a> Body<'m, 'a> {
                 inclusive,
                 body,
             } => self.for_statement(*variable, start, end, *inclusive, body),
+            Stmt::Block(statements) => self.statements(statements),
             Stmt::Break => {
                 let innermost = self.innermost_loop();
                 innermost.has_break = true;
@@ -568,7 +569,7 @@ impl<'m, 'a> Body<'m, 'a> {
             ExprKind::Local(_) => unreachable!("a variable is a place"),
             ExprKind::Struct(fields) => {
                 let ty = llvm_type(expr.ty);
-                let mut whole = "poison".to_string();
+                let mut whole = "zeroinitializer".to_string();
                 for (index, field) in fields {
                     let value = self.value(field);
                     let field = llvm_type(field.ty);

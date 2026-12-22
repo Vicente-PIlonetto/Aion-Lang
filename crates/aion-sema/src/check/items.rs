@@ -2,9 +2,11 @@
 //! imports.
 
 use std::collections::{HashMap, HashSet};
+use std::ops::Range;
 
+use super::enums::TAG;
 use super::{Checker, MAIN, Module, PRINT};
-use crate::hir::{FunctionId, StructId, Type};
+use crate::hir::{self, FunctionId, StructId, Type};
 use aion_ast as ast;
 use aion_diagnostics::Diagnostic;
 
@@ -38,12 +40,40 @@ pub(super) struct Signature {
     pub result: Option<Type>,
 }
 
+/// A struct or an enum.
 pub(super) struct Struct<'a> {
     pub module: usize,
     pub is_public: bool,
     pub name: &'a ast::Name,
+    /// For an enum, the values of all its variants.
     pub fields: Vec<Field<'a>>,
+    /// Only for enums.
+    pub variants: Option<Vec<Variant<'a>>>,
     size: Size,
+}
+
+pub(super) struct Variant<'a> {
+    pub name: &'a ast::Name,
+    /// Its values among the fields of the enum.
+    pub values: Range<usize>,
+}
+
+impl Struct<'_> {
+    fn noun(&self) -> &'static str {
+        if self.variants.is_some() {
+            "enum"
+        } else {
+            "struct"
+        }
+    }
+
+    pub fn lower(&self) -> hir::Struct {
+        let tag = self.variants.is_some().then_some(TAG);
+        let fields = self.fields.iter().filter_map(|field| field.ty);
+        hir::Struct {
+            fields: tag.into_iter().chain(fields).collect(),
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -80,6 +110,10 @@ impl<'a> Checker<'a> {
                 checker.resolve_fields(StructId(next), declaration);
                 next += 1;
             }
+            for declaration in &module.program.enums {
+                checker.resolve_variants(StructId(next), declaration);
+                next += 1;
+            }
         });
         for index in 0..self.structs.len() {
             self.size_of(StructId(index), 0);
@@ -108,17 +142,13 @@ impl<'a> Checker<'a> {
             });
         }
         for declaration in &module.program.structs {
-            items.push((
-                &declaration.name,
-                Item::Struct(StructId(self.structs.len())),
-            ));
-            self.structs.push(Struct {
-                module: self.module,
-                is_public: declaration.is_public,
-                name: &declaration.name,
-                fields: Vec::new(),
-                size: Size::Unknown,
-            });
+            let item = self.declare_type(declaration.is_public, &declaration.name, None);
+            items.push((&declaration.name, item));
+        }
+        for declaration in &module.program.enums {
+            let variants = Some(Vec::new());
+            let item = self.declare_type(declaration.is_public, &declaration.name, variants);
+            items.push((&declaration.name, item));
         }
         // Of two items with one name, the second is the mistake.
         items.sort_by_key(|(name, _)| name.span.start);
@@ -139,9 +169,35 @@ impl<'a> Checker<'a> {
         }
     }
 
+    fn declare_type(
+        &mut self,
+        is_public: bool,
+        name: &'a ast::Name,
+        variants: Option<Vec<Variant<'a>>>,
+    ) -> Item {
+        self.structs.push(Struct {
+            module: self.module,
+            is_public,
+            name,
+            fields: Vec::new(),
+            variants,
+            size: Size::Unknown,
+        });
+        Item::Struct(StructId(self.structs.len() - 1))
+    }
+
+    /// Whether an item could be confused with a module, as `name.x` can be a
+    /// variant.
+    fn is_enum(&self, item: Option<Item>) -> bool {
+        matches!(item, Some(Item::Struct(id)) if self.structs[id.0].variants.is_some())
+    }
+
     fn resolve_imports(&mut self, module: &'a Module) {
         for (import, &target) in module.program.imports.iter().zip(&module.imports) {
             match &import.kind {
+                ast::ImportKind::Module { name } if self.is_enum(self.item_named(&name.text)) => {
+                    self.already_defined(name);
+                }
                 ast::ImportKind::Module { name } => {
                     let names = &mut self.names[self.module];
                     if names.modules.contains_key(name.text.as_str()) {
@@ -173,15 +229,20 @@ impl<'a> Checker<'a> {
         let Some(item) = self.item_of(target, name) else {
             return;
         };
-        if self.item_named(&name.text).is_some() {
-            let text = &name.text;
-            self.error(
-                name.span,
-                format!("`{text}` is already defined or imported"),
-            );
+        let is_module = self.module_named(&name.text).is_some();
+        if self.item_named(&name.text).is_some() || is_module && self.is_enum(Some(item)) {
+            self.already_defined(name);
             return;
         }
         self.names[self.module].imported.insert(&name.text, item);
+    }
+
+    fn already_defined(&mut self, name: &ast::Name) {
+        let text = &name.text;
+        self.error(
+            name.span,
+            format!("`{text}` is already defined or imported"),
+        );
     }
 
     /// Finds an item of a module, which must be public unless the module is the
@@ -195,7 +256,7 @@ impl<'a> Checker<'a> {
         };
         let (is_public, keyword) = match item {
             Item::Function(id) => (self.signatures[id.0].is_public, "fn"),
-            Item::Struct(id) => (self.structs[id.0].is_public, "struct"),
+            Item::Struct(id) => (self.structs[id.0].is_public, self.structs[id.0].noun()),
         };
         if !is_public && module != self.module {
             self.diagnostics.push(
@@ -263,6 +324,50 @@ impl<'a> Checker<'a> {
         self.structs[id.0].fields = fields;
     }
 
+    fn resolve_variants(&mut self, id: StructId, declaration: &'a ast::Enum) {
+        if declaration.variants.is_empty() {
+            self.error(declaration.name.span, "an enum needs at least one variant");
+        }
+        let mut fields: Vec<Field> = Vec::new();
+        let mut variants = Vec::new();
+        let mut seen = HashSet::new();
+        for variant in &declaration.variants {
+            let name = variant.name.text.as_str();
+            if !seen.insert(name) {
+                self.error(
+                    variant.name.span,
+                    format!("variant `{name}` is already declared"),
+                );
+            }
+            let start = fields.len();
+            let mut seen_values = HashSet::new();
+            for value in &variant.values {
+                let text = value.name.text.as_str();
+                if !seen_values.insert(text) {
+                    self.error(
+                        value.name.span,
+                        format!("value `{text}` is already declared"),
+                    );
+                }
+                let ty = self.value_type(&value.ty);
+                if declaration.is_public {
+                    self.reject_private(ty, &value.ty, &format!("variant `{name}`"));
+                }
+                fields.push(Field {
+                    is_public: true,
+                    name: &value.name,
+                    ty,
+                });
+            }
+            variants.push(Variant {
+                name: &variant.name,
+                values: start..fields.len(),
+            });
+        }
+        self.structs[id.0].fields = fields;
+        self.structs[id.0].variants = Some(variants);
+    }
+
     /// Counts the values in a struct, itself included, and reports structs that
     /// contain themselves or are too large. `depth` counts the structs around it.
     fn size_of(&mut self, id: StructId, depth: usize) -> usize {
@@ -278,12 +383,11 @@ impl<'a> Checker<'a> {
                 continue;
             };
             if matches!(self.structs[inner.0].size, Size::Pending) {
-                let name = &self.structs[inner.0].name.text;
+                let found = &self.structs[inner.0];
+                let (noun, name) = (found.noun(), &found.name.text);
                 let diagnostic =
-                    Diagnostic::error(field.name.span, format!("struct `{name}` contains itself"))
-                        .with_help(
-                            "structs hold their fields directly, so this one would never end",
-                        );
+                    Diagnostic::error(field.name.span, format!("{noun} `{name}` contains itself"))
+                        .with_help("its values are held directly, so it would never end");
                 self.report_in_struct(id, diagnostic);
                 self.structs[id.0].fields[index].ty = None;
             } else if depth < MAX_STRUCT_SIZE {
@@ -294,8 +398,9 @@ impl<'a> Checker<'a> {
         }
         if total > MAX_STRUCT_SIZE {
             let name = self.structs[id.0].name;
+            let noun = self.structs[id.0].noun();
             let diagnostic =
-                Diagnostic::error(name.span, format!("struct `{}` is too large", name.text))
+                Diagnostic::error(name.span, format!("{noun} `{}` is too large", name.text))
                     .with_help(format!(
                         "it can hold {MAX_STRUCT_SIZE} values, counting those inside its fields"
                     ));
@@ -352,12 +457,13 @@ impl<'a> Checker<'a> {
         };
         if !self.structs[id.0].is_public {
             let name = &written.name.text;
+            let noun = self.structs[id.0].noun();
             self.diagnostics.push(
                 Diagnostic::error(
                     written.name.span,
-                    format!("struct `{name}` is not public, but {user} is"),
+                    format!("`{name}` is not public, but {user} is"),
                 )
-                .with_help(format!("declare it as `public struct {name}`")),
+                .with_help(format!("declare it as `public {noun} {name}`")),
             );
         }
     }

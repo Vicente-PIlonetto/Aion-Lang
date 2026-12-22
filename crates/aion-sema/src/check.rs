@@ -1,3 +1,4 @@
+mod enums;
 mod items;
 mod structs;
 
@@ -48,10 +49,7 @@ pub fn check(modules: &[Module]) -> Result<hir::Program, Vec<(usize, Diagnostic)
         }
     });
 
-    let structs = checker.structs.iter().map(|info| hir::Struct {
-        fields: info.fields.iter().filter_map(|field| field.ty).collect(),
-    });
-    let structs = structs.collect();
+    let structs = checker.structs.iter().map(Struct::lower).collect();
     let mut errors = checker.reported;
     let Some(main) = main else {
         errors.push((
@@ -80,6 +78,8 @@ enum LocalKind {
     Var,
     Param,
     Loop,
+    /// Named by a pattern of a `match`.
+    Pattern,
 }
 
 /// What a name means inside the current function.
@@ -290,6 +290,11 @@ impl<'a> Checker<'a> {
                 // The range may be empty.
                 (statement, true)
             }
+            ast::Stmt::Match {
+                subject,
+                cases,
+                otherwise,
+            } => self.match_statement(subject, cases, otherwise.as_ref()),
             ast::Stmt::Break(span) => {
                 match self.loops.last_mut() {
                     Some(has_break) => *has_break |= self.reachable,
@@ -456,6 +461,10 @@ impl<'a> Checker<'a> {
                 format!("loop variable `{name}` cannot change"),
                 "copy it into a `var`, or use `while` to control the steps",
             ),
+            LocalKind::Pattern => (
+                format!("`{name}` comes from a `match` and cannot change"),
+                "copy it into a `var` first",
+            ),
         };
         self.diagnostics
             .push(Diagnostic::error(target.span, message).with_help(help));
@@ -541,13 +550,13 @@ impl<'a> Checker<'a> {
             ast::ExprKind::Binary { op, lhs, rhs } => {
                 self.binary(*op, lhs, rhs, wanted, expr.span)?
             }
-            ast::ExprKind::Call {
-                module: Some(module),
-                callee,
-                args,
-            } => self.call_to_module(module, callee, args, expr.span)?,
-            ast::ExprKind::Call { callee, args, .. } => self.call(callee, args, expr.span)?,
-            ast::ExprKind::Field { base, name } => self.field(base, name)?,
+            ast::ExprKind::Call { path, callee, args } if path.is_empty() => {
+                self.call(callee, args, expr.span)?
+            }
+            ast::ExprKind::Call { path, callee, args } => {
+                self.call_by_path(path, callee, args, expr.span)?
+            }
+            ast::ExprKind::Field { base, name } => self.field(base, name, expr.span)?,
         };
         Some(hir::Expr {
             kind,
@@ -722,16 +731,24 @@ impl<'a> Checker<'a> {
         })
     }
 
-    /// Checks a call such as `math.square(2)`.
-    fn call_to_module(
+    /// Checks a call such as `math.square(2)` or `Shape.Circle(1.0)`.
+    fn call_by_path(
         &mut self,
-        module: &ast::Name,
+        path: &[ast::Name],
         callee: &ast::Name,
         args: &[ast::Arg],
         span: Span,
     ) -> Option<(hir::ExprKind, Type)> {
+        let names: Vec<_> = path.iter().collect();
+        if let Some(variant) = self.variant(&names, callee, Some(args), span) {
+            return variant;
+        }
+        let module = &path[0];
         let name = module.text.as_str();
-        let item = if self.scope.contains_key(name) {
+        let item = if path.len() > 1 {
+            self.error(callee.span, "methods are not supported yet");
+            None
+        } else if self.scope.contains_key(name) {
             self.error(module.span, format!("`{name}` is a variable, not a module"));
             None
         } else if let Some(target) = self.module_named(name) {
@@ -850,15 +867,26 @@ impl<'a> Checker<'a> {
         span: Span,
     ) -> Option<(hir::ExprKind, Type)> {
         let signature = self.signatures[id.0].clone();
-        let checked = self.arguments(args, &signature.params);
-        self.expect_args(name, signature.params.len(), args.len(), span)?;
+        let args = self.typed_arguments(name, args, &signature.params, span)?;
+        Some((hir::ExprKind::Call(id, args), signature.result?))
+    }
+
+    /// Checks the arguments of something that takes values of these types.
+    fn typed_arguments(
+        &mut self,
+        name: &str,
+        args: &[ast::Arg],
+        types: &[Option<Type>],
+        span: Span,
+    ) -> Option<Vec<hir::Expr>> {
+        let checked = self.arguments(args, types);
+        self.expect_args(name, types.len(), args.len(), span)?;
         let args: Vec<Option<hir::Expr>> = checked
             .into_iter()
-            .zip(signature.params)
-            .map(|(arg, ty)| self.expect(arg, ty))
+            .zip(types)
+            .map(|(arg, ty)| self.expect(arg, *ty))
             .collect();
-        let args = args.into_iter().collect::<Option<Vec<_>>>()?;
-        Some((hir::ExprKind::Call(id, args), signature.result?))
+        args.into_iter().collect()
     }
 
     /// Checks each argument, even if the call is wrong, to report its own errors.

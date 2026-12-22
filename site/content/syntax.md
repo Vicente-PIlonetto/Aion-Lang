@@ -7,6 +7,15 @@ The whole language as it works today, on one page. The [grammar](grammar.md) has
 ```aion
 struct Point { x: int, y: int }
 
+enum Move { Stay, By(offset: Point) }
+
+fn apply(p: Point, move_by: Move) -> Point {
+    match move_by {
+        Stay => return p
+        By(offset) => return add(p, offset)
+    }
+}
+
 fn add(a: Point, b: Point) -> Point {
     return Point(x: a.x + b.x, y: a.y + b.y)
 }
@@ -15,7 +24,7 @@ fn main() {
     let fixed = 1
     var changing: u8 = 2
     changing += 1
-    let p = add(Point(x: fixed, y: 2), Point(x: 3, y: 4))
+    let p = apply(Point(x: fixed, y: 2), Move.By(Point(x: 3, y: 4)))
     print("{p.x} {p.y} {changing}")
 }
 ```
@@ -73,4 +82,4 @@ done
 
 ## Names
 
-Names use letters of any alphabet, digits and `_`, and cannot start with a digit. Some words are reserved for features to come, such as `class`, `enum` and `match`. Using one is an error today.
+Names use letters of any alphabet, digits and `_`, and cannot start with a digit. Some words are reserved for features to come, such as `class`, `trait` and `async`. Using one is an error today.

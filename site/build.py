@@ -38,7 +38,7 @@ ADRS = sorted((ROOT / "docs/architecture/adr").glob("*.md"))
 SECTIONS = [
     ("Start here", ["install", "first-program"]),
     ("The language", ["variables", "numbers", "strings", "functions", "control-flow",
-                      "structs", "modules", "errors"]),
+                      "structs", "enums", "modules", "errors"]),
     ("Reference", ["command-line", "syntax", "grammar"]),
     ("The project", ["name", "roadmap", "changelog", "decisions"]),
 ]
@@ -114,7 +114,7 @@ def check_examples(path, bless):
 
 # ---- Highlighting ----
 
-KEYWORDS = ("namespace import as public fn struct let var return if else while loop for in "
+KEYWORDS = ("namespace import as public fn struct enum match let var return if else while loop for in "
             "break continue true false").split()
 TYPES = "int uint i8 i16 i32 i64 u8 u16 u32 u64 float f64 bool string void".split()
 AION_TOKEN = re.compile(

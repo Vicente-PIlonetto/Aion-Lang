@@ -1,4 +1,4 @@
-use aion_ast::{Block, Expr, ExprKind, ImportKind, Program, Stmt, TemplatePart, TypeRef};
+use aion_ast::{Block, Expr, ExprKind, ImportKind, Pattern, Program, Stmt, TemplatePart, TypeRef};
 use aion_diagnostics::Diagnostic;
 
 fn parse(text: &str) -> Result<Program, Vec<Diagnostic>> {
@@ -34,11 +34,7 @@ fn show(e: &Expr) -> String {
         ExprKind::Binary { op, lhs, rhs } => {
             format!("({} {} {})", op.symbol(), show(lhs), show(rhs))
         }
-        ExprKind::Call {
-            module,
-            callee,
-            args,
-        } => {
+        ExprKind::Call { path, callee, args } => {
             let args: Vec<String> = args
                 .iter()
                 .map(|arg| match &arg.name {
@@ -46,9 +42,8 @@ fn show(e: &Expr) -> String {
                     None => show(&arg.value),
                 })
                 .collect();
-            let module = module.as_ref().map(|name| format!("{}.", name.text));
-            let module = module.unwrap_or_default();
-            format!("{module}{}[{}]", callee.text, args.join(" "))
+            let path: String = path.iter().map(|name| name.text.clone() + ".").collect();
+            format!("{path}{}[{}]", callee.text, args.join(" "))
         }
         ExprKind::Field { base, name } => format!("{}.{}", show(base), name.text),
     }
@@ -56,6 +51,20 @@ fn show(e: &Expr) -> String {
 
 fn show_type(ty: &Option<TypeRef>) -> String {
     ty.as_ref().map_or(String::new(), |t| format!(": {t}"))
+}
+
+fn show_pattern(pattern: &Pattern) -> String {
+    match pattern {
+        Pattern::Variant { name, values: None } => name.text.clone(),
+        Pattern::Variant {
+            name,
+            values: Some(values),
+        } => {
+            let values: Vec<_> = values.iter().map(|name| name.text.as_str()).collect();
+            format!("{}({})", name.text, values.join(" "))
+        }
+        Pattern::Literal(value) => show(value),
+    }
 }
 
 fn show_block(block: &Block) -> String {
@@ -111,6 +120,23 @@ fn show_stmt(s: &Stmt) -> String {
             format!("while {} {}", show(condition), show_block(body))
         }
         Stmt::Loop { body } => format!("loop {}", show_block(body)),
+        Stmt::Match {
+            subject,
+            cases,
+            otherwise,
+        } => {
+            let mut parts: Vec<String> = cases
+                .iter()
+                .map(|case| {
+                    let patterns: Vec<_> = case.patterns.iter().map(show_pattern).collect();
+                    format!("{} => {}", patterns.join(", "), show_block(&case.body))
+                })
+                .collect();
+            if let Some(body) = otherwise {
+                parts.push(format!("else => {}", show_block(body)));
+            }
+            format!("match {} {{{}}}", show(subject), parts.join("; "))
+        }
         Stmt::Break(_) => "break".to_string(),
         Stmt::Continue(_) => "continue".to_string(),
     }
@@ -179,7 +205,9 @@ fn a_line_break_ends_a_path() {
     ] {
         assert_eq!(
             errors(&format!("{text}\nfn main() {{}}")),
-            [format!("expected a function or struct, found {found}")],
+            [format!(
+                "expected a function, struct or enum, found {found}"
+            )],
             "{text}"
         );
     }
@@ -189,12 +217,12 @@ fn a_line_break_ends_a_path() {
 fn calls_to_modules_are_qualified_by_one_name() {
     assert_eq!(body("1 + m.f(2, m.g()) * 3"), ["(+ 1 (* m.f[2 m.g[]] 3))"]);
     let errors_of = |text: &str| errors(&format!("fn main() {{ {text} }}"));
-    assert_eq!(errors_of("a.b.c()"), ["methods are not supported yet"]);
+    assert_eq!(errors_of("a.b.c.d()"), ["methods are not supported yet"]);
     assert_eq!(errors_of("f().g()"), ["methods are not supported yet"]);
     assert_eq!(errors_of("a.1()"), ["expected a name, found an integer"]);
     assert_eq!(
         errors("import a.{}\nfn main() {}"),
-        ["expected a function or struct name, found `}`"]
+        ["expected a function or type name, found `}`"]
     );
     assert_eq!(
         errors("public import a\nfn main() {}"),
@@ -268,11 +296,11 @@ fn reports_every_bad_statement_and_function() {
 #[test]
 fn unimplemented_features_say_so_once() {
     assert_eq!(
-        errors("class A {\n fn x() {}\n}\nfn main() {\n const a = 1\n match a {\n b()\n }\n}"),
+        errors("class A {\n fn x() {}\n}\nfn main() {\n const a = 1\n try {\n b()\n }\n}"),
         [
             "`class` is not supported yet",
             "`const` is not supported yet",
-            "`match` is not supported yet",
+            "`try` is not supported yet",
         ]
     );
 }
@@ -524,4 +552,96 @@ fn fields_bind_tighter_than_operators() {
         errors("fn main() { f().a = 1 }"),
         ["only a variable or its fields can be assigned to"]
     );
+}
+
+#[test]
+fn parses_enums() {
+    let program = parse(
+        "enum A { One, Two(x: int, y: m.B); Three\n Four(a: A,) }\npublic enum B {\n X\n}\nfn main() {}",
+    )
+    .unwrap();
+    let enums: Vec<_> = program
+        .enums
+        .iter()
+        .map(|e| {
+            let variants: Vec<_> = e
+                .variants
+                .iter()
+                .map(|v| {
+                    let values = v
+                        .values
+                        .iter()
+                        .map(|p| format!("{}: {}", p.name.text, p.ty));
+                    format!("{}({})", v.name.text, values.collect::<Vec<_>>().join(", "))
+                })
+                .collect();
+            (e.is_public, e.name.text.as_str(), variants.join(" "))
+        })
+        .collect();
+    assert_eq!(
+        enums,
+        [
+            (
+                false,
+                "A",
+                "One() Two(x: int, y: m.B) Three() Four(a: A)".to_string()
+            ),
+            (true, "B", "X()".to_string()),
+        ]
+    );
+    assert_eq!(
+        errors("enum A { x: int }\nenum { X }\nenum B { X() }\nfn main() {}"),
+        [
+            "expected a line break or `,`, found `:`",
+            "expected an enum name, found `{`",
+            "expected a parameter name, found `)`",
+        ]
+    );
+}
+
+#[test]
+fn parses_match() {
+    assert_eq!(
+        body(
+            "match a.b {\n A => f()\n B(x, _), C => { g(); h() }, -1, \"s\" => x = 1\n true =>\n return 2; else => {}\n}"
+        ),
+        [
+            "match a.b {A => {f[]}; B(x _), C => {g[]; h[]}; (- 1), \"s\" => {x = 1}; true => {return 2}; else => {}}"
+        ]
+    );
+    assert_eq!(
+        body("match a { else => match b { } }"),
+        ["match a {else => {match b {}}}"]
+    );
+}
+
+#[test]
+fn malformed_matches_are_explained() {
+    assert_eq!(
+        errors(
+            "fn main() {
+            match a { A => f() B => g() }
+            match a { A -> f() }
+            match a { Shape.A => f() }
+            match a { else => f(); B => g() }
+            match a { A(1) => f() }
+            match a {
+                A => (
+                B => g()
+            }
+            match a { A => f()
+        }"
+        ),
+        [
+            "expected a line break or `,`, found name `B`",
+            "expected `=>`, found `->`",
+            "the variants of a `match` are written without the name of the enum",
+            "`else` must be the last case of a `match`",
+            "expected a name, found an integer",
+            "expected `)`, found `=>`",
+            "this block is never closed",
+        ]
+    );
+    let deep = format!("fn main() {{ {} }}", "match a { else => ".repeat(5000));
+    assert_eq!(errors(&deep)[0], "blocks are nested too deeply");
 }

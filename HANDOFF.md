@@ -12,7 +12,7 @@ From 0.2: variables, assignment, function parameters, results, `return`,
 `if`, loops, `for` over ranges, compound assignment, block scopes,
 `float`, sized integers and conversions.
 
-From 0.3: modules and structs.
+From 0.3: modules, structs, enums and `match`.
 
 ## Decisions
 
@@ -43,4 +43,4 @@ Recorded as ADRs, linked from `ARCHITECTURE.md`. In addition:
 
 ## Next
 
-Enums and `match`, then collections. See `TASKS.md`.
+Collections. See `TASKS.md`.

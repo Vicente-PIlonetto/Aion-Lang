@@ -41,7 +41,7 @@ Other files see only what is `public`. Here `main.aion` can read `garden.name`, 
 | `import app.math as m` | `m.square(2)` |
 | `import app.math.{square, half}` | `square(2)` |
 
-The braces work for functions and structs. Imports come before everything else in a file, after the namespace.
+The braces work for functions, structs and enums. Imports come before everything else in a file, after the namespace.
 
 An import is only for the file that writes it. Files can import each other, and importing a file does not run anything.
 

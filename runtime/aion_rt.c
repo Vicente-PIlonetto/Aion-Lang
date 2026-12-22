@@ -163,13 +163,14 @@ static AionString *new_string(const char *bytes, int64_t length, int64_t capacit
 /* Every function below takes over the references it is given, except `retain`,
  * which adds one, and returns a new reference. */
 
+/* Accepts NULL, which the unused parts of an enum hold. */
 void aion_rt_string_retain(AionString *string) {
-    if (string->references > 0) {
+    if (string != NULL && string->references > 0) {
         string->references++;
     }
 }
 
-/* Accepts NULL, which variables hold before their first value. */
+/* Accepts NULL, which variables also hold before their first value. */
 void aion_rt_string_release(AionString *string) {
     if (string == NULL || string->references < 0) {
         return;

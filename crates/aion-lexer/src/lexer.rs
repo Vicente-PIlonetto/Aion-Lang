@@ -187,6 +187,7 @@ impl Lexer<'_> {
             ("/=", TokenKind::SlashEq),
             ("%=", TokenKind::PercentEq),
             ("==", TokenKind::EqEq),
+            ("=>", TokenKind::FatArrow),
             ("!=", TokenKind::BangEq),
             ("<=", TokenKind::LtEq),
             (">=", TokenKind::GtEq),
