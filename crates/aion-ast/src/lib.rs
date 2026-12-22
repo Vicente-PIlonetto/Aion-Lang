@@ -2,7 +2,7 @@
 
 use aion_diagnostics::Span;
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Program {
     pub namespace: Option<Path>,
     pub imports: Vec<Import>,
@@ -23,14 +23,37 @@ pub struct Path {
     pub span: Span,
 }
 
+impl std::fmt::Display for Path {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        for (index, segment) in self.segments.iter().enumerate() {
+            if index > 0 {
+                f.write_str(".")?;
+            }
+            f.write_str(&segment.text)?;
+        }
+        Ok(())
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Import {
     pub path: Path,
-    pub span: Span,
+    pub kind: ImportKind,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum ImportKind {
+    /// `import a.b` or `import a.b as name`. Without `as`, the module goes by
+    /// the last segment of its path.
+    Module { name: Name },
+    /// `import a.b.{f, g}`. Never empty.
+    Functions(Vec<Name>),
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Function {
+    /// Whether other files may use it.
+    pub is_public: bool,
     pub name: Name,
     pub params: Vec<Param>,
     /// The type after `->`, if written.
@@ -129,6 +152,8 @@ pub enum ExprKind {
         rhs: Box<Expr>,
     },
     Call {
+        /// The name before the dot in `math.square(2)`.
+        module: Option<Name>,
         callee: Name,
         args: Vec<Expr>,
     },

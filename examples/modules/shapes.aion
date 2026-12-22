@@ -1,0 +1,10 @@
+namespace examples.modules.shapes
+
+public fn circle_area(radius: float) -> float {
+    return pi() * radius * radius
+}
+
+// Without `public`, only this file can use it.
+fn pi() -> float {
+    return 3.14159
+}

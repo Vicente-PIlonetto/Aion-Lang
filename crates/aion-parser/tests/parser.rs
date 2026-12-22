@@ -1,4 +1,4 @@
-use aion_ast::{Block, Expr, ExprKind, Name, Program, Stmt, TemplatePart};
+use aion_ast::{Block, Expr, ExprKind, ImportKind, Name, Program, Stmt, TemplatePart};
 use aion_diagnostics::Diagnostic;
 
 fn parse(text: &str) -> Result<Program, Vec<Diagnostic>> {
@@ -34,9 +34,15 @@ fn show(e: &Expr) -> String {
         ExprKind::Binary { op, lhs, rhs } => {
             format!("({} {} {})", op.symbol(), show(lhs), show(rhs))
         }
-        ExprKind::Call { callee, args } => {
+        ExprKind::Call {
+            module,
+            callee,
+            args,
+        } => {
             let args: Vec<String> = args.iter().map(show).collect();
-            format!("{}[{}]", callee.text, args.join(" "))
+            let module = module.as_ref().map(|name| format!("{}.", name.text));
+            let module = module.unwrap_or_default();
+            format!("{module}{}[{}]", callee.text, args.join(" "))
         }
     }
 }
@@ -130,13 +136,63 @@ fn parses_the_hello_world_example() {
 
 #[test]
 fn parses_imports() {
-    let program = parse("import std.io\nimport a; fn main() {}").unwrap();
-    let last: Vec<_> = program
+    let program = parse(
+        "import std.io\nimport a as b; import a.b.{\n  c,\n  d,\n}\nfn main() {}\npublic fn f() {}",
+    )
+    .unwrap();
+    let imports: Vec<_> = program
         .imports
         .iter()
-        .map(|i| i.path.segments.last().unwrap().text.as_str())
+        .map(|import| {
+            let names = match &import.kind {
+                ImportKind::Module { name } => name.text.clone(),
+                ImportKind::Functions(names) => {
+                    let names: Vec<_> = names.iter().map(|name| name.text.as_str()).collect();
+                    format!("{{{}}}", names.join(" "))
+                }
+            };
+            format!("{} {names}", import.path)
+        })
         .collect();
-    assert_eq!(last, ["io", "a"]);
+    assert_eq!(imports, ["std.io io", "a b", "a.b {c d}"]);
+    let is_public: Vec<_> = program.functions.iter().map(|f| f.is_public).collect();
+    assert_eq!(is_public, [false, true]);
+}
+
+#[test]
+fn a_line_break_ends_a_path() {
+    for (text, found) in [
+        ("namespace a\n.b", "`.`"),
+        ("import a\n.b", "`.`"),
+        ("import a\n.{b}", "`.`"),
+        ("import a\nas b", "`as`"),
+    ] {
+        assert_eq!(
+            errors(&format!("{text}\nfn main() {{}}")),
+            [format!("expected a function, found {found}")],
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn calls_to_modules_are_qualified_by_one_name() {
+    assert_eq!(body("1 + m.f(2, m.g()) * 3"), ["(+ 1 (* m.f[2 m.g[]] 3))"]);
+    let errors_of = |text: &str| errors(&format!("fn main() {{ {text} }}"));
+    assert_eq!(errors_of("a.b"), ["expected `(`, found `}`"]);
+    assert_eq!(errors_of("a.b.c()"), ["expected `(`, found `.`"]);
+    assert_eq!(
+        errors_of("a.1()"),
+        ["expected a function name, found an integer"]
+    );
+    assert_eq!(
+        errors("import a.{}\nfn main() {}"),
+        ["expected a function name, found `}`"]
+    );
+    assert_eq!(
+        errors("public import a\nfn main() {}"),
+        ["expected `fn`, found `import`"]
+    );
 }
 
 #[test]

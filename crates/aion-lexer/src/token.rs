@@ -26,6 +26,8 @@ pub enum TokenKind {
 
     Namespace,
     Import,
+    As,
+    Public,
     Fn,
     Let,
     Var,
@@ -82,7 +84,6 @@ pub enum TokenKind {
 const RESERVED: &[&str] = &[
     "abstract",
     "any",
-    "as",
     "async",
     "await",
     "borrow",
@@ -108,7 +109,6 @@ const RESERVED: &[&str] = &[
     "null",
     "private",
     "protected",
-    "public",
     "self",
     "static",
     "struct",
@@ -126,6 +126,8 @@ impl TokenKind {
         match word {
             "namespace" => TokenKind::Namespace,
             "import" => TokenKind::Import,
+            "as" => TokenKind::As,
+            "public" => TokenKind::Public,
             "fn" => TokenKind::Fn,
             "let" => TokenKind::Let,
             "var" => TokenKind::Var,
@@ -160,6 +162,8 @@ impl TokenKind {
             TokenKind::Reserved(word) => word,
             TokenKind::Namespace => "namespace",
             TokenKind::Import => "import",
+            TokenKind::As => "as",
+            TokenKind::Public => "public",
             TokenKind::Fn => "fn",
             TokenKind::Let => "let",
             TokenKind::Var => "var",

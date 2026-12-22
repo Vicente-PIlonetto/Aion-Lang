@@ -1,0 +1,242 @@
+//! Finds and parses every file of a program, starting from its main file.
+
+use std::collections::HashMap;
+use std::fs;
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
+
+use aion_ast as ast;
+use aion_diagnostics::{Diagnostic, SourceFile};
+use aion_sema::Module;
+
+use crate::Error;
+
+/// A program as written. `sources[i]` is the text of `modules[i]`, and the main
+/// file comes first.
+pub struct Loaded {
+    pub sources: Vec<SourceFile>,
+    pub modules: Vec<Module>,
+}
+
+pub fn load(input: &Path) -> Result<Loaded, Error> {
+    let text = read(input).map_err(|problem| {
+        Error::Environment(match problem {
+            Problem::Io(e) => format!("cannot read `{}`: {e}", input.display()),
+            Problem::NotUtf8 => format!("`{}` is not valid UTF-8", input.display()),
+        })
+    })?;
+    let mut loader = Loader {
+        root: PathBuf::new(),
+        loaded: Loaded {
+            sources: Vec::new(),
+            modules: Vec::new(),
+        },
+        indices: HashMap::new(),
+        diagnostics: Vec::new(),
+    };
+    loader.add_main(input, text);
+
+    let mut next = 0;
+    while next < loader.loaded.modules.len() {
+        let imports = loader.loaded.modules[next].program.imports.clone();
+        for import in &imports {
+            match loader.import(&import.path) {
+                Ok(index) => loader.loaded.modules[next].imports.push(index),
+                Err(diagnostic) => loader.diagnostics.push((next, diagnostic)),
+            }
+        }
+        next += 1;
+    }
+
+    if loader.diagnostics.is_empty() {
+        Ok(loader.loaded)
+    } else {
+        Err(program_error(loader.diagnostics, &loader.loaded.sources))
+    }
+}
+
+/// Renders diagnostics, each with the index of its file, in the order of the
+/// files.
+pub fn program_error(mut diagnostics: Vec<(usize, Diagnostic)>, sources: &[SourceFile]) -> Error {
+    diagnostics.sort_by_key(|(file, _)| *file);
+    Error::Program(
+        diagnostics
+            .iter()
+            .map(|(file, diagnostic)| diagnostic.render(&sources[*file]))
+            .collect(),
+    )
+}
+
+struct Loader {
+    /// The directory import paths start from.
+    root: PathBuf,
+    loaded: Loaded,
+    /// The index of each module by name.
+    indices: HashMap<String, usize>,
+    diagnostics: Vec<(usize, Diagnostic)>,
+}
+
+impl Loader {
+    fn add_main(&mut self, input: &Path, text: String) {
+        let index = self.add(input, String::new(), text);
+        let program = &self.loaded.modules[index].program;
+
+        let mut root = input.parent().unwrap_or(Path::new("")).to_path_buf();
+        let mut name = input
+            .file_stem()
+            .map(|stem| stem.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        if let Some(namespace) = &program.namespace {
+            if let Some(found) = root_of(input, namespace) {
+                root = found;
+                name = namespace.to_string();
+            } else if !program.imports.is_empty() {
+                // Without imports nothing depends on where the file is.
+                let expected = file_of(namespace);
+                self.diagnostics.push((
+                    index,
+                    Diagnostic::error(
+                        namespace.span,
+                        format!("namespace `{namespace}` does not match the path of this file"),
+                    )
+                    .with_help(format!(
+                        "save it as `{}`, or change the namespace",
+                        expected.display()
+                    )),
+                ));
+            }
+        }
+        self.root = root;
+        self.loaded.modules[index].name.clone_from(&name);
+        self.indices.insert(name, index);
+    }
+
+    /// Returns the index of a module, which is loaded if it was not yet.
+    fn import(&mut self, path: &ast::Path) -> Result<usize, Diagnostic> {
+        let name = path.to_string();
+        if let Some(index) = self.indices.get(&name) {
+            return Ok(*index);
+        }
+        let file = self.root.join(file_of(path));
+        let text = read(&file).map_err(|problem| match problem {
+            Problem::Io(e) if e.kind() == ErrorKind::NotFound => {
+                Diagnostic::error(path.span, format!("cannot find module `{name}`"))
+                    .with_help(format!("expected it at `{}`", file.display()))
+            }
+            Problem::Io(e) => {
+                Diagnostic::error(path.span, format!("cannot read `{}`: {e}", file.display()))
+            }
+            Problem::NotUtf8 => Diagnostic::error(
+                path.span,
+                format!("`{}` is not valid UTF-8", file.display()),
+            ),
+        })?;
+        if let Some(actual) = other_case(&file, path) {
+            return Err(Diagnostic::error(
+                path.span,
+                format!("module `{name}` does not match the case of `{actual}`"),
+            )
+            .with_help("some systems tell upper and lower case apart, so the names must agree"));
+        }
+
+        let index = self.add(&file, name.clone(), text);
+        if let Some(namespace) = &self.loaded.modules[index].program.namespace {
+            let declared = namespace.to_string();
+            if declared != name {
+                let span = namespace.span;
+                self.diagnostics.push((
+                    index,
+                    Diagnostic::error(
+                        span,
+                        format!(
+                            "this file is imported as `{name}`, but its namespace is `{declared}`"
+                        ),
+                    ),
+                ));
+            }
+        }
+        self.indices.insert(name, index);
+        Ok(index)
+    }
+
+    /// Parses a file. If that fails, the module is left empty, so that the other
+    /// files can still be parsed.
+    fn add(&mut self, path: &Path, name: String, text: String) -> usize {
+        let index = self.loaded.modules.len();
+        let source = SourceFile::new(path.display().to_string(), text);
+        let program = parse(&source).unwrap_or_else(|diagnostics| {
+            self.diagnostics
+                .extend(diagnostics.into_iter().map(|d| (index, d)));
+            ast::Program::default()
+        });
+        self.loaded.sources.push(source);
+        self.loaded.modules.push(Module {
+            name,
+            program,
+            imports: Vec::new(),
+        });
+        index
+    }
+}
+
+/// Parsing runs only if lexing succeeded, so that one mistake does not cause a
+/// trail of unrelated errors.
+fn parse(source: &SourceFile) -> Result<ast::Program, Vec<Diagnostic>> {
+    let lexed = aion_lexer::lex(source.text());
+    if !lexed.diagnostics.is_empty() {
+        return Err(lexed.diagnostics);
+    }
+    aion_parser::parse(&lexed.tokens)
+}
+
+enum Problem {
+    Io(std::io::Error),
+    NotUtf8,
+}
+
+fn read(path: &Path) -> Result<String, Problem> {
+    let bytes = fs::read(path).map_err(Problem::Io)?;
+    String::from_utf8(bytes).map_err(|_| Problem::NotUtf8)
+}
+
+/// Where a module is, relative to the root: `a.b` is `a/b.aion`.
+fn file_of(module: &ast::Path) -> PathBuf {
+    let mut path: PathBuf = module.segments.iter().map(|name| &name.text).collect();
+    path.set_extension("aion");
+    path
+}
+
+/// The directory in which `namespace` leads to `file`, if there is one.
+fn root_of(file: &Path, namespace: &ast::Path) -> Option<PathBuf> {
+    let ending = file_of(namespace);
+    let strip = |file: &Path| {
+        let mut root = file.to_path_buf();
+        for part in ending.components().rev() {
+            if root.file_name()? != part.as_os_str() {
+                return None;
+            }
+            root.pop();
+        }
+        Some(root)
+    };
+    // A relative path may leave out the directories the namespace names, or reach
+    // them through `..`.
+    strip(file)
+        .or_else(|| strip(&std::path::absolute(file).ok()?))
+        .or_else(|| strip(&file.canonicalize().ok()?))
+}
+
+/// The real name of a module's file if it differs from the import only in case,
+/// which some file systems ignore.
+fn other_case(file: &Path, module: &ast::Path) -> Option<String> {
+    let wanted = file_of(module);
+    let real = file.canonicalize().ok()?;
+    let skipped = real
+        .components()
+        .count()
+        .checked_sub(wanted.components().count())?;
+    let real: PathBuf = real.components().skip(skipped).collect();
+    let (real, wanted) = (real.to_str()?, wanted.to_str()?);
+    let differs = real != wanted && real.to_lowercase() == wanted.to_lowercase();
+    differs.then(|| real.to_string())
+}

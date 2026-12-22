@@ -7,12 +7,25 @@ use aion_diagnostics::{Diagnostic, Span};
 const PRINT: &str = "print";
 const MAIN: &str = "main";
 
-/// Checks a parsed file as a complete program. On failure, returns every
-/// error found.
-pub fn check(program: &ast::Program) -> Result<hir::Program, Vec<Diagnostic>> {
+/// A parsed file and what its imports refer to.
+#[derive(Debug, Clone)]
+pub struct Module {
+    /// Its dotted path, such as `app.math`. No two modules share one.
+    pub name: String,
+    pub program: ast::Program,
+    /// The index of the module each of `program.imports` names, in order.
+    pub imports: Vec<usize>,
+}
+
+/// Checks a complete program, whose first module has `main`. On failure, returns
+/// every error found, each with the index of its module.
+pub fn check(modules: &[Module]) -> Result<hir::Program, Vec<(usize, Diagnostic)>> {
     let mut checker = Checker {
-        functions: HashMap::new(),
+        modules,
+        module: 0,
+        names: modules.iter().map(|_| Names::default()).collect(),
         signatures: Vec::new(),
+        reported: Vec::new(),
         diagnostics: Vec::new(),
         scope: HashMap::new(),
         locals: Vec::new(),
@@ -21,35 +34,54 @@ pub fn check(program: &ast::Program) -> Result<hir::Program, Vec<Diagnostic>> {
         loops: Vec::new(),
         reachable: true,
     };
-    for import in &program.imports {
-        checker.error(import.span, "imports are not supported yet");
-    }
-    checker.declare_functions(&program.functions);
+    checker.for_each_module(|checker, module| checker.declare_functions(&module.program.functions));
+    let main = checker.names[0].functions.get(MAIN).copied();
+    checker.for_each_module(Checker::resolve_imports);
 
-    let functions = program
-        .functions
-        .iter()
-        .enumerate()
-        .map(|(index, function)| checker.function(function, index))
-        .collect();
-
-    match checker.functions.get(MAIN) {
-        Some(&main) if checker.diagnostics.is_empty() => Ok(hir::Program { functions, main }),
-        Some(_) => Err(checker.diagnostics),
-        None => {
-            checker.diagnostics.push(
-                Diagnostic::error(Span::new(0, 0), "program has no `main` function")
-                    .with_help("add `fn main() { }`"),
-            );
-            Err(checker.diagnostics)
+    let mut functions = Vec::new();
+    checker.for_each_module(|checker, module| {
+        for function in &module.program.functions {
+            functions.push(checker.function(function, functions.len()));
         }
+    });
+
+    let mut errors = checker.reported;
+    let Some(main) = main else {
+        errors.push((
+            0,
+            Diagnostic::error(Span::new(0, 0), "program has no `main` function")
+                .with_help("add `fn main() { }`"),
+        ));
+        errors.sort_by_key(|(module, _)| *module);
+        return Err(errors);
+    };
+    if !errors.is_empty() {
+        errors.sort_by_key(|(module, _)| *module);
+        return Err(errors);
     }
+    Ok(hir::Program {
+        modules: modules.iter().map(|module| module.name.clone()).collect(),
+        functions,
+        main,
+    })
+}
+
+/// What names mean in a module, outside its functions.
+#[derive(Default)]
+struct Names<'a> {
+    /// The functions it declares.
+    functions: HashMap<&'a str, FunctionId>,
+    /// The functions it imports by name.
+    imported: HashMap<&'a str, FunctionId>,
+    /// The indices of the modules it imports.
+    modules: HashMap<&'a str, usize>,
 }
 
 /// A function's types. `None` stands for a type that is wrong and already
 /// reported.
 #[derive(Clone)]
 struct Signature {
+    is_public: bool,
     params: Vec<Option<Type>>,
     result: Option<Type>,
 }
@@ -71,9 +103,16 @@ struct Binding {
 }
 
 struct Checker<'a> {
-    functions: HashMap<&'a str, FunctionId>,
+    modules: &'a [Module],
+    /// The index of the module being checked.
+    module: usize,
+    /// Indexed like `modules`.
+    names: Vec<Names<'a>>,
     /// Indexed by `FunctionId`.
     signatures: Vec<Signature>,
+    /// The errors of modules already visited.
+    reported: Vec<(usize, Diagnostic)>,
+    /// The errors of the current module.
     diagnostics: Vec<Diagnostic>,
 
     // State of the function being checked.
@@ -94,10 +133,98 @@ impl<'a> Checker<'a> {
         self.diagnostics.push(Diagnostic::error(span, message));
     }
 
-    // Functions
+    // Modules and functions
+
+    fn for_each_module(&mut self, mut visit: impl FnMut(&mut Self, &'a Module)) {
+        for (index, module) in self.modules.iter().enumerate() {
+            self.module = index;
+            visit(self, module);
+            let errors = self.diagnostics.drain(..);
+            self.reported.extend(errors.map(|error| (index, error)));
+        }
+    }
+
+    fn resolve_imports(&mut self, module: &'a Module) {
+        for (import, &target) in module.program.imports.iter().zip(&module.imports) {
+            match &import.kind {
+                ast::ImportKind::Module { name } => {
+                    let names = &mut self.names[self.module];
+                    if names.modules.contains_key(name.text.as_str()) {
+                        let text = &name.text;
+                        let path = &import.path;
+                        self.diagnostics.push(
+                            Diagnostic::error(
+                                name.span,
+                                format!("a module named `{text}` is already imported"),
+                            )
+                            .with_help(format!(
+                                "give it another name, as in `import {path} as other`"
+                            )),
+                        );
+                    } else {
+                        names.modules.insert(&name.text, target);
+                    }
+                }
+                ast::ImportKind::Functions(names) => {
+                    for name in names {
+                        self.import_function(target, name);
+                    }
+                }
+            }
+        }
+    }
+
+    fn import_function(&mut self, target: usize, name: &'a ast::Name) {
+        let Some(id) = self.function_of(target, name) else {
+            return;
+        };
+        if self.function_named(&name.text).is_some() {
+            let text = &name.text;
+            self.error(
+                name.span,
+                format!("`{text}` is already defined or imported"),
+            );
+            return;
+        }
+        self.names[self.module].imported.insert(&name.text, id);
+    }
+
+    /// Finds a function that other modules may use.
+    fn function_of(&mut self, module: usize, name: &ast::Name) -> Option<FunctionId> {
+        let text = &name.text;
+        let path = &self.modules[module].name;
+        let Some(&id) = self.names[module].functions.get(text.as_str()) else {
+            self.error(
+                name.span,
+                format!("module `{path}` has no function `{text}`"),
+            );
+            return None;
+        };
+        if !self.signatures[id.0].is_public && module != self.module {
+            self.diagnostics.push(
+                Diagnostic::error(
+                    name.span,
+                    format!("function `{text}` of module `{path}` is not public"),
+                )
+                .with_help(format!("declare it as `public fn {text}`")),
+            );
+            return None;
+        }
+        Some(id)
+    }
+
+    /// Finds a function the current module can call without naming a module.
+    fn function_named(&self, name: &str) -> Option<FunctionId> {
+        let names = &self.names[self.module];
+        names
+            .functions
+            .get(name)
+            .or_else(|| names.imported.get(name))
+            .copied()
+    }
 
     fn declare_functions(&mut self, functions: &'a [ast::Function]) {
-        for (index, function) in functions.iter().enumerate() {
+        for function in functions {
             let name = function.name.text.as_str();
             if name == PRINT {
                 self.error(
@@ -106,13 +233,14 @@ impl<'a> Checker<'a> {
                 );
             } else if Type::from_name(name).is_some() {
                 self.type_name_reused(&function.name);
-            } else if self.functions.contains_key(name) {
+            } else if self.names[self.module].functions.contains_key(name) {
                 self.error(
                     function.name.span,
                     format!("function `{name}` is already defined"),
                 );
             } else {
-                self.functions.insert(name, FunctionId(index));
+                let id = FunctionId(self.signatures.len());
+                self.names[self.module].functions.insert(name, id);
             }
 
             let params = function
@@ -125,18 +253,23 @@ impl<'a> Checker<'a> {
                 None => Some(Type::Void),
             };
             let returns_value = result.is_some_and(|ty| ty != Type::Void);
-            if name == MAIN && (returns_value || !function.params.is_empty()) {
+            let is_main = self.module == 0 && name == MAIN;
+            if is_main && (returns_value || !function.params.is_empty()) {
                 self.error(
                     function.name.span,
                     "`main` cannot take parameters or return a value",
                 );
             }
-            self.signatures.push(Signature { params, result });
+            self.signatures.push(Signature {
+                is_public: function.is_public,
+                params,
+                result,
+            });
         }
     }
 
     fn is_function(&self, name: &str) -> bool {
-        name == PRINT || self.functions.contains_key(name)
+        name == PRINT || self.function_named(name).is_some()
     }
 
     fn type_name_reused(&mut self, name: &ast::Name) {
@@ -186,6 +319,7 @@ impl<'a> Checker<'a> {
             );
         }
         hir::Function {
+            module: self.module,
             name: function.name.text.clone(),
             name_span: function.name.span,
             locals: std::mem::take(&mut self.locals),
@@ -555,7 +689,12 @@ impl<'a> Checker<'a> {
             ast::ExprKind::Binary { op, lhs, rhs } => {
                 self.binary(*op, lhs, rhs, wanted, expr.span)?
             }
-            ast::ExprKind::Call { callee, args } => self.call(callee, args, expr.span)?,
+            ast::ExprKind::Call {
+                module: Some(module),
+                callee,
+                args,
+            } => self.call_to_module(module, callee, args, expr.span)?,
+            ast::ExprKind::Call { callee, args, .. } => self.call(callee, args, expr.span)?,
         };
         Some(hir::Expr {
             kind,
@@ -727,6 +866,32 @@ impl<'a> Checker<'a> {
         })
     }
 
+    /// Checks a call such as `math.square(2)`.
+    fn call_to_module(
+        &mut self,
+        module: &ast::Name,
+        callee: &ast::Name,
+        args: &[ast::Expr],
+        span: Span,
+    ) -> Option<(hir::ExprKind, Type)> {
+        let name = module.text.as_str();
+        let target = self.names[self.module].modules.get(name).copied();
+        let function = if self.scope.contains_key(name) {
+            self.error(module.span, format!("`{name}` is a variable, not a module"));
+            None
+        } else if let Some(target) = target {
+            self.function_of(target, callee)
+        } else {
+            self.error(module.span, format!("unknown module `{name}`"));
+            None
+        };
+        let Some(id) = function else {
+            self.arguments(args, &[]);
+            return None;
+        };
+        self.call_function(id, &callee.text, args, span)
+    }
+
     fn call(
         &mut self,
         callee: &ast::Name,
@@ -734,45 +899,25 @@ impl<'a> Checker<'a> {
         span: Span,
     ) -> Option<(hir::ExprKind, Type)> {
         let name = callee.text.as_str();
-        let is_variable = self.scope.contains_key(name);
-        let function = self.functions.get(name).copied();
         let conversion = Type::from_name(name);
-        if is_variable {
+        if self.scope.contains_key(name) {
             self.error(
                 callee.span,
                 format!("`{name}` is a variable, not a function"),
             );
-        } else if function.is_none() && conversion.is_none() && name != PRINT {
-            self.error(callee.span, format!("unknown function `{name}`"));
-        }
-        // Arguments are checked even if the call is wrong, to report their
-        // own errors.
-        let params = match function {
-            Some(id) if !is_variable => self.signatures[id.0].params.clone(),
-            // An integer in `float(...)` stays one, so that the conversion rounds.
-            _ => vec![conversion.filter(|ty| *ty != Type::Float)],
-        };
-        let wanted = params.iter().copied().chain(std::iter::repeat(None));
-        let checked: Vec<Option<hir::Expr>> = args
-            .iter()
-            .zip(wanted)
-            .map(|(arg, wanted)| self.expr(arg, wanted))
-            .collect();
-        if is_variable {
+            self.arguments(args, &[]);
             return None;
         }
-
-        if let Some(id) = function {
-            let signature = self.signatures[id.0].clone();
-            self.expect_args(name, signature.params.len(), args.len(), span)?;
-            let args: Vec<Option<hir::Expr>> = checked
-                .into_iter()
-                .zip(signature.params)
-                .map(|(arg, ty)| self.expect(arg, ty))
-                .collect();
-            let args = args.into_iter().collect::<Option<Vec<_>>>()?;
-            return Some((hir::ExprKind::Call(id, args), signature.result?));
+        if let Some(id) = self.function_named(name) {
+            return self.call_function(id, name, args, span);
         }
+        if conversion.is_none() && name != PRINT {
+            self.error(callee.span, format!("unknown function `{name}`"));
+        }
+
+        // An integer in `float(...)` stays one, so that the conversion rounds.
+        let wanted = conversion.filter(|ty| *ty != Type::Float);
+        let checked = self.arguments(args, &[wanted]);
         if let Some(ty) = conversion {
             return self.conversion(ty, callee, checked, span);
         }
@@ -827,6 +972,35 @@ impl<'a> Checker<'a> {
             ty: Type::String,
             span,
         })
+    }
+
+    fn call_function(
+        &mut self,
+        id: FunctionId,
+        name: &str,
+        args: &[ast::Expr],
+        span: Span,
+    ) -> Option<(hir::ExprKind, Type)> {
+        let signature = self.signatures[id.0].clone();
+        let checked = self.arguments(args, &signature.params);
+        self.expect_args(name, signature.params.len(), args.len(), span)?;
+        let args: Vec<Option<hir::Expr>> = checked
+            .into_iter()
+            .zip(signature.params)
+            .map(|(arg, ty)| self.expect(arg, ty))
+            .collect();
+        let args = args.into_iter().collect::<Option<Vec<_>>>()?;
+        Some((hir::ExprKind::Call(id, args), signature.result?))
+    }
+
+    /// Checks each argument, even if the call is wrong, to report its own errors.
+    /// `wanted` are the types the arguments should have, as far as known.
+    fn arguments(&mut self, args: &[ast::Expr], wanted: &[Option<Type>]) -> Vec<Option<hir::Expr>> {
+        let wanted = wanted.iter().copied().chain(std::iter::repeat(None));
+        args.iter()
+            .zip(wanted)
+            .map(|(arg, wanted)| self.expr(arg, wanted))
+            .collect()
     }
 
     /// Checks a call such as `u8(x)`.

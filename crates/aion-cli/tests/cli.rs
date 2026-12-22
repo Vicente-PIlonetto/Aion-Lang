@@ -137,6 +137,17 @@ fn the_strings_example_works() {
 }
 
 #[test]
+fn the_modules_example_works() {
+    let out = aion(&repo_root(), &["run", "examples/modules/main.aion"]);
+    assert_eq!(stderr(&out), "");
+    assert_eq!(stdout(&out), "Area: 12.56636\n25\n");
+
+    let indirect = "examples/modules/../modules/main.aion";
+    let out = aion(&repo_root(), &["check", indirect]);
+    assert_eq!(stderr(&out), "");
+}
+
+#[test]
 fn build_honours_the_output_path() {
     let dir = workdir("output_path");
     fs::write(dir.join("a.aion"), "fn main() { print(1) }").unwrap();
@@ -152,7 +163,7 @@ fn build_never_overwrites_the_source() {
     fs::write(dir.join("a.aion"), "fn main() {}").unwrap();
     let out = aion(&dir, &["build", "a.aion", "-o", "./a.aion"]);
     assert_eq!(out.status.code(), Some(1));
-    assert!(stderr(&out).contains("would overwrite the source file"));
+    assert!(stderr(&out).contains("would overwrite a source file"));
     assert_eq!(
         fs::read_to_string(dir.join("a.aion")).unwrap(),
         "fn main() {}"
@@ -817,4 +828,202 @@ fn deep_recursion_that_ends_still_works() {
     let text = "fn main() { print(depth(5000)) }
     fn depth(n: int) -> int { if n == 0 { return 0 }; return depth(n - 1) + 1 }";
     assert_eq!(output_of_program("deep", text), "5000\n");
+}
+
+/// Writes these files to a new directory and runs an `aion` command there.
+fn with_files(test: &str, files: &[(&str, &str)], args: &[&str]) -> Output {
+    let dir = workdir(test);
+    for (name, text) in files {
+        let path = dir.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    }
+    aion(&dir, args)
+}
+
+/// The errors of a program made of these files. Paths use `/` on every system.
+fn errors_with_files(test: &str, files: &[(&str, &str)], input: &str) -> String {
+    let out = with_files(test, files, &["check", input]);
+    assert_eq!(out.status.code(), Some(1), "{}", stderr(&out));
+    stderr(&out).replace('\\', "/")
+}
+
+#[test]
+fn a_program_can_span_several_files() {
+    let files = [
+        (
+            "app/main.aion",
+            "namespace app.main
+            import app.math
+            import app.text.format as fmt
+            import app.math.{square, half}
+            fn main() {
+                print(math.square(3) + square(4))
+                print(fmt.label(\"half\", half(5.0)))
+                helper()
+                print(\"{math.square(math.square(2))}\")
+            }
+            fn helper() { print(\"main\") }",
+        ),
+        (
+            "app/math.aion",
+            "namespace app.math
+            public fn square(n: int) -> int { helper(); return n * n }
+            public fn half(x: float) -> float { return x / 2 }
+            fn helper() { print(\"math\") }",
+        ),
+        (
+            "app/text/format.aion",
+            "import app.math
+            public fn label(name: string, value: float) -> string {
+                return \"{name}: {value}, {math.half(value)}\"
+            }",
+        ),
+    ];
+    let expected = "math\nmath\n25\nhalf: 2.5, 1.25\nmain\nmath\nmath\n16\n";
+    let out = with_files("modules", &files, &["run", "app/main.aion"]);
+    assert_eq!(stderr(&out), "");
+    assert_eq!(stdout(&out), expected);
+
+    // The root comes from the namespace, not from the current directory.
+    let out = aion(
+        &Path::new(env!("CARGO_TARGET_TMPDIR")).join("modules/app"),
+        &["run", "main.aion"],
+    );
+    assert_eq!(stderr(&out), "");
+    assert_eq!(stdout(&out), expected);
+}
+
+#[test]
+fn modules_may_import_each_other() {
+    let files = [
+        (
+            "even.aion",
+            "import odd
+            fn main() { print(is_even(10)); print(odd.is_odd(10)) }
+            public fn is_even(n: int) -> bool { return n == 0 || odd.is_odd(n - 1) }",
+        ),
+        (
+            "odd.aion",
+            "import even
+            fn main() -> int { return 1 }
+            public fn is_odd(n: int) -> bool { return n != 0 && even.is_even(n - 1) }",
+        ),
+    ];
+    let out = with_files("cycle", &files, &["run", "even.aion"]);
+    assert_eq!(stderr(&out), "");
+    assert_eq!(stdout(&out), "true\nfalse\n");
+}
+
+#[test]
+fn panics_name_the_file_they_happen_in() {
+    let files = [
+        (
+            "main.aion",
+            "import lib.math\nfn main() { print(math.div(1, 0)) }",
+        ),
+        (
+            "lib/math.aion",
+            "\n\npublic fn div(a: int, b: int) -> int { return a / b }",
+        ),
+    ];
+    let out = with_files("module_panic", &files, &["run", "main.aion"]);
+    assert_eq!(
+        stderr(&out).replace('\\', "/"),
+        "panic: division by zero at lib/math.aion:3:47\n"
+    );
+}
+
+#[test]
+fn errors_from_every_file_are_reported() {
+    let files = [
+        (
+            "main.aion",
+            "import a\nimport b.c\nimport gone.away\nfn main() {}",
+        ),
+        ("a.aion", "fn f( {}"),
+        ("b/c.aion", "namespace b.d\nlet"),
+        ("t.aion", "import u\nfn main() { x }"),
+        ("u.aion", "public fn f() { y }"),
+    ];
+    let errors = errors_with_files("module_errors", &files, "main.aion");
+    for expected in [
+        "error: cannot find module `gone.away`\n --> main.aion:3:8\n",
+        "= help: expected it at `gone/away.aion`\n",
+        "error: expected a parameter name, found `{`\n --> a.aion:1:7\n",
+        "--> b/c.aion:2:1\n",
+    ] {
+        assert!(errors.contains(expected), "{expected}\n{errors}");
+    }
+
+    let errors = errors_with_files("module_type_errors", &files, "t.aion");
+    let x = errors.find("unknown name `x`\n --> t.aion:2:13\n").unwrap();
+    let y = errors.find("unknown name `y`\n --> u.aion:1:17\n").unwrap();
+    assert!(x < y);
+}
+
+#[test]
+fn a_namespace_must_match_the_path_when_it_matters() {
+    let files = [
+        ("main.aion", "import math\nfn main() {}"),
+        ("math.aion", "namespace other.math"),
+        (
+            "wrong.aion",
+            "namespace app.wrong\nimport math\nfn main() {}",
+        ),
+        ("alone.aion", "namespace app.alone\nfn main() {}"),
+    ];
+    let errors = errors_with_files("namespaces", &files, "main.aion");
+    assert!(
+        errors.starts_with(
+            "error: this file is imported as `math`, but its namespace is `other.math`\n \
+             --> math.aion:1:11\n"
+        ),
+        "{errors}"
+    );
+    let errors = errors_with_files("namespaces", &files, "wrong.aion");
+    assert!(
+        errors.starts_with(
+            "error: namespace `app.wrong` does not match the path of this file\n \
+             --> wrong.aion:1:11\n"
+        ),
+        "{errors}"
+    );
+    assert!(
+        errors.contains("help: save it as `app/wrong.aion`"),
+        "{errors}"
+    );
+    let out = with_files("namespaces", &files, &["check", "alone.aion"]);
+    assert!(out.status.success(), "{}", stderr(&out));
+}
+
+#[test]
+fn build_refuses_to_overwrite_an_imported_file() {
+    let files = [
+        ("main.aion", "import lib\nfn main() {}"),
+        ("lib.aion", "public fn f() {}"),
+    ];
+    let out = with_files(
+        "overwrite_import",
+        &files,
+        &["build", "main.aion", "-o", "lib.aion"],
+    );
+    assert_eq!(
+        stderr(&out),
+        "error: output `lib.aion` would overwrite a source file\n"
+    );
+}
+
+#[test]
+#[cfg(any(windows, target_os = "macos"))]
+fn a_module_name_must_match_the_file_exactly() {
+    let files = [
+        ("main.aion", "import Math\nfn main() {}"),
+        ("math.aion", "public fn f() {}"),
+    ];
+    let errors = errors_with_files("module_case", &files, "main.aion");
+    assert!(
+        errors.starts_with("error: module `Math` does not match the case of `math.aion`\n"),
+        "{errors}"
+    );
 }

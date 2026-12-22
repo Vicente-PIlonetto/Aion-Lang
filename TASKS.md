@@ -25,3 +25,10 @@
 - [x] Compound assignment (`+=` and friends) and `for` over ranges
 - [x] Strings built at run time: reference counting, `+`, comparison, interpolation
 - [x] A clear error for stack overflow
+
+## 0.3 Modules
+
+- [x] `import`, `public` and one module per file (ADR 0010)
+- [ ] Structs
+- [ ] Enums and `match`
+- [ ] Collections

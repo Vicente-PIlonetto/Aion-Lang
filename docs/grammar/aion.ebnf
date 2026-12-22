@@ -8,10 +8,12 @@ program        = { ";" }, [ namespace, { ";" } ], { import, { ";" } },
                  { function, { ";" } }, end of file ;
 
 namespace      = "namespace", path, terminator ;
-import         = "import", path, terminator ;   (* parsed, then rejected: see below *)
+import         = "import", path,
+                 [ "as", identifier
+                 | ".", "{", identifier, { ",", identifier }, [ "," ], "}" ], terminator ;
 path           = identifier, { ".", identifier } ;
 
-function       = "fn", identifier, "(", [ parameters ], ")", [ "->", type ], block ;
+function       = [ "public" ], "fn", identifier, "(", [ parameters ], ")", [ "->", type ], block ;
 parameters     = parameter, { ",", parameter }, [ "," ] ;
 parameter      = identifier, ":", type ;
 type           = identifier ;
@@ -41,12 +43,13 @@ product        = unary, { ( "*" | "/" | "%" ), unary } ;
 unary          = { "-" | "!" }, primary ;
 primary        = integer | float | string | "true" | "false" | identifier | call
                | "(", expression, ")" ;
-call           = identifier, "(", [ expression, { ",", expression }, [ "," ] ], ")" ;
+call           = [ identifier, "." ], identifier,
+                 "(", [ expression, { ",", expression }, [ "," ] ], ")" ;
 
-(* Outside parentheses, a binary operator, the operator of an assignment, the "(" of a
-   call and the value of a "return" must be on the same line as the token before
-   them. Inside parentheses line breaks are
-   ignored. See docs/architecture/adr/0002-statement-termination.md.
+(* The "." and "as" of a path or import must be on the same line as the token before
+   them. So must a binary operator, the operator of an assignment, the "." and "(" of
+   a call and the value of a "return", but only outside parentheses. Inside them line
+   breaks are ignored. See docs/architecture/adr/0002-statement-termination.md.
 
    Limits: 256 levels of nesting and 1000 binary operators per expression, and 128
    nested blocks. *)
@@ -66,18 +69,18 @@ word           = word start, { word part } ;
 word start     = "_" | ? Unicode Alphabetic character ? ;
 word part      = "_" | ? Unicode Alphabetic or Numeric character ? ;
 
-keyword        = "namespace" | "import" | "fn" | "let" | "var" | "return"
+keyword        = "namespace" | "import" | "as" | "public" | "fn" | "let" | "var" | "return"
                | "if" | "else" | "while" | "loop" | "for" | "in"
                | "break" | "continue"
                | "true" | "false" ;
 
 (* Reserved for later versions; using one is an error today. *)
-reserved word  = "abstract" | "any" | "as" | "async" | "await" | "borrow"
+reserved word  = "abstract" | "any" | "async" | "await" | "borrow"
                | "catch" | "class" | "comptime" | "const" | "constructor"
                | "defer" | "destructor" | "enum" | "export" | "extern" | "file"
                | "finally" | "include" | "interface" | "internal" | "macro"
                | "match" | "move" | "never" | "null" | "private" | "protected"
-               | "public" | "self" | "static" | "struct" | "super" | "throw"
+               | "self" | "static" | "struct" | "super" | "throw"
                | "trait" | "try" | "type" | "union" | "unsafe" ;
 
 (* "_" separates digits anywhere after the first digit or base prefix, and at
@@ -104,7 +107,7 @@ escape         = "\", ( "n" | "r" | "t" | "0" | "\" | '"' | "{" | "}" )
 
 (* ---- Checked after parsing --------------------------------------------- *)
 
-(* - Imports are rejected until modules exist (planned for 0.3).
+(* - Modules follow docs/architecture/adr/0010-modules.md.
    - A program needs a function named "main" without parameters. Its result is
      "void", written or not.
    - The types are "i8", "i16", "i32", "i64" (or "int"), "u8", "u16", "u32", "u64"

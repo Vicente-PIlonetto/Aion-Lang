@@ -1,6 +1,6 @@
 use aion_ast::{
-    BinaryOp, Block, Branch, Expr, ExprKind, Function, Import, Name, Param, Path, Program, Stmt,
-    TemplatePart, UnaryOp,
+    BinaryOp, Block, Branch, Expr, ExprKind, Function, Import, ImportKind, Name, Param, Path,
+    Program, Stmt, TemplatePart, UnaryOp,
 };
 use aion_diagnostics::{Diagnostic, Span};
 use aion_lexer::{Token, TokenKind};
@@ -151,18 +151,18 @@ impl<'a> Parser<'a> {
             }
             TokenKind::Import => {
                 self.bump();
-                let path = self.path()?;
+                let import = self.import_after_keyword()?;
                 self.end_of_line()?;
-                let span = token.span.to(path.span);
+                let span = token.span.to(import.path.span);
                 if !program.functions.is_empty() {
                     return Err(Diagnostic::error(
                         span,
                         "imports must come before functions",
                     ));
                 }
-                program.imports.push(Import { path, span });
+                program.imports.push(import);
             }
-            TokenKind::Fn => {
+            TokenKind::Fn | TokenKind::Public => {
                 let function = self.function()?;
                 program.functions.push(function);
             }
@@ -171,11 +171,42 @@ impl<'a> Parser<'a> {
         Ok(())
     }
 
+    fn import_after_keyword(&mut self) -> Parse<Import> {
+        let path = self.path()?;
+        let continues = !self.peek().newline_before;
+        let kind = if continues && self.eat(&TokenKind::Dot) {
+            // `path` stops only at a dot that `{` follows.
+            self.expect(&TokenKind::LBrace)?;
+            let mut names = Vec::new();
+            loop {
+                names.push(self.name("a function name")?);
+                if !self.eat(&TokenKind::Comma) || self.at(&TokenKind::RBrace) {
+                    break;
+                }
+            }
+            if !self.eat(&TokenKind::RBrace) {
+                return Err(self.unexpected("`,` or `}`"));
+            }
+            ImportKind::Functions(names)
+        } else if continues && self.eat(&TokenKind::As) {
+            let name = self.name("a name")?;
+            ImportKind::Module { name }
+        } else {
+            let name = path.segments[path.segments.len() - 1].clone();
+            ImportKind::Module { name }
+        };
+        Ok(Import { path, kind })
+    }
+
     fn path(&mut self) -> Parse<Path> {
         let first = self.name("a name")?;
         let mut span = first.span;
         let mut segments = vec![first];
-        while self.eat(&TokenKind::Dot) {
+        while self.at(&TokenKind::Dot)
+            && !self.peek().newline_before
+            && self.tokens[self.pos + 1].kind != TokenKind::LBrace
+        {
+            self.bump();
             let segment = self.name("a name")?;
             span = span.to(segment.span);
             segments.push(segment);
@@ -184,6 +215,7 @@ impl<'a> Parser<'a> {
     }
 
     fn function(&mut self) -> Parse<Function> {
+        let is_public = self.eat(&TokenKind::Public);
         self.expect(&TokenKind::Fn)?;
         let name = self.name("a function name")?;
         self.expect(&TokenKind::LParen)?;
@@ -205,6 +237,7 @@ impl<'a> Parser<'a> {
         };
         let body = self.block()?;
         Ok(Function {
+            is_public,
             name,
             params,
             result,
@@ -466,7 +499,11 @@ impl<'a> Parser<'a> {
         loop {
             match self.peek().kind {
                 TokenKind::Eof => return,
-                TokenKind::Fn if braces == 0 && self.pos > start && self.pos >= error => return,
+                TokenKind::Fn | TokenKind::Public
+                    if braces == 0 && self.pos > start && self.pos >= error =>
+                {
+                    return;
+                }
                 TokenKind::LBrace => braces += 1,
                 TokenKind::RBrace => braces = braces.saturating_sub(1),
                 _ => {}
@@ -623,11 +660,25 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// Whether `kind` comes next and belongs to the expression so far, which a
+    /// line break ends unless it is in parentheses.
+    fn continues_with(&self, kind: &TokenKind) -> bool {
+        self.at(kind) && (self.parens > 0 || !self.peek().newline_before)
+    }
+
     fn name_or_call(&mut self) -> Parse<Expr> {
-        let name = self.name("a name")?;
-        let next = self.peek();
-        let is_call = next.kind == TokenKind::LParen && (self.parens > 0 || !next.newline_before);
-        if !is_call {
+        let mut name = self.name("a name")?;
+        let start = name.span;
+        let mut module = None;
+        if self.continues_with(&TokenKind::Dot) {
+            self.bump();
+            module = Some(name);
+            name = self.name("a function name")?;
+        }
+        if !self.continues_with(&TokenKind::LParen) {
+            if module.is_some() {
+                return Err(self.unexpected("`(`"));
+            }
             return Ok(Expr {
                 span: name.span,
                 kind: ExprKind::Name(name.text),
@@ -646,8 +697,12 @@ impl<'a> Parser<'a> {
         let close = self.expect_list_end()?;
         self.parens -= 1;
         Ok(Expr {
-            span: name.span.to(close.span),
-            kind: ExprKind::Call { callee: name, args },
+            span: start.to(close.span),
+            kind: ExprKind::Call {
+                module,
+                callee: name,
+                args,
+            },
         })
     }
 }

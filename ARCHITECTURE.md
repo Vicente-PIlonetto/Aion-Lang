@@ -33,8 +33,8 @@ were none.
 - **`aion-source`, `aion-hir`, `aion-mir`, `aion-target`** become crates when there
   is enough to put in them. Source files live in `aion-diagnostics` and the HIR in
   `aion-sema` for now.
-- **`libraries/`** (`core`, `alloc`, `std`) needs modules first. `core` must not
-  depend on `alloc` or `std`.
+- **`libraries/`** (`core`, `alloc`, `std`) needs a place outside the program.
+  `core` must not depend on `alloc` or `std`.
 
 ## Decisions
 
@@ -47,3 +47,4 @@ were none.
 - [ADR 0007: numeric types](docs/architecture/adr/0007-numeric-types.md)
 - [ADR 0008: strings and reference counting](docs/architecture/adr/0008-strings-and-reference-counting.md)
 - [ADR 0009: stack overflow](docs/architecture/adr/0009-stack-overflow.md)
+- [ADR 0010: modules](docs/architecture/adr/0010-modules.md)
