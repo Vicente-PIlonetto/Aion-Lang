@@ -723,6 +723,32 @@ fn structs_that_grow_too_large_are_rejected() {
         chain.concat()
     );
     assert!(errors(&text)[0].ends_with("is too large"));
+    // The chain ends past the depth limit in a struct with more fields.
+    let chain: Vec<_> = (0..1000)
+        .map(|i| format!("struct C{i} {{ a: C{} }}\n", i + 1))
+        .collect();
+    let end = "struct C1000 { a: C1001, b: int }\nstruct C1001 { a: int }";
+    let text = format!("fn main() {{}}\n{}{end}", chain.concat());
+    assert!(errors(&text)[0].ends_with("is too large"));
+}
+
+#[test]
+fn public_items_cannot_use_private_structs() {
+    assert_eq!(
+        errors(
+            "fn main() {}
+            struct Hidden { public a: int }
+            public struct Shown { public h: Hidden, h2: Hidden }
+            public fn f(a: int, b: Hidden) -> Hidden { return b }
+            public fn g(s: Shown) -> Shown { return s }
+            fn own(h: Hidden) -> Hidden { return h }"
+        ),
+        [
+            "struct `Hidden` is not public, but this field is",
+            "struct `Hidden` is not public, but function `f` is",
+            "struct `Hidden` is not public, but function `f` is",
+        ]
+    );
 }
 
 #[test]
@@ -796,7 +822,7 @@ fn other_modules_see_only_public_structs_and_fields() {
             import m.{Hidden}
             struct Open { a: int }
             fn main() {
-                let h: m.Hidden = m.hidden()
+                let h: m.Hidden = m.open()
                 let o = m.open()
                 print(o.shown + o.secret)
                 let p = m.Open(shown: 1, secret: 2)
@@ -809,7 +835,6 @@ fn other_modules_see_only_public_structs_and_fields() {
             "m",
             "struct Hidden { public a: int }
             public struct Open { public shown: int, secret: int }
-            public fn hidden() -> Hidden { return Hidden(a: 1) }
             public fn open() -> Open { return Open(shown: 1, secret: 2) }",
         ),
     ])

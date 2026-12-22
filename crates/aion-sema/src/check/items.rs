@@ -250,10 +250,14 @@ impl<'a> Checker<'a> {
                 );
                 continue;
             }
+            let ty = self.value_type(&field.ty);
+            if declaration.is_public && field.is_public {
+                self.reject_private(ty, &field.ty, "this field");
+            }
             fields.push(Field {
                 is_public: field.is_public,
                 name: &field.name,
-                ty: self.value_type(&field.ty),
+                ty,
             });
         }
         self.structs[id.0].fields = fields;
@@ -270,7 +274,7 @@ impl<'a> Checker<'a> {
         for index in 0..self.structs[id.0].fields.len() {
             let field = self.structs[id.0].fields[index];
             let Some(Type::Struct(inner)) = field.ty else {
-                total += 1;
+                total = total.saturating_add(1);
                 continue;
             };
             if matches!(self.structs[inner.0].size, Size::Pending) {
@@ -318,6 +322,15 @@ impl<'a> Checker<'a> {
             Some(ty) => self.resolve_type(ty),
             None => Some(Type::Void),
         };
+        if function.is_public {
+            let user = format!("function `{}`", function.name.text);
+            for (param, ty) in function.params.iter().zip(&params) {
+                self.reject_private(*ty, &param.ty, &user);
+            }
+            if let Some(written) = &function.result {
+                self.reject_private(result, written, &user);
+            }
+        }
         let returns_value = result.is_some_and(|ty| ty != Type::Void);
         let is_main = self.module == 0 && function.name.text == MAIN;
         if is_main && (returns_value || !params.is_empty()) {
@@ -329,6 +342,24 @@ impl<'a> Checker<'a> {
         let signature = &mut self.signatures[id.0];
         signature.params = params;
         signature.result = result;
+    }
+
+    /// Reports a struct that `user`, which is public, would give to files that
+    /// cannot use it.
+    fn reject_private(&mut self, ty: Option<Type>, written: &ast::TypeRef, user: &str) {
+        let Some(Type::Struct(id)) = ty else {
+            return;
+        };
+        if !self.structs[id.0].is_public {
+            let name = &written.name.text;
+            self.diagnostics.push(
+                Diagnostic::error(
+                    written.name.span,
+                    format!("struct `{name}` is not public, but {user} is"),
+                )
+                .with_help(format!("declare it as `public struct {name}`")),
+            );
+        }
     }
 
     fn resolve_type(&mut self, ty: &ast::TypeRef) -> Option<Type> {
