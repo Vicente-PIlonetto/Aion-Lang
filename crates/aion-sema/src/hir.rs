@@ -107,6 +107,8 @@ pub struct Program {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Function {
     pub name: String,
+    /// Where the name is declared.
+    pub name_span: Span,
     /// Every variable of the function. The parameters come first, in order.
     pub locals: Vec<Local>,
     pub param_count: usize,

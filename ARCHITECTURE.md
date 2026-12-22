@@ -46,3 +46,4 @@ were none.
 - [ADR 0006: `for` and ranges](docs/architecture/adr/0006-for-and-ranges.md)
 - [ADR 0007: numeric types](docs/architecture/adr/0007-numeric-types.md)
 - [ADR 0008: strings and reference counting](docs/architecture/adr/0008-strings-and-reference-counting.md)
+- [ADR 0009: stack overflow](docs/architecture/adr/0009-stack-overflow.md)

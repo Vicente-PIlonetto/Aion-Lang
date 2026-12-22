@@ -22,7 +22,9 @@ declare ptr @aion_rt_string_from_uint(i64)
 declare ptr @aion_rt_string_from_float(double)
 declare ptr @aion_rt_string_from_bool(i32)
 declare void @aion_rt_panic(ptr, i64) noreturn
+declare void @aion_rt_start()
 declare i32 @aion_rt_finish()
+@aion_rt_stack_limit = external global ptr
 ";
 
 /// Generates an LLVM module for a checked program. The module calls the
@@ -45,7 +47,7 @@ pub fn generate(program: &Program, source: &SourceFile) -> String {
     let intrinsics: String = module.intrinsics.into_iter().collect();
     format!(
         "{PRELUDE}{intrinsics}\n{}{functions}\n\
-         define i32 @main() {{\nentry:\n  call void {main}()\n  \
+         define i32 @main() {{\nentry:\n  call void @aion_rt_start()\n  call void {main}()\n  \
          %status = call i32 @aion_rt_finish()\n  ret i32 %status\n}}\n",
         module.constants
     )
@@ -65,6 +67,7 @@ fn define(module: &mut Module, function: &Function) -> String {
     for (index, local) in function.locals.iter().enumerate() {
         body.line(&format!("%v{index} = alloca {}", llvm_type(local.ty)));
     }
+    body.check_stack(function);
     let mut params = Vec::new();
     for (index, param) in function.locals[..function.param_count].iter().enumerate() {
         let ty = llvm_type(param.ty);
@@ -723,6 +726,19 @@ impl<'m, 'a> Body<'m, 'a> {
             .intrinsics
             .insert("declare double @llvm.trunc.f64(double)\n".to_string());
         self.assign(&format!("call double @llvm.trunc.f64(double {value})"))
+    }
+
+    /// Emits a panic for when the function's frame reaches past the stack limit.
+    fn check_stack(&mut self, function: &Function) {
+        self.module
+            .intrinsics
+            .insert("declare ptr @llvm.stacksave.p0()\n".to_string());
+        // The stack pointer is the end of the frame, however large that is.
+        let end = self.assign("call ptr @llvm.stacksave.p0()");
+        let limit = self.assign("load ptr, ptr @aion_rt_stack_limit");
+        let is_over = self.assign(&format!("icmp ult ptr {end}, {limit}"));
+        let reason = format!("stack overflow in `{}`", function.name);
+        self.panic_if(&is_over, &reason, function.name_span);
     }
 
     fn panic_if(&mut self, condition: &str, reason: &str, span: Span) {

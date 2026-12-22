@@ -187,6 +187,7 @@ impl<'a> Checker<'a> {
         }
         hir::Function {
             name: function.name.text.clone(),
+            name_span: function.name.span,
             locals: std::mem::take(&mut self.locals),
             param_count: function.params.len(),
             result,

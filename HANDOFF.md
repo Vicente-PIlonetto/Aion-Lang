@@ -30,7 +30,8 @@ Recorded as ADRs, linked from `ARCHITECTURE.md`. In addition:
 
 ## Known problems
 
-- Endless recursion crashes with a segmentation fault instead of a clear error.
+- A function with more than 128 KiB of variables can still crash on stack overflow
+  (ADR 0009).
 - Tested on x86_64 Linux, and in CI on macOS. Windows is untested.
 - The minimum clang version (15) is reasoned, not tested.
 

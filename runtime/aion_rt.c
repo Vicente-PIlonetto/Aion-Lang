@@ -9,6 +9,17 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+/* `GetCurrentThreadStackLimits` needs Windows 8. */
+#ifndef _WIN32_WINNT
+#define _WIN32_WINNT 0x0602
+#endif
+#include <windows.h>
+#else
+#include <sys/resource.h>
+#endif
+
 void aion_rt_print_int(int64_t value) {
     printf("%" PRId64 "\n", value);
 }
@@ -228,6 +239,42 @@ void aion_rt_print_string(AionString *string) {
     fwrite(string->bytes, 1, (size_t)string->length, stdout);
     putchar('\n');
     aion_rt_string_release(string);
+}
+
+/* The lowest address a function's frame may reach. Every function checks it on
+ * entry. With threads, each will need its own. */
+char *aion_rt_stack_limit = NULL;
+
+/* How much stack the operating system lets the program use from here on. */
+static size_t available_stack(const char *here) {
+#ifdef _WIN32
+    ULONG_PTR low, high;
+    GetCurrentThreadStackLimits(&low, &high);
+    return (size_t)((ULONG_PTR)here - low);
+#else
+    (void)here;
+    /* An unlimited stack would let endless recursion use up all memory. */
+    const size_t most = (size_t)1 << 30;
+    struct rlimit limit;
+    if (getrlimit(RLIMIT_STACK, &limit) != 0) {
+        return (size_t)1 << 20;
+    }
+    size_t size = limit.rlim_cur < most ? (size_t)limit.rlim_cur : most;
+    /* Arguments and environment variables may already fill up to a quarter. */
+    return size - size / 4;
+#endif
+}
+
+/* Runs before the program's `main`. */
+void aion_rt_start(void) {
+    char here = 0;
+    size_t available = available_stack(&here);
+    /* Left for the functions of this file and of the C library. */
+    size_t reserve = (size_t)128 << 10;
+    if (reserve > available / 2) {
+        reserve = available / 2;
+    }
+    aion_rt_stack_limit = (char *)((uintptr_t)&here - (available - reserve));
 }
 
 /* Returns the exit status of a program whose `main` returned. Output that
