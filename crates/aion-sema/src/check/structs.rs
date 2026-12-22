@@ -261,7 +261,7 @@ impl Checker<'_> {
         for step in steps {
             let (step, span) = match step {
                 StepRef::Field(name) if name.text == MARKER => {
-                    self.complete_value(place.ty());
+                    self.complete_value(place.ty(), true);
                     return None;
                 }
                 StepRef::Field(name) => {

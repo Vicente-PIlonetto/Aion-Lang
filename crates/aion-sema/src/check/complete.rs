@@ -4,7 +4,8 @@
 //! needed to tell what else could be there is known.
 
 use super::items::{Item, Signature};
-use super::{Checker, LEN, Module, PRINT, PRINTLN};
+use super::lists::parts;
+use super::{Checker, LEN, LocalKind, Module, PRINT, PRINTLN};
 use crate::hir::{StructId, Type};
 use aion_ast as ast;
 
@@ -194,13 +195,19 @@ impl Checker<'_> {
         if let Some(Item::Struct(id)) = item {
             return self.complete_variants(id);
         }
+        // The same condition as in `Checker::assignable`, which would report an error.
+        let can_change = parts(base).is_some_and(|(variable, _)| {
+            let binding = self.scope.get(variable.text.as_str());
+            binding.is_some_and(|binding| matches!(binding.kind, LocalKind::Var))
+        });
         if let Some(value) = self.expr(base, None) {
-            self.complete_value(value.ty);
+            self.complete_value(value.ty, can_change);
         }
     }
 
-    /// Offers what can follow the `.` after a value.
-    pub(super) fn complete_value(&mut self, ty: Type) {
+    /// Offers what can follow the `.` after a value, which may be part of a variable that
+    /// can change.
+    pub(super) fn complete_value(&mut self, ty: Type, can_change: bool) {
         match ty {
             Type::Struct(id) if self.structs[id.0].variants.is_none() => self.complete_fields(id),
             Type::List(id) => {
@@ -220,6 +227,7 @@ impl Checker<'_> {
                 if element.is_number() || element == Type::String {
                     methods.push(("sort", "()".to_string(), false));
                 }
+                methods.retain(|(name, ..)| can_change || matches!(*name, "contains" | "find"));
                 let methods = methods.into_iter().map(|(name, detail, takes_values)| {
                     Completion::new(name, "method", format!("{name}{detail}")).called(takes_values)
                 });

@@ -70,6 +70,10 @@ pub fn complete(
             break;
         }
     }
+    if *place.previous(1) != TokenKind::Arrow {
+        // Only a function can give nothing.
+        found.retain(|item| item.label != "void");
+    }
     for word in place.keywords(&found) {
         found.push(keyword(word));
     }
@@ -347,14 +351,28 @@ fn module_names(folder: &Path, except: Option<&Path>) -> Vec<String> {
     names.collect()
 }
 
-/// Whether a folder has modules, in itself or right below. Looking further could take long.
+/// How many files and folders to look at before a folder is taken to have modules.
+const MAX_ENTRIES: usize = 2000;
+
+/// Whether a folder has modules, at any depth that an import can name.
 fn has_modules(folder: &Path) -> bool {
-    let is_module = |path: &Path| path.extension().is_some_and(|end| end == "aion");
-    let entries = |folder: &Path| fs::read_dir(folder).into_iter().flatten().flatten();
-    entries(folder).any(|entry| {
-        let path = entry.path();
-        is_module(&path) || path.is_dir() && entries(&path).any(|entry| is_module(&entry.path()))
-    })
+    let mut folders = vec![folder.to_path_buf()];
+    let mut seen = 0;
+    while let Some(folder) = folders.pop() {
+        for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
+            seen += 1;
+            let path = entry.path();
+            // This also ends the search where links lead in circles.
+            if seen > MAX_ENTRIES || path.extension().is_some_and(|end| end == "aion") {
+                return true;
+            }
+            let is_named = path.file_name().and_then(|name| name.to_str());
+            if is_named.is_some_and(is_name) && path.is_dir() {
+                folders.push(path);
+            }
+        }
+    }
+    false
 }
 
 /// Whether a text can be a name in a program.

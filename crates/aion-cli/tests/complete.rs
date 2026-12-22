@@ -148,6 +148,13 @@ fn offers_members() {
         "{methods:?}"
     );
     assert_eq!(own_in("let n = 1\nn.|"), [] as [&str; 0]);
+    // What changes a list needs a variable that can change.
+    let reading = [
+        "contains: contains(value: int) -> bool",
+        "find: find(value: int) -> int",
+    ];
+    assert_eq!(own_in("let list = [1]\nlist.|"), reading);
+    assert_eq!(own_in("println([1].|)"), reading);
     // A mistake elsewhere hides nothing.
     assert_eq!(
         own_in("let = 5\nlet p = Point(x: 1, y: 2.0)\nlet q = p.|\nwrong wrong"),
@@ -228,6 +235,9 @@ fn offers_modules_and_what_they_share() {
         own(&dir, "import tools\nprint(tools.|)"),
         ["one: fn one() -> int"]
     );
+    fs::create_dir_all(dir.join("deep/b/c")).unwrap();
+    fs::write(dir.join("deep/b/c/d.aion"), "").unwrap();
+    assert_eq!(own(&dir, "import d|"), ["deep", "shapes", "std", "tools"]);
     // An import that leads nowhere does not hide the others.
     assert_eq!(
         own(&dir, "import missing\nimport tools\ntools.|"),
@@ -267,6 +277,12 @@ fn offers_types_where_types_go() {
         "levelDefine: low\nfn f(x: i64) { println(x as |) }",
         &["i32"],
         &["int", "x"],
+    );
+    has("levelDefine: medium\nfn f(x: |) {}", &["int"], &["void"]);
+    has(
+        "levelDefine: medium\nfn f() -> list[|]",
+        &["int"],
+        &["void"],
     );
 }
 
