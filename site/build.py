@@ -535,7 +535,7 @@ def level_switch(name):
         first = "libraries" if subject.startswith("std-") else LESSONS[0]
         page = page if page in PAGES else f"{first}-{other}"
         links.append(f'<a href="{page}.html"{state}>{other.capitalize()}</a>')
-    return f'<nav class="levels" aria-label="Level of this page">{"".join(links)}</nav>'
+    return f'<div class="levels" role="group" aria-label="Level of this page">{"".join(links)}</div>'
 
 
 def navigation(current):
@@ -573,8 +573,8 @@ def page(name, text, source):
         links = "".join(f'<li><a href="#{i}">{t}</a></li>' for _, i, t in contents)
         aside = f'<nav class="contents" aria-label="On this page"><h2>On this page</h2><ul>{links}</ul></nav>'
     body = (f'<div class="docs"><nav class="pages vytra-surface vytra-sidebar" aria-label="Documentation">'
-            f"<details><summary>All pages</summary>{navigation(name)}</details></nav>"
-            f'<main id="main">{level_switch(name)}<article>{content}</article>{edit}'
+            f"{level_switch(name)}<details><summary>All pages</summary>{navigation(name)}</details></nav>"
+            f'<main id="main"><article>{content}</article>{edit}'
             f'<nav class="turns" aria-label="Nearby pages">{"".join(turns)}</nav></main>{aside}</div>')
     first = re.search(r"<p>(.*?)</p>", content, re.S)
     description = re.sub(r"<[^>]*>", "", first[1]) if first else TITLES[name]
