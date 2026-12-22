@@ -24,6 +24,7 @@
   <a href="#what-works-today">What works</a> ·
   <a href="#how-it-compiles">How it compiles</a> ·
   <a href="ROADMAP.md">Roadmap</a> ·
+  <a href="BRANDING.md">Branding</a> ·
   <a href="AGENTS.md">Contributing</a>
 </p>
 

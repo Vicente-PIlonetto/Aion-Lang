@@ -42,6 +42,8 @@ Recorded as ADRs, linked from `ARCHITECTURE.md`. In addition:
   waits while another expression is evaluated goes through `hold`, or an error leaks it.
 - Every way out of a `Finally` stores the number of its `Exit` and jumps to the only copy of
   the last block, which then goes on with it (ADR 0018). `defer` can use the same.
+- The brand files are in `assets/branding` (`BRANDING.md`). `scripts/build-icons.py` makes the
+  icons, also those of the site and the extension; the banners in `docs/images` hold a copy.
 - `std/io.aion` declares `std.io` and the runtime defines it (ADR 0019). A new module also
   goes in `LIBRARY` in `aion-driver/src/load.rs` and in `LIBRARIES` in `site/build.py`, with
   one page for each level, as the owner asked.

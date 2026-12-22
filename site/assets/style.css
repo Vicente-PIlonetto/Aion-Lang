@@ -23,6 +23,7 @@
   --text: #f1f5f9;
   --muted: #a3aec2;
   --accent: #8bbcea;
+  --logo: #8bbcea;
   --on-accent: #10141c;
   --line: rgb(255 255 255 / 14%);
   --string: #b5d6a0;
@@ -41,6 +42,7 @@
     --text: #10141c;
     --muted: #4a5568;
     --accent: #2f6ea8;
+    --logo: #10141c;
     --on-accent: #fff;
     --line: rgb(16 20 28 / 14%);
     --string: #3b6e22;
@@ -59,6 +61,7 @@
   --text: #10141c;
   --muted: #4a5568;
   --accent: #2f6ea8;
+  --logo: #10141c;
   --on-accent: #fff;
   --line: rgb(16 20 28 / 14%);
   --string: #3b6e22;
@@ -153,7 +156,7 @@ button { font: inherit; cursor: pointer; }
   text-decoration: none;
 }
 
-.brand svg { color: var(--accent); }
+.brand svg { color: var(--logo); }
 
 .top nav {
   display: flex;

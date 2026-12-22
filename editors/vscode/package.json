@@ -4,6 +4,7 @@
   "description": "Highlights AION code and shows the errors of the compiler as you type.",
   "version": "0.1.0",
   "publisher": "aion-lang",
+  "icon": "icons/aion.png",
   "license": "MIT OR Apache-2.0",
   "repository": { "type": "git", "url": "https://github.com/Vicente-PIlonetto/Aion-Lang" },
   "engines": { "vscode": "^1.75.0" },
@@ -17,6 +18,7 @@
         "id": "aion",
         "aliases": ["AION", "aion"],
         "extensions": [".aion"],
+        "icon": { "light": "./icons/file-light.svg", "dark": "./icons/file-dark.svg" },
         "configuration": "./language-configuration.json"
       }
     ],
