@@ -253,8 +253,8 @@ pub enum ExprKind {
     /// Divides two numbers, whose types may differ, as `float`. Panics if the right
     /// one is an integer and zero.
     Quotient(Box<Expr>, Box<Expr>),
-    /// Both operands have the same type: a number, or for `Eq` and `Ne` also `bool`
-    /// or `string`.
+    /// Both operands have the same type: a number, or for `Eq` and `Ne` also `bool`,
+    /// `string` or a list of what can be compared.
     Compare(CompareOp, Box<Expr>, Box<Expr>),
     /// Evaluates the right side only when the left side is true.
     And(Box<Expr>, Box<Expr>),
@@ -272,6 +272,23 @@ pub enum ExprKind {
     List(Vec<Expr>),
     /// An element of a list.
     Element(Box<Expr>, Index),
+    /// A new list with the elements from one position up to another. At the high level
+    /// positions outside the list stand for its ends, elsewhere they panic.
+    Slice {
+        list: Box<Expr>,
+        start: Option<Index>,
+        end: Option<Index>,
+    },
+    /// The position in a list of the only element of another list of the same type,
+    /// or -1.
+    Find(Box<Expr>, Box<Expr>),
+    /// Changes the list that `path` leads to. The indexes of the path are evaluated
+    /// first. The type is that of the elements for `Pop`, else `void`.
+    Change {
+        local: LocalId,
+        path: Vec<Step>,
+        change: Box<ListChange>,
+    },
     /// How many elements a list has.
     Length(Box<Expr>),
     /// Converts a string to the number it holds, which can fail, or a number to the expression's type. Fractions are cut off when
@@ -284,6 +301,84 @@ pub enum ExprKind {
     /// The built-in functions `print` and `println`: writes a number, `bool` or
     /// `string` if there is one, and ends the line if the second part is true.
     Print(Option<Box<Expr>>, bool),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum ListChange {
+    /// Puts a value before the element at a position, or at the end.
+    Insert(Index, Expr),
+    /// Removes and gives an element, by default the last one.
+    Pop(Option<Index>),
+    /// Removes the first element that is equal to the only one of this list. Panics
+    /// if there is none.
+    Remove(Expr),
+    /// Sorts numbers or strings.
+    Sort,
+    Reverse,
+    Clear,
+}
+
+impl Expr {
+    /// The expressions directly inside this one, in the order they run.
+    pub fn children(&self) -> Vec<&Expr> {
+        match &self.kind {
+            ExprKind::Int(_)
+            | ExprKind::Float(_)
+            | ExprKind::Bool(_)
+            | ExprKind::Str(_)
+            | ExprKind::Local(_)
+            | ExprKind::Print(None, _) => Vec::new(),
+            ExprKind::Neg(operand)
+            | ExprKind::Not(operand)
+            | ExprKind::Field(operand, _)
+            | ExprKind::Length(operand)
+            | ExprKind::Convert(operand)
+            | ExprKind::ToString(operand)
+            | ExprKind::Print(Some(operand), _) => vec![operand],
+            ExprKind::Arith(_, lhs, rhs)
+            | ExprKind::Quotient(lhs, rhs)
+            | ExprKind::Compare(_, lhs, rhs)
+            | ExprKind::And(lhs, rhs)
+            | ExprKind::Or(lhs, rhs)
+            | ExprKind::Find(lhs, rhs) => vec![lhs, rhs],
+            ExprKind::Element(base, index) => vec![base, &index.value],
+            ExprKind::Slice { list, start, end } => {
+                let ends = [start, end].into_iter().flatten();
+                let mut children = vec![&**list];
+                children.extend(ends.map(|end| &*end.value));
+                children
+            }
+            ExprKind::Struct(fields) => fields.iter().map(|(_, value)| value).collect(),
+            ExprKind::Call(_, values) | ExprKind::List(values) | ExprKind::Concat(values) => {
+                values.iter().collect()
+            }
+            ExprKind::Change { path, change, .. } => {
+                let mut children: Vec<_> = path
+                    .iter()
+                    .filter_map(|step| match step {
+                        Step::Index(index) => Some(&*index.value),
+                        Step::Field(_) => None,
+                    })
+                    .collect();
+                match &**change {
+                    ListChange::Insert(index, value) => children.extend([&*index.value, value]),
+                    ListChange::Pop(Some(index)) => children.push(&index.value),
+                    ListChange::Remove(value) => children.push(value),
+                    ListChange::Pop(None)
+                    | ListChange::Sort
+                    | ListChange::Reverse
+                    | ListChange::Clear => {}
+                }
+                children
+            }
+        }
+    }
+
+    /// Whether evaluating this changes a variable.
+    pub fn has_change(&self) -> bool {
+        matches!(self.kind, ExprKind::Change { .. })
+            || self.children().into_iter().any(Expr::has_change)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

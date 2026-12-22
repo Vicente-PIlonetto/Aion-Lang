@@ -59,3 +59,4 @@ were none.
 - [ADR 0018: errors](docs/architecture/adr/0018-errors.md)
 - [ADR 0019: the standard library](docs/architecture/adr/0019-standard-library.md)
 - [ADR 0020: strings below the high level](docs/architecture/adr/0020-strings-below-high.md)
+- [ADR 0021: operations on lists](docs/architecture/adr/0021-list-operations.md)

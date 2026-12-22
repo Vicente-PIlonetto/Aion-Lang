@@ -2,7 +2,7 @@
 //! fail.
 
 use super::{Branches, Checker, LocalKind};
-use crate::hir::{self, Expr, ExprKind, Function, Local, LocalId, Step, Stmt, Type};
+use crate::hir::{Expr, ExprKind, Function, Local, LocalId, Step, Stmt, Type};
 use aion_ast as ast;
 use aion_diagnostics::{Diagnostic, Span};
 
@@ -184,54 +184,16 @@ impl Failures {
     }
 
     fn expr(&mut self, expr: &Expr) {
-        match &expr.kind {
-            ExprKind::Int(_)
-            | ExprKind::Float(_)
-            | ExprKind::Bool(_)
-            | ExprKind::Str(_)
-            | ExprKind::Print(None, _)
-            | ExprKind::Local(_) => {}
-            ExprKind::Neg(operand)
-            | ExprKind::Not(operand)
-            | ExprKind::Field(operand, _)
-            | ExprKind::Length(operand)
-            | ExprKind::ToString(operand)
-            | ExprKind::Print(Some(operand), _) => self.expr(operand),
-            ExprKind::Convert(operand) => {
-                self.expr(operand);
-                if operand.ty == Type::String {
-                    let message = "a string may not hold a number, and nothing handles that error";
-                    self.throws.push((expr.span, message));
-                }
-            }
-            ExprKind::Arith(_, lhs, rhs)
-            | ExprKind::Quotient(lhs, rhs)
-            | ExprKind::Compare(_, lhs, rhs)
-            | ExprKind::And(lhs, rhs)
-            | ExprKind::Or(lhs, rhs) => {
-                self.expr(lhs);
-                self.expr(rhs);
-            }
-            ExprKind::Element(base, hir::Index { value, .. }) => {
-                self.expr(base);
-                self.expr(value);
-            }
-            ExprKind::Call(callee, args) => {
-                self.exprs(args);
-                self.calls.push((callee.0, expr.span));
-            }
-            ExprKind::Struct(fields) => {
-                for (_, value) in fields {
-                    self.expr(value);
-                }
-            }
-            ExprKind::List(values) | ExprKind::Concat(values) => self.exprs(values),
+        for child in expr.children() {
+            self.expr(child);
         }
-    }
-
-    fn exprs(&mut self, exprs: &[Expr]) {
-        for expr in exprs {
-            self.expr(expr);
+        match &expr.kind {
+            ExprKind::Convert(operand) if operand.ty == Type::String => {
+                let message = "a string may not hold a number, and nothing handles that error";
+                self.throws.push((expr.span, message));
+            }
+            ExprKind::Call(callee, _) => self.calls.push((callee.0, expr.span)),
+            _ => {}
         }
     }
 }

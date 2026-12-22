@@ -2374,3 +2374,124 @@ fn every_alphabet_has_its_letters_in_both_cases() {
     let out = with_files("letters", &[("a.aion", text)], &["run", "a.aion"]);
     assert_eq!(stdout(&out), "ȘȚ ΒѠ ẾẠ Ქ Μ ԱՖ Ա 𐐀 ı\nșț ѡθ ếạ աֆ 𐐨 İ\n");
 }
+
+#[test]
+fn lists_are_changed_in_place() {
+    let text = r#"levelDefine: high
+items = [3, 1, 2]
+items.insert(0, 9)
+items.insert(-1, 8)
+items.insert(99, 7)
+items.insert(-99, 6)
+println(items)
+println("{items.pop()} {items.pop(0)} {items.pop(-1)} {items}")
+items.remove(1)
+println(items)
+items.sort()
+println(items)
+items.reverse()
+println(items)
+copy = items
+items.clear()
+println("{items} {copy} {len(items)}")
+names = ["pera", "uva", "Ana", "", "uva", "né"]
+names.sort()
+println(names)
+names.remove("uva")
+copied = names
+last = names.pop()
+names.insert(1, last + "!")
+println("{names} {copied} {last}")
+grid = [[3, 1], [2]]
+grid[0].sort()
+grid[1].insert(0, grid[0].pop())
+println(grid)
+println(len(grid[grid.pop()[0] - 3]))
+println(grid)
+floats = [2.5, -1.0, 0.5]
+floats.sort()
+println(floats)
+queue = []
+queue.insert(0, "a")
+println(queue)
+"#;
+    let out = with_files("listchanges", &[("a.aion", text)], &["run", "a.aion"]);
+    assert_eq!(stderr(&out), "");
+    let expected = "[6, 9, 3, 1, 8, 2, 7]\n7 6 2 [9, 3, 1, 8]\n[9, 3, 8]\n[3, 8, 9]\n[9, 8, 3]\n\
+        [] [9, 8, 3] 0\n[\"\", \"Ana\", \"né\", \"pera\", \"uva\", \"uva\"]\n\
+        [\"\", \"uva!\", \"Ana\", \"né\", \"pera\"] [\"\", \"Ana\", \"né\", \"pera\", \"uva\"] uva\n\
+        [[1], [3, 2]]\n1\n[[1]]\n[-1.0, 0.5, 2.5]\n[\"a\"]\n";
+    assert_eq!(stdout(&out), expected);
+}
+
+#[test]
+fn lists_are_searched_compared_and_cut() {
+    let text = r#"levelDefine: high
+items = [10, 20, 30, 40, 50]
+println([items[1:3], items[:2], items[3:], items[:], items[-2:], items[:-4], items[3:1], items[9:], items[-9:2]])
+println(items[1..3])
+println("{items.contains(30)} {items.contains(31)} {items.find(50)} {items.find(5)}")
+println("{["a", "b"].contains("b")} {[[1], [2, 3]].find([2, 3])} {[1.5].contains(1.5)} {[true].find(false)}")
+println("{items[:2] == [10, 20]} {items == [10]} {items != items} {[["a"], []] == [["a"], []]}")
+words = ["x", "y", "z"][1:]
+words.append("w")
+println(words)
+none: list[int] = []
+println("{none[:]} {none == []} {none.contains(1)}")
+"#;
+    let out = with_files("listparts", &[("a.aion", text)], &["run", "a.aion"]);
+    assert_eq!(stderr(&out), "");
+    let expected = "[[20, 30], [10, 20], [40, 50], [10, 20, 30, 40, 50], [40, 50], [10], [], [], [10, 20]]\n\
+        [20, 30]\ntrue false 4 -1\ntrue 1 true -1\ntrue false false true\n[\"y\", \"z\", \"w\"]\n[] true false\n";
+    assert_eq!(stdout(&out), expected);
+}
+
+#[test]
+fn list_operations_check_their_positions() {
+    let empty = "    var a: list[int] = []\n    a.pop()";
+    assert_panics(
+        "popempty",
+        empty,
+        "cannot take an element from an empty list at t.aion:3:5",
+    );
+    for (test, line, message) in [
+        ("popout", "a.pop(3)", "index out of range at t.aion:3:11"),
+        (
+            "popnegative",
+            "a.pop(-1)",
+            "index out of range at t.aion:3:11",
+        ),
+        (
+            "insertout",
+            "a.insert(4, 1)",
+            "index out of range at t.aion:3:14",
+        ),
+        (
+            "removeabsent",
+            "a.remove(7)",
+            "the list does not have this value at t.aion:3:5",
+        ),
+        (
+            "sliceout",
+            "println(a[1..4])",
+            "index out of range at t.aion:3:18",
+        ),
+        (
+            "slicenegative",
+            "println(a[-1..])",
+            "index out of range at t.aion:3:15",
+        ),
+        (
+            "slicebackwards",
+            "println(a[2..1])",
+            "index out of range at t.aion:3:15",
+        ),
+    ] {
+        let body = format!("    var a = [1, 2, 3]\n    {line}");
+        assert_panics(test, &body, message);
+    }
+    let body = "    var a: list[u8] = [3, 1]\n    a.insert(a.pop(u64(0)), 2)\n    println(a)";
+    assert_panics("insertorder", body, "index out of range at t.aion:3:14");
+    let body = "    var a = [1, 2, 3]\n    a.insert(3, 4)\n    println(\"{a[1..]} {a[..2]} {a[4..4]} {a.pop(1)}\")";
+    assert_eq!(output_of("goodpositions", body), "[2, 3, 4] [1, 2] [] 2\n");
+}

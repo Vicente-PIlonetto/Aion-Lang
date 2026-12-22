@@ -44,7 +44,8 @@
 - [x] `std.string`, which strings need at the medium and low levels (ADR 0020)
 - [ ] Letters outside ASCII typed in the Windows console (needs `ReadConsoleW`)
 - [ ] Arguments of the program, and listing and deleting files
-- [ ] Remove, sort, search and slice lists
+- [x] Remove, sort, search and slice lists (ADR 0021)
+- [ ] Conversions in the style of Rust at the low level, next to `int(text)`; needs an ADR
 - [ ] Other collections, such as maps
 
 ## Tools

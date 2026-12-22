@@ -39,7 +39,8 @@ throw          = "throw", expression ;
 try            = "try", block, "catch", [ identifier ], block ;
 declaration    = ( "let" | "var" ), identifier, [ ":", type ], "=", expression ;
 assignment     = place, ( "=" | "+=" | "-=" | "*=" | "/=" | "%=" ), expression ;
-place          = identifier, { ".", identifier | "[", expression, "]" } ;
+place          = identifier, { ".", identifier | "[", ( expression | slice ), "]" } ;
+slice          = [ expression ], "..", [ expression ] ;
 return         = "return", [ expression ] ;
 if             = "if", expression, block, { "else", "if", expression, block },
                  [ "else", block ] ;
@@ -115,6 +116,7 @@ and            = not, { "and", not } ;
 not            = "not", not | comparison ;
 product        = unary, { ( "*" | "/" | "//" | "%" ), unary } ;
 unary          = { "-" }, postfix ;
+slice          = [ expression ], ( ".." | ":" ), [ expression ] ;
 
 (* ---- Tokens ------------------------------------------------------------ *)
 
@@ -185,8 +187,9 @@ escape         = "\", ( "n" | "r" | "t" | "0" | "\" | '"' | "{" | "}" )
    - Structs are types too. They follow 0011-structs.md in the directory below. Only
      their fields are given by name in a call.
    - Enums and "match" follow 0012-enums-and-match.md in the directory below.
-   - Lists follow 0017-lists.md in the directory below. The only call after an expression
-     that is not a function, module or enum is "append", as a statement.
+   - Lists follow 0017-lists.md and 0021-list-operations.md in the directory below. The only
+     calls after an expression that is not a function, module or enum are those of lists.
+     "append" is a statement.
    - Calling a number type converts to it. See 0007-numeric-types.md in the directory
      below.
    - Variables follow docs/architecture/adr/0004-variables-and-functions.md and

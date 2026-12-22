@@ -4,6 +4,8 @@
 
 ### Added
 
+- Lists: `insert`, `pop`, `remove`, `sort`, `reverse`, `clear`, `contains`, `find`, slices as in
+  `items[1..3]`, or `items[1:3]` in high-level files, and `==`.
 - `std.string`: `length`, `find`, `contains`, `starts_with`, `ends_with`, `slice`, `split`,
   `join`, `replace`, `trim`, `upper` and `lower`. Medium and low files now need it to use
   strings, except to print, throw or pass on a text.

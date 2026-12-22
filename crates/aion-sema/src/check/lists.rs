@@ -230,21 +230,230 @@ impl<'a> Checker<'a> {
         Some(hir::Stmt::Block(statements))
     }
 
-    /// Reports a call after an expression, where it cannot be a statement.
-    pub(super) fn method(&mut self, name: &ast::Name, args: &[ast::Arg], is_in_variable: bool) {
-        if name.text != APPEND {
-            self.error(name.span, "methods are not supported yet");
-        } else {
-            let diagnostic = if is_in_variable {
-                Diagnostic::error(name.span, "`append` gives no value")
-                    .with_help("it changes the list, so write it as a statement of its own")
+    /// Whether `==` compares two values of this type.
+    pub(super) fn is_comparable(&self, ty: Type) -> bool {
+        let ty = self.innermost(ty);
+        ty.is_number() || matches!(ty, Type::Bool | Type::String)
+    }
+
+    /// Checks an expression such as `items[1..3]`.
+    pub(super) fn slice(
+        &mut self,
+        base: &ast::Expr,
+        start: Option<&ast::Expr>,
+        end: Option<&ast::Expr>,
+    ) -> Option<(hir::ExprKind, Type)> {
+        let list = self.expr(base, None);
+        let start = start.map(|start| self.index(start));
+        let end = end.map(|end| self.index(end));
+        let list = list?;
+        let ty = list.ty;
+        if !matches!(ty, Type::List(_)) {
+            let shown = self.show(ty);
+            let help = if ty == Type::String {
+                "`string.slice` of `std.string` gives a part of a text"
             } else {
-                Diagnostic::error(name.span, "`append` needs a variable to change")
-                    .with_help("put the list in a variable first")
+                "only lists have parts"
             };
-            self.diagnostics.push(diagnostic);
+            self.diagnostics.push(
+                Diagnostic::error(list.span, format!("cannot take a part of `{shown}`"))
+                    .with_help(help),
+            );
+            return None;
+        }
+        // An end that is written but wrong has reported its error.
+        let (start, end) = (or_wrong(start)?, or_wrong(end)?);
+        let list = Box::new(list);
+        Some((hir::ExprKind::Slice { list, start, end }, ty))
+    }
+
+    /// Checks a call after an expression. Only lists have any.
+    pub(super) fn method(
+        &mut self,
+        base: &ast::Expr,
+        name: &ast::Name,
+        args: &[ast::Arg],
+        span: Span,
+    ) -> Option<(hir::ExprKind, Type)> {
+        let text = name.text.as_str();
+        match text {
+            "contains" | "find" => return self.search(base, name, args, span),
+            "insert" | "pop" | "remove" | "sort" | "reverse" | "clear" => {
+                return self.change(base, name, args, span);
+            }
+            APPEND if parts(base).is_some() => self.diagnostics.push(
+                Diagnostic::error(name.span, "`append` gives no value")
+                    .with_help("it changes the list, so write it as a statement of its own"),
+            ),
+            APPEND => self.needs_variable(name),
+            _ => self.error(name.span, "methods are not supported yet"),
         }
         self.unused_arguments(args);
+        None
+    }
+
+    fn needs_variable(&mut self, name: &ast::Name) {
+        let message = format!("`{}` needs a variable to change", name.text);
+        self.diagnostics.push(
+            Diagnostic::error(name.span, message).with_help("put the list in a variable first"),
+        );
+    }
+
+    /// The type of the elements of a list whose function is called.
+    fn elements_for(&mut self, ty: Type, name: &ast::Name) -> Option<Type> {
+        if let Type::List(id) = ty {
+            return Some(self.lists[id.0]);
+        }
+        let ty = self.show(ty);
+        self.error(name.span, format!("`{ty}` has no `{}`", name.text));
+        None
+    }
+
+    /// Checks `items.contains(x)` and `items.find(x)`.
+    fn search(
+        &mut self,
+        base: &ast::Expr,
+        name: &ast::Name,
+        args: &[ast::Arg],
+        span: Span,
+    ) -> Option<(hir::ExprKind, Type)> {
+        let list = self.expr(base, None);
+        let element = list.as_ref().map(|list| self.elements_for(list.ty, name));
+        let Some(Some(element)) = element else {
+            self.unused_arguments(args);
+            return None;
+        };
+        let list = list?;
+        let value = self.wanted_element(name, args, list.ty, element, span)?;
+        let found = hir::ExprKind::Find(Box::new(list), Box::new(value));
+        if name.text == "find" {
+            return Some((found, Type::INT));
+        }
+        let number = |kind| {
+            let ty = Type::INT;
+            Box::new(hir::Expr { kind, ty, span })
+        };
+        let zero = number(hir::ExprKind::Int(0));
+        let is_found = hir::ExprKind::Compare(hir::CompareOp::Ge, number(found), zero);
+        Some((is_found, Type::Bool))
+    }
+
+    /// Checks the value to look for in a list. It becomes a list of its own, since
+    /// the runtime knows how to compare elements of lists.
+    fn wanted_element(
+        &mut self,
+        name: &ast::Name,
+        args: &[ast::Arg],
+        list: Type,
+        element: Type,
+        span: Span,
+    ) -> Option<hir::Expr> {
+        let value = self.typed_arguments(&name.text, args, &[Some(element)], span)?;
+        if !self.is_comparable(element) {
+            let shown = self.show(element);
+            self.error(
+                name.span,
+                format!("values of type `{shown}` cannot be compared"),
+            );
+            return None;
+        }
+        if self.innermost(element) == Type::String {
+            self.uses_string(span);
+        }
+        Some(hir::Expr {
+            span: value[0].span,
+            kind: hir::ExprKind::List(value),
+            ty: list,
+        })
+    }
+
+    /// Checks a call that changes a list in a variable.
+    fn change(
+        &mut self,
+        base: &ast::Expr,
+        name: &ast::Name,
+        args: &[ast::Arg],
+        span: Span,
+    ) -> Option<(hir::ExprKind, Type)> {
+        let text = name.text.as_str();
+        let Some((variable, steps)) = parts(base) else {
+            self.needs_variable(name);
+            self.unused_arguments(args);
+            return None;
+        };
+        let binding = self.scope.get(variable.text.as_str()).copied();
+        if steps.is_empty() && binding.is_some_and(|binding| binding.local.is_none()) {
+            let mut values = self.arguments(args, &[]);
+            if text == "insert" && values.len() == 2 {
+                let ty = values.remove(1).map(|value| self.list_of(value.ty));
+                self.settle(&variable.text, ty);
+            }
+            return None;
+        }
+        let place = self.place(&variable, steps);
+        let element = place
+            .as_ref()
+            .map(|place| self.elements_for(place.ty(), name));
+        let (Some(place), Some(Some(element))) = (place, element) else {
+            self.unused_arguments(args);
+            return None;
+        };
+        let from_end = self.is_high();
+        let index = |value| Index {
+            value: Box::new(value),
+            from_end,
+        };
+        let mut ty = Type::Void;
+        let change = match text {
+            "insert" | "pop" => {
+                let is_pop = text == "pop";
+                let mut values = self.arguments(args, &[None, Some(element)]).into_iter();
+                if is_pop && args.is_empty() {
+                    ty = element;
+                    hir::ListChange::Pop(None)
+                } else {
+                    let count = if is_pop { 1 } else { 2 };
+                    self.expect_args(text, count, args.len(), span)?;
+                    let position = self.integer(values.next()?);
+                    if is_pop {
+                        ty = element;
+                        hir::ListChange::Pop(Some(index(position?)))
+                    } else {
+                        let value = self.expect(values.next()?, Some(element));
+                        hir::ListChange::Insert(index(position?), value?)
+                    }
+                }
+            }
+            "remove" => {
+                let value = self.wanted_element(name, args, place.ty(), element, span)?;
+                hir::ListChange::Remove(value)
+            }
+            _ => {
+                self.typed_arguments(text, args, &[], span)?;
+                match text {
+                    "sort" if !element.is_number() && element != Type::String => {
+                        let shown = self.show(element);
+                        self.diagnostics.push(
+                            Diagnostic::error(
+                                name.span,
+                                format!("cannot sort values of type `{shown}`"),
+                            )
+                            .with_help("only numbers and strings have an order"),
+                        );
+                        return None;
+                    }
+                    "sort" => hir::ListChange::Sort,
+                    "reverse" => hir::ListChange::Reverse,
+                    _ => hir::ListChange::Clear,
+                }
+            }
+        };
+        let kind = hir::ExprKind::Change {
+            local: place.local,
+            path: place.path(),
+            change: Box::new(change),
+        };
+        Some((kind, ty))
     }
 
     /// Checks `for name in list`. It goes through the list as it is before the
@@ -434,4 +643,33 @@ pub(super) fn parts(mut expr: &ast::Expr) -> Option<(ast::Name, Vec<StepRef<'_>>
             _ => return None,
         }
     }
+}
+
+/// Turns an optional part that may be wrong into one that may be absent. Gives `None`
+/// if it is wrong.
+fn or_wrong(part: Option<Option<Index>>) -> Option<Option<Index>> {
+    match part {
+        None => Some(None),
+        Some(part) => part.map(Some),
+    }
+}
+
+/// The expression that a path of names stands for, as in `a.b`.
+pub(super) fn expression(path: &[ast::Name]) -> ast::Expr {
+    let mut names = path.iter();
+    let first = names.next().expect("a path has at least one name");
+    let mut expr = ast::Expr {
+        kind: ast::ExprKind::Name(first.text.clone()),
+        span: first.span,
+    };
+    for name in names {
+        expr = ast::Expr {
+            span: expr.span.to(name.span),
+            kind: ast::ExprKind::Field {
+                base: Box::new(expr),
+                name: name.clone(),
+            },
+        };
+    }
+    expr
 }
