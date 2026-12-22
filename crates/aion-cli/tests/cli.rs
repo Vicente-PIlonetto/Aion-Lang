@@ -3285,3 +3285,20 @@ fn using_a_null_pointer_panics() {
         );
     }
 }
+
+#[test]
+fn only_an_installed_aion_is_updated() {
+    let dir = workdir("update");
+    for args in [&["update"][..], &["update", "--check"]] {
+        let out = aion(&dir, args);
+        assert_eq!(out.status.code(), Some(1));
+        let error = stderr(&out);
+        assert!(
+            error.contains("was not put there by the installer"),
+            "{error}"
+        );
+    }
+    let out = aion(&dir, &["update", "now"]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(stderr(&out).starts_with("error: unexpected argument `now`\n"));
+}

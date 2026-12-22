@@ -35,7 +35,7 @@ function Set-UserPath([bool]$Include) {
 }
 
 if ($Uninstall) {
-    foreach ($file in $aion, (Join-Path $aionHome ".crates.toml"), (Join-Path $aionHome ".crates2.json")) {
+    foreach ($file in $aion, (Join-Path $bin "aion.old.exe"), (Join-Path $aionHome ".crates.toml"), (Join-Path $aionHome ".crates2.json")) {
         if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file }
     }
     # These stay if they hold anything else.

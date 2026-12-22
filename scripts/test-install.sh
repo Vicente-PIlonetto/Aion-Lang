@@ -33,6 +33,22 @@ found=$(cd "$HOME" && PATH="/usr/local/bin:/usr/bin:/bin" sh -c '. ./.zshrc; ech
 $HOME/.aion/bin/aion
 Hello, AION!" ] || fail "a new shell must find aion, but gave: $found"
 
+# Updates from a repository made of the current commit.
+source="$HOME/source"
+mkdir "$source"
+git archive HEAD | tar -x -C "$source"
+git -C "$source" init -q -b main
+git -C "$source" add .
+git -C "$source" -c user.name=test -c user.email=test@example.com commit -qm test
+commit=$(git -C "$source" rev-parse HEAD)
+aion="$HOME/.aion/bin/aion"
+export AION_UPDATE_REPOSITORY="file://$source"
+"$aion" update --check | grep -q "newer aion: ${commit:0:7}" || fail "it must find the new version"
+"$aion" update || fail "it must update"
+"$aion" update | grep -q "up to date" || fail "it must know that it is up to date"
+[ "$("$aion" run examples/hello.aion)" = "Hello, AION!" ] || fail "the new aion must work"
+if AION_UPDATE_REPOSITORY="file://$HOME/none" "$aion" update 2>/dev/null; then fail "it must need the repository"; fi
+
 SHELL=/bin/zsh ./install.sh --uninstall
 [ ! -e "$HOME/.aion/bin/aion" ] || fail "uninstalling must remove aion"
 diff <(cat "$HOME/before"; echo) "$HOME/.zshrc" || fail "uninstalling must keep the rest of the file"

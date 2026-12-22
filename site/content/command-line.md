@@ -10,6 +10,8 @@
 | `aion check main.aion` | Reports errors without building |
 | `aion complete main.aion --at 3:14` | Lists what could be written at line 3, column 14, for editors |
 | `aion` | Shows the version, your system and the commands |
+| `aion update` | Gets the [newest version](install.md#update) and installs it |
+| `aion update --check` | Only says whether there is a newer version |
 | `aion about` | Shows the version, your system, the license and links |
 | `aion --version` | Shows only the version, for scripts |
 | `aion --help` | Shows the commands |

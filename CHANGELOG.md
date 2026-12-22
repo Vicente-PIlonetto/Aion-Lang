@@ -4,6 +4,8 @@
 
 ### Added
 
+- `aion update` gets the newest version and installs it, on Linux, macOS and Windows. `aion update
+  --check` only looks for one.
 - Pointers in low-level files: `*T`, `&x`, `*p`, `p[i]` and `null`. Using what they lead to needs an
   `unsafe` block, and doing so through `null` stops the program with its line.
 - `defer` in low-level files, which runs a statement when its block ends, however it ends.

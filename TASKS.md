@@ -72,6 +72,7 @@ ADR 0023 describes it.
 - [x] VS Code extension that highlights the code and shows the errors of the compiler
 - [x] Suggestions in the VS Code extension, from the compiler (`aion complete`)
 - [ ] Publish the extension in the Marketplace
+- [x] `aion update`, on Linux, macOS and Windows
 - [ ] Graphical installer for Windows, from an Inno Setup script (`.iss`)
 - [ ] Packaged releases, so that installing needs no Rust
 

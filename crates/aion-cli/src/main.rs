@@ -1,5 +1,6 @@
 //! The `aion` command line tool.
 
+mod update;
 mod welcome;
 
 use std::io::Write;
@@ -16,10 +17,12 @@ Usage:
   aion check <file> [options]     Report errors without compiling
   aion complete <file> --at <line>:<column> [--stdin]
                                   List what fits there, for editors
+  aion update [--check]           Get the newest version, or only look for one
   aion about                      Show the version, system and links
 
 Options:
   -o <path>       Where to write the executable (default: build/<name>)
+  --check         For update: only say whether there is a newer version
   --module        For check: the file needs no `main`
   --stdin         For check and complete: read the text of the file from standard input
   --json          For check: print each error as a line of JSON
@@ -34,13 +37,16 @@ Environment:
 /// Commands of the planned tool. Naming them gives a better error than
 /// "unknown command".
 const PLANNED: &[&str] = &[
-    "new", "init", "test", "bench", "fmt", "lint", "add", "remove", "update", "doc", "repl",
-    "debug", "publish", "clean",
+    "new", "init", "test", "bench", "fmt", "lint", "add", "remove", "doc", "repl", "debug",
+    "publish", "clean",
 ];
 
 enum Command {
     Welcome,
     About,
+    Update {
+        only_check: bool,
+    },
     Help,
     Version,
     Build {
@@ -126,6 +132,11 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
         }
         "check" => parse_check(rest),
         "complete" => parse_complete(rest),
+        "update" => match rest {
+            [] => Ok(Command::Update { only_check: false }),
+            [option] if option == "--check" => Ok(Command::Update { only_check: true }),
+            [.., extra] => Err(format!("unexpected argument `{extra}`")),
+        },
         "about" => match rest.first() {
             None => Ok(Command::About),
             Some(extra) => Err(format!("unexpected argument `{extra}`")),
@@ -236,6 +247,9 @@ fn execute(command: Command) -> ExitCode {
     let result = match command {
         Command::Welcome => Ok(write_stdout(&welcome::welcome(welcome::Look::of_stdout()))),
         Command::About => Ok(write_stdout(&welcome::about(welcome::Look::of_stdout()))),
+        Command::Update { only_check } => update::update(only_check)
+            .map(|()| ExitCode::SUCCESS)
+            .map_err(aion_driver::Error::Environment),
         Command::Help => Ok(write_stdout(HELP)),
         Command::Version => Ok(write_stdout(concat!(
             "aion ",
