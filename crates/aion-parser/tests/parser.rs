@@ -53,6 +53,12 @@ fn show(e: &Expr) -> String {
             format!("[{}]", elements.join(" "))
         }
         ExprKind::Index { base, index } => format!("({})[{}]", show(base), show(index)),
+        ExprKind::Convert {
+            value,
+            ty,
+            is_parse: false,
+        } => format!("({} as {ty})", show(value)),
+        ExprKind::Convert { value, ty, .. } => format!("{}.parse::<{ty}>()", show(value)),
         ExprKind::Slice { base, start, end } => {
             let end_of = |end: &Option<Box<Expr>>| end.as_deref().map(show).unwrap_or_default();
             format!("({})[{}..{}]", show(base), end_of(start), end_of(end))
@@ -997,4 +1003,26 @@ fn slices_have_optional_ends() {
     ] {
         assert_eq!(body(text), [shown], "{text}");
     }
+}
+
+#[test]
+fn low_files_convert_with_as_and_parse() {
+    let shown = |text: &str| {
+        let out = aion_lexer::lex(&format!("levelDefine: low\nfn main() {{ {text} }}"));
+        assert_eq!(out.diagnostics, []);
+        let program = aion_parser::parse(&out.tokens, out.level)?;
+        Ok::<_, Vec<Diagnostic>>(show_stmt(&program.functions[0].body.statements[0]))
+    };
+    for (text, wanted) in [
+        ("a as u8;", "(a as u8)"),
+        ("-a as i32 * b as i32;", "(* ((- a) as i32) (b as i32))"),
+        ("a as i64 as u8 < b;", "(< ((a as i64) as u8) b)"),
+        ("text.parse::<i32>();", "text.parse::<i32>()"),
+        ("f().parse::<f64>() + 1.0;", "(+ f[].parse::<f64>() 1.0)"),
+    ] {
+        assert_eq!(shown(text).unwrap(), wanted, "{text}");
+    }
+    // The other levels call the type instead.
+    let found = errors("fn main() { let a = b as u8 }");
+    assert_eq!(found, ["`as` converts numbers only at the low level"]);
 }

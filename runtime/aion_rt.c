@@ -748,7 +748,7 @@ int64_t aion_rt_int_from_string(AionString *string, int64_t min, uint64_t max, c
 
 /* Takes what `format_float` writes, and what programs do. `strtod` alone would
  * also take hexadecimal numbers and other names. */
-double aion_rt_float_from_string(AionString *string) {
+double aion_rt_float_from_string(AionString *string, const char *type, int64_t type_length) {
     const char *at = string->bytes;
     const char *end = at + string->length;
     trim(&at, &end);
@@ -768,7 +768,7 @@ double aion_rt_float_from_string(AionString *string) {
     is_valid = is_valid && rest == text + length;
     free(text);
     if (!is_valid) {
-        fail_to_convert(string, "float", 5);
+        fail_to_convert(string, type, type_length);
         return 0;
     }
     aion_rt_string_release(string);

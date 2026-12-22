@@ -45,6 +45,8 @@ Recorded as ADRs, linked from `ARCHITECTURE.md`. In addition:
   one page for each level, as the owner asked.
 - `pop` changes a variable inside an expression (ADR 0021). In the code generator, evaluate
   everything that may hold one before taking the address of a part of a variable.
+- Low-level files have no `int` or `float`, and convert with `as` and `parse` (ADR 0022).
+  `Checker::show` names types as the current file does.
 - Below the high level, strings need `import std.string` (ADR 0020). `Checker::uses_string`
   is called wherever a file needs it.
 - All planned keywords are already reserved.
@@ -66,5 +68,4 @@ Recorded as ADRs, linked from `ARCHITECTURE.md`. In addition:
 
 ## Next
 
-Conversions at the low level in the style of Rust. `int(text)` already works at every level.
-Then comparing structs and enums. See `TASKS.md`.
+Comparing structs and enums. See `TASKS.md`.

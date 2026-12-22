@@ -1069,12 +1069,7 @@ fn a_module_and_an_enum_cannot_share_a_name() {
 
 #[test]
 fn low_level_variables_need_a_type() {
-    let found = check(
-        "levelDefine: low\nfn main() { let a = 1u }"
-            .replace("1u", "u8(1)")
-            .as_str(),
-    )
-    .unwrap_err();
+    let found = check("levelDefine: low\nfn main() { let a = 1 as u8 }").unwrap_err();
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].message, "variables need a type in low-level files");
     assert_eq!(found[0].help.as_deref(), Some("write it, as in `a: u8`"));
@@ -1642,6 +1637,10 @@ fn strings_need_their_library_below_the_high_level() {
             "try { throw \"a\" } catch e { try { throw e } catch { } }",
             "println(int(io.read()))",
         ] {
+            let body = match level {
+                "low" => body.replace("int(io.read())", "io.read().parse::<i32>()"),
+                _ => body.to_string(),
+            };
             let text =
                 format!("levelDefine: {level}\nimport std.io\nfn main() throws {{\n{body}\n}}");
             assert_eq!(found(&text), [], "{text}");
@@ -1650,4 +1649,72 @@ fn strings_need_their_library_below_the_high_level() {
     let inferred = "levelDefine: medium\nimport std.io\nfn main() { let a = io.read() }";
     assert_eq!(found(inferred)[0].1.message, message);
     assert_eq!(found("levelDefine: high\na = \"b\" + \"{1}\""), []);
+}
+
+#[test]
+fn low_files_name_the_size_of_numbers() {
+    for (body, message) in [
+        ("let a: int = 1;", "there is no `int` at the low level"),
+        ("let a: uint = 1;", "there is no `uint` at the low level"),
+        (
+            "let a: float = 1.0;",
+            "there is no `float` at the low level",
+        ),
+        (
+            "let a: list[int] = [];",
+            "there is no `int` at the low level",
+        ),
+        (
+            "println(int(1));",
+            "`int(...)` does not convert at the low level",
+        ),
+        (
+            "println(u8(1));",
+            "`u8(...)` does not convert at the low level",
+        ),
+        // Whole numbers are `i32`, unless something else is wanted.
+        (
+            "println(3000000000);",
+            "integer literal does not fit in `i32`",
+        ),
+        ("let a: u8 = 1 + 2 as i32;", "expected `u8`, found `i32`"),
+        (
+            "let a: i64 = 1; let b: i32 = a;",
+            "expected `i32`, found `i64`",
+        ),
+        (
+            "let a: f64 = 1.5; let b: i32 = a;",
+            "expected `i32`, found `f64`",
+        ),
+        (
+            "println(\"1\" as i32);",
+            "cannot convert `string` to `i32` with `as`",
+        ),
+        (
+            "println(1.parse::<i32>());",
+            "`parse` converts a string, found `i32`",
+        ),
+        (
+            "println(\"1\".parse::<bool>());",
+            "cannot convert to `bool`",
+        ),
+        ("println(1 as bool);", "cannot convert to `bool`"),
+        (
+            "println(\"1\".parse());",
+            "`parse` needs the type to convert to",
+        ),
+    ] {
+        let found = errors(&format!("levelDefine: low\nfn main() throws {{ {body} }}"));
+        assert_eq!(found, [message], "{body}");
+    }
+    for body in [
+        "let a: i64 = 3000000000; let b: u8 = 200; let c: f64 = 1.0;",
+        "println(3000000000 as i64); println(1.9 as u8); println(\"1\".parse::<u16>());",
+        "let a: list[i32] = [1, 2]; for i in 0..len(a) { println(a[i]); }",
+        "let a: i32 = 1 + 2;",
+    ] {
+        check(&format!("levelDefine: low\nfn main() throws {{ {body} }}")).unwrap();
+    }
+    let found = errors("levelDefine: low\nfn main() { println(\"1\".parse::<i32>()); }");
+    assert_eq!(found.len(), 1, "{found:?}");
 }

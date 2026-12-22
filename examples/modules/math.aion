@@ -2,6 +2,6 @@ levelDefine: low
 
 namespace examples.modules.math
 
-public fn square(n: int) -> int {
+public fn square(n: i64) -> i64 {
     return n * n
 }

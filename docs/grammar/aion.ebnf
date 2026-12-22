@@ -41,6 +41,7 @@ declaration    = ( "let" | "var" ), identifier, [ ":", type ], "=", expression ;
 assignment     = place, ( "=" | "+=" | "-=" | "*=" | "/=" | "%=" ), expression ;
 place          = identifier, { ".", identifier | "[", ( expression | slice ), "]" } ;
 slice          = [ expression ], "..", [ expression ] ;
+parse          = ".", "parse", ":", ":", "<", type, ">", "(", ")" ;   (* only at the low level *)
 return         = "return", [ expression ] ;
 if             = "if", expression, block, { "else", "if", expression, block },
                  [ "else", block ] ;
@@ -65,9 +66,10 @@ and            = comparison, { "&&", comparison } ;
 comparison     = sum, [ comparison operator, sum ] ;      (* does not chain *)
 comparison operator = "==" | "!=" | "<" | "<=" | ">" | ">=" ;
 sum            = product, { ( "+" | "-" ), product } ;
-product        = unary, { ( "*" | "/" | "%" ), unary } ;
+product        = converted, { ( "*" | "/" | "%" ), converted } ;
+converted      = unary, { "as", type } ;                  (* "as" only at the low level *)
 unary          = { "-" | "!" }, postfix ;
-postfix        = primary, { ".", identifier, [ arguments ] | "[", expression, "]" } ;
+postfix        = primary, { ".", identifier, [ arguments ] | parse | "[", expression, "]" } ;
 primary        = integer | float | string | "true" | "false" | identifier | call
                | "(", expression, ")" | list ;
 list           = "[", [ expression, { ",", expression }, [ "," ] ], "]" ;

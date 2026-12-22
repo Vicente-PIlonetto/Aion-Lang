@@ -118,6 +118,10 @@ fn check_items(modules: &[Module]) -> (Option<hir::Program>, Vec<(usize, Diagnos
     errors.sort_by_key(|(module, _)| *module);
     let program = main.map(|main| hir::Program {
         modules: modules.iter().map(|module| module.name.clone()).collect(),
+        names_sizes: modules
+            .iter()
+            .map(|module| module.program.level == ast::Level::Low)
+            .collect(),
         structs,
         lists: checker.lists,
         functions,
@@ -241,6 +245,20 @@ impl<'a> Checker<'a> {
 
     fn is_high(&self) -> bool {
         self.modules[self.module].program.level == ast::Level::High
+    }
+
+    fn is_low(&self) -> bool {
+        self.modules[self.module].program.level == ast::Level::Low
+    }
+
+    /// The type of a whole number that nothing else decides: at the low level the one
+    /// of Rust and C.
+    fn default_int(&self) -> Type {
+        if self.is_low() {
+            Type::signed(32)
+        } else {
+            Type::INT
+        }
     }
 
     /// Notes that a file names, keeps, builds or compares strings, which needs their
@@ -575,7 +593,7 @@ impl<'a> Checker<'a> {
                         (value.as_ref().map(|value| value.ty), value)
                     }
                 };
-                if !written && self.modules[self.module].program.level == ast::Level::Low {
+                if !written && self.is_low() {
                     let mut diagnostic =
                         Diagnostic::error(name.span, "variables need a type in low-level files");
                     if let Some(ty) = ty {
@@ -951,6 +969,11 @@ impl<'a> Checker<'a> {
             ast::ExprKind::Field { base, name } => self.field(base, name, expr.span)?,
             ast::ExprKind::List(elements) => self.list(elements, wanted, expr.span)?,
             ast::ExprKind::Index { base, index } => self.element(base, index)?,
+            ast::ExprKind::Convert {
+                value,
+                ty,
+                is_parse,
+            } => self.low_conversion(value, ty, *is_parse)?,
             ast::ExprKind::Slice { base, start, end } => {
                 self.slice(base, start.as_deref(), end.as_deref())?
             }
@@ -986,13 +1009,18 @@ impl<'a> Checker<'a> {
 
         let ty = match wanted {
             Some(ty @ Type::Int(_)) => ty,
-            _ => Type::INT,
+            _ => self.default_int(),
         };
         let value = i128::from(magnitude);
         let value = if negative { -value } else { value };
         if !fits(value, ty) {
-            let ty = self.show(ty);
-            self.error(span, format!("integer literal does not fit in `{ty}`"));
+            let shown = self.show(ty);
+            let message = format!("integer literal does not fit in `{shown}`");
+            let mut error = Diagnostic::error(span, message);
+            if self.is_low() && wanted.is_none() && fits(value, Type::INT) {
+                error = error.with_help(format!("write its type, as in `{value} as i64`"));
+            }
+            self.diagnostics.push(error);
             return None;
         }
         Some((hir::ExprKind::Int(value), ty))
@@ -1144,8 +1172,11 @@ impl<'a> Checker<'a> {
                     format!("operator `{symbol}` cannot be applied to `{shown}` and `{other}`"),
                 );
                 if left.is_number() && right.is_number() {
-                    diagnostic =
-                        diagnostic.with_help(format!("convert one side, as in `{shown}(...)`"));
+                    diagnostic = diagnostic.with_help(if self.is_low() {
+                        format!("convert one side, as in `x as {shown}`")
+                    } else {
+                        format!("convert one side, as in `{shown}(...)`")
+                    });
                 } else if op == BinaryOp::Add && self.is_text_with_value(left, right) {
                     diagnostic = diagnostic
                         .with_help("write the value inside a string, as in `\"total: {value}\"`");
@@ -1230,6 +1261,21 @@ impl<'a> Checker<'a> {
         }
         if conversion.is_none() && !is_print(name) {
             self.error(callee.span, format!("unknown function `{name}`"));
+            self.unused_arguments(args);
+            return None;
+        }
+
+        if self.is_low() && conversion.is_some_and(Type::is_number) {
+            let sized = conversion.map(|ty| self.show(ty)).unwrap_or_default();
+            self.diagnostics.push(
+                Diagnostic::error(
+                    callee.span,
+                    format!("`{name}(...)` does not convert at the low level"),
+                )
+                .with_help(format!(
+                    "write `x as {sized}` for a number, or `text.parse::<{sized}>()` for a string"
+                )),
+            );
             self.unused_arguments(args);
             return None;
         }
@@ -1363,6 +1409,41 @@ impl<'a> Checker<'a> {
         }
     }
 
+    /// Checks `value as ty` and `value.parse::<ty>()`.
+    fn low_conversion(
+        &mut self,
+        value: &ast::Expr,
+        ty: &ast::TypeRef,
+        is_parse: bool,
+    ) -> Option<(hir::ExprKind, Type)> {
+        let target = self.resolve_type(ty);
+        let wanted = target.filter(|ty| !is_parse && *ty != Type::Float);
+        let value = self.expr(value, wanted);
+        let (target, value) = (target?, value?);
+        let shown = self.show(target);
+        if !target.is_number() {
+            self.error(ty.name.span, format!("cannot convert to `{shown}`"));
+            return None;
+        }
+        let found = self.show(value.ty);
+        if is_parse && value.ty != Type::String {
+            self.error(
+                value.span,
+                format!("`parse` converts a string, found `{found}`"),
+            );
+            return None;
+        }
+        if !is_parse && value.ty == Type::String {
+            let message = format!("cannot convert `{found}` to `{shown}` with `as`");
+            self.diagnostics.push(
+                Diagnostic::error(value.span, message)
+                    .with_help(format!("write `text.parse::<{shown}>()`")),
+            );
+            return None;
+        }
+        self.converted(value, target)
+    }
+
     /// Checks a call such as `u8(x)`.
     fn conversion(
         &mut self,
@@ -1382,6 +1463,11 @@ impl<'a> Checker<'a> {
             self.uses_string(span);
             return Some((self.text_of(value)?.kind, ty));
         }
+        self.converted(value, ty)
+    }
+
+    /// Converts a number or string to a type of number.
+    fn converted(&mut self, value: hir::Expr, ty: Type) -> Option<(hir::ExprKind, Type)> {
         if !value.ty.is_number() && value.ty != Type::String {
             let (found, ty) = (self.show(value.ty), self.show(ty));
             self.error(value.span, format!("cannot convert `{found}` to `{ty}`"));

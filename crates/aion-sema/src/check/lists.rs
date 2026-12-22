@@ -80,7 +80,7 @@ impl<'a> Checker<'a> {
             let literals = if types.contains(&Some(Type::Float)) {
                 Type::Float
             } else {
-                Type::INT
+                self.default_int()
             };
             if let Some(index) = types.iter().position(Option::is_none) {
                 let value = self.expr(&elements[index], None);
@@ -286,6 +286,10 @@ impl<'a> Checker<'a> {
                     .with_help("it changes the list, so write it as a statement of its own"),
             ),
             APPEND => self.needs_variable(name),
+            "parse" if self.is_low() => self.diagnostics.push(
+                Diagnostic::error(name.span, "`parse` needs the type to convert to")
+                    .with_help("write it, as in `text.parse::<i32>()`"),
+            ),
             _ => self.error(name.span, "methods are not supported yet"),
         }
         self.unused_arguments(args);

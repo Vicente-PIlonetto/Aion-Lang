@@ -8,10 +8,10 @@ levelDefine: low
 // Positions count characters from zero, and no function fails.
 
 // How many characters a text has.
-public fn length(text: string) -> int;
+public fn length(text: string) -> i64;
 
 // The position of the first `part` in a text, or -1.
-public fn find(text: string, part: string) -> int;
+public fn find(text: string, part: string) -> i64;
 
 public fn contains(text: string, part: string) -> bool;
 
@@ -20,7 +20,7 @@ public fn starts_with(text: string, part: string) -> bool;
 public fn ends_with(text: string, part: string) -> bool;
 
 // The characters from `start` up to `end`, without it.
-public fn slice(text: string, start: int, end: int) -> string;
+public fn slice(text: string, start: i64, end: i64) -> string;
 
 // The parts between separators, or each character if the separator is empty.
 public fn split(text: string, separator: string) -> list[string];

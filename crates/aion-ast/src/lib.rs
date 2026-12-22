@@ -326,6 +326,12 @@ pub enum ExprKind {
         base: Box<Expr>,
         index: Box<Expr>,
     },
+    /// `value as ty`, or `value.parse::<ty>()`.
+    Convert {
+        value: Box<Expr>,
+        ty: TypeRef,
+        is_parse: bool,
+    },
     /// `base[start..end]`, where each end is optional.
     Slice {
         base: Box<Expr>,

@@ -6,8 +6,8 @@ Strings at this level come from this library. Import it with `import std.string`
 
 | Function | Gives | |
 | --- | --- | --- |
-| `string.length(text)` | `int` | How many characters the text has |
-| `string.find(text, part)` | `int` | The position of the first `part`, or `-1` |
+| `string.length(text)` | `i64` | How many characters the text has |
+| `string.find(text, part)` | `i64` | The position of the first `part`, or `-1` |
 | `string.contains(text, part)` | `bool` | Whether `part` is in the text |
 | `string.starts_with(text, part)` | `bool` | Whether the text starts with `part` |
 | `string.ends_with(text, part)` | `bool` | Whether the text ends with `part` |

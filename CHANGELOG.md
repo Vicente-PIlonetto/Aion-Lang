@@ -4,6 +4,8 @@
 
 ### Added
 
+- Low-level files name the size of numbers (`i32`, not `int`) and convert as in Rust, with
+  `x as u8` and `text.parse::<i32>()`.
 - Lists: `insert`, `pop`, `remove`, `sort`, `reverse`, `clear`, `contains`, `find`, slices as in
   `items[1..3]`, or `items[1:3]` in high-level files, and `==`.
 - `std.string`: `length`, `find`, `contains`, `starts_with`, `ends_with`, `slice`, `split`,
