@@ -96,6 +96,8 @@ pub struct Function {
     /// Whether it says that it can fail. High-level functions never do.
     pub throws: bool,
     pub body: Block,
+    /// Whether the runtime defines it, so that it has no body. Only in the library.
+    pub is_native: bool,
     /// Whether this is the `main` made of the statements outside functions.
     pub is_script: bool,
 }

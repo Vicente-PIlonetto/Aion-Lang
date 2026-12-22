@@ -25,7 +25,8 @@ were none.
   if it found no error, so code generation has no user errors to report.
 - **The runtime interface is written twice**, in `runtime/aion_rt.c` and in the
   prelude of `crates/aion-codegen/src/llvm.rs`.
-- **The runtime is embedded** in the compiler and built into each executable.
+- **The standard library** is declared in `std/` and defined by the runtime (ADR 0019).
+- **The runtime and the library are embedded** in the compiler and built into each executable.
 
 ## Planned but absent
 
@@ -56,3 +57,4 @@ were none.
 - [ADR 0016: division at the high level](docs/architecture/adr/0016-high-level-division.md)
 - [ADR 0017: lists](docs/architecture/adr/0017-lists.md)
 - [ADR 0018: errors](docs/architecture/adr/0018-errors.md)
+- [ADR 0019: the standard library](docs/architecture/adr/0019-standard-library.md)

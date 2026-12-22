@@ -4,6 +4,10 @@
 
 ### Added
 
+- `std.io`, the first module of the standard library: `write`, `read_line`, `read_file`,
+  `read_lines`, `write_file` and `append_file`.
+- `int("42")`, `float("1.5")` and the other number types convert text, which can fail.
+- A part of the documentation for libraries.
 - Errors that a program can handle: `try`, `except` and `raise` in high-level files, and `try`,
   `catch`, `throw` and `throws` in the others.
 - Lists, as in `[1, 2]`: elements, `append`, `len`, `for item in items`, and copies by value.

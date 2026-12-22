@@ -33,6 +33,9 @@ declare double @aion_rt_floor_div(double, double)
 declare double @aion_rt_floor_rem(double, double)
 declare void @aion_rt_panic(ptr, i64) noreturn
 declare void @aion_rt_raised(ptr, i64)
+declare ptr @aion_rt_take_error()
+declare i64 @aion_rt_int_from_string(ptr, i64, i64, ptr, i64)
+declare double @aion_rt_float_from_string(ptr)
 declare void @aion_rt_unhandled(ptr)
 declare void @aion_rt_start()
 declare i32 @aion_rt_finish()
@@ -89,6 +92,18 @@ pub fn generate(program: &Program, sources: &[SourceFile]) -> String {
 
 fn define(module: &mut Module, index: usize) -> String {
     let function = &module.program.functions[index];
+    if function.is_native {
+        let params: Vec<_> = function.locals[..function.param_count]
+            .iter()
+            .map(|param| llvm_type(param.ty))
+            .collect();
+        return format!(
+            "\ndeclare {} {}({})\n",
+            llvm_type(function.result),
+            symbol(module.program, function),
+            params.join(", ")
+        );
+    }
     let mut body = Body::new(module);
     body.function = index;
     body.file = function.module;
@@ -210,6 +225,10 @@ fn returned_type(function: &Function) -> Cow<'static, str> {
 /// The LLVM name of an AION function. The `aion.` prefix keeps it apart from
 /// C symbols such as `printf`, and the module's name from other modules.
 fn symbol(program: &Program, function: &Function) -> String {
+    if function.is_native {
+        let module = program.modules[function.module].trim_start_matches("std.");
+        return format!("@aion_rt_{module}_{}", function.name);
+    }
     let mut name = escape(function.name.as_bytes());
     if let Some(version) = function.version {
         // No name in AION has a `#`.
@@ -607,12 +626,7 @@ impl<'m, 'a> Body<'m, 'a> {
             } => self.for_statement(*variable, start, end, *inclusive, body),
             Stmt::Throw(error) => {
                 let value = self.value(error);
-                let place = self.place_text(error.span);
-                let constant = self.module.constant(&place);
-                self.line(&format!(
-                    "call void @aion_rt_raised(ptr {constant}, i64 {})",
-                    place.len()
-                ));
+                self.note_place(error.span);
                 self.fail(&value);
             }
             Stmt::Try {
@@ -694,6 +708,36 @@ impl<'m, 'a> Body<'m, 'a> {
         };
         self.line(&format!("ret {returned} {value}"));
         self.terminated = true;
+    }
+
+    /// Leaves if there is an error. `raised` is where, if that was not noted yet.
+    fn check_error(&mut self, error: &str, raised: Option<Span>) {
+        let failed = self.assign(&format!("icmp ne ptr {error}, null"));
+        let (failure, ok) = (self.label("failed"), self.label("ok"));
+        self.line(&format!("br i1 {failed}, label %{failure}, label %{ok}"));
+        self.start_block(failure);
+        if let Some(span) = raised {
+            self.note_place(span);
+        }
+        self.fail(error);
+        self.start_block(ok);
+    }
+
+    /// Leaves if the function of the runtime that was just called failed. Its result
+    /// then has no references.
+    fn check_runtime_error(&mut self, span: Span) {
+        let error = self.assign("call ptr @aion_rt_take_error()");
+        self.check_error(&error, Some(span));
+    }
+
+    /// Tells the runtime where an error was raised.
+    fn note_place(&mut self, span: Span) {
+        let place = self.place_text(span);
+        let constant = self.module.constant(&place);
+        self.line(&format!(
+            "call void @aion_rt_raised(ptr {constant}, i64 {})",
+            place.len()
+        ));
     }
 
     fn try_statement(&mut self, body: &[Stmt], error: LocalId, handler: &[Stmt]) {
@@ -1094,7 +1138,22 @@ impl<'m, 'a> Body<'m, 'a> {
                 self.waiting.truncate(count);
                 let program = self.module.program;
                 let function = &program.functions[id.0];
-                let (returned, symbol) = (returned_type(function), symbol(program, function));
+                let symbol = symbol(program, function);
+                if function.is_native {
+                    let ty = llvm_type(expr.ty);
+                    let call = format!("call {ty} {symbol}({})", values.join(", "));
+                    let result = if expr.ty == Type::Void {
+                        self.line(&call);
+                        None
+                    } else {
+                        Some(self.assign(&call))
+                    };
+                    if function.throws {
+                        self.check_runtime_error(expr.span);
+                    }
+                    return result;
+                }
+                let returned = returned_type(function);
                 let call = format!("call {returned} {symbol}({})", values.join(", "));
                 if !function.throws {
                     if expr.ty == Type::Void {
@@ -1109,12 +1168,7 @@ impl<'m, 'a> Body<'m, 'a> {
                 } else {
                     self.assign(&format!("extractvalue {returned} {result}, 1"))
                 };
-                let failed = self.assign(&format!("icmp ne ptr {error}, null"));
-                let (failure, ok) = (self.label("failed"), self.label("ok"));
-                self.line(&format!("br i1 {failed}, label %{failure}, label %{ok}"));
-                self.start_block(failure);
-                self.fail(&error);
-                self.start_block(ok);
+                self.check_error(&error, None);
                 if expr.ty == Type::Void {
                     return None;
                 }
@@ -1326,6 +1380,30 @@ impl<'m, 'a> Body<'m, 'a> {
     fn convert(&mut self, value: &str, from: Type, to: Type, span: Span) -> String {
         let (from_llvm, to_llvm) = (llvm_type(from), llvm_type(to));
         match (from, to) {
+            (Type::String, Type::Int(target)) => {
+                // The limits are passed as 64 bits, whatever their sign.
+                let name = target.to_string();
+                let constant = self.module.constant(&name);
+                let number = self.assign(&format!(
+                    "call i64 @aion_rt_int_from_string(ptr {value}, i64 {}, i64 {}, ptr {constant}, \
+                     i64 {})",
+                    target.min(),
+                    target.max(),
+                    name.len()
+                ));
+                self.check_runtime_error(span);
+                if target.bits == 64 {
+                    return number;
+                }
+                self.assign(&format!("trunc i64 {number} to {to_llvm}"))
+            }
+            (Type::String, _) => {
+                let number = self.assign(&format!(
+                    "call double @aion_rt_float_from_string(ptr {value})"
+                ));
+                self.check_runtime_error(span);
+                number
+            }
             (Type::Int(source), Type::Int(target)) => {
                 let mut limits = Vec::new();
                 if source.min() < target.min() {

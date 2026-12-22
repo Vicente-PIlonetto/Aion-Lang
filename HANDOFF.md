@@ -40,6 +40,9 @@ Recorded as ADRs, linked from `ARCHITECTURE.md`. In addition:
   generator `Part` is a place inside variables, and `locate` finds its address.
 - Errors are returned next to the result (ADR 0018). In the code generator, a value that
   waits while another expression is evaluated goes through `hold`, or an error leaks it.
+- `std/io.aion` declares `std.io` and the runtime defines it (ADR 0019). A new module also
+  goes in `LIBRARY` in `aion-driver/src/load.rs` and in `LIBRARIES` in `site/build.py`, with
+  one page for each level, as the owner asked.
 - All planned keywords are already reserved.
 - `aion-driver/src/load.rs` finds and parses the files of a program (ADR 0010).
   Diagnostics carry the index of their file.
@@ -59,4 +62,4 @@ Recorded as ADRs, linked from `ARCHITECTURE.md`. In addition:
 
 ## Next
 
-`std.io`, which reports its failures as errors (ADR 0018), and a part of the documentation for libraries. See `TASKS.md`.
+Work on lists: remove, sort, search and slice. Then comparing structs and enums. See `TASKS.md`.

@@ -93,7 +93,7 @@ impl<'a> Checker<'a> {
             let mut errors: Vec<_> = failures
                 .throws
                 .iter()
-                .map(|span| (*span, "nothing handles this error".to_string()))
+                .map(|(span, message)| (*span, message.to_string()))
                 .collect();
             for (callee, span) in &failures.calls {
                 if functions[*callee].throws {
@@ -114,7 +114,8 @@ impl<'a> Checker<'a> {
 /// What in a function can end it with an error.
 #[derive(Default)]
 struct Failures {
-    throws: Vec<Span>,
+    /// Each place, with what to say if nothing handles its error.
+    throws: Vec<(Span, &'static str)>,
     /// The index of each function called, which may fail or not.
     calls: Vec<(usize, Span)>,
 }
@@ -172,7 +173,7 @@ impl Failures {
             }
             Stmt::Throw(error) => {
                 self.expr(error);
-                self.throws.push(error.span);
+                self.throws.push((error.span, "nothing handles this error"));
             }
             // Nothing in the body gets past the handler.
             Stmt::Try { handler, .. } => self.statements(handler),
@@ -193,9 +194,15 @@ impl Failures {
             | ExprKind::Not(operand)
             | ExprKind::Field(operand, _)
             | ExprKind::Length(operand)
-            | ExprKind::Convert(operand)
             | ExprKind::ToString(operand)
             | ExprKind::Print(operand) => self.expr(operand),
+            ExprKind::Convert(operand) => {
+                self.expr(operand);
+                if operand.ty == Type::String {
+                    let message = "a string may not hold a number, and nothing handles that error";
+                    self.throws.push((expr.span, message));
+                }
+            }
             ExprKind::Arith(_, lhs, rhs)
             | ExprKind::Quotient(lhs, rhs)
             | ExprKind::Compare(_, lhs, rhs)
