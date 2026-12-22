@@ -17,7 +17,7 @@
 }
 
 :root {
-  --deep: color-mix(in srgb, var(--vytra-muted) 9%, var(--vytra-bg));
+  --deep: color-mix(in srgb, var(--vytra-muted) 10%, transparent);
   --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
   --top: 3.75rem;
   /* Vytra UI has no colors for code. */
@@ -28,9 +28,14 @@
 
 /* Clearer glass than Vytra UI has, so that the background shows through. */
 :root[data-vytra-theme] {
-  --vytra-glass: light-dark(rgba(255, 255, 255, .32), rgba(255, 255, 255, .035));
+  --vytra-glass: light-dark(rgba(255, 255, 255, .32), rgba(255, 255, 255, .02));
   --vytra-border: light-dark(rgba(16, 20, 28, .14), rgba(255, 255, 255, .18));
-  --vytra-blur: 14px;
+  --vytra-blur: 10px;
+  --vytra-shadow: 0 8px 24px light-dark(rgba(0, 0, 0, .15), rgba(0, 0, 0, .08));
+  /* Glass only shows when there is light behind it, and a dark page has less. */
+  --light: light-dark(
+    color-mix(in srgb, var(--vytra-accent) 24%, transparent),
+    color-mix(in srgb, var(--vytra-accent) 38%, transparent));
 }
 
 * { box-sizing: border-box; }
@@ -44,8 +49,8 @@ html {
 body.vytra-root {
   margin: 0;
   background:
-    radial-gradient(48rem 32rem at 8% 0, color-mix(in srgb, var(--vytra-accent) 24%, transparent), transparent 70%) fixed,
-    radial-gradient(52rem 40rem at 95% 100%, color-mix(in srgb, var(--vytra-accent) 18%, transparent), transparent 70%) fixed,
+    radial-gradient(56rem 44rem at 8% 0, var(--light), transparent 72%) fixed,
+    radial-gradient(60rem 46rem at 95% 100%, var(--light), transparent 72%) fixed,
     var(--vytra-bg);
   font-size: 1rem;
   line-height: 1.65;
@@ -110,9 +115,10 @@ button { font: inherit; cursor: pointer; }
   min-height: var(--top);
   padding: .5rem clamp(1rem, 3vw, 2.5rem);
   /* More solid than other surfaces, as text scrolls behind it. */
-  background: color-mix(in srgb, var(--vytra-glass-solid) 45%, transparent);
+  background: color-mix(in srgb, var(--vytra-glass-solid) 22%, transparent);
   border-width: 0 0 1px;
   border-radius: 0;
+  backdrop-filter: blur(18px);
   box-shadow: none;
 }
 
