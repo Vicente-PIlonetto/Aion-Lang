@@ -38,7 +38,7 @@ fn half(n: int) -> float:
 2.5
 ```
 
-A function without a `return` that gives a value returns nothing. If a function calls itself before its first `return`, its type has to be written.
+A function without a `return` that gives a value returns nothing. If the type of every `return` depends on the function itself, it has to be written.
 
 ## Every path must return
 

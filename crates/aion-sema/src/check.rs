@@ -45,6 +45,8 @@ pub fn check(modules: &[Module]) -> Result<hir::Program, Vec<(usize, Diagnostic)
         returns_value: false,
         waits_for: Vec::new(),
         reports_cycles: false,
+        decides_late: false,
+        skipped_return: false,
         loops: Vec::new(),
         reachable: true,
     };
@@ -155,6 +157,10 @@ struct Checker<'a> {
     waits_for: Vec<FunctionId>,
     /// Whether to report such uses, as they can never be resolved.
     reports_cycles: bool,
+    /// Whether a `return` can decide the result type though one before it could not.
+    decides_late: bool,
+    /// Whether the type of a `return` before this point is unknown.
+    skipped_return: bool,
     /// For each loop around the current statement, whether a `break` that can
     /// run leaves it.
     loops: Vec<bool>,
@@ -209,6 +215,7 @@ impl<'a> Checker<'a> {
         self.current = FunctionId(index);
         self.is_inferred = self.is_high() && function.result.is_none() && !function.is_script;
         self.returns_value = false;
+        self.skipped_return = false;
 
         let (body, completes) = self.block(&function.body);
         self.finish_result(function);

@@ -1192,6 +1192,7 @@ fn mixed(n: int):
         ),
         [
             "the result type of `f` depends on itself",
+            "the result type of `h` depends on itself",
             "the result type of `g` depends on itself",
             "expected `int`, found `float`",
             "function `some` can end without returning `int`",

@@ -1,8 +1,11 @@
-//! The order in which functions are checked, and the result types that
-//! high-level functions leave out.
+//! The result types that high-level functions leave out.
 //!
-//! The first `return` with a value decides the type. A function that uses the
-//! result of another before it is known is checked again after that one.
+//! The first `return` with a value decides the type. Bodies are checked again and
+//! again until all types are known or nothing changes. When the first `return` of
+//! some functions needs a type that only they could give, as in recursion, their
+//! later ones decide. The order of the functions never matters.
+
+use std::collections::BTreeSet;
 
 use super::Checker;
 use crate::hir::{self, FunctionId, Type};
@@ -16,54 +19,80 @@ impl<'a> Checker<'a> {
         for (module, found) in self.modules.iter().enumerate() {
             functions.extend(found.program.functions.iter().map(|f| (module, f)));
         }
-        let mut checked: Vec<Option<(hir::Function, Vec<Diagnostic>)>> =
-            functions.iter().map(|_| None).collect();
-        let mut is_waiting = vec![false; functions.len()];
-        for first in 0..functions.len() {
-            // Kept here instead of in calls, as such chains can be long.
-            let mut stack = vec![first];
-            while let Some(&index) = stack.last() {
-                if checked[index].is_some() {
-                    stack.pop();
-                    continue;
-                }
-                is_waiting[index] = true;
-                let (module, function) = functions[index];
-                self.module = module;
-                self.waits_for.clear();
-                let mut found = self.function(function, index);
-                let needed: Vec<usize> = self
-                    .waits_for
-                    .iter()
-                    .map(|id| id.0)
-                    .filter(|&needed| self.signatures[needed].is_pending)
-                    .collect();
-                if !needed.is_empty() {
-                    let before = stack.len();
-                    stack.extend(needed.iter().filter(|&&needed| !is_waiting[needed]));
-                    if stack.len() > before {
-                        self.diagnostics.clear();
-                        continue;
-                    }
-                    // All of them wait for this function.
-                    self.diagnostics.clear();
-                    self.reports_cycles = true;
-                    found = self.function(function, index);
-                    self.reports_cycles = false;
-                }
-                self.signatures[index].is_pending = false;
-                checked[index] = Some((found, std::mem::take(&mut self.diagnostics)));
-                stack.pop();
-            }
-        }
+        self.infer_results(&functions);
         let mut result = Vec::new();
-        for ((module, _), checked) in functions.iter().zip(checked) {
-            let (function, errors) = checked.expect("every function was checked");
+        for (index, &(module, function)) in functions.iter().enumerate() {
+            self.module = module;
+            self.reports_cycles = self.signatures[index].is_pending;
+            result.push(self.function(function, index));
+            let errors = std::mem::take(&mut self.diagnostics);
             self.reported
-                .extend(errors.into_iter().map(|error| (*module, error)));
-            result.push(function);
+                .extend(errors.into_iter().map(|error| (module, error)));
         }
         result
+    }
+
+    /// Finds the result types that are not written. Those that depend on
+    /// themselves stay pending.
+    fn infer_results(&mut self, functions: &[(usize, &'a ast::Function)]) {
+        // By function: those that need its result type.
+        let mut waiting: Vec<BTreeSet<usize>> = vec![BTreeSet::new(); functions.len()];
+        let mut stack: Vec<usize> = (0..functions.len()).rev().collect();
+        loop {
+            while let Some(index) = stack.pop() {
+                if !self.signatures[index].is_pending {
+                    continue;
+                }
+                let needed = self.try_function(functions[index], index);
+                if needed.is_empty() {
+                    // Without a type here, the body has an error.
+                    self.signatures[index].is_pending = false;
+                }
+                if !self.signatures[index].is_pending {
+                    stack.extend(std::mem::take(&mut waiting[index]));
+                    continue;
+                }
+                for id in needed {
+                    waiting[id.0].insert(index);
+                }
+            }
+            // All at once, so that none depends on what another just decided.
+            self.decides_late = true;
+            let mut decided = Vec::new();
+            for (index, &function) in functions.iter().enumerate() {
+                if self.signatures[index].is_pending {
+                    self.try_function(function, index);
+                    let signature = &mut self.signatures[index];
+                    if !signature.is_pending {
+                        decided.push((index, signature.result.take()));
+                        signature.is_pending = true;
+                    }
+                }
+            }
+            self.decides_late = false;
+            if decided.is_empty() {
+                return;
+            }
+            for (index, result) in decided {
+                self.signatures[index].result = result;
+                self.signatures[index].is_pending = false;
+                stack.extend(std::mem::take(&mut waiting[index]));
+            }
+        }
+    }
+
+    /// Checks a body only for its result type. Returns the functions whose type
+    /// was missing.
+    fn try_function(
+        &mut self,
+        (module, function): (usize, &'a ast::Function),
+        index: usize,
+    ) -> Vec<FunctionId> {
+        self.module = module;
+        self.waits_for.clear();
+        self.function(function, index);
+        self.diagnostics.clear();
+        std::mem::take(&mut self.waits_for)
     }
 
     /// The result type of a function that is called, if known.
@@ -86,13 +115,22 @@ impl<'a> Checker<'a> {
     /// Lets the value of a `return` decide the result type, unless it is known.
     pub(super) fn infer_result(&mut self, value: Option<hir::Expr>) -> Option<hir::Expr> {
         self.returns_value = true;
+        if let Some(value) = value
+            .as_ref()
+            .filter(|v| self.is_inferred && v.ty == Type::Void)
+        {
+            self.error(value.span, "cannot return a value of type `void`");
+            return None;
+        }
         if !self.signatures[self.current.0].is_pending {
             return value;
         }
-        let value = value?;
-        if value.ty == Type::Void {
-            self.error(value.span, "cannot return a value of type `void`");
+        let Some(value) = value else {
+            self.skipped_return = true;
             return None;
+        };
+        if self.skipped_return && !self.waits_for.is_empty() && !self.decides_late {
+            return Some(value);
         }
         self.set_result(value.ty);
         Some(value)

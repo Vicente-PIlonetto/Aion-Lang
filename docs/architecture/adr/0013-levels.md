@@ -45,8 +45,8 @@ for all levels, and records the level for the few rules that type checking has t
 code generator does not know about levels.
 
 The result types left out are found while bodies are checked. A function that uses such a
-result too early is checked again after the function it needs. One that needs itself is an
-error that asks for the type.
+result too early is checked again once it is known. If every `return` of a function needs its
+own result, that is an error that asks for the type.
 
 ## Consequences
 

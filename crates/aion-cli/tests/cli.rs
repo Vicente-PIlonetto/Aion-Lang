@@ -1476,3 +1476,46 @@ fn errors_in_high_level_programs_point_at_the_code() {
 "
     );
 }
+
+#[test]
+fn a_function_can_call_itself_before_its_first_return() {
+    let text = "\
+levelDefine: high
+print(f(1))
+print(even(7))
+print(first(3))
+
+fn first(n: int):
+    return second(n)
+
+fn second(n: int):
+    if n > 0:
+        rest = first(n - 1)
+        return rest + 1
+    return 10
+
+fn f(n: int):
+    if n > 0:
+        if f(n - 1) == 1:
+            return 2
+        return 3
+    return 1
+
+fn even(n: int):
+    if n > 0:
+        before = odd(n - 1)
+        if before: return true
+        return false
+    return true
+
+fn odd(n: int):
+    if n > 0:
+        before = even(n - 1)
+        if before: return true
+        return false
+    return false
+";
+    let out = with_files("early", &[("a.aion", text)], &["run", "a.aion"]);
+    assert_eq!(stderr(&out), "");
+    assert_eq!(stdout(&out), "2\nfalse\n13\n");
+}
