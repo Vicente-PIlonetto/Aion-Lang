@@ -12,7 +12,7 @@ No version has been released yet: 0.1.0-dev has all of what is marked as done be
 | 0.1 | Foundation | Done, except for continuous fuzzing |
 | 0.2 | Basic language | Done, except for `f32` and 128-bit integers |
 | 0.3 | Modules, data and levels | Almost done |
-| **0.4** | Memory and C | **Next**. The [proposal](docs/architecture/adr/0023-manual-memory.md) waits for approval |
+| **0.4** | Memory and C | **Next**. The [design](docs/architecture/adr/0023-manual-memory.md) is approved |
 | 0.5 | Systems | Planned |
 | 0.6 | Objects | Planned |
 | 0.7 | Runtime | Planned |
@@ -29,18 +29,19 @@ objects, 0.5 for memory and 0.6 for systems.
 - **Language**: variables, functions, `if`, loops, `match`, structs, enums, lists, strings,
   numbers of every size with checked arithmetic, and errors that a program can handle.
 - **Levels**: `high`, close to Python; `medium`, with braces; `low`, close to Rust and C.
-- **Library**: `std.io` for the keyboard and files, and `std.string` for text.
+- **Library**: `std.io` for the keyboard and files, `std.string` for text, and `std.env` for the
+  arguments of a program.
 - **Tools**: `aion build`, `run` and `check`, installers, a VS Code extension, and this
   documentation, whose examples are tested.
 
 ## What comes, in order
 
-### Left from 0.3
+### Left from 0.1 to 0.3
 
-- `==` for structs and enums.
-- Maps, and joining lists with `+`.
-- Types of errors, and `finally`.
-- Arguments of the program.
+- `f32` and 128-bit integers.
+- Maps.
+- Types of errors.
+- Continuous fuzzing.
 
 ### 0.4 Memory and C
 

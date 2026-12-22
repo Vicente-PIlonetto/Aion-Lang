@@ -35,6 +35,7 @@ declare void @aion_rt_list_close(ptr, i64)
 declare ptr @aion_rt_list_slice(ptr, i64, i64)
 declare i64 @aion_rt_list_find(ptr, ptr)
 declare i32 @aion_rt_list_equals(ptr, ptr)
+declare ptr @aion_rt_list_join(ptr, ptr)
 declare void @aion_rt_list_sort(ptr)
 declare void @aion_rt_list_reverse(ptr)
 declare ptr @aion_rt_list_reserve(ptr, ptr, i64)
@@ -45,8 +46,9 @@ declare void @aion_rt_raised(ptr, i64)
 declare ptr @aion_rt_take_error()
 declare i64 @aion_rt_int_from_string(ptr, i64, i64, ptr, i64)
 declare double @aion_rt_float_from_string(ptr, ptr, i64)
+declare void @aion_rt_last_raised(ptr, ptr)
 declare void @aion_rt_unhandled(ptr)
-declare void @aion_rt_start()
+declare void @aion_rt_start(i32, ptr)
 declare i32 @aion_rt_finish()
 @aion_rt_stack_limit = external global ptr
 @aion_rt_empty_list = external global %aion.list
@@ -75,6 +77,9 @@ pub fn generate(program: &Program, sources: &[SourceFile]) -> String {
         );
     }
     let mut functions = String::new();
+    for index in 0..program.structs.len() {
+        functions.push_str(&define_equality(&mut module, StructId(index)));
+    }
     for index in 0..program.lists.len() {
         functions.push_str(&define_element(&mut module, ListId(index)));
     }
@@ -93,7 +98,8 @@ pub fn generate(program: &Program, sources: &[SourceFile]) -> String {
     let intrinsics: String = module.intrinsics.into_iter().collect();
     format!(
         "{PRELUDE}{structs}{intrinsics}\n{}{functions}\n\
-         define i32 @main() {{\nentry:\n  call void @aion_rt_start()\n  {call}\n  \
+         define i32 @main(i32 %count, ptr %args) {{\nentry:\n  \
+         call void @aion_rt_start(i32 %count, ptr %args)\n  {call}\n  \
          %status = call i32 @aion_rt_finish()\n  ret i32 %status\n}}\n",
         module.constants
     )
@@ -152,16 +158,49 @@ fn define(module: &mut Module, index: usize) -> String {
         body.leave(None);
     }
     format!(
-        "\ndefine internal {} {}({}) {{\nentry:\n{}}}\n",
+        "\ndefine internal {} {}({}) {{\nentry:\n{}{}}}\n",
         returned_type(function),
         symbol(body.module.program, function),
         params.join(", "),
+        body.slots,
         body.code
     )
 }
 
 /// Emits what the runtime has to know about the elements of a type of list, as its
 /// `AionElement`: their size and how to retain, release and write one.
+/// Emits the function that compares two values of a struct. Like all that compare,
+/// it borrows them.
+fn define_equality(module: &mut Module, id: StructId) -> String {
+    let fields = module.program.structs[id.0].fields.clone();
+    let ty = Type::Struct(id);
+    let mut body = Body::new(module);
+    // The values may be as deep as memory allows.
+    let is_over = body.is_stack_over();
+    let (over, ok) = (body.label("over"), body.label("ok"));
+    body.line(&format!("br i1 {is_over}, label %{over}, label %{ok}"));
+    body.start_block(over);
+    body.panic("stack overflow while comparing two values");
+    body.start_block(ok);
+    for (index, field) in fields.iter().enumerate() {
+        // The first one tells the variants of an enum apart. The rest is of the same.
+        let left = body.extract("%left", ty, &[index]);
+        let right = body.extract("%right", ty, &[index]);
+        let equal = body.equals(&left, &right, *field);
+        let (next, differ) = (body.label("same"), "differ");
+        body.line(&format!("br i1 {equal}, label %{next}, label %{differ}"));
+        body.start_block(next);
+    }
+    body.line("ret i32 1");
+    body.start_block("differ".to_string());
+    body.line("ret i32 0");
+    let ty = llvm_type(ty);
+    format!(
+        "\ndefine internal i32 @aion.equal.{}({ty} %left, {ty} %right) {{\nentry:\n{}}}\n",
+        id.0, body.code
+    )
+}
+
 fn define_element(module: &mut Module, id: ListId) -> String {
     let ty = module.program.lists[id.0];
     let element = llvm_type(ty);
@@ -211,6 +250,17 @@ fn define_element(module: &mut Module, id: ListId) -> String {
             body.line(&format!("ret ptr {text}"));
         })
     };
+    let mut equal = "null".to_string();
+    if let Type::Struct(StructId(id)) = ty {
+        equal = format!("{name}.equal");
+        let _ = write!(
+            code,
+            "\ndefine internal i32 {equal}(ptr %left, ptr %right) {{\nentry:\n  \
+             %a = load {element}, ptr %left\n  %b = load {element}, ptr %right\n  \
+             %equal = call i32 @aion.equal.{id}({element} %a, {element} %b)\n  \
+             ret i32 %equal\n}}\n"
+        );
+    }
     let [retain, release] = change;
     // As in `AionKind` of the runtime.
     let kind = match ty {
@@ -223,9 +273,9 @@ fn define_element(module: &mut Module, id: ListId) -> String {
     };
     let _ = writeln!(
         code,
-        "\n{name} = private constant {{ i64, ptr, ptr, ptr, i64 }} {{ \
+        "\n{name} = private constant {{ i64, ptr, ptr, ptr, i64, ptr }} {{ \
          i64 ptrtoint (ptr getelementptr ({element}, ptr null, i64 1) to i64), \
-         ptr {retain}, ptr {release}, ptr {text}, i64 {kind} }}"
+         ptr {retain}, ptr {release}, ptr {text}, i64 {kind}, ptr {equal} }}"
     );
     code
 }
@@ -346,6 +396,10 @@ struct Body<'m, 'a> {
     loops: Vec<LoopLabels>,
     /// The `try` statements around the current statement, innermost last.
     tries: Vec<Handler>,
+    /// The `Finally` statements around the current statement.
+    cleanups: Vec<Cleanup>,
+    /// More stack slots, to reserve on entry.
+    slots: String,
     /// Values with references that exist now but are not stored or passed on yet.
     waiting: Vec<(String, Type)>,
     /// The index of the function.
@@ -459,12 +513,38 @@ impl<'e> Part<'e> {
 }
 
 struct Handler {
+    /// How many `cleanups` are around the `try`.
+    cleanups: usize,
     label: String,
     /// The variable for the error.
     error: LocalId,
 }
 
+/// A `Finally` whose body is being emitted. Every way out of the body notes its
+/// `Exit` and jumps to the label.
+struct Cleanup {
+    label: String,
+    /// The variable for an error.
+    error: LocalId,
+    /// The slot for the number of the exit. Those for where the error was raised
+    /// share its name.
+    slot: String,
+    exits: BTreeSet<Exit>,
+}
+
+/// What goes on after the last block of a `Finally`.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Exit {
+    End,
+    Error,
+    Return,
+    Break,
+    Continue,
+}
+
 struct LoopLabels {
+    /// How many `cleanups` are around the loop.
+    cleanups: usize,
     next: String,
     end: String,
     has_break: bool,
@@ -481,6 +561,8 @@ impl<'m, 'a> Body<'m, 'a> {
             terminated: false,
             loops: Vec::new(),
             tries: Vec::new(),
+            cleanups: Vec::new(),
+            slots: String::new(),
             waiting: Vec::new(),
             function: 0,
             file: 0,
@@ -564,6 +646,7 @@ impl<'m, 'a> Body<'m, 'a> {
         }
 
         self.loops.push(LoopLabels {
+            cleanups: self.cleanups.len(),
             next: next.clone(),
             end: end.clone(),
             has_break: false,
@@ -608,6 +691,7 @@ impl<'m, 'a> Body<'m, 'a> {
 
         self.start_block(inside);
         self.loops.push(LoopLabels {
+            cleanups: self.cleanups.len(),
             next: next.clone(),
             end: end.clone(),
             has_break: false,
@@ -663,17 +747,10 @@ impl<'m, 'a> Body<'m, 'a> {
                 error,
                 handler,
             } => self.try_statement(body, *error, handler),
+            Stmt::Finally { body, error, last } => self.finally_statement(body, *error, last),
             Stmt::Block(statements) => self.statements(statements),
-            Stmt::Break => {
-                let innermost = self.innermost_loop();
-                innermost.has_break = true;
-                let end = innermost.end.clone();
-                self.jump(&end);
-            }
-            Stmt::Continue => {
-                let next = self.innermost_loop().next.clone();
-                self.jump(&next);
-            }
+            Stmt::Break => self.leave_loop(Exit::Break),
+            Stmt::Continue => self.leave_loop(Exit::Continue),
             Stmt::Expr(expr) => {
                 let value = self.expr(expr);
                 if let Some(value) = value {
@@ -683,8 +760,129 @@ impl<'m, 'a> Body<'m, 'a> {
         }
     }
 
+    fn leave_loop(&mut self, exit: Exit) {
+        let count = self.cleanups.len();
+        let innermost = self.innermost_loop();
+        if innermost.cleanups < count {
+            return self.clean_up(exit);
+        }
+        innermost.has_break |= exit == Exit::Break;
+        let label = if exit == Exit::Break {
+            &innermost.end
+        } else {
+            &innermost.next
+        };
+        let label = label.clone();
+        self.jump(&label);
+    }
+
+    /// Goes to the last block of the innermost `Finally`, after which `exit` goes on.
+    fn clean_up(&mut self, exit: Exit) {
+        let cleanup = self.cleanups.last_mut().expect("the caller checks it");
+        cleanup.exits.insert(exit);
+        let (label, slot) = (cleanup.label.clone(), cleanup.slot.clone());
+        self.line(&format!("store i32 {}, ptr {slot}", exit as i32));
+        self.jump(&label);
+    }
+
+    fn finally_statement(&mut self, body: &[Stmt], error: LocalId, last: &[Stmt]) {
+        let label = self.label("finally");
+        let slot = format!("%{label}.exit");
+        for (name, ty) in [("exit", "i32"), ("place", "ptr"), ("length", "i64")] {
+            let _ = writeln!(self.slots, "  %{label}.{name} = alloca {ty}");
+        }
+        self.cleanups.push(Cleanup {
+            label: label.clone(),
+            error,
+            slot: slot.clone(),
+            exits: BTreeSet::new(),
+        });
+        self.statements(body);
+        if !self.terminated {
+            self.clean_up(Exit::End);
+        }
+        let exits = self.cleanups.pop().map(|cleanup| cleanup.exits);
+        let exits = exits.unwrap_or_default();
+        if exits.is_empty() {
+            return;
+        }
+        self.start_block(label.clone());
+        self.statements(last);
+        if self.terminated {
+            return;
+        }
+
+        let taken = self.assign(&format!("load i32, ptr {slot}"));
+        let end = self.label("endfinally");
+        for exit in exits.iter().copied().filter(|exit| *exit != Exit::End) {
+            let is_this = self.assign(&format!("icmp eq i32 {taken}, {}", exit as i32));
+            let (leaves, next) = (self.label("leaves"), self.label("next"));
+            self.line(&format!("br i1 {is_this}, label %{leaves}, label %{next}"));
+            self.start_block(leaves);
+            match exit {
+                Exit::End => {}
+                Exit::Error => {
+                    // Another error may have been raised and handled since.
+                    let place = self.assign(&format!("load ptr, ptr %{label}.place"));
+                    let length = self.assign(&format!("load i64, ptr %{label}.length"));
+                    self.line(&format!(
+                        "call void @aion_rt_raised(ptr {place}, i64 {length})"
+                    ));
+                    let error = self.take_out(error, Type::String);
+                    self.fail(&error);
+                }
+                Exit::Return => {
+                    let function = &self.module.program.functions[self.function];
+                    let (kept, ty) = (function.kept_result, function.result);
+                    match kept {
+                        Some(kept) => {
+                            let result = self.take_out(kept, ty);
+                            self.leave(Some((&result, ty)));
+                        }
+                        None => self.leave(None),
+                    }
+                }
+                Exit::Break | Exit::Continue => self.leave_loop(exit),
+            }
+            self.start_block(next);
+        }
+        if exits.contains(&Exit::End) {
+            self.jump(&end);
+            self.start_block(end);
+        } else {
+            self.line("unreachable");
+            self.terminated = true;
+        }
+    }
+
+    /// Takes the value out of a variable, which then has no references.
+    fn take_out(&mut self, local: LocalId, ty: Type) -> String {
+        let ty = llvm_type(ty);
+        let value = self.assign(&format!("load {ty}, ptr %v{}", local.0));
+        self.line(&format!("store {ty} zeroinitializer, ptr %v{}", local.0));
+        value
+    }
+
+    /// Puts a value in a variable that has none.
+    fn put_in(&mut self, local: LocalId, ty: Type, value: &str) {
+        let held = self.take_out(local, ty);
+        self.line(&format!(
+            "store {} {value}, ptr %v{}",
+            llvm_type(ty),
+            local.0
+        ));
+        self.release_all(&held, ty, None);
+    }
+
     /// Releases the function's variables and returns a result, if it has one.
     fn leave(&mut self, result: Option<(&str, Type)>) {
+        if !self.cleanups.is_empty() {
+            let kept = self.module.program.functions[self.function].kept_result;
+            if let (Some(kept), Some((value, ty))) = (kept, result) {
+                self.put_in(kept, ty, value);
+            }
+            return self.clean_up(Exit::Return);
+        }
         self.release_variables();
         let function = &self.module.program.functions[self.function];
         let returned = returned_type(function);
@@ -716,6 +914,16 @@ impl<'m, 'a> Body<'m, 'a> {
     fn fail(&mut self, error: &str) {
         for (value, ty) in self.waiting.clone().into_iter().rev() {
             self.release_all(&value, ty, None);
+        }
+        let around = self.tries.last().map_or(0, |handler| handler.cleanups);
+        if self.cleanups.len() > around {
+            let cleanup = &self.cleanups[self.cleanups.len() - 1];
+            let (label, kept) = (cleanup.label.clone(), cleanup.error);
+            self.put_in(kept, Type::String, error);
+            self.line(&format!(
+                "call void @aion_rt_last_raised(ptr %{label}.place, ptr %{label}.length)"
+            ));
+            return self.clean_up(Exit::Error);
         }
         if let Some(handler) = self.tries.last() {
             let (label, slot) = (handler.label.clone(), format!("%v{}", handler.error.0));
@@ -773,6 +981,7 @@ impl<'m, 'a> Body<'m, 'a> {
         let label = self.label("catch");
         let end = self.label("endtry");
         self.tries.push(Handler {
+            cleanups: self.cleanups.len(),
             label: label.clone(),
             error,
         });
@@ -1147,11 +1356,11 @@ impl<'m, 'a> Body<'m, 'a> {
                     // Appending to a variable hands over its own reference. If
                     // there is no other, the runtime can grow the string in place.
                     let rest = self.value(rest);
-                    self.hold(&rest, Type::String);
+                    self.hold(&rest, value.ty);
                     let slot = self.locate(part, true);
                     self.waiting.pop();
                     let held = self.assign(&format!("load ptr, ptr {slot}"));
-                    let joined = self.append(&held, &rest);
+                    let joined = self.append(&held, &rest, value.ty);
                     self.line(&format!("store ptr {joined}, ptr {slot}"));
                     return;
                 }
@@ -1178,9 +1387,15 @@ impl<'m, 'a> Body<'m, 'a> {
         value
     }
 
-    fn append(&mut self, left: &str, right: &str) -> String {
+    /// Joins two strings or lists, whose references it takes over.
+    fn append(&mut self, left: &str, right: &str, ty: Type) -> String {
+        let name = if ty == Type::String {
+            "string_append"
+        } else {
+            "list_join"
+        };
         self.assign(&format!(
-            "call ptr @aion_rt_string_append(ptr {left}, ptr {right})"
+            "call ptr @aion_rt_{name}(ptr {left}, ptr {right})"
         ))
     }
 
@@ -1339,17 +1554,14 @@ impl<'m, 'a> Body<'m, 'a> {
                 self.hold(&lhs, ty);
                 let rhs = self.value(rhs);
                 self.waiting.pop();
-                let kind = match ty {
-                    Type::String => Some("string"),
-                    Type::List(_) => Some("list"),
-                    _ => None,
-                };
-                if let Some(kind) = kind {
-                    let equal = self.assign(&format!(
-                        "call i32 @aion_rt_{kind}_equals(ptr {lhs}, ptr {rhs})"
-                    ));
-                    let wanted = if *op == CompareOp::Eq { "ne" } else { "eq" };
-                    return Some(self.assign(&format!("icmp {wanted} i32 {equal}, 0")));
+                if matches!(ty, Type::String | Type::List(_) | Type::Struct(_)) {
+                    let equal = self.equals(&lhs, &rhs, ty);
+                    self.release_all(&lhs, ty, None);
+                    self.release_all(&rhs, ty, None);
+                    if *op == CompareOp::Eq {
+                        return Some(equal);
+                    }
+                    return Some(self.assign(&format!("xor i1 {equal}, true")));
                 }
                 self.compare(*op, ty, &lhs, &rhs)
             }
@@ -1411,10 +1623,10 @@ impl<'m, 'a> Body<'m, 'a> {
                 let first = parts.next().expect("there is something to join");
                 let mut joined = self.value(first);
                 for part in parts {
-                    self.hold(&joined, Type::String);
+                    self.hold(&joined, expr.ty);
                     let part = self.value(part);
                     self.waiting.pop();
-                    joined = self.append(&joined, &part);
+                    joined = self.append(&joined, &part, expr.ty);
                 }
                 joined
             }
@@ -1513,6 +1725,19 @@ impl<'m, 'a> Body<'m, 'a> {
         self.assign(&format!(
             "phi i1 [ {decisive}, %{from_lhs} ], [ {rhs}, %{from_rhs} ]"
         ))
+    }
+
+    /// Whether two values, which it borrows, are equal.
+    fn equals(&mut self, left: &str, right: &str, ty: Type) -> String {
+        let name = match ty {
+            Type::String => "aion_rt_string_equals".to_string(),
+            Type::List(_) => "aion_rt_list_equals".to_string(),
+            Type::Struct(StructId(id)) => format!("aion.equal.{id}"),
+            _ => return self.compare(CompareOp::Eq, ty, left, right),
+        };
+        let ty = llvm_type(ty);
+        let equal = self.assign(&format!("call i32 @{name}({ty} {left}, {ty} {right})"));
+        self.assign(&format!("icmp ne i32 {equal}, 0"))
     }
 
     fn compare(&mut self, op: CompareOp, ty: Type, lhs: &str, rhs: &str) -> String {
@@ -1727,15 +1952,19 @@ impl<'m, 'a> Body<'m, 'a> {
         self.assign(&format!("call double @llvm.trunc.f64(double {value})"))
     }
 
-    /// Emits a panic for when the function's frame reaches past the stack limit.
-    fn check_stack(&mut self, function: &Function) {
+    fn is_stack_over(&mut self) -> String {
         self.module
             .intrinsics
             .insert("declare ptr @llvm.stacksave.p0()\n".to_string());
         // The stack pointer is the end of the frame, however large that is.
         let end = self.assign("call ptr @llvm.stacksave.p0()");
         let limit = self.assign("load ptr, ptr @aion_rt_stack_limit");
-        let is_over = self.assign(&format!("icmp ult ptr {end}, {limit}"));
+        self.assign(&format!("icmp ult ptr {end}, {limit}"))
+    }
+
+    /// Emits a panic for when the function's frame reaches past the stack limit.
+    fn check_stack(&mut self, function: &Function) {
+        let is_over = self.is_stack_over();
         let reason = format!("stack overflow in `{}`", function.name);
         self.panic_if(&is_over, &reason, function.name_span);
     }
@@ -1749,18 +1978,21 @@ impl<'m, 'a> Body<'m, 'a> {
 
     fn panic_if(&mut self, condition: &str, reason: &str, span: Span) {
         let message = format!("{reason}{}", self.place_text(span));
-        let constant = self.module.constant(&message);
-
         let panic = self.label("panic");
         let ok = self.label("ok");
         self.line(&format!("br i1 {condition}, label %{panic}, label %{ok}"));
         self.start_block(panic);
+        self.panic(&message);
+        self.start_block(ok);
+    }
+
+    fn panic(&mut self, message: &str) {
+        let constant = self.module.constant(message);
         self.line(&format!(
             "call void @aion_rt_panic(ptr {constant}, i64 {})",
             message.len()
         ));
         self.line("unreachable");
-        self.start_block(ok);
     }
 }
 

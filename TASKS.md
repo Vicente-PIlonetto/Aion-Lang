@@ -34,25 +34,28 @@
 - [x] Levels: `high`, `medium` and `low` (ADR 0013)
 - [x] Parameters without types in high-level files (ADR 0015)
 - [x] Division as in Python in high-level files (ADR 0016)
-- [ ] Compare structs and enums with `==`
+- [x] Compare structs and enums with `==`
 - [x] Lists, copied by value (ADR 0017)
 - [x] Errors that a program can handle, at every level (ADR 0018)
-- [ ] Types of errors, `finally` and a shorter way to pass an error on
+- [x] `finally`
+- [ ] Types of errors and a shorter way to pass an error on
 - [x] `std.io` (ADR 0019): read lines and files, write files
 - [x] A part of the documentation for libraries, apart from the language
 - [x] `println` ends the line and `print` does not
 - [x] `std.string`, which strings need at the medium and low levels (ADR 0020)
 - [ ] Letters outside ASCII typed in the Windows console (needs `ReadConsoleW`)
-- [ ] Arguments of the program, and listing and deleting files
+- [x] Arguments of the program
+- [ ] List and delete files
 - [x] Remove, sort, search and slice lists (ADR 0021)
 - [x] Sizes in the names of low-level numbers, `as` and `parse` (ADR 0022)
+- [x] Join lists with `+`
 - [ ] Other collections, such as maps
 
 ## 0.4 Memory and C
 
-ADR 0023 has the proposal. Nothing is written before it is approved.
+ADR 0023 describes it.
 
-- [ ] Approve ADR 0023
+- [x] Approve ADR 0023
 - [ ] `*T`, `&x`, `*p`, `null` and `unsafe`
 - [ ] `defer`
 - [ ] `std.memory`: `alloc`, `free`, `resize`, `copy` and `size_of`

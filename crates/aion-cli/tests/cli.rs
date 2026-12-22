@@ -689,7 +689,7 @@ fn emit_llvm_prints_the_ir() {
     let dir = workdir("emit");
     fs::write(dir.join("a.aion"), "levelDefine: medium\nfn main() {}").unwrap();
     let out = aion(&dir, &["build", "a.aion", "--emit-llvm"]);
-    assert!(stdout(&out).contains("define i32 @main()"));
+    assert!(stdout(&out).contains("define i32 @main(i32 %count, ptr %args)"));
     assert!(!dir.join("build").exists());
 }
 
@@ -715,13 +715,15 @@ fn usage_errors_exit_with_code_2() {
             "`aion fmt` is planned but not implemented yet",
         ),
         (&["build"][..], "missing source file"),
+        (&["run"][..], "missing source file"),
+        (&["run", "--fast"][..], "unknown option `--fast`"),
         (&["build", "a.aion", "-o"][..], "`-o` needs a path"),
         (
             &["build", "a.aion", "--fast"][..],
             "unknown option `--fast`",
         ),
         (
-            &["run", "a.aion", "b.aion"][..],
+            &["check", "a.aion", "b.aion"][..],
             "unexpected argument `b.aion`",
         ),
     ] {
@@ -2548,4 +2550,229 @@ fn hints_for_low_files_work_in_low_files() {
         let found = errors_with_files("lowhints", &[("a.aion", &text)], "a.aion");
         assert!(found.contains(&format!("= help: {help}\n")), "{found}");
     }
+}
+
+#[test]
+fn structs_and_enums_are_compared_by_their_values() {
+    let text = r#"struct Point { x: int, y: float }
+    struct Tree { name: string, at: Point, below: list[Tree] }
+    enum Shape { Empty, Round(name: string, size: float), Many(all: list[Shape]), Placed(at: Point) }
+    fn tree(name: string, x: int) -> Tree {
+        let leaf = Tree(name: name + "leaf", at: Point(x: x, y: 0.5), below: [])
+        return Tree(name: name, at: Point(x: 1, y: 2.0), below: [leaf, leaf])
+    }
+    fn round(name: string) -> Shape { return Shape.Round(name + "!", 1.5) }
+    fn main() {
+        let p = Point(x: 1, y: 2.0)
+        println("{p == Point(x: 1, y: 2.0)} {p != Point(x: 1, y: 2.5)} {p == Point(x: 2, y: 2.0)}")
+        let nan = 0.0 / 0.0
+        println("{Point(x: 1, y: nan) == Point(x: 1, y: nan)} {Point(x: 1, y: 0.0) == Point(x: 1, y: -0.0)}")
+        println("{tree("a", 1) == tree("a", 1)} {tree("a", 1) == tree("a", 2)} {tree("a", 1) != tree("b", 1)}")
+        println("{round("a") == round("a")} {round("a") == round("b")} {round("a") == Shape.Empty}")
+        println("{Shape.Empty == Shape.Empty} {Shape.Many([round("a")]) == Shape.Many([round("a")])}")
+        println("{Shape.Many([]) == Shape.Many([Shape.Empty])} {Shape.Placed(p) == Shape.Placed(p)}")
+        var shapes = [Shape.Empty, round("a"), round("b"), round("a")]
+        println("{shapes == shapes} {shapes.contains(round("b"))} {shapes.contains(round("c"))}")
+        shapes.remove(round("a"))
+        println("{shapes == [Shape.Empty, round("b"), round("a")]} {[p] == [Point(x: 1, y: 3.0)]}")
+    }"#;
+    assert_eq!(
+        output_without_leaks("structequality", text),
+        "true true false\nfalse true\ntrue false true\ntrue false false\ntrue true\n\
+         false true\ntrue true false\ntrue false\n"
+    );
+}
+
+#[test]
+fn comparing_with_an_error_halfway_frees_the_other_side() {
+    let text = r#"struct Named { name: string }
+    fn fail() -> Named throws { throw "no{1}" }
+    fn main() {
+        try { println(Named(name: "a{1}") == fail()) } catch error { println(error) }
+    }"#;
+    assert_eq!(output_without_leaks("structequalityerror", text), "no1\n");
+}
+
+#[test]
+fn comparing_values_too_deep_for_the_stack_panics() {
+    let text = "struct Node { next: list[Node] }
+    fn chain() -> Node {
+        var node = Node(next: [])
+        for i in 0..3000000 { node = Node(next: [node]) }
+        return node
+    }
+    fn main() { let a = chain(); let b = chain(); println(a == b) }";
+    let dir = workdir("deepequality");
+    fs::write(dir.join("t.aion"), medium(text)).unwrap();
+    let out = aion(&dir, &["run", "t.aion"]);
+    assert_eq!(
+        stderr(&out),
+        "panic: stack overflow while comparing two values\n"
+    );
+    assert_eq!(out.status.code(), Some(101));
+}
+
+#[test]
+fn finally_runs_however_its_block_ends() {
+    let text = r#"levelDefine: high
+
+fn leave(how):
+    for i in 0..3:
+        try:
+            try:
+                println("{how} {i}")
+                if how == "return": return "returned {i}"
+                if how == "break": break
+                if how == "continue": continue
+                if how == "raise": raise "raised {i}"
+                if how == "handled": raise "inside"
+                println("end")
+            except error:
+                if how != "handled": raise error
+                println("handled {error}")
+            finally:
+                println("inner")
+        finally:
+            println("outer")
+        println("after")
+    return "done"
+
+for how in ["return", "break", "continue", "handled", "nothing"]:
+    println(leave(how))
+try: leave("raise")
+except error: println(error)
+
+fn replaced():
+    try: raise "first"
+    finally: raise "second"
+try: replaced()
+except error: println(error)
+
+fn nested():
+    try: return "a{1}"
+    finally:
+        try: raise "b{2}"
+        except error: println("in finally: {error}")
+        finally: println("last")
+println(nested())
+"#;
+    let out = with_files("finally", &[("a.aion", text)], &["run", "a.aion"]);
+    assert_eq!(stderr(&out), "");
+    let round = |how: &str, i: i32, rest: &str| format!("{how} {i}\n{rest}inner\nouter\n");
+    let mut expected = round("return", 0, "") + "returned 0\n" + &round("break", 0, "") + "done\n";
+    for (how, rest, after) in [
+        ("continue", "", ""),
+        ("handled", "handled inside\n", "after\n"),
+        ("nothing", "end\n", "after\n"),
+    ] {
+        for i in 0..3 {
+            expected += &(round(how, i, rest) + after);
+        }
+        expected += "done\n";
+    }
+    expected += &(round("raise", 0, "") + "raised 0\nsecond\n");
+    expected += "in finally: b2\nlast\na1\n";
+    assert_eq!(stdout(&out), expected);
+}
+
+#[test]
+fn values_are_freed_when_a_finally_runs() {
+    let text = r#"struct Pair { a: string, b: list[string] }
+    fn main() {
+        for i in 0..8 {
+            try { println(f(i).a) } catch error { println("error {error}") }
+        }
+    }
+    fn f(i: int) -> Pair throws {
+        var n = 0
+        loop {
+            n += 1
+            let kept = "kept{i}"
+            try {
+                if i == 0 { return Pair(a: "r{i}", b: [kept]) }
+                if i == 1 { throw "t{i}" }
+                if i == 2 { break }
+                if i == 3 && n < 3 { continue }
+                if i == 4 { return Pair(a: "lost{i}", b: [kept]) }
+                if i == 5 { throw "lost{i}" }
+                if i == 6 { try { return Pair(a: "x{i}", b: []) } finally { print("{kept} ") } }
+                if i == 7 { println(fail("a{i}") + "b{i}") }
+                if n == 3 { return Pair(a: "n{n}", b: []) }
+            } finally {
+                let text = "f{i}"
+                print("{text} ")
+                if i == 4 || i == 5 { throw "instead{i}" }
+            }
+        }
+        return Pair(a: "broke{i}", b: [])
+    }
+    fn fail(text: string) -> string throws { throw text }"#;
+    assert_eq!(
+        output_without_leaks("finallyleaks", text),
+        "f0 r0\nf1 error t1\nf2 broke2\nf3 f3 f3 n3\nf4 error instead4\n\
+         f5 error instead5\nkept6 f6 x6\nf7 error a7\n"
+    );
+}
+
+#[test]
+fn an_error_keeps_its_place_through_a_finally() {
+    let text = "levelDefine: high\ntry: raise \"a\"\nfinally:\n    try: raise \"b\"\n    except: println(\"c\")\n";
+    let out = with_files("finallyplace", &[("a.aion", text)], &["run", "a.aion"]);
+    assert_eq!(stdout(&out), "c\n");
+    assert_eq!(stderr(&out), "unhandled error: a at a.aion:2:6\n");
+}
+
+#[test]
+fn a_program_reads_its_arguments() {
+    let high = "levelDefine: high\nimport std.env\nprintln(env.args())\n";
+    let low = "levelDefine: low\nimport std.env\nimport std.string\nfn main() {\n    for arg in env.args() { println(arg); }\n}\n";
+    let args = [
+        "run",
+        "a.aion",
+        "one",
+        "--two",
+        "tr\u{ea}s \u{65e5}",
+        "",
+        "-",
+    ];
+    let out = with_files("arguments", &[("a.aion", high)], &args);
+    assert_eq!(
+        stdout(&out),
+        "[\"one\", \"--two\", \"tr\u{ea}s \u{65e5}\", \"\", \"-\"]\n",
+        "{}",
+        stderr(&out)
+    );
+    let out = with_files("arguments", &[("a.aion", low)], &args);
+    let lines = "one\n--two\ntr\u{ea}s \u{65e5}\n\n-\n";
+    assert_eq!(stdout(&out), lines, "{}", stderr(&out));
+    let out = with_files("arguments", &[("a.aion", high)], &["run", "a.aion"]);
+    assert_eq!(stdout(&out), "[]\n");
+}
+
+#[test]
+fn lists_are_joined_with_a_plus() {
+    let text = r#"struct Bag { names: list[string] }
+    fn main() {
+        var a = ["a{1}"]
+        let b = a + ["b{2}", "c{3}"]
+        println("{a} {b} {[] + a} {a + []} {a + a}")
+        for i in 0..3 { a += b }
+        a += a
+        println("{len(a)} {b}")
+        var bags = [Bag(names: a), Bag(names: [])]
+        bags[1].names += ["d{4}"] + ["e"]
+        bags[1].names += bags[1].names
+        println("{bags[1].names} {(bags + bags).contains(bags[1])}")
+        let numbers: list[u8] = [1, 2] + [3]
+        println(numbers + [255] + numbers)
+        try { println(b + fail()) } catch error { println(error) }
+        try { a += fail() } catch error { println(len(a)) }
+    }
+    fn fail() -> list[string] throws { throw "no{1}" }"#;
+    assert_eq!(
+        output_without_leaks("listjoin", text),
+        "[\"a1\"] [\"a1\", \"b2\", \"c3\"] [\"a1\"] [\"a1\"] [\"a1\", \"a1\"]\n\
+         20 [\"a1\", \"b2\", \"c3\"]\n[\"d4\", \"e\", \"d4\", \"e\"] true\n\
+         [1, 2, 3, 255, 1, 2, 3]\nno1\n20\n"
+    );
 }

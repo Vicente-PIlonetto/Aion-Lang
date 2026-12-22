@@ -63,10 +63,35 @@ sun! at (2.5, 0.0)
 
 A struct cannot contain itself, as it would never end. It can hold a [list](lists.md) of itself.
 
+## Compare
+
+`==` tells whether all the fields are equal, and `!=` whether any is not:
+
+```aion
+struct Point:
+    x: int
+    y: int
+
+start = Point(x: 1, y: 2)
+end = Point(x: 1, y: 2)
+println(start == end)
+end.x = 5
+println(start == end)
+println([start, end].contains(Point(x: 5, y: 2)))
+```
+
+```output
+true
+false
+true
+```
+
+Both sides must be of the same struct. There is no order, so `<` does not work.
+
 ## Used from other files
 
 Put `public` before a struct to use it in other files, and before each field they may read or change. A struct with a private field can only be created in its own file, so that file controls what goes into it. [Modules](modules.md) has an example.
 
 ## Not there yet
 
-Structs cannot have methods, and `==`, `print` and `println` do not accept them. Print the fields instead.
+Structs cannot have methods, and `print` and `println` do not accept them. Print the fields instead.

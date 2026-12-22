@@ -821,7 +821,6 @@ fn struct_values_are_checked() {
             "`r` is declared with `let` and cannot change",
             "cannot print a value of type `Q`",
             "cannot convert `P` to `string`",
-            "operator `==` cannot be applied to `Q` and `Q`",
             "`int` has no fields",
             "type `P` is not a value",
             "type `P` cannot be assigned to",
@@ -950,7 +949,6 @@ fn enum_values_are_checked() {
             "`E` has no fields",
             "`E` has no fields",
             "cannot print a value of type `E`",
-            "operator `==` cannot be applied to `E` and `E`",
             "type `E` cannot be assigned to",
             "methods are not supported yet",
             "methods are not supported yet",
@@ -1445,10 +1443,6 @@ fn lists_have_elements_of_one_type() {
             "a = [1]\nprintln(a[1.5:])",
             "expected an integer, found `float`",
         ),
-        (
-            "struct P:\n    x: int\na = [P(x: 1)]\nprintln(a.contains(a[0]))",
-            "values of type `P` cannot be compared",
-        ),
         ("[1].append(2)", "`append` needs a variable to change"),
         ("a = 1\nprintln(a[0])", "cannot take an element of `int`"),
         (
@@ -1717,4 +1711,81 @@ fn low_files_name_the_size_of_numbers() {
     }
     let found = errors("levelDefine: low\nfn main() { println(\"1\".parse::<i32>()); }");
     assert_eq!(found.len(), 1, "{found:?}");
+}
+
+#[test]
+fn structs_and_enums_are_equal_or_not_but_have_no_order() {
+    accepts_high(
+        "struct P:\n    x: int\nenum E:\n    A\n    B(p: P)\na = [P(x: 1)]\nprintln(a.contains(a[0]) and a[0] == a[0])\nprintln(E.A != E.B(a[0]))",
+    );
+    assert_eq!(
+        high(
+            "struct P:\n    x: int\nstruct Q:\n    x: int\np = P(x: 1)\nprintln(p < p)\nprintln(p == Q(x: 1))"
+        ),
+        [
+            "operator `<` cannot be applied to `P` and `P`",
+            "operator `==` cannot be applied to `P` and `Q`"
+        ]
+    );
+}
+
+#[test]
+fn nothing_but_an_error_leaves_a_finally() {
+    assert_eq!(
+        errors(
+            "fn main() { while true { try { break } finally { break } } }
+             fn f() -> int { for i in 0..3 { try { } finally { continue } }; try { return 1 } finally { return 2 } }"
+        ),
+        [
+            "`break` cannot leave a `finally`",
+            "`continue` cannot leave a `finally`",
+            "`return` cannot leave a `finally`"
+        ]
+    );
+    // These stay inside.
+    check("fn main() { try { } finally { for i in 0..3 { if i == 1 { continue }; break } } }")
+        .unwrap();
+    assert_eq!(
+        errors("fn main() { try { } finally { throw \"a\" } }"),
+        ["nothing handles this error"]
+    );
+    assert_eq!(
+        errors("fn main() { try { throw \"a\" } finally { } }"),
+        ["nothing handles this error"]
+    );
+    assert_eq!(
+        errors("fn main() { }\nfn f() -> int { try { println(1) } finally { println(2) } }"),
+        ["function `f` can end without returning `int`"]
+    );
+    check("fn main() { }\nfn f() -> int { try { return 1 } finally { println(2) } }").unwrap();
+    check("fn main() { }\nfn f() -> int throws { try { println(1) } finally { throw \"a\" } }")
+        .unwrap();
+}
+
+#[test]
+fn a_finally_knows_only_the_variables_that_surely_have_a_value() {
+    accepts_high("try: a = 1\nexcept: a = 2\nfinally: b = 3\nprintln(a + b)");
+    assert_eq!(
+        high("try: a = 1\nfinally: println(a)"),
+        ["`a` may have no value here"]
+    );
+    assert_eq!(
+        high("try: a = 1\nexcept: pass\nfinally: pass\nprintln(a)"),
+        ["`a` may have no value here"]
+    );
+}
+
+#[test]
+fn only_lists_of_the_same_type_are_joined() {
+    accepts_high("a = [1] + []\nb: list[u8] = [] + [2]\nc = [] + a\nc += [3]");
+    let found = check("levelDefine: high\na = [1]\nb = a + 2\nc = a + [\"x\"]").unwrap_err();
+    assert_eq!(
+        found[0].message,
+        "operator `+` cannot be applied to `list[int]` and `int`"
+    );
+    assert_eq!(
+        found[0].help.as_deref(),
+        Some("add one value with `append`, or put it in a list, as in `[value]`")
+    );
+    assert_eq!(found[1].message, "expected `int`, found `string`");
 }

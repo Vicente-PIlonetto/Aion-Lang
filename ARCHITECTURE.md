@@ -61,4 +61,4 @@ were none.
 - [ADR 0020: strings below the high level](docs/architecture/adr/0020-strings-below-high.md)
 - [ADR 0021: operations on lists](docs/architecture/adr/0021-list-operations.md)
 - [ADR 0022: numbers at the low level](docs/architecture/adr/0022-low-level-numbers.md)
-- [ADR 0023: manual memory at the low level (proposed)](docs/architecture/adr/0023-manual-memory.md)
+- [ADR 0023: manual memory at the low level](docs/architecture/adr/0023-manual-memory.md)

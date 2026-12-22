@@ -232,12 +232,6 @@ impl<'a> Checker<'a> {
         Some(hir::Stmt::Block(statements))
     }
 
-    /// Whether `==` compares two values of this type.
-    pub(super) fn is_comparable(&self, ty: Type) -> bool {
-        let ty = self.innermost(ty);
-        ty.is_number() || matches!(ty, Type::Bool | Type::String)
-    }
-
     /// Checks an expression such as `items[1..3]`.
     pub(super) fn slice(
         &mut self,
@@ -355,14 +349,6 @@ impl<'a> Checker<'a> {
         span: Span,
     ) -> Option<hir::Expr> {
         let value = self.typed_arguments(&name.text, args, &[Some(element)], span)?;
-        if !self.is_comparable(element) {
-            let shown = self.show(element);
-            self.error(
-                name.span,
-                format!("values of type `{shown}` cannot be compared"),
-            );
-            return None;
-        }
         if self.innermost(element) == Type::String {
             self.uses_string(span);
         }
@@ -527,7 +513,7 @@ impl<'a> Checker<'a> {
     }
 
     /// Adds a variable that the program cannot name.
-    fn hidden(&mut self, ty: Type) -> LocalId {
+    pub(super) fn hidden(&mut self, ty: Type) -> LocalId {
         self.locals.push(Local {
             name: String::new(),
             ty,

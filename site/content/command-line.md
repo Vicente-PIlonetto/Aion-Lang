@@ -3,6 +3,7 @@
 | Command | What it does |
 | --- | --- |
 | `aion run main.aion` | Compiles and runs a program |
+| `aion run main.aion one two` | Does the same, and gives the program the [arguments](std-env-high.md) `one` and `two` |
 | `aion build main.aion` | Writes a native executable to `build/main` |
 | `aion build main.aion -o app` | Writes the executable to `app` |
 | `aion build main.aion --emit-llvm` | Prints the LLVM IR instead of building |

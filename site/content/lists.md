@@ -102,6 +102,23 @@ println(scores)
 
 Strings follow the codes of their characters: capital letters come before small ones, and letters with accents after both.
 
+## Join
+
+`+` makes a new list out of two of the same type, and `+=` adds all the elements of one to a variable:
+
+```aion
+morning = ["coffee", "bread"]
+day = morning + ["soup"]
+day += ["tea", "cake"]
+println(day)
+println(morning)
+```
+
+```output
+["coffee", "bread", "soup", "tea", "cake"]
+["coffee", "bread"]
+```
+
 ## Search and compare
 
 `contains` tells whether a value is in a list. `find` gives its position, or `-1`. `==` and `!=` compare whole lists:
@@ -233,4 +250,4 @@ println(grid)
 
 ## Not there yet
 
-Lists cannot be joined with `+`. Lists of structs or enums cannot be printed, compared or searched.
+Lists of structs or enums cannot be printed or sorted.

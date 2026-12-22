@@ -116,7 +116,7 @@ public fn mix(a: u8, b: u8) -> u8 {
 | Case of a `match` | `Circle(r): return r` | `Circle(r) => return r` |
 | Strings | Always there | Need [`import std.string`](std-string-medium.md), except to print a text |
 | Report an error | `raise "text"` | `throw "text"`, in a function with `throws` |
-| Handle an error | `try:` and `except error:` | `try { } catch error { }` |
+| Handle an error | `try:`, `except error:` and `finally:` | `try { } catch error { } finally { }` |
 | And, or, not | `and`, `or`, `not` | `&&`, `\|\|`, `!` |
 | Comment | `#` | `//` and `/* */` |
 | `7 / 2` | `3.5` | `3` |

@@ -85,8 +85,8 @@ pub fn build(input: &Path, output: &Path) -> Result<(), Error> {
 }
 
 /// Compiles a source file to a temporary executable, runs it and returns its
-/// exit code.
-pub fn run(input: &Path) -> Result<i32, Error> {
+/// exit code. The program gets `args`.
+pub fn run(input: &Path, args: &[String]) -> Result<i32, Error> {
     let ir = emit_llvm(input)?;
     let temp = link::TempDir::new()?;
     let program = temp
@@ -94,6 +94,7 @@ pub fn run(input: &Path) -> Result<i32, Error> {
         .join(format!("program{}", std::env::consts::EXE_SUFFIX));
     link::link(&ir, &program, &temp)?;
     let status = std::process::Command::new(&program)
+        .args(args)
         .status()
         .map_err(|e| Error::Environment(format!("cannot run the compiled program: {e}")))?;
     Ok(exit_code(status))

@@ -17,6 +17,10 @@ Status: accepted, 2026-12-22
 - Panics are not errors. `try` does not handle an index out of range, an overflow or a
   division by zero, which in Python it could.
 
+- The block of `finally` runs however its `try` ends. `return`, `break` and `continue` cannot
+  leave it, since they would hide the error or result that waits. In Python they can, which
+  it now warns about. An error in it replaces the one that waits.
+
 ## Implementation
 
 - A function that can fail returns its result together with a pointer to the error, which is
@@ -29,6 +33,10 @@ Status: accepted, 2026-12-22
   following the calls backwards. Calls inside the body of a `try` do not count.
 - The place of the last `throw` is kept in one variable of the runtime. No code of the
   program runs between it and the end of `main`. Threads will need one each.
+
+- There is one copy of the block of a `finally`. Each way out of its `try` stores a number and
+  jumps there, and a comparison after the block goes on with that way out. Copies would grow
+  exponentially when they are nested.
 
 ## Why
 
@@ -45,5 +53,4 @@ Status: accepted, 2026-12-22
 - Adding a `raise` to a high-level function can break medium and low files that call it.
 - The code after `catch` counts as reachable even if nothing in the `try` can fail, since that
   is known only later. A function may then need a `return` that never runs.
-- A type of its own for each error, `finally` and a shorter way to pass an error on are left
-  for later. A string does not tell apart kinds of errors except by its text.
+- A type of its own for each error and a shorter way to pass an error on are left for later. A string does not tell apart kinds of errors except by its text.

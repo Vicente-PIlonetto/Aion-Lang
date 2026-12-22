@@ -18,6 +18,7 @@ The words after "```aion" say what an example is:
 import html
 import json
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -44,9 +45,9 @@ DOCS = [
 ]
 LIBRARIES = [
     ("Start here", ["libraries"]),
-    ("High level", ["std-io-high", "std-string-high"]),
-    ("Medium level", ["std-io-medium", "std-string-medium"]),
-    ("Low level", ["std-io-low", "std-string-low"]),
+    ("High level", ["std-env-high", "std-io-high", "std-string-high"]),
+    ("Medium level", ["std-env-medium", "std-io-medium", "std-string-medium"]),
+    ("Low level", ["std-env-low", "std-io-low", "std-string-low"]),
 ]
 # The tabs at the top. Each has its own list of pages at the side.
 TABS = {"docs": DOCS, "libraries": LIBRARIES}
@@ -59,7 +60,7 @@ class Failure(Exception):
 # ---- Examples ----
 
 
-def run_example(files, kind, typed):
+def run_example(files, kind, typed, arguments):
     """Compiles and runs a program that reads `typed`. Returns what it prints."""
     with tempfile.TemporaryDirectory() as directory:
         for name, text in files:
@@ -67,7 +68,7 @@ def run_example(files, kind, typed):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text, encoding="utf-8")
         command = "check" if kind == "error" else "run"
-        result = subprocess.run([AION, command, files[0][0]], cwd=directory, text=True,
+        result = subprocess.run([AION, command, files[0][0], *arguments], cwd=directory, text=True,
                                 encoding="utf-8", capture_output=True, timeout=60, input=typed)
     wanted = {"error": 1, "panic": 101}.get(kind, 0)
     printed = result.stdout + result.stderr
@@ -102,12 +103,18 @@ def check_examples(path, bless):
         level = path.stem.rpartition("-")[2]
         if path.stem.startswith("std-") and not code.startswith(f"levelDefine: {level}\n"):
             raise Failure(f"{path.name}: this example must be at the {level} level:\n{code}")
+        arguments = []
+        if following and following[1] == "arguments":
+            # The command that starts the program.
+            arguments = shlex.split(following[2])[3:]
+            index += 1
+            following = blocks[index + 1] if index + 1 < len(blocks) else None
         typed = ""
         if following and following[1] == "input":
             typed = following[2]
             following = blocks[index + 2] if index + 2 < len(blocks) else None
         try:
-            printed = run_example(files, kind, typed)
+            printed = run_example(files, kind, typed, arguments)
         except Failure as failure:
             raise Failure(f"{path.name}: {failure}\n---\n{code}") from None
         files = []
@@ -129,7 +136,7 @@ def check_examples(path, bless):
 
 KEYWORDS = ("namespace import as public fn struct enum match let var return if else while loop for in "
             "break continue true false and or not elif pass try catch throw throws "
-            "except raise levelDefine").split()
+            "except raise finally levelDefine").split()
 TYPES = "int uint i8 i16 i32 i64 u8 u16 u32 u64 float f64 bool string void list".split()
 AION_TOKEN = re.compile(
     r"(?P<comment>(?://|#)[^\n]*|/\*.*?\*/)"
@@ -171,6 +178,9 @@ def code_block(info, code):
     kind = words[1] if len(words) > 1 else ""
     if language == "output":
         return f'<pre class="output" tabindex="0" aria-label="Output">{html.escape(code)}</pre>'
+    if language == "arguments":
+        return ('<div class="typed"><div class="file">Started with</div>'
+                f'<pre tabindex="0">{html.escape(code)}</pre></div>')
     if language == "input":
         return ('<div class="typed"><div class="file">Typed</div>'
                 f'<pre tabindex="0">{html.escape(code)}</pre></div>')

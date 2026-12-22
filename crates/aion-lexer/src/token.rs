@@ -94,6 +94,7 @@ pub enum TokenKind {
     Except,
     Raise,
     Catch,
+    Finally,
     Throw,
     Throws,
 
@@ -121,7 +122,6 @@ const RESERVED: &[&str] = &[
     "export",
     "extern",
     "file",
-    "finally",
     "include",
     "interface",
     "internal",
@@ -185,6 +185,7 @@ impl TokenKind {
             "except" => TokenKind::Except,
             "raise" => TokenKind::Raise,
             "catch" => TokenKind::Catch,
+            "finally" => TokenKind::Finally,
             "throw" => TokenKind::Throw,
             "throws" => TokenKind::Throws,
             "false" => TokenKind::False,
@@ -306,6 +307,7 @@ impl TokenKind {
             TokenKind::Except => "except",
             TokenKind::Raise => "raise",
             TokenKind::Catch => "catch",
+            TokenKind::Finally => "finally",
             TokenKind::Throw => "throw",
             TokenKind::Throws => "throws",
         };

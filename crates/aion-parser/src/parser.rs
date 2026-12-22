@@ -552,12 +552,12 @@ impl<'a> Parser<'a> {
     // Statements
 
     fn block(&mut self) -> Parse<Block> {
-        self.block_ending_at(None)
+        self.block_ending_at(&[])
     }
 
-    /// Parses a block. A statement cannot start with `follower`, a token that
+    /// Parses a block. A statement cannot start with any of `followers`, tokens that
     /// may come after the block, so finding it means the `}` is missing.
-    fn block_ending_at(&mut self, follower: Option<&TokenKind>) -> Parse<Block> {
+    fn block_ending_at(&mut self, followers: &[TokenKind]) -> Parse<Block> {
         if self.is_high() && self.at(&TokenKind::Colon) {
             let next = &self.tokens[self.pos + 1];
             if !next.newline_before && next.kind != TokenKind::Eof {
@@ -565,7 +565,7 @@ impl<'a> Parser<'a> {
                 return self.inline_block();
             }
         }
-        self.in_block(|parser, open| parser.block_after(open, follower))
+        self.in_block(|parser, open| parser.block_after(open, followers))
     }
 
     /// Parses the statements after a `:` on the same line.
@@ -651,7 +651,7 @@ impl<'a> Parser<'a> {
     }
 
     /// Parses a block whose opening brace was just consumed.
-    fn block_after(&mut self, open: Span, follower: Option<&TokenKind>) -> Parse<Block> {
+    fn block_after(&mut self, open: Span, followers: &[TokenKind]) -> Parse<Block> {
         let mut statements = Vec::new();
         loop {
             while self.eat(&TokenKind::Semicolon) {}
@@ -659,7 +659,7 @@ impl<'a> Parser<'a> {
                 let close = self.bump().span;
                 return Ok(Block { statements, close });
             }
-            if follower.is_some_and(|follower| self.at(follower)) {
+            if followers.iter().any(|follower| self.at(follower)) {
                 let token = self.peek();
                 let found = token.kind.describe();
                 self.diagnostics.push(Diagnostic::error(
@@ -783,25 +783,34 @@ impl<'a> Parser<'a> {
         } else {
             TokenKind::Catch
         };
-        let body = self.block_ending_at(Some(&keyword))?;
-        if !self.eat(&keyword) {
+        let body = self.block_ending_at(&[keyword.clone(), TokenKind::Finally])?;
+        let has_handler = self.eat(&keyword);
+        if !has_handler && !self.at(&TokenKind::Finally) {
             let keyword = keyword.describe();
             return Err(self.unexpected(&format!("{keyword} after the block of `try`")));
         }
-        let error = if matches!(self.peek().kind, TokenKind::Ident(_)) {
-            Some(self.name("a name")?)
+        let (mut error, mut handler) = (None, None);
+        if has_handler {
+            if matches!(self.peek().kind, TokenKind::Ident(_)) {
+                error = Some(self.name("a name")?);
+            }
+            if self.at(&TokenKind::As) {
+                return Err(self.unexpected("the name of the error").with_help(
+                    "errors have no types yet, so write only a name, as in `except error:`",
+                ));
+            }
+            handler = Some(self.block_ending_at(&[TokenKind::Finally])?);
+        }
+        let last = if self.eat(&TokenKind::Finally) {
+            Some(self.block()?)
         } else {
             None
         };
-        if self.at(&TokenKind::As) {
-            return Err(self.unexpected("the name of the error").with_help(
-                "errors have no types yet, so write only a name, as in `except error:`",
-            ));
-        }
         Ok(Stmt::Try {
             body,
             error,
-            handler: self.block()?,
+            handler,
+            last,
         })
     }
 
@@ -894,7 +903,7 @@ impl<'a> Parser<'a> {
 
     /// Parses the block of an `if` that may be followed by `else`.
     fn branch_body(&mut self) -> Parse<Block> {
-        self.block_ending_at(Some(&TokenKind::Else))
+        self.block_ending_at(&[TokenKind::Else])
     }
 
     fn if_statement(&mut self) -> Parse<Stmt> {

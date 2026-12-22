@@ -36,7 +36,8 @@ block          = "{", { ";" }, { statement, { ";" } }, "}" ;
 statement      = ( declaration | assignment | return | if | while | loop
                  | for | match | try | throw | "break" | "continue" | expression ), terminator ;
 throw          = "throw", expression ;
-try            = "try", block, "catch", [ identifier ], block ;
+try            = "try", block,
+                 ( "catch", [ identifier ], block, [ "finally", block ] | "finally", block ) ;
 declaration    = ( "let" | "var" ), identifier, [ ":", type ], "=", expression ;
 assignment     = place, ( "=" | "+=" | "-=" | "*=" | "/=" | "%=" ), expression ;
 place          = identifier, { ".", identifier | "[", expression, "]" } ;
@@ -143,13 +144,14 @@ keyword        = "namespace" | "import" | "as" | "public" | "fn" | "struct" | "e
                | "break" | "continue"
                | "true" | "false"
                | "and" | "or" | "not" | "elif" | "pass"
-               | "try" | "catch" | "throw" | "throws" | "except" | "raise" ;
+               | "try" | "catch" | "throw" | "throws" | "except" | "raise"
+               | "finally" ;
 
 (* Reserved for later versions; using one is an error today. *)
 reserved word  = "abstract" | "any" | "async" | "await" | "borrow"
                | "class" | "comptime" | "const" | "constructor"
                | "defer" | "destructor" | "export" | "extern" | "file"
-               | "finally" | "include" | "interface" | "internal" | "macro"
+               | "include" | "interface" | "internal" | "macro"
                | "move" | "never" | "null" | "private" | "protected"
                | "self" | "static" | "super"
                | "trait" | "type" | "union" | "unsafe" ;

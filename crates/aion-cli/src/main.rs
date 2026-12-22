@@ -10,7 +10,7 @@ The AION compiler
 Usage:
   aion build <file> [-o <path>]   Compile to a native executable
   aion build <file> --emit-llvm   Print the generated LLVM IR instead
-  aion run <file>                 Compile and run
+  aion run <file> [arguments]     Compile and run with these arguments
   aion check <file> [options]     Report errors without compiling
 
 Options:
@@ -44,6 +44,7 @@ enum Command {
     },
     Run {
         input: PathBuf,
+        args: Vec<String>,
     },
     Check {
         input: PathBuf,
@@ -101,9 +102,14 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
         "-h" | "--help" | "help" => Ok(Command::Help),
         "-V" | "--version" => Ok(Command::Version),
         "build" => parse_build(rest),
-        "run" => Ok(Command::Run {
-            input: only_input(rest)?,
-        }),
+        "run" => {
+            // What follows the file is for the program.
+            let (input, args) = rest.split_at(rest.len().min(1));
+            Ok(Command::Run {
+                input: only_input(input)?,
+                args: args.to_vec(),
+            })
+        }
         "check" => parse_check(rest),
         name if PLANNED.contains(&name) => {
             Err(format!("`aion {name}` is planned but not implemented yet"))
@@ -194,9 +200,8 @@ fn execute(command: Command) -> ExitCode {
             ExitCode::SUCCESS
         }),
         // Exit codes are one byte on Unix; larger Windows codes become 1.
-        Command::Run { input } => {
-            aion_driver::run(&input).map(|code| ExitCode::from(u8::try_from(code).unwrap_or(1)))
-        }
+        Command::Run { input, args } => aion_driver::run(&input, &args)
+            .map(|code| ExitCode::from(u8::try_from(code).unwrap_or(1))),
     };
     result.unwrap_or_else(|error| {
         match error {
