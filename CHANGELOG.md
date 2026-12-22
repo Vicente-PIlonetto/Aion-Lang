@@ -4,6 +4,9 @@
 
 ### Added
 
+- `std.string`: `length`, `find`, `contains`, `starts_with`, `ends_with`, `slice`, `split`,
+  `join`, `replace`, `trim`, `upper` and `lower`. Medium and low files now need it to use
+  strings, except to print, throw or pass on a text.
 - `println` writes a value and ends the line. `print` no longer ends it.
 - `std.io`, the first module of the standard library: `read_line`, `read_file`, `read_lines`,
   `write_file` and `append_file`.

@@ -744,6 +744,15 @@ static AionString *quote_element(const char *slot) {
 static const AionElement STRING_ELEMENT = {sizeof(AionString *), retain_element, release_element,
                                            quote_element};
 
+/* Adds a new string with these bytes to a list. */
+static AionList *add_text(AionList *list, const char *start, const char *end) {
+    list = aion_rt_list_reserve(list, &STRING_ELEMENT, 1);
+    AionString **slot = (AionString **)element_at(list, list->length);
+    *slot = new_string(start, end - start, end - start);
+    list->length++;
+    return list;
+}
+
 AionList *aion_rt_io_read_lines(AionString *path) {
     AionString *text = aion_rt_io_read_file(path);
     if (text == NULL) {
@@ -759,10 +768,7 @@ AionList *aion_rt_io_read_lines(AionString *path) {
         if (stop != end && stop > at && stop[-1] == '\r') {
             stop--;
         }
-        lines = aion_rt_list_reserve(lines, &STRING_ELEMENT, 1);
-        AionString **slot = (AionString **)element_at(lines, lines->length);
-        *slot = new_string(at, stop - at, stop - at);
-        lines->length++;
+        lines = add_text(lines, at, stop);
         at = next;
     }
     aion_rt_string_release(text);
@@ -796,6 +802,284 @@ void aion_rt_io_write_file(AionString *path, AionString *text) {
 
 void aion_rt_io_append_file(AionString *path, AionString *text) {
     write_to(path, text, "ab");
+}
+
+/* The functions of `std.string`, declared in std/string.aion. Text is always valid
+ * UTF-8, so a search for whole characters can compare bytes. */
+
+static int starts_character(char byte) {
+    return ((unsigned char)byte & 0xc0) != 0x80;
+}
+
+static int64_t count_characters(const char *at, const char *end) {
+    int64_t count = 0;
+    for (; at < end; at++) {
+        count += starts_character(*at);
+    }
+    return count;
+}
+
+/* The first `part` between two addresses, or NULL. */
+static const char *find_part(const char *at, const char *end, const AionString *part) {
+    if (part->length == 0) {
+        return at;
+    }
+    while (end - at >= part->length) {
+        size_t starts = (size_t)(end - at - part->length + 1);
+        at = memchr(at, part->bytes[0], starts);
+        if (at == NULL) {
+            return NULL;
+        }
+        if (memcmp(at, part->bytes, (size_t)part->length) == 0) {
+            return at;
+        }
+        at++;
+    }
+    return NULL;
+}
+
+int64_t aion_rt_string_length(AionString *text) {
+    int64_t count = count_characters(text->bytes, text->bytes + text->length);
+    aion_rt_string_release(text);
+    return count;
+}
+
+int64_t aion_rt_string_find(AionString *text, AionString *part) {
+    const char *found = find_part(text->bytes, text->bytes + text->length, part);
+    int64_t position = found == NULL ? -1 : count_characters(text->bytes, found);
+    aion_rt_string_release(text);
+    aion_rt_string_release(part);
+    return position;
+}
+
+_Bool aion_rt_string_contains(AionString *text, AionString *part) {
+    return aion_rt_string_find(text, part) >= 0;
+}
+
+/* Whether `part` is in a text at an offset. Takes over both. */
+static _Bool has_at(AionString *text, AionString *part, int64_t offset) {
+    _Bool has = offset >= 0 && part->length <= text->length &&
+                memcmp(text->bytes + offset, part->bytes, (size_t)part->length) == 0;
+    aion_rt_string_release(text);
+    aion_rt_string_release(part);
+    return has;
+}
+
+_Bool aion_rt_string_starts_with(AionString *text, AionString *part) {
+    return has_at(text, part, 0);
+}
+
+_Bool aion_rt_string_ends_with(AionString *text, AionString *part) {
+    return has_at(text, part, text->length - part->length);
+}
+
+/* A new string with a part of a text, which it takes over. */
+static AionString *part_of(AionString *text, const char *start, const char *end) {
+    AionString *part = new_string(start, end - start, end - start);
+    aion_rt_string_release(text);
+    return part;
+}
+
+AionString *aion_rt_string_slice(AionString *text, int64_t start, int64_t end) {
+    const char *stop = text->bytes + text->length;
+    const char *first = stop;
+    const char *last = stop;
+    int64_t position = 0;
+    for (const char *at = text->bytes; at < stop; at++) {
+        if (!starts_character(*at)) {
+            continue;
+        }
+        if (first == stop && position >= start) {
+            first = at;
+        }
+        if (position >= end) {
+            last = at;
+            break;
+        }
+        position++;
+    }
+    return part_of(text, first < last ? first : last, last);
+}
+
+AionList *aion_rt_string_split(AionString *text, AionString *separator) {
+    AionList *parts = &aion_rt_empty_list;
+    const char *at = text->bytes;
+    const char *end = at + text->length;
+    if (separator->length == 0) {
+        while (at < end) {
+            const char *next = at + 1;
+            while (next < end && !starts_character(*next)) {
+                next++;
+            }
+            parts = add_text(parts, at, next);
+            at = next;
+        }
+    } else {
+        const char *found;
+        while ((found = find_part(at, end, separator)) != NULL) {
+            parts = add_text(parts, at, found);
+            at = found + separator->length;
+        }
+        parts = add_text(parts, at, end);
+    }
+    aion_rt_string_release(text);
+    aion_rt_string_release(separator);
+    return parts;
+}
+
+/* An empty string with room for `count` pieces of `size` bytes and `extra` more. */
+static AionString *string_with_room(int64_t count, int64_t size, int64_t extra) {
+    if (size > 0 && count > (MAX_STRING_LENGTH - extra) / size) {
+        static const char message[] = "string is too long";
+        aion_rt_panic(message, sizeof message - 1);
+    }
+    return new_string("", 0, count * size + extra);
+}
+
+/* Adds bytes to a string that has room for them. */
+static void add_bytes(AionString *string, const char *bytes, int64_t length) {
+    memcpy(string->bytes + string->length, bytes, (size_t)length);
+    string->length += length;
+}
+
+AionString *aion_rt_string_join(AionList *parts, AionString *separator) {
+    int64_t length = 0;
+    for (int64_t i = 0; i < parts->length; i++) {
+        AionString *part = *(AionString **)element_at(parts, i);
+        if (part->length > MAX_STRING_LENGTH - length) {
+            static const char message[] = "string is too long";
+            aion_rt_panic(message, sizeof message - 1);
+        }
+        length += part->length;
+    }
+    AionString *text = string_with_room(parts->length, separator->length, length);
+    for (int64_t i = 0; i < parts->length; i++) {
+        AionString *part = *(AionString **)element_at(parts, i);
+        if (i > 0) {
+            add_bytes(text, separator->bytes, separator->length);
+        }
+        add_bytes(text, part->bytes, part->length);
+    }
+    aion_rt_list_release(parts);
+    aion_rt_string_release(separator);
+    return text;
+}
+
+AionString *aion_rt_string_replace(AionString *text, AionString *old, AionString *new) {
+    const char *at = text->bytes;
+    const char *end = at + text->length;
+    int64_t count = 0;
+    /* Nothing is in the text zero times, and "" would be everywhere. */
+    if (old->length > 0) {
+        while ((at = find_part(at, end, old)) != NULL) {
+            count++;
+            at += old->length;
+        }
+    }
+    AionString *result = text;
+    if (count > 0) {
+        result = string_with_room(count, new->length, text->length - count * old->length);
+        at = text->bytes;
+        const char *found;
+        while ((found = find_part(at, end, old)) != NULL) {
+            add_bytes(result, at, found - at);
+            add_bytes(result, new->bytes, new->length);
+            at = found + old->length;
+        }
+        add_bytes(result, at, end - at);
+        aion_rt_string_release(text);
+    }
+    aion_rt_string_release(old);
+    aion_rt_string_release(new);
+    return result;
+}
+
+AionString *aion_rt_string_trim(AionString *text) {
+    const char *start = text->bytes;
+    const char *end = start + text->length;
+    trim(&start, &end);
+    return part_of(text, start, end);
+}
+
+/* The other case of Latin letters, also with accents, Greek and Cyrillic ones up to
+ * U+052F, or the same character. All results take as many bytes. Letters whose other
+ * case is longer or depends on the language stay as they are. */
+
+static unsigned lower_of(unsigned c) {
+    if ((c >= 'A' && c <= 'Z') || (c >= 0xc0 && c <= 0xde && c != 0xd7) ||
+        (c >= 0x391 && c <= 0x3ab && c != 0x3a2) || (c >= 0x410 && c <= 0x42f)) {
+        return c + 32;
+    }
+    int is_even = c % 2 == 0;
+    if ((is_even && ((c >= 0x100 && c <= 0x136 && c != 0x130) || (c >= 0x14a && c <= 0x176) ||
+                     (c >= 0x48a && c <= 0x4be) || (c >= 0x4d0 && c <= 0x52e))) ||
+        (!is_even && ((c >= 0x139 && c <= 0x147) || (c >= 0x179 && c <= 0x17d)))) {
+        return c + 1;
+    }
+    if (c >= 0x400 && c <= 0x40f) {
+        return c + 80;
+    }
+    if (c >= 0x388 && c <= 0x38a) {
+        return c + 37;
+    }
+    switch (c) {
+    case 0x178: return 0xff;
+    case 0x386: return 0x3ac;
+    case 0x38c: return 0x3cc;
+    case 0x38e: case 0x38f: return c + 63;
+    default: return c;
+    }
+}
+
+static unsigned upper_of(unsigned c) {
+    if ((c >= 'a' && c <= 'z') || (c >= 0xe0 && c <= 0xfe && c != 0xf7) ||
+        (c >= 0x3b1 && c <= 0x3cb && c != 0x3c2) || (c >= 0x430 && c <= 0x44f)) {
+        return c - 32;
+    }
+    int is_even = c % 2 == 0;
+    if ((!is_even && ((c >= 0x101 && c <= 0x137 && c != 0x131) || (c >= 0x14b && c <= 0x177) ||
+                      (c >= 0x48b && c <= 0x4bf) || (c >= 0x4d1 && c <= 0x52f))) ||
+        (is_even && ((c >= 0x13a && c <= 0x148) || (c >= 0x17a && c <= 0x17e)))) {
+        return c - 1;
+    }
+    if (c >= 0x450 && c <= 0x45f) {
+        return c - 80;
+    }
+    if (c >= 0x3ad && c <= 0x3af) {
+        return c - 37;
+    }
+    switch (c) {
+    case 0xff: return 0x178;
+    case 0x3ac: return 0x386;
+    case 0x3c2: return 0x3a3;
+    case 0x3cc: return 0x38c;
+    case 0x3cd: case 0x3ce: return c - 63;
+    default: return c;
+    }
+}
+
+static AionString *map_letters(AionString *text, unsigned (*map)(unsigned)) {
+    AionString *result = part_of(text, text->bytes, text->bytes + text->length);
+    for (int64_t i = 0; i < result->length; i++) {
+        unsigned char first = (unsigned char)result->bytes[i];
+        if (first < 0x80) {
+            result->bytes[i] = (char)map(first);
+        } else if (first >= 0xc0 && first < 0xe0) {
+            unsigned second = (unsigned char)result->bytes[i + 1];
+            unsigned mapped = map((first & 0x1fu) << 6 | (second & 0x3fu));
+            result->bytes[i] = (char)(0xc0 | mapped >> 6);
+            result->bytes[++i] = (char)(0x80 | (mapped & 0x3f));
+        }
+    }
+    return result;
+}
+
+AionString *aion_rt_string_upper(AionString *text) {
+    return map_letters(text, upper_of);
+}
+
+AionString *aion_rt_string_lower(AionString *text) {
+    return map_letters(text, lower_of);
 }
 
 /* The lowest address a function's frame may reach. Every function checks it on

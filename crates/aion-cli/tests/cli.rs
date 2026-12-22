@@ -38,12 +38,17 @@ fn stderr(out: &Output) -> String {
 }
 
 /// Gives a text that declares no level the medium one, on the same line so that
-/// line numbers stay.
+/// line numbers stay. If it may use strings, it also gets their library.
 fn medium(text: &str) -> String {
     if text.starts_with("levelDefine") {
         text.to_string()
     } else {
-        format!("levelDefine: medium; {text}")
+        let uses_strings = text.contains('"') || text.contains("string");
+        if uses_strings && !text.starts_with("namespace") {
+            format!("levelDefine: medium; import std.string; {text}")
+        } else {
+            format!("levelDefine: medium; {text}")
+        }
     }
 }
 
@@ -52,7 +57,7 @@ fn run_main(test: &str, body: &str) -> Output {
     let dir = workdir(test);
     fs::write(
         dir.join("t.aion"),
-        format!("levelDefine: medium; fn main() {{\n{body}\n}}\n"),
+        medium(&format!("fn main() {{\n{body}\n}}\n")),
     )
     .unwrap();
     aion(&dir, &["run", "t.aion"])
@@ -2100,6 +2105,7 @@ fn lines_are_read_from_the_keyboard() {
 fn files_are_written_and_read() {
     let text = r#"levelDefine: low
 import std.io.{read_file, read_lines, write_file, append_file}
+import std.string
 fn main() throws {
     write_file("ação.txt", "one\r\n\ntwo\0{1}");
     append_file("ação.txt", "\nthree\n");
@@ -2302,4 +2308,61 @@ fn print_leaves_the_line_open_and_println_ends_it() {
     let out = with_files("println", &[("a.aion", text)], &["run", "a.aion"]);
     assert_eq!(stderr(&out), "");
     assert_eq!(stdout(&out), "a121.5true[1, 2]\nb\n[1]\nc\nend");
+}
+
+#[test]
+fn the_string_library_works() {
+    let text = r#"levelDefine: high
+import std.string
+import std.string.{find, slice}
+println(string.length("ação 😀"))
+println("{find("ação ação", "ão")} {find("abc", "d")} {find("abc", "")} {find("aab", "ab")}")
+println("{string.contains("abc", "bc")} {string.starts_with("abc", "ab")} {string.ends_with("abc", "ab")}")
+println("{string.starts_with("a", "abc")} {string.ends_with("a", "abc")} {string.ends_with("a", "")}")
+println([slice("ação", 1, 3), slice("ação", 3, 99), slice("ação", -5, 1), slice("ação", 3, 1), slice("ação", 9, 12), slice("", 0, 1)])
+println([string.split("a,b,,c", ","), string.split("", ","), string.split("a, b", ", "), string.split("né😀", ""), string.split("", "")])
+println([string.join(["a", "b", "é"], "--"), string.join(["x"], ","), string.join(string.split("", ""), ",")])
+println([string.replace("banana", "an", "AN"), string.replace("aaa", "a", ""), string.replace("abc", "", "x"), string.replace("aaa", "aa", "b")])
+println([string.trim("  a b \n\t"), string.trim(" \r\n"), string.trim("")])
+println("{string.upper("coração, straße ÿ ñ 😀 ελλάς жук ż")} {string.lower("ÉÇÃ ŻÓŁĆ ΆΣ ЖЁ İ")}")
+"#;
+    let out = with_files("stringlib", &[("a.aion", text)], &["run", "a.aion"]);
+    let expected = "6\n2 -1 0 1\ntrue true false\nfalse false true\n\
+        [\"çã\", \"o\", \"a\", \"\", \"\", \"\"]\n\
+        [[\"a\", \"b\", \"\", \"c\"], [\"\"], [\"a\", \"b\"], [\"n\", \"é\", \"😀\"], []]\n\
+        [\"a--b--é\", \"x\", \"\"]\n[\"bANANa\", \"\", \"abc\", \"ba\"]\n[\"a b\", \"\", \"\"]\n\
+        CORAÇÃO, STRAßE Ÿ Ñ 😀 ΕΛΛΆΣ ЖУК Ż éçã żółć άσ жё İ\n";
+    assert_eq!(stderr(&out), "");
+    assert_eq!(stdout(&out), expected);
+}
+
+#[test]
+fn printing_builds_no_string_and_waits_for_every_part() {
+    let text = "levelDefine: low\nfn main() {\n    println(\"a{1} {u8(2)} {true} {1.5}!\")\n    \
+                try { println(\"never {1} {f()}\") } catch error { println(\"b {error}\") }\n}\n\
+                fn f() -> int throws { throw \"failed\" }\n";
+    let out = with_files("printparts", &[("a.aion", text)], &["run", "a.aion"]);
+    assert_eq!(stderr(&out), "");
+    assert_eq!(stdout(&out), "a1 2 true 1.5!\nb failed\n");
+    let dir = workdir_of("printparts");
+    let ir = stdout(&aion(&dir, &["build", "a.aion", "--emit-llvm"]));
+    let calls: Vec<_> = ir.lines().filter(|line| line.contains("call")).collect();
+    assert!(
+        !calls
+            .iter()
+            .any(|line| line.contains("string_append") || line.contains("string_from")),
+        "{calls:?}"
+    );
+}
+
+#[test]
+fn a_file_without_the_string_library_is_told_so() {
+    let text =
+        "levelDefine: low\nfn main() {\n    let a: string = \"a\";\n    println(a + \"b\");\n}\n";
+    assert_eq!(
+        errors_with_files("nostrings", &[("a.aion", text)], "a.aion"),
+        "error: strings need `import std.string` at this level\n --> a.aion:3:12\n  |\n\
+         3 |     let a: string = \"a\";\n  |            ^^^^^^\n  \
+         = help: without it, text can only be printed, thrown or passed on\n"
+    );
 }

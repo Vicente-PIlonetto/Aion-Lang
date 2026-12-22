@@ -44,9 +44,9 @@ DOCS = [
 ]
 LIBRARIES = [
     ("Start here", ["libraries"]),
-    ("High level", ["std-io-high"]),
-    ("Medium level", ["std-io-medium"]),
-    ("Low level", ["std-io-low"]),
+    ("High level", ["std-io-high", "std-string-high"]),
+    ("Medium level", ["std-io-medium", "std-string-medium"]),
+    ("Low level", ["std-io-low", "std-string-low"]),
 ]
 # The tabs at the top. Each has its own list of pages at the side.
 TABS = {"docs": DOCS, "libraries": LIBRARIES}

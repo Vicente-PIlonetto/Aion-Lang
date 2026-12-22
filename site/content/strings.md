@@ -1,6 +1,6 @@
 # Strings
 
-A string is text in UTF-8, between double quotes. Put any expression between `{` and `}` to write its value inside:
+A string is text in UTF-8, between double quotes. Put any expression between `{` and `}` to write its value inside. At the medium and low levels, a file needs [`import std.string`](std-string-medium.md) to use strings.
 
 ```aion
 name = "Ana"
@@ -67,6 +67,19 @@ You do not free strings. Variables that hold the same text share it, and it is f
 
 A string never changes in place as far as your program can tell. After `b = a`, appending to `b` leaves `a` as it was.
 
-## Not there yet
+## Search, cut and change
 
-There is no way to get the length of a string, take a part of it or search in it. The [roadmap](roadmap.md) shows what comes when.
+[`std.string`](std-string-high.md) has functions for that:
+
+```aion
+import std.string
+
+name = "ana"
+println(string.length(name))
+println(string.upper(string.slice(name, 0, 1)) + string.slice(name, 1, 3))
+```
+
+```output
+3
+Ana
+```

@@ -43,6 +43,8 @@ Recorded as ADRs, linked from `ARCHITECTURE.md`. In addition:
 - `std/io.aion` declares `std.io` and the runtime defines it (ADR 0019). A new module also
   goes in `LIBRARY` in `aion-driver/src/load.rs` and in `LIBRARIES` in `site/build.py`, with
   one page for each level, as the owner asked.
+- Below the high level, strings need `import std.string` (ADR 0020). `Checker::uses_string`
+  is called wherever a file needs it.
 - All planned keywords are already reserved.
 - `aion-driver/src/load.rs` finds and parses the files of a program (ADR 0010).
   Diagnostics carry the index of their file.

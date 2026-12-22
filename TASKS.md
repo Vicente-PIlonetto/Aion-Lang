@@ -41,8 +41,7 @@
 - [x] `std.io` (ADR 0019): read lines and files, write files
 - [x] A part of the documentation for libraries, apart from the language
 - [x] `println` ends the line and `print` does not
-- [ ] `std.string`: at the medium and low levels, strings need this library (the owner asked
-  for it; needs an ADR)
+- [x] `std.string`, which strings need at the medium and low levels (ADR 0020)
 - [ ] Letters outside ASCII typed in the Windows console (needs `ReadConsoleW`)
 - [ ] Arguments of the program, and listing and deleting files
 - [ ] Remove, sort, search and slice lists

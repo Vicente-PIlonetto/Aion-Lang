@@ -158,7 +158,12 @@ impl<'a> Checker<'a> {
         let list = args_checked.remove(0)?;
         if !matches!(list.ty, Type::List(_)) {
             let found = self.show(list.ty);
-            self.error(list.span, format!("`len` takes a list, found `{found}`"));
+            let mut error =
+                Diagnostic::error(list.span, format!("`len` takes a list, found `{found}`"));
+            if list.ty == Type::String {
+                error = error.with_help("`string.length` of `std.string` counts characters");
+            }
+            self.diagnostics.push(error);
             return None;
         }
         Some((hir::ExprKind::Length(Box::new(list)), Type::INT))

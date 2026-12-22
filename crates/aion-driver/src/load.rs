@@ -12,7 +12,10 @@ use aion_sema::Module;
 use crate::{Error, Problem};
 
 /// The modules of the standard library, which are part of the compiler.
-const LIBRARY: [(&str, &str); 1] = [("std.io", include_str!("../../../std/io.aion"))];
+const LIBRARY: [(&str, &str); 2] = [
+    ("std.io", include_str!("../../../std/io.aion")),
+    ("std.string", include_str!("../../../std/string.aion")),
+];
 
 /// Whether a path starts with `std`, the name of the standard library.
 fn is_library(path: &ast::Path) -> bool {
