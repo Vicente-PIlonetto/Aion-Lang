@@ -348,3 +348,15 @@ fn every_path_must_return() {
         ]
     );
 }
+
+#[test]
+fn only_a_reachable_break_ends_a_loop() {
+    let ok = "fn main() {}
+        fn a() -> int { loop { continue; break } }
+        fn b() -> int { loop { return 1; if true { break } } }";
+    assert!(check(ok).is_ok(), "{:?}", check(ok));
+    assert_eq!(
+        errors("fn main() {}\nfn a() -> int { loop { if true { break }; return 1 } }"),
+        ["function `a` can end without returning `int`"]
+    );
+}

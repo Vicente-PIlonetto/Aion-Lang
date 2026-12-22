@@ -224,6 +224,12 @@ impl<'a> Parser<'a> {
     // Statements
 
     fn block(&mut self) -> Parse<Block> {
+        self.block_ending_at(None)
+    }
+
+    /// Parses a block. A statement cannot start with `follower`, a token that
+    /// may come after the block, so finding it means the `}` is missing.
+    fn block_ending_at(&mut self, follower: Option<&TokenKind>) -> Parse<Block> {
         if self.at(&TokenKind::LBrace) && self.blocks == MAX_BLOCKS {
             return Err(
                 Diagnostic::error(self.peek().span, "blocks are nested too deeply")
@@ -232,19 +238,31 @@ impl<'a> Parser<'a> {
         }
         let open = self.expect(&TokenKind::LBrace)?.span;
         self.blocks += 1;
-        let block = self.block_after(open);
+        let block = self.block_after(open, follower);
         self.blocks -= 1;
         block
     }
 
     /// Parses a block whose opening brace was just consumed.
-    fn block_after(&mut self, open: Span) -> Parse<Block> {
+    fn block_after(&mut self, open: Span, follower: Option<&TokenKind>) -> Parse<Block> {
         let mut statements = Vec::new();
         loop {
             while self.eat(&TokenKind::Semicolon) {}
             if self.at(&TokenKind::RBrace) {
                 let close = self.bump().span;
                 return Ok(Block { statements, close });
+            }
+            if follower.is_some_and(|follower| self.at(follower)) {
+                let token = self.peek();
+                let found = token.kind.describe();
+                self.diagnostics.push(Diagnostic::error(
+                    token.span,
+                    format!("expected `}}` before {found}"),
+                ));
+                return Ok(Block {
+                    statements,
+                    close: token.span,
+                });
             }
             if self.at(&TokenKind::Eof) {
                 if self.unclosed_block {
@@ -309,6 +327,11 @@ impl<'a> Parser<'a> {
         Ok(statement)
     }
 
+    /// Parses the block of an `if` that may be followed by `else`.
+    fn branch_body(&mut self) -> Parse<Block> {
+        self.block_ending_at(Some(&TokenKind::Else))
+    }
+
     fn if_statement(&mut self) -> Parse<Stmt> {
         let mut branches = Vec::new();
         let mut otherwise = None;
@@ -318,7 +341,7 @@ impl<'a> Parser<'a> {
             self.operators = 0;
             branches.push(Branch {
                 condition: self.expr(0)?,
-                body: self.block()?,
+                body: self.branch_body()?,
             });
             if !self.eat(&TokenKind::Else) {
                 break;
