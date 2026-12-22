@@ -63,4 +63,5 @@ test("knows the level of a file", () => {
   assert.strictEqual(levelOf("x = 1\nlevelDefine: low"), "high");
   assert.strictEqual(levelOf("// a\n# b\n/* c\n*/ level_define: medium\n"), "medium");
   assert.strictEqual(levelOf("LevelDefine:<low>\n"), "low");
+  assert.strictEqual(levelOf("defineLevel: low\n"), "low");
 });

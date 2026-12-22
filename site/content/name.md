@@ -16,4 +16,4 @@ Other images from the Roman period wrap the god in a snake. The worshippers of M
 
 A ring that holds everything, from the stars to the ground the god stands on, suits a language that wants to reach every level, from applications down to kernels. "One language. Every level." says the same in fewer words.
 
-It is also a reminder about the pace. Programs outlive the plans of the people who write them, so version 1.0 will come when it is solid and not before. The [roadmap](roadmap.md) shows how far that is.
+It is also a reminder about the pace. Programs outlive the plans of the people who write them, so the first stable version will come when it is solid and not before. The [roadmap](roadmap.md) shows how far that is.

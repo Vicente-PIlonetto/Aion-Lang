@@ -279,6 +279,9 @@ fn a_file_declares_its_level() {
     assert_eq!(level("levelDefine: low"), Level::Low);
     for text in [
         "level_define: low",
+        "defineLevel: low",
+        "define_level: low",
+        "DefineLevel: low",
         "LevelDefine : low",
         "levelDefine:<low>\nx",
         "levelDefine: < low > # a",

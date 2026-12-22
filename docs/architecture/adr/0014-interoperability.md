@@ -42,14 +42,14 @@ Each has to be specified and tested before the feature that needs it is announce
 
 ## Order
 
-Before 1.0:
+Before the first stable version:
 
 1. Call C functions and link C libraries, static and dynamic.
 2. Export AION functions with the C ABI.
 3. Build the C files of a project with the clang that AION already needs.
 4. Rust, through `extern "C"` functions and a static library built by Cargo.
 
-After 1.0, by what they need:
+After it, by what they need:
 
 | Group | Languages | Means |
 | --- | --- | --- |
@@ -59,13 +59,13 @@ After 1.0, by what they need:
 | Isolated | WebAssembly | An engine with a C interface |
 
 Generated bindings, projects that mix languages without configuration, shared diagnostics and
-debugging across languages also come after 1.0. So do graphical frameworks, including VytraUI.
+debugging across languages also come after it. So do graphical frameworks, including VytraUI.
 
 ## Consequences
 
 - The memory model of version 0.5 has to express borrowed and moved foreign values.
 - The build system of version 0.9 needs steps that run other tools, with their inputs and
   outputs known, so that it can skip what did not change.
-- Version 1.0 does not wait for any language besides C and Rust.
+- The first stable version does not wait for any language besides C and Rust.
 - The syntax of foreign declarations is left to the ADR of the C ABI. They will belong to the
   low level (ADR 0013).

@@ -8,9 +8,11 @@ AION can be written in three ways. The first line of a file chooses one:
 | `levelDefine: medium` | Braces | Declared with `let` or `var` |
 | `levelDefine: low` | Braces | Declared, always with their type |
 
-`level_define: low` and `LevelDefine: low` mean the same. Only comments can come before this line.
+`levelDefine: <low>`, `level_define: low`, `LevelDefine: low` and `defineLevel: low` mean the same. Only comments can come before this line.
 
 The level only changes how a file is written. Types, checks and the executable are the same, so choosing one costs no speed and no safety.
+
+For everything you can write at a level, see the syntax of [high](syntax-high.md), [medium](syntax-medium.md) and [low](syntax-low.md).
 
 ## The same program three times
 

@@ -6,8 +6,8 @@ Status: accepted, 2026-12-22
 
 - A file is written at one of three levels, chosen by its first line: `levelDefine: high`,
   `levelDefine: medium` or `levelDefine: low`. Without that line it is high. Only comments may come before.
-  `level_define` and `LevelDefine` are accepted too, and so are angle brackets around the
-  level.
+  `level_define`, `LevelDefine` and the same words the other way around, as in
+  `defineLevel`, are accepted too, and so are angle brackets around the level.
 - **High** resembles Python: blocks by indentation, `and`, `or`, `not`, `elif`, `pass`, `#`
   comments, variables created by assigning to them, and statements outside functions, which
   form the `main` of the program.

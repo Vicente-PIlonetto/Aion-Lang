@@ -85,7 +85,7 @@ function editorColumn(line, column) {
 /// The level a file declares. The compiler decides; this only picks the comments
 /// that the editor writes.
 function levelOf(text) {
-  const start = /^\uFEFF?(?:\s|(?:\/\/|#)[^\n]*|\/\*[\s\S]*?\*\/)*(?:levelDefine|level_define|LevelDefine)[ \t]*:[ \t]*<?[ \t]*(\w+)/;
+  const start = /^\uFEFF?(?:\s|(?:\/\/|#)[^\n]*|\/\*[\s\S]*?\*\/)*(?:levelDefine|level_define|LevelDefine|defineLevel|define_level|DefineLevel)[ \t]*:[ \t]*<?[ \t]*(\w+)/;
   const found = start.exec(text.slice(0, 10000));
   return found && ["medium", "low"].includes(found[1]) ? found[1] : "high";
 }

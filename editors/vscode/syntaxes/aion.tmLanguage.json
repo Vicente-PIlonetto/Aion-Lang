@@ -9,7 +9,7 @@
         { "include": "#comments" },
         { "include": "#string" },
         {
-          "match": "\\b(levelDefine|level_define|LevelDefine)\\s*(:)\\s*<?\\s*(high|medium|low)\\b",
+          "match": "\\b(levelDefine|level_define|LevelDefine|defineLevel|define_level|DefineLevel)\\s*(:)\\s*<?\\s*(high|medium|low)\\b",
           "captures": {
             "1": { "name": "keyword.other.level.aion" },
             "2": { "name": "punctuation.separator.aion" },
