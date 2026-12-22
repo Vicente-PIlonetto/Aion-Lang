@@ -50,7 +50,8 @@ println("{age}, {height}, {is_member}, {city}")
 | Type | Holds |
 | --- | --- |
 | `int`, `uint` | Whole numbers of 64 bits, with and without a sign |
-| `i8` to `i64`, `u8` to `u64` | Whole numbers of a given size |
+| `i8` to `i128`, `u8` to `u128` | Whole numbers of a given size |
+| `f32` | A number with a fraction, in half the memory |
 | `float` | Numbers with a fraction, of 64 bits |
 | `bool` | `true` or `false` |
 | `string` | Text |

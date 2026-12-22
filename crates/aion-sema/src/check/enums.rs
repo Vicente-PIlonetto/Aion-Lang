@@ -284,7 +284,7 @@ impl<'a> Checker<'a> {
         let is_allowed = match value.ty {
             Type::Int(_) | Type::Bool | Type::String => true,
             Type::Struct(id) => self.structs[id.0].variants.is_some(),
-            Type::Float | Type::List(_) | Type::Void => false,
+            Type::Float(_) | Type::List(_) | Type::Void => false,
         };
         if !is_allowed {
             let ty = self.show(value.ty);
@@ -407,7 +407,15 @@ impl<'a> Checker<'a> {
         let value = self.expr(literal, Some(kept.ty));
         let value = self.expect(value, Some(kept.ty))?;
         let (case, text) = match &value.kind {
-            hir::ExprKind::Int(value) => (Covered::Int(*value), value.to_string()),
+            hir::ExprKind::Int(value) => {
+                let is_signed = matches!(kept.ty, Type::Int(int) if int.signed);
+                let text = if is_signed {
+                    value.to_string()
+                } else {
+                    (*value as u128).to_string()
+                };
+                (Covered::Int(*value), text)
+            }
             hir::ExprKind::Bool(value) => (Covered::Bool(*value), value.to_string()),
             hir::ExprKind::Str(value) => (Covered::Str(value.clone()), format!("{value:?}")),
             _ => unreachable!("literals of the allowed types have these kinds"),

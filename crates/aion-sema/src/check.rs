@@ -503,7 +503,11 @@ impl<'a> Checker<'a> {
             } => {
                 let start_is_literal = literal_type(start, self.is_high()).is_some();
                 let (mut start, end) = self.operands(start, end, None);
-                if start_is_literal && end.as_ref().is_some_and(|end| end.ty == Type::Float) {
+                if start_is_literal
+                    && end
+                        .as_ref()
+                        .is_some_and(|end| matches!(end.ty, Type::Float(_)))
+                {
                     // The literal only followed the type of the end, which is
                     // where the mistake is.
                     start = None;
@@ -679,7 +683,10 @@ impl<'a> Checker<'a> {
                 let place = self.place(&target.variable, target.steps.iter().map(StepRef::from));
                 let wanted = place.as_ref().map(|place| place.ty());
                 let divides = *op == Some(BinaryOp::Div) && self.is_high();
-                let value = self.expr(value, wanted.filter(|_| !divides));
+                let value = self.expr(
+                    value,
+                    wanted.filter(|ty| !divides || *ty == Type::Float(32)),
+                );
                 let mut place = place?;
                 let mut before = Vec::new();
                 let value = if let Some(op) = op {
@@ -934,7 +941,7 @@ impl<'a> Checker<'a> {
             let found = self.show(value.ty);
             let mut diagnostic =
                 Diagnostic::error(value.span, format!("expected an integer, found `{found}`"));
-            if value.ty == Type::Float {
+            if matches!(value.ty, Type::Float(_)) {
                 diagnostic = diagnostic.with_help(self.how_to_convert(self.default_int()));
             }
             self.diagnostics.push(diagnostic);
@@ -959,7 +966,7 @@ impl<'a> Checker<'a> {
     fn expr(&mut self, expr: &ast::Expr, wanted: Option<Type>) -> Option<hir::Expr> {
         let (kind, ty) = match &expr.kind {
             ast::ExprKind::Int(value) => self.int_literal(*value, false, wanted, expr.span)?,
-            ast::ExprKind::Float(value) => (hir::ExprKind::Float(*value), Type::Float),
+            ast::ExprKind::Float(value) => self.float_literal(*value, wanted, expr.span)?,
             ast::ExprKind::Bool(value) => (hir::ExprKind::Bool(*value), Type::Bool),
             ast::ExprKind::Str(value) => (hir::ExprKind::Str(value.clone()), Type::String),
             ast::ExprKind::Template(parts) => (self.template(parts, expr.span)?, Type::String),
@@ -1020,41 +1027,80 @@ impl<'a> Checker<'a> {
         })
     }
 
+    /// A literal is rounded to the nearest value of its type.
+    fn float_literal(
+        &mut self,
+        value: f64,
+        wanted: Option<Type>,
+        span: Span,
+    ) -> Option<(hir::ExprKind, Type)> {
+        if wanted != Some(Type::Float(32)) {
+            return Some((hir::ExprKind::Float(value), Type::FLOAT));
+        }
+        if (value as f32).is_infinite() {
+            self.error(span, "floating-point literal does not fit in `f32`");
+            return None;
+        }
+        Some((
+            hir::ExprKind::Float(f64::from(value as f32)),
+            Type::Float(32),
+        ))
+    }
+
     /// Checks an integer literal together with a minus sign before it, since the
     /// smallest value of a type has no positive counterpart.
     fn int_literal(
         &mut self,
-        magnitude: u64,
+        magnitude: u128,
         negative: bool,
         wanted: Option<Type>,
         span: Span,
     ) -> Option<(hir::ExprKind, Type)> {
-        if wanted == Some(Type::Float) {
-            let value = magnitude as f64;
-            if value as u128 != u128::from(magnitude) {
-                self.error(span, "integer literal has no exact `float` value");
+        if let Some(ty @ Type::Float(bits)) = wanted {
+            let value = if bits == 32 {
+                f64::from(magnitude as f32)
+            } else {
+                magnitude as f64
+            };
+            // The conversion back stops at the largest `u128`, which no `float` equals.
+            if value as u128 != magnitude || magnitude == u128::MAX {
+                let shown = self.show(ty);
+                self.error(
+                    span,
+                    format!("integer literal has no exact `{shown}` value"),
+                );
                 return None;
             }
             let value = if negative { -value } else { value };
-            return Some((hir::ExprKind::Float(value), Type::Float));
+            return Some((hir::ExprKind::Float(value), ty));
         }
 
         let ty = match wanted {
             Some(ty @ Type::Int(_)) => ty,
             _ => self.default_int(),
         };
-        let value = i128::from(magnitude);
-        let value = if negative { -value } else { value };
-        if !fits(value, ty) {
+        if !fits(magnitude, negative, ty) {
             let shown = self.show(ty);
             let message = format!("integer literal does not fit in `{shown}`");
             let mut error = Diagnostic::error(span, message);
-            if self.is_low() && wanted.is_none() && fits(value, Type::INT) {
-                error = error.with_help(format!("write its type, as in `{value} as i64`"));
+            if wanted.is_none() {
+                let larger = [Type::INT, Type::signed(128), Type::unsigned(128)];
+                let larger = larger.into_iter().find(|ty| fits(magnitude, negative, *ty));
+                if let Some(larger) = larger {
+                    let sign = if negative { "-" } else { "" };
+                    let larger = self.show(larger);
+                    error = error.with_help(if self.is_low() {
+                        format!("write its type, as in `{sign}{magnitude} as {larger}`")
+                    } else {
+                        format!("write its type, as in `{larger}({sign}{magnitude})`")
+                    });
+                }
             }
             self.diagnostics.push(error);
             return None;
         }
+        let bits = magnitude as i128;
+        let value = if negative { bits.wrapping_neg() } else { bits };
         Some((hir::ExprKind::Int(value), ty))
     }
 
@@ -1088,10 +1134,11 @@ impl<'a> Checker<'a> {
                 (lhs, rhs)
             }
             (Some(left), Some(right)) => {
-                let wanted = if left == Type::Float || right == Type::Float {
-                    Some(Type::Float)
-                } else {
-                    wanted
+                let is_float = left == Type::FLOAT || right == Type::FLOAT;
+                let wanted = match wanted {
+                    Some(Type::Float(_)) => wanted,
+                    _ if is_float => Some(Type::FLOAT),
+                    _ => wanted,
                 };
                 (self.expr(lhs, wanted), self.expr(rhs, wanted))
             }
@@ -1111,7 +1158,7 @@ impl<'a> Checker<'a> {
 
         let operand = self.expr(operand, wanted)?;
         match (op, operand.ty) {
-            (UnaryOp::Neg, ty @ (Type::Int(IntType { signed: true, .. }) | Type::Float)) => {
+            (UnaryOp::Neg, ty @ (Type::Int(IntType { signed: true, .. }) | Type::Float(_))) => {
                 Some((hir::ExprKind::Neg(Box::new(operand)), ty))
             }
             (UnaryOp::Not, Type::Bool) => Some((hir::ExprKind::Not(Box::new(operand)), Type::Bool)),
@@ -1146,8 +1193,25 @@ impl<'a> Checker<'a> {
                 | BinaryOp::Rem
         );
         if op == BinaryOp::Div && self.is_high() {
-            // Any two numbers divide, so neither side adapts to the other.
-            let (lhs, rhs) = (self.expr(lhs, None), self.expr(rhs, None));
+            // Any two numbers divide, so neither side adapts to the other, except to keep
+            // an `f32`.
+            let is_literal = |side| literal_type(side, true).is_some();
+            let single = |side: &Option<hir::Expr>| {
+                let ty = side.as_ref().map(|side| side.ty);
+                ty.filter(|ty| *ty == Type::Float(32))
+            };
+            let (lhs, rhs) = if is_literal(lhs) && !is_literal(rhs) {
+                let rhs = self.expr(rhs, None);
+                (self.expr(lhs, single(&rhs)), rhs)
+            } else {
+                let left = self.expr(
+                    lhs,
+                    wanted.filter(|ty| *ty == Type::Float(32) && is_literal(lhs)),
+                );
+                let wanted = single(&left).filter(|_| is_literal(rhs));
+                let rhs = self.expr(rhs, wanted);
+                (left, rhs)
+            };
             return self.operation(op, lhs?, rhs?, span);
         }
         // The operands of a comparison are unrelated to its `bool` result.
@@ -1192,8 +1256,9 @@ impl<'a> Checker<'a> {
             }
             (BinaryOp::Sub, _) if numbers => arith(ArithOp::Sub, lhs, rhs),
             (BinaryOp::Mul, _) if numbers => arith(ArithOp::Mul, lhs, rhs),
+            (BinaryOp::Div, (Type::Float(32), Type::Float(32))) => arith(ArithOp::Div, lhs, rhs),
             (BinaryOp::Div, (left, right)) if is_high && left.is_number() && right.is_number() => {
-                (hir::ExprKind::Quotient(lhs, rhs), Type::Float)
+                (hir::ExprKind::Quotient(lhs, rhs), Type::FLOAT)
             }
             (BinaryOp::FloorDiv, _) if numbers => arith(ArithOp::FloorDiv, lhs, rhs),
             (BinaryOp::Rem, _) if numbers && is_high => arith(ArithOp::FloorRem, lhs, rhs),
@@ -1327,8 +1392,10 @@ impl<'a> Checker<'a> {
             return None;
         }
 
-        // An integer in `float(...)` stays one, so that the conversion rounds.
-        let wanted = conversion.filter(|ty| *ty != Type::Float);
+        let wanted = match args {
+            [arg] => self.wanted_in_conversion(&arg.value, conversion),
+            _ => conversion,
+        };
         self.prints_text = conversion.is_none()
             && matches!(args, [arg] if matches!(arg.value.kind, ast::ExprKind::Template(_)));
         let checked = self.arguments(args, &[wanted]);
@@ -1456,6 +1523,15 @@ impl<'a> Checker<'a> {
         }
     }
 
+    /// The type that literals take inside a conversion. Integers in `float(...)` stay
+    /// integers, so that the conversion rounds.
+    fn wanted_in_conversion(&self, value: &ast::Expr, target: Option<Type>) -> Option<Type> {
+        target.filter(|ty| {
+            !matches!(ty, Type::Float(_))
+                || literal_type(value, self.is_high()) == Some(Type::FLOAT)
+        })
+    }
+
     /// Checks `value as ty` and `value.parse::<ty>()`.
     fn low_conversion(
         &mut self,
@@ -1464,7 +1540,7 @@ impl<'a> Checker<'a> {
         is_parse: bool,
     ) -> Option<(hir::ExprKind, Type)> {
         let target = self.resolve_type(ty);
-        let wanted = target.filter(|ty| !is_parse && *ty != Type::Float);
+        let wanted = self.wanted_in_conversion(value, target.filter(|_| !is_parse));
         let value = self.expr(value, wanted);
         let (target, value) = (target?, value?);
         let shown = self.show(target);
@@ -1555,8 +1631,14 @@ fn is_print(name: &str) -> bool {
     name == PRINT || name == PRINTLN
 }
 
-fn fits(value: i128, ty: Type) -> bool {
-    matches!(ty, Type::Int(int) if (int.min()..=int.max()).contains(&value))
+fn fits(magnitude: u128, negative: bool, ty: Type) -> bool {
+    let Type::Int(int) = ty else { return false };
+    let limit = if negative {
+        int.min().unsigned_abs()
+    } else {
+        int.max()
+    };
+    magnitude <= limit
 }
 
 /// The type an expression made only of number literals has by itself, or `None`
@@ -1564,7 +1646,7 @@ fn fits(value: i128, ty: Type) -> bool {
 fn literal_type(expr: &ast::Expr, is_high: bool) -> Option<Type> {
     match &expr.kind {
         ast::ExprKind::Int(_) => Some(Type::INT),
-        ast::ExprKind::Float(_) => Some(Type::Float),
+        ast::ExprKind::Float(_) => Some(Type::FLOAT),
         ast::ExprKind::Unary {
             op: UnaryOp::Neg,
             operand,
@@ -1580,9 +1662,9 @@ fn literal_type(expr: &ast::Expr, is_high: bool) -> Option<Type> {
             lhs,
             rhs,
         } => match (literal_type(lhs, is_high)?, literal_type(rhs, is_high)?) {
-            _ if is_high && *op == BinaryOp::Div => Some(Type::Float),
+            _ if is_high && *op == BinaryOp::Div => Some(Type::FLOAT),
             (Type::INT, Type::INT) => Some(Type::INT),
-            _ => Some(Type::Float),
+            _ => Some(Type::FLOAT),
         },
         _ => None,
     }

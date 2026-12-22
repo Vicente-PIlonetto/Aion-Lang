@@ -77,8 +77,8 @@ impl<'a> Checker<'a> {
             // Number literals adapt to the other elements, as they do to the
             // other side of an operator.
             let types: Vec<_> = elements.iter().map(|e| literal_type(e, is_high)).collect();
-            let literals = if types.contains(&Some(Type::Float)) {
-                Type::Float
+            let literals = if types.contains(&Some(Type::FLOAT)) {
+                Type::FLOAT
             } else {
                 self.default_int()
             };

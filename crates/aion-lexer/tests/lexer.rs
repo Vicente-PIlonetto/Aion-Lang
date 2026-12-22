@@ -88,7 +88,7 @@ fn malformed_numbers_are_one_error_over_the_whole_literal() {
     );
     assert_eq!(error("0x").0, "number has no digits");
     assert_eq!(
-        error("99999999999999999999").0,
+        error("340282366920938463463374607431768211456").0,
         "integer literal is too large"
     );
 }

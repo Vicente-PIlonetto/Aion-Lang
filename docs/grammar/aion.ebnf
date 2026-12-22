@@ -186,8 +186,8 @@ escape         = "\", ( "n" | "r" | "t" | "0" | "\" | '"' | "{" | "}" )
      take its place.
    - Levels follow docs/architecture/adr/0013-levels.md. At the low level, a
      declaration needs its type.
-   - The types are "i8", "i16", "i32", "i64" (or "int"), "u8", "u16", "u32", "u64"
-     (or "uint"), "float" (or "f64"), "bool", "string" and, for results only, "void".
+   - The types are "i8", "i16", "i32", "i64" (or "int"), "i128", "u8", "u16", "u32",
+     "u64" (or "uint"), "u128", "f32", "float" (or "f64"), "bool", "string" and, for results only, "void".
    - Structs are types too. They follow 0011-structs.md in the directory below. Only
      their fields are given by name in a call.
    - Enums and "match" follow 0012-enums-and-match.md in the directory below.

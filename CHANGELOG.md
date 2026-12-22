@@ -4,6 +4,7 @@
 
 ### Added
 
+- `f32`, `i128` and `u128`.
 - `aion` without arguments shows the emblem, the version, the system and the commands, and
   `aion about` shows the license and links. Both adapt to the width, the colors and the encoding
   of the terminal, and respect `NO_COLOR`.

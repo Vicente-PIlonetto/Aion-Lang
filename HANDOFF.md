@@ -77,6 +77,6 @@ Recorded as ADRs, linked from `ARCHITECTURE.md`. In addition:
 
 ## Next
 
-The owner asked to finish what is left of 0.2 and 0.3 first: `f32` and 128-bit integers, maps,
+The owner asked to finish what is left of 0.2 and 0.3 first: maps,
 types of errors and fuzzing. Then come the pointers of ADR 0023, which is approved. See
 `ROADMAP.md` and `TASKS.md`.

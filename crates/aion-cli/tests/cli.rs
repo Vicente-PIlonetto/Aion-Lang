@@ -764,6 +764,101 @@ fn welcome_and_about() {
 }
 
 #[test]
+fn wide_integers_and_f32() {
+    let body = r#"let big = u128(340282366920938463463374607431768211455)
+    println("{big} {[big, 1]}"); println(big / 10); println(big % 1000000007)
+    let low = i128(-170141183460469231731687303715884105728)
+    println(low / 7); println(low % 7); println(low + 1)
+    try { println(i128("-3") * 4); println(u128("-3")) } catch e { println(e) }
+    println(float(big)); println(f32(low)); println(u128(3e38)); println(i128(-2.5))
+    var many = [i128(5), low, -3]; many.sort(); println(many); println(many[u128(1)])
+    for i in i128(9223372036854775807)..=9223372036854775808 { println(i * i) }"#;
+    assert_eq!(
+        output_of("wide", body),
+        "340282366920938463463374607431768211455 [340282366920938463463374607431768211455, 1]\n\
+         34028236692093846346337460743176821145\n279632276\n\
+         -24305883351495604533098186245126300818\n-2\n\
+         -170141183460469231731687303715884105727\n-12\ncannot convert \"-3\" to `u128`\n3.402823669209385e38\n\
+         -1.7014118e38\n300000000000000012135895401846682943488\n-2\n\
+         [-170141183460469231731687303715884105728, -3, 5]\n-3\n\
+         85070591730234615847396907784232501249\n85070591730234615865843651857942052864\n"
+    );
+
+    let body = r#"let x: f32 = 0.1; let sum = x + 0.2
+    println(sum); println(float(x)); println(f32(0.7)); println(int(f32(2.5))); println(-x)
+    var some = [f32(3.5), -1, 0.1]; some.sort(); println(some); println(some.find(0.1))
+    try { println(f32("3.4028235e38")) } catch e { println(e) }; println(x < 0.2); let huge = 1e300; println(f32(huge)); println(x / 3)"#;
+    assert_eq!(
+        output_of("f32", body),
+        "0.3\n0.10000000149011612\n0.7\n2\n-0.1\n[-1.0, 0.1, 3.5]\n1\n3.4028235e38\ntrue\n\
+         inf\n0.033333335\n"
+    );
+}
+
+#[test]
+fn high_level_division_keeps_f32() {
+    let dir = workdir("f32_high");
+    let text = "x = f32(1)\nx /= 3\nprintln(x)\nprintln(1 / x)\nprintln(x / 1.5)\n\
+                half: f32 = 1 / 2\nprintln(half)\nprintln(x / 1.5 / float(1))\n";
+    fs::write(dir.join("t.aion"), text).unwrap();
+    let out = aion(&dir, &["run", "t.aion"]);
+    let expected = "0.33333334\n3.0\n0.22222222\n0.5\n0.2222222238779068\n";
+    assert_eq!(
+        (stdout(&out).as_str(), stderr(&out).as_str()),
+        (expected, "")
+    );
+}
+
+#[test]
+fn wide_integers_panic_when_they_do_not_fit() {
+    let max = "170141183460469231731687303715884105727";
+    for (name, body, message) in [
+        (
+            "add",
+            format!("println(i128({max}) + one)"),
+            "integer overflow",
+        ),
+        (
+            "mul",
+            format!("println(i128({max}) * (one + 1))"),
+            "integer overflow",
+        ),
+        (
+            "neg",
+            "println(-(-i128(2) * 85070591730234615865843651857942052864 * one))".into(),
+            "integer overflow",
+        ),
+        ("div", "println(one / (one - 1))".into(), "division by zero"),
+        (
+            "fit",
+            "println(u128(-one))".into(),
+            "value does not fit in `u128`",
+        ),
+        (
+            "narrow",
+            "println(int(one * 9223372036854775808))".into(),
+            "value does not fit in `int`",
+        ),
+        (
+            "index",
+            "println([1][one * 18446744073709551616])".into(),
+            "index out of range",
+        ),
+    ] {
+        let out = run_main(
+            &format!("wide_{name}"),
+            &format!("let one = i128(1)\n{body}"),
+        );
+        let expected = format!("panic: {message} at t.aion:3:");
+        assert!(
+            stderr(&out).starts_with(&expected),
+            "{body}: {}",
+            stderr(&out)
+        );
+    }
+}
+
+#[test]
 fn strings_can_be_built_at_run_time() {
     let body = r#"let name = "Ana"
     var s = "Olá, " + name + "!"

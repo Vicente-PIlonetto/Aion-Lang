@@ -13,6 +13,9 @@ const PRELUDE: &str = "\
 declare void @aion_rt_print_int(i64)
 declare void @aion_rt_print_uint(i64)
 declare void @aion_rt_print_float(double)
+declare void @aion_rt_print_f32(float)
+declare void @aion_rt_print_i128(i64, i64)
+declare void @aion_rt_print_u128(i64, i64)
 declare void @aion_rt_print_bool(i32)
 declare void @aion_rt_print_string(ptr)
 declare void @aion_rt_end_line()
@@ -24,6 +27,9 @@ declare i32 @aion_rt_string_equals(ptr, ptr)
 declare ptr @aion_rt_string_from_int(i64)
 declare ptr @aion_rt_string_from_uint(i64)
 declare ptr @aion_rt_string_from_float(double)
+declare ptr @aion_rt_string_from_f32(float)
+declare ptr @aion_rt_string_from_i128(i64, i64)
+declare ptr @aion_rt_string_from_u128(i64, i64)
 declare ptr @aion_rt_string_from_bool(i32)
 declare ptr @aion_rt_string_from_list(ptr)
 declare ptr @aion_rt_string_quote(ptr)
@@ -46,6 +52,7 @@ declare void @aion_rt_raised(ptr, i64)
 declare ptr @aion_rt_take_error()
 declare i64 @aion_rt_int_from_string(ptr, i64, i64, ptr, i64)
 declare double @aion_rt_float_from_string(ptr, ptr, i64)
+declare float @aion_rt_f32_from_string(ptr, ptr, i64)
 declare void @aion_rt_last_raised(ptr, ptr)
 declare void @aion_rt_unhandled(ptr)
 declare void @aion_rt_start(i32, ptr)
@@ -266,7 +273,7 @@ fn define_element(module: &mut Module, id: ListId) -> String {
     let kind = match ty {
         Type::Int(IntType { signed: true, .. }) => 1,
         Type::Int(_) | Type::Bool => 2,
-        Type::Float => 3,
+        Type::Float(_) => 3,
         Type::String => 4,
         Type::List(_) => 5,
         _ => 0,
@@ -279,6 +286,9 @@ fn define_element(module: &mut Module, id: ListId) -> String {
     );
     code
 }
+
+/// The types of two numbers of 128 bits, as `halves` gives them.
+const HALVES: &str = "i64, i64, i64, i64";
 
 const OUT_OF_RANGE: &str = "index out of range";
 
@@ -1129,6 +1139,24 @@ impl<'m, 'a> Body<'m, 'a> {
         if int.bits == 64 {
             return value;
         }
+        if int.bits == 128 {
+            // No list is as long as these limits, so the index stays out of range.
+            let sign = sign_letter(int);
+            let mut value = value;
+            for (name, limit) in [("min", i128::from(i64::MAX)), ("max", i128::from(i64::MIN))] {
+                if name == "max" && !int.signed {
+                    continue;
+                }
+                let intrinsic = format!("@llvm.{sign}{name}.i128");
+                self.module
+                    .intrinsics
+                    .insert(format!("declare i128 {intrinsic}(i128, i128)\n"));
+                value = self.assign(&format!(
+                    "call i128 {intrinsic}(i128 {value}, i128 {limit})"
+                ));
+            }
+            return self.assign(&format!("trunc i128 {value} to i64"));
+        }
         let extend = if int.signed { "sext" } else { "zext" };
         let narrow = llvm_type(index.value.ty);
         self.assign(&format!("{extend} {narrow} {value} to i64"))
@@ -1503,7 +1531,7 @@ impl<'m, 'a> Body<'m, 'a> {
                 let value = self.value(operand);
                 match expr.ty {
                     Type::Int(int) => self.checked("sub", int, "0", &value, expr.span),
-                    _ => self.assign(&format!("fneg double {value}")),
+                    ty => self.assign(&format!("fneg {} {value}", llvm_type(ty))),
                 }
             }
             ExprKind::Not(operand) => {
@@ -1517,8 +1545,8 @@ impl<'m, 'a> Body<'m, 'a> {
                     let is_zero = self.compare(CompareOp::Eq, rhs.ty, &right, "0");
                     self.panic_if(&is_zero, "division by zero", expr.span);
                 }
-                let left = self.convert(&left, lhs.ty, Type::Float, expr.span);
-                let right = self.convert(&right, rhs.ty, Type::Float, expr.span);
+                let left = self.convert(&left, lhs.ty, Type::FLOAT, expr.span);
+                let right = self.convert(&right, rhs.ty, Type::FLOAT, expr.span);
                 self.assign(&format!("fdiv double {left}, {right}"))
             }
             ExprKind::Arith(op, lhs, rhs) => {
@@ -1526,7 +1554,8 @@ impl<'m, 'a> Body<'m, 'a> {
                 let rhs = self.value(rhs);
                 match expr.ty {
                     Type::Int(int) => self.int_arith(*op, int, &lhs, &rhs, expr.span),
-                    _ => {
+                    ty => {
+                        let llvm = llvm_type(ty);
                         let instruction = match op {
                             ArithOp::FloorDiv => "call double @aion_rt_floor_div(",
                             ArithOp::FloorRem => "call double @aion_rt_floor_rem(",
@@ -1537,9 +1566,15 @@ impl<'m, 'a> Body<'m, 'a> {
                             ArithOp::Rem => "frem",
                         };
                         if instruction.ends_with('(') {
-                            self.assign(&format!("{instruction}double {lhs}, double {rhs})"))
+                            // For `f32` too: rounding the more exact result once more
+                            // gives the nearest value.
+                            let lhs = self.convert(&lhs, ty, Type::FLOAT, expr.span);
+                            let rhs = self.convert(&rhs, ty, Type::FLOAT, expr.span);
+                            let result =
+                                self.assign(&format!("{instruction}double {lhs}, double {rhs})"));
+                            self.convert(&result, Type::FLOAT, ty, expr.span)
                         } else {
-                            self.assign(&format!("{instruction} double {lhs}, {rhs}"))
+                            self.assign(&format!("{instruction} {llvm} {lhs}, {rhs}"))
                         }
                     }
                 }
@@ -1675,6 +1710,10 @@ impl<'m, 'a> Body<'m, 'a> {
 
     fn typed_argument(&mut self, value: &str, ty: Type) -> (&'static str, String) {
         match ty {
+            Type::Int(int) if int.bits == 128 => {
+                let kind = if int.signed { "i128" } else { "u128" };
+                (kind, self.halves(value))
+            }
             Type::Int(int) => {
                 let (kind, extend) = if int.signed {
                     ("int", "sext")
@@ -1689,7 +1728,8 @@ impl<'m, 'a> Body<'m, 'a> {
                 };
                 (kind, format!("i64 {wide}"))
             }
-            Type::Float => ("float", format!("double {value}")),
+            Type::Float(32) => ("f32", format!("float {value}")),
+            Type::Float(_) => ("float", format!("double {value}")),
             Type::Bool => {
                 let wide = self.assign(&format!("zext i1 {value} to i32"));
                 ("bool", format!("i32 {wide}"))
@@ -1700,6 +1740,42 @@ impl<'m, 'a> Body<'m, 'a> {
                 unreachable!("type checking rejects printing structs and `void`")
             }
         }
+    }
+
+    /// Splits a number of 128 bits into arguments for the runtime, the low half first.
+    /// How C takes the whole number differs between systems.
+    fn halves(&mut self, value: &str) -> String {
+        let low = self.assign(&format!("trunc i128 {value} to i64"));
+        let high = self.assign(&format!("lshr i128 {value}, 64"));
+        let high = self.assign(&format!("trunc i128 {high} to i64"));
+        format!("i64 {low}, i64 {high}")
+    }
+
+    /// Calls a function of the runtime that leaves its result of 128 bits in memory. Also
+    /// returns the `i32` that it gives.
+    fn call_wide(&mut self, name: &str, arguments: &str, types: &str) -> (String, String) {
+        // The memory is taken in a function of its own, since a loop would take it again
+        // each time.
+        let parameters: Vec<_> = types.split(", ").collect();
+        let numbered: Vec<_> = (0..parameters.len())
+            .map(|i| format!("{} %{i}", parameters[i]))
+            .collect();
+        let numbered = numbered.join(", ");
+        self.module.intrinsics.insert(format!(
+            "declare i32 @aion_rt_{name}(ptr, {types})\n\
+             define internal {{ i128, i32 }} @aion.{name}({numbered}) {{\n  \
+             %place = alloca i128, align 16\n  \
+             %code = call i32 @aion_rt_{name}(ptr %place, {numbered})\n  \
+             %value = load i128, ptr %place, align 16\n  \
+             %half = insertvalue {{ i128, i32 }} undef, i128 %value, 0\n  \
+             %pair = insertvalue {{ i128, i32 }} %half, i32 %code, 1\n  \
+             ret {{ i128, i32 }} %pair\n}}\n"
+        ));
+        let pair = self.assign(&format!("call {{ i128, i32 }} @aion.{name}({arguments})"));
+        (
+            self.assign(&format!("extractvalue {{ i128, i32 }} {pair}, 0")),
+            self.assign(&format!("extractvalue {{ i128, i32 }} {pair}, 1")),
+        )
     }
 
     /// Emits `&&` or `||`. `decisive` is the left value that settles the
@@ -1752,8 +1828,8 @@ impl<'m, 'a> Body<'m, 'a> {
         let is_equality = matches!(op, CompareOp::Eq | CompareOp::Ne);
         let (instruction, prefix) = match ty {
             // Every comparison with NaN is false, except `!=`.
-            Type::Float if op == CompareOp::Ne => ("fcmp", "u"),
-            Type::Float => ("fcmp", "o"),
+            Type::Float(_) if op == CompareOp::Ne => ("fcmp", "u"),
+            Type::Float(_) => ("fcmp", "o"),
             _ if is_equality => ("icmp", ""),
             Type::Int(IntType { signed: false, .. }) => ("icmp", "u"),
             _ => ("icmp", "s"),
@@ -1792,7 +1868,7 @@ impl<'m, 'a> Body<'m, 'a> {
                 let divisor = self.assign(&format!(
                     "select i1 {is_minus_one}, {ty_name} 1, {ty_name} {rhs}"
                 ));
-                let rest = self.assign(&format!("srem {ty_name} {lhs}, {divisor}"));
+                let rest = self.raw_divide("rem", ty, lhs, &divisor);
                 // Where the remainder has the other sign than the right side, the
                 // result was cut off upwards.
                 let signs = self.assign(&format!("xor {ty_name} {rest}, {rhs}"));
@@ -1823,6 +1899,14 @@ impl<'m, 'a> Body<'m, 'a> {
         span: Span,
     ) -> String {
         let sign = sign_letter(ty);
+        if ty.bits == 128 && operation == "mul" {
+            let arguments = format!("{}, {}", self.halves(lhs), self.halves(rhs));
+            let name = format!("{sign}mul");
+            let (product, overflow) = self.call_wide(&name, &arguments, HALVES);
+            let overflow = self.assign(&format!("icmp ne i32 {overflow}, 0"));
+            self.panic_if(&overflow, "integer overflow", span);
+            return product;
+        }
         let ty = llvm_type(Type::Int(ty));
         let pair_type = format!("{{ {ty}, i1 }}");
         let intrinsic = format!("@llvm.{sign}{operation}.with.overflow.{ty}");
@@ -1840,7 +1924,7 @@ impl<'m, 'a> Body<'m, 'a> {
 
     /// Emits a division or remainder, guarding the cases LLVM leaves undefined.
     fn divide(&mut self, operation: &str, ty: IntType, lhs: &str, rhs: &str, span: Span) -> String {
-        let sign = sign_letter(ty);
+        let int = ty;
         let min = ty.min();
         let is_signed = ty.signed;
         let ty = llvm_type(Type::Int(ty));
@@ -1853,11 +1937,23 @@ impl<'m, 'a> Body<'m, 'a> {
             let overflow = self.assign(&format!("and i1 {lhs_is_min}, {rhs_is_minus_one}"));
             self.panic_if(&overflow, "integer overflow", span);
         }
+        self.raw_divide(operation, int, lhs, rhs)
+    }
+
+    /// Emits a division or remainder of values that allow it. Not every system has the
+    /// functions that LLVM would call for 128 bits.
+    fn raw_divide(&mut self, operation: &str, ty: IntType, lhs: &str, rhs: &str) -> String {
+        let sign = sign_letter(ty);
+        if ty.bits == 128 {
+            let arguments = format!("{}, {}", self.halves(lhs), self.halves(rhs));
+            return self
+                .call_wide(&format!("{sign}{operation}"), &arguments, HALVES)
+                .0;
+        }
+        let ty = llvm_type(Type::Int(ty));
         self.assign(&format!("{sign}{operation} {ty} {lhs}, {rhs}"))
     }
 
-    /// Emits a conversion between two number types, with a panic if the value
-    /// does not fit.
     /// The name of a type of number as the current file writes it.
     fn number_name(&self, ty: Type) -> String {
         let program = self.module.program;
@@ -1865,13 +1961,25 @@ impl<'m, 'a> Body<'m, 'a> {
         match ty {
             Type::Int(int) if is_sized => int.sized_name(),
             Type::Int(int) => int.to_string(),
+            Type::Float(32) => "f32".to_string(),
             _ => if is_sized { "f64" } else { "float" }.to_string(),
         }
     }
 
+    /// Emits a conversion between two number types, or from a string, with a panic if the
+    /// value does not fit.
     fn convert(&mut self, value: &str, from: Type, to: Type, span: Span) -> String {
         let (from_llvm, to_llvm) = (llvm_type(from), llvm_type(to));
         match (from, to) {
+            (Type::String, Type::Int(target)) if target.bits == 128 => {
+                let name = self.number_name(to);
+                let constant = self.module.constant(&name);
+                let function = format!("{name}_from_string");
+                let arguments = format!("ptr {value}, ptr {constant}, i64 {}", name.len());
+                let (number, _) = self.call_wide(&function, &arguments, "ptr, ptr, i64");
+                self.check_runtime_error(span);
+                number
+            }
             (Type::String, Type::Int(target)) => {
                 // The limits are passed as 64 bits, whatever their sign.
                 let name = self.number_name(to);
@@ -1892,8 +2000,13 @@ impl<'m, 'a> Body<'m, 'a> {
             (Type::String, _) => {
                 let name = self.number_name(to);
                 let constant = self.module.constant(&name);
+                let kind = if to == Type::Float(32) {
+                    "f32"
+                } else {
+                    "float"
+                };
                 let number = self.assign(&format!(
-                    "call double @aion_rt_float_from_string(ptr {value}, ptr {constant}, i64 {})",
+                    "call {to_llvm} @aion_rt_{kind}_from_string(ptr {value}, ptr {constant}, i64 {})",
                     name.len()
                 ));
                 self.check_runtime_error(span);
@@ -1903,13 +2016,13 @@ impl<'m, 'a> Body<'m, 'a> {
                 let name = self.number_name(to);
                 let mut limits = Vec::new();
                 if source.min() < target.min() {
-                    limits.push((CompareOp::Lt, target.min()));
+                    limits.push((CompareOp::Lt, target.min().to_string()));
                 }
                 if source.max() > target.max() {
-                    limits.push((CompareOp::Gt, target.max()));
+                    // Below the largest value of a type of at most 128 bits, so it fits.
+                    limits.push((CompareOp::Gt, int_constant(target.max() as i128, from)));
                 }
                 for (op, limit) in limits {
-                    let limit = int_constant(limit, from);
                     let outside = self.compare(op, from, value, &limit);
                     self.panic_if(&outside, &format!("value does not fit in `{name}`"), span);
                 }
@@ -1921,24 +2034,49 @@ impl<'m, 'a> Body<'m, 'a> {
                 };
                 self.assign(&format!("{instruction} {from_llvm} {value} to {to_llvm}"))
             }
+            (Type::Int(source), _) if source.bits == 128 => {
+                let name = format!("{to_llvm}_from_{}", source.sized_name());
+                let halves = self.halves(value);
+                self.module
+                    .intrinsics
+                    .insert(format!("declare {to_llvm} @aion_rt_{name}(i64, i64)\n"));
+                self.assign(&format!("call {to_llvm} @aion_rt_{name}({halves})"))
+            }
             (Type::Int(source), _) => {
                 let sign = sign_letter(source);
-                self.assign(&format!("{sign}itofp {from_llvm} {value} to double"))
+                self.assign(&format!("{sign}itofp {from_llvm} {value} to {to_llvm}"))
             }
             (_, Type::Int(target)) => {
                 // Cutting off the fraction first makes both limits exact: each
                 // is zero or a power of two. NaN fails the comparisons.
-                let whole = self.truncate(value);
+                let value = self.convert(value, from, Type::FLOAT, span);
+                let whole = self.truncate(&value);
                 let min = float_constant(target.min() as f64);
-                let end = float_constant((target.max() + 1) as f64);
-                let above = self.compare(CompareOp::Ge, Type::Float, &whole, &min);
-                let below = self.compare(CompareOp::Lt, Type::Float, &whole, &end);
+                let end = float_constant(2f64.powi(if target.signed {
+                    target.bits as i32 - 1
+                } else {
+                    target.bits as i32
+                }));
+                let above = self.compare(CompareOp::Ge, Type::FLOAT, &whole, &min);
+                let below = self.compare(CompareOp::Lt, Type::FLOAT, &whole, &end);
                 let fits = self.assign(&format!("and i1 {above}, {below}"));
                 let outside = self.assign(&format!("xor i1 {fits}, true"));
                 let name = self.number_name(to);
                 self.panic_if(&outside, &format!("value does not fit in `{name}`"), span);
                 let sign = sign_letter(target);
+                if target.bits == 128 {
+                    let name = format!("{}_from_double", target.sized_name());
+                    return self
+                        .call_wide(&name, &format!("double {whole}"), "double")
+                        .0;
+                }
                 self.assign(&format!("fpto{sign}i double {whole} to {to_llvm}"))
+            }
+            (Type::Float(32), Type::Float(64)) => {
+                self.assign(&format!("fpext float {value} to double"))
+            }
+            (Type::Float(64), Type::Float(32)) => {
+                self.assign(&format!("fptrunc double {value} to float"))
             }
             _ => value.to_string(),
         }
@@ -2003,12 +2141,13 @@ fn int_constant(value: i128, ty: Type) -> String {
         Type::Int(IntType {
             bits,
             signed: false,
-        }) if value >= 1 << (bits - 1) => (value - (1 << bits)).to_string(),
+        }) if bits < 128 && value >= 1 << (bits - 1) => (value - (1 << bits)).to_string(),
         _ => value.to_string(),
     }
 }
 
-/// Writes the bits of a `float` in hexadecimal, as decimals might be rounded.
+/// Writes the bits of a `float` in hexadecimal, as decimals might be rounded. LLVM also
+/// takes those of 64 bits for `f32`, if the value has the same in both.
 fn float_constant(value: f64) -> String {
     format!("0x{:016X}", value.to_bits())
 }
@@ -2056,8 +2195,10 @@ fn llvm_type(ty: Type) -> Cow<'static, str> {
         Type::Int(IntType { bits: 8, .. }) => "i8",
         Type::Int(IntType { bits: 16, .. }) => "i16",
         Type::Int(IntType { bits: 32, .. }) => "i32",
+        Type::Int(IntType { bits: 128, .. }) => "i128",
         Type::Int(_) => "i64",
-        Type::Float => "double",
+        Type::Float(32) => "float",
+        Type::Float(_) => "double",
         Type::Bool => "i1",
         // An object of the runtime.
         Type::String | Type::List(_) => "ptr",

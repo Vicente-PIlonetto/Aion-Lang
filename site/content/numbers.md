@@ -95,6 +95,28 @@ cannot convert "forty-two" to `int`
 
 Numbers written in the code adapt to what is around them, so `half: float = 1 / 2` is `0.5` and `items + 1` works for any whole number type.
 
+## Other sizes
+
+`i8`, `i16`, `i32`, `i64` and `i128` hold whole numbers of that many bits, and `u8` to `u128` those without a sign. `int` is `i64` by another name, and `uint` is `u64`.
+
+`f32` takes half the memory of a `float` and keeps about 7 digits instead of 15. Dividing two of them gives an `f32`:
+
+```aion
+println(u128(340282366920938463463374607431768211455))
+third: f32 = 1.0
+third /= 3
+println(third)
+println(1.0 / 3)
+```
+
+```output
+340282366920938463463374607431768211455
+0.33333334
+0.3333333333333333
+```
+
+Multiplying and dividing 128-bit numbers takes several times longer than with 64 bits.
+
 ## Ways to write them
 
 ```aion

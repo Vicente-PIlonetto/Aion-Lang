@@ -515,7 +515,7 @@ impl<'a> Lexer<'a> {
     }
 
     fn integer(&mut self, start: usize, digits: &str, radix: u32) -> TokenKind {
-        match u64::from_str_radix(digits, radix) {
+        match u128::from_str_radix(digits, radix) {
             Ok(value) => TokenKind::Int(value),
             Err(_) => {
                 self.error(start, "integer literal is too large");

@@ -160,6 +160,37 @@ fn integer_literals_must_fit() {
     let too_large = ["integer literal does not fit in `int`"];
     assert_eq!(errors_in_main("9223372036854775808"), too_large);
     assert_eq!(errors_in_main("-9223372036854775809"), too_large);
+    let limits = "fn main() { u128(340282366920938463463374607431768211455)
+        i128(-170141183460469231731687303715884105728)
+        9223372036854775808 + i128(1) }";
+    assert!(check(limits).is_ok());
+    let above = "i128(170141183460469231731687303715884105728)\nu128(-1)";
+    assert_eq!(
+        errors_in_main(above),
+        [
+            "integer literal does not fit in `i128`",
+            "integer literal does not fit in `u128`",
+        ]
+    );
+}
+
+#[test]
+fn literals_become_f32() {
+    let program = check("fn main() { let x: f32 = 0.1; x * 2 }").unwrap();
+    let expected = ExprKind::Float(f64::from(0.1f32));
+    let is_rounded = program.functions[0]
+        .body
+        .iter()
+        .any(|stmt| matches!(stmt, Stmt::Store { value, .. } if value.kind == expected));
+    assert!(is_rounded, "{:?}", program.functions[0].body);
+    assert_eq!(
+        errors_in_main("let x: f32 = 1e39\nlet y: f32 = 16777217\nf32(1) + float(1)"),
+        [
+            "floating-point literal does not fit in `f32`",
+            "integer literal has no exact `f32` value",
+            "operator `+` cannot be applied to `f32` and `float`",
+        ]
+    );
 }
 
 #[test]

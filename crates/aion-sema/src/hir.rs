@@ -6,8 +6,8 @@ use aion_diagnostics::Span;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Type {
     Int(IntType),
-    /// 64-bit IEEE 754 floating point.
-    Float,
+    /// IEEE 754 floating point of 32 or 64 bits.
+    Float(u32),
     Bool,
     String,
     /// Copied as a whole, with all its fields.
@@ -19,7 +19,7 @@ pub enum Type {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct IntType {
-    /// 8, 16, 32 or 64.
+    /// 8, 16, 32, 64 or 128.
     pub bits: u32,
     pub signed: bool,
 }
@@ -27,25 +27,28 @@ pub struct IntType {
 impl IntType {
     pub fn min(self) -> i128 {
         if self.signed {
-            -(1 << (self.bits - 1))
+            i128::MIN >> (128 - self.bits)
         } else {
             0
         }
     }
 
-    pub fn max(self) -> i128 {
+    pub fn max(self) -> u128 {
         let value_bits = if self.signed {
             self.bits - 1
         } else {
             self.bits
         };
-        (1 << value_bits) - 1
+        u128::MAX >> (128 - value_bits)
     }
 }
 
 impl Type {
     /// The type of integers when nothing else decides: 64 bits, signed.
     pub const INT: Type = Type::signed(64);
+
+    /// The same for numbers with a fraction.
+    pub const FLOAT: Type = Type::Float(64);
 
     pub(crate) const fn signed(bits: u32) -> Type {
         Type::Int(IntType { bits, signed: true })
@@ -64,11 +67,14 @@ impl Type {
             "i8" => Type::signed(8),
             "i16" => Type::signed(16),
             "i32" => Type::signed(32),
+            "i128" => Type::signed(128),
             "uint" | "u64" => Type::unsigned(64),
             "u8" => Type::unsigned(8),
             "u16" => Type::unsigned(16),
             "u32" => Type::unsigned(32),
-            "float" | "f64" => Type::Float,
+            "u128" => Type::unsigned(128),
+            "f32" => Type::Float(32),
+            "float" | "f64" => Type::FLOAT,
             "bool" => Type::Bool,
             "string" => Type::String,
             "void" => Type::Void,
@@ -77,7 +83,7 @@ impl Type {
     }
 
     pub fn is_number(self) -> bool {
-        matches!(self, Type::Int(_) | Type::Float)
+        matches!(self, Type::Int(_) | Type::Float(_))
     }
 }
 
@@ -258,7 +264,8 @@ pub struct Expr {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum ExprKind {
-    /// Within the range of the expression's integer type.
+    /// Within the range of the expression's integer type. The largest values of `u128`
+    /// do not fit here, and stand as the negative number with the same bits.
     Int(i128),
     Float(f64),
     Bool(bool),
@@ -271,7 +278,7 @@ pub enum ExprKind {
     /// Arithmetic on two numbers of the same type. For integers it panics on
     /// overflow and on division by zero; `float` follows IEEE 754.
     Arith(ArithOp, Box<Expr>, Box<Expr>),
-    /// Divides two numbers, whose types may differ, as `float`. Panics if the right
+    /// Divides two numbers, whose types may differ, as 64-bit `float`. Panics if the right
     /// one is an integer and zero.
     Quotient(Box<Expr>, Box<Expr>),
     /// Both operands have the same type: a number, or any type for `Eq` and

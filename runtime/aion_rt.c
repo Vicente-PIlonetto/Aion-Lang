@@ -59,13 +59,193 @@ void aion_rt_print_uint(uint64_t value) {
     printf("%" PRIu64, value);
 }
 
+/* Numbers of 128 bits come from the program in two halves, the low one first, and go back
+ * through memory. Dividing them, or converting them to and from `double`, would call
+ * functions that not every system has, so that is done here. */
+typedef unsigned __int128 Wide;
+
+static Wide wide(uint64_t low, uint64_t high) {
+    return (Wide)high << 64 | low;
+}
+
+static Wide distance_from_zero(Wide value, _Bool *is_negative) {
+    *is_negative = value >> 127 != 0;
+    return *is_negative ? 0 - value : value;
+}
+
+static Wide divide_wide(Wide left, Wide right, Wide *rest) {
+    if ((left | right) >> 64 == 0) {
+        *rest = (uint64_t)left % (uint64_t)right;
+        return (uint64_t)left / (uint64_t)right;
+    }
+    Wide quotient = 0, over = 0;
+    for (int bit = 127; bit >= 0; bit--) {
+        /* What moves out at the top makes it larger than any divisor. */
+        _Bool is_larger = over >> 127 != 0;
+        over = over << 1 | (left >> bit & 1);
+        if (is_larger || over >= right) {
+            over -= right;
+            quotient |= (Wide)1 << bit;
+        }
+    }
+    *rest = over;
+    return quotient;
+}
+
+/* Returns whether the product does not fit. */
+static int32_t multiply_wide(Wide *out, Wide left, Wide right) {
+    uint64_t left_high = (uint64_t)(left >> 64), right_high = (uint64_t)(right >> 64);
+    /* At most one of these is not zero, unless the product does not fit. */
+    Wide middle = (Wide)left_high * (uint64_t)right + (Wide)right_high * (uint64_t)left;
+    Wide low = (Wide)(uint64_t)left * (uint64_t)right;
+    *out = low + (middle << 64);
+    return (left_high != 0 && right_high != 0) || middle >> 64 != 0 || *out < low;
+}
+
+int32_t aion_rt_umul(Wide *out, uint64_t a, uint64_t b, uint64_t c, uint64_t d) {
+    return multiply_wide(out, wide(a, b), wide(c, d));
+}
+
+int32_t aion_rt_smul(Wide *out, uint64_t a, uint64_t b, uint64_t c, uint64_t d) {
+    _Bool left_negative, right_negative;
+    Wide left = distance_from_zero(wide(a, b), &left_negative);
+    Wide right = distance_from_zero(wide(c, d), &right_negative);
+    int32_t is_over = multiply_wide(out, left, right);
+    _Bool is_negative = left_negative != right_negative;
+    is_over |= *out > ((Wide)1 << 127) - !is_negative;
+    if (is_negative) {
+        *out = 0 - *out;
+    }
+    return is_over;
+}
+
+int32_t aion_rt_udiv(Wide *out, uint64_t a, uint64_t b, uint64_t c, uint64_t d) {
+    Wide rest;
+    *out = divide_wide(wide(a, b), wide(c, d), &rest);
+    return 0;
+}
+
+int32_t aion_rt_urem(Wide *out, uint64_t a, uint64_t b, uint64_t c, uint64_t d) {
+    divide_wide(wide(a, b), wide(c, d), out);
+    return 0;
+}
+
+int32_t aion_rt_sdiv(Wide *out, uint64_t a, uint64_t b, uint64_t c, uint64_t d) {
+    _Bool left_negative, right_negative;
+    Wide left = distance_from_zero(wide(a, b), &left_negative), rest;
+    Wide quotient = divide_wide(left, distance_from_zero(wide(c, d), &right_negative), &rest);
+    *out = left_negative != right_negative ? 0 - quotient : quotient;
+    return 0;
+}
+
+int32_t aion_rt_srem(Wide *out, uint64_t a, uint64_t b, uint64_t c, uint64_t d) {
+    _Bool left_negative, right_negative;
+    Wide left = distance_from_zero(wide(a, b), &left_negative), rest;
+    divide_wide(left, distance_from_zero(wide(c, d), &right_negative), &rest);
+    *out = left_negative ? 0 - rest : rest;
+    return 0;
+}
+
+/* The highest 64 bits that matter, and how many were left out. If any of those was one,
+ * so is the last bit, which keeps the rounding that follows right. */
+static uint64_t shorten(Wide value, int *left_out) {
+    *left_out = 0;
+    _Bool has_more = 0;
+    while (value >> 64 != 0) {
+        has_more |= value & 1;
+        value >>= 1;
+        ++*left_out;
+    }
+    return (uint64_t)value | has_more;
+}
+
+double aion_rt_double_from_u128(uint64_t low, uint64_t high) {
+    int left_out;
+    uint64_t start = shorten(wide(low, high), &left_out);
+    return ldexp((double)start, left_out);
+}
+
+double aion_rt_double_from_i128(uint64_t low, uint64_t high) {
+    _Bool is_negative;
+    Wide value = distance_from_zero(wide(low, high), &is_negative);
+    double number = aion_rt_double_from_u128((uint64_t)value, (uint64_t)(value >> 64));
+    return is_negative ? -number : number;
+}
+
+float aion_rt_float_from_u128(uint64_t low, uint64_t high) {
+    int left_out;
+    uint64_t start = shorten(wide(low, high), &left_out);
+    return ldexpf((float)start, left_out);
+}
+
+float aion_rt_float_from_i128(uint64_t low, uint64_t high) {
+    _Bool is_negative;
+    Wide value = distance_from_zero(wide(low, high), &is_negative);
+    float number = aion_rt_float_from_u128((uint64_t)value, (uint64_t)(value >> 64));
+    return is_negative ? -number : number;
+}
+
+/* The program has checked that these whole numbers fit. */
+int32_t aion_rt_u128_from_double(Wide *out, double value) {
+    double high = floor(ldexp(value, -64));
+    *out = wide((uint64_t)(value - ldexp(high, 64)), (uint64_t)high);
+    return 0;
+}
+
+int32_t aion_rt_i128_from_double(Wide *out, double value) {
+    aion_rt_u128_from_double(out, fabs(value));
+    if (value < 0) {
+        *out = 0 - *out;
+    }
+    return 0;
+}
+
+/* Enough for the 39 digits of the largest number and a sign. */
+enum { WIDE_TEXT_SIZE = 40 };
+
+/* Writes the digits at the end of the text and returns where they start. */
+static int format_wide(Wide value, _Bool is_negative, char *out) {
+    int start = WIDE_TEXT_SIZE;
+    do {
+        Wide digit;
+        value = divide_wide(value, 10, &digit);
+        out[--start] = (char)('0' + (int)digit);
+    } while (value != 0);
+    if (is_negative) {
+        out[--start] = '-';
+    }
+    return start;
+}
+
+static int format_u128(uint64_t low, uint64_t high, char *out) {
+    return format_wide(wide(low, high), 0, out);
+}
+
+static int format_i128(uint64_t low, uint64_t high, char *out) {
+    _Bool is_negative;
+    Wide value = distance_from_zero(wide(low, high), &is_negative);
+    return format_wide(value, is_negative, out);
+}
+
+void aion_rt_print_u128(uint64_t low, uint64_t high) {
+    char text[WIDE_TEXT_SIZE];
+    int start = format_u128(low, high, text);
+    fwrite(text + start, 1, (size_t)(WIDE_TEXT_SIZE - start), stdout);
+}
+
+void aion_rt_print_i128(uint64_t low, uint64_t high) {
+    char text[WIDE_TEXT_SIZE];
+    int start = format_i128(low, high, text);
+    fwrite(text + start, 1, (size_t)(WIDE_TEXT_SIZE - start), stdout);
+}
+
 /* Enough for any `float`: a sign, 17 digits, a point and "e-324", or up to four
  * zeros after "0." instead of the exponent. */
 enum { FLOAT_TEXT_SIZE = 32 };
 
-/* Writes the shortest decimal that reads back as the same value, without a NUL,
- * and returns its length. */
-static int format_float(double value, char *out) {
+/* Writes the shortest decimal that reads back as the same value, as `f32` if it is one,
+ * without a NUL. Returns its length. */
+static int format_float(double value, _Bool is_f32, char *out) {
     if (isnan(value)) {
         memcpy(out, "nan", 3);
         return 3;
@@ -80,7 +260,7 @@ static int format_float(double value, char *out) {
     int precision = 0;
     do {
         snprintf(text, sizeof text, "%.*e", precision, value);
-    } while (strtod(text, NULL) != value && ++precision < 17);
+    } while ((is_f32 ? strtof(text, NULL) : strtod(text, NULL)) != value && ++precision < 17);
 
     char digits[18];
     int count = 0;
@@ -130,7 +310,12 @@ static int format_float(double value, char *out) {
 
 void aion_rt_print_float(double value) {
     char text[FLOAT_TEXT_SIZE];
-    fwrite(text, 1, (size_t)format_float(value, text), stdout);
+    fwrite(text, 1, (size_t)format_float(value, 0, text), stdout);
+}
+
+void aion_rt_print_f32(float value) {
+    char text[FLOAT_TEXT_SIZE];
+    fwrite(text, 1, (size_t)format_float(value, 1, text), stdout);
 }
 
 void aion_rt_print_bool(int32_t value) {
@@ -287,8 +472,26 @@ AionString *aion_rt_string_from_uint(uint64_t value) {
 
 AionString *aion_rt_string_from_float(double value) {
     char text[FLOAT_TEXT_SIZE];
-    int length = format_float(value, text);
+    int length = format_float(value, 0, text);
     return new_string(text, length, length);
+}
+
+AionString *aion_rt_string_from_f32(float value) {
+    char text[FLOAT_TEXT_SIZE];
+    int length = format_float(value, 1, text);
+    return new_string(text, length, length);
+}
+
+AionString *aion_rt_string_from_u128(uint64_t low, uint64_t high) {
+    char text[WIDE_TEXT_SIZE];
+    int start = format_u128(low, high, text), length = WIDE_TEXT_SIZE - start;
+    return new_string(text + start, length, length);
+}
+
+AionString *aion_rt_string_from_i128(uint64_t low, uint64_t high) {
+    char text[WIDE_TEXT_SIZE];
+    int start = format_i128(low, high, text), length = WIDE_TEXT_SIZE - start;
+    return new_string(text + start, length, length);
 }
 
 AionString *aion_rt_string_from_bool(int32_t value) {
@@ -374,7 +577,7 @@ typedef struct {
 enum AionKind { KIND_OTHER, KIND_SIGNED, KIND_UNSIGNED, KIND_FLOAT, KIND_STRING, KIND_LIST };
 
 /* A list, shared by counted references like a string. The compiler knows this
- * layout. The elements follow, aligned to 8 bytes, which is enough for all. */
+ * layout. The elements follow, aligned to 16 bytes, which is enough for all. */
 typedef struct AionList {
     int64_t references;
     int64_t length;
@@ -386,7 +589,7 @@ typedef struct AionList {
     const AionElement *element;
 } AionList;
 
-_Static_assert(sizeof(AionList) % 8 == 0, "elements must be aligned");
+_Static_assert(sizeof(AionList) % 16 == 0, "elements must be aligned");
 
 /* All lists without elements begin as this one, which never changes. */
 AionList aion_rt_empty_list = {-1, 0, {0}, NULL};
@@ -529,10 +732,14 @@ void aion_rt_list_close(AionList *list, int64_t index) {
 
 int32_t aion_rt_list_equals(const AionList *left, const AionList *right);
 
+static double float_at(const AionElement *element, const char *slot) {
+    return element->size == sizeof(float) ? *(const float *)slot : *(const double *)slot;
+}
+
 static _Bool same_elements(const AionElement *element, const char *left, const char *right) {
     switch (element->kind) {
     case KIND_FLOAT:
-        return *(const double *)left == *(const double *)right;
+        return float_at(element, left) == float_at(element, right);
     case KIND_STRING:
         return aion_rt_string_equals(*(AionString *const *)left, *(AionString *const *)right);
     case KIND_LIST:
@@ -565,7 +772,7 @@ int32_t aion_rt_list_equals(const AionList *left, const AionList *right) {
 static _Bool goes_before(const AionElement *element, const char *left, const char *right) {
     switch (element->kind) {
     case KIND_FLOAT: {
-        double a = *(const double *)left, b = *(const double *)right;
+        double a = float_at(element, left), b = float_at(element, right);
         return a < b || (b != b && a == a);
     }
     case KIND_STRING: {
@@ -580,14 +787,16 @@ static _Bool goes_before(const AionElement *element, const char *left, const cha
         case 1: return *(const int8_t *)left < *(const int8_t *)right;
         case 2: return *(const int16_t *)left < *(const int16_t *)right;
         case 4: return *(const int32_t *)left < *(const int32_t *)right;
-        default: return *(const int64_t *)left < *(const int64_t *)right;
+        case 8: return *(const int64_t *)left < *(const int64_t *)right;
+        default: return *(const __int128 *)left < *(const __int128 *)right;
         }
     default:
         switch (element->size) {
         case 1: return *(const uint8_t *)left < *(const uint8_t *)right;
         case 2: return *(const uint16_t *)left < *(const uint16_t *)right;
         case 4: return *(const uint32_t *)left < *(const uint32_t *)right;
-        default: return *(const uint64_t *)left < *(const uint64_t *)right;
+        case 8: return *(const uint64_t *)left < *(const uint64_t *)right;
+        default: return *(const Wide *)left < *(const Wide *)right;
         }
     }
 }
@@ -747,9 +956,10 @@ static void fail_to_convert(AionString *string, const char *type, int64_t type_l
     fail_about("cannot convert ", string, aion_rt_string_append(after, text_of("`")));
 }
 
-/* `max` is unsigned, for `u64`. The result has the bits of the number. */
-int64_t aion_rt_int_from_string(AionString *string, int64_t min, uint64_t max, const char *type,
-                                int64_t type_length) {
+/* `lowest` is the distance from zero that negative numbers may have. The result has the
+ * bits of the number. */
+static Wide parse_whole(AionString *string, Wide lowest, Wide max, const char *type,
+                        int64_t type_length) {
     const char *at = string->bytes;
     const char *end = at + string->length;
     trim(&at, &end);
@@ -757,13 +967,14 @@ int64_t aion_rt_int_from_string(AionString *string, int64_t min, uint64_t max, c
     if (at < end && (*at == '-' || *at == '+')) {
         at++;
     }
-    /* The distance from zero that is allowed on this side of it. */
-    uint64_t limit = negative ? 0 - (uint64_t)min : max;
-    uint64_t number = 0;
+    Wide limit = negative ? lowest : max;
+    Wide last_digit;
+    Wide limit_of_start = divide_wide(limit, 10, &last_digit);
+    Wide number = 0;
     int is_valid = at < end;
     for (; is_valid && at < end; at++) {
         uint64_t digit = (uint64_t)(*at - '0');
-        is_valid = is_digit(*at) && number <= limit / 10 && digit <= limit - number * 10;
+        is_valid = is_digit(*at) && number <= limit_of_start && digit <= limit - number * 10;
         number = number * 10 + digit;
     }
     if (!is_valid) {
@@ -771,12 +982,32 @@ int64_t aion_rt_int_from_string(AionString *string, int64_t min, uint64_t max, c
         return 0;
     }
     aion_rt_string_release(string);
-    return (int64_t)(negative ? 0 - number : number);
+    return negative ? 0 - number : number;
+}
+
+/* `max` is unsigned, for `u64`. */
+int64_t aion_rt_int_from_string(AionString *string, int64_t min, uint64_t max, const char *type,
+                                int64_t type_length) {
+    return (int64_t)(uint64_t)parse_whole(string, 0 - (uint64_t)min, max, type, type_length);
+}
+
+int32_t aion_rt_i128_from_string(Wide *out, AionString *string, const char *type,
+                                 int64_t type_length) {
+    Wide lowest = (Wide)1 << 127;
+    *out = parse_whole(string, lowest, lowest - 1, type, type_length);
+    return 0;
+}
+
+int32_t aion_rt_u128_from_string(Wide *out, AionString *string, const char *type,
+                                 int64_t type_length) {
+    *out = parse_whole(string, 0, ~(Wide)0, type, type_length);
+    return 0;
 }
 
 /* Takes what `format_float` writes, and what programs do. `strtod` alone would
  * also take hexadecimal numbers and other names. */
-double aion_rt_float_from_string(AionString *string, const char *type, int64_t type_length) {
+static double parse_float(AionString *string, _Bool is_f32, const char *type,
+                          int64_t type_length) {
     const char *at = string->bytes;
     const char *end = at + string->length;
     trim(&at, &end);
@@ -792,7 +1023,7 @@ double aion_rt_float_from_string(AionString *string, const char *type, int64_t t
     int is_valid = strcmp(digits, "inf") == 0 || strcmp(digits, "nan") == 0 ||
                    (*digits != 0 && strspn(digits, "0123456789.eE+-") == strlen(digits));
     char *rest = text;
-    double number = is_valid ? strtod(text, &rest) : 0;
+    double number = !is_valid ? 0 : is_f32 ? strtof(text, &rest) : strtod(text, &rest);
     is_valid = is_valid && rest == text + length;
     free(text);
     if (!is_valid) {
@@ -801,6 +1032,14 @@ double aion_rt_float_from_string(AionString *string, const char *type, int64_t t
     }
     aion_rt_string_release(string);
     return number;
+}
+
+double aion_rt_float_from_string(AionString *string, const char *type, int64_t type_length) {
+    return parse_float(string, 0, type, type_length);
+}
+
+float aion_rt_f32_from_string(AionString *string, const char *type, int64_t type_length) {
+    return (float)parse_float(string, 1, type, type_length);
 }
 
 /* The functions of `std.io`, declared in std/io.aion. */

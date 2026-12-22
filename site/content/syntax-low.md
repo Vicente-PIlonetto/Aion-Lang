@@ -68,7 +68,7 @@ error: variables need a type in low-level files
 
 ## Numbers
 
-The types are `i8`, `i16`, `i32` and `i64`, the same with `u` for numbers without a sign, and `f64` for numbers with a fraction. There is no `int` or `float` here. A whole number that nothing else decides is an `i32`.
+The types are `i8`, `i16`, `i32`, `i64` and `i128`, the same with `u` for numbers without a sign, and `f32` and `f64` for numbers with a fraction. There is no `int` or `float` here. A whole number that nothing else decides is an `i32`.
 
 `as` converts one number to another type, and `parse` reads a number from a text:
 

@@ -30,7 +30,7 @@ Give the main file only. The compiler finds the files it [imports](modules.md).
 
 `AION_CLANG` names the clang to use. Without it, the compiler looks for `clang` in your `PATH`.
 
-`NO_COLOR`, with any value, turns off the colors of `aion` and `aion about`. They also stay off
+`NO_COLOR`, with any value that is not empty, turns off the colors of `aion` and `aion about`. They also stay off
 when the output goes to a file or another program.
 
 ## Options of `check`

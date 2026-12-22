@@ -295,7 +295,7 @@ pub struct Expr {
 pub enum ExprKind {
     /// The magnitude as written. A minus sign is a separate `Unary` node, so
     /// range checking happens during semantic analysis.
-    Int(u64),
+    Int(u128),
     Float(f64),
     Bool(bool),
     Str(String),

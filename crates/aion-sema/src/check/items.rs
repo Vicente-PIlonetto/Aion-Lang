@@ -590,8 +590,9 @@ impl<'a> Checker<'a> {
         match ty {
             Type::Int(int) if self.is_low() => int.sized_name(),
             Type::Int(int) => int.to_string(),
-            Type::Float if self.is_low() => "f64".to_string(),
-            Type::Float => "float".to_string(),
+            Type::Float(32) => "f32".to_string(),
+            Type::Float(_) if self.is_low() => "f64".to_string(),
+            Type::Float(_) => "float".to_string(),
             Type::Bool => "bool".to_string(),
             Type::String => "string".to_string(),
             Type::Void => "void".to_string(),
