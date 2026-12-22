@@ -1194,14 +1194,38 @@ impl<'m, 'a> Body<'m, 'a> {
             }
             ExprKind::Print(arg, ends_line) => {
                 if let Some(arg) = arg {
-                    let (kind, argument) = self.runtime_argument(arg);
-                    self.line(&format!("call void @aion_rt_print_{kind}({argument})"));
+                    self.print(arg);
                 }
                 let end = if *ends_line { "end_line" } else { "show" };
                 self.line(&format!("call void @aion_rt_{end}()"));
                 return None;
             }
         })
+    }
+
+    /// Writes a value. The parts of a joined text are written one by one, without
+    /// joining them in memory, but only once all of them are known.
+    fn print(&mut self, arg: &Expr) {
+        let parts = match &arg.kind {
+            ExprKind::Concat(parts) => parts.as_slice(),
+            _ => std::slice::from_ref(arg),
+        };
+        let count = self.waiting.len();
+        let mut values = Vec::new();
+        for part in parts {
+            let part = match &part.kind {
+                ExprKind::ToString(operand) if !matches!(operand.ty, Type::List(_)) => operand,
+                _ => part,
+            };
+            let value = self.value(part);
+            self.hold(&value, part.ty);
+            values.push((value, part.ty));
+        }
+        self.waiting.truncate(count);
+        for (value, ty) in values {
+            let (kind, argument) = self.typed_argument(&value, ty);
+            self.line(&format!("call void @aion_rt_print_{kind}({argument})"));
+        }
     }
 
     /// Emits an expression as an argument for the runtime, which has one function

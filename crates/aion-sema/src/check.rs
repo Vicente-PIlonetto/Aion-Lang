@@ -17,6 +17,9 @@ use lists::EmptyLists;
 use results::Body;
 use structs::StepRef;
 
+/// The module of the library that lets a file below the high level use strings.
+const STRINGS: &str = "std.string";
+const NEEDS_STRINGS: &str = "strings need `import std.string` at this level";
 const PRINT: &str = "print";
 const PRINTLN: &str = "println";
 const LEN: &str = "len";
@@ -91,6 +94,7 @@ fn check_items(modules: &[Module]) -> (Option<hir::Program>, Vec<(usize, Diagnos
         returns_value: false,
         waits_for: Vec::new(),
         reports_cycles: false,
+        prints_text: false,
         decides_late: false,
         skipped_return: false,
         loops: Vec::new(),
@@ -103,6 +107,11 @@ fn check_items(modules: &[Module]) -> (Option<hir::Program>, Vec<(usize, Diagnos
 
     let structs = checker.structs.iter().map(Struct::lower).collect();
     let mut errors = checker.reported;
+    // Once for each file is enough.
+    let mut without_strings = HashSet::new();
+    errors.retain(|(module, error)| {
+        error.message != NEEDS_STRINGS || without_strings.insert(*module)
+    });
     if errors.is_empty() {
         errors.extend(checker.empty_lists.hidden.into_iter().take(1));
     }
@@ -202,6 +211,8 @@ struct Checker<'a> {
     waits_for: Vec<FunctionId>,
     /// Whether to report such uses, as they can never be resolved.
     reports_cycles: bool,
+    /// Whether the text about to be checked is printed, which builds no string.
+    prints_text: bool,
     /// Whether a `return` can decide the result type though one before it could not.
     decides_late: bool,
     /// Whether the type of a `return` before this point is unknown.
@@ -230,6 +241,24 @@ impl<'a> Checker<'a> {
 
     fn is_high(&self) -> bool {
         self.modules[self.module].program.level == ast::Level::High
+    }
+
+    /// Notes that a file names, keeps, builds or compares strings, which needs their
+    /// library below the high level. Printing, throwing and passing on do not.
+    fn uses_string(&mut self, span: Span) {
+        let module = &self.modules[self.module];
+        let is_allowed = self.is_high()
+            || module.name.starts_with("std.")
+            || module
+                .imports
+                .iter()
+                .any(|import| self.modules[*import].name == STRINGS);
+        if !is_allowed {
+            self.diagnostics.push(
+                Diagnostic::error(span, NEEDS_STRINGS)
+                    .with_help("without it, text can only be printed, thrown or passed on"),
+            );
+        }
     }
 
     fn is_function(&self, name: &str) -> bool {
@@ -689,6 +718,12 @@ impl<'a> Checker<'a> {
             self.error(name.span, format!("`{name_text}` is already declared"));
             return None;
         }
+        // The error of a `try` is there without asking for it.
+        if !matches!(kind, LocalKind::Error)
+            && ty.is_some_and(|ty| self.innermost(ty) == Type::String)
+        {
+            self.uses_string(name.span);
+        }
         let known = self.known.get(name.text.as_str()).copied().flatten();
         let is_kept = self.is_high() && matches!(kind, LocalKind::Var);
         if let Some((_, known)) =
@@ -1068,11 +1103,16 @@ impl<'a> Checker<'a> {
         let numbers = is_same && ty.is_number();
         let comparable = is_same && (ty.is_number() || matches!(ty, Type::Bool | Type::String));
 
+        if is_same && ty == Type::String && matches!(op, BinaryOp::Eq | BinaryOp::Ne) {
+            self.uses_string(span);
+        }
+
         let arith = |op, lhs, rhs| (hir::ExprKind::Arith(op, lhs, rhs), ty);
         let compare = |op, lhs, rhs| (hir::ExprKind::Compare(op, lhs, rhs), Type::Bool);
         Some(match (op, types) {
             (BinaryOp::Add, _) if numbers => arith(ArithOp::Add, lhs, rhs),
             (BinaryOp::Add, (Type::String, Type::String)) => {
+                self.uses_string(span);
                 (hir::ExprKind::Concat(vec![*lhs, *rhs]), Type::String)
             }
             (BinaryOp::Sub, _) if numbers => arith(ArithOp::Sub, lhs, rhs),
@@ -1192,6 +1232,8 @@ impl<'a> Checker<'a> {
 
         // An integer in `float(...)` stays one, so that the conversion rounds.
         let wanted = conversion.filter(|ty| *ty != Type::Float);
+        self.prints_text = conversion.is_none()
+            && matches!(args, [arg] if matches!(arg.value.kind, ast::ExprKind::Template(_)));
         let checked = self.arguments(args, &[wanted]);
         if let Some(ty) = conversion {
             return self.conversion(ty, callee, checked, span);
@@ -1219,6 +1261,9 @@ impl<'a> Checker<'a> {
     }
 
     fn template(&mut self, parts: &[ast::TemplatePart], span: Span) -> Option<hir::ExprKind> {
+        if !std::mem::take(&mut self.prints_text) {
+            self.uses_string(span);
+        }
         // All values are checked, to report the errors of each.
         let parts: Vec<Option<hir::Expr>> = parts
             .iter()
@@ -1330,6 +1375,7 @@ impl<'a> Checker<'a> {
         self.expect_args(&callee.text, 1, args.len(), span)?;
         let value = args.into_iter().next()??;
         if ty == Type::String {
+            self.uses_string(span);
             return Some((self.text_of(value)?.kind, ty));
         }
         if !value.ty.is_number() && value.ty != Type::String {

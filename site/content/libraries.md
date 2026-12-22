@@ -5,6 +5,7 @@ A library is a set of functions that a program can import. The standard library 
 | Module | For | How to use it |
 | --- | --- | --- |
 | `std.io` | The keyboard and files | [High](std-io-high.md), [medium](std-io-medium.md), [low](std-io-low.md) |
+| `std.string` | Text. At the medium and low levels, strings need it | [High](std-string-high.md), [medium](std-string-medium.md), [low](std-string-low.md) |
 
 Each library has one page for each [level](levels.md), with the examples written in the syntax of that level.
 

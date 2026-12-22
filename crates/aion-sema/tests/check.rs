@@ -8,9 +8,25 @@ fn check(text: &str) -> Result<Program, Vec<Diagnostic>> {
         .map_err(|errors| errors.into_iter().map(|(_, error)| error).collect())
 }
 
-/// Checks a program made of these modules. The first holds `main`.
+/// Checks a program made of these modules. The first holds `main`. All can use
+/// strings, whatever their level.
 fn check_modules(modules: &[(&str, &str)]) -> Result<Program, Vec<(usize, Diagnostic)>> {
-    let modules: Vec<Module> = modules
+    let mut modules = parse_modules(modules);
+    let library = modules.len();
+    for module in &mut modules {
+        module.imports.push(library);
+    }
+    modules.extend(parse_modules(&[("std.string", "")]));
+    aion_sema::check(&modules)
+}
+
+/// Like `check_modules`, with only the imports that are written.
+fn check_exactly(modules: &[(&str, &str)]) -> Result<Program, Vec<(usize, Diagnostic)>> {
+    aion_sema::check(&parse_modules(modules))
+}
+
+fn parse_modules(modules: &[(&str, &str)]) -> Vec<Module> {
+    modules
         .iter()
         .map(|(name, text)| {
             let out = aion_lexer::lex_at(text, Level::Medium);
@@ -30,8 +46,7 @@ fn check_modules(modules: &[(&str, &str)]) -> Result<Program, Vec<(usize, Diagno
                 imports,
             }
         })
-        .collect();
-    aion_sema::check(&modules)
+        .collect()
 }
 
 fn first_expr(program: &Program) -> &Expr {
@@ -1544,4 +1559,61 @@ fn high_level_functions_that_can_fail_are_found() {
     let errors = check(text).unwrap_err();
     assert_eq!(errors.len(), 1);
     assert_eq!(errors[0].message, "`b` may have no value here");
+}
+
+#[test]
+fn strings_need_their_library_below_the_high_level() {
+    let io = "levelDefine: low\npublic fn read() -> string { return \"\" }\npublic fn all() -> list[string] { return [\"\"] }\npublic fn take(text: string) { }";
+    let found = |text: &str| {
+        let errors = check_exactly(&[
+            ("main", text),
+            ("std.io", io),
+            ("std.string", "levelDefine: low"),
+        ]);
+        errors.err().unwrap_or_default()
+    };
+    let message = "strings need `import std.string` at this level";
+    for level in ["medium", "low"] {
+        for body in [
+            "fn main() { }\nfn f(a: string) { }",
+            "fn main() { }\nfn f() -> list[string] { return [] }",
+            "struct A { a: string }\nfn main() { }",
+            "enum A { B(a: string) }\nfn main() { }",
+            "fn main() { let a: string = \"a\"; let b: string = \"b\" }",
+            "fn main() { for a in io.all() { } }",
+            "fn main() { println(\"a\" + \"b\") }",
+            "fn main() { println(\"a\" == \"b\") }",
+            "fn main() { println(io.read() != \"b\") }",
+            "fn main() { println(string(1)) }",
+            "fn main() { io.take(\"{1}\") }",
+            "fn main() { println(\"{\"{1}\"}\") }",
+            "fn main() throws { throw \"a{1}\" }",
+            "fn main() { match io.read() { \"a\" => return\nelse => return } }",
+        ] {
+            let text = format!("levelDefine: {level}\nimport std.io\n{body}");
+            let errors = found(&text);
+            // One for each file is enough.
+            assert_eq!(errors.len(), 1, "{text}: {errors:?}");
+            assert_eq!(errors[0].1.message, message, "{text}");
+            assert_eq!(
+                found(&text.replace("std.io\n", "std.io\nimport std.string\n")),
+                [],
+                "{text}"
+            );
+        }
+        for body in [
+            "println(\"a\")\nprint(\"{1} {true} {io.read()} {io.all()}\")",
+            "println(io.read())\nio.take(\"a\")\nio.take(io.read())",
+            "try { throw \"a\" } catch e { println(e)\nprintln(\"no: {e}\")\nio.take(e) }",
+            "try { throw \"a\" } catch e { try { throw e } catch { } }",
+            "println(int(io.read()))",
+        ] {
+            let text =
+                format!("levelDefine: {level}\nimport std.io\nfn main() throws {{\n{body}\n}}");
+            assert_eq!(found(&text), [], "{text}");
+        }
+    }
+    let inferred = "levelDefine: medium\nimport std.io\nfn main() { let a = io.read() }";
+    assert_eq!(found(inferred)[0].1.message, message);
+    assert_eq!(found("levelDefine: high\na = \"b\" + \"{1}\""), []);
 }

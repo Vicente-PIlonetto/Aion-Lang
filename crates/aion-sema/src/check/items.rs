@@ -534,6 +534,9 @@ impl<'a> Checker<'a> {
             };
             self.item_of(target, name)?
         } else if let Some(ty) = Type::from_name(&name.text) {
+            if ty == Type::String {
+                self.uses_string(name.span);
+            }
             return Some(ty);
         } else if let Some(item) = self.item_named(&name.text) {
             item

@@ -1,0 +1,38 @@
+levelDefine: low
+
+// The functions of `std.string`. As in `std/io.aion`, the runtime defines them,
+// here with the prefix `aion_rt_string_`. Files at the medium and low levels also
+// import this module to use strings at all. Document each change in
+// `site/content/std-string-*.md`, one page for each level.
+//
+// Positions count characters from zero, and no function fails.
+
+// How many characters a text has.
+public fn length(text: string) -> int;
+
+// The position of the first `part` in a text, or -1.
+public fn find(text: string, part: string) -> int;
+
+public fn contains(text: string, part: string) -> bool;
+
+public fn starts_with(text: string, part: string) -> bool;
+
+public fn ends_with(text: string, part: string) -> bool;
+
+// The characters from `start` up to `end`, without it.
+public fn slice(text: string, start: int, end: int) -> string;
+
+// The parts between separators, or each character if the separator is empty.
+public fn split(text: string, separator: string) -> list[string];
+
+public fn join(parts: list[string], separator: string) -> string;
+
+// Replaces every `old`.
+public fn replace(text: string, old: string, new: string) -> string;
+
+// Without the spaces and line breaks around it.
+public fn trim(text: string) -> string;
+
+public fn upper(text: string) -> string;
+
+public fn lower(text: string) -> string;

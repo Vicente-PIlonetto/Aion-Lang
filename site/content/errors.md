@@ -97,15 +97,17 @@ fn main() {
 }
 
 fn half(n: int) -> int throws {
-    if n % 2 != 0 { throw "{n} is odd" }
+    if n % 2 != 0 { throw "the number is odd" }
     return n / 2
 }
 ```
 
 ```output
 5
-Sorry: 7 is odd
+Sorry: the number is odd
 ```
+
+The text is fixed here. To put values in it, a file at these levels needs [`std.string`](std-string-medium.md).
 
 The compiler points at each error that could be forgotten:
 
@@ -117,7 +119,7 @@ fn main() {
 }
 
 fn half(n: int) -> int throws {
-    if n % 2 != 0 { throw "{n} is odd" }
+    if n % 2 != 0 { throw "the number is odd" }
     return n / 2
 }
 ```

@@ -294,6 +294,9 @@ impl<'a> Checker<'a> {
             );
             return None;
         }
+        if value.ty == Type::String {
+            self.uses_string(value.span);
+        }
         Some(value)
     }
 

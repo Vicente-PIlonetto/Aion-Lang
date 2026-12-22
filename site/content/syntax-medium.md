@@ -26,6 +26,7 @@ The final grade is 8.0
 - Parameters need a type and no `let`. They cannot change.
 - The type of a result comes after `->`. Without it, the function returns nothing.
 - `println` writes a value and ends the line, and `print` leaves it open. `{ }` inside a string shows a value.
+- Printing a text needs nothing else. Other uses of strings need [`import std.string`](std-string-medium.md).
 - A `;` at the end of a line is optional.
 
 ## Variables
@@ -160,14 +161,14 @@ fn main() {
 }
 
 fn half(n: int) -> int throws {
-    if n % 2 != 0 { throw "{n} is odd" }
+    if n % 2 != 0 { throw "the number is odd" }
     return n / 2
 }
 ```
 
 ```output
 5
-Sorry: 7 is odd
+Sorry: the number is odd
 ```
 
 A function that can fail says so with `throws`. [Errors and panics](errors.md) explains them.
@@ -181,7 +182,7 @@ From the one that binds tightest to the loosest:
 | `a.b`, `a[i]`, `f(x)` | Field, element, call |
 | `-a`, `!a` | Negative, not |
 | `*`, `/`, `%` | Multiply, divide, remainder. Between whole numbers, `/` cuts off the fraction |
-| `+`, `-` | Add or join strings, subtract |
+| `+`, `-` | Add, or join strings with `std.string`, subtract |
 | `==`, `!=`, `<`, `<=`, `>`, `>=` | Compare. They cannot be chained |
 | `&&` | And |
 | `\|\|` | Or |

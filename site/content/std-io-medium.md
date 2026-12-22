@@ -10,7 +10,7 @@ Reads what is typed, and reads and writes files. Import it with `import std.io`.
 | [`io.write_file(path, text)`](std-io-medium.md#write-file) | |
 | [`io.append_file(path, text)`](std-io-medium.md#append-file) | |
 
-All of them can fail, which throws an [error](errors.md). Handle it with `try` and `catch`, or write `throws` in the function that calls it, as some examples here do in `main`. The functions are the same at the [high](std-io-high.md) and [low](std-io-low.md) levels.
+All of them can fail, which throws an [error](errors.md). Handle it with `try` and `catch`, or write `throws` in the function that calls it, as some examples here do in `main`. The functions are the same at the [high](std-io-high.md) and [low](std-io-low.md) levels. A file that keeps a text in a variable also needs [`std.string`](std-string-medium.md).
 
 ## read_line
 
@@ -20,6 +20,7 @@ All of them can fail, which throws an [error](errors.md). Handle it with `try` a
 levelDefine: medium
 
 import std.io
+import std.string
 
 fn main() throws {
     print("Your name: ")
@@ -79,6 +80,7 @@ A path starts from the directory where the program runs. `/` works on every syst
 levelDefine: medium
 
 import std.io
+import std.string
 
 fn main() throws {
     io.write_file("shopping.txt", "bread\nmilk\n")
