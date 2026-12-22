@@ -16,6 +16,9 @@ pub enum Type {
     List(ListId),
     /// Copied like a list.
     Map(MapId),
+    /// The address of a value, or null. Only leads to numbers, `Bool`, pointers and structs
+    /// of them.
+    Pointer(PointerId),
     /// Any error, together with its type. Programs cannot name it.
     Error,
     Void,
@@ -121,6 +124,10 @@ pub struct ListId(pub usize);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct MapId(pub usize);
 
+/// An index into `Program::pointers`. Each type pointed to has a single one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct PointerId(pub usize);
+
 /// A struct, or an enum in the form of one. It contains itself only through lists.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Struct {
@@ -155,6 +162,8 @@ pub struct Program {
     /// The types of the keys and values of each type of map. Keys are integers, `Bool`
     /// or `String`.
     pub maps: Vec<(Type, Type)>,
+    /// What each type of pointer leads to.
+    pub pointers: Vec<Type>,
     pub functions: Vec<Function>,
     pub main: FunctionId,
 }
@@ -271,7 +280,10 @@ pub enum Stmt {
 pub enum Step {
     /// The field of a struct with this index.
     Field(usize),
+    /// An element of a list, or the value so many places after a pointer.
     Index(Index),
+    /// To what a pointer leads to. Panics at this place if it is null.
+    Deref(Span),
     /// The value of a map for this key. Panics if there is none, except in the last step
     /// of a `Store`, which then adds the key.
     Key(Expr),
@@ -281,14 +293,15 @@ impl Step {
     /// The expression that has to be evaluated to take it.
     pub fn expr(&self) -> Option<&Expr> {
         match self {
-            Step::Field(_) => None,
+            Step::Field(_) | Step::Deref(_) => None,
             Step::Index(index) => Some(&index.value),
             Step::Key(key) => Some(key),
         }
     }
 }
 
-/// The place of an element in a list. Panics if there is none.
+/// The place of an element in a list, which panics if there is none, or after a pointer,
+/// which only panics if it is null.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Index {
     /// An integer of any type.
@@ -340,8 +353,16 @@ pub enum ExprKind {
     Field(Box<Expr>, usize),
     /// Creates a list from values of the type of its elements.
     List(Vec<Expr>),
-    /// An element of a list.
+    /// An element of a list, or the value so many places after a pointer.
     Element(Box<Expr>, Index),
+    /// The pointer that leads to nothing.
+    Null,
+    /// What a pointer leads to. Panics if it is null.
+    Deref(Box<Expr>),
+    /// A pointer to a variable or to the part of it that `path` leads to.
+    Address(LocalId, Vec<Step>),
+    /// A pointer moved by so many values, backwards if the last part is true.
+    Offset(Box<Expr>, Index, bool),
     /// Whether the error in a variable is the element of a list of this type.
     IsError(LocalId, ListId),
     /// The struct or enum in an error, after `IsError` told that it has this type.
@@ -379,7 +400,8 @@ pub enum ExprKind {
     },
     /// How many elements a list has, or keys a map.
     Length(Box<Expr>),
-    /// Converts a string to the number it holds, which can fail, or a number to the expression's type. Fractions are cut off when
+    /// Changes the type of a pointer, or converts between one and its address, a `u64`.
+    /// Otherwise converts a string to the number it holds, which can fail, or a number to the expression's type. Fractions are cut off when
     /// converting to an integer. Panics if the result does not fit.
     Convert(Box<Expr>),
     /// The text of a value of any type but `Void`, as `print` writes it.
@@ -423,12 +445,14 @@ impl Expr {
             | ExprKind::Float(_)
             | ExprKind::Bool(_)
             | ExprKind::Str(_)
+            | ExprKind::Null
             | ExprKind::Local(_)
             | ExprKind::IsError(..)
             | ExprKind::ErrorValue(_)
             | ExprKind::Print(None, _) => Vec::new(),
             ExprKind::Neg(operand)
             | ExprKind::Not(operand)
+            | ExprKind::Deref(operand)
             | ExprKind::Field(operand, _)
             | ExprKind::Length(operand)
             | ExprKind::Entries(operand, _)
@@ -449,7 +473,10 @@ impl Expr {
                 otherwise,
             } => vec![map, key, otherwise],
             ExprKind::Map(pairs) => pairs.iter().flat_map(|(key, value)| [key, value]).collect(),
-            ExprKind::Element(base, index) => vec![base, &index.value],
+            ExprKind::Address(_, path) => path.iter().filter_map(Step::expr).collect(),
+            ExprKind::Element(base, index) | ExprKind::Offset(base, index, _) => {
+                vec![base, &index.value]
+            }
             ExprKind::Slice { list, start, end } => {
                 let ends = [start, end].into_iter().flatten();
                 let mut children = vec![&**list];

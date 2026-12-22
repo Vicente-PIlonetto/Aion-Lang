@@ -431,6 +431,7 @@ impl<'a> Lexer<'a> {
             (">=", TokenKind::GtEq),
             ("&&", TokenKind::AndAnd),
             ("||", TokenKind::OrOr),
+            ("&", TokenKind::Amp),
             ("(", TokenKind::LParen),
             (")", TokenKind::RParen),
             ("[", TokenKind::LBracket),

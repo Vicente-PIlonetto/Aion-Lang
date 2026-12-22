@@ -149,6 +149,13 @@ impl<'a> Checker<'a> {
         for index in 0..self.structs.len() {
             self.size_of(StructId(index), 0);
         }
+        self.has_fields = true;
+        for (module, span, ty) in std::mem::take(&mut self.unchecked_pointers) {
+            self.module = module;
+            self.check_pointee(ty, span);
+            let errors = self.diagnostics.drain(..);
+            self.reported.extend(errors.map(|error| (module, error)));
+        }
         for index in 0..self.bodies.len() {
             self.signatures[index] = self.resolve_signature(self.bodies[index]);
         }
@@ -568,6 +575,28 @@ impl<'a> Checker<'a> {
     }
 
     pub(super) fn resolve_type(&mut self, ty: &ast::TypeRef) -> Option<Type> {
+        if ty.pointers == 0 {
+            return self.resolve_direct(ty);
+        }
+        let mut found = self.value_type(&ast::TypeRef {
+            pointers: 0,
+            ..ty.clone()
+        })?;
+        if self.has_fields {
+            self.check_pointee(found, ty.name.span)?;
+        } else {
+            // A struct may point to one whose fields are not known yet, such as itself.
+            let unchecked = (self.module, ty.name.span, found);
+            self.unchecked_pointers.push(unchecked);
+        }
+        for _ in 0..ty.pointers {
+            found = self.pointer_to(found);
+        }
+        Some(found)
+    }
+
+    /// Resolves a type without looking at the `*` before it.
+    fn resolve_direct(&mut self, ty: &ast::TypeRef) -> Option<Type> {
         let name = &ty.name;
         if name.text == MARKER {
             self.complete_types(ty.module.as_ref());
@@ -681,6 +710,7 @@ impl<'a> Checker<'a> {
                 let (key, value) = self.maps[id.0];
                 format!("{MAP}[{}, {}]", self.show(key), self.show(value))
             }
+            Type::Pointer(id) => format!("*{}", self.show(self.pointers[id.0])),
             Type::Struct(id) => {
                 let found = &self.structs[id.0];
                 if found.module == self.module {
@@ -698,6 +728,7 @@ fn is_literal(value: &ast::Expr) -> bool {
         ast::ExprKind::Int(_)
         | ast::ExprKind::Float(_)
         | ast::ExprKind::Bool(_)
+        | ast::ExprKind::Null
         | ast::ExprKind::Str(_) => true,
         ast::ExprKind::Unary {
             op: ast::UnaryOp::Neg,

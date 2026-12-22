@@ -151,6 +151,8 @@ pub struct VariantValue {
 /// The name of a type, such as `int`, `geometry.Point` or `list[int]`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TypeRef {
+    /// How many `*` are before it. The type of `**u8` is a pointer to a pointer.
+    pub pointers: usize,
     pub module: Option<Name>,
     pub name: Name,
     /// The first of two types in brackets, as in `map[string, int]`.
@@ -161,6 +163,7 @@ pub struct TypeRef {
 
 impl std::fmt::Display for TypeRef {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&"*".repeat(self.pointers))?;
         if let Some(module) = &self.module {
             write!(f, "{}.", module.text)?;
         }
@@ -246,6 +249,10 @@ pub enum Stmt {
     },
     Break(Span),
     Continue(Span),
+    /// A block that can use what pointers point to.
+    Unsafe(Block),
+    /// Runs the block when the one around the statement ends.
+    Defer(Block),
     Expr(Expr),
 }
 
@@ -293,6 +300,8 @@ pub struct Place {
 pub enum Step {
     Field(Name),
     Index(Expr),
+    /// To what a pointer points to, as in `*p`. Covers the expression.
+    Deref(Span),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -314,6 +323,8 @@ pub enum ExprKind {
     Int(u128),
     Float(f64),
     Bool(bool),
+    /// The pointer to nothing.
+    Null,
     Str(String),
     /// A string with interpolated values.
     Template(Vec<TemplatePart>),
@@ -388,6 +399,10 @@ pub enum TemplatePart {
 pub enum UnaryOp {
     Neg,
     Not,
+    /// `*p`, what a pointer points to.
+    Deref,
+    /// `&x`, a pointer to a variable or to a part of one.
+    Address,
 }
 
 impl UnaryOp {
@@ -395,6 +410,8 @@ impl UnaryOp {
         match self {
             UnaryOp::Neg => "-",
             UnaryOp::Not => "!",
+            UnaryOp::Deref => "*",
+            UnaryOp::Address => "&",
         }
     }
 }

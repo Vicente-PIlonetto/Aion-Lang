@@ -28,7 +28,8 @@ visibility     = "public" | "private" ;
 parameters     = parameter, { ",", parameter }, [ "," ] ;
 parameter      = identifier, ":", type, [ default ] ;
 default        = "=", expression ;    (* a number, "true", "false" or a string *)
-type           = [ identifier, "." ], identifier | "list", "[", type, "]" ;
+type           = { "*" }, plain type ;                     (* "*" only at the low level *)
+plain type     = [ identifier, "." ], identifier | "list", "[", type, "]" ;
 struct         = [ visibility ], "struct", identifier, "{", { ";" },
                  { field, field end, { ";" } }, "}" ;
 field          = [ visibility ], identifier, ":", type ;
@@ -39,7 +40,9 @@ variant        = identifier, [ "(", value, { ",", value }, [ "," ], ")" ] ;
 value          = identifier, ":", type ;
 block          = "{", { ";" }, { statement, { ";" } }, "}" ;
 statement      = ( declaration | assignment | return | if | while | loop
-                 | for | match | try | throw | "break" | "continue" | expression ), terminator ;
+                 | for | match | try | throw | unsafe | defer | "break" | "continue" | expression ), terminator ;
+unsafe         = "unsafe", block ;                         (* only at the low level *)
+defer          = "defer", ( block | statement without its terminator ) ;   (* same *)
 throw          = "throw", expression ;
 try            = "try", block,
                  ( catch, { catch }, [ "finally", block ] | "finally", block ) ;
@@ -47,6 +50,7 @@ catch          = "catch", [ identifier | type, [ "as", identifier ] ], block ;
 declaration    = ( "let" | "var" ), identifier, [ ":", type ], "=", expression ;
 assignment     = place, ( "=" | "+=" | "-=" | "*=" | "/=" | "%=" ), expression ;
 place          = identifier, { ".", identifier | "[", expression, "]" } ;
+                                     (* and at the low level also "*" and "(" *p ")" *)
 return         = "return", [ expression ] ;
 if             = "if", expression, block, { "else", "if", expression, block },
                  [ "else", block ] ;
@@ -73,11 +77,11 @@ comparison operator = "==" | "!=" | "<" | "<=" | ">" | ">=" ;
 sum            = product, { ( "+" | "-" ), product } ;
 product        = converted, { ( "*" | "/" | "%" ), converted } ;
 converted      = unary, { "as", type } ;                  (* "as" only at the low level *)
-unary          = { "-" | "!" }, postfix ;
+unary          = { "-" | "!" | "*" | "&" }, postfix ;      (* "*" and "&" only at the low level *)
 postfix        = primary, { ".", identifier, [ arguments ] | parse | "[", ( expression | slice ), "]" } ;
 slice          = [ expression ], "..", [ expression ] ;
 parse          = ".", "parse", ":", ":", "<", type, ">", "(", ")" ;   (* only at the low level *)
-primary        = integer | float | string | "true" | "false" | identifier | call
+primary        = integer | float | string | "true" | "false" | "null" | identifier | call
                | "(", expression, ")" | list | map ;
 list           = "[", [ expression, { ",", expression }, [ "," ] ], "]" ;
 map            = "{", [ entry, { ",", entry }, [ "," ] ], "}" ;
@@ -156,16 +160,17 @@ keyword        = "namespace" | "import" | "as" | "public" | "private" | "fn" | "
                | "true" | "false"
                | "and" | "or" | "not" | "elif" | "pass"
                | "try" | "catch" | "throw" | "throws" | "except" | "raise"
-               | "finally" ;
+               | "finally"
+               | "null" | "unsafe" | "defer" ;
 
 (* Reserved for later versions; using one is an error today. *)
 reserved word  = "abstract" | "any" | "async" | "await" | "borrow"
                | "class" | "comptime" | "const" | "constructor"
-               | "defer" | "destructor" | "export" | "extern" | "file"
+               | "destructor" | "export" | "extern" | "file"
                | "include" | "interface" | "internal" | "macro"
-               | "move" | "never" | "null" | "protected"
+               | "move" | "never" | "protected"
                | "self" | "static" | "super"
-               | "trait" | "type" | "union" | "unsafe" ;
+               | "trait" | "type" | "union" ;
 
 (* "_" separates digits anywhere after the first digit or base prefix, and at
    least one digit is required. The value must fit in 64 bits unsigned here, and

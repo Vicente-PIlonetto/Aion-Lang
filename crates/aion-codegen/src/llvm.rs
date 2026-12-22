@@ -5,7 +5,7 @@ use std::fmt::Write;
 use aion_diagnostics::{SourceFile, Span};
 use aion_sema::hir::{
     ArithOp, CompareOp, Expr, ExprKind, Function, Index, IntType, ListChange, ListId, LocalId,
-    MapId, MapPart, Program, Step, Stmt, StructId, Type,
+    MapId, MapPart, PointerId, Program, Step, Stmt, StructId, Type,
 };
 
 /// Declarations of `runtime/aion_rt.c`.
@@ -17,6 +17,7 @@ declare void @aion_rt_print_f32(float)
 declare void @aion_rt_print_i128(i64, i64)
 declare void @aion_rt_print_u128(i64, i64)
 declare void @aion_rt_print_bool(i32)
+declare void @aion_rt_print_pointer(ptr)
 declare void @aion_rt_print_string(ptr)
 declare void @aion_rt_end_line()
 declare void @aion_rt_show()
@@ -31,6 +32,7 @@ declare ptr @aion_rt_string_from_f32(float)
 declare ptr @aion_rt_string_from_i128(i64, i64)
 declare ptr @aion_rt_string_from_u128(i64, i64)
 declare ptr @aion_rt_string_from_bool(i32)
+declare ptr @aion_rt_string_from_pointer(ptr)
 declare ptr @aion_rt_string_from_list(ptr)
 declare ptr @aion_rt_string_quote(ptr)
 declare void @aion_rt_list_retain(ptr)
@@ -285,7 +287,7 @@ fn define_element(module: &mut Module, id: ListId) -> String {
     // As in `AionKind` of the runtime.
     let kind = match ty {
         Type::Int(IntType { signed: true, .. }) => 1,
-        Type::Int(_) | Type::Bool => 2,
+        Type::Int(_) | Type::Bool | Type::Pointer(_) => 2,
         Type::Float(_) => 3,
         Type::String => 4,
         Type::List(_) => 5,
@@ -595,6 +597,8 @@ enum StepRef<'e> {
     Field(usize),
     Index(&'e Index),
     Key(&'e Expr),
+    /// To what a pointer leads to, which panics at this place if it is null.
+    Deref(Span),
 }
 
 impl StepRef<'_> {
@@ -602,6 +606,7 @@ impl StepRef<'_> {
     fn is_same(self, other: Self) -> bool {
         match (self, other) {
             (StepRef::Field(left), StepRef::Field(right)) => left == right,
+            (StepRef::Deref(_), StepRef::Deref(_)) => true,
             (StepRef::Index(left), StepRef::Index(right)) => {
                 let is_simple = matches!(left.value.kind, ExprKind::Int(_) | ExprKind::Local(_));
                 is_simple && left.value.kind == right.value.kind && left.from_end == right.from_end
@@ -624,6 +629,7 @@ impl<'e> Part<'e> {
             Step::Field(index) => StepRef::Field(*index),
             Step::Index(index) => StepRef::Index(index),
             Step::Key(key) => StepRef::Key(key),
+            Step::Deref(span) => StepRef::Deref(*span),
         });
         Self {
             local,
@@ -638,6 +644,10 @@ impl<'e> Part<'e> {
             match &expr.kind {
                 ExprKind::Field(base, index) => {
                     path.push(StepRef::Field(*index));
+                    expr = base;
+                }
+                ExprKind::Deref(base) => {
+                    path.push(StepRef::Deref(expr.span));
                     expr = base;
                 }
                 // The list has to be read before such an index changes it.
@@ -1240,7 +1250,7 @@ impl<'m, 'a> Body<'m, 'a> {
         let mut indexes = Vec::new();
         for step in &part.path {
             match step {
-                StepRef::Field(_) => {}
+                StepRef::Field(_) | StepRef::Deref(_) => {}
                 StepRef::Index(index) => indexes.push(self.index(index)),
                 StepRef::Key(key) => {
                     let value = self.value(key);
@@ -1281,6 +1291,12 @@ impl<'m, 'a> Body<'m, 'a> {
                         "getelementptr inbounds {whole}, ptr {slot}, i32 0, i32 {index}"
                     ));
                 }
+                StepRef::Deref(span) => slot = self.follow(&slot, *span),
+                StepRef::Index(index) if matches!(ty, Type::Pointer(_)) => {
+                    let value = indexes.next().expect("each index was evaluated");
+                    let start = self.follow(&slot, index.value.span);
+                    slot = self.moved(&start, self.step_type(ty, step), value);
+                }
                 StepRef::Index(index) => {
                     let mut list = self.assign(&format!("load ptr, ptr {slot}"));
                     let value = indexes.next().expect("each index was evaluated");
@@ -1313,6 +1329,24 @@ impl<'m, 'a> Body<'m, 'a> {
         slot
     }
 
+    /// Loads a pointer that is about to be used, which panics if it is null.
+    fn follow(&mut self, slot: &str, span: Span) -> String {
+        let pointer = self.assign(&format!("load ptr, ptr {slot}"));
+        self.needs_target(&pointer, span);
+        pointer
+    }
+
+    fn needs_target(&mut self, pointer: &str, span: Span) {
+        let is_null = self.assign(&format!("icmp eq ptr {pointer}, null"));
+        self.panic_if(&is_null, "the pointer is `null`", span);
+    }
+
+    /// The address so many values of a type after another one.
+    fn moved(&mut self, start: &str, ty: Type, places: &str) -> String {
+        let ty = llvm_type(ty);
+        self.assign(&format!("getelementptr {ty}, ptr {start}, i64 {places}"))
+    }
+
     /// The type that a step from this type leads to.
     fn step_type(&self, ty: Type, step: &StepRef) -> Type {
         match (step, ty) {
@@ -1320,7 +1354,7 @@ impl<'m, 'a> Body<'m, 'a> {
                 self.module.program.structs[id].fields[*index]
             }
             (StepRef::Field(_), _) => unreachable!("only structs have fields"),
-            (StepRef::Index(_), _) => element_type(self.module.program, ty),
+            (StepRef::Index(_) | StepRef::Deref(_), _) => element_type(self.module.program, ty),
             (StepRef::Key(_), _) => self.module.program.maps[map_id(ty).0].1,
         }
     }
@@ -1799,6 +1833,32 @@ impl<'m, 'a> Body<'m, 'a> {
                 }
                 list
             }
+            ExprKind::Null => "null".to_string(),
+            ExprKind::Address(local, path) => self.locate(&Part::new(*local, path), false),
+            ExprKind::Deref(base) => {
+                let pointer = self.value(base);
+                self.needs_target(&pointer, expr.span);
+                self.assign(&format!("load {}, ptr {pointer}", llvm_type(expr.ty)))
+            }
+            ExprKind::Offset(base, index, is_backwards) => {
+                let pointer = self.value(base);
+                let mut places = self.index(index);
+                if *is_backwards {
+                    places = self.assign(&format!("sub i64 0, {places}"));
+                }
+                self.moved(
+                    &pointer,
+                    element_type(self.module.program, base.ty),
+                    &places,
+                )
+            }
+            ExprKind::Element(base, index) if matches!(base.ty, Type::Pointer(_)) => {
+                let pointer = self.value(base);
+                let places = self.index(index);
+                self.needs_target(&pointer, index.value.span);
+                let slot = self.moved(&pointer, expr.ty, &places);
+                self.assign(&format!("load {}, ptr {slot}", llvm_type(expr.ty)))
+            }
             ExprKind::Element(base, index) => {
                 let list = self.value(base);
                 self.hold(&list, base.ty);
@@ -2139,6 +2199,7 @@ impl<'m, 'a> Body<'m, 'a> {
             Type::List(_) => ("list", format!("ptr {value}")),
             Type::Map(_) => ("map", format!("ptr {value}")),
             Type::Error => ("error", format!("ptr {value}")),
+            Type::Pointer(_) => ("pointer", format!("ptr {value}")),
             Type::Struct(_) | Type::Void => {
                 unreachable!("structs have functions of their own, and `void` no values")
             }
@@ -2375,6 +2436,9 @@ impl<'m, 'a> Body<'m, 'a> {
     fn convert(&mut self, value: &str, from: Type, to: Type, span: Span) -> String {
         let (from_llvm, to_llvm) = (llvm_type(from), llvm_type(to));
         match (from, to) {
+            (Type::Pointer(_), Type::Pointer(_)) => value.to_string(),
+            (Type::Pointer(_), _) => self.assign(&format!("ptrtoint ptr {value} to {to_llvm}")),
+            (_, Type::Pointer(_)) => self.assign(&format!("inttoptr {from_llvm} {value} to ptr")),
             (Type::String, Type::Int(target)) if target.bits == 128 => {
                 let name = self.number_name(to);
                 let constant = self.module.constant(&name);
@@ -2590,10 +2654,11 @@ fn references(program: &Program, ty: Type) -> Vec<(Vec<usize>, Reference)> {
 }
 
 fn element_type(program: &Program, ty: Type) -> Type {
-    let Type::List(ListId(id)) = ty else {
-        unreachable!("only lists have elements");
-    };
-    program.lists[id]
+    match ty {
+        Type::List(ListId(id)) => program.lists[id],
+        Type::Pointer(PointerId(id)) => program.pointers[id],
+        _ => unreachable!("only lists and pointers have elements"),
+    }
 }
 
 fn llvm_type(ty: Type) -> Cow<'static, str> {
@@ -2607,7 +2672,7 @@ fn llvm_type(ty: Type) -> Cow<'static, str> {
         Type::Float(_) => "double",
         Type::Bool => "i1",
         // An object of the runtime.
-        Type::String | Type::List(_) | Type::Map(_) | Type::Error => "ptr",
+        Type::String | Type::List(_) | Type::Map(_) | Type::Pointer(_) | Type::Error => "ptr",
         Type::Struct(StructId(id)) => return Cow::Owned(format!("%struct.{id}")),
         Type::Void => "void",
     })

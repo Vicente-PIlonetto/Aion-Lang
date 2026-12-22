@@ -5,6 +5,7 @@ mod generics;
 mod items;
 mod lists;
 mod maps;
+mod pointers;
 mod results;
 mod structs;
 
@@ -100,6 +101,7 @@ fn check_items(modules: &[Module]) -> (Option<hir::Program>, Vec<(usize, Diagnos
         structs,
         lists: checker.lists,
         maps: checker.maps,
+        pointers: checker.pointers,
         functions,
         main,
     });
@@ -165,6 +167,14 @@ struct Checker<'a> {
     /// Indexed by `ListId`.
     lists: Vec<Type>,
     maps: Vec<(Type, Type)>,
+    pointers: Vec<Type>,
+    /// Whether the types of all fields are known.
+    has_fields: bool,
+    /// What pointers in fields lead to, to check once all fields are known, with the module
+    /// and place.
+    unchecked_pointers: Vec<(usize, Span, Type)>,
+    /// Whether the current statement is in an `unsafe` block.
+    in_unsafe: bool,
     /// The errors of modules already visited.
     reported: Vec<(usize, Diagnostic)>,
     /// The errors of the current module.
@@ -201,8 +211,8 @@ struct Checker<'a> {
     /// For each loop around the current statement, whether a `break` that can
     /// run leaves it.
     loops: Vec<bool>,
-    /// Whether the current statement is in the block of a `finally`.
-    in_finally: bool,
+    /// The keyword of the innermost `finally` or `defer` around the current statement.
+    last_keyword: Option<&'static str>,
     /// Whether the current function has a `finally`.
     has_finally: bool,
     /// Whether any path leads to the current statement.
@@ -227,6 +237,10 @@ impl<'a> Checker<'a> {
             structs: Vec::new(),
             lists: Vec::new(),
             maps: Vec::new(),
+            pointers: Vec::new(),
+            has_fields: false,
+            unchecked_pointers: Vec::new(),
+            in_unsafe: false,
             empty_lists: EmptyLists::default(),
             errors: Vec::new(),
             reported: Vec::new(),
@@ -246,7 +260,7 @@ impl<'a> Checker<'a> {
             decides_late: false,
             skipped_return: false,
             loops: Vec::new(),
-            in_finally: false,
+            last_keyword: None,
             has_finally: false,
             reachable: true,
             completions: None,
@@ -416,13 +430,26 @@ impl<'a> Checker<'a> {
         let mut completes = true;
         let outer = self.declared.len();
         let block_reachable = self.reachable;
+        // For each `defer`, the statements before it and its own.
+        let mut deferred = Vec::new();
         for statement in &block.statements {
             self.reachable = block_reachable && completes;
+            if let ast::Stmt::Defer(last) = statement {
+                let (last, last_completes, _) = self.last_block(last, "defer");
+                deferred.push((std::mem::take(&mut statements), last));
+                completes &= last_completes;
+                continue;
+            }
             let (checked, statement_completes) = self.statement(statement);
             // Failed statements are dropped, which is safe because each one
             // left a diagnostic and so no program is returned.
             statements.extend(checked);
             completes &= statement_completes;
+        }
+        for (before, last) in deferred.into_iter().rev() {
+            let body = std::mem::replace(&mut statements, before);
+            let error = self.hidden(Type::Error);
+            statements.push(hir::Stmt::Finally { body, error, last });
         }
         self.reachable = block_reachable;
         let mut variables = HashSet::new();
@@ -466,8 +493,8 @@ impl<'a> Checker<'a> {
     fn statement(&mut self, statement: &'a ast::Stmt) -> (Option<hir::Stmt>, bool) {
         match statement {
             ast::Stmt::Return { span, .. } => {
-                if self.in_finally {
-                    self.error(*span, "`return` cannot leave a `finally`");
+                if let Some(keyword) = self.last_keyword {
+                    self.error(*span, format!("`return` cannot leave a `{keyword}`"));
                 }
                 (self.simple_statement(statement), false)
             }
@@ -572,27 +599,39 @@ impl<'a> Checker<'a> {
             ast::Stmt::Break(span) => {
                 match self.loops.last_mut() {
                     Some(has_break) => *has_break |= self.reachable,
-                    None if self.in_finally => {
-                        self.error(*span, "`break` cannot leave a `finally`")
+                    None => {
+                        let problem = self.outside_of_loops();
+                        self.error(*span, format!("`break` {problem}"));
                     }
-                    None => self.error(*span, "`break` outside of a loop"),
                 }
                 (Some(hir::Stmt::Break), false)
             }
             ast::Stmt::Continue(span) => {
                 if self.loops.is_empty() {
-                    let problem = if self.in_finally {
-                        "cannot leave a `finally`"
-                    } else {
-                        "outside of a loop"
-                    };
+                    let problem = self.outside_of_loops();
                     self.error(*span, format!("`continue` {problem}"));
                 }
                 (Some(hir::Stmt::Continue), false)
             }
+            ast::Stmt::Unsafe(block) => {
+                let outside = std::mem::replace(&mut self.in_unsafe, true);
+                let (statements, completes) = self.block(block);
+                self.in_unsafe = outside;
+                (Some(hir::Stmt::Block(statements)), completes)
+            }
+            // Only the block around it knows what comes before.
+            ast::Stmt::Defer(_) => unreachable!("handled with the block it is in"),
             ast::Stmt::Let { .. } | ast::Stmt::Assign { .. } | ast::Stmt::Expr(_) => {
                 (self.simple_statement(statement), true)
             }
+        }
+    }
+
+    /// Why there is no loop for a `break` or `continue`.
+    fn outside_of_loops(&self) -> String {
+        match self.last_keyword {
+            Some(keyword) => format!("cannot leave a `{keyword}`"),
+            None => "outside of a loop".to_string(),
         }
     }
 
@@ -991,6 +1030,7 @@ impl<'a> Checker<'a> {
             ast::ExprKind::Int(value) => self.int_literal(*value, false, wanted, expr.span)?,
             ast::ExprKind::Float(value) => self.float_literal(*value, wanted, expr.span)?,
             ast::ExprKind::Bool(value) => (hir::ExprKind::Bool(*value), Type::Bool),
+            ast::ExprKind::Null => self.null(wanted, expr.span)?,
             ast::ExprKind::Str(value) => (hir::ExprKind::Str(value.clone()), Type::String),
             ast::ExprKind::Template(parts) => (self.template(parts, expr.span)?, Type::String),
             ast::ExprKind::Name(name) if name == MARKER => {
@@ -1142,7 +1182,8 @@ impl<'a> Checker<'a> {
         wanted: Option<Type>,
     ) -> (Option<hir::Expr>, Option<hir::Expr>) {
         let is_high = self.is_high();
-        let is_empty = lists::is_empty;
+        let is_empty =
+            |side: &ast::Expr| lists::is_empty(side) || matches!(side.kind, ast::ExprKind::Null);
         match (literal_type(lhs, is_high), literal_type(rhs, is_high)) {
             // The other side tells the type.
             _ if wanted.is_none() && is_empty(lhs) && !is_empty(rhs) => {
@@ -1182,6 +1223,15 @@ impl<'a> Checker<'a> {
     ) -> Option<(hir::ExprKind, Type)> {
         if let (UnaryOp::Neg, ast::ExprKind::Int(magnitude)) = (op, &operand.kind) {
             return self.int_literal(*magnitude, true, wanted, span);
+        }
+
+        if op == UnaryOp::Address {
+            return self.address(operand, span);
+        }
+        if op == UnaryOp::Deref {
+            let operand = self.expr(operand, None)?;
+            let ty = self.pointee(operand.ty, span)?;
+            return Some((hir::ExprKind::Deref(Box::new(operand)), ty));
         }
 
         let operand = self.expr(operand, wanted)?;
@@ -1271,6 +1321,9 @@ impl<'a> Checker<'a> {
         let arith = |op, lhs, rhs| (hir::ExprKind::Arith(op, lhs, rhs), ty);
         let compare = |op, lhs, rhs| (hir::ExprKind::Compare(op, lhs, rhs), Type::Bool);
         Some(match (op, types) {
+            (BinaryOp::Add | BinaryOp::Sub, (Type::Pointer(_), Type::Int(_))) => {
+                self.offset(*lhs, *rhs, op == BinaryOp::Sub, span)
+            }
             (BinaryOp::Add, _) if numbers => arith(ArithOp::Add, lhs, rhs),
             (BinaryOp::Add, (Type::String, Type::String)) => {
                 self.uses_string(span);
@@ -1606,10 +1659,20 @@ impl<'a> Checker<'a> {
         is_parse: bool,
     ) -> Option<(hir::ExprKind, Type)> {
         let target = self.resolve_type(ty);
-        let wanted = self.wanted_in_conversion(value, target.filter(|_| !is_parse));
+        let mut wanted = self.wanted_in_conversion(value, target.filter(|_| !is_parse));
+        if matches!(wanted, Some(Type::Pointer(_))) && literal_type(value, false).is_some() {
+            // A number written there is an address.
+            wanted = Some(Type::unsigned(64));
+        }
         let value = self.expr(value, wanted);
         let (target, value) = (target?, value?);
         let shown = self.show(target);
+        if !is_parse {
+            let span = value.span.to(ty.name.span);
+            if let Some(converted) = self.pointer_conversion(&value, target, span) {
+                return converted;
+            }
+        }
         if !target.is_number() {
             self.error(ty.name.span, format!("cannot convert to `{shown}`"));
             return None;

@@ -83,6 +83,8 @@ pub enum TokenKind {
     LtEq,
     Gt,
     GtEq,
+    /// `&`, which gives the address of a variable.
+    Amp,
     AndAnd,
     OrOr,
     And,
@@ -98,6 +100,9 @@ pub enum TokenKind {
     Finally,
     Throw,
     Throws,
+    Null,
+    Unsafe,
+    Defer,
 
     /// Only in high-level files: more indentation than the line before.
     Indent,
@@ -118,7 +123,6 @@ const RESERVED: &[&str] = &[
     "comptime",
     "const",
     "constructor",
-    "defer",
     "destructor",
     "export",
     "extern",
@@ -129,7 +133,6 @@ const RESERVED: &[&str] = &[
     "macro",
     "move",
     "never",
-    "null",
     "protected",
     "self",
     "static",
@@ -137,7 +140,6 @@ const RESERVED: &[&str] = &[
     "trait",
     "type",
     "union",
-    "unsafe",
 ];
 
 impl TokenKind {
@@ -190,6 +192,9 @@ impl TokenKind {
             "throw" => TokenKind::Throw,
             "throws" => TokenKind::Throws,
             "false" => TokenKind::False,
+            "null" => TokenKind::Null,
+            "unsafe" => TokenKind::Unsafe,
+            "defer" => TokenKind::Defer,
             _ => match RESERVED.iter().find(|r| **r == word) {
                 Some(reserved) => TokenKind::Reserved(reserved),
                 None => TokenKind::Ident(word.to_string()),
@@ -227,6 +232,8 @@ impl TokenKind {
                 | TokenKind::Raise
                 | TokenKind::Catch
                 | TokenKind::Throw
+                | TokenKind::Unsafe
+                | TokenKind::Defer
         )
     }
 
@@ -265,6 +272,9 @@ impl TokenKind {
             TokenKind::Continue => "continue",
             TokenKind::True => "true",
             TokenKind::False => "false",
+            TokenKind::Null => "null",
+            TokenKind::Unsafe => "unsafe",
+            TokenKind::Defer => "defer",
             TokenKind::LParen => "(",
             TokenKind::RParen => ")",
             TokenKind::LBracket => "[",
@@ -299,6 +309,7 @@ impl TokenKind {
             TokenKind::LtEq => "<=",
             TokenKind::Gt => ">",
             TokenKind::GtEq => ">=",
+            TokenKind::Amp => "&",
             TokenKind::AndAnd => "&&",
             TokenKind::OrOr => "||",
             TokenKind::And => "and",

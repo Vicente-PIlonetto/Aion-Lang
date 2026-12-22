@@ -4,6 +4,9 @@
 
 ### Added
 
+- Pointers in low-level files: `*T`, `&x`, `*p`, `p[i]` and `null`. Using what they lead to needs an
+  `unsafe` block, and doing so through `null` stops the program with its line.
+- `defer` in low-level files, which runs a statement when its block ends, however it ends.
 - The site has one tab to learn the language and one for the libraries. Both only list the pages of
   the level chosen at the top.
 - Medium and low files write the type of a result before the name of the function, as in

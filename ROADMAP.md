@@ -83,7 +83,10 @@ Each step works on its own, and the whole version ends in one pull request:
 
 ### After the first stable version
 
-- Generated bindings, more languages and graphical frameworks.
+- Generated bindings and more languages.
+- [Vytra UI](https://github.com/Vicente-PIlonetto/VytraUI) as a module that comes with AION, for
+  programs with windows on Windows, Linux and macOS.
+- `aionWeb`, a library that brings AION and Vytra UI to the web.
 - Later, the compiler written in AION.
 
 ## Version numbers

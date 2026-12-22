@@ -3140,3 +3140,148 @@ fn structs_and_enums_can_be_printed() {
     );
     assert_eq!(output_without_leaks("printstruct", text), expected);
 }
+
+#[test]
+fn pointers_lead_to_variables() {
+    let text = r#"levelDefine: low
+struct Node { value: i32, next: *Node }
+struct Pair { a: u8, b: Node }
+fn void swap(a: *i32, b: *i32) {
+    unsafe {
+        let old: i32 = *a
+        *a = *b
+        *b = old
+    }
+}
+fn i32 sum(first: *Node) {
+    var total: i32 = 0
+    var at: *Node = first
+    while at != null {
+        unsafe {
+            total += at.value
+            at = at.next
+        }
+    }
+    return total
+}
+fn i32 early(n: i32) {
+    defer println("left")
+    defer { println("closing") }
+    if n > 1 { return n }
+    println("whole")
+    return 0
+}
+fn main() {
+    var x: i32 = 1
+    var y: i32 = 2
+    swap(&x, &y)
+    println(x)
+    println(y)
+    var c: Node = Node(value: 3, next: null)
+    var b: Node = Node(value: 2, next: &c)
+    var a: Node = Node(value: 1, next: &b)
+    println(sum(&a))
+    var p: Pair = Pair(a: 1, b: a)
+    let v: *i32 = &p.b.value
+    unsafe {
+        *v = 40
+        *v += 2
+        a.next.next.value = 30
+        (*a.next).value *= 5
+        v[0] += 1
+    }
+    println(p.b.value)
+    println(sum(&a))
+    println(early(1))
+    println(early(2))
+    let n: *u8 = null
+    println(n)
+    println(n as u64)
+    println(v as u64 % 4)
+    println(v == &p.b.value)
+    for i in 0..3 {
+        defer println(i)
+        if i == 1 { continue }
+        println(i * 10)
+    }
+}
+"#;
+    assert_eq!(
+        output_without_leaks("pointers", text),
+        "2\n1\n6\n43\n41\nwhole\nclosing\nleft\n0\nclosing\nleft\n2\nnull\n0\n0\ntrue\n0\n0\n1\n20\n2\n"
+    );
+}
+
+#[test]
+fn defer_runs_however_a_block_ends() {
+    let text = r#"levelDefine: low
+import std.string
+struct P { value: i32, next: *P }
+fn string text(n: i32) throws {
+    let s: string = "a{n}"
+    defer println("end of {s}")
+    let t: string = "b{n}"
+    defer { println("after {t}") }
+    if n == 1 { return s + t }
+    if n == 2 { throw "bad {s}" }
+    return t
+}
+fn main() {
+    for n in 0..4 {
+        defer { let q: string = "loop {n}"; println(q) }
+        try { println(text(n)) } catch error { println(error) }
+        if n == 2 { break }
+    }
+    var a: P = P(value: 1, next: null)
+    a.next = &a
+    let l: list[P] = [a, P(value: 5, next: &a)]
+    unsafe {
+        l[1].next.value = 9
+        l[1].next.next.next.value += 1
+        println(l[1].next.value)
+        println(l[0].next.next.value)
+    }
+    var m: map[string, P] = {"k": a}
+    unsafe { m["k"].next.value = 7 }
+    println(a.value)
+    println("{&a == a.next} {a.next != null} {null == a.next}")
+    let ps: list[*P] = [&a, null]
+    println(ps[1])
+    println(len(ps))
+    println(ps.contains(null))
+    println(ps.find(&a))
+    var x: i32 = 5
+    var px: *i32 = &x
+    var ppx: **i32 = &px
+    unsafe { **ppx = 6; println(**ppx * 2); println(-*px); let u: *u8 = px as *u8; println(*u); println((px as u64 as *i32)[0]) }
+    unsafe { let e: *i32 = px + 3; println((e - 3) == px); px += 2; px -= 2; println(px[0]) }
+    println(m.contains("none"))
+}
+"#;
+    assert_eq!(
+        output_without_leaks("defer", text),
+        "after b0\nend of a0\nb0\nloop 0\nafter b1\nend of a1\na1b1\nloop 1\nafter b2\n\
+         end of a2\nbad a2\nloop 2\n10\n10\n7\ntrue true false\nnull\n2\ntrue\n0\n12\n-6\n\
+         6\n6\ntrue\n6\nfalse\n"
+    );
+}
+
+#[test]
+fn using_a_null_pointer_panics() {
+    let start = "levelDefine: low\nstruct P { value: i32, next: *P }\nfn main() {\n\
+                 var a: P = P(value: 1, next: null)\nlet p: *i32 = null\nunsafe {\n";
+    for (name, body, column) in [
+        ("null_read", "println(*p)", 9),
+        ("null_write", "*p = 1", 1),
+        ("null_field", "println(a.next.value)", 9),
+        ("null_part", "a.next.value = 2", 1),
+        ("null_index", "println(p[3])", 11),
+    ] {
+        assert_program_panics(
+            name,
+            &format!("{start}{body}\n}}\n}}"),
+            "",
+            &format!("the pointer is `null` at t.aion:7:{column}"),
+        );
+    }
+}

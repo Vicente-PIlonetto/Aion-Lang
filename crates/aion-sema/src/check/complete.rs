@@ -272,6 +272,11 @@ impl Checker<'_> {
                 let methods = methods.collect();
                 self.offer(methods);
             }
+            Type::Pointer(_) => {
+                if let Some(ty) = self.pointed_struct(ty) {
+                    self.complete_value(ty, can_change);
+                }
+            }
             Type::String if self.is_low() => {
                 let detail = "parse::<T>()";
                 self.offer(vec![Completion::new("parse", "method", detail)]);

@@ -1985,3 +1985,117 @@ fn functions_declare_their_result_and_who_can_use_them() {
     )
     .unwrap();
 }
+
+fn low_errors(body: &str) -> Vec<String> {
+    errors(&format!(
+        "levelDefine: low\nstruct Node {{ value: i32, next: *Node }}\nfn main() {{\n\
+         var x: i32 = 1\nlet y: i32 = 2\nvar p: *i32 = &x\nvar n: Node = Node(value: 1, next: null)\n\
+         {body}\n}}"
+    ))
+}
+
+#[test]
+fn what_pointers_lead_to_needs_unsafe() {
+    let using = "using what a pointer points to needs `unsafe`";
+    for (body, wanted) in [
+        ("println(*p)", using),
+        ("*p = 1", using),
+        ("println(p[0])", using),
+        ("p[0] += 1", using),
+        ("println(n.next.value)", using),
+        ("n.next.value = 1", using),
+        ("p = p + 1", "moving a pointer needs `unsafe`"),
+        ("p -= 1", "moving a pointer needs `unsafe`"),
+        (
+            "let q: *u8 = p as *u8",
+            "changing the type of a pointer needs `unsafe`",
+        ),
+        (
+            "let q: *u8 = 16 as *u8",
+            "making a pointer from an address needs `unsafe`",
+        ),
+    ] {
+        assert_eq!(low_errors(body), [wanted], "{body}");
+        check(&format!(
+            "levelDefine: low\nstruct Node {{ value: i32, next: *Node }}\nfn main() {{\n\
+             var x: i32 = 1\nvar p: *i32 = &x\nvar n: Node = Node(value: 1, next: null)\n\
+             unsafe {{ if true {{ {body} }} }}\n}}"
+        ))
+        .unwrap();
+    }
+    // The block ends with its own rights.
+    assert_eq!(low_errors("unsafe { }\n*p = 1"), [using]);
+    assert_eq!(
+        low_errors("println(p as u64)\nprintln(p == null)\nn.next = &n\n*p = true"),
+        [using, "expected `i32`, found `bool`"]
+    );
+}
+
+#[test]
+fn addresses_are_of_plain_variables() {
+    for (body, wanted) in [
+        ("p = &y", "`y` is declared with `let` and cannot change"),
+        (
+            "p = &(x + 1)",
+            "only a variable or a part of it has an address",
+        ),
+        (
+            "var l: list[i32] = [1]\np = &l[0]",
+            "a part of `list[i32]` has no lasting address",
+        ),
+        (
+            "var l: list[i32] = [1]\nlet q: *i32 = &l",
+            "a pointer cannot lead to `list[i32]`",
+        ),
+        ("let q: *u8 = &x", "expected `*u8`, found `*i32`"),
+        ("x = null", "expected `i32`, found `null`"),
+        ("println(null)", "nothing tells the type of this `null`"),
+        (
+            "println(p < p)",
+            "operator `<` cannot be applied to `*i32` and `*i32`",
+        ),
+        ("println(p as u32)", "cannot convert `*i32` to `u32`"),
+        ("unsafe { println(*x) }", "`*` needs a pointer, found `i32`"),
+        (
+            "let q: *list[i32] = &x",
+            "a pointer cannot lead to `list[i32]`",
+        ),
+    ] {
+        assert_eq!(low_errors(body), [wanted], "{body}");
+    }
+    assert_eq!(
+        errors(
+            "levelDefine: low\nstruct A { b: *B }\nstruct B { a: *A, l: list[u8] }\nfn main() { }"
+        ),
+        [
+            "a pointer cannot lead to `B`",
+            "a pointer cannot lead to `A`"
+        ][..1]
+    );
+}
+
+#[test]
+fn nothing_but_an_error_leaves_a_defer() {
+    assert_eq!(
+        low_errors("defer { return }"),
+        ["`return` cannot leave a `defer`"]
+    );
+    assert_eq!(
+        low_errors("loop { defer { break } }"),
+        ["`break` cannot leave a `defer`"]
+    );
+    assert_eq!(
+        low_errors("loop { defer { continue } }"),
+        ["`continue` cannot leave a `defer`"]
+    );
+    assert!(low_errors_none("loop { defer { loop { break } }; break }"));
+    // A variable of the block is only known after it.
+    assert_eq!(
+        low_errors("defer println(late)\nlet late: i32 = 1"),
+        ["unknown name `late`"]
+    );
+}
+
+fn low_errors_none(body: &str) -> bool {
+    check(&format!("levelDefine: low\nfn main() {{ {body} }}")).is_ok()
+}

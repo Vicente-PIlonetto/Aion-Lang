@@ -255,6 +255,33 @@ Sorry: the number is odd
 
 A function that can fail says so with `throws`. [Errors and panics](errors.md) explains them.
 
+## Pointers
+
+```aion
+levelDefine: low
+
+fn void add(total: *i32, value: i32) {
+    unsafe { *total += value; }
+}
+
+fn main() {
+    var total: i32 = 40;
+    defer println(0);
+    add(&total, 2);
+    println(total);
+    let nothing: *i32 = null;
+    println(nothing == null);
+}
+```
+
+```output
+42
+true
+0
+```
+
+`defer` runs a statement when its block ends. [Pointers](pointers.md) explains both.
+
 ## Operators
 
 From the one that binds tightest to the loosest:
@@ -262,8 +289,8 @@ From the one that binds tightest to the loosest:
 | Operators | Meaning |
 | --- | --- |
 | `a.b`, `a[i]`, `f(x)` | Field, element, call |
-| `-a`, `!a` | Negative, not |
-| `a as i32` | Convert a number |
+| `-a`, `!a`, `*p`, `&a` | Negative, not, what a pointer points to, address |
+| `a as i32` | Convert a number or a pointer |
 | `*`, `/`, `%` | Multiply, divide, remainder. Between whole numbers, `/` cuts off the fraction |
 | `+`, `-` | Add, or join strings with `std.string`, subtract |
 | `==`, `!=`, `<`, `<=`, `>`, `>=` | Compare. They cannot be chained |

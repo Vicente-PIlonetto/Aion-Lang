@@ -355,10 +355,36 @@ impl<'a> Parser<'a> {
     }
 
     fn type_ref(&mut self) -> Parse<TypeRef> {
+        let mut pointers = 0;
+        while self.at(&TokenKind::Star) {
+            let span = self.bump().span;
+            self.low_only(span, "pointers exist")?;
+            pointers += 1;
+            if pointers > MAX_NESTING {
+                return Err(too_complex(span));
+            }
+        }
+        let ty = self.type_after_pointers()?;
+        Ok(TypeRef { pointers, ..ty })
+    }
+
+    /// Rejects what only low-level files have.
+    fn low_only(&self, span: Span, what: &str) -> Parse<()> {
+        if self.level == Level::Low {
+            return Ok(());
+        }
+        Err(
+            Diagnostic::error(span, format!("{what} only in low-level files"))
+                .with_help("put this in a file that starts with `levelDefine: low`, and import it"),
+        )
+    }
+
+    fn type_after_pointers(&mut self) -> Parse<TypeRef> {
         let name = self.name("a type")?;
         if self.at(&TokenKind::Dot) && !self.peek().newline_before {
             self.bump();
             return Ok(TypeRef {
+                pointers: 0,
                 module: Some(name),
                 name: self.name("a type")?,
                 key: None,
@@ -382,6 +408,7 @@ impl<'a> Parser<'a> {
             self.expect(&TokenKind::RBracket)?;
         }
         Ok(TypeRef {
+            pointers: 0,
             module: None,
             name,
             key,
@@ -557,11 +584,12 @@ impl<'a> Parser<'a> {
     /// Whether the type of a result comes next, before the name of a function.
     fn at_result(&self) -> bool {
         let next = &self.tokens[(self.pos + 1).min(self.tokens.len() - 1)].kind;
-        matches!(self.peek().kind, TokenKind::Ident(_))
-            && matches!(
-                next,
-                TokenKind::Ident(_) | TokenKind::Dot | TokenKind::LBracket
-            )
+        self.at(&TokenKind::Star)
+            || matches!(self.peek().kind, TokenKind::Ident(_))
+                && matches!(
+                    next,
+                    TokenKind::Ident(_) | TokenKind::Dot | TokenKind::LBracket
+                )
     }
 
     fn function(&mut self) -> Parse<Function> {
@@ -812,6 +840,8 @@ impl<'a> Parser<'a> {
             TokenKind::Match => self.match_statement(),
             TokenKind::Try => self.try_statement(),
             TokenKind::Throw | TokenKind::Raise => self.throw_statement(),
+            TokenKind::Unsafe => self.unsafe_statement(),
+            TokenKind::Defer => self.defer_statement(),
             _ => self.assignment_or_expression(),
         };
         statements.push(statement?);
@@ -828,6 +858,18 @@ impl<'a> Parser<'a> {
             return Err(self.expected_expression());
         }
         self.expression()
+    }
+
+    fn unsafe_statement(&mut self) -> Parse<Stmt> {
+        let span = self.bump().span;
+        self.low_only(span, "`unsafe` exists")?;
+        Ok(Stmt::Unsafe(self.block()?))
+    }
+
+    fn defer_statement(&mut self) -> Parse<Stmt> {
+        let span = self.bump().span;
+        self.low_only(span, "`defer` exists")?;
+        Ok(Stmt::Defer(self.block_or_statement()?))
     }
 
     fn while_statement(&mut self) -> Parse<Stmt> {
@@ -974,6 +1016,10 @@ impl<'a> Parser<'a> {
             return self.block();
         }
         self.expect(&TokenKind::FatArrow)?;
+        self.block_or_statement()
+    }
+
+    fn block_or_statement(&mut self) -> Parse<Block> {
         if self.at(&TokenKind::LBrace) {
             return self.block();
         }
@@ -1086,7 +1132,13 @@ impl<'a> Parser<'a> {
             return Ok(Stmt::Expr(expr));
         };
         let span = expr.span;
-        let Some(target) = place(expr).filter(|_| starts_with_name) else {
+        // Parentheses are only of use around `*p`, as in `(*p).x`.
+        let has_pointer = |target: &Place| {
+            let mut steps = target.steps.iter();
+            steps.any(|step| matches!(step, Step::Deref(_)))
+        };
+        let target = place(expr).filter(|target| starts_with_name || has_pointer(target));
+        let Some(target) = target else {
             return Err(Diagnostic::error(
                 span,
                 "only a variable or a part of it can be assigned to",
@@ -1351,8 +1403,13 @@ impl<'a> Parser<'a> {
         let op = match token.kind {
             TokenKind::Minus => Some(UnaryOp::Neg),
             TokenKind::Bang => Some(UnaryOp::Not),
+            TokenKind::Star => Some(UnaryOp::Deref),
+            TokenKind::Amp => Some(UnaryOp::Address),
             _ => None,
         };
+        if matches!(op, Some(UnaryOp::Deref | UnaryOp::Address)) {
+            self.low_only(token.span, "pointers exist")?;
+        }
         let expr = match op {
             Some(op) => {
                 self.bump();
@@ -1404,6 +1461,10 @@ impl<'a> Parser<'a> {
             TokenKind::Str(value) => ExprKind::Str(value.clone()),
             TokenKind::True => ExprKind::Bool(true),
             TokenKind::False => ExprKind::Bool(false),
+            TokenKind::Null => {
+                self.low_only(token.span, "`null` exists")?;
+                ExprKind::Null
+            }
             TokenKind::StrStart(_) => return self.template(),
             TokenKind::Ident(_) => return self.name_or_call(),
             TokenKind::LParen => {
@@ -1653,6 +1714,13 @@ fn place(mut expr: Expr) -> Option<Place> {
             ExprKind::Index { base, index } => {
                 steps.push(Step::Index(*index));
                 expr = *base;
+            }
+            ExprKind::Unary {
+                op: UnaryOp::Deref,
+                operand,
+            } => {
+                steps.push(Step::Deref(expr.span));
+                expr = *operand;
             }
             ExprKind::Name(text) => {
                 steps.reverse();

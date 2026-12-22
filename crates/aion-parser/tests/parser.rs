@@ -20,6 +20,7 @@ fn show(e: &Expr) -> String {
         ExprKind::Int(n) => n.to_string(),
         ExprKind::Float(n) => format!("{n:?}"),
         ExprKind::Bool(b) => b.to_string(),
+        ExprKind::Null => "null".to_string(),
         ExprKind::Str(s) => format!("{s:?}"),
         ExprKind::Template(parts) => {
             let parts: Vec<_> = parts
@@ -116,9 +117,10 @@ fn show_stmt(s: &Stmt) -> String {
             let op = op.map_or("", |op| op.symbol());
             let mut place = target.variable.text.clone();
             for step in &target.steps {
-                place += &match step {
-                    Step::Field(name) => format!(".{}", name.text),
-                    Step::Index(index) => format!("[{}]", show(index)),
+                place = match step {
+                    Step::Field(name) => format!("{place}.{}", name.text),
+                    Step::Index(index) => format!("{place}[{}]", show(index)),
+                    Step::Deref(_) => format!("(*{place})"),
                 };
             }
             format!("{place} {op}= {}", show(value))
@@ -194,6 +196,8 @@ fn show_stmt(s: &Stmt) -> String {
             }
             text
         }
+        Stmt::Unsafe(body) => format!("unsafe {}", show_block(body)),
+        Stmt::Defer(body) => format!("defer {}", show_block(body)),
         Stmt::Break(_) => "break".to_string(),
         Stmt::Continue(_) => "continue".to_string(),
     }
@@ -342,7 +346,7 @@ fn reports_every_bad_statement_and_function() {
         errors("fn a() {\n f(,\n)\n *\n ok()\n}\nfn () {}\nfn b() { 1 + }"),
         [
             "expected an expression, found `,`",
-            "expected an expression, found `*`",
+            "pointers exist only in low-level files",
             "expected a function name, found `(`",
             "expected an expression, found `}`",
         ]
@@ -356,7 +360,7 @@ fn unimplemented_features_say_so_once() {
         [
             "`class` is not supported yet",
             "`const` is not supported yet",
-            "`defer` is not supported yet",
+            "`defer` exists only in low-level files",
         ]
     );
 }
@@ -479,7 +483,7 @@ fn an_error_in_control_flow_does_not_spread() {
         ),
         [
             "expected an expression, found `{`",
-            "expected an expression, found `*`",
+            "pointers exist only in low-level files",
             "expected an expression, found `else`",
             "expected a line break or `;`, found name `c`",
         ]
@@ -1121,4 +1125,58 @@ fn declarations_are_private_unless_public() {
         errors("public private fn f() { }"),
         ["a declaration is either `public` or `private`, written once"]
     );
+}
+
+#[test]
+fn pointers_are_only_for_the_low_level() {
+    let low = |text: &str| parse(&format!("levelDefine: low\nfn main() {{ {text} }}"));
+    let value = |text: &str| {
+        let program = low(text).unwrap();
+        match &program.functions[0].body.statements[0] {
+            Stmt::Expr(value) => show(value),
+            other => panic!("{other:?}"),
+        }
+    };
+    assert_eq!(value("f(*p.x + -*q[1])"), "f[(+ (* p.x) (- (* (q)[1])))]");
+    assert_eq!(
+        value("f(&a.b == null, a && *b)"),
+        "f[(== (& a.b) null) (&& a (* b))]"
+    );
+    let program = low("let p: **m.Point = null").unwrap();
+    let Stmt::Let { ty: Some(ty), .. } = &program.functions[0].body.statements[0] else {
+        panic!("a variable was expected");
+    };
+    assert_eq!(ty.to_string(), "**m.Point");
+    let program =
+        low("*p = 1; (*p).x = 1; **p += 1; p.x[1] = 2; *p[1].x = 1; defer unsafe { f() }");
+    let program = program.unwrap();
+    let statements = &program.functions[0].body.statements;
+    let shown: Vec<_> = statements.iter().map(show_stmt).collect();
+    assert_eq!(
+        shown,
+        [
+            "(*p) = 1",
+            "(*p).x = 1",
+            "(*(*p)) += 1",
+            "p.x[1] = 2",
+            "(*p[1].x) = 1",
+            "defer {unsafe {f[]}}",
+        ]
+    );
+    assert!(low("f(1).x = 1").is_err());
+
+    for (text, message) in [
+        ("let a: *u8 = 1", "pointers exist only in low-level files"),
+        ("f(&a)", "pointers exist only in low-level files"),
+        ("*a = 1", "pointers exist only in low-level files"),
+        ("f(null)", "`null` exists only in low-level files"),
+        ("unsafe { }", "`unsafe` exists only in low-level files"),
+        ("defer f()", "`defer` exists only in low-level files"),
+    ] {
+        assert_eq!(
+            errors(&format!("fn main() {{ {text} }}")),
+            [message],
+            "{text}"
+        );
+    }
 }

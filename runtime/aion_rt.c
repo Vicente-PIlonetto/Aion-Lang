@@ -500,6 +500,24 @@ AionString *aion_rt_string_from_bool(int32_t value) {
     return new_string(value ? "true" : "false", length, length);
 }
 
+/* `null`, or the address as in `0x7ffe`. */
+static int format_pointer(void *pointer, char *text, size_t size) {
+    if (!pointer) return snprintf(text, size, "null");
+    return snprintf(text, size, "0x%" PRIxPTR, (uintptr_t)pointer);
+}
+
+void aion_rt_print_pointer(void *pointer) {
+    char text[24];
+    format_pointer(pointer, text, sizeof text);
+    fputs(text, stdout);
+}
+
+AionString *aion_rt_string_from_pointer(void *pointer) {
+    char text[24];
+    int length = format_pointer(pointer, text, sizeof text);
+    return new_string(text, length, length);
+}
+
 void aion_rt_print_string(AionString *string) {
     fwrite(string->bytes, 1, (size_t)string->length, stdout);
     aion_rt_string_release(string);

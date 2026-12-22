@@ -48,13 +48,16 @@ DOCS = [
 ]
 # Files that hold a page for each level, with markers for what is not in all.
 BY_LEVEL = [*LESSONS, "libraries"]
+# Lessons about what the other levels do not have.
+ONLY_LOW = ["pointers"]
 LIBRARIES = ["std-env", "std-io", "std-string"]
 # The tabs at the top. Each has its own list of pages at the side.
 TABS = {
     "docs": DOCS,
     "learn": [section for level in LEVELS for section in (
         ("Start here", [f"first-program-{level}"]),
-        ("The language", [f"{name}-{level}" for name in LESSONS[1:]]),
+        ("The language", [f"{name}-{level}" for name in
+                          LESSONS[1:] + (ONLY_LOW if level == "low" else [])]),
         ("In short", [f"syntax-{level}"]))],
     "libraries": [section for level in LEVELS for section in (
         ("Start here", [f"libraries-{level}"]),
@@ -126,6 +129,8 @@ def check_examples(path, bless):
         else:
             raise Failure(f"{path.name}: unknown kind of example `{kind}`")
         level = path.stem.rpartition("-")[2] if path.stem.startswith("std-") else None
+        if path.stem in ONLY_LOW:
+            level = "low"
         if path.stem in BY_LEVEL:
             markers = MARKER.findall(text, 0, block.start())
             level = markers[-1] if markers else "all"
@@ -169,7 +174,7 @@ def check_examples(path, bless):
 
 KEYWORDS = ("namespace import as public private fn struct enum match let var return if else while loop for in "
             "break continue true false and or not elif pass try catch throw throws "
-            "except raise finally levelDefine").split()
+            "except raise finally null unsafe defer levelDefine").split()
 TYPES = "int uint i8 i16 i32 i64 u8 u16 u32 u64 i128 u128 float f32 f64 bool string void list map".split()
 AION_TOKEN = re.compile(
     r"(?P<comment>(?://|#)[^\n]*|/\*.*?\*/)"
@@ -231,9 +236,9 @@ def slug(text):
 
 
 def level_of(name):
-    """The level of a page that exists once for each, or `None`."""
+    """The level that a page is about, or `None`."""
     subject, _, level = name.rpartition("-")
-    return level if all(f"{subject}-{other}" in PAGES for other in LEVELS) else None
+    return level if subject in {*BY_LEVEL, *ONLY_LOW, *LIBRARIES, "syntax"} else None
 
 
 def link_target(target):
@@ -246,7 +251,7 @@ def link_target(target):
     if name.endswith(".md"):
         if stem not in PAGES:
             at_level = f"{stem}-{level_of(CURRENT[-1]) or 'high'}"
-            stem = at_level if at_level in PAGES else stem
+            stem = next((n for n in (at_level, f"{stem}-low") if n in PAGES), stem)
         if stem in PAGES:
             return f"{stem}.html" + (f"#{anchor}" if anchor else "")
         if stem.lower() in PAGES:
@@ -392,7 +397,7 @@ def sources():
     for name in (name for tab in TABS for name in names_of(tab)):
         path = CONTENT / f"{name}.md"
         lesson, _, level = name.rpartition("-")
-        if lesson in BY_LEVEL:
+        if lesson in {*BY_LEVEL, *ONLY_LOW}:
             text = (CONTENT / f"{lesson}.md").read_text(encoding="utf-8")
             pages[name] = (text_for(level, text), f"site/content/{lesson}.md")
         elif name == "grammar":
@@ -459,7 +464,7 @@ def tabs(current):
 def full_title(name):
     """The title of a page where nothing around it tells its level."""
     title = TITLES[name]
-    if name.rpartition("-")[0] in BY_LEVEL:
+    if name.rpartition("-")[0] in {*BY_LEVEL, *ONLY_LOW}:
         return f"{title} at the {level_of(name)} level"
     return title
 
@@ -473,7 +478,10 @@ def level_switch(name):
     links = []
     for other in LEVELS:
         state = ' aria-current="page"' if other == level else ""
-        links.append(f'<a href="{subject}-{other}.html"{state}>{other.capitalize()}</a>')
+        # What only one level has leads to the first page of the others.
+        page = f"{subject}-{other}"
+        page = page if page in PAGES else f"{LESSONS[0]}-{other}"
+        links.append(f'<a href="{page}.html"{state}>{other.capitalize()}</a>')
     return f'<nav class="levels" aria-label="Level of this page">{"".join(links)}</nav>'
 
 

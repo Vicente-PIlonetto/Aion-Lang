@@ -1,6 +1,6 @@
 # ADR 0023: Manual memory at the low level
 
-Status: accepted, 2026-12-22. Not implemented yet.
+Status: accepted, 2026-12-22. Pointers and `defer` are implemented; the rest is not yet.
 
 ## Decision
 

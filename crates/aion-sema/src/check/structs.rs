@@ -18,6 +18,7 @@ pub(super) struct Place {
 pub(super) enum StepRef<'e> {
     Field(&'e ast::Name),
     Index(&'e ast::Expr),
+    Deref(Span),
 }
 
 impl<'e> From<&'e ast::Step> for StepRef<'e> {
@@ -25,6 +26,7 @@ impl<'e> From<&'e ast::Step> for StepRef<'e> {
         match step {
             ast::Step::Field(name) => StepRef::Field(name),
             ast::Step::Index(index) => StepRef::Index(index),
+            ast::Step::Deref(span) => StepRef::Deref(*span),
         }
     }
 }
@@ -48,9 +50,13 @@ impl Place {
                     Step::Field(index) => hir::ExprKind::Field(base, *index),
                     Step::Index(index) => hir::ExprKind::Element(base, index.clone()),
                     Step::Key(key) => hir::ExprKind::AtKey(base, Box::new(key.clone())),
+                    Step::Deref(_) => hir::ExprKind::Deref(base),
                 },
                 ty: *ty,
-                span: self.span,
+                span: match step {
+                    Step::Deref(span) => *span,
+                    _ => self.span,
+                },
             };
         }
         expr
@@ -199,7 +205,16 @@ impl Checker<'_> {
                 return variant;
             }
         }
-        let base = self.expr(base, None)?;
+        let mut base = self.expr(base, None)?;
+        // `p.x` means `(*p).x`.
+        if let Some(pointee) = self.pointed_struct(base.ty) {
+            self.needs_unsafe(span, "using what a pointer points to");
+            base = hir::Expr {
+                span: base.span,
+                kind: hir::ExprKind::Deref(Box::new(base)),
+                ty: pointee,
+            };
+        }
         let (index, ty) = self.field_of(base.ty, name)?;
         Some((hir::ExprKind::Field(Box::new(base), index), ty))
     }
@@ -252,7 +267,15 @@ impl Checker<'_> {
         variable: &ast::Name,
         steps: impl IntoIterator<Item = StepRef<'e>>,
     ) -> Option<Place> {
-        let (local, local_type) = self.assignable(variable)?;
+        let steps: Vec<_> = steps.into_iter().collect();
+        let binding = self.scope.get(variable.text.as_str()).copied();
+        // What a pointer leads to can change, even if the pointer cannot.
+        let is_elsewhere = |ty| self.goes_through_pointer(ty, &steps);
+        let found = binding.and_then(|binding| binding.local);
+        let (local, local_type) = match found.filter(|(_, ty)| is_elsewhere(*ty)) {
+            Some(found) => found,
+            None => self.assignable(variable)?,
+        };
         let mut place = Place {
             local,
             local_type,
@@ -265,7 +288,15 @@ impl Checker<'_> {
                     self.complete_value(place.ty(), true);
                     return None;
                 }
+                StepRef::Deref(span) => {
+                    let ty = self.pointee(place.ty(), span)?;
+                    ((Step::Deref(span), ty), span)
+                }
                 StepRef::Field(name) => {
+                    if let Some(pointee) = self.pointed_struct(place.ty()) {
+                        self.needs_unsafe(name.span, "using what a pointer points to");
+                        place.steps.push((Step::Deref(place.span), pointee));
+                    }
                     let (index, ty) = self.field_of(place.ty(), name)?;
                     ((Step::Field(index), ty), name.span)
                 }

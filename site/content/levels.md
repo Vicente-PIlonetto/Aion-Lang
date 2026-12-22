@@ -89,7 +89,7 @@ fn i32 sum(limit: i32) {
 7
 ```
 
-Pointers and manual memory are planned for the low level. They do not exist yet.
+The low level also has [pointers](pointers.md). Memory that the program takes and gives back itself is planned, and does not exist yet.
 
 ## Use them together
 

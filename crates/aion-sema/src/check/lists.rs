@@ -59,6 +59,7 @@ impl<'a> Checker<'a> {
             ty = match ty {
                 Type::List(id) => self.lists[id.0],
                 Type::Map(id) => self.maps[id.0].1,
+                Type::Pointer(id) => self.pointers[id.0],
                 _ => return ty,
             };
         }
@@ -146,6 +147,10 @@ impl<'a> Checker<'a> {
     }
 
     pub(super) fn element_of(&mut self, ty: Type, span: Span) -> Option<Type> {
+        if let Type::Pointer(id) = ty {
+            self.needs_unsafe(span, "using what a pointer points to");
+            return Some(self.pointers[id.0]);
+        }
         if let Type::List(id) = ty {
             return Some(self.lists[id.0]);
         }
@@ -580,7 +585,7 @@ impl<'a> Checker<'a> {
         let mut statements = Vec::new();
         for (step, _) in &mut place.steps {
             let expr = match step {
-                Step::Field(_) => continue,
+                Step::Field(_) | Step::Deref(_) => continue,
                 Step::Index(index) => &mut *index.value,
                 Step::Key(key) => key,
             };
@@ -708,6 +713,13 @@ pub(super) fn parts(mut expr: &ast::Expr) -> Option<(ast::Name, Vec<StepRef<'_>>
             ast::ExprKind::Index { base, index } => {
                 steps.push(StepRef::Index(index));
                 expr = base;
+            }
+            ast::ExprKind::Unary {
+                op: ast::UnaryOp::Deref,
+                operand,
+            } => {
+                steps.push(StepRef::Deref(expr.span));
+                expr = operand;
             }
             ast::ExprKind::Name(text) => {
                 steps.reverse();

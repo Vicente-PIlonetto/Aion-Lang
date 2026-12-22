@@ -3,6 +3,8 @@
 
 use super::items::Item;
 use super::{Branches, Checker, LocalKind, MARKER};
+use std::collections::HashSet;
+
 use crate::hir::{Expr, ExprKind, Function, ListId, LocalId, Step, Stmt, Type};
 use aion_ast as ast;
 use aion_diagnostics::{Diagnostic, Span};
@@ -59,14 +61,7 @@ impl<'a> Checker<'a> {
             return (Some(statement), self.join(paths));
         };
 
-        // Leaving the block would forget the error or result that waits for its end.
-        let loops = std::mem::take(&mut self.loops);
-        let is_outside = !std::mem::replace(&mut self.in_finally, true);
-        let (last, completes, variables) = self.block_and_variables(last);
-        self.in_finally = !is_outside;
-        self.loops = loops;
-
-        self.has_finally = true;
+        let (last, completes, variables) = self.last_block(last, "finally");
         let statement = Stmt::Finally {
             body: vec![statement],
             error: self.hidden(Type::Error),
@@ -78,6 +73,22 @@ impl<'a> Checker<'a> {
         always.add(variables);
         self.join(always);
         (Some(statement), joins && completes)
+    }
+
+    /// Checks a block that runs after others, however they end.
+    pub(super) fn last_block(
+        &mut self,
+        block: &'a ast::Block,
+        keyword: &'static str,
+    ) -> (Vec<Stmt>, bool, HashSet<&'a str>) {
+        // Leaving the block would forget the error or result that waits for its end.
+        let loops = std::mem::take(&mut self.loops);
+        let outside = self.last_keyword.replace(keyword);
+        let checked = self.block_and_variables(block);
+        self.last_keyword = outside;
+        self.loops = loops;
+        self.has_finally = true;
+        checked
     }
 
     /// Checks the handlers of a `try` with this body.
@@ -192,6 +203,7 @@ impl<'a> Checker<'a> {
             return (None, name);
         }
         let ty = self.value_type(&ast::TypeRef {
+            pointers: 0,
             module: None,
             name: alone.clone(),
             key: None,

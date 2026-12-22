@@ -425,3 +425,21 @@ fn offers_types_before_the_name_of_a_function() {
         &["int"],
     );
 }
+
+#[test]
+fn offers_what_only_the_low_level_has() {
+    let text = "levelDefine: low\nstruct Node { value: i32, next: *Node }\nfn main() {\n\
+                var n: Node = Node(value: 1, next: null)\n";
+    has(&format!("{text}|\n}}"), &["defer", "unsafe"], &[]);
+    has(&format!("{text}n.next = |\n}}"), &["null", "n"], &["defer"]);
+    has(
+        &format!("{text}unsafe {{ n.next.| }}\n}}"),
+        &["value", "next"],
+        &[],
+    );
+    has(
+        "levelDefine: medium\nfn main() {\n|\n}",
+        &["let"],
+        &["defer", "unsafe", "null"],
+    );
+}

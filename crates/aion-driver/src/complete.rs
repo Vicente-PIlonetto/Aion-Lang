@@ -235,10 +235,14 @@ impl<'a> Place<'a> {
             } else {
                 &["catch", "finally", "let", "throw", "var"][..]
             });
+            if self.level == Level::Low {
+                words.extend(["defer", "unsafe"]);
+            }
         }
         if starts_statement || !found.is_empty() && !is_type_list(found) {
             words.extend(["false", "true"]);
             words.extend(is_high.then_some("not"));
+            words.extend((self.level == Level::Low).then_some("null"));
         }
         if starts_statement || !found.is_empty() {
             return words;
@@ -261,6 +265,7 @@ impl<'a> Place<'a> {
                 Level::Medium => {}
                 Level::Low => words.push("as"),
             },
+            TokenKind::Defer => words.push("unsafe"),
             _ => {}
         }
         words

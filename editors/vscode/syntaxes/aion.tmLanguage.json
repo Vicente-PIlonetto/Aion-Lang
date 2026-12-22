@@ -104,7 +104,7 @@
         },
         {
           "name": "keyword.control.aion",
-          "match": "\\b(return|if|elif|else|while|loop|for|in|break|continue|match|pass|try|catch|throw|throws|except|raise|finally)\\b"
+          "match": "\\b(return|if|elif|else|while|loop|for|in|break|continue|match|pass|try|catch|throw|throws|except|raise|finally|unsafe|defer)\\b"
         },
         {
           "name": "keyword.operator.logical.aion",
@@ -112,7 +112,7 @@
         },
         {
           "name": "constant.language.aion",
-          "match": "\\b(true|false)\\b"
+          "match": "\\b(true|false|null)\\b"
         },
         {
           "name": "support.type.aion",

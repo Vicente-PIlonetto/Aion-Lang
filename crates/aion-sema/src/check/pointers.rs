@@ -1,0 +1,200 @@
+//! Pointers, which only low-level files can make and use.
+
+use super::structs::StepRef;
+use super::{Checker, lists};
+use crate::hir::{self, Index, PointerId, Step, Type};
+use aion_ast as ast;
+use aion_diagnostics::{Diagnostic, Span};
+
+impl Checker<'_> {
+    pub(super) fn pointer_to(&mut self, ty: Type) -> Type {
+        let known = self.pointers.iter().position(|known| *known == ty);
+        Type::Pointer(PointerId(known.unwrap_or_else(|| {
+            self.pointers.push(ty);
+            self.pointers.len() - 1
+        })))
+    }
+
+    /// Reports what only an `unsafe` block can do, unless this is one.
+    pub(super) fn needs_unsafe(&mut self, span: Span, what: &str) {
+        if !self.in_unsafe {
+            self.diagnostics.push(
+                Diagnostic::error(span, format!("{what} needs `unsafe`"))
+                    .with_help("put it in a block, as in `unsafe { ... }`"),
+            );
+        }
+    }
+
+    /// Whether a copy of the bytes of a value is a copy of the value.
+    fn is_plain(&self, ty: Type) -> bool {
+        match ty {
+            Type::Int(_) | Type::Float(_) | Type::Bool | Type::Pointer(_) => true,
+            Type::Struct(id) => {
+                let found = &self.structs[id.0];
+                // A field without a type has an error of its own.
+                let mut types = found.fields.iter().filter_map(|field| field.ty);
+                found.variants.is_none() && types.all(|ty| self.is_plain(ty))
+            }
+            Type::String | Type::List(_) | Type::Map(_) | Type::Error | Type::Void => false,
+        }
+    }
+
+    /// Checks that a pointer can lead to a type.
+    pub(super) fn check_pointee(&mut self, ty: Type, span: Span) -> Option<()> {
+        if self.is_plain(ty) {
+            return Some(());
+        }
+        let shown = self.show(ty);
+        self.diagnostics.push(
+            Diagnostic::error(span, format!("a pointer cannot lead to `{shown}`"))
+                .with_help("it can lead to numbers, `bool`, pointers and structs of only these"),
+        );
+        None
+    }
+
+    /// The type of `*p`, from the one of `p`.
+    pub(super) fn pointee(&mut self, ty: Type, span: Span) -> Option<Type> {
+        let Type::Pointer(id) = ty else {
+            let ty = self.show(ty);
+            self.error(span, format!("`*` needs a pointer, found `{ty}`"));
+            return None;
+        };
+        self.needs_unsafe(span, "using what a pointer points to");
+        Some(self.pointers[id.0])
+    }
+
+    /// The struct that a pointer leads to.
+    pub(super) fn pointed_struct(&self, ty: Type) -> Option<Type> {
+        match ty {
+            Type::Pointer(id) => {
+                Some(self.pointers[id.0]).filter(|ty| matches!(ty, Type::Struct(_)))
+            }
+            _ => None,
+        }
+    }
+
+    /// Whether the way from a variable to a part leads through a pointer.
+    pub(super) fn goes_through_pointer(&self, mut ty: Type, steps: &[StepRef]) -> bool {
+        for step in steps {
+            ty = match (step, ty) {
+                (_, Type::Pointer(_)) => return true,
+                (StepRef::Field(name), Type::Struct(id)) => {
+                    let mut fields = self.structs[id.0].fields.iter();
+                    match fields.find(|field| field.name.text == name.text) {
+                        Some(field) => field.ty.unwrap_or(Type::Void),
+                        None => return false,
+                    }
+                }
+                (StepRef::Index(_), Type::List(id)) => self.lists[id.0],
+                (StepRef::Index(_), Type::Map(id)) => self.maps[id.0].1,
+                _ => return false,
+            };
+        }
+        false
+    }
+
+    /// Checks `&x`.
+    pub(super) fn address(
+        &mut self,
+        operand: &ast::Expr,
+        span: Span,
+    ) -> Option<(hir::ExprKind, Type)> {
+        let Some((variable, steps)) = lists::parts(operand) else {
+            self.diagnostics.push(
+                Diagnostic::error(span, "only a variable or a part of it has an address")
+                    .with_help("keep the value in a `var` first"),
+            );
+            return None;
+        };
+        let place = self.place(&variable, steps)?;
+        let mut ty = place.local_type;
+        for (step, next) in &place.steps {
+            if matches!(step, Step::Index(_) | Step::Key(_)) && !matches!(ty, Type::Pointer(_)) {
+                let shown = self.show(ty);
+                self.diagnostics.push(
+                    Diagnostic::error(span, format!("a part of `{shown}` has no lasting address"))
+                        .with_help("its elements move when it changes"),
+                );
+                return None;
+            }
+            ty = *next;
+        }
+        self.check_pointee(ty, operand.span)?;
+        let ty = self.pointer_to(ty);
+        Some((hir::ExprKind::Address(place.local, place.path()), ty))
+    }
+
+    /// Checks `null`, whose type comes from what is around it.
+    pub(super) fn null(
+        &mut self,
+        wanted: Option<Type>,
+        span: Span,
+    ) -> Option<(hir::ExprKind, Type)> {
+        match wanted {
+            Some(ty @ Type::Pointer(_)) => return Some((hir::ExprKind::Null, ty)),
+            Some(ty) => {
+                let ty = self.show(ty);
+                self.error(span, format!("expected `{ty}`, found `null`"));
+            }
+            None => self.diagnostics.push(
+                Diagnostic::error(span, "nothing tells the type of this `null`")
+                    .with_help("write it, as in `null as *u8`"),
+            ),
+        }
+        None
+    }
+
+    /// Checks `p + 1` and `p - 1`.
+    pub(super) fn offset(
+        &mut self,
+        pointer: hir::Expr,
+        places: hir::Expr,
+        backwards: bool,
+        span: Span,
+    ) -> (hir::ExprKind, Type) {
+        self.needs_unsafe(span, "moving a pointer");
+        let ty = pointer.ty;
+        let index = Index {
+            value: Box::new(places),
+            from_end: false,
+        };
+        (
+            hir::ExprKind::Offset(Box::new(pointer), index, backwards),
+            ty,
+        )
+    }
+
+    /// Checks `p as *u8`, `p as u64` and `address as *u8`. `None` if there is no pointer.
+    pub(super) fn pointer_conversion(
+        &mut self,
+        value: &hir::Expr,
+        target: Type,
+        span: Span,
+    ) -> Option<Option<(hir::ExprKind, Type)>> {
+        const ADDRESS: Type = Type::unsigned(64);
+        let kind = || hir::ExprKind::Convert(Box::new(value.clone()));
+        Some(match (value.ty, target) {
+            (from, to) if from == to && matches!(to, Type::Pointer(_)) => {
+                Some((value.kind.clone(), to))
+            }
+            (Type::Pointer(_), Type::Pointer(_)) => {
+                self.needs_unsafe(span, "changing the type of a pointer");
+                Some((kind(), target))
+            }
+            (ADDRESS, Type::Pointer(_)) => {
+                self.needs_unsafe(span, "making a pointer from an address");
+                Some((kind(), target))
+            }
+            (Type::Pointer(_), ADDRESS) => Some((kind(), target)),
+            (Type::Pointer(_), _) | (_, Type::Pointer(_)) => {
+                let (from, to) = (self.show(value.ty), self.show(target));
+                self.diagnostics.push(
+                    Diagnostic::error(span, format!("cannot convert `{from}` to `{to}`"))
+                        .with_help("the address of a pointer is a `u64`"),
+                );
+                None
+            }
+            _ => return None,
+        })
+    }
+}
