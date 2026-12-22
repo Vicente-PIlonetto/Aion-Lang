@@ -17,9 +17,18 @@ pub(super) struct EmptyLists {
     /// The variables without a type and where they are created. The type is not
     /// missed where another error, or a type not known yet, may have hidden it.
     untyped: Vec<(String, Span, bool)>,
+    /// The errors not reported because of that, with their modules. They are
+    /// needed if it turns out that there is no other error.
+    pub hidden: Vec<(usize, Diagnostic)>,
 }
 
 impl EmptyLists {
+    /// Starts another function.
+    pub fn forget(&mut self) {
+        self.found.clear();
+        self.untyped.clear();
+    }
+
     fn type_of(&self, name: &str) -> Option<Type> {
         let found = self.found.iter().find(|(known, _)| known == name);
         found.map(|(_, ty)| *ty)
@@ -102,10 +111,7 @@ impl<'a> Checker<'a> {
     }
 
     fn unknown_elements(&mut self, span: Span, what: &str) {
-        let message = format!("nothing tells the type of the elements of {what}");
-        let help = "write it, as in `items: list[int] = []`";
-        self.diagnostics
-            .push(Diagnostic::error(span, message).with_help(help));
+        self.diagnostics.push(unknown_elements(span, what));
     }
 
     /// Checks an expression such as `items[0]`.
@@ -374,12 +380,22 @@ impl<'a> Checker<'a> {
             return true;
         }
         for (name, span, is_missed) in untyped {
+            let error = unknown_elements(span, &format!("`{name}`"));
             if is_missed {
-                self.unknown_elements(span, &format!("`{name}`"));
+                self.diagnostics.push(error);
+            } else if self.current.is_some()
+                && !self.empty_lists.hidden.iter().any(|(_, e)| *e == error)
+            {
+                self.empty_lists.hidden.push((self.module, error));
             }
         }
         false
     }
+}
+
+fn unknown_elements(span: Span, what: &str) -> Diagnostic {
+    let message = format!("nothing tells the type of the elements of {what}");
+    Diagnostic::error(span, message).with_help("write it, as in `items: list[int] = []`")
 }
 
 /// The variable an expression is a part of and the way there.

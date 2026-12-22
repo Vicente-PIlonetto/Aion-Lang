@@ -1380,6 +1380,21 @@ fn lists_have_elements_of_one_type() {
             "integer literal does not fit in `u8`",
         ),
         ("a = []", "nothing tells the type of the elements of `a`"),
+        // Its own type would have no end.
+        (
+            "a = []\na.append(a)",
+            "nothing tells the type of the elements of `a`",
+        ),
+        (
+            "a = []\nb = []\na.append(b)\nb.append(a)",
+            "nothing tells the type of the elements of `a`",
+        ),
+        (
+            "f(1)\nf(true)\nfn f(x):\n    a = []\n    a.append([a])",
+            "nothing tells the type of the elements of `a`",
+        ),
+        // Only the cause is reported.
+        ("a = []\na.append(c)", "unknown name `c`"),
         (
             "print([])",
             "nothing tells the type of the elements of this list",

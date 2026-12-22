@@ -35,6 +35,8 @@ impl Checker<'_> {
     /// Checks the bodies of all functions.
     pub(super) fn check_functions(&mut self) -> Vec<hir::Function> {
         self.infer_results();
+        // More was known at the end than when these were found.
+        self.empty_lists.hidden.clear();
         let mut errors: Vec<((usize, usize), Vec<Diagnostic>)> = Vec::new();
         // Without the types of its parameters, a function that is never called
         // still shows most of its errors.

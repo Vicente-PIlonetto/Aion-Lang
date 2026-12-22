@@ -100,6 +100,9 @@ fn check_items(modules: &[Module]) -> (Option<hir::Program>, Vec<(usize, Diagnos
 
     let structs = checker.structs.iter().map(Struct::lower).collect();
     let mut errors = checker.reported;
+    if errors.is_empty() {
+        errors.extend(checker.empty_lists.hidden.into_iter().take(1));
+    }
     errors.sort_by_key(|(module, _)| *module);
     let program = main.map(|main| hir::Program {
         modules: modules.iter().map(|module| module.name.clone()).collect(),
@@ -243,7 +246,7 @@ impl<'a> Checker<'a> {
         id: Option<FunctionId>,
         signature: &Signature,
     ) -> hir::Function {
-        self.empty_lists = EmptyLists::default();
+        self.empty_lists.forget();
         let errors = self.diagnostics.len();
         let waits = self.waits_for.len();
         loop {
