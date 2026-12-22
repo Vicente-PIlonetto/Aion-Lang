@@ -1,38 +1,35 @@
 use std::collections::HashMap;
 
-use crate::hir::{self, ArithOp, CompareOp, FunctionId, Type};
+use crate::hir::{self, ArithOp, CompareOp, FunctionId, Local, LocalId, Type};
 use aion_ast::{self as ast, BinaryOp, UnaryOp};
 use aion_diagnostics::{Diagnostic, Span};
 
 const PRINT: &str = "print";
+const MAIN: &str = "main";
 
 /// Checks a parsed file as a complete program. On failure, returns every
 /// error found.
 pub fn check(program: &ast::Program) -> Result<hir::Program, Vec<Diagnostic>> {
     let mut checker = Checker {
         functions: HashMap::new(),
+        signatures: Vec::new(),
         diagnostics: Vec::new(),
+        scope: HashMap::new(),
+        locals: Vec::new(),
     };
     for import in &program.imports {
         checker.error(import.span, "imports are not supported yet");
     }
     checker.declare_functions(&program.functions);
 
-    let mut functions = Vec::new();
-    for function in &program.functions {
-        functions.push(hir::Function {
-            name: function.name.text.clone(),
-            // Failed expressions are dropped, which is safe because each one
-            // left a diagnostic and so no program is returned.
-            body: function
-                .body
-                .iter()
-                .filter_map(|e| checker.expr(e))
-                .collect(),
-        });
-    }
+    let functions = program
+        .functions
+        .iter()
+        .enumerate()
+        .map(|(index, function)| checker.function(function, index))
+        .collect();
 
-    match checker.functions.get("main") {
+    match checker.functions.get(MAIN) {
         Some(&main) if checker.diagnostics.is_empty() => Ok(hir::Program { functions, main }),
         Some(_) => Err(checker.diagnostics),
         None => {
@@ -45,15 +42,46 @@ pub fn check(program: &ast::Program) -> Result<hir::Program, Vec<Diagnostic>> {
     }
 }
 
+/// A function's types. `None` stands for a type that is wrong and already
+/// reported.
+#[derive(Clone)]
+struct Signature {
+    params: Vec<Option<Type>>,
+    result: Option<Type>,
+}
+
+#[derive(Clone, Copy)]
+enum LocalKind {
+    Let,
+    Var,
+    Param,
+}
+
+/// What a name means inside the current function.
+#[derive(Clone, Copy)]
+struct Binding {
+    kind: LocalKind,
+    /// `None` if the type is unknown because of an error already reported.
+    local: Option<(LocalId, Type)>,
+}
+
 struct Checker<'a> {
     functions: HashMap<&'a str, FunctionId>,
+    /// Indexed by `FunctionId`.
+    signatures: Vec<Signature>,
     diagnostics: Vec<Diagnostic>,
+
+    // State of the function being checked.
+    scope: HashMap<&'a str, Binding>,
+    locals: Vec<Local>,
 }
 
 impl<'a> Checker<'a> {
     fn error(&mut self, span: Span, message: impl Into<String>) {
         self.diagnostics.push(Diagnostic::error(span, message));
     }
+
+    // Functions
 
     fn declare_functions(&mut self, functions: &'a [ast::Function]) {
         for (index, function) in functions.iter().enumerate() {
@@ -71,11 +99,238 @@ impl<'a> Checker<'a> {
             } else {
                 self.functions.insert(name, FunctionId(index));
             }
+
+            let params = function
+                .params
+                .iter()
+                .map(|param| self.value_type(&param.ty))
+                .collect();
+            let result = match &function.result {
+                Some(ty) => self.resolve_type(ty),
+                None => Some(Type::Void),
+            };
+            let returns_value = result.is_some_and(|ty| ty != Type::Void);
+            if name == MAIN && (returns_value || !function.params.is_empty()) {
+                self.error(
+                    function.name.span,
+                    "`main` cannot take parameters or return a value",
+                );
+            }
+            self.signatures.push(Signature { params, result });
         }
     }
 
-    /// Checks an expression. `None` means it is invalid and already reported,
-    /// so callers must not report a consequence of it.
+    fn is_function(&self, name: &str) -> bool {
+        name == PRINT || self.functions.contains_key(name)
+    }
+
+    fn resolve_type(&mut self, name: &ast::Name) -> Option<Type> {
+        match name.text.as_str() {
+            "int" => Some(Type::Int),
+            "bool" => Some(Type::Bool),
+            "string" => Some(Type::String),
+            "void" => Some(Type::Void),
+            unknown => {
+                self.error(name.span, format!("unknown type `{unknown}`"));
+                None
+            }
+        }
+    }
+
+    /// Resolves the type of a variable or parameter.
+    fn value_type(&mut self, name: &ast::Name) -> Option<Type> {
+        let ty = self.resolve_type(name)?;
+        if ty == Type::Void {
+            self.error(name.span, "`void` can only be used as a result type");
+            return None;
+        }
+        Some(ty)
+    }
+
+    fn function(&mut self, function: &'a ast::Function, index: usize) -> hir::Function {
+        self.scope.clear();
+        self.locals.clear();
+        let signature = self.signatures[index].clone();
+        for (param, ty) in function.params.iter().zip(&signature.params) {
+            self.declare(&param.name, LocalKind::Param, *ty);
+        }
+
+        // Failed statements are dropped, which is safe because each one left a
+        // diagnostic and so no program is returned.
+        let mut body = Vec::new();
+        let mut returned = false;
+        for statement in &function.body.statements {
+            let checked = self.statement(statement, function, signature.result);
+            // What follows a `return` is checked but never runs.
+            if !returned {
+                body.extend(checked);
+            }
+            returned |= matches!(statement, ast::Stmt::Return { .. });
+        }
+
+        let result = signature.result.unwrap_or(Type::Void);
+        if result != Type::Void && !returned {
+            let name = &function.name.text;
+            self.error(
+                function.body.close,
+                format!("function `{name}` must end by returning `{result}`"),
+            );
+        }
+        hir::Function {
+            name: function.name.text.clone(),
+            locals: std::mem::take(&mut self.locals),
+            param_count: function.params.len(),
+            result,
+            body,
+        }
+    }
+
+    // Statements
+
+    fn statement(
+        &mut self,
+        statement: &'a ast::Stmt,
+        function: &ast::Function,
+        result: Option<Type>,
+    ) -> Option<hir::Stmt> {
+        match statement {
+            ast::Stmt::Let {
+                name,
+                mutable,
+                ty,
+                value,
+            } => {
+                let annotation = ty.as_ref().map(|ty| self.value_type(ty));
+                // The value is checked first, so it cannot refer to the
+                // variable being declared.
+                let value = self.expr(value);
+                let (ty, value) = match annotation {
+                    Some(ty) => (ty, self.expect(value, ty)),
+                    None => {
+                        let value = self.storable(value);
+                        (value.as_ref().map(|value| value.ty), value)
+                    }
+                };
+                let kind = if *mutable {
+                    LocalKind::Var
+                } else {
+                    LocalKind::Let
+                };
+                let id = self.declare(name, kind, ty);
+                Some(hir::Stmt::Store(id?, value?))
+            }
+            ast::Stmt::Assign { target, value } => {
+                let value = self.expr(value);
+                let (id, ty) = self.assignable(target)?;
+                Some(hir::Stmt::Store(id, self.expect(value, Some(ty))?))
+            }
+            ast::Stmt::Return { span, value: None } => match result? {
+                Type::Void => Some(hir::Stmt::Return(None)),
+                ty => {
+                    self.error(*span, format!("expected a value of type `{ty}`"));
+                    None
+                }
+            },
+            ast::Stmt::Return {
+                value: Some(value), ..
+            } => {
+                let span = value.span;
+                let value = self.expr(value);
+                if result? == Type::Void {
+                    let name = &function.name.text;
+                    self.error(span, format!("function `{name}` does not return a value"));
+                    return None;
+                }
+                Some(hir::Stmt::Return(Some(self.expect(value, result)?)))
+            }
+            ast::Stmt::Expr(expr) => Some(hir::Stmt::Expr(self.expr(expr)?)),
+        }
+    }
+
+    /// Adds a variable to the current function.
+    fn declare(
+        &mut self,
+        name: &'a ast::Name,
+        kind: LocalKind,
+        ty: Option<Type>,
+    ) -> Option<LocalId> {
+        if self.scope.contains_key(name.text.as_str()) {
+            let name_text = &name.text;
+            self.error(
+                name.span,
+                format!("`{name_text}` is already declared in this function"),
+            );
+            return None;
+        }
+        let local = ty.map(|ty| {
+            let id = LocalId(self.locals.len());
+            self.locals.push(Local {
+                name: name.text.clone(),
+                ty,
+            });
+            (id, ty)
+        });
+        self.scope.insert(&name.text, Binding { kind, local });
+        local.map(|(id, _)| id)
+    }
+
+    /// Finds the variable an assignment changes.
+    fn assignable(&mut self, target: &ast::Name) -> Option<(LocalId, Type)> {
+        let name = &target.text;
+        let Some(binding) = self.scope.get(name.as_str()).copied() else {
+            if self.is_function(name) {
+                self.error(
+                    target.span,
+                    format!("function `{name}` cannot be assigned to"),
+                );
+                return None;
+            }
+            self.diagnostics.push(
+                Diagnostic::error(target.span, format!("unknown name `{name}`"))
+                    .with_help(format!("declare it first, as in `var {name} = ...`")),
+            );
+            return None;
+        };
+        let (message, help) = match binding.kind {
+            LocalKind::Var => return binding.local,
+            LocalKind::Let => (
+                format!("`{name}` is declared with `let` and cannot change"),
+                "declare it with `var` instead",
+            ),
+            LocalKind::Param => (
+                format!("parameter `{name}` cannot change"),
+                "copy it into a `var` first",
+            ),
+        };
+        self.diagnostics
+            .push(Diagnostic::error(target.span, message).with_help(help));
+        None
+    }
+
+    // Expressions. `None` means an expression is invalid and already reported,
+    // so callers must not report a consequence of it.
+
+    /// Checks that a value has the wanted type, if both are known.
+    fn expect(&mut self, value: Option<hir::Expr>, wanted: Option<Type>) -> Option<hir::Expr> {
+        let (value, wanted) = (value?, wanted?);
+        if value.ty != wanted {
+            let found = value.ty;
+            self.error(value.span, format!("expected `{wanted}`, found `{found}`"));
+            return None;
+        }
+        Some(value)
+    }
+
+    /// Checks that a value can be kept in a variable.
+    fn storable(&mut self, value: Option<hir::Expr>) -> Option<hir::Expr> {
+        let value = value?;
+        if value.ty == Type::Void {
+            self.error(value.span, "cannot store a value of type `void`");
+            return None;
+        }
+        Some(value)
+    }
+
     fn expr(&mut self, expr: &ast::Expr) -> Option<hir::Expr> {
         let (kind, ty) = match &expr.kind {
             ast::ExprKind::Int(value) => match i64::try_from(*value) {
@@ -85,13 +340,18 @@ impl<'a> Checker<'a> {
             ast::ExprKind::Bool(value) => (hir::ExprKind::Bool(*value), Type::Bool),
             ast::ExprKind::Str(value) => (hir::ExprKind::Str(value.clone()), Type::String),
             ast::ExprKind::Name(name) => {
-                let message = if name == PRINT || self.functions.contains_key(name.as_str()) {
-                    format!("function `{name}` must be called")
+                if let Some(binding) = self.scope.get(name.as_str()) {
+                    let (id, ty) = binding.local?;
+                    (hir::ExprKind::Local(id), ty)
                 } else {
-                    format!("unknown name `{name}`")
-                };
-                self.error(expr.span, message);
-                return None;
+                    let message = if self.is_function(name) {
+                        format!("function `{name}` must be called")
+                    } else {
+                        format!("unknown name `{name}`")
+                    };
+                    self.error(expr.span, message);
+                    return None;
+                }
             }
             ast::ExprKind::Unary { op, operand } => self.unary(*op, operand, expr.span)?,
             ast::ExprKind::Binary { op, lhs, rhs } => self.binary(*op, lhs, rhs, expr.span)?,
@@ -189,17 +449,33 @@ impl<'a> Checker<'a> {
         span: Span,
     ) -> Option<(hir::ExprKind, Type)> {
         let name = callee.text.as_str();
+        let is_variable = self.scope.contains_key(name);
         let function = self.functions.get(name).copied();
-        if function.is_none() && name != PRINT {
+        if is_variable {
+            self.error(
+                callee.span,
+                format!("`{name}` is a variable, not a function"),
+            );
+        } else if function.is_none() && name != PRINT {
             self.error(callee.span, format!("unknown function `{name}`"));
         }
         // Arguments are checked even if the call is wrong, to report their
         // own errors.
         let checked: Vec<Option<hir::Expr>> = args.iter().map(|arg| self.expr(arg)).collect();
+        if is_variable {
+            return None;
+        }
 
         if let Some(id) = function {
-            self.expect_args(name, 0, args.len(), span)?;
-            return Some((hir::ExprKind::Call(id), Type::Void));
+            let signature = self.signatures[id.0].clone();
+            self.expect_args(name, signature.params.len(), args.len(), span)?;
+            let args: Vec<Option<hir::Expr>> = checked
+                .into_iter()
+                .zip(signature.params)
+                .map(|(arg, ty)| self.expect(arg, ty))
+                .collect();
+            let args = args.into_iter().collect::<Option<Vec<_>>>()?;
+            return Some((hir::ExprKind::Call(id, args), signature.result?));
         }
         if name != PRINT {
             return None;

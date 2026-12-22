@@ -29,9 +29,9 @@ MONO = "'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace"
 
 ERROR_DEMO = """\
 fn main() {
-    print("Total:")
-    prnt(6 * 7)
-    print(1 + true)
+    let total = 6 * 7
+    total = total + 1
+    print(total + true)
 }
 """
 
@@ -104,7 +104,7 @@ def errors(t, lines):
         weight = ""
         if line.startswith("error:"):
             color, weight = t["danger"], 'font-weight="600"'
-        elif "^" in line or line.startswith("$"):
+        elif "^" in line or line.startswith("$") or "= help:" in line:
             color = t["accent"]
         elif "-->" in line or line.strip() == "|":
             color = t["muted"]

@@ -1,4 +1,6 @@
-use aion_ast::{BinaryOp, Expr, ExprKind, Function, Import, Name, Path, Program, UnaryOp};
+use aion_ast::{
+    BinaryOp, Block, Expr, ExprKind, Function, Import, Name, Param, Path, Program, Stmt, UnaryOp,
+};
 use aion_diagnostics::{Diagnostic, Span};
 use aion_lexer::{Token, TokenKind};
 
@@ -177,26 +179,50 @@ impl<'a> Parser<'a> {
         self.expect(&TokenKind::Fn)?;
         let name = self.name("a function name")?;
         self.expect(&TokenKind::LParen)?;
-        if matches!(self.peek().kind, TokenKind::Ident(_)) {
-            return Err(unsupported(self.peek().span, "function parameters are"));
+        let mut params = Vec::new();
+        while !self.at(&TokenKind::RParen) {
+            let name = self.name("a parameter name")?;
+            self.expect(&TokenKind::Colon)?;
+            let ty = self.name("a type")?;
+            params.push(Param { name, ty });
+            if !self.eat(&TokenKind::Comma) {
+                break;
+            }
         }
-        self.expect(&TokenKind::RParen)?;
-        if self.at(&TokenKind::Arrow) {
-            return Err(unsupported(self.peek().span, "return types are"));
-        }
+        self.expect_list_end()?;
+        let result = if self.eat(&TokenKind::Arrow) {
+            Some(self.name("a type")?)
+        } else {
+            None
+        };
         let body = self.block()?;
-        Ok(Function { name, body })
+        Ok(Function {
+            name,
+            params,
+            result,
+            body,
+        })
+    }
+
+    /// Consumes the `)` after a comma-separated list.
+    fn expect_list_end(&mut self) -> Parse<&'a Token> {
+        if self.at(&TokenKind::RParen) {
+            Ok(self.bump())
+        } else {
+            Err(self.unexpected("`,` or `)`"))
+        }
     }
 
     // Statements
 
-    fn block(&mut self) -> Parse<Vec<Expr>> {
+    fn block(&mut self) -> Parse<Block> {
         let open = self.expect(&TokenKind::LBrace)?.span;
         let mut statements = Vec::new();
         loop {
             while self.eat(&TokenKind::Semicolon) {}
-            if self.eat(&TokenKind::RBrace) {
-                return Ok(statements);
+            if self.at(&TokenKind::RBrace) {
+                let close = self.bump().span;
+                return Ok(Block { statements, close });
             }
             if self.at(&TokenKind::Eof) {
                 return Err(Diagnostic::error(open, "this block is never closed"));
@@ -212,13 +238,75 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn statement(&mut self) -> Parse<Expr> {
+    fn statement(&mut self) -> Parse<Stmt> {
         self.nesting = 0;
         self.operators = 0;
         self.parens = 0;
-        let expr = self.expr(0)?;
+        let token = self.peek();
+        let statement = match token.kind {
+            TokenKind::Let => self.declaration(false)?,
+            TokenKind::Var => self.declaration(true)?,
+            TokenKind::Return => {
+                self.bump();
+                let next = self.peek();
+                let is_bare = next.newline_before
+                    || matches!(
+                        next.kind,
+                        TokenKind::Semicolon | TokenKind::RBrace | TokenKind::Eof
+                    );
+                Stmt::Return {
+                    span: token.span,
+                    value: if is_bare { None } else { Some(self.expr(0)?) },
+                }
+            }
+            _ => self.assignment_or_expression()?,
+        };
         self.end_of_line()?;
-        Ok(expr)
+        Ok(statement)
+    }
+
+    /// Parses the rest of a statement that starts with `let` or `var`.
+    fn declaration(&mut self, mutable: bool) -> Parse<Stmt> {
+        self.bump();
+        let name = self.name("a variable name")?;
+        let ty = if self.eat(&TokenKind::Colon) {
+            Some(self.name("a type")?)
+        } else {
+            None
+        };
+        self.expect(&TokenKind::Assign)?;
+        Ok(Stmt::Let {
+            name,
+            mutable,
+            ty,
+            value: self.expr(0)?,
+        })
+    }
+
+    fn assignment_or_expression(&mut self) -> Parse<Stmt> {
+        if self.assignment_follows() {
+            let target = self.name("a variable name")?;
+            self.expect(&TokenKind::Assign)?;
+            let value = self.expr(0)?;
+            return Ok(Stmt::Assign { target, value });
+        }
+        let expr = self.expr(0)?;
+        let next = self.peek();
+        if next.kind == TokenKind::Assign && !next.newline_before {
+            return Err(Diagnostic::error(
+                expr.span,
+                "only a variable can be assigned to",
+            ));
+        }
+        Ok(Stmt::Expr(expr))
+    }
+
+    fn assignment_follows(&self) -> bool {
+        matches!(self.peek().kind, TokenKind::Ident(_))
+            && self
+                .tokens
+                .get(self.pos + 1)
+                .is_some_and(|next| next.kind == TokenKind::Assign && !next.newline_before)
     }
 
     /// Checks that a statement or declaration may end here.
@@ -413,10 +501,7 @@ impl<'a> Parser<'a> {
                 break;
             }
         }
-        if !self.at(&TokenKind::RParen) {
-            return Err(self.unexpected("`,` or `)`"));
-        }
-        let close = self.bump();
+        let close = self.expect_list_end()?;
         self.parens -= 1;
         Ok(Expr {
             span: name.span.to(close.span),

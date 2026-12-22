@@ -15,12 +15,15 @@ pub enum TokenKind {
     Int(u64),
     /// A string literal with its escapes already decoded.
     Str(String),
-    /// A keyword of the planned language that v0.1 does not implement.
+    /// A keyword of the planned language that is not implemented yet.
     Reserved(&'static str),
 
     Namespace,
     Import,
     Fn,
+    Let,
+    Var,
+    Return,
     True,
     False,
 
@@ -83,7 +86,6 @@ const RESERVED: &[&str] = &[
     "include",
     "interface",
     "internal",
-    "let",
     "loop",
     "macro",
     "match",
@@ -93,7 +95,6 @@ const RESERVED: &[&str] = &[
     "private",
     "protected",
     "public",
-    "return",
     "self",
     "static",
     "struct",
@@ -104,7 +105,6 @@ const RESERVED: &[&str] = &[
     "type",
     "union",
     "unsafe",
-    "var",
     "while",
 ];
 
@@ -114,6 +114,9 @@ impl TokenKind {
             "namespace" => TokenKind::Namespace,
             "import" => TokenKind::Import,
             "fn" => TokenKind::Fn,
+            "let" => TokenKind::Let,
+            "var" => TokenKind::Var,
+            "return" => TokenKind::Return,
             "true" => TokenKind::True,
             "false" => TokenKind::False,
             _ => match RESERVED.iter().find(|r| **r == word) {
@@ -134,6 +137,9 @@ impl TokenKind {
             TokenKind::Namespace => "namespace",
             TokenKind::Import => "import",
             TokenKind::Fn => "fn",
+            TokenKind::Let => "let",
+            TokenKind::Var => "var",
+            TokenKind::Return => "return",
             TokenKind::True => "true",
             TokenKind::False => "false",
             TokenKind::LParen => "(",

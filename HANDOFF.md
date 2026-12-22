@@ -8,6 +8,8 @@ The first milestone: `aion build` and `aion run` turn `examples/hello.aion` into
 native x86_64 Linux executable that prints `Hello, AION!`. The README lists what the
 language supports and what it does not.
 
+From 0.2: variables, assignment, function parameters, results and `return`.
+
 ## Decisions
 
 Recorded as ADRs, linked from `ARCHITECTURE.md`. In addition:
@@ -30,5 +32,5 @@ Recorded as ADRs, linked from `ARCHITECTURE.md`. In addition:
 
 ## Next
 
-Start 0.2 with variables, then parameters and results. Design the MIR before control
-flow. See `TASKS.md`.
+Control flow: `if`, then loops. Design the MIR in an ADR first, together with nested
+scopes and which paths reach a `return`. See `TASKS.md`.

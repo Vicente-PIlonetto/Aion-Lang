@@ -1,6 +1,6 @@
 namespace examples.expressions
 
-// Everything v0.1 can compute: integers, booleans and string literals.
+// What expressions can compute: integers, booleans and text.
 fn main() {
     arithmetic()
     logic()

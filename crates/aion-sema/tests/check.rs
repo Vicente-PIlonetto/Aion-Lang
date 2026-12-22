@@ -1,10 +1,17 @@
 use aion_diagnostics::Diagnostic;
-use aion_sema::hir::{ExprKind, FunctionId, Program, Type};
+use aion_sema::hir::{Expr, ExprKind, FunctionId, Program, Stmt, Type};
 
 fn check(text: &str) -> Result<Program, Vec<Diagnostic>> {
     let out = aion_lexer::lex(text);
     assert_eq!(out.diagnostics, []);
     aion_sema::check(&aion_parser::parse(&out.tokens).unwrap())
+}
+
+fn first_expr(program: &Program) -> &Expr {
+    match &program.functions[0].body[0] {
+        Stmt::Expr(expr) => expr,
+        other => panic!("not an expression: {other:?}"),
+    }
 }
 
 fn errors(text: &str) -> Vec<String> {
@@ -20,8 +27,8 @@ fn errors_in_main(body: &str) -> Vec<String> {
 fn functions_may_be_called_before_they_are_declared() {
     let program = check("fn main() { later() }\nfn later() {}").unwrap();
     assert_eq!(program.main, FunctionId(0));
-    let call = &program.functions[0].body[0];
-    assert_eq!(call.kind, ExprKind::Call(FunctionId(1)));
+    let call = first_expr(&program);
+    assert_eq!(call.kind, ExprKind::Call(FunctionId(1), vec![]));
     assert_eq!(call.ty, Type::Void);
 }
 
@@ -103,7 +110,7 @@ fn one_mistake_gives_one_error() {
 #[test]
 fn integer_literals_must_fit() {
     let program = check("fn main() { -9223372036854775808 }").unwrap();
-    assert_eq!(program.functions[0].body[0].kind, ExprKind::Int(i64::MIN));
+    assert_eq!(first_expr(&program).kind, ExprKind::Int(i64::MIN));
     let too_large = ["integer literal does not fit in `int`"];
     assert_eq!(errors_in_main("9223372036854775808"), too_large);
     assert_eq!(errors_in_main("-9223372036854775809"), too_large);
@@ -115,4 +122,164 @@ fn imports_are_rejected_until_modules_exist() {
         errors("import std.io\nfn main() {}"),
         ["imports are not supported yet"]
     );
+}
+
+#[test]
+fn variables_and_functions_type_check() {
+    let program = "fn main() {
+        let a = 1
+        var b: string = \"x\"
+        b = \"y\"
+        let c = twice(a) == 2 && same(true)
+        print(c)
+    }
+    fn twice(n: int) -> int { return n * 2 }
+    fn same(b: bool) -> bool { return b }
+    fn nothing() -> void { return }";
+    assert!(check(program).is_ok());
+}
+
+#[test]
+fn assignment_follows_let_var_and_parameter_rules() {
+    assert_eq!(
+        errors_in_main("let a = 1\na = 2\nvar b = 1\nb = true\nc = 1"),
+        [
+            "`a` is declared with `let` and cannot change",
+            "expected `int`, found `bool`",
+            "unknown name `c`",
+        ]
+    );
+    assert_eq!(
+        errors("fn main() {}\nfn f(p: int) { p = 1 }"),
+        ["parameter `p` cannot change"]
+    );
+}
+
+#[test]
+fn a_name_is_declared_once_per_function() {
+    assert_eq!(
+        errors("fn main() { let a = 1; let a = 2 }\nfn f(p: int, p: int) { var p = 1 }"),
+        [
+            "`a` is already declared in this function",
+            "`p` is already declared in this function",
+            "`p` is already declared in this function",
+        ]
+    );
+}
+
+#[test]
+fn a_variable_exists_only_after_its_declaration() {
+    assert_eq!(
+        errors_in_main("print(a)\nlet a = a"),
+        ["unknown name `a`", "unknown name `a`"]
+    );
+}
+
+#[test]
+fn variables_do_not_leak_between_functions() {
+    assert_eq!(
+        errors("fn main() { let a = 1 }\nfn f() { print(a) }"),
+        ["unknown name `a`"]
+    );
+}
+
+#[test]
+fn a_variable_hides_a_function_of_the_same_name() {
+    assert_eq!(
+        errors("fn main() { let f = 1; print(f); f() }\nfn f() {}"),
+        ["`f` is a variable, not a function"]
+    );
+}
+
+#[test]
+fn types_must_match_everywhere() {
+    assert_eq!(
+        errors(
+            "fn main() {
+                let a: int = \"x\"
+                f(true, 1)
+            }
+            fn f(a: int, b: bool) -> string { return a }"
+        ),
+        [
+            "expected `int`, found `string`",
+            "expected `int`, found `bool`",
+            "expected `bool`, found `int`",
+            "expected `string`, found `int`",
+        ]
+    );
+}
+
+#[test]
+fn type_names_are_checked_once() {
+    assert_eq!(
+        errors(
+            "fn main() { let a: float = 1; print(a); print(f(1)) }
+            fn f(p: foo) -> bar { return p }"
+        ),
+        [
+            "unknown type `foo`",
+            "unknown type `bar`",
+            "unknown type `float`"
+        ]
+    );
+}
+
+#[test]
+fn void_is_only_a_result_type() {
+    assert_eq!(
+        errors("fn main() { let a = main() }\nfn f(p: void) {}"),
+        [
+            "`void` can only be used as a result type",
+            "cannot store a value of type `void`",
+        ]
+    );
+}
+
+#[test]
+fn returns_match_the_signature() {
+    assert_eq!(
+        errors(
+            "fn main() { return 1 }
+            fn a() -> int {}
+            fn b() -> int { return }
+            fn c() -> int { return 1; print(2) }"
+        ),
+        [
+            "function `main` does not return a value",
+            "function `a` must end by returning `int`",
+            "expected a value of type `int`",
+        ]
+    );
+}
+
+#[test]
+fn main_has_a_fixed_signature() {
+    let message = ["`main` cannot take parameters or return a value"];
+    assert_eq!(errors("fn main(a: int) {}"), message);
+    assert_eq!(errors("fn main() -> int { return 1 }"), message);
+}
+
+#[test]
+fn a_broken_variable_causes_no_further_errors() {
+    assert_eq!(
+        errors_in_main("var a = x\nprint(a + 1)\na = true"),
+        ["unknown name `x`"]
+    );
+}
+
+#[test]
+fn functions_cannot_be_assigned_to() {
+    assert_eq!(
+        errors_in_main("main = 1\nprint = 1"),
+        [
+            "function `main` cannot be assigned to",
+            "function `print` cannot be assigned to",
+        ]
+    );
+}
+
+#[test]
+fn main_may_spell_out_its_void_result() {
+    assert!(check("fn main() -> void {}").is_ok());
 }

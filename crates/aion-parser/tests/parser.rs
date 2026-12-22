@@ -1,4 +1,4 @@
-use aion_ast::{Expr, ExprKind, Program};
+use aion_ast::{Expr, ExprKind, Name, Program, Stmt};
 use aion_diagnostics::Diagnostic;
 
 fn parse(text: &str) -> Result<Program, Vec<Diagnostic>> {
@@ -30,9 +30,37 @@ fn show(e: &Expr) -> String {
     }
 }
 
+fn show_type(ty: &Option<Name>) -> String {
+    ty.as_ref()
+        .map_or(String::new(), |t| format!(": {}", t.text))
+}
+
+fn show_stmt(s: &Stmt) -> String {
+    match s {
+        Stmt::Let {
+            name,
+            mutable,
+            ty,
+            value,
+        } => {
+            let keyword = if *mutable { "var" } else { "let" };
+            format!("{keyword} {}{} = {}", name.text, show_type(ty), show(value))
+        }
+        Stmt::Assign { target, value } => format!("{} = {}", target.text, show(value)),
+        Stmt::Return { value: None, .. } => "return".to_string(),
+        Stmt::Return { value: Some(v), .. } => format!("return {}", show(v)),
+        Stmt::Expr(e) => show(e),
+    }
+}
+
 fn body(statements: &str) -> Vec<String> {
     let program = parse(&format!("fn main() {{\n{statements}\n}}")).unwrap();
-    program.functions[0].body.iter().map(show).collect()
+    program.functions[0]
+        .body
+        .statements
+        .iter()
+        .map(show_stmt)
+        .collect()
 }
 
 #[test]
@@ -48,7 +76,7 @@ fn parses_the_hello_world_example() {
     assert_eq!(namespace, ["examples", "hello"]);
     assert_eq!(program.functions[0].name.text, "main");
     assert_eq!(
-        show(&program.functions[0].body[0]),
+        show_stmt(&program.functions[0].body.statements[0]),
         "print[\"Hello, AION!\"]"
     );
 }
@@ -130,20 +158,12 @@ fn reports_every_bad_statement_and_function() {
 #[test]
 fn unimplemented_features_say_so_once() {
     assert_eq!(
-        errors("class A {\n fn x() {}\n}\nfn main() {\n let a = 1\n if a {\n b()\n }\n}"),
+        errors("class A {\n fn x() {}\n}\nfn main() {\n const a = 1\n if a {\n b()\n }\n}"),
         [
             "`class` is not supported yet",
-            "`let` is not supported yet",
+            "`const` is not supported yet",
             "`if` is not supported yet",
         ]
-    );
-    assert_eq!(
-        errors("fn f(a: int) {}"),
-        ["function parameters are not supported yet"]
-    );
-    assert_eq!(
-        errors("fn f() -> int {}"),
-        ["return types are not supported yet"]
     );
 }
 
@@ -185,4 +205,51 @@ fn never_panics_on_damaged_input() {
         without_one.remove(i);
         let _ = aion_parser::parse(&without_one);
     }
+}
+
+#[test]
+fn parses_declarations_assignments_and_returns() {
+    assert_eq!(
+        body("let a = 1\nvar b: int = a +\n2; b = 3\nreturn b\nreturn\nf()"),
+        [
+            "let a = 1",
+            "var b: int = (+ a 2)",
+            "b = 3",
+            "return b",
+            "return",
+            "f[]"
+        ]
+    );
+}
+
+#[test]
+fn parses_parameters_and_results() {
+    let program = parse("fn f(a: int, b: bool,) -> string { return a }\nfn g(\n) {}").unwrap();
+    let f = &program.functions[0];
+    let params: Vec<_> = f
+        .params
+        .iter()
+        .map(|p| (p.name.text.as_str(), p.ty.text.as_str()))
+        .collect();
+    assert_eq!(params, [("a", "int"), ("b", "bool")]);
+    assert_eq!(f.result.as_ref().unwrap().text, "string");
+    assert!(program.functions[1].params.is_empty() && program.functions[1].result.is_none());
+}
+
+#[test]
+fn malformed_statements_and_signatures_are_explained() {
+    assert_eq!(
+        errors(
+            "fn f(a) {}\nfn g(a: int b: int) {}\nfn main() {\nlet = 1\nvar x\n1 = 2\nf() = 2\n(a) = 3\n}"
+        ),
+        [
+            "expected `:`, found `)`",
+            "expected `,` or `)`, found name `b`",
+            "expected a variable name, found `=`",
+            "expected `=`, found an integer",
+            "only a variable can be assigned to",
+            "only a variable can be assigned to",
+            "only a variable can be assigned to",
+        ]
+    );
 }

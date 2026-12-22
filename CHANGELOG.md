@@ -4,6 +4,8 @@
 
 ### Added
 
+- Variables with `let` and `var`, and assignment.
+- Function parameters, results and `return`.
 - `aion build`, `aion run` and `aion check`, plus `--emit-llvm`.
 - Lexer with nested comments, integers in four bases and string escapes.
 - Parser with error recovery and optional semicolons.

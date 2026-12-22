@@ -41,3 +41,4 @@ were none.
 - [ADR 0001: textual LLVM IR](docs/architecture/adr/0001-textual-llvm-ir.md)
 - [ADR 0002: a line break ends a statement](docs/architecture/adr/0002-statement-termination.md)
 - [ADR 0003: integer semantics](docs/architecture/adr/0003-integer-semantics.md)
+- [ADR 0004: variables and functions](docs/architecture/adr/0004-variables-and-functions.md)

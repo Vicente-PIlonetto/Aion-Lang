@@ -1,4 +1,4 @@
-(* AION v0.1 grammar. ISO 14977 EBNF; "? ... ?" describes in words.
+(* AION grammar, as implemented so far. ISO 14977 EBNF; "? ... ?" describes in words.
    Implemented by crates/aion-lexer and crates/aion-parser. Change them
    together with this file. *)
 
@@ -11,9 +11,15 @@ namespace      = "namespace", path, terminator ;
 import         = "import", path, terminator ;   (* parsed, then rejected: see below *)
 path           = identifier, { ".", identifier } ;
 
-function       = "fn", identifier, "(", ")", block ;
+function       = "fn", identifier, "(", [ parameters ], ")", [ "->", type ], block ;
+parameters     = parameter, { ",", parameter }, [ "," ] ;
+parameter      = identifier, ":", type ;
+type           = identifier ;
 block          = "{", { ";" }, { statement, { ";" } }, "}" ;
-statement      = expression, terminator ;
+statement      = ( declaration | assignment | return | expression ), terminator ;
+declaration    = ( "let" | "var" ), identifier, [ ":", type ], "=", expression ;
+assignment     = identifier, "=", expression ;
+return         = "return", [ expression ] ;
 
 (* A terminator is a ";", or a line break before the next token. It may be
    omitted before "}" and at the end of the file. *)
@@ -31,8 +37,9 @@ primary        = integer | string | "true" | "false" | identifier | call
                | "(", expression, ")" ;
 call           = identifier, "(", [ expression, { ",", expression }, [ "," ] ], ")" ;
 
-(* Outside parentheses, a binary operator and the "(" of a call must be on the
-   same line as the token before them. Inside parentheses line breaks are
+(* Outside parentheses, a binary operator, the "=" of an assignment, the "(" of a
+   call and the value of a "return" must be on the same line as the token before
+   them. Inside parentheses line breaks are
    ignored. See docs/architecture/adr/0002-statement-termination.md.
 
    Limits: 256 levels of nesting and 1000 binary operators per statement. *)
@@ -52,18 +59,19 @@ word           = word start, { word part } ;
 word start     = "_" | ? Unicode Alphabetic character ? ;
 word part      = "_" | ? Unicode Alphabetic or Numeric character ? ;
 
-keyword        = "namespace" | "import" | "fn" | "true" | "false" ;
+keyword        = "namespace" | "import" | "fn" | "let" | "var" | "return"
+               | "true" | "false" ;
 
 (* Reserved for later versions; using one is an error today. *)
 reserved word  = "abstract" | "any" | "as" | "async" | "await" | "borrow"
                | "break" | "catch" | "class" | "comptime" | "const"
                | "constructor" | "continue" | "defer" | "destructor" | "else"
                | "enum" | "export" | "extern" | "file" | "finally" | "for"
-               | "if" | "in" | "include" | "interface" | "internal" | "let"
+               | "if" | "in" | "include" | "interface" | "internal"
                | "loop" | "macro" | "match" | "move" | "never" | "null"
-               | "private" | "protected" | "public" | "return" | "self"
+               | "private" | "protected" | "public" | "self"
                | "static" | "struct" | "super" | "throw" | "trait" | "try"
-               | "type" | "union" | "unsafe" | "var" | "while" ;
+               | "type" | "union" | "unsafe" | "while" ;
 
 (* "_" separates digits anywhere after the first digit or base prefix, and at
    least one digit is required. The value must fit in 64 bits unsigned here, and
@@ -86,5 +94,7 @@ escape         = "\", ( "n" | "r" | "t" | "0" | "\" | '"' | "{" | "}" )
 (* ---- Checked after parsing --------------------------------------------- *)
 
 (* - Imports are rejected until modules exist (planned for 0.3).
-   - A program needs a function named "main".
-   - An identifier that is not called is an error, as there are no variables. *)
+   - A program needs a function named "main" without parameters. Its result is
+     "void", written or not.
+   - The types are "int", "bool", "string" and, for results only, "void".
+   - Variables follow docs/architecture/adr/0004-variables-and-functions.md. *)

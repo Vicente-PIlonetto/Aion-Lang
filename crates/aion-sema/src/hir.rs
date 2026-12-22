@@ -36,7 +36,32 @@ pub struct Program {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Function {
     pub name: String,
-    pub body: Vec<Expr>,
+    /// Every variable of the function. The parameters come first, in order.
+    pub locals: Vec<Local>,
+    pub param_count: usize,
+    pub result: Type,
+    /// Ends with a `Return` unless `result` is `Void`. Nothing follows a
+    /// `Return`.
+    pub body: Vec<Stmt>,
+}
+
+/// An index into `Function::locals`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LocalId(pub usize);
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Local {
+    pub name: String,
+    /// Never `Void`.
+    pub ty: Type,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Stmt {
+    /// Initializes or changes a variable. The types match.
+    Store(LocalId, Expr),
+    Return(Option<Expr>),
+    Expr(Expr),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -51,6 +76,8 @@ pub enum ExprKind {
     Int(i64),
     Bool(bool),
     Str(String),
+    /// The value of a variable, which is always initialized.
+    Local(LocalId),
     /// Integer negation. Panics on overflow.
     Neg(Box<Expr>),
     Not(Box<Expr>),
@@ -62,7 +89,8 @@ pub enum ExprKind {
     And(Box<Expr>, Box<Expr>),
     /// Evaluates the right side only when the left side is false.
     Or(Box<Expr>, Box<Expr>),
-    Call(FunctionId),
+    /// The arguments match the parameters and run from left to right.
+    Call(FunctionId, Vec<Expr>),
     /// The built-in `print`: writes an `int`, `bool` or `string` and a newline.
     Print(Box<Expr>),
 }
