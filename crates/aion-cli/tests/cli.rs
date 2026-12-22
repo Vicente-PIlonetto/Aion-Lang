@@ -122,6 +122,12 @@ fn the_primes_example_works() {
 }
 
 #[test]
+fn the_numbers_example_works() {
+    let out = aion(&repo_root(), &["run", "examples/numbers.aion"]);
+    assert_eq!(stdout(&out), "160\n97.7\n97\n");
+}
+
+#[test]
 fn build_honours_the_output_path() {
     let dir = workdir("output_path");
     fs::write(dir.join("a.aion"), "fn main() { print(1) }").unwrap();
@@ -288,6 +294,122 @@ fn a_block_that_only_leaves_is_valid_everywhere() {
         while true { return 3 }
     }";
     assert_eq!(output_of_program("leaving", text), "1\n2\n");
+}
+
+#[test]
+fn every_integer_type_holds_its_whole_range() {
+    let mut body = String::new();
+    let mut expected = String::new();
+    for bits in [8u32, 16, 32, 64] {
+        let (min, max) = (-(1i128 << (bits - 1)), (1i128 << (bits - 1)) - 1);
+        let unsigned_max = (1i128 << bits) - 1;
+        body += &format!("let min{bits}: i{bits} = {min}\nprint(min{bits})\n");
+        body += &format!("let max{bits}: i{bits} = {max}\nprint(max{bits})\n");
+        body += &format!("let u{bits}x: u{bits} = {unsigned_max}\nprint(u{bits}x)\n");
+        body += &format!("print(u{bits}x > 1)\nprint(u{bits}x / 2)\nprint(u{bits}x % 10)\n");
+        expected += &format!("{min}\n{max}\n{unsigned_max}\ntrue\n");
+        expected += &format!("{}\n{}\n", unsigned_max / 2, unsigned_max % 10);
+    }
+    assert_eq!(output_of("int_ranges", &body), expected);
+}
+
+#[test]
+fn every_integer_type_detects_overflow() {
+    for (index, (ty, value, operation)) in [
+        ("i8", "127", "a + 1"),
+        ("i8", "-128", "-a"),
+        ("i16", "-32768", "a / -1"),
+        ("i32", "2147483647", "a * 2"),
+        ("u8", "255", "a + 1"),
+        ("u16", "0", "a - 1"),
+        ("u32", "65536", "a * a"),
+        ("u64", "18446744073709551615", "a + 1"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        assert_panics(
+            &format!("overflow{index}"),
+            &format!("let a: {ty} = {value}\nprint({operation})"),
+            "integer overflow at t.aion:3:7",
+        );
+    }
+    assert_panics(
+        "unsigned_zero",
+        "let a: u8 = 0\nprint(1 / a)",
+        "division by zero at t.aion:3:7",
+    );
+}
+
+#[test]
+fn floats_follow_ieee_754_and_print_round_trip() {
+    let body = "let z = 0.0
+    print(0.1 + 0.2); print(1.0); print(-z); print(1.0 / z); print(-1.0 / z)
+    print(z / z); print(z / z == z / z); print(z / z != z / z)
+    print(7.5 % 2.0); print(-7.5 % 2.0)
+    print(1e15); print(1e16); print(0.00001); print(0.000001); print(1.5e300); print(5e-324)
+    print(1.5 < 2); print(123456.789)";
+    assert_eq!(
+        output_of("floats", body),
+        "0.30000000000000004\n1.0\n-0.0\ninf\n-inf\nnan\nfalse\ntrue\n1.5\n-1.5\n\
+         1000000000000000.0\n1e16\n0.00001\n1e-6\n1.5e300\n5e-324\ntrue\n123456.789\n"
+    );
+}
+
+#[test]
+fn conversions_keep_the_value() {
+    let body = "let a = 200
+    print(u8(a)); print(i64(u8(a)) - 201); print(float(a) / 3)
+    print(int(3.99)); print(int(-3.99)); print(u8(-0.9)); print(u8(255.9))
+    print(u64(a) + 18446744073709551000); print(i8(-a + 100))
+    let big: u64 = 18446744073709551615
+    print(float(big)); print(int(-9223372036854775808.0))
+    print(u64(18446744073709549568.0))";
+    assert_eq!(
+        output_of("conversions", body),
+        "200\n-1\n66.66666666666667\n3\n-3\n0\n255\n18446744073709551200\n-100\n\
+         1.8446744073709552e19\n-9223372036854775808\n18446744073709549568\n"
+    );
+}
+
+#[test]
+fn conversions_that_would_change_the_value_panic() {
+    for (index, (setup, conversion, ty)) in [
+        ("let a = 256", "u8(a)", "u8"),
+        ("let a = -1", "u64(a)", "uint"),
+        ("let a: u64 = 9223372036854775808", "int(a)", "int"),
+        ("let a: u8 = 128", "i8(a)", "i8"),
+        ("let a = -129", "i8(a)", "i8"),
+        ("let a = 9223372036854775808.0", "int(a)", "int"),
+        ("let a = 256.0", "u8(a)", "u8"),
+        ("let a = -1.0", "u8(a)", "u8"),
+        ("let a = -129.0", "i8(a)", "i8"),
+        ("let a = 0.0 / 0.0", "int(a)", "int"),
+        ("let a = 18446744073709551616.0", "u64(a)", "uint"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        assert_panics(
+            &format!("conversion{index}"),
+            &format!("{setup}\nprint({conversion})"),
+            &format!("value does not fit in `{ty}` at t.aion:3:7"),
+        );
+    }
+}
+
+#[test]
+fn small_and_unsigned_types_pass_through_functions_and_loops() {
+    let text = "fn main() {
+        let n: u8 = 250
+        for i in n..=255 { print(half(i)) }
+        for i in i8(-128)..-126 { print(i) }
+    }
+    fn half(n: u8) -> float { return float(n) / 2 }";
+    assert_eq!(
+        output_of_program("small_types", text),
+        "125.0\n125.5\n126.0\n126.5\n127.0\n127.5\n-128\n-127\n"
+    );
 }
 
 #[test]

@@ -2,7 +2,7 @@
 
 use aion_diagnostics::Span;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Program {
     pub namespace: Option<Path>,
     pub imports: Vec<Import>,
@@ -10,26 +10,26 @@ pub struct Program {
 }
 
 /// A name together with where it was written.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Name {
     pub text: String,
     pub span: Span,
 }
 
 /// A dotted path such as `std.io`. Never empty.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Path {
     pub segments: Vec<Name>,
     pub span: Span,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Import {
     pub path: Path,
     pub span: Span,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Function {
     pub name: Name,
     pub params: Vec<Param>,
@@ -38,20 +38,20 @@ pub struct Function {
     pub body: Block,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Param {
     pub name: Name,
     pub ty: Name,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Block {
     pub statements: Vec<Stmt>,
     /// The closing brace.
     pub close: Span,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Stmt {
     /// `let` or, if `mutable`, `var`.
     Let {
@@ -96,23 +96,24 @@ pub enum Stmt {
     Expr(Expr),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Branch {
     pub condition: Expr,
     pub body: Block,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Expr {
     pub kind: ExprKind,
     pub span: Span,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum ExprKind {
     /// The magnitude as written. A minus sign is a separate `Unary` node, so
     /// range checking happens during semantic analysis.
     Int(u64),
+    Float(f64),
     Bool(bool),
     Str(String),
     Name(String),

@@ -14,7 +14,8 @@ pub fn link(ir: &str, output: &Path, temp: &TempDir) -> Result<(), Error> {
     let runtime = temp.write("aion_rt.c", RUNTIME)?;
 
     let clang = std::env::var_os("AION_CLANG").unwrap_or_else(|| OsString::from("clang"));
-    let result = Command::new(&clang)
+    let mut command = Command::new(&clang);
+    command
         // The module names no target, so clang fills in the host's.
         .arg("-Wno-override-module")
         .args([&program, &runtime])
@@ -22,9 +23,13 @@ pub fn link(ir: &str, output: &Path, temp: &TempDir) -> Result<(), Error> {
         // An absolute path cannot be mistaken for an option.
         .arg(std::path::absolute(output).map_err(|e| {
             Error::Environment(format!("invalid output path `{}`: {e}", output.display()))
-        })?)
-        .output();
-    let result = result.map_err(|e| {
+        })?);
+    // The remainder of two `float` values calls `fmod`, which Windows keeps in
+    // its C library.
+    if !cfg!(windows) {
+        command.arg("-lm");
+    }
+    let result = command.output().map_err(|e| {
         Error::Environment(format!(
             "cannot run `{}`: {e}\nAION needs clang 15 or newer to produce executables. \
              Install it, or set AION_CLANG to its path.",

@@ -19,7 +19,8 @@
 - [x] `let`, `var` and assignment
 - [x] Function parameters, results and `return`
 - [x] `if`, `while`, `loop`, `break`, `continue`
-- [ ] `float` and sized integers
+- [x] `float` and sized integers
+- [ ] `f32`, `i128` and `u128`
 - [x] Decide when the MIR arrives (ADR 0005: with ownership)
 - [x] Compound assignment (`+=` and friends) and `for` over ranges
 - [ ] Decide what owns a computed string, before adding interpolation or `+`

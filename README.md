@@ -79,15 +79,15 @@ reports several mistakes in one go and suggests a fix when it knows one.
   </picture>
 </p>
 
-Overflow and division by zero stop the program with a location too, instead of
-giving a wrong result.
+Integer overflow, division by zero and conversions that do not fit stop the program
+with a location too, instead of giving a wrong result.
 
 ## What works today
 
 | | Supported | Not yet |
 | --- | --- | --- |
 | **Functions** | Parameters, results, recursion | Closures, functions as values |
-| **Types** | `int` (64-bit), `bool`, string literals | Floating point, structs, classes, generics |
+| **Types** | `int`, `i8` to `u64`, `float`, `bool`, string literals | Structs, classes, generics |
 | **Operators** | `+ - * / %`, comparisons, `&& \|\| !` | Anything on strings |
 | **Statements** | `let`, `var`, assignment, `return`, `if`, `while`, `loop`, `for` over ranges | `match`, `for` over collections |
 | **Output** | `print` for one value | Files, input, formatting |

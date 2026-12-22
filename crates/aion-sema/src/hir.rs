@@ -5,21 +5,92 @@ use aion_diagnostics::Span;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Type {
-    /// 64-bit signed integer.
-    Int,
+    Int(IntType),
+    /// 64-bit IEEE 754 floating point.
+    Float,
     Bool,
     String,
     Void,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct IntType {
+    /// 8, 16, 32 or 64.
+    pub bits: u32,
+    pub signed: bool,
+}
+
+impl IntType {
+    pub fn min(self) -> i128 {
+        if self.signed {
+            -(1 << (self.bits - 1))
+        } else {
+            0
+        }
+    }
+
+    pub fn max(self) -> i128 {
+        let value_bits = if self.signed {
+            self.bits - 1
+        } else {
+            self.bits
+        };
+        (1 << value_bits) - 1
+    }
+}
+
+impl Type {
+    /// The type of integers when nothing else decides: 64 bits, signed.
+    pub const INT: Type = Type::signed(64);
+
+    const fn signed(bits: u32) -> Type {
+        Type::Int(IntType { bits, signed: true })
+    }
+
+    const fn unsigned(bits: u32) -> Type {
+        Type::Int(IntType {
+            bits,
+            signed: false,
+        })
+    }
+
+    pub fn from_name(name: &str) -> Option<Type> {
+        Some(match name {
+            "int" | "i64" => Type::INT,
+            "i8" => Type::signed(8),
+            "i16" => Type::signed(16),
+            "i32" => Type::signed(32),
+            "uint" | "u64" => Type::unsigned(64),
+            "u8" => Type::unsigned(8),
+            "u16" => Type::unsigned(16),
+            "u32" => Type::unsigned(32),
+            "float" | "f64" => Type::Float,
+            "bool" => Type::Bool,
+            "string" => Type::String,
+            "void" => Type::Void,
+            _ => return None,
+        })
+    }
+
+    pub fn is_number(self) -> bool {
+        matches!(self, Type::Int(_) | Type::Float)
+    }
+}
+
 impl std::fmt::Display for Type {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
-            Type::Int => "int",
-            Type::Bool => "bool",
-            Type::String => "string",
-            Type::Void => "void",
-        })
+        match self {
+            Type::Int(IntType { bits: 64, signed }) => {
+                f.write_str(if *signed { "int" } else { "uint" })
+            }
+            Type::Int(IntType { bits, signed }) => {
+                write!(f, "{}{bits}", if *signed { "i" } else { "u" })
+            }
+            Type::Float => f.write_str("float"),
+            Type::Bool => f.write_str("bool"),
+            Type::String => f.write_str("string"),
+            Type::Void => f.write_str("void"),
+        }
     }
 }
 
@@ -27,13 +98,13 @@ impl std::fmt::Display for Type {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FunctionId(pub usize);
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Program {
     pub functions: Vec<Function>,
     pub main: FunctionId,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Function {
     pub name: String,
     /// Every variable of the function. The parameters come first, in order.
@@ -49,14 +120,14 @@ pub struct Function {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LocalId(pub usize);
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Local {
     pub name: String,
     /// Never `Void`.
     pub ty: Type,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Stmt {
     /// Initializes or changes a variable. The types match.
     Store(LocalId, Expr),
@@ -71,8 +142,9 @@ pub enum Stmt {
         condition: Option<Expr>,
         body: Vec<Stmt>,
     },
-    /// Runs the body with the variable set to each `int` from `start` up to
-    /// `end`, which is left out unless `inclusive`. Both are evaluated once.
+    /// Runs the body with the variable set to each integer from `start` up to
+    /// `end`, which is left out unless `inclusive`. Both are evaluated once
+    /// and have the type of the variable.
     For {
         variable: LocalId,
         start: Expr,
@@ -87,26 +159,29 @@ pub enum Stmt {
     Expr(Expr),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Expr {
     pub kind: ExprKind,
     pub ty: Type,
     pub span: Span,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum ExprKind {
-    Int(i64),
+    /// Within the range of the expression's integer type.
+    Int(i128),
+    Float(f64),
     Bool(bool),
     Str(String),
     /// The value of a variable, which is always initialized.
     Local(LocalId),
-    /// Integer negation. Panics on overflow.
+    /// Negates a signed integer, which panics on overflow, or a `float`.
     Neg(Box<Expr>),
     Not(Box<Expr>),
-    /// Integer arithmetic. Panics on overflow and on division by zero.
+    /// Arithmetic on two numbers of the same type. For integers it panics on
+    /// overflow and on division by zero; `float` follows IEEE 754.
     Arith(ArithOp, Box<Expr>, Box<Expr>),
-    /// Both operands are `int`, or both are `bool` for `Eq` and `Ne`.
+    /// Both operands are numbers of the same type, or `bool` for `Eq` and `Ne`.
     Compare(CompareOp, Box<Expr>, Box<Expr>),
     /// Evaluates the right side only when the left side is true.
     And(Box<Expr>, Box<Expr>),
@@ -114,7 +189,10 @@ pub enum ExprKind {
     Or(Box<Expr>, Box<Expr>),
     /// The arguments match the parameters and run from left to right.
     Call(FunctionId, Vec<Expr>),
-    /// The built-in `print`: writes an `int`, `bool` or `string` and a newline.
+    /// Converts a number to the expression's type. Fractions are cut off when
+    /// converting to an integer. Panics if the result does not fit.
+    Convert(Box<Expr>),
+    /// The built-in `print`: writes any value but `void`, and a newline.
     Print(Box<Expr>),
 }
 

@@ -1,18 +1,20 @@
+use std::collections::BTreeSet;
 use std::fmt::Write;
 
 use aion_diagnostics::{SourceFile, Span};
-use aion_sema::hir::{ArithOp, CompareOp, Expr, ExprKind, Function, LocalId, Program, Stmt, Type};
+use aion_sema::hir::{
+    ArithOp, CompareOp, Expr, ExprKind, Function, IntType, LocalId, Program, Stmt, Type,
+};
 
-/// Declarations of `runtime/aion_rt.c` and of the LLVM intrinsics in use.
+/// Declarations of `runtime/aion_rt.c`.
 const PRELUDE: &str = "\
 declare void @aion_rt_print_int(i64)
+declare void @aion_rt_print_uint(i64)
+declare void @aion_rt_print_float(double)
 declare void @aion_rt_print_bool(i32)
 declare void @aion_rt_print_string(ptr, i64)
 declare void @aion_rt_panic(ptr, i64) noreturn
 declare i32 @aion_rt_finish()
-declare { i64, i1 } @llvm.sadd.with.overflow.i64(i64, i64)
-declare { i64, i1 } @llvm.ssub.with.overflow.i64(i64, i64)
-declare { i64, i1 } @llvm.smul.with.overflow.i64(i64, i64)
 ";
 
 /// Generates an LLVM module for a checked program. The module calls the
@@ -25,14 +27,16 @@ pub fn generate(program: &Program, source: &SourceFile) -> String {
         source,
         constants: String::new(),
         constant_count: 0,
+        intrinsics: BTreeSet::new(),
     };
     let mut functions = String::new();
     for function in &program.functions {
         functions.push_str(&define(&mut module, function));
     }
     let main = symbol(&program.functions[program.main.0].name);
+    let intrinsics: String = module.intrinsics.into_iter().collect();
     format!(
-        "{PRELUDE}\n{}{functions}\n\
+        "{PRELUDE}{intrinsics}\n{}{functions}\n\
          define i32 @main() {{\nentry:\n  call void {main}()\n  \
          %status = call i32 @aion_rt_finish()\n  ret i32 %status\n}}\n",
         module.constants
@@ -95,6 +99,8 @@ struct Module<'a> {
     source: &'a SourceFile,
     constants: String,
     constant_count: usize,
+    /// Declarations of the LLVM intrinsics in use.
+    intrinsics: BTreeSet<String>,
 }
 
 impl Module<'_> {
@@ -242,6 +248,8 @@ impl<'m, 'a> Body<'m, 'a> {
         body: &[Stmt],
     ) {
         let slot = format!("%v{}", variable.0);
+        let int = start.ty;
+        let ty = llvm_type(int);
         let start = self.value(start);
         let last = self.value(end);
         let head = self.label("for");
@@ -249,12 +257,16 @@ impl<'m, 'a> Body<'m, 'a> {
         let next = self.label("next");
         let end = self.label("endfor");
 
-        self.line(&format!("store i64 {start}, ptr {slot}"));
+        self.line(&format!("store {ty} {start}, ptr {slot}"));
         self.jump(&head);
         self.start_block(head.clone());
-        let current = self.assign(&format!("load i64, ptr {slot}"));
-        let predicate = if inclusive { "sle" } else { "slt" };
-        let more = self.assign(&format!("icmp {predicate} i64 {current}, {last}"));
+        let current = self.assign(&format!("load {ty}, ptr {slot}"));
+        let op = if inclusive {
+            CompareOp::Le
+        } else {
+            CompareOp::Lt
+        };
+        let more = self.compare(op, int, &current, &last);
         self.line(&format!("br i1 {more}, label %{inside}, label %{end}"));
 
         self.start_block(inside);
@@ -269,14 +281,14 @@ impl<'m, 'a> Body<'m, 'a> {
 
         self.start_block(next);
         if inclusive {
-            // Stop before adding, since the last value may be the largest `int`.
-            let is_last = self.assign(&format!("icmp eq i64 {current}, {last}"));
+            // Stop before adding, since the last value may be the largest of its type.
+            let is_last = self.assign(&format!("icmp eq {ty} {current}, {last}"));
             let step = self.label("step");
             self.line(&format!("br i1 {is_last}, label %{end}, label %{step}"));
             self.start_block(step);
         }
-        let following = self.assign(&format!("add i64 {current}, 1"));
-        self.line(&format!("store i64 {following}, ptr {slot}"));
+        let following = self.assign(&format!("add {ty} {current}, 1"));
+        self.line(&format!("store {ty} {following}, ptr {slot}"));
         self.jump(&head);
         self.start_block(end);
     }
@@ -342,7 +354,8 @@ impl<'m, 'a> Body<'m, 'a> {
     /// `llvm_type(expr.ty)`, or `None` if it is `void`.
     fn expr(&mut self, expr: &Expr) -> Option<String> {
         Some(match &expr.kind {
-            ExprKind::Int(value) => value.to_string(),
+            ExprKind::Int(value) => int_constant(*value, expr.ty),
+            ExprKind::Float(value) => float_constant(*value),
             ExprKind::Bool(value) => value.to_string(),
             ExprKind::Str(text) => {
                 let constant = self.module.constant(text);
@@ -352,8 +365,11 @@ impl<'m, 'a> Body<'m, 'a> {
                 self.assign(&format!("load {}, ptr %v{id}", llvm_type(expr.ty)))
             }
             ExprKind::Neg(operand) => {
-                let operand = self.value(operand);
-                self.checked("ssub", "0", &operand, expr.span)
+                let value = self.value(operand);
+                match expr.ty {
+                    Type::Int(int) => self.checked("sub", int, "0", &value, expr.span),
+                    _ => self.assign(&format!("fneg double {value}")),
+                }
             }
             ExprKind::Not(operand) => {
                 let operand = self.value(operand);
@@ -362,27 +378,29 @@ impl<'m, 'a> Body<'m, 'a> {
             ExprKind::Arith(op, lhs, rhs) => {
                 let lhs = self.value(lhs);
                 let rhs = self.value(rhs);
-                match op {
-                    ArithOp::Add => self.checked("sadd", &lhs, &rhs, expr.span),
-                    ArithOp::Sub => self.checked("ssub", &lhs, &rhs, expr.span),
-                    ArithOp::Mul => self.checked("smul", &lhs, &rhs, expr.span),
-                    ArithOp::Div => self.divide("sdiv", &lhs, &rhs, expr.span),
-                    ArithOp::Rem => self.divide("srem", &lhs, &rhs, expr.span),
+                match expr.ty {
+                    Type::Int(int) => self.int_arith(*op, int, &lhs, &rhs, expr.span),
+                    _ => {
+                        let instruction = match op {
+                            ArithOp::Add => "fadd",
+                            ArithOp::Sub => "fsub",
+                            ArithOp::Mul => "fmul",
+                            ArithOp::Div => "fdiv",
+                            ArithOp::Rem => "frem",
+                        };
+                        self.assign(&format!("{instruction} double {lhs}, {rhs}"))
+                    }
                 }
             }
+            ExprKind::Convert(operand) => {
+                let value = self.value(operand);
+                self.convert(&value, operand.ty, expr.ty, expr.span)
+            }
             ExprKind::Compare(op, lhs, rhs) => {
-                let ty = llvm_type(lhs.ty);
+                let ty = lhs.ty;
                 let lhs = self.value(lhs);
                 let rhs = self.value(rhs);
-                let predicate = match op {
-                    CompareOp::Eq => "eq",
-                    CompareOp::Ne => "ne",
-                    CompareOp::Lt => "slt",
-                    CompareOp::Le => "sle",
-                    CompareOp::Gt => "sgt",
-                    CompareOp::Ge => "sge",
-                };
-                self.assign(&format!("icmp {predicate} {ty} {lhs}, {rhs}"))
+                self.compare(*op, ty, &lhs, &rhs)
             }
             ExprKind::And(lhs, rhs) => self.short_circuit(lhs, rhs, false),
             ExprKind::Or(lhs, rhs) => self.short_circuit(lhs, rhs, true),
@@ -409,7 +427,21 @@ impl<'m, 'a> Body<'m, 'a> {
     fn print(&mut self, arg: &Expr) {
         let value = self.value(arg);
         match arg.ty {
-            Type::Int => self.line(&format!("call void @aion_rt_print_int(i64 {value})")),
+            Type::Int(int) => {
+                let (kind, extend) = if int.signed {
+                    ("int", "sext")
+                } else {
+                    ("uint", "zext")
+                };
+                let wide = if int.bits == 64 {
+                    value
+                } else {
+                    let narrow = llvm_type(arg.ty);
+                    self.assign(&format!("{extend} {narrow} {value} to i64"))
+                };
+                self.line(&format!("call void @aion_rt_print_{kind}(i64 {wide})"));
+            }
+            Type::Float => self.line(&format!("call void @aion_rt_print_float(double {value})")),
             Type::Bool => {
                 let wide = self.assign(&format!("zext i1 {value} to i32"));
                 self.line(&format!("call void @aion_rt_print_bool(i32 {wide})"));
@@ -450,27 +482,135 @@ impl<'m, 'a> Body<'m, 'a> {
         ))
     }
 
-    /// Emits an operation through an overflow-reporting intrinsic.
-    fn checked(&mut self, operation: &str, lhs: &str, rhs: &str, span: Span) -> String {
-        let pair = self.assign(&format!(
-            "call {{ i64, i1 }} @llvm.{operation}.with.overflow.i64(i64 {lhs}, i64 {rhs})"
-        ));
-        let overflow = self.assign(&format!("extractvalue {{ i64, i1 }} {pair}, 1"));
-        self.panic_if(&overflow, "integer overflow", span);
-        self.assign(&format!("extractvalue {{ i64, i1 }} {pair}, 0"))
+    fn compare(&mut self, op: CompareOp, ty: Type, lhs: &str, rhs: &str) -> String {
+        let name = match op {
+            CompareOp::Eq => "eq",
+            CompareOp::Ne => "ne",
+            CompareOp::Lt => "lt",
+            CompareOp::Le => "le",
+            CompareOp::Gt => "gt",
+            CompareOp::Ge => "ge",
+        };
+        let is_equality = matches!(op, CompareOp::Eq | CompareOp::Ne);
+        let (instruction, prefix) = match ty {
+            // Every comparison with NaN is false, except `!=`.
+            Type::Float if op == CompareOp::Ne => ("fcmp", "u"),
+            Type::Float => ("fcmp", "o"),
+            _ if is_equality => ("icmp", ""),
+            Type::Int(IntType { signed: false, .. }) => ("icmp", "u"),
+            _ => ("icmp", "s"),
+        };
+        let ty = llvm_type(ty);
+        self.assign(&format!("{instruction} {prefix}{name} {ty} {lhs}, {rhs}"))
     }
 
-    /// Emits `sdiv` or `srem`, guarding both cases LLVM leaves undefined.
-    fn divide(&mut self, instruction: &str, lhs: &str, rhs: &str, span: Span) -> String {
-        let zero = self.assign(&format!("icmp eq i64 {rhs}, 0"));
+    fn int_arith(&mut self, op: ArithOp, ty: IntType, lhs: &str, rhs: &str, span: Span) -> String {
+        match op {
+            ArithOp::Add => self.checked("add", ty, lhs, rhs, span),
+            ArithOp::Sub => self.checked("sub", ty, lhs, rhs, span),
+            ArithOp::Mul => self.checked("mul", ty, lhs, rhs, span),
+            ArithOp::Div => self.divide("div", ty, lhs, rhs, span),
+            ArithOp::Rem => self.divide("rem", ty, lhs, rhs, span),
+        }
+    }
+
+    /// Emits an operation through an overflow-reporting intrinsic.
+    fn checked(
+        &mut self,
+        operation: &str,
+        ty: IntType,
+        lhs: &str,
+        rhs: &str,
+        span: Span,
+    ) -> String {
+        let sign = sign_letter(ty);
+        let ty = llvm_type(Type::Int(ty));
+        let pair_type = format!("{{ {ty}, i1 }}");
+        let intrinsic = format!("@llvm.{sign}{operation}.with.overflow.{ty}");
+        self.module
+            .intrinsics
+            .insert(format!("declare {pair_type} {intrinsic}({ty}, {ty})\n"));
+
+        let pair = self.assign(&format!(
+            "call {pair_type} {intrinsic}({ty} {lhs}, {ty} {rhs})"
+        ));
+        let overflow = self.assign(&format!("extractvalue {pair_type} {pair}, 1"));
+        self.panic_if(&overflow, "integer overflow", span);
+        self.assign(&format!("extractvalue {pair_type} {pair}, 0"))
+    }
+
+    /// Emits a division or remainder, guarding the cases LLVM leaves undefined.
+    fn divide(&mut self, operation: &str, ty: IntType, lhs: &str, rhs: &str, span: Span) -> String {
+        let sign = sign_letter(ty);
+        let min = ty.min();
+        let is_signed = ty.signed;
+        let ty = llvm_type(Type::Int(ty));
+        let zero = self.assign(&format!("icmp eq {ty} {rhs}, 0"));
         self.panic_if(&zero, "division by zero", span);
 
-        let lhs_is_min = self.assign(&format!("icmp eq i64 {lhs}, {}", i64::MIN));
-        let rhs_is_minus_one = self.assign(&format!("icmp eq i64 {rhs}, -1"));
-        let overflow = self.assign(&format!("and i1 {lhs_is_min}, {rhs_is_minus_one}"));
-        self.panic_if(&overflow, "integer overflow", span);
+        if is_signed {
+            let lhs_is_min = self.assign(&format!("icmp eq {ty} {lhs}, {min}"));
+            let rhs_is_minus_one = self.assign(&format!("icmp eq {ty} {rhs}, -1"));
+            let overflow = self.assign(&format!("and i1 {lhs_is_min}, {rhs_is_minus_one}"));
+            self.panic_if(&overflow, "integer overflow", span);
+        }
+        self.assign(&format!("{sign}{operation} {ty} {lhs}, {rhs}"))
+    }
 
-        self.assign(&format!("{instruction} i64 {lhs}, {rhs}"))
+    /// Emits a conversion between two number types, with a panic if the value
+    /// does not fit.
+    fn convert(&mut self, value: &str, from: Type, to: Type, span: Span) -> String {
+        let (from_llvm, to_llvm) = (llvm_type(from), llvm_type(to));
+        match (from, to) {
+            (Type::Int(source), Type::Int(target)) => {
+                let mut limits = Vec::new();
+                if source.min() < target.min() {
+                    limits.push((CompareOp::Lt, target.min()));
+                }
+                if source.max() > target.max() {
+                    limits.push((CompareOp::Gt, target.max()));
+                }
+                for (op, limit) in limits {
+                    let limit = int_constant(limit, from);
+                    let outside = self.compare(op, from, value, &limit);
+                    self.panic_if(&outside, &format!("value does not fit in `{to}`"), span);
+                }
+                let instruction = match source.bits.cmp(&target.bits) {
+                    std::cmp::Ordering::Equal => return value.to_string(),
+                    std::cmp::Ordering::Greater => "trunc",
+                    std::cmp::Ordering::Less if source.signed => "sext",
+                    std::cmp::Ordering::Less => "zext",
+                };
+                self.assign(&format!("{instruction} {from_llvm} {value} to {to_llvm}"))
+            }
+            (Type::Int(source), _) => {
+                let sign = sign_letter(source);
+                self.assign(&format!("{sign}itofp {from_llvm} {value} to double"))
+            }
+            (_, Type::Int(target)) => {
+                // Cutting off the fraction first makes both limits exact: each
+                // is zero or a power of two. NaN fails the comparisons.
+                let whole = self.truncate(value);
+                let min = float_constant(target.min() as f64);
+                let end = float_constant((target.max() + 1) as f64);
+                let above = self.compare(CompareOp::Ge, Type::Float, &whole, &min);
+                let below = self.compare(CompareOp::Lt, Type::Float, &whole, &end);
+                let fits = self.assign(&format!("and i1 {above}, {below}"));
+                let outside = self.assign(&format!("xor i1 {fits}, true"));
+                self.panic_if(&outside, &format!("value does not fit in `{to}`"), span);
+                let sign = sign_letter(target);
+                self.assign(&format!("fpto{sign}i double {whole} to {to_llvm}"))
+            }
+            _ => value.to_string(),
+        }
+    }
+
+    /// Emits the removal of a `float`'s fraction.
+    fn truncate(&mut self, value: &str) -> String {
+        self.module
+            .intrinsics
+            .insert("declare double @llvm.trunc.f64(double)\n".to_string());
+        self.assign(&format!("call double @llvm.trunc.f64(double {value})"))
     }
 
     fn panic_if(&mut self, condition: &str, reason: &str, span: Span) {
@@ -492,9 +632,35 @@ impl<'m, 'a> Body<'m, 'a> {
     }
 }
 
+/// Writes an integer the way LLVM reads it back in any signedness: as the signed
+/// number with the same bits.
+fn int_constant(value: i128, ty: Type) -> String {
+    match ty {
+        Type::Int(IntType {
+            bits,
+            signed: false,
+        }) if value >= 1 << (bits - 1) => (value - (1 << bits)).to_string(),
+        _ => value.to_string(),
+    }
+}
+
+/// Writes the bits of a `float` in hexadecimal, as decimals might be rounded.
+fn float_constant(value: f64) -> String {
+    format!("0x{:016X}", value.to_bits())
+}
+
+/// The letter that tells signed from unsigned instructions in LLVM.
+fn sign_letter(ty: IntType) -> &'static str {
+    if ty.signed { "s" } else { "u" }
+}
+
 fn llvm_type(ty: Type) -> &'static str {
     match ty {
-        Type::Int => "i64",
+        Type::Int(IntType { bits: 8, .. }) => "i8",
+        Type::Int(IntType { bits: 16, .. }) => "i16",
+        Type::Int(IntType { bits: 32, .. }) => "i32",
+        Type::Int(_) => "i64",
+        Type::Float => "double",
         Type::Bool => "i1",
         // The bytes and their count. Only literals exist, so the bytes are
         // constants and copies can share them.

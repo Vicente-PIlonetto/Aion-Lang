@@ -110,7 +110,7 @@ fn one_mistake_gives_one_error() {
 #[test]
 fn integer_literals_must_fit() {
     let program = check("fn main() { -9223372036854775808 }").unwrap();
-    assert_eq!(first_expr(&program).kind, ExprKind::Int(i64::MIN));
+    assert_eq!(first_expr(&program).kind, ExprKind::Int(i64::MIN.into()));
     let too_large = ["integer literal does not fit in `int`"];
     assert_eq!(errors_in_main("9223372036854775808"), too_large);
     assert_eq!(errors_in_main("-9223372036854775809"), too_large);
@@ -214,13 +214,13 @@ fn types_must_match_everywhere() {
 fn type_names_are_checked_once() {
     assert_eq!(
         errors(
-            "fn main() { let a: float = 1; print(a); print(f(1)) }
+            "fn main() { let a: decimal = 1; print(a); print(f(1)) }
             fn f(p: foo) -> bar { return p }"
         ),
         [
             "unknown type `foo`",
             "unknown type `bar`",
-            "unknown type `float`"
+            "unknown type `decimal`"
         ]
     );
 }
@@ -391,8 +391,8 @@ fn for_loops_check_their_range_and_variable() {
         ),
         [
             "expected `int`, found `bool`",
-            "expected `int`, found `string`",
             "unknown name `x`",
+            "expected an integer, found `string`",
             "loop variable `i` cannot change",
             "unknown name `i`",
             "unknown name `j`",
@@ -407,5 +407,121 @@ fn a_for_loop_may_run_zero_times() {
     assert_eq!(
         errors("fn main() {}\nfn a() -> int { for i in 0..3 { return i } }"),
         ["function `a` can end without returning `int`"]
+    );
+}
+
+#[test]
+fn literals_take_the_type_that_is_expected() {
+    let program = "fn main() {
+        let a: u8 = 200
+        var b: i16 = -32768
+        b = 7
+        b += 1
+        let c = 1 + a * 2
+        let d: u8 = c
+        let e: float = 1
+        let f = 2 * e - 0.5
+        let g: f64 = f
+        let h: u64 = 18446744073709551615
+        let i: uint = h
+        let j: i64 = 1
+        let k: int = j
+        let l: bool = 3 < a
+        let m: float = 1 + 2.5
+        let n: i8 = -(-(127 - 1))
+        take(1, 2)
+        for o in 0..a { let p: u8 = o }
+    }
+    fn take(a: i32, b: float) -> u16 { return 9 }";
+    assert!(check(program).is_ok(), "{:?}", check(program));
+}
+
+#[test]
+fn literals_that_do_not_fit_are_rejected() {
+    assert_eq!(
+        errors_in_main(
+            "let a: u8 = 256\nlet b: i8 = -129\nlet c: u32 = -1\nlet d: i8 = 100\nprint(d + 200)
+            print(18446744073709551615)\nlet e: float = 9007199254740993\nprint(u8(300))"
+        ),
+        [
+            "integer literal does not fit in `u8`",
+            "integer literal does not fit in `i8`",
+            "integer literal does not fit in `u32`",
+            "integer literal does not fit in `i8`",
+            "integer literal does not fit in `int`",
+            "integer literal has no exact `float` value",
+            "integer literal does not fit in `u8`",
+        ]
+    );
+}
+
+#[test]
+fn numeric_types_never_mix() {
+    let diagnostics = check(
+        "fn main() {
+            let a: i32 = 1
+            let b = 2
+            let c = 1.5
+            print(a + b)
+            print(c * b)
+            print(a == b)
+            let d: int = a
+            let e: int = c
+            let f: u8 = 1.0
+            for i in a..b {}
+            for i in 0..c {}
+        }",
+    )
+    .unwrap_err();
+    let messages: Vec<_> = diagnostics.iter().map(|d| d.message.as_str()).collect();
+    assert_eq!(
+        messages,
+        [
+            "operator `+` cannot be applied to `i32` and `int`",
+            "operator `*` cannot be applied to `float` and `int`",
+            "operator `==` cannot be applied to `i32` and `int`",
+            "expected `int`, found `i32`",
+            "expected `int`, found `float`",
+            "expected `u8`, found `float`",
+            "expected `i32`, found `int`",
+            "expected an integer, found `float`",
+        ]
+    );
+    assert!(diagnostics.iter().all(|d| d.help.is_some()));
+}
+
+#[test]
+fn conversions_need_one_number() {
+    assert_eq!(
+        errors_in_main(
+            "print(int(true))\nprint(u8())\nprint(float(\"1\"))\nprint(bool(1))\nprint(int)"
+        ),
+        [
+            "cannot convert `bool` to `int`",
+            "`u8` takes 1 argument, but 0 were given",
+            "cannot convert `string` to `float`",
+            "cannot convert to `bool`",
+            "type `int` is not a value",
+        ]
+    );
+}
+
+#[test]
+fn unsigned_values_cannot_be_negated() {
+    assert_eq!(
+        errors_in_main("let a: u8 = 1\nprint(-a)"),
+        ["operator `-` cannot be applied to `u8`"]
+    );
+}
+
+#[test]
+fn type_names_cannot_be_reused() {
+    assert_eq!(
+        errors("fn main() { let float = 1 }\nfn int() {}\nfn f(u8: int) {}"),
+        [
+            "`int` is a built-in type and cannot be redefined",
+            "`float` is a built-in type and cannot be redefined",
+            "`u8` is a built-in type and cannot be redefined",
+        ]
     );
 }

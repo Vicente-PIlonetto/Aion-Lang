@@ -4,6 +4,7 @@
 
 ### Added
 
+- `float`, integers from 8 to 64 bits, signed and unsigned, and explicit conversions.
 - `for` over ranges of `int`, and compound assignment such as `+=`.
 - `if`, `else`, `while`, `loop`, `break` and `continue`, with block scopes.
 - Variables with `let` and `var`, and assignment.

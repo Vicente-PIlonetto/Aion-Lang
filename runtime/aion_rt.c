@@ -3,12 +3,74 @@
  * crates/aion-codegen/src/llvm.rs; keep the two in step. */
 
 #include <inttypes.h>
+#include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 
 void aion_rt_print_int(int64_t value) {
     printf("%" PRId64 "\n", value);
+}
+
+void aion_rt_print_uint(uint64_t value) {
+    printf("%" PRIu64 "\n", value);
+}
+
+/* Prints the shortest decimal that reads back as the same value. */
+void aion_rt_print_float(double value) {
+    if (isnan(value)) {
+        puts("nan");
+        return;
+    }
+    if (isinf(value)) {
+        puts(value < 0 ? "-inf" : "inf");
+        return;
+    }
+
+    /* "-d.dddde-ddd": 17 digits always suffice for a double. */
+    char text[32];
+    int precision = 0;
+    do {
+        snprintf(text, sizeof text, "%.*e", precision, value);
+    } while (strtod(text, NULL) != value && ++precision < 17);
+
+    char digits[18];
+    int count = 0;
+    const char *cursor = text;
+    if (*cursor == '-') {
+        putchar('-');
+        cursor++;
+    }
+    for (; *cursor != 'e'; cursor++) {
+        if (*cursor >= '0' && *cursor <= '9') {
+            digits[count++] = *cursor;
+        }
+    }
+    int exponent = atoi(cursor + 1);
+
+    if (exponent < -5 || exponent > 15) {
+        putchar(digits[0]);
+        if (count > 1) {
+            printf(".%.*s", count - 1, digits + 1);
+        }
+        printf("e%d\n", exponent);
+        return;
+    }
+    if (exponent < 0) {
+        fputs("0.", stdout);
+        for (int i = -1; i > exponent; i--) {
+            putchar('0');
+        }
+        printf("%.*s\n", count, digits);
+        return;
+    }
+    for (int i = 0; i <= exponent || i < count; i++) {
+        if (i == exponent + 1) {
+            putchar('.');
+        }
+        putchar(i < count ? digits[i] : '0');
+    }
+    puts(count <= exponent + 1 ? ".0" : "");
 }
 
 void aion_rt_print_bool(int32_t value) {
