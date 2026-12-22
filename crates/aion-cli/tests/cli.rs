@@ -128,6 +128,16 @@ fn the_numbers_example_works() {
 }
 
 #[test]
+fn runs_the_structs_example() {
+    let out = aion(&repo_root(), &["run", "examples/structs.aion"]);
+    assert_eq!(stderr(&out), "");
+    assert_eq!(
+        stdout(&out),
+        "small: radius 0.5 at (1.0, 2.0)\nlarge: radius 2.0 at (11.0, 2.0)\n"
+    );
+}
+
+#[test]
 fn the_strings_example_works() {
     let out = aion(&repo_root(), &["run", "examples/strings.aion"]);
     assert_eq!(
@@ -704,7 +714,32 @@ fn strings_can_be_built_at_run_time() {
     );
 }
 
-/// Builds with a runtime that counts strings, then runs the program.
+/// Builds with a runtime that counts strings and runs the program. Returns its
+/// output after checking that every string was freed.
+fn output_without_leaks(test: &str, text: &str) -> String {
+    let dir = workdir(test);
+    fs::write(dir.join("t.aion"), text).unwrap();
+    let ir = aion(&dir, &["build", "t.aion", "--emit-llvm"]);
+    assert!(ir.status.success(), "{}", stderr(&ir));
+    fs::write(dir.join("t.ll"), &ir.stdout).unwrap();
+
+    let clang = std::env::var_os("AION_CLANG").unwrap_or_else(|| "clang".into());
+    let exe = dir.join("counted");
+    let built = Command::new(clang)
+        .args(["-Wno-override-module", "-DAION_RT_CHECK_LEAKS"])
+        .args([dir.join("t.ll"), repo_root().join("runtime/aion_rt.c")])
+        .arg("-o")
+        .arg(&exe)
+        .args(if cfg!(windows) { &[][..] } else { &["-lm"] })
+        .output()
+        .unwrap();
+    assert!(built.status.success(), "{}", stderr(&built));
+
+    let out = Command::new(&exe).output().unwrap();
+    assert_eq!(stderr(&out), "strings still in use: 0\n");
+    stdout(&out)
+}
+
 #[test]
 fn every_string_is_freed_exactly_once() {
     let text = r#"fn main() {
@@ -744,27 +779,53 @@ fn every_string_is_freed_exactly_once() {
         if times == 0 { return "" }
         return s + repeat(s, times - 1)
     }"#;
-    let dir = workdir("leaks");
-    fs::write(dir.join("t.aion"), text).unwrap();
-    let ir = aion(&dir, &["build", "t.aion", "--emit-llvm"]);
-    assert!(ir.status.success(), "{}", stderr(&ir));
-    fs::write(dir.join("t.ll"), &ir.stdout).unwrap();
+    assert_eq!(
+        output_without_leaks("leaks", text),
+        "bc2\n3\nababab\nliteral\n"
+    );
+}
 
-    let clang = std::env::var_os("AION_CLANG").unwrap_or_else(|| "clang".into());
-    let exe = dir.join("counted");
-    let built = Command::new(clang)
-        .args(["-Wno-override-module", "-DAION_RT_CHECK_LEAKS"])
-        .args([dir.join("t.ll"), repo_root().join("runtime/aion_rt.c")])
-        .arg("-o")
-        .arg(&exe)
-        .args(if cfg!(windows) { &[][..] } else { &["-lm"] })
-        .output()
-        .unwrap();
-    assert!(built.status.success(), "{}", stderr(&built));
-
-    let out = Command::new(&exe).output().unwrap();
-    assert_eq!(stderr(&out), "strings still in use: 0\n");
-    assert_eq!(stdout(&out), "bc2\n3\nababab\nliteral\n");
+#[test]
+fn strings_in_structs_are_freed_exactly_once() {
+    let text = r#"struct Inner { text: string, n: int }
+    struct Outer { inner: Inner, label: string, plain: Plain }
+    struct Plain { n: int }
+    fn main() {
+        var o = make(1)
+        o.inner.text += "{o.inner.n}"
+        o.inner.text += o.inner.text
+        o.label = o.inner.text
+        o.inner = make(2).inner
+        o.inner = o.inner
+        for i in 0..4 {
+            let copy = o
+            if i == 1 { continue }
+            o = make(i)
+            o.inner.text = copy.label + make(i).label
+            if i == 2 { break }
+        }
+        make(3)
+        make(4).inner
+        make(5).inner.text
+        print(o.inner.text)
+        print(make(6).inner.text == make(6).inner.text)
+        print(make(7).plain.n + early(o, make(8).inner))
+        if false { let unused = make(9) }
+    }
+    fn make(n: int) -> Outer {
+        let inner = Inner(text: "t{n}", n: n)
+        return Outer(label: "l{n}", inner: inner, plain: Plain(n: n))
+    }
+    fn early(o: Outer, i: Inner) -> int {
+        let copy = Outer(inner: i, label: o.label, plain: o.plain)
+        if copy.inner.n == 8 { return copy.inner.n }
+        let later = copy
+        return 0
+    }"#;
+    assert_eq!(
+        output_without_leaks("struct_leaks", text),
+        "l0l2\ntrue\n15\n"
+    );
 }
 
 #[test]
@@ -1026,4 +1087,87 @@ fn a_module_name_must_match_the_file_exactly() {
         errors.starts_with("error: module `Math` does not match the case of `math.aion`\n"),
         "{errors}"
     );
+}
+
+#[test]
+fn structs_are_copied_by_value() {
+    let text = "struct Point { x: int, y: int }
+    struct Line {
+        from: Point
+        to: Point; name: string
+    }
+    fn main() {
+        var a = Point(y: 2, x: 1)
+        var b = a
+        b.x = 10
+        b.y += 5
+        print(\"{a.x} {a.y} {b.x} {b.y}\")
+        var line = Line(from: a, to: b, name: \"l\")
+        let old = line
+        line.to.x -= 3
+        line.from = Point(x: 0, y: line.to.x)
+        line.name += \"{line.from.y}\"
+        show(line); show(old); show(flip(line))
+        print(flip(line).to.y + (flip(old)).from.x)
+        a = b
+        print(a.x == b.x && a.y == b.y)
+        for i in 0..3 { let p = Point(x: i, y: i * i); a.x += p.y }
+        print(a.x)
+    }
+    fn flip(l: Line) -> Line { return Line(from: l.to, to: l.from, name: \"-\" + l.name) }
+    fn show(l: Line) { print(\"{l.name}: {l.from.x},{l.from.y} {l.to.x},{l.to.y}\") }";
+    assert_eq!(
+        output_of_program("structs", text),
+        "1 2 10 7\nl7: 0,7 7,7\nl: 1,2 10,7\n-l7: 7,7 0,7\n17\ntrue\n15\n"
+    );
+}
+
+#[test]
+fn struct_fields_hold_every_type_and_run_in_written_order() {
+    let text = "struct All { a: i8, b: u64, c: float, d: bool, e: string }
+    fn main() {
+        let all = All(e: say(\"e\"), a: -128, d: say(\"d\") == \"d\", c: 1, b: 18446744073709551615)
+        print(\"{all.a} {all.b} {all.c} {all.d} {all.e}\")
+        var small = all
+        small.a -= 1
+    }
+    fn say(s: string) -> string { print(s); return s }";
+    assert_program_panics(
+        "all_fields",
+        text,
+        "e\nd\n-128 18446744073709551615 1.0 true e\n",
+        "integer overflow at t.aion:6:9",
+    );
+}
+
+#[test]
+fn structs_can_be_used_across_modules() {
+    let files = [
+        (
+            "main.aion",
+            "import geo
+            import geo.{Size, unit}
+            struct Pair { first: geo.Point, size: Size }
+            fn main() {
+                let p = Pair(first: geo.Point(x: 1, y: 2), size: unit())
+                var size: geo.Size = p.size
+                size = geo.doubled(size)
+                print(\"{p.first.y} {geo.area(size)} {geo.area(p.size)} {geo.unit().label}\")
+            }",
+        ),
+        (
+            "geo.aion",
+            "public struct Point { public x: int, public y: int }
+            public struct Size {
+                side: int
+                public label: string
+            }
+            public fn unit() -> Size { return Size(side: 1, label: \"u\") }
+            public fn doubled(s: Size) -> Size { return Size(side: s.side * 2, label: s.label) }
+            public fn area(s: Size) -> int { return s.side * s.side }",
+        ),
+    ];
+    let out = with_files("struct_modules", &files, &["run", "main.aion"]);
+    assert_eq!(stderr(&out), "");
+    assert_eq!(stdout(&out), "2 4 1 u\n");
 }

@@ -1,9 +1,10 @@
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::fmt::Write;
 
 use aion_diagnostics::{SourceFile, Span};
 use aion_sema::hir::{
-    ArithOp, CompareOp, Expr, ExprKind, Function, IntType, LocalId, Program, Stmt, Type,
+    ArithOp, CompareOp, Expr, ExprKind, Function, IntType, LocalId, Program, Stmt, StructId, Type,
 };
 
 /// Declarations of `runtime/aion_rt.c`.
@@ -39,30 +40,43 @@ pub fn generate(program: &Program, sources: &[SourceFile]) -> String {
         constant_count: 0,
         intrinsics: BTreeSet::new(),
     };
+    let mut structs = String::new();
+    for (index, info) in program.structs.iter().enumerate() {
+        let fields: Vec<_> = info.fields.iter().map(|ty| llvm_type(*ty)).collect();
+        let _ = writeln!(
+            structs,
+            "%struct.{index} = type {{ {} }}",
+            fields.join(", ")
+        );
+    }
     let mut functions = String::new();
-    for function in &program.functions {
-        functions.push_str(&define(&mut module, function));
+    for index in 0..program.functions.len() {
+        functions.push_str(&define(&mut module, index));
     }
     let main = symbol(program, &program.functions[program.main.0]);
     let intrinsics: String = module.intrinsics.into_iter().collect();
     format!(
-        "{PRELUDE}{intrinsics}\n{}{functions}\n\
+        "{PRELUDE}{structs}{intrinsics}\n{}{functions}\n\
          define i32 @main() {{\nentry:\n  call void @aion_rt_start()\n  call void {main}()\n  \
          %status = call i32 @aion_rt_finish()\n  ret i32 %status\n}}\n",
         module.constants
     )
 }
 
-fn define(module: &mut Module, function: &Function) -> String {
+fn define(module: &mut Module, index: usize) -> String {
+    let function = &module.program.functions[index];
     let mut body = Body::new(module);
+    body.function = index;
     body.file = function.module;
-    body.strings = function
-        .locals
-        .iter()
-        .enumerate()
-        .filter(|(_, local)| local.ty == Type::String)
-        .map(|(index, _)| index)
-        .collect();
+    for (index, local) in function.locals.iter().enumerate() {
+        for path in string_paths(body.module.program, local.ty) {
+            body.strings.push(Place {
+                local: index,
+                ty: local.ty,
+                path,
+            });
+        }
+    }
     // Variables live in stack slots, which LLVM turns into registers when it
     // optimizes. All are reserved on entry, so none is reserved repeatedly.
     for (index, local) in function.locals.iter().enumerate() {
@@ -76,9 +90,10 @@ fn define(module: &mut Module, function: &Function) -> String {
         body.line(&format!("store {ty} %p{index}, ptr %v{index}"));
     }
     // Storing to a string variable releases what it held before.
-    for index in body.strings.clone() {
-        if index >= function.param_count {
-            body.line(&format!("store ptr null, ptr %v{index}"));
+    for place in body.strings.clone() {
+        if place.local >= function.param_count {
+            let slot = body.address(&place);
+            body.line(&format!("store ptr null, ptr {slot}"));
         }
     }
 
@@ -167,8 +182,8 @@ impl Module<'_> {
 ///
 /// Strings are counted references. The value of a string expression is always a
 /// reference of its own, which must be stored, returned, passed to a function or
-/// released exactly once. Functions own their arguments, and so do the string
-/// functions of the runtime.
+/// released exactly once. The same goes for each string in the value of a struct.
+/// Functions own their arguments, and so do the string functions of the runtime.
 struct Body<'m, 'a> {
     module: &'m mut Module<'a>,
     code: String,
@@ -180,10 +195,43 @@ struct Body<'m, 'a> {
     terminated: bool,
     /// The loops around the current statement, innermost last.
     loops: Vec<LoopLabels>,
-    /// The index of the file the function is in.
+    /// The index of the function.
+    function: usize,
+    /// The index of the file it is in.
     file: usize,
-    /// The indices of the locals that hold strings.
-    strings: Vec<usize>,
+    /// Every string in the variables, including those in fields.
+    strings: Vec<Place>,
+}
+
+/// A variable or a part of it.
+#[derive(Clone, PartialEq)]
+struct Place {
+    local: usize,
+    /// The type of the whole variable.
+    ty: Type,
+    /// The index of a field, of a field in that one, and so on.
+    path: Vec<usize>,
+}
+
+impl Place {
+    /// The place an expression reads, if it does only that.
+    fn of(expr: &Expr) -> Option<Self> {
+        let mut path = Vec::new();
+        let mut expr = expr;
+        while let ExprKind::Field(base, index) = &expr.kind {
+            path.push(*index);
+            expr = base;
+        }
+        path.reverse();
+        match expr.kind {
+            ExprKind::Local(LocalId(local)) => Some(Self {
+                local,
+                ty: expr.ty,
+                path,
+            }),
+            _ => None,
+        }
+    }
 }
 
 struct LoopLabels {
@@ -202,6 +250,7 @@ impl<'m, 'a> Body<'m, 'a> {
             block: "entry".to_string(),
             terminated: false,
             loops: Vec::new(),
+            function: 0,
             file: 0,
             strings: Vec::new(),
         }
@@ -351,14 +400,14 @@ impl<'m, 'a> Body<'m, 'a> {
 
     fn statement(&mut self, statement: &Stmt) {
         match statement {
-            Stmt::Store(LocalId(id), value) => {
-                if value.ty == Type::String {
-                    self.store_string(*id, value);
-                    return;
-                }
-                let ty = llvm_type(value.ty);
-                let value = self.value(value);
-                self.line(&format!("store {ty} {value}, ptr %v{id}"));
+            Stmt::Store { local, path, value } => {
+                let ty = self.module.program.functions[self.function].locals[local.0].ty;
+                let place = Place {
+                    local: local.0,
+                    ty,
+                    path: path.clone(),
+                };
+                self.store(&place, value);
             }
             Stmt::Return(None) => {
                 self.leave("void");
@@ -392,8 +441,8 @@ impl<'m, 'a> Body<'m, 'a> {
             }
             Stmt::Expr(expr) => {
                 let value = self.expr(expr);
-                if let (Some(value), Type::String) = (value, expr.ty) {
-                    self.release(&value);
+                if let Some(value) = value {
+                    self.release_strings(&value, expr.ty, None);
                 }
             }
         }
@@ -401,8 +450,9 @@ impl<'m, 'a> Body<'m, 'a> {
 
     /// Releases the function's variables and returns `result`.
     fn leave(&mut self, result: &str) {
-        for index in self.strings.clone() {
-            let held = self.assign(&format!("load ptr, ptr %v{index}"));
+        for place in self.strings.clone() {
+            let slot = self.address(&place);
+            let held = self.assign(&format!("load ptr, ptr {slot}"));
             self.release(&held);
         }
         self.line(&format!("ret {result}"));
@@ -413,28 +463,77 @@ impl<'m, 'a> Body<'m, 'a> {
         self.line(&format!("call void @aion_rt_string_release(ptr {string})"));
     }
 
-    fn store_string(&mut self, id: usize, value: &Expr) {
-        let parts = match &value.kind {
-            ExprKind::Concat(parts) => parts.as_slice(),
-            _ => &[],
-        };
-        let own = ExprKind::Local(LocalId(id));
-        if let Some([_, rest]) = <&[Expr; 2]>::try_from(parts)
-            .ok()
-            .filter(|[first, _]| first.kind == own)
-        {
-            // Appending to a variable hands over its own reference. If there is
-            // no other, the runtime can grow the string in place.
-            let rest = self.value(rest);
-            let held = self.assign(&format!("load ptr, ptr %v{id}"));
-            let joined = self.append(&held, &rest);
-            self.line(&format!("store ptr {joined}, ptr %v{id}"));
-            return;
+    /// Releases every string in a value, except those in the field `kept`.
+    fn release_strings(&mut self, value: &str, ty: Type, kept: Option<usize>) {
+        for path in string_paths(self.module.program, ty) {
+            if kept.is_none() || path.first().copied() != kept {
+                let string = self.extract(value, ty, &path);
+                self.release(&string);
+            }
         }
-        let value = self.value(value);
-        let held = self.assign(&format!("load ptr, ptr %v{id}"));
-        self.line(&format!("store ptr {value}, ptr %v{id}"));
-        self.release(&held);
+    }
+
+    /// Takes the part of a value that `path` leads to.
+    fn extract(&mut self, value: &str, ty: Type, path: &[usize]) -> String {
+        if path.is_empty() {
+            return value.to_string();
+        }
+        let mut instruction = format!("extractvalue {} {value}", llvm_type(ty));
+        for index in path {
+            let _ = write!(instruction, ", {index}");
+        }
+        self.assign(&instruction)
+    }
+
+    /// The address of a place, as an LLVM operand.
+    fn address(&mut self, place: &Place) -> String {
+        let slot = format!("%v{}", place.local);
+        if place.path.is_empty() {
+            return slot;
+        }
+        let ty = llvm_type(place.ty);
+        let mut instruction = format!("getelementptr inbounds {ty}, ptr {slot}, i32 0");
+        for index in &place.path {
+            let _ = write!(instruction, ", i32 {index}");
+        }
+        self.assign(&instruction)
+    }
+
+    fn store(&mut self, place: &Place, value: &Expr) {
+        if let ExprKind::Concat(parts) = &value.kind {
+            if let [first, rest] = parts.as_slice() {
+                if Place::of(first).as_ref() == Some(place) {
+                    // Appending to a variable hands over its own reference. If
+                    // there is no other, the runtime can grow the string in place.
+                    let rest = self.value(rest);
+                    let slot = self.address(place);
+                    let held = self.assign(&format!("load ptr, ptr {slot}"));
+                    let joined = self.append(&held, &rest);
+                    self.line(&format!("store ptr {joined}, ptr {slot}"));
+                    return;
+                }
+            }
+        }
+        let ty = llvm_type(value.ty);
+        let new = self.value(value);
+        let slot = self.address(place);
+        let has_strings = !string_paths(self.module.program, value.ty).is_empty();
+        let held = has_strings.then(|| self.assign(&format!("load {ty}, ptr {slot}")));
+        self.line(&format!("store {ty} {new}, ptr {slot}"));
+        if let Some(held) = held {
+            self.release_strings(&held, value.ty, None);
+        }
+    }
+
+    /// Reads a place, with a new reference to each string in it.
+    fn read(&mut self, place: &Place, ty: Type) -> String {
+        let slot = self.address(place);
+        let value = self.assign(&format!("load {}, ptr {slot}", llvm_type(ty)));
+        for path in string_paths(self.module.program, ty) {
+            let string = self.extract(&value, ty, &path);
+            self.line(&format!("call void @aion_rt_string_retain(ptr {string})"));
+        }
+        value
     }
 
     fn append(&mut self, left: &str, right: &str) -> String {
@@ -458,17 +557,32 @@ impl<'m, 'a> Body<'m, 'a> {
     /// Emits an expression and returns its value as an LLVM operand of type
     /// `llvm_type(expr.ty)`, or `None` if it is `void`.
     fn expr(&mut self, expr: &Expr) -> Option<String> {
+        if let Some(place) = Place::of(expr) {
+            return Some(self.read(&place, expr.ty));
+        }
         Some(match &expr.kind {
             ExprKind::Int(value) => int_constant(*value, expr.ty),
             ExprKind::Float(value) => float_constant(*value),
             ExprKind::Bool(value) => value.to_string(),
             ExprKind::Str(text) => self.module.string(text),
-            ExprKind::Local(LocalId(id)) => {
-                let value = self.assign(&format!("load {}, ptr %v{id}", llvm_type(expr.ty)));
-                if expr.ty == Type::String {
-                    self.line(&format!("call void @aion_rt_string_retain(ptr {value})"));
+            ExprKind::Local(_) => unreachable!("a variable is a place"),
+            ExprKind::Struct(fields) => {
+                let ty = llvm_type(expr.ty);
+                let mut whole = "poison".to_string();
+                for (index, field) in fields {
+                    let value = self.value(field);
+                    let field = llvm_type(field.ty);
+                    whole = self.assign(&format!(
+                        "insertvalue {ty} {whole}, {field} {value}, {index}"
+                    ));
                 }
-                value
+                whole
+            }
+            ExprKind::Field(base, index) => {
+                let whole = self.value(base);
+                let field = self.extract(&whole, base.ty, &[*index]);
+                self.release_strings(&whole, base.ty, Some(*index));
+                field
             }
             ExprKind::Neg(operand) => {
                 let value = self.value(operand);
@@ -578,7 +692,9 @@ impl<'m, 'a> Body<'m, 'a> {
                 ("bool", format!("i32 {wide}"))
             }
             Type::String => ("string", format!("ptr {value}")),
-            Type::Void => unreachable!("type checking rejects using `void` as a value"),
+            Type::Struct(_) | Type::Void => {
+                unreachable!("type checking rejects printing structs and `void`")
+            }
         }
     }
 
@@ -698,7 +814,7 @@ impl<'m, 'a> Body<'m, 'a> {
                 for (op, limit) in limits {
                     let limit = int_constant(limit, from);
                     let outside = self.compare(op, from, value, &limit);
-                    self.panic_if(&outside, &format!("value does not fit in `{to}`"), span);
+                    self.panic_if(&outside, &format!("value does not fit in `{target}`"), span);
                 }
                 let instruction = match source.bits.cmp(&target.bits) {
                     std::cmp::Ordering::Equal => return value.to_string(),
@@ -722,7 +838,7 @@ impl<'m, 'a> Body<'m, 'a> {
                 let below = self.compare(CompareOp::Lt, Type::Float, &whole, &end);
                 let fits = self.assign(&format!("and i1 {above}, {below}"));
                 let outside = self.assign(&format!("xor i1 {fits}, true"));
-                self.panic_if(&outside, &format!("value does not fit in `{to}`"), span);
+                self.panic_if(&outside, &format!("value does not fit in `{target}`"), span);
                 let sign = sign_letter(target);
                 self.assign(&format!("fpto{sign}i double {whole} to {to_llvm}"))
             }
@@ -792,8 +908,28 @@ fn sign_letter(ty: IntType) -> &'static str {
     if ty.signed { "s" } else { "u" }
 }
 
-fn llvm_type(ty: Type) -> &'static str {
-    match ty {
+/// The path to each string in a value of a type. Empty for a string itself.
+fn string_paths(program: &Program, ty: Type) -> Vec<Vec<usize>> {
+    fn visit(program: &Program, ty: Type, path: &mut Vec<usize>, found: &mut Vec<Vec<usize>>) {
+        match ty {
+            Type::String => found.push(path.clone()),
+            Type::Struct(StructId(id)) => {
+                for (index, field) in program.structs[id].fields.iter().enumerate() {
+                    path.push(index);
+                    visit(program, *field, path, found);
+                    path.pop();
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut found = Vec::new();
+    visit(program, ty, &mut Vec::new(), &mut found);
+    found
+}
+
+fn llvm_type(ty: Type) -> Cow<'static, str> {
+    Cow::Borrowed(match ty {
         Type::Int(IntType { bits: 8, .. }) => "i8",
         Type::Int(IntType { bits: 16, .. }) => "i16",
         Type::Int(IntType { bits: 32, .. }) => "i32",
@@ -802,6 +938,7 @@ fn llvm_type(ty: Type) -> &'static str {
         Type::Bool => "i1",
         // A string of the runtime.
         Type::String => "ptr",
+        Type::Struct(StructId(id)) => return Cow::Owned(format!("%struct.{id}")),
         Type::Void => "void",
-    }
+    })
 }

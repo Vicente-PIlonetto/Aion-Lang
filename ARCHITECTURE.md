@@ -48,3 +48,4 @@ were none.
 - [ADR 0008: strings and reference counting](docs/architecture/adr/0008-strings-and-reference-counting.md)
 - [ADR 0009: stack overflow](docs/architecture/adr/0009-stack-overflow.md)
 - [ADR 0010: modules](docs/architecture/adr/0010-modules.md)
+- [ADR 0011: structs](docs/architecture/adr/0011-structs.md)

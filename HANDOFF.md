@@ -12,13 +12,16 @@ From 0.2: variables, assignment, function parameters, results, `return`,
 `if`, loops, `for` over ranges, compound assignment, block scopes,
 `float`, sized integers and conversions.
 
+From 0.3: modules and structs.
+
 ## Decisions
 
 Recorded as ADRs, linked from `ARCHITECTURE.md`. In addition:
 
 - Strings are counted references (ADR 0008). In the code generator the value of a string
-  expression must be stored, returned, passed on or released exactly once. The test
-  `every_string_is_freed_exactly_once` counts them.
+  expression must be stored, returned, passed on or released exactly once. The tests
+  named `..._freed_exactly_once` count them.
+- Structs are copied (ADR 0011). The strings inside one follow the same rule as others.
 - All planned keywords are already reserved.
 - `aion-driver/src/load.rs` finds and parses the files of a program (ADR 0010).
   Diagnostics carry the index of their file.
@@ -38,4 +41,4 @@ Recorded as ADRs, linked from `ARCHITECTURE.md`. In addition:
 
 ## Next
 
-Finish 0.2. See `TASKS.md`.
+Enums and `match`, then collections. See `TASKS.md`.

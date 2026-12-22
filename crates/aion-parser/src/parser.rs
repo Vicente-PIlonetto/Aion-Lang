@@ -1,6 +1,6 @@
 use aion_ast::{
-    BinaryOp, Block, Branch, Expr, ExprKind, Function, Import, ImportKind, Name, Param, Path,
-    Program, Stmt, TemplatePart, UnaryOp,
+    Arg, BinaryOp, Block, Branch, Expr, ExprKind, Field, Function, Import, ImportKind, Name, Param,
+    Path, Place, Program, Stmt, Struct, TemplatePart, TypeRef, UnaryOp,
 };
 use aion_diagnostics::{Diagnostic, Span};
 use aion_lexer::{Token, TokenKind};
@@ -15,6 +15,8 @@ const COMPARISON: u8 = 3;
 
 /// Parses a whole file. `tokens` must end with `Eof`, as `aion_lexer::lex`
 /// guarantees. On failure, returns every error found.
+///
+/// The deepest nesting it accepts takes up to 3 MiB of stack in debug builds.
 pub fn parse(tokens: &[Token]) -> Result<Program, Vec<Diagnostic>> {
     let mut parser = Parser {
         tokens,
@@ -116,6 +118,7 @@ impl<'a> Parser<'a> {
         let mut program = Program {
             namespace: None,
             imports: Vec::new(),
+            structs: Vec::new(),
             functions: Vec::new(),
         };
         loop {
@@ -137,6 +140,7 @@ impl<'a> Parser<'a> {
             TokenKind::Namespace => {
                 let is_first = program.namespace.is_none()
                     && program.imports.is_empty()
+                    && program.structs.is_empty()
                     && program.functions.is_empty();
                 self.bump();
                 let path = self.path()?;
@@ -154,19 +158,27 @@ impl<'a> Parser<'a> {
                 let import = self.import_after_keyword()?;
                 self.end_of_line()?;
                 let span = token.span.to(import.path.span);
-                if !program.functions.is_empty() {
+                if !(program.functions.is_empty() && program.structs.is_empty()) {
                     return Err(Diagnostic::error(
                         span,
-                        "imports must come before functions",
+                        "imports must come before functions and structs",
                     ));
                 }
                 program.imports.push(import);
+            }
+            TokenKind::Struct => {
+                let declaration = self.structure()?;
+                program.structs.push(declaration);
+            }
+            TokenKind::Public if self.tokens[self.pos + 1].kind == TokenKind::Struct => {
+                let declaration = self.structure()?;
+                program.structs.push(declaration);
             }
             TokenKind::Fn | TokenKind::Public => {
                 let function = self.function()?;
                 program.functions.push(function);
             }
-            _ => return Err(self.unexpected("a function")),
+            _ => return Err(self.unexpected("a function or struct")),
         }
         Ok(())
     }
@@ -179,7 +191,7 @@ impl<'a> Parser<'a> {
             self.expect(&TokenKind::LBrace)?;
             let mut names = Vec::new();
             loop {
-                names.push(self.name("a function name")?);
+                names.push(self.name("a function or struct name")?);
                 if !self.eat(&TokenKind::Comma) || self.at(&TokenKind::RBrace) {
                     break;
                 }
@@ -187,7 +199,7 @@ impl<'a> Parser<'a> {
             if !self.eat(&TokenKind::RBrace) {
                 return Err(self.unexpected("`,` or `}`"));
             }
-            ImportKind::Functions(names)
+            ImportKind::Items(names)
         } else if continues && self.eat(&TokenKind::As) {
             let name = self.name("a name")?;
             ImportKind::Module { name }
@@ -214,6 +226,52 @@ impl<'a> Parser<'a> {
         Ok(Path { segments, span })
     }
 
+    fn type_ref(&mut self) -> Parse<TypeRef> {
+        let name = self.name("a type")?;
+        if self.at(&TokenKind::Dot) && !self.peek().newline_before {
+            self.bump();
+            return Ok(TypeRef {
+                module: Some(name),
+                name: self.name("a type")?,
+            });
+        }
+        Ok(TypeRef { module: None, name })
+    }
+
+    fn structure(&mut self) -> Parse<Struct> {
+        let is_public = self.eat(&TokenKind::Public);
+        self.expect(&TokenKind::Struct)?;
+        let name = self.name("a struct name")?;
+        self.expect(&TokenKind::LBrace)?;
+        let mut fields = Vec::new();
+        loop {
+            while self.eat(&TokenKind::Semicolon) {}
+            if self.eat(&TokenKind::RBrace) {
+                return Ok(Struct {
+                    is_public,
+                    name,
+                    fields,
+                });
+            }
+            let is_public = self.eat(&TokenKind::Public);
+            let name = self.name("a field name")?;
+            self.expect(&TokenKind::Colon)?;
+            let ty = self.type_ref()?;
+            fields.push(Field {
+                is_public,
+                name,
+                ty,
+            });
+            let next = self.peek();
+            let ends = self.eat(&TokenKind::Comma)
+                || next.newline_before
+                || matches!(next.kind, TokenKind::Semicolon | TokenKind::RBrace);
+            if !ends {
+                return Err(self.unexpected("a line break or `,`"));
+            }
+        }
+    }
+
     fn function(&mut self) -> Parse<Function> {
         let is_public = self.eat(&TokenKind::Public);
         self.expect(&TokenKind::Fn)?;
@@ -223,7 +281,7 @@ impl<'a> Parser<'a> {
         while !self.at(&TokenKind::RParen) {
             let name = self.name("a parameter name")?;
             self.expect(&TokenKind::Colon)?;
-            let ty = self.name("a type")?;
+            let ty = self.type_ref()?;
             params.push(Param { name, ty });
             if !self.eat(&TokenKind::Comma) {
                 break;
@@ -231,7 +289,7 @@ impl<'a> Parser<'a> {
         }
         self.expect_list_end()?;
         let result = if self.eat(&TokenKind::Arrow) {
-            Some(self.name("a type")?)
+            Some(self.type_ref()?)
         } else {
             None
         };
@@ -394,7 +452,7 @@ impl<'a> Parser<'a> {
         self.bump();
         let name = self.name("a variable name")?;
         let ty = if self.eat(&TokenKind::Colon) {
-            Some(self.name("a type")?)
+            Some(self.type_ref()?)
         } else {
             None
         };
@@ -408,23 +466,24 @@ impl<'a> Parser<'a> {
     }
 
     fn assignment_or_expression(&mut self) -> Parse<Stmt> {
-        let next = self.tokens.get(self.pos + 1);
-        if let (TokenKind::Ident(_), Some(op)) =
-            (&self.peek().kind, next.and_then(assignment_operator))
-        {
-            let target = self.name("a variable name")?;
-            self.bump();
-            let value = self.expression()?;
-            return Ok(Stmt::Assign { target, op, value });
-        }
+        let starts_with_name = matches!(self.peek().kind, TokenKind::Ident(_));
         let expr = self.expression()?;
-        if assignment_operator(self.peek()).is_some() {
+        let Some(op) = assignment_operator(self.peek()) else {
+            return Ok(Stmt::Expr(expr));
+        };
+        let span = expr.span;
+        let Some(target) = place(expr).filter(|_| starts_with_name) else {
             return Err(Diagnostic::error(
-                expr.span,
-                "only a variable can be assigned to",
+                span,
+                "only a variable or its fields can be assigned to",
             ));
-        }
-        Ok(Stmt::Expr(expr))
+        };
+        self.bump();
+        Ok(Stmt::Assign {
+            target,
+            op,
+            value: self.expression()?,
+        })
     }
 
     /// Parses a `for` statement.
@@ -499,7 +558,7 @@ impl<'a> Parser<'a> {
         loop {
             match self.peek().kind {
                 TokenKind::Eof => return,
-                TokenKind::Fn | TokenKind::Public
+                TokenKind::Fn | TokenKind::Struct | TokenKind::Public
                     if braces == 0 && self.pos > start && self.pos >= error =>
                 {
                     return;
@@ -587,7 +646,7 @@ impl<'a> Parser<'a> {
                     },
                 }
             }
-            None => self.primary()?,
+            None => self.postfix()?,
         };
         self.nesting -= 1;
         Ok(expr)
@@ -667,29 +726,67 @@ impl<'a> Parser<'a> {
     }
 
     fn name_or_call(&mut self) -> Parse<Expr> {
-        let mut name = self.name("a name")?;
-        let start = name.span;
-        let mut module = None;
-        if self.continues_with(&TokenKind::Dot) {
-            self.bump();
-            module = Some(name);
-            name = self.name("a function name")?;
+        let name = self.name("a name")?;
+        if self.continues_with(&TokenKind::LParen) {
+            return self.call(None, name);
         }
-        if !self.continues_with(&TokenKind::LParen) {
-            if module.is_some() {
-                return Err(self.unexpected("`(`"));
-            }
-            return Ok(Expr {
-                span: name.span,
-                kind: ExprKind::Name(name.text),
-            });
-        }
+        Ok(Expr {
+            span: name.span,
+            kind: ExprKind::Name(name.text),
+        })
+    }
 
-        self.bump();
+    /// Parses a primary expression and the fields or call after it.
+    fn postfix(&mut self) -> Parse<Expr> {
+        let mut expr = self.primary()?;
+        while self.continues_with(&TokenKind::Dot) {
+            // Each field adds a level to the tree, like an operator.
+            self.operators += 1;
+            if self.operators > MAX_OPERATORS {
+                return Err(too_complex(self.peek().span));
+            }
+            self.bump();
+            let name = self.name("a name")?;
+            if self.continues_with(&TokenKind::LParen) {
+                let ExprKind::Name(text) = expr.kind else {
+                    return Err(unsupported(name.span, "methods are"));
+                };
+                let module = Name {
+                    text,
+                    span: expr.span,
+                };
+                expr = self.call(Some(module), name)?;
+            } else {
+                expr = Expr {
+                    span: expr.span.to(name.span),
+                    kind: ExprKind::Field {
+                        base: Box::new(expr),
+                        name,
+                    },
+                };
+            }
+        }
+        Ok(expr)
+    }
+
+    /// Parses the arguments of a call, from its `(`.
+    fn call(&mut self, module: Option<Name>, callee: Name) -> Parse<Expr> {
+        let start = module.as_ref().map_or(callee.span, |module| module.span);
+        self.expect(&TokenKind::LParen)?;
         self.parens += 1;
         let mut args = Vec::new();
         while !self.at(&TokenKind::RParen) {
-            args.push(self.expr(0)?);
+            let is_named = matches!(self.peek().kind, TokenKind::Ident(_))
+                && self.tokens[self.pos + 1].kind == TokenKind::Colon;
+            let name = if is_named {
+                let name = self.name("a field name")?;
+                self.bump();
+                Some(name)
+            } else {
+                None
+            };
+            let value = self.expr(0)?;
+            args.push(Arg { name, value });
             if !self.eat(&TokenKind::Comma) {
                 break;
             }
@@ -700,7 +797,7 @@ impl<'a> Parser<'a> {
             span: start.to(close.span),
             kind: ExprKind::Call {
                 module,
-                callee: name,
+                callee,
                 args,
             },
         })
@@ -709,6 +806,31 @@ impl<'a> Parser<'a> {
 
 /// Recognizes `=` and compound assignments such as `+=`, whose binary operator
 /// is returned inside. An assignment operator cannot start a line.
+/// Reads an expression as something that can be assigned to.
+fn place(expr: Expr) -> Option<Place> {
+    let mut fields = Vec::new();
+    let mut expr = expr;
+    loop {
+        match expr.kind {
+            ExprKind::Field { base, name } => {
+                fields.push(name);
+                expr = *base;
+            }
+            ExprKind::Name(text) => {
+                fields.reverse();
+                return Some(Place {
+                    variable: Name {
+                        text,
+                        span: expr.span,
+                    },
+                    fields,
+                });
+            }
+            _ => return None,
+        }
+    }
+}
+
 fn assignment_operator(token: &Token) -> Option<Option<BinaryOp>> {
     if token.newline_before {
         return None;

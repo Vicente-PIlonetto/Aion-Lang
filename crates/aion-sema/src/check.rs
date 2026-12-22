@@ -1,8 +1,12 @@
+mod items;
+mod structs;
+
 use std::collections::HashMap;
 
 use crate::hir::{self, ArithOp, CompareOp, FunctionId, IntType, Local, LocalId, Type};
 use aion_ast::{self as ast, BinaryOp, UnaryOp};
 use aion_diagnostics::{Diagnostic, Span};
+use items::{Item, Names, Signature, Struct};
 
 const PRINT: &str = "print";
 const MAIN: &str = "main";
@@ -25,6 +29,7 @@ pub fn check(modules: &[Module]) -> Result<hir::Program, Vec<(usize, Diagnostic)
         module: 0,
         names: modules.iter().map(|_| Names::default()).collect(),
         signatures: Vec::new(),
+        structs: Vec::new(),
         reported: Vec::new(),
         diagnostics: Vec::new(),
         scope: HashMap::new(),
@@ -34,9 +39,7 @@ pub fn check(modules: &[Module]) -> Result<hir::Program, Vec<(usize, Diagnostic)
         loops: Vec::new(),
         reachable: true,
     };
-    checker.for_each_module(|checker, module| checker.declare_functions(&module.program.functions));
-    let main = checker.names[0].functions.get(MAIN).copied();
-    checker.for_each_module(Checker::resolve_imports);
+    let main = checker.items();
 
     let mut functions = Vec::new();
     checker.for_each_module(|checker, module| {
@@ -45,6 +48,10 @@ pub fn check(modules: &[Module]) -> Result<hir::Program, Vec<(usize, Diagnostic)
         }
     });
 
+    let structs = checker.structs.iter().map(|info| hir::Struct {
+        fields: info.fields.iter().filter_map(|field| field.ty).collect(),
+    });
+    let structs = structs.collect();
     let mut errors = checker.reported;
     let Some(main) = main else {
         errors.push((
@@ -61,29 +68,10 @@ pub fn check(modules: &[Module]) -> Result<hir::Program, Vec<(usize, Diagnostic)
     }
     Ok(hir::Program {
         modules: modules.iter().map(|module| module.name.clone()).collect(),
+        structs,
         functions,
         main,
     })
-}
-
-/// What names mean in a module, outside its functions.
-#[derive(Default)]
-struct Names<'a> {
-    /// The functions it declares.
-    functions: HashMap<&'a str, FunctionId>,
-    /// The functions it imports by name.
-    imported: HashMap<&'a str, FunctionId>,
-    /// The indices of the modules it imports.
-    modules: HashMap<&'a str, usize>,
-}
-
-/// A function's types. `None` stands for a type that is wrong and already
-/// reported.
-#[derive(Clone)]
-struct Signature {
-    is_public: bool,
-    params: Vec<Option<Type>>,
-    result: Option<Type>,
 }
 
 #[derive(Clone, Copy)]
@@ -110,6 +98,8 @@ struct Checker<'a> {
     names: Vec<Names<'a>>,
     /// Indexed by `FunctionId`.
     signatures: Vec<Signature>,
+    /// Indexed by `StructId`.
+    structs: Vec<Struct<'a>>,
     /// The errors of modules already visited.
     reported: Vec<(usize, Diagnostic)>,
     /// The errors of the current module.
@@ -133,8 +123,6 @@ impl<'a> Checker<'a> {
         self.diagnostics.push(Diagnostic::error(span, message));
     }
 
-    // Modules and functions
-
     fn for_each_module(&mut self, mut visit: impl FnMut(&mut Self, &'a Module)) {
         for (index, module) in self.modules.iter().enumerate() {
             self.module = index;
@@ -144,158 +132,12 @@ impl<'a> Checker<'a> {
         }
     }
 
-    fn resolve_imports(&mut self, module: &'a Module) {
-        for (import, &target) in module.program.imports.iter().zip(&module.imports) {
-            match &import.kind {
-                ast::ImportKind::Module { name } => {
-                    let names = &mut self.names[self.module];
-                    if names.modules.contains_key(name.text.as_str()) {
-                        let text = &name.text;
-                        let path = &import.path;
-                        self.diagnostics.push(
-                            Diagnostic::error(
-                                name.span,
-                                format!("a module named `{text}` is already imported"),
-                            )
-                            .with_help(format!(
-                                "give it another name, as in `import {path} as other`"
-                            )),
-                        );
-                    } else {
-                        names.modules.insert(&name.text, target);
-                    }
-                }
-                ast::ImportKind::Functions(names) => {
-                    for name in names {
-                        self.import_function(target, name);
-                    }
-                }
-            }
-        }
-    }
-
-    fn import_function(&mut self, target: usize, name: &'a ast::Name) {
-        let Some(id) = self.function_of(target, name) else {
-            return;
-        };
-        if self.function_named(&name.text).is_some() {
-            let text = &name.text;
-            self.error(
-                name.span,
-                format!("`{text}` is already defined or imported"),
-            );
-            return;
-        }
-        self.names[self.module].imported.insert(&name.text, id);
-    }
-
-    /// Finds a function that other modules may use.
-    fn function_of(&mut self, module: usize, name: &ast::Name) -> Option<FunctionId> {
-        let text = &name.text;
-        let path = &self.modules[module].name;
-        let Some(&id) = self.names[module].functions.get(text.as_str()) else {
-            self.error(
-                name.span,
-                format!("module `{path}` has no function `{text}`"),
-            );
-            return None;
-        };
-        if !self.signatures[id.0].is_public && module != self.module {
-            self.diagnostics.push(
-                Diagnostic::error(
-                    name.span,
-                    format!("function `{text}` of module `{path}` is not public"),
-                )
-                .with_help(format!("declare it as `public fn {text}`")),
-            );
-            return None;
-        }
-        Some(id)
-    }
-
-    /// Finds a function the current module can call without naming a module.
-    fn function_named(&self, name: &str) -> Option<FunctionId> {
-        let names = &self.names[self.module];
-        names
-            .functions
-            .get(name)
-            .or_else(|| names.imported.get(name))
-            .copied()
-    }
-
-    fn declare_functions(&mut self, functions: &'a [ast::Function]) {
-        for function in functions {
-            let name = function.name.text.as_str();
-            if name == PRINT {
-                self.error(
-                    function.name.span,
-                    "`print` is a built-in function and cannot be redefined",
-                );
-            } else if Type::from_name(name).is_some() {
-                self.type_name_reused(&function.name);
-            } else if self.names[self.module].functions.contains_key(name) {
-                self.error(
-                    function.name.span,
-                    format!("function `{name}` is already defined"),
-                );
-            } else {
-                let id = FunctionId(self.signatures.len());
-                self.names[self.module].functions.insert(name, id);
-            }
-
-            let params = function
-                .params
-                .iter()
-                .map(|param| self.value_type(&param.ty))
-                .collect();
-            let result = match &function.result {
-                Some(ty) => self.resolve_type(ty),
-                None => Some(Type::Void),
-            };
-            let returns_value = result.is_some_and(|ty| ty != Type::Void);
-            let is_main = self.module == 0 && name == MAIN;
-            if is_main && (returns_value || !function.params.is_empty()) {
-                self.error(
-                    function.name.span,
-                    "`main` cannot take parameters or return a value",
-                );
-            }
-            self.signatures.push(Signature {
-                is_public: function.is_public,
-                params,
-                result,
-            });
-        }
-    }
-
     fn is_function(&self, name: &str) -> bool {
-        name == PRINT || self.function_named(name).is_some()
+        name == PRINT || matches!(self.item_named(name), Some(Item::Function(_)))
     }
 
-    fn type_name_reused(&mut self, name: &ast::Name) {
-        let text = &name.text;
-        self.error(
-            name.span,
-            format!("`{text}` is a built-in type and cannot be redefined"),
-        );
-    }
-
-    fn resolve_type(&mut self, name: &ast::Name) -> Option<Type> {
-        let ty = Type::from_name(&name.text);
-        if ty.is_none() {
-            self.error(name.span, format!("unknown type `{}`", name.text));
-        }
-        ty
-    }
-
-    /// Resolves the type of a variable or parameter.
-    fn value_type(&mut self, name: &ast::Name) -> Option<Type> {
-        let ty = self.resolve_type(name)?;
-        if ty == Type::Void {
-            self.error(name.span, "`void` can only be used as a result type");
-            return None;
-        }
-        Some(ty)
+    fn is_type(&self, name: &str) -> bool {
+        Type::from_name(name).is_some() || matches!(self.item_named(name), Some(Item::Struct(_)))
     }
 
     fn function(&mut self, function: &'a ast::Function, index: usize) -> hir::Function {
@@ -313,6 +155,7 @@ impl<'a> Checker<'a> {
         let result = signature.result.unwrap_or(Type::Void);
         if result != Type::Void && completes {
             let name = self.function;
+            let result = self.show(result);
             self.error(
                 function.body.close,
                 format!("function `{name}` can end without returning `{result}`"),
@@ -505,29 +348,31 @@ impl<'a> Checker<'a> {
                     LocalKind::Let
                 };
                 let id = self.declare(name, kind, ty);
-                Some(hir::Stmt::Store(id?, value?))
+                Some(hir::Stmt::Store {
+                    local: id?,
+                    path: Vec::new(),
+                    value: value?,
+                })
             }
             ast::Stmt::Assign { target, op, value } => {
-                let binding = self.scope.get(target.text.as_str());
-                let wanted = binding.and_then(|binding| binding.local);
-                let value = self.expr(value, wanted.map(|(_, ty)| ty));
-                let (id, ty) = self.assignable(target)?;
-                if let Some(op) = op {
-                    let current = hir::Expr {
-                        kind: hir::ExprKind::Local(id),
-                        ty,
-                        span: target.span,
-                    };
+                let place = self.place(target);
+                let wanted = place.as_ref().map(|place| place.ty());
+                let value = self.expr(value, wanted);
+                let place = place?;
+                let value = if let Some(op) = op {
                     let value = value?;
-                    let span = target.span.to(value.span);
-                    let (kind, ty) = self.operation(*op, current, value, span)?;
-                    return Some(hir::Stmt::Store(id, hir::Expr { kind, ty, span }));
-                }
-                Some(hir::Stmt::Store(id, self.expect(value, Some(ty))?))
+                    let span = place.span.to(value.span);
+                    let (kind, ty) = self.operation(*op, place.read(), value, span)?;
+                    hir::Expr { kind, ty, span }
+                } else {
+                    self.expect(value, wanted)?
+                };
+                Some(place.store(value))
             }
             ast::Stmt::Return { span, value: None } => match self.result? {
                 Type::Void => Some(hir::Stmt::Return(None)),
                 ty => {
+                    let ty = self.show(ty);
                     self.error(*span, format!("expected a value of type `{ty}`"));
                     None
                 }
@@ -587,6 +432,10 @@ impl<'a> Checker<'a> {
                 );
                 return None;
             }
+            if self.is_type(name) {
+                self.error(target.span, format!("type `{name}` cannot be assigned to"));
+                return None;
+            }
             self.diagnostics.push(
                 Diagnostic::error(target.span, format!("unknown name `{name}`"))
                     .with_help(format!("declare it first, as in `var {name} = ...`")),
@@ -621,11 +470,12 @@ impl<'a> Checker<'a> {
         let (value, wanted) = (value?, wanted?);
         if value.ty != wanted {
             let found = value.ty;
-            let mut diagnostic =
-                Diagnostic::error(value.span, format!("expected `{wanted}`, found `{found}`"));
+            let shown = self.show(wanted);
+            let message = format!("expected `{shown}`, found `{}`", self.show(found));
+            let mut diagnostic = Diagnostic::error(value.span, message);
             if wanted.is_number() && found.is_number() {
-                diagnostic = diagnostic.with_help(format!("convert it with `{wanted}(...)`"));
-            } else if wanted == Type::String && found != Type::Void {
+                diagnostic = diagnostic.with_help(format!("convert it with `{shown}(...)`"));
+            } else if wanted == Type::String && has_text(found) {
                 diagnostic = diagnostic.with_help("convert it with `string(...)`");
             }
             self.diagnostics.push(diagnostic);
@@ -637,10 +487,10 @@ impl<'a> Checker<'a> {
     fn integer(&mut self, value: Option<hir::Expr>) -> Option<hir::Expr> {
         let value = value?;
         if !matches!(value.ty, Type::Int(_)) {
-            let found = value.ty;
+            let found = self.show(value.ty);
             let mut diagnostic =
                 Diagnostic::error(value.span, format!("expected an integer, found `{found}`"));
-            if found == Type::Float {
+            if value.ty == Type::Float {
                 diagnostic = diagnostic.with_help("convert it with `int(...)`");
             }
             self.diagnostics.push(diagnostic);
@@ -674,10 +524,12 @@ impl<'a> Checker<'a> {
                     let (id, ty) = binding.local?;
                     (hir::ExprKind::Local(id), ty)
                 } else {
-                    let message = if Type::from_name(name).is_some() {
+                    let message = if self.is_type(name) {
                         format!("type `{name}` is not a value")
                     } else if self.is_function(name) {
                         format!("function `{name}` must be called")
+                    } else if self.module_named(name).is_some() {
+                        format!("module `{name}` is not a value")
                     } else {
                         format!("unknown name `{name}`")
                     };
@@ -695,6 +547,7 @@ impl<'a> Checker<'a> {
                 args,
             } => self.call_to_module(module, callee, args, expr.span)?,
             ast::ExprKind::Call { callee, args, .. } => self.call(callee, args, expr.span)?,
+            ast::ExprKind::Field { base, name } => self.field(base, name)?,
         };
         Some(hir::Expr {
             kind,
@@ -729,6 +582,7 @@ impl<'a> Checker<'a> {
         let value = i128::from(magnitude);
         let value = if negative { -value } else { value };
         if !fits(value, ty) {
+            let ty = self.show(ty);
             self.error(span, format!("integer literal does not fit in `{ty}`"));
             return None;
         }
@@ -785,6 +639,7 @@ impl<'a> Checker<'a> {
             (UnaryOp::Not, Type::Bool) => Some((hir::ExprKind::Not(Box::new(operand)), Type::Bool)),
             (_, ty) => {
                 let symbol = op.symbol();
+                let ty = self.show(ty);
                 self.error(
                     span,
                     format!("operator `{symbol}` cannot be applied to `{ty}`"),
@@ -849,14 +704,15 @@ impl<'a> Checker<'a> {
             (BinaryOp::Or, (Type::Bool, Type::Bool)) => (hir::ExprKind::Or(lhs, rhs), Type::Bool),
             (_, (left, right)) => {
                 let symbol = op.symbol();
+                let (shown, other) = (self.show(left), self.show(right));
                 let mut diagnostic = Diagnostic::error(
                     span,
-                    format!("operator `{symbol}` cannot be applied to `{left}` and `{right}`"),
+                    format!("operator `{symbol}` cannot be applied to `{shown}` and `{other}`"),
                 );
                 if left.is_number() && right.is_number() {
                     diagnostic =
-                        diagnostic.with_help(format!("convert one side, as in `{left}(...)`"));
-                } else if op == BinaryOp::Add && (left == Type::String) != (right == Type::String) {
+                        diagnostic.with_help(format!("convert one side, as in `{shown}(...)`"));
+                } else if op == BinaryOp::Add && is_text_with_value(left, right) {
                     diagnostic = diagnostic
                         .with_help("write the value inside a string, as in `\"total: {value}\"`");
                 }
@@ -871,31 +727,43 @@ impl<'a> Checker<'a> {
         &mut self,
         module: &ast::Name,
         callee: &ast::Name,
-        args: &[ast::Expr],
+        args: &[ast::Arg],
         span: Span,
     ) -> Option<(hir::ExprKind, Type)> {
         let name = module.text.as_str();
-        let target = self.names[self.module].modules.get(name).copied();
-        let function = if self.scope.contains_key(name) {
+        let item = if self.scope.contains_key(name) {
             self.error(module.span, format!("`{name}` is a variable, not a module"));
             None
-        } else if let Some(target) = target {
-            self.function_of(target, callee)
+        } else if let Some(target) = self.module_named(name) {
+            self.item_of(target, callee)
         } else {
-            self.error(module.span, format!("unknown module `{name}`"));
+            self.unknown_module(module);
             None
         };
-        let Some(id) = function else {
-            self.arguments(args, &[]);
+        let Some(item) = item else {
+            self.unused_arguments(args);
             return None;
         };
-        self.call_function(id, &callee.text, args, span)
+        self.call_item(item, &callee.text, args, span)
+    }
+
+    fn call_item(
+        &mut self,
+        item: Item,
+        name: &str,
+        args: &[ast::Arg],
+        span: Span,
+    ) -> Option<(hir::ExprKind, Type)> {
+        match item {
+            Item::Function(id) => self.call_function(id, name, args, span),
+            Item::Struct(id) => self.construct(id, args, span),
+        }
     }
 
     fn call(
         &mut self,
         callee: &ast::Name,
-        args: &[ast::Expr],
+        args: &[ast::Arg],
         span: Span,
     ) -> Option<(hir::ExprKind, Type)> {
         let name = callee.text.as_str();
@@ -905,14 +773,16 @@ impl<'a> Checker<'a> {
                 callee.span,
                 format!("`{name}` is a variable, not a function"),
             );
-            self.arguments(args, &[]);
+            self.unused_arguments(args);
             return None;
         }
-        if let Some(id) = self.function_named(name) {
-            return self.call_function(id, name, args, span);
+        if let Some(item) = self.item_named(name) {
+            return self.call_item(item, name, args, span);
         }
         if conversion.is_none() && name != PRINT {
             self.error(callee.span, format!("unknown function `{name}`"));
+            self.unused_arguments(args);
+            return None;
         }
 
         // An integer in `float(...)` stays one, so that the conversion rounds.
@@ -921,13 +791,11 @@ impl<'a> Checker<'a> {
         if let Some(ty) = conversion {
             return self.conversion(ty, callee, checked, span);
         }
-        if name != PRINT {
-            return None;
-        }
         self.expect_args(name, 1, args.len(), span)?;
         let arg = checked.into_iter().next()??;
-        if arg.ty == Type::Void {
-            self.error(arg.span, "cannot print a value of type `void`");
+        if !has_text(arg.ty) {
+            let ty = self.show(arg.ty);
+            self.error(arg.span, format!("cannot print a value of type `{ty}`"));
             return None;
         }
         Some((hir::ExprKind::Print(Box::new(arg)), Type::Void))
@@ -959,16 +827,16 @@ impl<'a> Checker<'a> {
 
     fn text_of(&mut self, value: hir::Expr) -> Option<hir::Expr> {
         let span = value.span;
-        let kind = match value.ty {
-            Type::String => return Some(value),
-            Type::Void => {
-                self.error(span, "cannot convert `void` to `string`");
-                return None;
-            }
-            _ => hir::ExprKind::ToString(Box::new(value)),
-        };
+        if value.ty == Type::String {
+            return Some(value);
+        }
+        if !has_text(value.ty) {
+            let ty = self.show(value.ty);
+            self.error(span, format!("cannot convert `{ty}` to `string`"));
+            return None;
+        }
         Some(hir::Expr {
-            kind,
+            kind: hir::ExprKind::ToString(Box::new(value)),
             ty: Type::String,
             span,
         })
@@ -978,7 +846,7 @@ impl<'a> Checker<'a> {
         &mut self,
         id: FunctionId,
         name: &str,
-        args: &[ast::Expr],
+        args: &[ast::Arg],
         span: Span,
     ) -> Option<(hir::ExprKind, Type)> {
         let signature = self.signatures[id.0].clone();
@@ -995,12 +863,24 @@ impl<'a> Checker<'a> {
 
     /// Checks each argument, even if the call is wrong, to report its own errors.
     /// `wanted` are the types the arguments should have, as far as known.
-    fn arguments(&mut self, args: &[ast::Expr], wanted: &[Option<Type>]) -> Vec<Option<hir::Expr>> {
+    fn arguments(&mut self, args: &[ast::Arg], wanted: &[Option<Type>]) -> Vec<Option<hir::Expr>> {
+        if let Some(name) = args.iter().find_map(|arg| arg.name.as_ref()) {
+            self.error(name.span, "only the fields of a struct are given by name");
+            self.unused_arguments(args);
+            return args.iter().map(|_| None).collect();
+        }
         let wanted = wanted.iter().copied().chain(std::iter::repeat(None));
         args.iter()
             .zip(wanted)
-            .map(|(arg, wanted)| self.expr(arg, wanted))
+            .map(|(arg, wanted)| self.expr(&arg.value, wanted))
             .collect()
+    }
+
+    /// Reports the errors in the arguments of a call that is itself wrong.
+    fn unused_arguments(&mut self, args: &[ast::Arg]) {
+        for arg in args {
+            self.expr(&arg.value, None);
+        }
     }
 
     /// Checks a call such as `u8(x)`.
@@ -1012,6 +892,7 @@ impl<'a> Checker<'a> {
         span: Span,
     ) -> Option<(hir::ExprKind, Type)> {
         if !ty.is_number() && ty != Type::String {
+            let ty = self.show(ty);
             self.error(callee.span, format!("cannot convert to `{ty}`"));
             return None;
         }
@@ -1021,7 +902,7 @@ impl<'a> Checker<'a> {
             return Some((self.text_of(value)?.kind, ty));
         }
         if !value.ty.is_number() {
-            let found = value.ty;
+            let (found, ty) = (self.show(value.ty), self.show(ty));
             self.error(value.span, format!("cannot convert `{found}` to `{ty}`"));
             return None;
         }
@@ -1040,6 +921,16 @@ impl<'a> Checker<'a> {
         );
         None
     }
+}
+
+/// Whether `print` and `string(...)` accept values of a type.
+fn has_text(ty: Type) -> bool {
+    ty.is_number() || matches!(ty, Type::Bool | Type::String)
+}
+
+/// Whether one side is a string and the other could be written inside it.
+fn is_text_with_value(left: Type, right: Type) -> bool {
+    (left == Type::String) != (right == Type::String) && has_text(left) && has_text(right)
 }
 
 fn fits(value: i128, ty: Type) -> bool {

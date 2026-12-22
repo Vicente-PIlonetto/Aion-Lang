@@ -5,7 +5,7 @@
 (* ---- Syntax ------------------------------------------------------------ *)
 
 program        = { ";" }, [ namespace, { ";" } ], { import, { ";" } },
-                 { function, { ";" } }, end of file ;
+                 { ( function | struct ), { ";" } }, end of file ;
 
 namespace      = "namespace", path, terminator ;
 import         = "import", path,
@@ -16,12 +16,16 @@ path           = identifier, { ".", identifier } ;
 function       = [ "public" ], "fn", identifier, "(", [ parameters ], ")", [ "->", type ], block ;
 parameters     = parameter, { ",", parameter }, [ "," ] ;
 parameter      = identifier, ":", type ;
-type           = identifier ;
+type           = [ identifier, "." ], identifier ;
+struct         = [ "public" ], "struct", identifier, "{", { ";" },
+                 { field, field end, { ";" } }, "}" ;
+field          = [ "public" ], identifier, ":", type ;
+field end      = "," | terminator ;
 block          = "{", { ";" }, { statement, { ";" } }, "}" ;
 statement      = ( declaration | assignment | return | if | while | loop
                  | for | "break" | "continue" | expression ), terminator ;
 declaration    = ( "let" | "var" ), identifier, [ ":", type ], "=", expression ;
-assignment     = identifier, ( "=" | "+=" | "-=" | "*=" | "/=" | "%=" ), expression ;
+assignment     = identifier, { ".", identifier }, ( "=" | "+=" | "-=" | "*=" | "/=" | "%=" ), expression ;
 return         = "return", [ expression ] ;
 if             = "if", expression, block, { "else", "if", expression, block },
                  [ "else", block ] ;
@@ -40,18 +44,21 @@ comparison     = sum, [ comparison operator, sum ] ;      (* does not chain *)
 comparison operator = "==" | "!=" | "<" | "<=" | ">" | ">=" ;
 sum            = product, { ( "+" | "-" ), product } ;
 product        = unary, { ( "*" | "/" | "%" ), unary } ;
-unary          = { "-" | "!" }, primary ;
+unary          = { "-" | "!" }, postfix ;
+postfix        = primary, { ".", identifier } ;
 primary        = integer | float | string | "true" | "false" | identifier | call
                | "(", expression, ")" ;
 call           = [ identifier, "." ], identifier,
-                 "(", [ expression, { ",", expression }, [ "," ] ], ")" ;
+                 "(", [ argument, { ",", argument }, [ "," ] ], ")" ;
+argument       = [ identifier, ":" ], expression ;
 
 (* The "." and "as" of a path or import must be on the same line as the token before
    them. So must a binary operator, the operator of an assignment, the "." and "(" of
-   a call and the value of a "return", but only outside parentheses. Inside them line
+   a call, the "." of a field and the value of a "return", but only outside parentheses. Inside them line
    breaks are ignored. See docs/architecture/adr/0002-statement-termination.md.
 
-   Limits: 256 levels of nesting and 1000 binary operators per expression, and 128
+   Limits: 256 levels of nesting and 1000 binary operators and
+   fields per expression, and 128
    nested blocks. *)
 
 (* ---- Tokens ------------------------------------------------------------ *)
@@ -69,7 +76,7 @@ word           = word start, { word part } ;
 word start     = "_" | ? Unicode Alphabetic character ? ;
 word part      = "_" | ? Unicode Alphabetic or Numeric character ? ;
 
-keyword        = "namespace" | "import" | "as" | "public" | "fn" | "let" | "var" | "return"
+keyword        = "namespace" | "import" | "as" | "public" | "fn" | "struct" | "let" | "var" | "return"
                | "if" | "else" | "while" | "loop" | "for" | "in"
                | "break" | "continue"
                | "true" | "false" ;
@@ -80,7 +87,7 @@ reserved word  = "abstract" | "any" | "async" | "await" | "borrow"
                | "defer" | "destructor" | "enum" | "export" | "extern" | "file"
                | "finally" | "include" | "interface" | "internal" | "macro"
                | "match" | "move" | "never" | "null" | "private" | "protected"
-               | "self" | "static" | "struct" | "super" | "throw"
+               | "self" | "static" | "super" | "throw"
                | "trait" | "try" | "type" | "union" | "unsafe" ;
 
 (* "_" separates digits anywhere after the first digit or base prefix, and at
@@ -112,6 +119,8 @@ escape         = "\", ( "n" | "r" | "t" | "0" | "\" | '"' | "{" | "}" )
      "void", written or not.
    - The types are "i8", "i16", "i32", "i64" (or "int"), "u8", "u16", "u32", "u64"
      (or "uint"), "float" (or "f64"), "bool", "string" and, for results only, "void".
+   - Structs are types too. They follow 0011-structs.md in the directory below. Only
+     their fields are given by name in a call.
    - Calling a number type converts to it. See 0007-numeric-types.md in the directory
      below.
    - Variables follow docs/architecture/adr/0004-variables-and-functions.md and
