@@ -23,7 +23,7 @@ path           = identifier, { ".", identifier } ;
 function       = [ "public" ], "fn", identifier, "(", [ parameters ], ")", [ "->", type ], block ;
 parameters     = parameter, { ",", parameter }, [ "," ] ;
 parameter      = identifier, ":", type ;
-type           = [ identifier, "." ], identifier ;
+type           = [ identifier, "." ], identifier | "list", "[", type, "]" ;
 struct         = [ "public" ], "struct", identifier, "{", { ";" },
                  { field, field end, { ";" } }, "}" ;
 field          = [ "public" ], identifier, ":", type ;
@@ -36,13 +36,14 @@ block          = "{", { ";" }, { statement, { ";" } }, "}" ;
 statement      = ( declaration | assignment | return | if | while | loop
                  | for | match | "break" | "continue" | expression ), terminator ;
 declaration    = ( "let" | "var" ), identifier, [ ":", type ], "=", expression ;
-assignment     = identifier, { ".", identifier }, ( "=" | "+=" | "-=" | "*=" | "/=" | "%=" ), expression ;
+assignment     = place, ( "=" | "+=" | "-=" | "*=" | "/=" | "%=" ), expression ;
+place          = identifier, { ".", identifier | "[", expression, "]" } ;
 return         = "return", [ expression ] ;
 if             = "if", expression, block, { "else", "if", expression, block },
                  [ "else", block ] ;
 while          = "while", expression, block ;
 loop           = "loop", block ;
-for            = "for", identifier, "in", expression, ( ".." | "..=" ), expression, block ;
+for            = "for", identifier, "in", expression, [ ( ".." | "..=" ), expression ], block ;
 
 match          = "match", expression, "{", { ";" }, { case, field end, { ";" } },
                  [ "else", case body, field end, { ";" } ], "}" ;
@@ -63,16 +64,17 @@ comparison operator = "==" | "!=" | "<" | "<=" | ">" | ">=" ;
 sum            = product, { ( "+" | "-" ), product } ;
 product        = unary, { ( "*" | "/" | "%" ), unary } ;
 unary          = { "-" | "!" }, postfix ;
-postfix        = primary, { ".", identifier } ;
+postfix        = primary, { ".", identifier, [ arguments ] | "[", expression, "]" } ;
 primary        = integer | float | string | "true" | "false" | identifier | call
-               | "(", expression, ")" ;
-call           = [ identifier, ".", [ identifier, "." ] ], identifier,
-                 "(", [ argument, { ",", argument }, [ "," ] ], ")" ;
+               | "(", expression, ")" | list ;
+list           = "[", [ expression, { ",", expression }, [ "," ] ], "]" ;
+call           = [ identifier, ".", [ identifier, "." ] ], identifier, arguments ;
+arguments      = "(", [ argument, { ",", argument }, [ "," ] ], ")" ;
 argument       = [ identifier, ":" ], expression ;
 
 (* The "." and "as" of a path or import must be on the same line as the token before
    them. So must a binary operator, the operator of an assignment, the "." and "(" of
-   a call, the "." of a field and the value of a "return", but only outside parentheses. Inside them line
+   a call, the "." of a field, the "[" of an index and the value of a "return", but only outside parentheses and brackets. Inside them line
    breaks are ignored. See docs/architecture/adr/0002-statement-termination.md.
 
    Limits: 256 levels of nesting and 1000 binary operators and
@@ -83,7 +85,7 @@ argument       = [ identifier, ":" ], expression ;
 
 (* These replace the rules of the same name. "indent" is a line with more
    indentation than the one before it, and "dedent" a return to an earlier
-   indentation. Lines in parentheses or braces have neither, unless one starts with a
+   indentation. Lines in parentheses, brackets or braces have neither, unless one starts with a
    keyword that begins a statement. Every line of a block has the same indentation. *)
 program        = { ";" }, [ namespace, { ";" } ], { import, { ";" } },
                  { ( function | struct | enum | statement ), { ";" } }, end of file ;
@@ -92,8 +94,7 @@ struct         = [ "public" ], "struct", identifier, ":", indent,
 enum           = [ "public" ], "enum", identifier, ":", indent,
                  { variant, field end, { ";" } }, dedent ;
 parameter      = identifier, [ ":", type ] ;
-assignment     = identifier, { ".", identifier },
-                 ( "=" | "+=" | "-=" | "*=" | "/=" | "//=" | "%=" ), expression ;
+assignment     = place, ( "=" | "+=" | "-=" | "*=" | "/=" | "//=" | "%=" ), expression ;
 block          = ":", indent, { statement, { ";" } }, dedent
                | ":", simple statement, { ";", simple statement } ;
 statement      = ( simple statement | if | while | loop | for | match ), terminator ;
@@ -179,6 +180,8 @@ escape         = "\", ( "n" | "r" | "t" | "0" | "\" | '"' | "{" | "}" )
    - Structs are types too. They follow 0011-structs.md in the directory below. Only
      their fields are given by name in a call.
    - Enums and "match" follow 0012-enums-and-match.md in the directory below.
+   - Lists follow 0017-lists.md in the directory below. The only call after an expression
+     that is not a function, module or enum is "append", as a statement.
    - Calling a number type converts to it. See 0007-numeric-types.md in the directory
      below.
    - Variables follow docs/architecture/adr/0004-variables-and-functions.md and

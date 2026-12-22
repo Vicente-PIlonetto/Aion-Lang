@@ -96,13 +96,31 @@ print("{p.x} {p.y}")
 4 6
 ```
 
+## Lists
+
+```aion
+items = [1, 2]
+items.append(3)
+items[0] = 10
+for item in items: print(item)
+empty: list[int] = []
+print(len(empty))
+```
+
+```output
+10
+2
+3
+0
+```
+
 ## Operators
 
 From the one that binds tightest to the loosest:
 
 | Operators | Meaning |
 | --- | --- |
-| `a.b`, `f(x)` | Field, call |
+| `a.b`, `a[i]`, `f(x)` | Field, element, call |
 | `-a` | Negative |
 | `*`, `/`, `//`, `%` | Multiply, divide, divide and round down, remainder |
 | `+`, `-` | Add or join strings, subtract |
@@ -128,7 +146,7 @@ for i in 0..3:
 2
 ```
 
-A line break ends a statement. To continue on the next line, stay inside parentheses:
+A line break ends a statement. To continue on the next line, stay inside parentheses or brackets:
 
 ```aion
 total = (1 +

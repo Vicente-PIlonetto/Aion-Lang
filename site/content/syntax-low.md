@@ -142,13 +142,35 @@ fn add(a: Point, b: Point) -> Point {
 
 Fields can also go on one line, with commas between them: `struct Point { x: i32, y: i32 }`.
 
+## Lists
+
+```aion
+levelDefine: low
+
+fn main() {
+    var items: list[int] = [1, 2];
+    items.append(3);
+    items[0] = 10;
+    for item in items { print(item); }
+    let empty: list[int] = [];
+    print(len(empty));
+}
+```
+
+```output
+10
+2
+3
+0
+```
+
 ## Operators
 
 From the one that binds tightest to the loosest:
 
 | Operators | Meaning |
 | --- | --- |
-| `a.b`, `f(x)` | Field, call |
+| `a.b`, `a[i]`, `f(x)` | Field, element, call |
 | `-a`, `!a` | Negative, not |
 | `*`, `/`, `%` | Multiply, divide, remainder. Between whole numbers, `/` cuts off the fraction |
 | `+`, `-` | Add or join strings, subtract |

@@ -48,6 +48,8 @@ pub enum TokenKind {
 
     LParen,
     RParen,
+    LBracket,
+    RBracket,
     LBrace,
     RBrace,
     Comma,
@@ -246,6 +248,8 @@ impl TokenKind {
             TokenKind::False => "false",
             TokenKind::LParen => "(",
             TokenKind::RParen => ")",
+            TokenKind::LBracket => "[",
+            TokenKind::RBracket => "]",
             TokenKind::LBrace => "{",
             TokenKind::RBrace => "}",
             TokenKind::Comma => ",",

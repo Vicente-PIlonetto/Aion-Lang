@@ -61,7 +61,7 @@ fn describe(c: Circle) -> string:
 sun! at (2.5, 0.0)
 ```
 
-A struct cannot contain itself, as it would never end.
+A struct cannot contain itself, as it would never end. It can hold a [list](lists.md) of itself.
 
 ## Used from other files
 

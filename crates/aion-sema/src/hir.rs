@@ -12,6 +12,8 @@ pub enum Type {
     String,
     /// Copied as a whole, with all its fields.
     Struct(StructId),
+    /// Copied as a whole too, which happens only once one of the copies changes.
+    List(ListId),
     Void,
 }
 
@@ -94,7 +96,11 @@ impl std::fmt::Display for IntType {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct StructId(pub usize);
 
-/// A struct, or an enum in the form of one. It never contains itself.
+/// An index into `Program::lists`. Each type of element has a single one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ListId(pub usize);
+
+/// A struct, or an enum in the form of one. It contains itself only through lists.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Struct {
     /// The type of each field, in order. Never empty.
@@ -110,6 +116,8 @@ pub struct Program {
     /// The name of each module. The first is the one with `main`.
     pub modules: Vec<String>,
     pub structs: Vec<Struct>,
+    /// The type of the elements of each type of list. Never `Void`.
+    pub lists: Vec<Type>,
     pub functions: Vec<Function>,
     pub main: FunctionId,
 }
@@ -147,11 +155,17 @@ pub struct Local {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Stmt {
     /// Initializes or changes a variable, or only the part of it that `path`
-    /// leads to: the index of a field, of a field in that one, and so on. The
-    /// types match.
+    /// leads to. The types match. The value is evaluated before the path.
     Store {
         local: LocalId,
-        path: Vec<usize>,
+        path: Vec<Step>,
+        value: Expr,
+    },
+    /// Adds a value to the end of the list that `path` leads to. The value is
+    /// evaluated before the path.
+    Append {
+        local: LocalId,
+        path: Vec<Step>,
         value: Expr,
     },
     Return(Option<Expr>),
@@ -182,6 +196,23 @@ pub enum Stmt {
     /// Starts the next round of the innermost loop.
     Continue,
     Expr(Expr),
+}
+
+/// How to get from a value to a part of it.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Step {
+    /// The field of a struct with this index.
+    Field(usize),
+    Index(Index),
+}
+
+/// The place of an element in a list. Panics if there is none.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Index {
+    /// An integer of any type.
+    pub value: Box<Expr>,
+    /// Whether a negative value counts from the end.
+    pub from_end: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -224,10 +255,16 @@ pub enum ExprKind {
     Struct(Vec<(usize, Expr)>),
     /// The field of a struct with this index.
     Field(Box<Expr>, usize),
+    /// Creates a list from values of the type of its elements.
+    List(Vec<Expr>),
+    /// An element of a list.
+    Element(Box<Expr>, Index),
+    /// How many elements a list has.
+    Length(Box<Expr>),
     /// Converts a number to the expression's type. Fractions are cut off when
     /// converting to an integer. Panics if the result does not fit.
     Convert(Box<Expr>),
-    /// The text of a number or `bool`, as `print` writes it.
+    /// The text of a number, `bool` or list, as `print` writes it.
     ToString(Box<Expr>),
     /// Joins two or more strings.
     Concat(Vec<Expr>),

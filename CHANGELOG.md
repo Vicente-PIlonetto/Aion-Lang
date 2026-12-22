@@ -4,6 +4,7 @@
 
 ### Added
 
+- Lists, as in `[1, 2]`: elements, `append`, `len`, `for item in items`, and copies by value.
 - In high-level files, `/` gives a `float`, and `//` and `%` round down, as in Python.
 - High-level functions can leave out the types of parameters, to take values of any type.
 - One page with the syntax of each level, and a hint for `println`.

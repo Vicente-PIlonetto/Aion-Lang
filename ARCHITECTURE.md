@@ -54,3 +54,4 @@ were none.
 - [ADR 0014: other languages, through the C ABI](docs/architecture/adr/0014-interoperability.md), a plan
 - [ADR 0015: parameters without types](docs/architecture/adr/0015-untyped-parameters.md)
 - [ADR 0016: division at the high level](docs/architecture/adr/0016-high-level-division.md)
+- [ADR 0017: lists](docs/architecture/adr/0017-lists.md)

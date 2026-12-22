@@ -13,7 +13,8 @@ Status: accepted, 2026-12-22
 - `public struct` lets other files use the type, and `public` before a field lets them use
   that field. A struct with a private field can only be created in its own file.
 - A public function or field cannot have the type of a struct that is not public.
-- A struct cannot contain itself, directly or through others, as it would have no end.
+- A struct cannot contain itself, directly or through others, as it would have no end. Since
+  ADR 0017 it can through a list.
 - A struct holds at most 1000 values, counting itself, its fields and what is inside them.
 - Structs cannot be compared or printed yet.
 

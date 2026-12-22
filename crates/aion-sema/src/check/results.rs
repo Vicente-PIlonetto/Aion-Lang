@@ -243,7 +243,10 @@ impl Checker<'_> {
         if self.is_pending() && !self.returns_value {
             self.set_result(Type::Void);
         }
-        let Some(Type::Struct(id)) = self.result.filter(|_| self.is_inferred) else {
+        let Some(result) = self.result.filter(|_| self.is_inferred) else {
+            return;
+        };
+        let Type::Struct(id) = self.innermost(result) else {
             return;
         };
         let found = &self.structs[id.0];

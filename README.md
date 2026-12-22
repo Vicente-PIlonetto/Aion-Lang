@@ -87,9 +87,9 @@ stop the program with a location too, instead of giving a wrong result.
 | | Supported | Not yet |
 | --- | --- | --- |
 | **Functions** | Parameters, results, recursion | Closures, functions as values |
-| **Types** | `int`, `i8` to `u64`, `float`, `bool`, `string`, structs, enums | Classes, generics, collections |
-| **Operators** | `+ - * / %`, comparisons, `&& \|\| !`, joining and interpolating strings | Slicing, indexing and searching strings |
-| **Statements** | `let`, `var`, assignment, `return`, `if`, `while`, `loop`, `for` over ranges, `match` | `for` over collections |
+| **Types** | `int`, `i8` to `u64`, `float`, `bool`, `string`, structs, enums, lists | Classes, generics, other collections |
+| **Operators** | `+ - * / %`, comparisons, `&& \|\| !`, joining and interpolating strings | Indexing and searching strings, slices |
+| **Statements** | `let`, `var`, assignment, `return`, `if`, `while`, `loop`, `for` over ranges and lists, `match` | Exceptions |
 | **Modules** | One per file, `import`, `public` functions and types | Packages, standard library |
 | **Output** | `print` for one value | Files, input, formatting |
 | **Platforms** | x86_64 Linux; macOS and Windows in CI | Everything else is untested |
