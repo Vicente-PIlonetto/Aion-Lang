@@ -1,0 +1,48 @@
+{
+  "name": "aion-lang",
+  "displayName": "AION",
+  "description": "Highlights AION code and shows the errors of the compiler as you type.",
+  "version": "0.1.0",
+  "publisher": "aion-lang",
+  "license": "MIT OR Apache-2.0",
+  "repository": { "type": "git", "url": "https://github.com/Vicente-PIlonetto/Aion-Lang" },
+  "engines": { "vscode": "^1.75.0" },
+  "categories": ["Programming Languages"],
+  "main": "./extension.js",
+  "scripts": { "test": "node --test test/compiler.test.js" },
+  "capabilities": { "untrustedWorkspaces": { "supported": true } },
+  "contributes": {
+    "languages": [
+      {
+        "id": "aion",
+        "aliases": ["AION", "aion"],
+        "extensions": [".aion"],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      { "language": "aion", "scopeName": "source.aion", "path": "./syntaxes/aion.tmLanguage.json" }
+    ],
+    "commands": [
+      { "command": "aion.run", "title": "Run File", "category": "AION", "icon": "$(play)" }
+    ],
+    "menus": {
+      "editor/title/run": [
+        { "command": "aion.run", "when": "resourceLangId == aion", "group": "navigation" }
+      ],
+      "commandPalette": [{ "command": "aion.run", "when": "editorLangId == aion" }]
+    },
+    "taskDefinitions": [{ "type": "aion" }],
+    "configuration": {
+      "title": "AION",
+      "properties": {
+        "aion.path": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "Full path of the aion compiler. If empty, it is looked for in PATH and in ~/.aion/bin."
+        }
+      }
+    }
+  }
+}

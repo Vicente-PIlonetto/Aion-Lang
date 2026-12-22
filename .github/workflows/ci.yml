@@ -37,6 +37,10 @@ jobs:
         run: cargo build --locked && python3 site/build.py
       - run: shellcheck install.sh scripts/test-install.sh
       - run: scripts/test-install.sh
+      - name: Test and pack the VS Code extension
+        run: |
+          node --test editors/vscode/test/compiler.test.js
+          python3 editors/vscode/package.py
 
   # Not required yet: macOS support is still being established.
   macos:
@@ -65,3 +69,4 @@ jobs:
       - name: Test the installer in Windows PowerShell 5.1
         run: scripts/test-install.ps1
         shell: powershell
+      - run: node --test editors/vscode/test/compiler.test.js

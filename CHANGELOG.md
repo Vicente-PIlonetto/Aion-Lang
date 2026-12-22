@@ -4,6 +4,9 @@
 
 ### Added
 
+- A VS Code extension that colors the code, shows errors while typing and runs files.
+- `aion check` can print errors as JSON (`--json`), read the text from standard input
+  (`--stdin`) and accept files without `main` (`--module`).
 - Installers for Linux, macOS and Windows that add `aion` to `PATH` and can remove it.
 - Levels: a file is written with indentation like Python (`levelDefine: high`, the default), with
   braces (`levelDefine: medium`), or with braces and every type written (`levelDefine: low`).

@@ -26,6 +26,38 @@ pub struct Module {
 /// Checks a complete program, whose first module has `main`. On failure, returns
 /// every error found, each with the index of its module.
 pub fn check(modules: &[Module]) -> Result<hir::Program, Vec<(usize, Diagnostic)>> {
+    match check_items(modules) {
+        (Some(program), errors) if errors.is_empty() => Ok(program),
+        (Some(_), errors) => Err(errors),
+        (None, mut errors) => {
+            let help = if modules[0].program.level == ast::Level::High {
+                "add statements outside the functions"
+            } else {
+                "add `fn main() { }`"
+            };
+            let error = Diagnostic::error(Span::new(0, 0), "program has no `main` function")
+                .with_help(help);
+            // After the other errors of the main file.
+            let at = errors.partition_point(|(module, _)| *module == 0);
+            errors.insert(at, (0, error));
+            Err(errors)
+        }
+    }
+}
+
+/// Like `check`, for modules that need no `main` as they are not a program.
+pub fn check_library(modules: &[Module]) -> Result<(), Vec<(usize, Diagnostic)>> {
+    let (_, errors) = check_items(modules);
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors)
+    }
+}
+
+/// Returns the program, if it has a `main`, and all other errors in the order of
+/// the modules. The program is only complete if there are none.
+fn check_items(modules: &[Module]) -> (Option<hir::Program>, Vec<(usize, Diagnostic)>) {
     let mut checker = Checker {
         modules,
         module: 0,
@@ -56,30 +88,14 @@ pub fn check(modules: &[Module]) -> Result<hir::Program, Vec<(usize, Diagnostic)
 
     let structs = checker.structs.iter().map(Struct::lower).collect();
     let mut errors = checker.reported;
-    let Some(main) = main else {
-        errors.push((
-            0,
-            Diagnostic::error(Span::new(0, 0), "program has no `main` function").with_help(
-                if modules[0].program.level == ast::Level::High {
-                    "add statements outside the functions"
-                } else {
-                    "add `fn main() { }`"
-                },
-            ),
-        ));
-        errors.sort_by_key(|(module, _)| *module);
-        return Err(errors);
-    };
-    if !errors.is_empty() {
-        errors.sort_by_key(|(module, _)| *module);
-        return Err(errors);
-    }
-    Ok(hir::Program {
+    errors.sort_by_key(|(module, _)| *module);
+    let program = main.map(|main| hir::Program {
         modules: modules.iter().map(|module| module.name.clone()).collect(),
         structs,
         functions,
         main,
-    })
+    });
+    (program, errors)
 }
 
 #[derive(Clone, Copy)]

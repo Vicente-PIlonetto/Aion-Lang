@@ -39,5 +39,6 @@
 ## Tools
 
 - [x] Installers that set up `PATH`
-- [ ] VS Code extension that highlights the code and shows the errors of the compiler
+- [x] VS Code extension that highlights the code and shows the errors of the compiler
+- [ ] Publish the extension in the Marketplace
 - [ ] Packaged releases, so that installing needs no Rust

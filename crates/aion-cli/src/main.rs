@@ -11,10 +11,13 @@ Usage:
   aion build <file> [-o <path>]   Compile to a native executable
   aion build <file> --emit-llvm   Print the generated LLVM IR instead
   aion run <file>                 Compile and run
-  aion check <file>               Report errors without compiling
+  aion check <file> [options]     Report errors without compiling
 
 Options:
   -o <path>       Where to write the executable (default: build/<name>)
+  --module        For check: the file needs no `main`
+  --stdin         For check: read the text of the file from standard input
+  --json          For check: print each error as a line of JSON
   -h, --help      Show this help
   -V, --version   Show the version
 
@@ -32,10 +35,22 @@ const PLANNED: &[&str] = &[
 enum Command {
     Help,
     Version,
-    Build { input: PathBuf, output: PathBuf },
-    EmitLlvm { input: PathBuf },
-    Run { input: PathBuf },
-    Check { input: PathBuf },
+    Build {
+        input: PathBuf,
+        output: PathBuf,
+    },
+    EmitLlvm {
+        input: PathBuf,
+    },
+    Run {
+        input: PathBuf,
+    },
+    Check {
+        input: PathBuf,
+        is_module: bool,
+        uses_stdin: bool,
+        is_json: bool,
+    },
 }
 
 /// Enough for the most deeply nested program the parser accepts, with room to
@@ -89,14 +104,31 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
         "run" => Ok(Command::Run {
             input: only_input(rest)?,
         }),
-        "check" => Ok(Command::Check {
-            input: only_input(rest)?,
-        }),
+        "check" => parse_check(rest),
         name if PLANNED.contains(&name) => {
             Err(format!("`aion {name}` is planned but not implemented yet"))
         }
         name => Err(format!("unknown command `{name}`")),
     }
+}
+
+fn parse_check(args: &[String]) -> Result<Command, String> {
+    let (mut is_module, mut uses_stdin, mut is_json) = (false, false, false);
+    let mut positional = Vec::new();
+    for arg in args {
+        match arg.as_str() {
+            "--module" => is_module = true,
+            "--stdin" => uses_stdin = true,
+            "--json" => is_json = true,
+            _ => positional.push(arg.clone()),
+        }
+    }
+    Ok(Command::Check {
+        input: only_input(&positional)?,
+        is_module,
+        uses_stdin,
+        is_json,
+    })
 }
 
 fn parse_build(args: &[String]) -> Result<Command, String> {
@@ -150,7 +182,12 @@ fn execute(command: Command) -> ExitCode {
             env!("CARGO_PKG_VERSION"),
             "\n"
         ))),
-        Command::Check { input } => aion_driver::check(&input).map(|()| ExitCode::SUCCESS),
+        Command::Check {
+            input,
+            is_module,
+            uses_stdin,
+            is_json,
+        } => check(&input, is_module, uses_stdin, is_json),
         Command::EmitLlvm { input } => aion_driver::emit_llvm(&input).map(|ir| write_stdout(&ir)),
         Command::Build { input, output } => aion_driver::build(&input, &output).map(|()| {
             eprintln!("Built {}", output.display());
@@ -163,11 +200,40 @@ fn execute(command: Command) -> ExitCode {
     };
     result.unwrap_or_else(|error| {
         match error {
-            aion_driver::Error::Program(diagnostics) => eprint!("{}", diagnostics.join("\n")),
+            aion_driver::Error::Program(problems) => {
+                let texts: Vec<_> = problems.iter().map(|problem| problem.render()).collect();
+                eprint!("{}", texts.join("\n"));
+            }
             aion_driver::Error::Environment(message) => eprintln!("error: {message}"),
         }
         ExitCode::FAILURE
     })
+}
+
+fn check(
+    input: &Path,
+    is_module: bool,
+    uses_stdin: bool,
+    is_json: bool,
+) -> Result<ExitCode, aion_driver::Error> {
+    let text = if uses_stdin {
+        Some(std::io::read_to_string(std::io::stdin()).map_err(|e| {
+            aion_driver::Error::Environment(format!("cannot read standard input: {e}"))
+        })?)
+    } else {
+        None
+    };
+    match aion_driver::check(input, aion_driver::CheckOptions { text, is_module }) {
+        Err(aion_driver::Error::Program(problems)) if is_json => {
+            let lines: String = problems
+                .iter()
+                .map(|problem| problem.to_json() + "\n")
+                .collect();
+            write_stdout(&lines);
+            Ok(ExitCode::FAILURE)
+        }
+        result => result.map(|()| ExitCode::SUCCESS),
+    }
 }
 
 /// Unlike `print!`, does not panic when the reader has gone away.

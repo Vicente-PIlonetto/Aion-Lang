@@ -31,6 +31,24 @@ impl Diagnostic {
         self
     }
 
+    /// The error as a JSON object, for editors and other tools. Lines and columns
+    /// start at 1, and columns count Unicode characters.
+    pub fn to_json(&self, source: &SourceFile) -> String {
+        let start = source.location(self.span.start);
+        let end = source.location(self.span.end);
+        let help = self.help.as_deref().map_or("null".to_string(), json_string);
+        format!(
+            "{{\"file\":{},\"line\":{},\"column\":{},\"endLine\":{},\"endColumn\":{},\
+             \"message\":{},\"help\":{help}}}",
+            json_string(source.name()),
+            start.line,
+            start.column,
+            end.line,
+            end.column,
+            json_string(&self.message),
+        )
+    }
+
     pub fn render(&self, source: &SourceFile) -> String {
         let at = source.location(self.span.start);
         let line = source.line_text(at.line);
@@ -74,4 +92,17 @@ impl Diagnostic {
         }
         out
     }
+}
+
+fn json_string(text: &str) -> String {
+    let mut out = String::from("\"");
+    for c in text.chars() {
+        match c {
+            '"' | '\\' => out.extend(['\\', c]),
+            _ if c.is_control() => out.push_str(&format!("\\u{:04x}", c as u32)),
+            _ => out.push(c),
+        }
+    }
+    out.push('"');
+    out
 }

@@ -1,0 +1,93 @@
+// Talks to the `aion` compiler. Knows nothing about the editor, so that Node
+// alone can test it.
+"use strict";
+
+const { spawn } = require("child_process");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+
+/// Finds the compiler: the configured one, then in PATH, then where the installer
+/// puts it. Editors started from a menu may not have the PATH of the terminal.
+/// Always gives a full path, as some systems would also look in the current folder.
+function findCompiler(configured, env = process.env, home = os.homedir()) {
+  const name = process.platform === "win32" ? "aion.exe" : "aion";
+  if (configured) {
+    return path.isAbsolute(configured) && isProgram(configured) ? configured : null;
+  }
+  const folders = (env.PATH || env.Path || "").split(path.delimiter).filter(path.isAbsolute);
+  folders.push(path.join(env.AION_HOME || path.join(home, ".aion"), "bin"));
+  return folders.map((folder) => path.join(folder, name)).find(isProgram) || null;
+}
+
+function isProgram(file) {
+  try {
+    fs.accessSync(file, fs.constants.X_OK);
+    return fs.statSync(file).isFile();
+  } catch {
+    return false;
+  }
+}
+
+/// Starts checking a file whose text is `text`. `result` gives the errors found,
+/// or `null` if `cancel` was called first.
+function check(compiler, file, text) {
+  const child = spawn(compiler, ["check", "--json", "--stdin", "--module", file], {
+    cwd: path.dirname(file),
+    windowsHide: true,
+  });
+  let cancelled = false;
+  const result = new Promise((resolve, reject) => {
+    let output = "";
+    let trouble = "";
+    child.stdout.setEncoding("utf8").on("data", (data) => (output += data));
+    child.stderr.setEncoding("utf8").on("data", (data) => (trouble += data));
+    // The compiler may end before it reads everything.
+    child.stdin.on("error", () => {});
+    child.on("error", reject);
+    child.on("close", (code) => {
+      if (cancelled) {
+        resolve(null);
+      } else if (code === 0 || (code === 1 && output)) {
+        try {
+          resolve(parseErrors(output));
+        } catch (error) {
+          reject(error);
+        }
+      } else {
+        reject(new Error(trouble.trim() || `aion ended with code ${code}`));
+      }
+    });
+    child.stdin.end(text);
+  });
+  return {
+    result,
+    cancel() {
+      cancelled = true;
+      child.kill();
+    },
+  };
+}
+
+function parseErrors(output) {
+  return output
+    .split("\n")
+    .filter((line) => line)
+    .map((line) => JSON.parse(line));
+}
+
+/// Turns a column of the compiler, which counts characters from 1, into one of
+/// the editor, which counts UTF-16 units from 0.
+function editorColumn(line, column) {
+  return Array.from(line).slice(0, column - 1).join("").length;
+}
+
+/// The level a file declares. The compiler decides; this only picks the comments
+/// that the editor writes.
+function levelOf(text) {
+  const start = /^\uFEFF?(?:\s|(?:\/\/|#)[^\n]*|\/\*[\s\S]*?\*\/)*(?:levelDefine|level_define|LevelDefine)[ \t]*:[ \t]*<?[ \t]*(\w+)/;
+  const found = start.exec(text.slice(0, 10000));
+  return found && ["medium", "low"].includes(found[1]) ? found[1] : "high";
+}
+
+module.exports = { findCompiler, check, parseErrors, editorColumn, levelOf };
