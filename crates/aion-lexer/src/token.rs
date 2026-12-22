@@ -1,6 +1,6 @@
 use aion_diagnostics::Span;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Token {
     pub kind: TokenKind,
     pub span: Span,
@@ -9,10 +9,11 @@ pub struct Token {
     pub newline_before: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum TokenKind {
     Ident(String),
     Int(u64),
+    Float(f64),
     /// A string literal with its escapes already decoded.
     Str(String),
     /// A keyword of the planned language that is not implemented yet.
@@ -146,6 +147,7 @@ impl TokenKind {
         let text = match self {
             TokenKind::Ident(name) => return format!("name `{name}`"),
             TokenKind::Int(_) => return "an integer".to_string(),
+            TokenKind::Float(_) => return "a floating-point number".to_string(),
             TokenKind::Str(_) => return "a string".to_string(),
             TokenKind::Eof => return "end of file".to_string(),
             TokenKind::Reserved(word) => word,

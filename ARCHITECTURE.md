@@ -44,3 +44,4 @@ were none.
 - [ADR 0004: variables and functions](docs/architecture/adr/0004-variables-and-functions.md)
 - [ADR 0005: control flow](docs/architecture/adr/0005-control-flow.md)
 - [ADR 0006: `for` and ranges](docs/architecture/adr/0006-for-and-ranges.md)
+- [ADR 0007: numeric types](docs/architecture/adr/0007-numeric-types.md)

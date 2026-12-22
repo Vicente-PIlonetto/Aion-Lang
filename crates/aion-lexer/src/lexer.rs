@@ -205,17 +205,10 @@ impl Lexer<'_> {
         } else if self.eat("0o") {
             (8, "octal")
         } else {
-            (10, "decimal")
+            return self.decimal(start);
         };
-        // Taking the whole word keeps `12abc` a single error.
+        // Taking the whole word keeps `0b12` a single error.
         let digits = self.take_while(is_word_part).replace('_', "");
-
-        if self.fraction_follows() {
-            self.bump();
-            self.take_while(is_word_part);
-            self.error(start, "floating-point numbers are not supported yet");
-            return TokenKind::Int(0);
-        }
         if digits.is_empty() {
             self.error(start, "number has no digits");
             return TokenKind::Int(0);
@@ -224,13 +217,63 @@ impl Lexer<'_> {
             self.error(start, format!("invalid digit `{bad}` in a {base} number"));
             return TokenKind::Int(0);
         }
-        match u64::from_str_radix(&digits, radix) {
+        self.integer(start, &digits, radix)
+    }
+
+    /// Lexes an integer or floating-point number in base ten.
+    fn decimal(&mut self, start: usize) -> TokenKind {
+        self.take_while(is_decimal_part);
+        let mut is_float = false;
+        if self.fraction_follows() {
+            self.bump();
+            self.take_while(is_decimal_part);
+            is_float = true;
+        }
+        if self.exponent_follows() {
+            self.bump();
+            if matches!(self.peek(), Some('+' | '-')) {
+                self.bump();
+            }
+            self.take_while(is_decimal_part);
+            is_float = true;
+        }
+        // What is left of the word makes `12abc` a single error.
+        if let Some(bad) = self.take_while(is_word_part).chars().next() {
+            self.error(start, format!("invalid digit `{bad}` in a decimal number"));
+            return TokenKind::Int(0);
+        }
+
+        let digits = self.text[start..self.pos].replace('_', "");
+        if !is_float {
+            return self.integer(start, &digits, 10);
+        }
+        match digits.parse::<f64>() {
+            Ok(value) if value.is_finite() => TokenKind::Float(value),
+            _ => {
+                self.error(start, "floating-point literal is too large");
+                TokenKind::Float(0.0)
+            }
+        }
+    }
+
+    fn integer(&mut self, start: usize, digits: &str, radix: u32) -> TokenKind {
+        match u64::from_str_radix(digits, radix) {
             Ok(value) => TokenKind::Int(value),
             Err(_) => {
                 self.error(start, "integer literal is too large");
                 TokenKind::Int(0)
             }
         }
+    }
+
+    fn exponent_follows(&self) -> bool {
+        let mut rest = self.text[self.pos..].chars();
+        matches!(rest.next(), Some('e' | 'E'))
+            && match rest.next() {
+                Some('+' | '-') => rest.next().is_some_and(|c| c.is_ascii_digit()),
+                Some(c) => c.is_ascii_digit(),
+                None => false,
+            }
     }
 
     fn fraction_follows(&self) -> bool {
@@ -316,6 +359,10 @@ impl Lexer<'_> {
 
 fn is_word_start(c: char) -> bool {
     c == '_' || c.is_alphabetic()
+}
+
+fn is_decimal_part(c: char) -> bool {
+    c == '_' || c.is_ascii_digit()
 }
 
 fn is_word_part(c: char) -> bool {

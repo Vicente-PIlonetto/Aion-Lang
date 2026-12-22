@@ -560,6 +560,7 @@ impl<'a> Parser<'a> {
         let token = self.peek();
         let kind = match &token.kind {
             TokenKind::Int(value) => ExprKind::Int(*value),
+            TokenKind::Float(value) => ExprKind::Float(*value),
             TokenKind::Str(value) => ExprKind::Str(value.clone()),
             TokenKind::True => ExprKind::Bool(true),
             TokenKind::False => ExprKind::Bool(false),

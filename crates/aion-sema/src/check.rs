@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use crate::hir::{self, ArithOp, CompareOp, FunctionId, Local, LocalId, Type};
+use crate::hir::{self, ArithOp, CompareOp, FunctionId, IntType, Local, LocalId, Type};
 use aion_ast::{self as ast, BinaryOp, UnaryOp};
 use aion_diagnostics::{Diagnostic, Span};
 
@@ -104,6 +104,8 @@ impl<'a> Checker<'a> {
                     function.name.span,
                     "`print` is a built-in function and cannot be redefined",
                 );
+            } else if Type::from_name(name).is_some() {
+                self.type_name_reused(&function.name);
             } else if self.functions.contains_key(name) {
                 self.error(
                     function.name.span,
@@ -137,17 +139,20 @@ impl<'a> Checker<'a> {
         name == PRINT || self.functions.contains_key(name)
     }
 
+    fn type_name_reused(&mut self, name: &ast::Name) {
+        let text = &name.text;
+        self.error(
+            name.span,
+            format!("`{text}` is a built-in type and cannot be redefined"),
+        );
+    }
+
     fn resolve_type(&mut self, name: &ast::Name) -> Option<Type> {
-        match name.text.as_str() {
-            "int" => Some(Type::Int),
-            "bool" => Some(Type::Bool),
-            "string" => Some(Type::String),
-            "void" => Some(Type::Void),
-            unknown => {
-                self.error(name.span, format!("unknown type `{unknown}`"));
-                None
-            }
+        let ty = Type::from_name(&name.text);
+        if ty.is_none() {
+            self.error(name.span, format!("unknown type `{}`", name.text));
         }
+        ty
     }
 
     /// Resolves the type of a variable or parameter.
@@ -276,13 +281,22 @@ impl<'a> Checker<'a> {
                 inclusive,
                 body,
             } => {
-                let start = self.expr(start);
-                let start = self.expect(start, Some(Type::Int));
-                let end = self.expr(end);
-                let end = self.expect(end, Some(Type::Int));
+                let start_is_literal = literal_type(start).is_some();
+                let (mut start, end) = self.operands(start, end, None);
+                if start_is_literal && end.as_ref().is_some_and(|end| end.ty == Type::Float) {
+                    // The literal only followed the type of the end, which is
+                    // where the mistake is.
+                    start = None;
+                }
+                let start = self.integer(start);
+                let ty = start.as_ref().map(|start| start.ty);
+                let end = match ty {
+                    Some(_) => self.expect(end, ty),
+                    None => self.integer(end),
+                };
 
                 let is_new = !self.scope.contains_key(name.text.as_str());
-                let variable = self.declare(name, LocalKind::Loop, Some(Type::Int));
+                let variable = self.declare(name, LocalKind::Loop, ty);
                 let (body, _) = self.loop_body(body);
                 if is_new {
                     self.scope.remove(name.text.as_str());
@@ -318,7 +332,7 @@ impl<'a> Checker<'a> {
     }
 
     fn condition(&mut self, condition: &ast::Expr) -> Option<hir::Expr> {
-        let condition = self.expr(condition);
+        let condition = self.expr(condition, None);
         self.expect(condition, Some(Type::Bool))
     }
 
@@ -342,7 +356,7 @@ impl<'a> Checker<'a> {
                 let annotation = ty.as_ref().map(|ty| self.value_type(ty));
                 // The value is checked first, so it cannot refer to the
                 // variable being declared.
-                let value = self.expr(value);
+                let value = self.expr(value, annotation.flatten());
                 let (ty, value) = match annotation {
                     Some(ty) => (ty, self.expect(value, ty)),
                     None => {
@@ -359,7 +373,9 @@ impl<'a> Checker<'a> {
                 Some(hir::Stmt::Store(id?, value?))
             }
             ast::Stmt::Assign { target, op, value } => {
-                let value = self.expr(value);
+                let binding = self.scope.get(target.text.as_str());
+                let wanted = binding.and_then(|binding| binding.local);
+                let value = self.expr(value, wanted.map(|(_, ty)| ty));
                 let (id, ty) = self.assignable(target)?;
                 if let Some(op) = op {
                     let current = hir::Expr {
@@ -385,7 +401,7 @@ impl<'a> Checker<'a> {
                 value: Some(value), ..
             } => {
                 let span = value.span;
-                let value = self.expr(value);
+                let value = self.expr(value, self.result);
                 let result = self.result?;
                 if result == Type::Void {
                     let name = self.function;
@@ -394,7 +410,7 @@ impl<'a> Checker<'a> {
                 }
                 Some(hir::Stmt::Return(Some(self.expect(value, Some(result))?)))
             }
-            ast::Stmt::Expr(expr) => Some(hir::Stmt::Expr(self.expr(expr)?)),
+            ast::Stmt::Expr(expr) => Some(hir::Stmt::Expr(self.expr(expr, None)?)),
             _ => unreachable!("`statement` handles statements with blocks"),
         }
     }
@@ -406,7 +422,9 @@ impl<'a> Checker<'a> {
         kind: LocalKind,
         ty: Option<Type>,
     ) -> Option<LocalId> {
-        if self.scope.contains_key(name.text.as_str()) {
+        if Type::from_name(&name.text).is_some() {
+            self.type_name_reused(name);
+        } else if self.scope.contains_key(name.text.as_str()) {
             let name_text = &name.text;
             self.error(name.span, format!("`{name_text}` is already declared"));
             return None;
@@ -468,7 +486,27 @@ impl<'a> Checker<'a> {
         let (value, wanted) = (value?, wanted?);
         if value.ty != wanted {
             let found = value.ty;
-            self.error(value.span, format!("expected `{wanted}`, found `{found}`"));
+            let mut diagnostic =
+                Diagnostic::error(value.span, format!("expected `{wanted}`, found `{found}`"));
+            if wanted.is_number() && found.is_number() {
+                diagnostic = diagnostic.with_help(format!("convert it with `{wanted}(...)`"));
+            }
+            self.diagnostics.push(diagnostic);
+            return None;
+        }
+        Some(value)
+    }
+
+    fn integer(&mut self, value: Option<hir::Expr>) -> Option<hir::Expr> {
+        let value = value?;
+        if !matches!(value.ty, Type::Int(_)) {
+            let found = value.ty;
+            let mut diagnostic =
+                Diagnostic::error(value.span, format!("expected an integer, found `{found}`"));
+            if found == Type::Float {
+                diagnostic = diagnostic.with_help("convert it with `int(...)`");
+            }
+            self.diagnostics.push(diagnostic);
             return None;
         }
         Some(value)
@@ -484,12 +522,13 @@ impl<'a> Checker<'a> {
         Some(value)
     }
 
-    fn expr(&mut self, expr: &ast::Expr) -> Option<hir::Expr> {
+    /// Checks an expression. `wanted` is the type its surroundings call for, if
+    /// any. Literals adopt it when they can; the caller must still compare the
+    /// resulting type.
+    fn expr(&mut self, expr: &ast::Expr, wanted: Option<Type>) -> Option<hir::Expr> {
         let (kind, ty) = match &expr.kind {
-            ast::ExprKind::Int(value) => match i64::try_from(*value) {
-                Ok(value) => (hir::ExprKind::Int(value), Type::Int),
-                Err(_) => return self.literal_too_large(expr.span),
-            },
+            ast::ExprKind::Int(value) => self.int_literal(*value, false, wanted, expr.span)?,
+            ast::ExprKind::Float(value) => (hir::ExprKind::Float(*value), Type::Float),
             ast::ExprKind::Bool(value) => (hir::ExprKind::Bool(*value), Type::Bool),
             ast::ExprKind::Str(value) => (hir::ExprKind::Str(value.clone()), Type::String),
             ast::ExprKind::Name(name) => {
@@ -497,7 +536,9 @@ impl<'a> Checker<'a> {
                     let (id, ty) = binding.local?;
                     (hir::ExprKind::Local(id), ty)
                 } else {
-                    let message = if self.is_function(name) {
+                    let message = if Type::from_name(name).is_some() {
+                        format!("type `{name}` is not a value")
+                    } else if self.is_function(name) {
                         format!("function `{name}` must be called")
                     } else {
                         format!("unknown name `{name}`")
@@ -506,8 +547,10 @@ impl<'a> Checker<'a> {
                     return None;
                 }
             }
-            ast::ExprKind::Unary { op, operand } => self.unary(*op, operand, expr.span)?,
-            ast::ExprKind::Binary { op, lhs, rhs } => self.binary(*op, lhs, rhs, expr.span)?,
+            ast::ExprKind::Unary { op, operand } => self.unary(*op, operand, wanted, expr.span)?,
+            ast::ExprKind::Binary { op, lhs, rhs } => {
+                self.binary(*op, lhs, rhs, wanted, expr.span)?
+            }
             ast::ExprKind::Call { callee, args } => self.call(callee, args, expr.span)?,
         };
         Some(hir::Expr {
@@ -517,29 +560,85 @@ impl<'a> Checker<'a> {
         })
     }
 
-    fn literal_too_large<T>(&mut self, span: Span) -> Option<T> {
-        self.error(span, "integer literal does not fit in `int`");
-        None
+    /// Checks an integer literal together with a minus sign before it, since the
+    /// smallest value of a type has no positive counterpart.
+    fn int_literal(
+        &mut self,
+        magnitude: u64,
+        negative: bool,
+        wanted: Option<Type>,
+        span: Span,
+    ) -> Option<(hir::ExprKind, Type)> {
+        if wanted == Some(Type::Float) {
+            let value = magnitude as f64;
+            if value as u128 != u128::from(magnitude) {
+                self.error(span, "integer literal has no exact `float` value");
+                return None;
+            }
+            let value = if negative { -value } else { value };
+            return Some((hir::ExprKind::Float(value), Type::Float));
+        }
+
+        let ty = match wanted {
+            Some(ty @ Type::Int(_)) => ty,
+            _ => Type::INT,
+        };
+        let value = i128::from(magnitude);
+        let value = if negative { -value } else { value };
+        if !fits(value, ty) {
+            self.error(span, format!("integer literal does not fit in `{ty}`"));
+            return None;
+        }
+        Some((hir::ExprKind::Int(value), ty))
+    }
+
+    /// Checks two operands that should have the same type. If only one is made
+    /// of literals, those adopt the type of the other.
+    fn operands(
+        &mut self,
+        lhs: &ast::Expr,
+        rhs: &ast::Expr,
+        wanted: Option<Type>,
+    ) -> (Option<hir::Expr>, Option<hir::Expr>) {
+        match (literal_type(lhs), literal_type(rhs)) {
+            (Some(_), None) => {
+                let rhs = self.expr(rhs, wanted);
+                let ty = rhs.as_ref().map(|rhs| rhs.ty);
+                (self.expr(lhs, ty), rhs)
+            }
+            (None, _) => {
+                let lhs = self.expr(lhs, wanted);
+                let ty = lhs.as_ref().map(|lhs| lhs.ty);
+                let rhs = self.expr(rhs, ty);
+                (lhs, rhs)
+            }
+            (Some(left), Some(right)) => {
+                let wanted = if left == Type::Float || right == Type::Float {
+                    Some(Type::Float)
+                } else {
+                    wanted
+                };
+                (self.expr(lhs, wanted), self.expr(rhs, wanted))
+            }
+        }
     }
 
     fn unary(
         &mut self,
         op: UnaryOp,
         operand: &ast::Expr,
+        wanted: Option<Type>,
         span: Span,
     ) -> Option<(hir::ExprKind, Type)> {
-        // The smallest `int` has no positive counterpart, so a negated literal
-        // is range-checked as a whole.
         if let (UnaryOp::Neg, ast::ExprKind::Int(magnitude)) = (op, &operand.kind) {
-            return match 0i64.checked_sub_unsigned(*magnitude) {
-                Some(value) => Some((hir::ExprKind::Int(value), Type::Int)),
-                None => self.literal_too_large(span),
-            };
+            return self.int_literal(*magnitude, true, wanted, span);
         }
 
-        let operand = self.expr(operand)?;
+        let operand = self.expr(operand, wanted)?;
         match (op, operand.ty) {
-            (UnaryOp::Neg, Type::Int) => Some((hir::ExprKind::Neg(Box::new(operand)), Type::Int)),
+            (UnaryOp::Neg, ty @ (Type::Int(IntType { signed: true, .. }) | Type::Float)) => {
+                Some((hir::ExprKind::Neg(Box::new(operand)), ty))
+            }
             (UnaryOp::Not, Type::Bool) => Some((hir::ExprKind::Not(Box::new(operand)), Type::Bool)),
             (_, ty) => {
                 let symbol = op.symbol();
@@ -557,10 +656,17 @@ impl<'a> Checker<'a> {
         op: BinaryOp,
         lhs: &ast::Expr,
         rhs: &ast::Expr,
+        wanted: Option<Type>,
         span: Span,
     ) -> Option<(hir::ExprKind, Type)> {
         // Check both sides before giving up, to report errors in each.
-        let (lhs, rhs) = (self.expr(lhs), self.expr(rhs));
+        let is_arithmetic = matches!(
+            op,
+            BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div | BinaryOp::Rem
+        );
+        // The operands of a comparison are unrelated to its `bool` result.
+        let wanted = wanted.filter(|_| is_arithmetic);
+        let (lhs, rhs) = self.operands(lhs, rhs, wanted);
         self.operation(op, lhs?, rhs?, span)
     }
 
@@ -574,33 +680,38 @@ impl<'a> Checker<'a> {
     ) -> Option<(hir::ExprKind, Type)> {
         let (lhs, rhs) = (Box::new(lhs), Box::new(rhs));
         let types = (lhs.ty, rhs.ty);
+        let ty = lhs.ty;
+        let is_same = lhs.ty == rhs.ty;
+        let numbers = is_same && ty.is_number();
+        let comparable = is_same && (ty.is_number() || ty == Type::Bool);
 
-        let arith = |op, lhs, rhs| (hir::ExprKind::Arith(op, lhs, rhs), Type::Int);
+        let arith = |op, lhs, rhs| (hir::ExprKind::Arith(op, lhs, rhs), ty);
         let compare = |op, lhs, rhs| (hir::ExprKind::Compare(op, lhs, rhs), Type::Bool);
         Some(match (op, types) {
-            (BinaryOp::Add, (Type::Int, Type::Int)) => arith(ArithOp::Add, lhs, rhs),
-            (BinaryOp::Sub, (Type::Int, Type::Int)) => arith(ArithOp::Sub, lhs, rhs),
-            (BinaryOp::Mul, (Type::Int, Type::Int)) => arith(ArithOp::Mul, lhs, rhs),
-            (BinaryOp::Div, (Type::Int, Type::Int)) => arith(ArithOp::Div, lhs, rhs),
-            (BinaryOp::Rem, (Type::Int, Type::Int)) => arith(ArithOp::Rem, lhs, rhs),
-            (BinaryOp::Eq, (Type::Int, Type::Int) | (Type::Bool, Type::Bool)) => {
-                compare(CompareOp::Eq, lhs, rhs)
-            }
-            (BinaryOp::Ne, (Type::Int, Type::Int) | (Type::Bool, Type::Bool)) => {
-                compare(CompareOp::Ne, lhs, rhs)
-            }
-            (BinaryOp::Lt, (Type::Int, Type::Int)) => compare(CompareOp::Lt, lhs, rhs),
-            (BinaryOp::Le, (Type::Int, Type::Int)) => compare(CompareOp::Le, lhs, rhs),
-            (BinaryOp::Gt, (Type::Int, Type::Int)) => compare(CompareOp::Gt, lhs, rhs),
-            (BinaryOp::Ge, (Type::Int, Type::Int)) => compare(CompareOp::Ge, lhs, rhs),
+            (BinaryOp::Add, _) if numbers => arith(ArithOp::Add, lhs, rhs),
+            (BinaryOp::Sub, _) if numbers => arith(ArithOp::Sub, lhs, rhs),
+            (BinaryOp::Mul, _) if numbers => arith(ArithOp::Mul, lhs, rhs),
+            (BinaryOp::Div, _) if numbers => arith(ArithOp::Div, lhs, rhs),
+            (BinaryOp::Rem, _) if numbers => arith(ArithOp::Rem, lhs, rhs),
+            (BinaryOp::Eq, _) if comparable => compare(CompareOp::Eq, lhs, rhs),
+            (BinaryOp::Ne, _) if comparable => compare(CompareOp::Ne, lhs, rhs),
+            (BinaryOp::Lt, _) if numbers => compare(CompareOp::Lt, lhs, rhs),
+            (BinaryOp::Le, _) if numbers => compare(CompareOp::Le, lhs, rhs),
+            (BinaryOp::Gt, _) if numbers => compare(CompareOp::Gt, lhs, rhs),
+            (BinaryOp::Ge, _) if numbers => compare(CompareOp::Ge, lhs, rhs),
             (BinaryOp::And, (Type::Bool, Type::Bool)) => (hir::ExprKind::And(lhs, rhs), Type::Bool),
             (BinaryOp::Or, (Type::Bool, Type::Bool)) => (hir::ExprKind::Or(lhs, rhs), Type::Bool),
             (_, (left, right)) => {
                 let symbol = op.symbol();
-                self.error(
+                let mut diagnostic = Diagnostic::error(
                     span,
                     format!("operator `{symbol}` cannot be applied to `{left}` and `{right}`"),
                 );
+                if left.is_number() && right.is_number() {
+                    diagnostic =
+                        diagnostic.with_help(format!("convert one side, as in `{left}(...)`"));
+                }
+                self.diagnostics.push(diagnostic);
                 return None;
             }
         })
@@ -615,17 +726,28 @@ impl<'a> Checker<'a> {
         let name = callee.text.as_str();
         let is_variable = self.scope.contains_key(name);
         let function = self.functions.get(name).copied();
+        let conversion = Type::from_name(name);
         if is_variable {
             self.error(
                 callee.span,
                 format!("`{name}` is a variable, not a function"),
             );
-        } else if function.is_none() && name != PRINT {
+        } else if function.is_none() && conversion.is_none() && name != PRINT {
             self.error(callee.span, format!("unknown function `{name}`"));
         }
         // Arguments are checked even if the call is wrong, to report their
         // own errors.
-        let checked: Vec<Option<hir::Expr>> = args.iter().map(|arg| self.expr(arg)).collect();
+        let params = match function {
+            Some(id) if !is_variable => self.signatures[id.0].params.clone(),
+            // An integer in `float(...)` stays one, so that the conversion rounds.
+            _ => vec![conversion.filter(|ty| *ty != Type::Float)],
+        };
+        let wanted = params.iter().copied().chain(std::iter::repeat(None));
+        let checked: Vec<Option<hir::Expr>> = args
+            .iter()
+            .zip(wanted)
+            .map(|(arg, wanted)| self.expr(arg, wanted))
+            .collect();
         if is_variable {
             return None;
         }
@@ -641,6 +763,9 @@ impl<'a> Checker<'a> {
             let args = args.into_iter().collect::<Option<Vec<_>>>()?;
             return Some((hir::ExprKind::Call(id, args), signature.result?));
         }
+        if let Some(ty) = conversion {
+            return self.conversion(ty, callee, checked, span);
+        }
         if name != PRINT {
             return None;
         }
@@ -651,6 +776,28 @@ impl<'a> Checker<'a> {
             return None;
         }
         Some((hir::ExprKind::Print(Box::new(arg)), Type::Void))
+    }
+
+    /// Checks a call such as `u8(x)`.
+    fn conversion(
+        &mut self,
+        ty: Type,
+        callee: &ast::Name,
+        args: Vec<Option<hir::Expr>>,
+        span: Span,
+    ) -> Option<(hir::ExprKind, Type)> {
+        if !ty.is_number() {
+            self.error(callee.span, format!("cannot convert to `{ty}`"));
+            return None;
+        }
+        self.expect_args(&callee.text, 1, args.len(), span)?;
+        let value = args.into_iter().next()??;
+        if !value.ty.is_number() {
+            let found = value.ty;
+            self.error(value.span, format!("cannot convert `{found}` to `{ty}`"));
+            return None;
+        }
+        Some((hir::ExprKind::Convert(Box::new(value)), ty))
     }
 
     fn expect_args(&mut self, name: &str, wanted: usize, given: usize, span: Span) -> Option<()> {
@@ -664,5 +811,31 @@ impl<'a> Checker<'a> {
             format!("`{name}` takes {wanted} {noun}, but {given} {verb} given"),
         );
         None
+    }
+}
+
+fn fits(value: i128, ty: Type) -> bool {
+    matches!(ty, Type::Int(int) if (int.min()..=int.max()).contains(&value))
+}
+
+/// The type an expression made only of number literals has by itself, or `None`
+/// for any other expression.
+fn literal_type(expr: &ast::Expr) -> Option<Type> {
+    match &expr.kind {
+        ast::ExprKind::Int(_) => Some(Type::INT),
+        ast::ExprKind::Float(_) => Some(Type::Float),
+        ast::ExprKind::Unary {
+            op: UnaryOp::Neg,
+            operand,
+        } => literal_type(operand),
+        ast::ExprKind::Binary {
+            op: BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div | BinaryOp::Rem,
+            lhs,
+            rhs,
+        } => match (literal_type(lhs)?, literal_type(rhs)?) {
+            (Type::INT, Type::INT) => Some(Type::INT),
+            _ => Some(Type::Float),
+        },
+        _ => None,
     }
 }

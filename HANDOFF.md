@@ -9,7 +9,8 @@ native x86_64 Linux executable that prints `Hello, AION!`. The README lists what
 language supports and what it does not.
 
 From 0.2: variables, assignment, function parameters, results, `return`,
-`if`, loops, `for` over ranges, compound assignment and block scopes.
+`if`, loops, `for` over ranges, compound assignment, block scopes,
+`float`, sized integers and conversions.
 
 ## Decisions
 
@@ -33,4 +34,6 @@ Recorded as ADRs, linked from `ARCHITECTURE.md`. In addition:
 
 ## Next
 
-The rest of 0.2: `float` and sized integers. See `TASKS.md`.
+Decide with the owner who owns a string computed at run time. Joining strings,
+interpolation, collections and classes all depend on it, and it must fit the ownership
+planned for 0.5. See `TASKS.md`.

@@ -1,0 +1,16 @@
+namespace examples.numbers
+
+fn main() {
+    let red: u8 = 200
+    let green: u8 = 120
+    // Added as `u8`, 200 + 120 would overflow and stop the program.
+    print(u8((int(red) + int(green)) / 2))
+
+    let celsius = 36.5
+    print(fahrenheit(celsius))
+    print(int(fahrenheit(celsius)))
+}
+
+fn fahrenheit(celsius: float) -> float {
+    return celsius * 9 / 5 + 32
+}

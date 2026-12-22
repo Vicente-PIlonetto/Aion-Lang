@@ -1,3 +1,5 @@
+#![allow(clippy::approx_constant)]
+
 use aion_diagnostics::Span;
 use aion_lexer::{TokenKind as T, lex};
 
@@ -84,13 +86,6 @@ fn malformed_numbers_are_one_error_over_the_whole_literal() {
     assert_eq!(
         error("99999999999999999999").0,
         "integer literal is too large"
-    );
-    assert_eq!(
-        error("3.14"),
-        (
-            "floating-point numbers are not supported yet".into(),
-            Span::new(0, 4)
-        )
     );
 }
 
@@ -190,4 +185,28 @@ fn a_lone_carriage_return_is_one_clear_error() {
 fn ranges_are_not_fractions() {
     assert_eq!(kinds("0..5"), [T::Int(0), T::DotDot, T::Int(5)]);
     assert_eq!(kinds("a..=b"), [ident("a"), T::DotDotEq, ident("b")]);
+}
+
+#[test]
+fn floating_point_numbers() {
+    assert_eq!(
+        kinds("3.14 1e3 2.5e-3 1_0.2_5 7E+2"),
+        [
+            T::Float(3.14),
+            T::Float(1000.0),
+            T::Float(0.0025),
+            T::Float(10.25),
+            T::Float(700.0)
+        ]
+    );
+    assert_eq!(error("1e").0, "invalid digit `e` in a decimal number");
+    assert_eq!(
+        error("1.5x"),
+        (
+            "invalid digit `x` in a decimal number".into(),
+            Span::new(0, 4)
+        )
+    );
+    assert_eq!(error("1e999").0, "floating-point literal is too large");
+    assert_eq!(kinds("0xe+1"), [T::Int(14), T::Plus, T::Int(1)]);
 }

@@ -39,7 +39,7 @@ comparison operator = "==" | "!=" | "<" | "<=" | ">" | ">=" ;
 sum            = product, { ( "+" | "-" ), product } ;
 product        = unary, { ( "*" | "/" | "%" ), unary } ;
 unary          = { "-" | "!" }, primary ;
-primary        = integer | string | "true" | "false" | identifier | call
+primary        = integer | float | string | "true" | "false" | identifier | call
                | "(", expression, ")" ;
 call           = identifier, "(", [ expression, { ",", expression }, [ "," ] ], ")" ;
 
@@ -82,7 +82,7 @@ reserved word  = "abstract" | "any" | "as" | "async" | "await" | "borrow"
 
 (* "_" separates digits anywhere after the first digit or base prefix, and at
    least one digit is required. The value must fit in 64 bits unsigned here, and
-   in "int" after type checking. *)
+   in its type after type checking. *)
 integer        = decimal digit, { decimal digit | "_" }
                | "0x", { hex digit | "_" }
                | "0o", { octal digit | "_" }
@@ -90,6 +90,11 @@ integer        = decimal digit, { decimal digit | "_" }
 decimal digit  = ? "0" to "9" ? ;
 octal digit    = ? "0" to "7" ? ;
 hex digit      = decimal digit | ? "a" to "f" or "A" to "F" ? ;
+
+(* "_" separates digits here too. *)
+float          = digits, ".", digits, [ exponent ] | digits, exponent ;
+digits         = decimal digit, { decimal digit | "_" } ;
+exponent       = ( "e" | "E" ), [ "+" | "-" ], digits ;
 
 string         = '"', { character | escape }, '"' ;
 character      = ? any character except line feed, '"', "\" and "{" ? ;
@@ -103,7 +108,10 @@ escape         = "\", ( "n" | "r" | "t" | "0" | "\" | '"' | "{" | "}" )
 (* - Imports are rejected until modules exist (planned for 0.3).
    - A program needs a function named "main" without parameters. Its result is
      "void", written or not.
-   - The types are "int", "bool", "string" and, for results only, "void".
+   - The types are "i8", "i16", "i32", "i64" (or "int"), "u8", "u16", "u32", "u64"
+     (or "uint"), "float" (or "f64"), "bool", "string" and, for results only, "void".
+   - Calling a number type converts to it. See 0007-numeric-types.md in the directory
+     below.
    - Variables follow docs/architecture/adr/0004-variables-and-functions.md and
      control flow follows 0005-control-flow.md and 0006-for-and-ranges.md in the
      same directory. *)
