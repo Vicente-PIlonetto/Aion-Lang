@@ -27,7 +27,6 @@ Recorded as ADRs, linked from `ARCHITECTURE.md`. In addition:
 - Endless recursion crashes with a segmentation fault instead of a clear error.
 - Only x86_64 Linux has been tested.
 - The minimum clang version (15) is reasoned, not tested.
-- The repository has no license yet, so others have no permission to use the code.
 
 ## Next
 

@@ -11,7 +11,7 @@
 - [x] CI on Linux
 - [ ] Coverage-guided fuzzing of the lexer and parser (`cargo-fuzz` needs nightly Rust)
 - [ ] CI on Windows and macOS
-- [ ] Choose a license
+- [x] License: MIT or Apache-2.0
 
 ## 0.2 Basic language (next)
 
