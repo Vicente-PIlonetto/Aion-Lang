@@ -9,6 +9,8 @@ Reads what is typed, and reads and writes files. Import it with `import std.io`.
 | [`io.read_lines(path)`](std-io-medium.md#read-lines) | `list[string]` |
 | [`io.write_file(path, text)`](std-io-medium.md#write-file) | |
 | [`io.append_file(path, text)`](std-io-medium.md#append-file) | |
+| [`io.delete_file(path)`](std-io-medium.md#delete-file) | |
+| [`io.list_folder(path)`](std-io-medium.md#list-folder) | `list[string]` |
 
 All of them can fail, which throws an [error](errors.md). Handle it with `try` and `catch`, or write `throws` in the function that calls it, as some examples here do in `main`. The functions are the same at the [high](std-io-high.md) and [low](std-io-low.md) levels. A file that keeps a text in a variable also needs [`std.string`](std-string-medium.md).
 
@@ -139,6 +141,57 @@ started
 done
 ```
 
+## delete_file
+
+`io.delete_file(path: string)` deletes a file. It does not go to the trash. A folder is not deleted, and gives an error.
+
+```aion
+levelDefine: medium
+
+import std.io
+
+fn main() throws {
+    io.write_file("old.txt", "")
+    io.delete_file("old.txt")
+    try {
+        io.delete_file("old.txt")
+    } catch error {
+        println(error)
+    }
+}
+```
+
+```output
+cannot delete "old.txt": No such file or directory
+```
+
+## list_folder
+
+`io.list_folder(path: string) -> list[string]` returns the names of the files and folders in a folder, sorted, with capital letters before small ones. Use `"."` for the folder where the program runs.
+
+```aion
+levelDefine: medium
+
+import std.io
+import std.string
+
+fn main() {
+    try {
+        for name in io.list_folder("photos") {
+            println(name)
+        }
+    } catch error {
+        println(error)
+    }
+}
+```
+
+```output
+cannot list "photos": No such file or directory
+```
+
+The names come without the path of the folder. To open one of them, put it back, as in `"photos/{name}"`.
+
 ## Not there yet
 
-Files are read and written whole and as text. There is no way yet to read them piece by piece, to list or delete files, or to get the arguments of the program. On Windows, accented letters typed in the console may be refused.
+Files are read and written whole and as text. There is no way yet to read them piece by piece, or to create, move and delete folders.

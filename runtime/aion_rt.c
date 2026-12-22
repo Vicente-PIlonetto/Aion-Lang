@@ -26,6 +26,7 @@
 #include <io.h>
 #include <windows.h>
 #else
+#include <dirent.h>
 #include <sys/resource.h>
 #include <unistd.h>
 #endif
@@ -1086,12 +1087,69 @@ static AionString *grow(AionString *string) {
     return allocate(string, string->capacity * 2);
 }
 
+#ifdef _WIN32
+/* The next part of what is typed in a console, or 0 at its end. The C library would give
+ * letters outside ASCII in the encoding of the console, or not at all. */
+static wchar_t next_typed(HANDLE console) {
+    static wchar_t typed[512];
+    static DWORD count = 0;
+    static DWORD at = 0;
+    static int is_line_start = 1;
+    if (at == count) {
+        at = 0;
+        if (!ReadConsoleW(console, typed, sizeof typed / sizeof *typed, &count, NULL)) {
+            count = 0;
+        }
+        if (count == 0) {
+            return 0;
+        }
+    }
+    /* Ctrl+Z at the start of a line ends the input. */
+    if (is_line_start && typed[at] == 26) {
+        at = count;
+        return 0;
+    }
+    is_line_start = typed[at] == L'\n';
+    return typed[at++];
+}
+#endif
+
+/* The next byte of the input, or EOF. */
+static int next_byte(void) {
+#ifdef _WIN32
+    static char bytes[4];
+    static int count = 0;
+    static int at = 0;
+    HANDLE console = GetStdHandle(STD_INPUT_HANDLE);
+    DWORD mode;
+    if (at < count) {
+        return (unsigned char)bytes[at++];
+    }
+    if (GetConsoleMode(console, &mode)) {
+        wchar_t typed[2] = {next_typed(console), 0};
+        if (typed[0] == 0) {
+            return EOF;
+        }
+        int is_pair = IS_HIGH_SURROGATE(typed[0]);
+        if (is_pair) {
+            typed[1] = next_typed(console);
+        }
+        /* Half a pair alone becomes U+FFFD. */
+        count = WideCharToMultiByte(CP_UTF8, 0, typed, is_pair ? 2 : 1, bytes, sizeof bytes, NULL,
+                                    NULL);
+        at = 0;
+        return count > 0 ? (unsigned char)bytes[at++] : EOF;
+    }
+#endif
+    return getc(stdin);
+}
+
 AionString *aion_rt_io_read_line(void) {
     /* Even if the output is not a terminal, a question comes before its answer. */
     fflush(stdout);
     AionString *line = new_string("", 0, 64);
     int byte;
-    while ((byte = getc(stdin)) != EOF && byte != '\n') {
+    while ((byte = next_byte()) != EOF && byte != '\n') {
         line = grow(line);
         line->bytes[line->length++] = (char)byte;
     }
@@ -1119,39 +1177,61 @@ static void fail_with_file(const char *action, AionString *path, const char *rea
     fail_about(action, path, aion_rt_string_append(text_of(": "), text_of(reason)));
 }
 
-/* Opens a file, or returns NULL with the reason in `reason`. */
-static FILE *open_file(AionString *path, const char *mode, const char **reason) {
+/* How the system writes the name of a file. */
+#ifdef _WIN32
+typedef wchar_t PathCharacter;
+#else
+typedef char PathCharacter;
+#endif
+
+/* A path with `ending` after it, for the system. `free` releases it. If there is none,
+ * returns NULL with the reason in `reason`. */
+static PathCharacter *system_path(AionString *path, const char *ending, const char **reason) {
     if (memchr(path->bytes, 0, (size_t)path->length) != NULL) {
         *reason = "a path cannot contain a zero byte";
         return NULL;
     }
-    FILE *file = NULL;
-    char *name = malloc((size_t)path->length + 1);
+    size_t length = (size_t)path->length;
+    size_t size = length + strlen(ending) + 1;
+    char *name = malloc(size);
+    PathCharacter *result = NULL;
     if (name != NULL) {
-        memcpy(name, path->bytes, (size_t)path->length);
-        name[path->length] = 0;
+        memcpy(name, path->bytes, length);
+        memcpy(name + length, ending, size - length);
 #ifdef _WIN32
-        /* `fopen` would not read the name as UTF-8. */
-        wchar_t wide_mode[3] = {(wchar_t)mode[0], L'b', 0};
-        int size = MultiByteToWideChar(CP_UTF8, 0, name, -1, NULL, 0);
-        wchar_t *wide = malloc((size_t)size * sizeof(wchar_t));
-        if (wide != NULL) {
-            MultiByteToWideChar(CP_UTF8, 0, name, -1, wide, size);
-            file = _wfopen(wide, wide_mode);
-            int error = errno;
-            free(wide);
-            errno = error;
+        /* The functions that take `char` would not read the name as UTF-8. */
+        int count = MultiByteToWideChar(CP_UTF8, 0, name, -1, NULL, 0);
+        result = malloc((size_t)count * sizeof(wchar_t));
+        if (result != NULL) {
+            MultiByteToWideChar(CP_UTF8, 0, name, -1, result, count);
         }
-#else
-        file = fopen(name, mode);
-#endif
-        int error = errno;
         free(name);
-        errno = error;
+#else
+        result = name;
+#endif
     }
+    if (result == NULL) {
+        *reason = strerror(ENOMEM);
+    }
+    return result;
+}
+
+/* Opens a file, or returns NULL with the reason in `reason`. */
+static FILE *open_file(AionString *path, const char *mode, const char **reason) {
+    PathCharacter *name = system_path(path, "", reason);
+    if (name == NULL) {
+        return NULL;
+    }
+#ifdef _WIN32
+    wchar_t wide_mode[3] = {(wchar_t)mode[0], L'b', 0};
+    FILE *file = _wfopen(name, wide_mode);
+#else
+    FILE *file = fopen(name, mode);
+#endif
     if (file == NULL) {
         *reason = strerror(errno);
     }
+    free(name);
     return file;
 }
 
@@ -1258,6 +1338,112 @@ void aion_rt_io_write_file(AionString *path, AionString *text) {
 
 void aion_rt_io_append_file(AionString *path, AionString *text) {
     write_to(path, text, "ab");
+}
+
+void aion_rt_io_delete_file(AionString *path) {
+    const char *reason = NULL;
+    PathCharacter *name = system_path(path, "", &reason);
+    if (name != NULL) {
+#ifdef _WIN32
+        int result = _wunlink(name);
+#else
+        int result = unlink(name);
+#endif
+        if (result != 0) {
+            reason = strerror(errno);
+        }
+        free(name);
+    }
+    if (reason != NULL) {
+        fail_with_file("cannot delete ", path, reason);
+        return;
+    }
+    aion_rt_string_release(path);
+}
+
+/* Adds a name that the system gave to a list, unless it stands for the folder itself or the
+ * one around it. */
+static AionList *add_name(AionList *names, const char *name, const char **reason) {
+    int64_t length = (int64_t)strlen(name);
+    if (strcmp(name, ".") == 0 || strcmp(name, "..") == 0) {
+        return names;
+    }
+    if (!is_utf8(name, length)) {
+        *reason = "it has a name that is not UTF-8 text";
+        return names;
+    }
+    return add_text(names, name, name + length);
+}
+
+static int compare_names(const void *a, const void *b) {
+    const AionString *first = *(AionString *const *)a;
+    const AionString *second = *(AionString *const *)b;
+    int64_t shorter = first->length < second->length ? first->length : second->length;
+    int order = memcmp(first->bytes, second->bytes, (size_t)shorter);
+    return order != 0 ? order : (first->length > second->length) - (first->length < second->length);
+}
+
+AionList *aion_rt_io_list_folder(AionString *path) {
+    const char *reason = NULL;
+    AionList *names = &aion_rt_empty_list;
+#ifdef _WIN32
+    /* With an ending alone, an empty path would be the root of the disk. */
+    PathCharacter *pattern = NULL;
+    if (path->length == 0) {
+        reason = strerror(ENOENT);
+    } else {
+        pattern = system_path(path, "/*", &reason);
+    }
+    if (pattern != NULL) {
+        struct _wfinddata64_t found;
+        intptr_t search = _wfindfirst64(pattern, &found);
+        if (search == -1) {
+            reason = strerror(errno);
+        } else {
+            do {
+                /* Each unit of UTF-16 takes up to 3 bytes. */
+                char name[sizeof found.name / sizeof *found.name * 3];
+                int count = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, found.name, -1,
+                                                name, sizeof name, NULL, NULL);
+                names = add_name(names, count > 0 ? name : "\xff", &reason);
+            } while (reason == NULL && _wfindnext64(search, &found) == 0);
+            if (reason == NULL && errno != ENOENT) {
+                reason = strerror(errno);
+            }
+            _findclose(search);
+        }
+        free(pattern);
+    }
+#else
+    PathCharacter *name = system_path(path, "", &reason);
+    if (name != NULL) {
+        DIR *folder = opendir(name);
+        if (folder == NULL) {
+            reason = strerror(errno);
+        } else {
+            struct dirent *entry;
+            while (reason == NULL && (errno = 0, entry = readdir(folder)) != NULL) {
+                names = add_name(names, entry->d_name, &reason);
+            }
+            if (reason == NULL && errno != 0) {
+                reason = strerror(errno);
+            }
+            closedir(folder);
+        }
+        free(name);
+    }
+#endif
+    if (reason != NULL) {
+        aion_rt_list_release(names);
+        fail_with_file("cannot list ", path, reason);
+        return NULL;
+    }
+    /* Each system gives them in an order of its own. */
+    if (names->length > 1) {
+        qsort(element_at(names, 0), (size_t)names->length, sizeof(AionString *), compare_names);
+    }
+    aion_rt_string_release(path);
+    return names;
 }
 
 /* The functions of `std.string`, declared in std/string.aion. Text is always valid

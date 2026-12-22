@@ -77,6 +77,9 @@ jobs:
       - name: Look at the welcome screen in a console
         run: cargo build --locked; if ($?) { scripts/test-welcome.ps1 }
         shell: powershell
+      - name: Type in a console
+        run: scripts/test-console.ps1
+        shell: powershell
       - run: scripts/test-install.ps1
         shell: pwsh
       - name: Test the installer in Windows PowerShell 5.1

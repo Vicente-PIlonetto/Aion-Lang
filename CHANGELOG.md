@@ -6,6 +6,7 @@
 
 - The VS Code extension suggests what fits while you type: variables, functions, fields, methods,
   variants, modules, types and keywords. They come from the new command `aion complete`.
+- `std.io`: `delete_file` and `list_folder`.
 - `f32`, `i128` and `u128`.
 - `aion` without arguments shows the emblem, the version, the system and the commands, and
   `aion about` shows the license and links. Both adapt to the width, the colors and the encoding

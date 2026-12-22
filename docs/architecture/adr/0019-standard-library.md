@@ -9,8 +9,8 @@ Status: accepted, 2026-12-22
   its own.
 - `print`, `println`, `len` and conversions such as `int(x)` stay built in. Everything that touches
   files or the keyboard needs the import.
-- `std.io` has `read_line`, `read_file`, `read_lines`, `write_file` and `append_file`. All
-  can fail, and report it as an error (ADR 0018).
+- `std.io` has `read_line`, `read_file`, `read_lines`, `write_file`, `append_file`,
+  `delete_file` and `list_folder`, which sorts the names, as systems do not. All can fail, and report it as an error (ADR 0018).
 - `println` writes a value and ends the line, and `print` leaves it open, as in Rust. At the
   high level this differs from Python, where `print` ends the line, so that each word means
   the same at every level. On a terminal, `print` shows its text at once.
@@ -37,8 +37,7 @@ Status: accepted, 2026-12-22
 
 ## Consequences
 
-- Files are read whole. Reading piece by piece, bytes, directories and arguments of the
-  program are left for later.
+- Files are read whole. Reading piece by piece, bytes and changing folders are left for later.
 - The reasons in messages come from the C library, so they can differ between systems.
-- On Windows, letters outside ASCII that are typed in the console may be refused as not being
-  UTF-8. Files and redirected input are not affected.
+- On Windows, `read_line` reads a console as UTF-16, since the C library would not give
+  letters outside ASCII as UTF-8. Files and redirected input need no such care.

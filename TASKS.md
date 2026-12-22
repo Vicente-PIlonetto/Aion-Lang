@@ -43,9 +43,9 @@
 - [x] A part of the documentation for libraries, apart from the language
 - [x] `println` ends the line and `print` does not
 - [x] `std.string`, which strings need at the medium and low levels (ADR 0020)
-- [ ] Letters outside ASCII typed in the Windows console (needs `ReadConsoleW`)
+- [x] Letters outside ASCII typed in the Windows console
 - [x] Arguments of the program
-- [ ] List and delete files
+- [x] List and delete files
 - [x] Remove, sort, search and slice lists (ADR 0021)
 - [x] Sizes in the names of low-level numbers, `as` and `parse` (ADR 0022)
 - [x] Join lists with `+`

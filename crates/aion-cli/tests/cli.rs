@@ -2276,6 +2276,51 @@ fn problems_with_files_are_errors() {
 }
 
 #[test]
+fn folders_are_listed_and_files_deleted() {
+    let text = r#"levelDefine: high
+import std.io
+for name in ["b.txt", "ção.txt", "a.txt", "ab"]:
+    io.write_file("notes/" + name, "")
+print(io.list_folder("notes"))
+print(io.list_folder("notes/"))
+io.delete_file("notes/ção.txt")
+print(io.list_folder("notes/inner"))
+print(len(io.list_folder(".")))
+for path in ["none", "", "a\0b"]:
+    try: print(io.list_folder(path))
+    except error: println(error)
+    try: io.delete_file(path)
+    except error: println(error)
+try: io.list_folder("a.aion")
+except: println("not a folder")
+try: io.delete_file("notes/inner")
+except: println("a folder stays")
+println(io.list_folder("notes"))
+"#
+    .replace("print(io", "println(io")
+    .replace("print(len", "println(len");
+    let dir = workdir("folders");
+    fs::create_dir_all(dir.join("notes/inner")).unwrap();
+    fs::write(dir.join("a.aion"), text).unwrap();
+    let out = aion(&dir, &["run", "a.aion"]);
+    let all = "[\"a.txt\", \"ab\", \"b.txt\", \"inner\", \"ção.txt\"]";
+    let missing = "No such file or directory";
+    assert_eq!(
+        stdout(&out),
+        format!(
+            "{all}\n{all}\n[]\n2\n\
+             cannot list \"none\": {missing}\ncannot delete \"none\": {missing}\n\
+             cannot list \"\": {missing}\ncannot delete \"\": {missing}\n\
+             cannot list \"a\\0b\": a path cannot contain a zero byte\n\
+             cannot delete \"a\\0b\": a path cannot contain a zero byte\n\
+             not a folder\na folder stays\n[\"a.txt\", \"ab\", \"b.txt\", \"inner\"]\n"
+        ),
+        "{}",
+        stderr(&out)
+    );
+}
+
+#[test]
 fn text_is_converted_to_numbers() {
     let text = r#"levelDefine: high
 for text in ["42", " -7\n", "+3", "", "-", "4 2", "1.5", "9223372036854775807", "-9223372036854775808", "9223372036854775808", "99999999999999999999", "x\0", "7\0"]:
@@ -2350,8 +2395,13 @@ fn the_library_frees_what_it_uses() {
             try { println(float("{i}.5") + float("q{i}")) } catch { }
             try { println(int("{i}") + int("-{i}")) } catch { }
             try { io.read_line() } catch { }
+            try { println(len(io.list_folder("none{i}"))) } catch { }
+            try { io.delete_file("none{i}") } catch { }
+            if len(io.list_folder("FOLDER")) == 0 { println("empty") }
         }
+        io.delete_file(path)
     }"#
+    .replace("FOLDER", &dir.to_str().unwrap().replace('\\', "/"))
     .replace("PATH", &path);
     let rounds = [0, 1, 2, 3, 4];
     let expected = rounds

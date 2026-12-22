@@ -18,3 +18,9 @@ public fn write_file(path: string, text: string) throws;
 
 // Adds text to the end of a file, which is created if it does not exist.
 public fn append_file(path: string, text: string) throws;
+
+// Deletes a file. It does not go to the trash.
+public fn delete_file(path: string) throws;
+
+// Returns the names of the files and folders in a folder, in order.
+public fn list_folder(path: string) -> list[string] throws;
