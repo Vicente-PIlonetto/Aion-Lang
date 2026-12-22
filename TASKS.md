@@ -14,7 +14,7 @@
 - [x] CI on Windows
 - [x] License: MIT or Apache-2.0
 
-## 0.2 Basic language (next)
+## 0.2 Basic language
 
 - [x] `let`, `var` and assignment
 - [x] Function parameters, results and `return`
@@ -48,6 +48,16 @@
 - [x] Sizes in the names of low-level numbers, `as` and `parse` (ADR 0022)
 - [ ] Other collections, such as maps
 
+## 0.4 Memory and C
+
+ADR 0023 has the proposal. Nothing is written before it is approved.
+
+- [ ] Approve ADR 0023
+- [ ] `*T`, `&x`, `*p`, `null` and `unsafe`
+- [ ] `defer`
+- [ ] `std.memory`: `alloc`, `free`, `resize`, `copy` and `size_of`
+- [ ] Arrays of a fixed size, `[T; N]`, and views, `[]T`
+
 ## Tools
 
 - [x] Installers that set up `PATH`
@@ -57,7 +67,7 @@
 
 ## Other languages
 
-See ADR 0014. In this order, together with the memory model of version 0.5:
+See ADR 0014. In this order, as part of 0.4:
 
 - [ ] ADR for the C ABI: foreign declarations, their types and ownership
 - [ ] Call C functions and link native libraries
