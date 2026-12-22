@@ -69,7 +69,27 @@ pub enum Stmt {
         span: Span,
         value: Option<Expr>,
     },
+    If {
+        /// The `if` and every `else if`, in order. Never empty.
+        branches: Vec<Branch>,
+        otherwise: Option<Block>,
+    },
+    While {
+        condition: Expr,
+        body: Block,
+    },
+    Loop {
+        body: Block,
+    },
+    Break(Span),
+    Continue(Span),
     Expr(Expr),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Branch {
+    pub condition: Expr,
+    pub body: Block,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

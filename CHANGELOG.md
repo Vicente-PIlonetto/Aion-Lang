@@ -4,6 +4,7 @@
 
 ### Added
 
+- `if`, `else`, `while`, `loop`, `break` and `continue`, with block scopes.
 - Variables with `let` and `var`, and assignment.
 - Function parameters, results and `return`.
 - `aion build`, `aion run` and `aion check`, plus `--emit-llvm`.

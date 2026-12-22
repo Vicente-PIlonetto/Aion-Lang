@@ -8,7 +8,8 @@ The first milestone: `aion build` and `aion run` turn `examples/hello.aion` into
 native x86_64 Linux executable that prints `Hello, AION!`. The README lists what the
 language supports and what it does not.
 
-From 0.2: variables, assignment, function parameters, results and `return`.
+From 0.2: variables, assignment, function parameters, results, `return`,
+`if`, loops and block scopes.
 
 ## Decisions
 
@@ -27,10 +28,10 @@ Recorded as ADRs, linked from `ARCHITECTURE.md`. In addition:
 ## Known problems
 
 - Endless recursion crashes with a segmentation fault instead of a clear error.
-- Only x86_64 Linux has been tested.
+- Tested on x86_64 Linux, and in CI on macOS. Windows is untested.
 - The minimum clang version (15) is reasoned, not tested.
 
 ## Next
 
-Control flow: `if`, then loops. Design the MIR in an ADR first, together with nested
-scopes and which paths reach a `return`. See `TASKS.md`.
+The rest of 0.2: compound assignment, `for` over ranges, `float` and sized integers.
+See `TASKS.md`.

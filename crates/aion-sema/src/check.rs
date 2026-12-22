@@ -16,6 +16,9 @@ pub fn check(program: &ast::Program) -> Result<hir::Program, Vec<Diagnostic>> {
         diagnostics: Vec::new(),
         scope: HashMap::new(),
         locals: Vec::new(),
+        function: "",
+        result: None,
+        loops: Vec::new(),
     };
     for import in &program.imports {
         checker.error(import.span, "imports are not supported yet");
@@ -72,8 +75,13 @@ struct Checker<'a> {
     diagnostics: Vec<Diagnostic>,
 
     // State of the function being checked.
+    /// Every visible variable.
     scope: HashMap<&'a str, Binding>,
     locals: Vec<Local>,
+    function: &'a str,
+    result: Option<Type>,
+    /// For each loop around the current statement, whether it has a `break`.
+    loops: Vec<bool>,
 }
 
 impl<'a> Checker<'a> {
@@ -155,25 +163,16 @@ impl<'a> Checker<'a> {
             self.declare(&param.name, LocalKind::Param, *ty);
         }
 
-        // Failed statements are dropped, which is safe because each one left a
-        // diagnostic and so no program is returned.
-        let mut body = Vec::new();
-        let mut returned = false;
-        for statement in &function.body.statements {
-            let checked = self.statement(statement, function, signature.result);
-            // What follows a `return` is checked but never runs.
-            if !returned {
-                body.extend(checked);
-            }
-            returned |= matches!(statement, ast::Stmt::Return { .. });
-        }
+        self.function = &function.name.text;
+        self.result = signature.result;
 
+        let (body, completes) = self.block(&function.body);
         let result = signature.result.unwrap_or(Type::Void);
-        if result != Type::Void && !returned {
-            let name = &function.name.text;
+        if result != Type::Void && completes {
+            let name = self.function;
             self.error(
                 function.body.close,
-                format!("function `{name}` must end by returning `{result}`"),
+                format!("function `{name}` can end without returning `{result}`"),
             );
         }
         hir::Function {
@@ -187,12 +186,115 @@ impl<'a> Checker<'a> {
 
     // Statements
 
-    fn statement(
-        &mut self,
-        statement: &'a ast::Stmt,
-        function: &ast::Function,
-        result: Option<Type>,
-    ) -> Option<hir::Stmt> {
+    /// Checks a block in its own scope. Also returns whether running it can
+    /// reach its end.
+    fn block(&mut self, block: &'a ast::Block) -> (Vec<hir::Stmt>, bool) {
+        let mut statements = Vec::new();
+        let mut completes = true;
+        let mut declared = Vec::new();
+        for statement in &block.statements {
+            if let ast::Stmt::Let { name, .. } = statement {
+                if !self.scope.contains_key(name.text.as_str()) {
+                    declared.push(name.text.as_str());
+                }
+            }
+            let (checked, statement_completes) = self.statement(statement);
+            // Failed statements are dropped, which is safe because each one
+            // left a diagnostic and so no program is returned.
+            statements.extend(checked);
+            completes &= statement_completes;
+        }
+        for name in declared {
+            self.scope.remove(name);
+        }
+        (statements, completes)
+    }
+
+    /// Checks a statement. Also returns whether running it can continue with
+    /// the statement after it, which is known even if the check fails.
+    fn statement(&mut self, statement: &'a ast::Stmt) -> (Option<hir::Stmt>, bool) {
+        match statement {
+            ast::Stmt::Return { .. } => (self.simple_statement(statement), false),
+            ast::Stmt::If {
+                branches,
+                otherwise,
+            } => {
+                let mut completes = false;
+                let mut checked = Vec::new();
+                for branch in branches {
+                    let condition = self.condition(&branch.condition);
+                    let (body, body_completes) = self.block(&branch.body);
+                    completes |= body_completes;
+                    checked.extend(condition.map(|condition| (condition, body)));
+                }
+                let otherwise = match otherwise {
+                    Some(block) => {
+                        let (body, body_completes) = self.block(block);
+                        completes |= body_completes;
+                        body
+                    }
+                    None => {
+                        completes = true;
+                        Vec::new()
+                    }
+                };
+                let statement = hir::Stmt::If {
+                    branches: checked,
+                    otherwise,
+                };
+                (Some(statement), completes)
+            }
+            ast::Stmt::While { condition, body } => {
+                let condition = self.condition(condition);
+                let (body, _) = self.loop_body(body);
+                let statement = condition.map(|condition| hir::Stmt::Loop {
+                    condition: Some(condition),
+                    body,
+                });
+                (statement, true)
+            }
+            ast::Stmt::Loop { body } => {
+                let (body, has_break) = self.loop_body(body);
+                let statement = hir::Stmt::Loop {
+                    condition: None,
+                    body,
+                };
+                (Some(statement), has_break)
+            }
+            ast::Stmt::Break(span) => {
+                match self.loops.last_mut() {
+                    Some(has_break) => *has_break = true,
+                    None => self.error(*span, "`break` outside of a loop"),
+                }
+                (Some(hir::Stmt::Break), false)
+            }
+            ast::Stmt::Continue(span) => {
+                if self.loops.is_empty() {
+                    self.error(*span, "`continue` outside of a loop");
+                }
+                (Some(hir::Stmt::Continue), false)
+            }
+            ast::Stmt::Let { .. } | ast::Stmt::Assign { .. } | ast::Stmt::Expr(_) => {
+                (self.simple_statement(statement), true)
+            }
+        }
+    }
+
+    fn condition(&mut self, condition: &ast::Expr) -> Option<hir::Expr> {
+        let condition = self.expr(condition);
+        self.expect(condition, Some(Type::Bool))
+    }
+
+    /// Checks the body of a loop. Also returns whether it has a `break`.
+    fn loop_body(&mut self, body: &'a ast::Block) -> (Vec<hir::Stmt>, bool) {
+        self.loops.push(false);
+        let (body, _) = self.block(body);
+        let has_break = self.loops.pop().unwrap_or(false);
+        (body, has_break)
+    }
+
+    /// Checks a statement that contains no other statements.
+    fn simple_statement(&mut self, statement: &'a ast::Stmt) -> Option<hir::Stmt> {
         match statement {
             ast::Stmt::Let {
                 name,
@@ -224,7 +326,7 @@ impl<'a> Checker<'a> {
                 let (id, ty) = self.assignable(target)?;
                 Some(hir::Stmt::Store(id, self.expect(value, Some(ty))?))
             }
-            ast::Stmt::Return { span, value: None } => match result? {
+            ast::Stmt::Return { span, value: None } => match self.result? {
                 Type::Void => Some(hir::Stmt::Return(None)),
                 ty => {
                     self.error(*span, format!("expected a value of type `{ty}`"));
@@ -236,14 +338,16 @@ impl<'a> Checker<'a> {
             } => {
                 let span = value.span;
                 let value = self.expr(value);
-                if result? == Type::Void {
-                    let name = &function.name.text;
+                let result = self.result?;
+                if result == Type::Void {
+                    let name = self.function;
                     self.error(span, format!("function `{name}` does not return a value"));
                     return None;
                 }
-                Some(hir::Stmt::Return(Some(self.expect(value, result)?)))
+                Some(hir::Stmt::Return(Some(self.expect(value, Some(result))?)))
             }
             ast::Stmt::Expr(expr) => Some(hir::Stmt::Expr(self.expr(expr)?)),
+            _ => unreachable!("`statement` handles statements with blocks"),
         }
     }
 
@@ -256,10 +360,7 @@ impl<'a> Checker<'a> {
     ) -> Option<LocalId> {
         if self.scope.contains_key(name.text.as_str()) {
             let name_text = &name.text;
-            self.error(
-                name.span,
-                format!("`{name_text}` is already declared in this function"),
-            );
+            self.error(name.span, format!("`{name_text}` is already declared"));
             return None;
         }
         let local = ty.map(|ty| {

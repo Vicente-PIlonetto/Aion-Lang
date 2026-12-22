@@ -16,10 +16,15 @@ parameters     = parameter, { ",", parameter }, [ "," ] ;
 parameter      = identifier, ":", type ;
 type           = identifier ;
 block          = "{", { ";" }, { statement, { ";" } }, "}" ;
-statement      = ( declaration | assignment | return | expression ), terminator ;
+statement      = ( declaration | assignment | return | if | while | loop
+                 | "break" | "continue" | expression ), terminator ;
 declaration    = ( "let" | "var" ), identifier, [ ":", type ], "=", expression ;
 assignment     = identifier, "=", expression ;
 return         = "return", [ expression ] ;
+if             = "if", expression, block, { "else", "if", expression, block },
+                 [ "else", block ] ;
+while          = "while", expression, block ;
+loop           = "loop", block ;
 
 (* A terminator is a ";", or a line break before the next token. It may be
    omitted before "}" and at the end of the file. *)
@@ -42,7 +47,8 @@ call           = identifier, "(", [ expression, { ",", expression }, [ "," ] ], 
    them. Inside parentheses line breaks are
    ignored. See docs/architecture/adr/0002-statement-termination.md.
 
-   Limits: 256 levels of nesting and 1000 binary operators per statement. *)
+   Limits: 256 levels of nesting and 1000 binary operators per expression, and 128
+   nested blocks. *)
 
 (* ---- Tokens ------------------------------------------------------------ *)
 
@@ -60,18 +66,17 @@ word start     = "_" | ? Unicode Alphabetic character ? ;
 word part      = "_" | ? Unicode Alphabetic or Numeric character ? ;
 
 keyword        = "namespace" | "import" | "fn" | "let" | "var" | "return"
+               | "if" | "else" | "while" | "loop" | "break" | "continue"
                | "true" | "false" ;
 
 (* Reserved for later versions; using one is an error today. *)
 reserved word  = "abstract" | "any" | "as" | "async" | "await" | "borrow"
-               | "break" | "catch" | "class" | "comptime" | "const"
-               | "constructor" | "continue" | "defer" | "destructor" | "else"
-               | "enum" | "export" | "extern" | "file" | "finally" | "for"
-               | "if" | "in" | "include" | "interface" | "internal"
-               | "loop" | "macro" | "match" | "move" | "never" | "null"
-               | "private" | "protected" | "public" | "self"
-               | "static" | "struct" | "super" | "throw" | "trait" | "try"
-               | "type" | "union" | "unsafe" | "while" ;
+               | "catch" | "class" | "comptime" | "const" | "constructor"
+               | "defer" | "destructor" | "enum" | "export" | "extern" | "file"
+               | "finally" | "for" | "in" | "include" | "interface" | "internal"
+               | "macro" | "match" | "move" | "never" | "null" | "private"
+               | "protected" | "public" | "self" | "static" | "struct" | "super"
+               | "throw" | "trait" | "try" | "type" | "union" | "unsafe" ;
 
 (* "_" separates digits anywhere after the first digit or base prefix, and at
    least one digit is required. The value must fit in 64 bits unsigned here, and
@@ -97,4 +102,5 @@ escape         = "\", ( "n" | "r" | "t" | "0" | "\" | '"' | "{" | "}" )
    - A program needs a function named "main" without parameters. Its result is
      "void", written or not.
    - The types are "int", "bool", "string" and, for results only, "void".
-   - Variables follow docs/architecture/adr/0004-variables-and-functions.md. *)
+   - Variables follow docs/architecture/adr/0004-variables-and-functions.md and
+     control flow follows 0005-control-flow.md in the same directory. *)

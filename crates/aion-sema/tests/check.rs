@@ -160,9 +160,9 @@ fn a_name_is_declared_once_per_function() {
     assert_eq!(
         errors("fn main() { let a = 1; let a = 2 }\nfn f(p: int, p: int) { var p = 1 }"),
         [
-            "`a` is already declared in this function",
-            "`p` is already declared in this function",
-            "`p` is already declared in this function",
+            "`a` is already declared",
+            "`p` is already declared",
+            "`p` is already declared",
         ]
     );
 }
@@ -247,7 +247,7 @@ fn returns_match_the_signature() {
         ),
         [
             "function `main` does not return a value",
-            "function `a` must end by returning `int`",
+            "function `a` can end without returning `int`",
             "expected a value of type `int`",
         ]
     );
@@ -282,4 +282,69 @@ fn functions_cannot_be_assigned_to() {
 #[test]
 fn main_may_spell_out_its_void_result() {
     assert!(check("fn main() -> void {}").is_ok());
+}
+
+#[test]
+fn conditions_must_be_bool() {
+    assert_eq!(
+        errors_in_main("if 1 {}\nif true {} else if \"a\" {}\nwhile main() {}"),
+        [
+            "expected `bool`, found `int`",
+            "expected `bool`, found `string`",
+            "expected `bool`, found `void`",
+        ]
+    );
+}
+
+#[test]
+fn a_block_keeps_its_variables_to_itself() {
+    assert_eq!(
+        errors_in_main("if true { let a = 1 }\nprint(a)"),
+        ["unknown name `a`"]
+    );
+    assert!(
+        check("fn main() { if true { let a = 1 } else { let a = true }\nlet a = \"x\" }").is_ok()
+    );
+}
+
+#[test]
+fn a_block_cannot_reuse_a_visible_name() {
+    assert_eq!(
+        errors(
+            "fn main() { let a = 1; loop { let a = 2 } }\nfn f(p: int) { if true { var p = 1 } }"
+        ),
+        ["`a` is already declared", "`p` is already declared"]
+    );
+}
+
+#[test]
+fn break_and_continue_need_a_loop() {
+    assert_eq!(
+        errors_in_main("break\nif true { continue }\nwhile true { if true { break } }"),
+        ["`break` outside of a loop", "`continue` outside of a loop"]
+    );
+}
+
+#[test]
+fn every_path_must_return() {
+    let ok = "fn main() {}
+        fn a(b: bool) -> int { if b { return 1 } else if !b { return 2 } else { return 3 } }
+        fn c() -> int { loop { if true { return 1 } } }
+        fn d() -> int { loop { while true { break }; return 1 } }";
+    assert!(check(ok).is_ok(), "{:?}", check(ok));
+    assert_eq!(
+        errors(
+            "fn main() {}
+            fn no_else(b: bool) -> int { if b { return 1 } }
+            fn one_path(b: bool) -> int { if b { return 1 } else { print(1) } }
+            fn may_skip(b: bool) -> int { while b { return 1 } }
+            fn breaks() -> int { loop { break } }"
+        ),
+        [
+            "function `no_else` can end without returning `int`",
+            "function `one_path` can end without returning `int`",
+            "function `may_skip` can end without returning `int`",
+            "function `breaks` can end without returning `int`",
+        ]
+    );
 }

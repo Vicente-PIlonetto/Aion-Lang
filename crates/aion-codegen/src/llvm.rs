@@ -53,10 +53,9 @@ fn define(module: &mut Module, function: &Function) -> String {
         body.line(&format!("store {ty} %p{index}, ptr %v{index}"));
     }
 
-    for statement in &function.body {
-        body.statement(statement);
-    }
-    if !matches!(function.body.last(), Some(Stmt::Return(_))) {
+    body.statements(&function.body);
+    if !body.terminated {
+        // Type checking guarantees that only `void` functions end this way.
         body.line("ret void");
     }
     format!(
@@ -121,6 +120,16 @@ struct Body<'m, 'a> {
     labels: usize,
     /// The label of the block being filled, which `phi` needs.
     block: String,
+    /// Whether that block already ended. Nothing may be added to it then.
+    terminated: bool,
+    /// The loops around the current statement, innermost last.
+    loops: Vec<LoopLabels>,
+}
+
+struct LoopLabels {
+    next: String,
+    end: String,
+    has_break: bool,
 }
 
 impl<'m, 'a> Body<'m, 'a> {
@@ -131,6 +140,8 @@ impl<'m, 'a> Body<'m, 'a> {
             temporaries: 0,
             labels: 0,
             block: "entry".to_string(),
+            terminated: false,
+            loops: Vec::new(),
         }
     }
 
@@ -154,6 +165,72 @@ impl<'m, 'a> Body<'m, 'a> {
     fn start_block(&mut self, label: String) {
         let _ = writeln!(self.code, "{label}:");
         self.block = label;
+        self.terminated = false;
+    }
+
+    /// Emits statements up to the first that no path reaches.
+    fn statements(&mut self, statements: &[Stmt]) {
+        for statement in statements {
+            if self.terminated {
+                return;
+            }
+            self.statement(statement);
+        }
+    }
+
+    fn jump(&mut self, label: &str) {
+        if !self.terminated {
+            self.line(&format!("br label %{label}"));
+            self.terminated = true;
+        }
+    }
+
+    fn if_statement(&mut self, branches: &[(Expr, Vec<Stmt>)], otherwise: &[Stmt]) {
+        let end = self.label("endif");
+        let mut reaches_end = false;
+        for (condition, body) in branches {
+            let condition = self.value(condition);
+            let then = self.label("then");
+            let next = self.label("else");
+            self.line(&format!("br i1 {condition}, label %{then}, label %{next}"));
+
+            self.start_block(then);
+            self.statements(body);
+            reaches_end |= !self.terminated;
+            self.jump(&end);
+            self.start_block(next);
+        }
+        self.statements(otherwise);
+        reaches_end |= !self.terminated;
+        self.jump(&end);
+        if reaches_end {
+            self.start_block(end);
+        }
+    }
+
+    fn loop_statement(&mut self, condition: Option<&Expr>, body: &[Stmt]) {
+        let next = self.label("loop");
+        let end = self.label("endloop");
+        self.jump(&next);
+        self.start_block(next.clone());
+        if let Some(condition) = condition {
+            let condition = self.value(condition);
+            let inside = self.label("body");
+            self.line(&format!("br i1 {condition}, label %{inside}, label %{end}"));
+            self.start_block(inside);
+        }
+
+        self.loops.push(LoopLabels {
+            next: next.clone(),
+            end: end.clone(),
+            has_break: false,
+        });
+        self.statements(body);
+        self.jump(&next);
+        let has_break = self.loops.pop().is_some_and(|labels| labels.has_break);
+        if condition.is_some() || has_break {
+            self.start_block(end);
+        }
     }
 
     fn statement(&mut self, statement: &Stmt) {
@@ -163,16 +240,41 @@ impl<'m, 'a> Body<'m, 'a> {
                 let value = self.value(value);
                 self.line(&format!("store {ty} {value}, ptr %v{id}"));
             }
-            Stmt::Return(None) => self.line("ret void"),
+            Stmt::Return(None) => {
+                self.line("ret void");
+                self.terminated = true;
+            }
             Stmt::Return(Some(value)) => {
                 let ty = llvm_type(value.ty);
                 let value = self.value(value);
                 self.line(&format!("ret {ty} {value}"));
+                self.terminated = true;
+            }
+            Stmt::If {
+                branches,
+                otherwise,
+            } => self.if_statement(branches, otherwise),
+            Stmt::Loop { condition, body } => self.loop_statement(condition.as_ref(), body),
+            Stmt::Break => {
+                let innermost = self.innermost_loop();
+                innermost.has_break = true;
+                let end = innermost.end.clone();
+                self.jump(&end);
+            }
+            Stmt::Continue => {
+                let next = self.innermost_loop().next.clone();
+                self.jump(&next);
             }
             Stmt::Expr(expr) => {
                 self.expr(expr);
             }
         }
+    }
+
+    fn innermost_loop(&mut self) -> &mut LoopLabels {
+        self.loops
+            .last_mut()
+            .expect("type checking rejects `break` and `continue` outside of loops")
     }
 
     /// Emits an expression that is known not to be `void`.

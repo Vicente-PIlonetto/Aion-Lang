@@ -116,6 +116,12 @@ fn the_functions_example_works() {
 }
 
 #[test]
+fn the_primes_example_works() {
+    let out = aion(&repo_root(), &["run", "examples/primes.aion"]);
+    assert_eq!(stdout(&out), "2\n3\n5\n7\n11\n13\n17\n19\n23\n29\n");
+}
+
+#[test]
 fn build_honours_the_output_path() {
     let dir = workdir("output_path");
     fs::write(dir.join("a.aion"), "fn main() { print(1) }").unwrap();
@@ -224,6 +230,93 @@ fn operands_and_arguments_run_from_left_to_right() {
 fn nothing_after_a_return_runs() {
     let text = "fn main() { print(1); return; print(2); return }";
     assert_eq!(output_of_program("after_return", text), "1\n");
+}
+
+#[test]
+fn if_runs_the_first_true_branch() {
+    let text = "fn main() { grade(95); grade(75); grade(10); if false { print(1) }; print(2) }
+    fn grade(n: int) {
+        if n >= 90 { print(\"A\") }
+        else if n >= 70 { print(\"B\") }
+        else { print(\"C\") }
+    }";
+    assert_eq!(output_of_program("if", text), "A\nB\nC\n2\n");
+}
+
+#[test]
+fn loops_repeat_break_and_continue() {
+    let body = "var i = 0
+    while i < 5 {
+        i = i + 1
+        if i == 2 { continue }
+        if i == 4 { break }
+        print(i)
+    }
+    loop {
+        i = i + 10
+        if i > 30 && i % 2 == 0 { break }
+    }
+    print(i)";
+    assert_eq!(output_of("loops", body), "1\n3\n34\n");
+}
+
+#[test]
+fn break_and_continue_act_on_the_innermost_loop() {
+    let body = "var a = 0
+    while a < 3 {
+        a = a + 1
+        var b = 0
+        loop {
+            b = b + 1
+            if b < 2 { continue }
+            break
+        }
+        print(a * 10 + b)
+    }";
+    assert_eq!(output_of("nested_loops", body), "12\n22\n32\n");
+}
+
+#[test]
+fn a_block_that_only_leaves_is_valid_everywhere() {
+    let text = "fn main() { print(f(true)); print(f(false)); loop { return; break }; print(9) }
+    fn f(b: bool) -> int {
+        loop {
+            if b { return 1 } else { break }
+            print(8)
+        }
+        return 2
+        while true { return 3 }
+    }";
+    assert_eq!(output_of_program("leaving", text), "1\n2\n");
+}
+
+#[test]
+fn a_long_loop_does_not_grow_the_stack() {
+    let body = "var i = 0
+    var last = \"\"
+    while i < 3000000 {
+        let now = \"x\"
+        last = now
+        i = i + 1
+    }
+    print(i)";
+    assert_eq!(output_of("long_loop", body), "3000000\n");
+}
+
+#[test]
+fn deeply_nested_blocks_compile_or_are_rejected() {
+    let nested = |n: usize| format!("{}print(1){}", "if true { ".repeat(n), " }".repeat(n));
+    assert_eq!(output_of("nested_blocks", &nested(100)), "1\n");
+    let out = run_main("too_nested", &nested(100_000));
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(stderr(&out).matches("error:").count(), 1);
+    assert!(stderr(&out).starts_with("error: blocks are nested too deeply"));
+
+    let chain = format!(
+        "if false {{}}{} else {{ print(2) }}",
+        " else if false {}".repeat(20_000)
+    );
+    assert_eq!(output_of("long_else_if", &chain), "2\n");
 }
 
 #[test]

@@ -10,15 +10,17 @@
 - [x] Hello World as a verified native executable
 - [x] CI on Linux
 - [ ] Coverage-guided fuzzing of the lexer and parser (`cargo-fuzz` needs nightly Rust)
-- [ ] CI on Windows and macOS
+- [x] CI on macOS
+- [ ] CI on Windows
 - [x] License: MIT or Apache-2.0
 
 ## 0.2 Basic language (next)
 
 - [x] `let`, `var` and assignment
 - [x] Function parameters, results and `return`
-- [ ] `if`, `while`, `loop`, `break`, `continue`
+- [x] `if`, `while`, `loop`, `break`, `continue`
 - [ ] `float` and sized integers
-- [ ] MIR with explicit control flow (write an ADR first)
+- [x] Decide when the MIR arrives (ADR 0005: with ownership)
+- [ ] Compound assignment (`+=` and friends) and `for` over ranges
 - [ ] Decide what owns a computed string, before adding interpolation or `+`
 - [ ] A clear error for stack overflow
