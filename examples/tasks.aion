@@ -1,0 +1,30 @@
+# A list of things to do. Commands: add TEXT, done NUMBER, list, quit.
+import std.io
+import std.string
+
+struct Task:
+    text: string
+    is_done: bool
+
+tasks: list[Task] = []
+loop:
+    line = string.trim(io.input("> "))
+    if line == "quit" or line == "":
+        break
+    elif line == "list":
+        for i in 0..len(tasks):
+            mark = " "
+            if tasks[i].is_done: mark = "x"
+            println("{i + 1}. [{mark}] {tasks[i].text}")
+    elif string.starts_with(line, "add "):
+        text = string.slice(line, 4, string.length(line))
+        tasks.append(Task(text: text, is_done: false))
+    elif string.starts_with(line, "done "):
+        try:
+            number = int(string.slice(line, 5, string.length(line)))
+            if number < 1 or number > len(tasks): raise "there is no task {number}"
+            tasks[number - 1].is_done = true
+        except error:
+            println("Sorry: {error}")
+    else:
+        println("I know: add TEXT, done NUMBER, list, quit")

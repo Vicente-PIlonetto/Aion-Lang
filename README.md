@@ -110,6 +110,8 @@ The compiler is a Cargo workspace with no external crates and no `unsafe` code.
 | Document | Contents |
 | --- | --- |
 | [Language guide](https://vicente-pilonetto.github.io/Aion-Lang/) | How to write AION, with tested examples |
+| [Practice](https://vicente-pilonetto.github.io/Aion-Lang/practice-basics-high.html) | Activities to learn it, with solutions |
+| [Examples](examples) | Programs to read and change |
 | [Architecture](ARCHITECTURE.md) | The stages and the decisions behind them |
 | [Grammar](docs/grammar/aion.ebnf) | The formal syntax |
 | [Roadmap](ROADMAP.md) | From 0.1 to the first stable version and beyond |

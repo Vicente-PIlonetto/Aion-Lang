@@ -1,0 +1,22 @@
+levelDefine: medium
+
+// Insertion sort: takes each number and moves it left until the one before it is smaller.
+fn main() {
+    let numbers = [42, 7, 19, 3, 25]
+    println(numbers)
+    println(sorted(numbers))
+}
+
+fn list[int] sorted(numbers: list[int]) {
+    var result = numbers
+    for i in 1..len(result) {
+        let value = result[i]
+        var at = i
+        while at > 0 && result[at - 1] > value {
+            result[at] = result[at - 1]
+            at -= 1
+        }
+        result[at] = value
+    }
+    return result
+}

@@ -1,0 +1,44 @@
+levelDefine: medium
+
+import std.string
+
+// Works out expressions such as `2 + 3 * 4`. Within each priority, it goes from left to right.
+fn main() {
+    for text in ["2 + 3 * 4", "10 / 4 - 1", "8 / 0", "2 +"] {
+        try {
+            println("{text} = {calculate(text)}")
+        } catch error {
+            println("{text}: {error}")
+        }
+    }
+}
+
+fn float calculate(text: string) throws {
+    let parts = string.split(text, " ")
+    if len(parts) % 2 == 0 { throw "a number is missing" }
+    var total = 0.0
+    // What waits to be added, as `*` and `/` come first.
+    var product = float(parts[0])
+    var i = 1
+    while i < len(parts) {
+        let value = float(parts[i + 1])
+        match parts[i] {
+            "+" => {
+                total += product
+                product = value
+            }
+            "-" => {
+                total += product
+                product = -value
+            }
+            "*" => product *= value
+            "/" => {
+                if value == 0.0 { throw "cannot divide by zero" }
+                product /= value
+            }
+            else => throw "unknown sign `{parts[i]}`"
+        }
+        i += 2
+    }
+    return total + product
+}

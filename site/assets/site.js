@@ -74,6 +74,91 @@ for (const block of document.querySelectorAll(".code")) {
   block.append(button);
 }
 
+// Activities: one for each section of a page that has a question or a solution. What is
+// done stays in this browser.
+
+const article = document.querySelector("article");
+const activities = new Map();
+for (const part of article?.querySelectorAll(".predict, .solution") ?? []) {
+  let heading = part;
+  while (heading && heading.tagName !== "H2") heading = heading.previousElementSibling;
+  if (heading) activities.set(heading.id, { heading, part });
+}
+if (activities.size) {
+  const key = `practice:${location.pathname.split("/").pop().replace(".html", "")}`;
+  let done = new Set();
+  try {
+    done = new Set(JSON.parse(localStorage.getItem(key)) ?? []);
+  } catch {
+    // Without storage, this page starts over each time.
+  }
+
+  const progress = document.createElement("div");
+  progress.className = "progress";
+  progress.innerHTML = "<span></span><progress></progress>";
+  article.querySelector("h1").after(progress);
+  const show = () => {
+    let count = 0;
+    for (const [id, { heading, button }] of activities) {
+      const isDone = done.has(id);
+      count += isDone;
+      heading.classList.toggle("done", isDone);
+      if (button) {
+        button.setAttribute("aria-pressed", isDone);
+        button.textContent = isDone ? "Done" : "Mark as done";
+      }
+    }
+    const bar = progress.lastChild;
+    bar.max = activities.size;
+    bar.value = count;
+    bar.setAttribute("aria-label", "Activities done");
+    progress.firstChild.textContent = `${count} of ${activities.size} done`;
+  };
+  const mark = (id, isDone) => {
+    if (isDone) done.add(id);
+    else done.delete(id);
+    try {
+      localStorage.setItem(key, JSON.stringify([...done]));
+    } catch {
+      // It counts for this visit only.
+    }
+    show();
+  };
+
+  // Spaces at the end of a line cannot be seen, so they do not count.
+  const clean = (text) => text.split("\n").map((line) => line.trimEnd()).join("\n").trim();
+  for (const [id, activity] of activities) {
+    const { part } = activity;
+    if (part.classList.contains("predict")) {
+      const answer = part.nextElementSibling;
+      const status = part.querySelector("[role=status]");
+      part.hidden = false;
+      part.addEventListener("submit", (event) => {
+        event.preventDefault();
+        const typed = clean(part.querySelector("textarea").value);
+        if (!typed) {
+          status.textContent = "Write what you think it prints.";
+          return;
+        }
+        const isRight = typed === clean(answer.querySelector("pre").textContent);
+        status.textContent = isRight ? "Right!" : "Not quite. Follow the program line by line and try again.";
+        if (isRight) {
+          answer.open = true;
+          mark(id, true);
+        }
+      });
+    } else {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "finish vytra-btn";
+      button.addEventListener("click", () => mark(id, !done.has(id)));
+      activity.button = button;
+      part.after(button);
+    }
+  }
+  show();
+}
+
 // Search
 
 const input = document.getElementById("search");

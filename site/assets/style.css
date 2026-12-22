@@ -346,6 +346,71 @@ article figcaption { margin-top: .6rem; }
 
 article img { display: block; max-height: 34rem; width: auto; border-radius: 4px; }
 
+/* Activities */
+
+.progress {
+  display: flex;
+  align-items: center;
+  gap: .85rem;
+  margin: -.5rem 0 1.5rem;
+  color: var(--vytra-muted);
+  font-size: .875rem;
+}
+
+.progress progress {
+  flex: 1;
+  max-width: 16rem;
+  height: .35rem;
+  appearance: none;
+  background: var(--deep);
+  border: 0;
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.progress progress::-moz-progress-bar { background: var(--vytra-accent); }
+
+.progress progress::-webkit-progress-bar { background: transparent; }
+
+.progress progress::-webkit-progress-value { background: var(--vytra-accent); }
+
+article h2.done a::after { content: " ✓"; color: var(--vytra-accent); }
+
+.predict { margin: 1rem 0 .5rem; }
+
+.predict label { display: block; font-weight: 500; }
+
+.predict textarea {
+  display: block;
+  width: 100%;
+  margin: .5rem 0 .75rem;
+  padding: .75rem 1.15rem;
+  font: .875rem/1.65 var(--mono);
+  resize: vertical;
+}
+
+.predict [role="status"] { display: inline-block; margin: 0 0 0 .85rem; }
+
+.wanted { margin-bottom: .5rem; }
+
+.wanted + .output, .answer .output { border-top-width: 1px; border-radius: 4px; }
+
+.hint, .solution, .answer { margin: .75rem 0; }
+
+.hint summary, .solution summary, .answer summary {
+  width: fit-content;
+  color: var(--vytra-accent);
+  cursor: pointer;
+}
+
+.hint p { margin: .5rem 0; }
+
+.finish { margin-top: .25rem; font-size: .875rem; }
+
+.finish[aria-pressed="true"] { color: var(--vytra-accent); }
+
+.file a { color: inherit; }
+
 .table { margin: 1.25rem 0; overflow-x: auto; }
 
 table { width: 100%; border-collapse: collapse; font-size: .9375rem; }
