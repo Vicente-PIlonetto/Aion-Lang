@@ -13,11 +13,12 @@ mod memory;
 mod pointers;
 mod results;
 mod structs;
+mod templates;
 mod text;
 
 use std::collections::{HashMap, HashSet};
 
-use crate::hir::{self, ArithOp, CompareOp, FunctionId, IntType, Local, LocalId, Type};
+use crate::hir::{self, ArithOp, CompareOp, FunctionId, IntType, Local, LocalId, StructId, Type};
 use aion_ast::{self as ast, BinaryOp, UnaryOp};
 use aion_diagnostics::{Diagnostic, Span};
 use generics::{Generic, GenericId};
@@ -25,6 +26,7 @@ use items::{Item, Names, Signature, Struct};
 use lists::EmptyLists;
 use results::Body;
 use structs::StepRef;
+use templates::{Arguments, Template};
 
 pub use complete::{Completion, MARKER, complete};
 pub use text::STRING_METHODS;
@@ -216,8 +218,12 @@ struct Checker<'a> {
     unchecked_pointers: Vec<(usize, Span, Type)>,
     /// Whether the current statement is in an `unsafe` block.
     in_unsafe: bool,
-    /// What the name of a type means in the function of the library that takes it.
-    type_argument: Option<(&'a str, Type)>,
+    /// Structs and enums that take types.
+    templates: Vec<Template<'a>>,
+    /// The versions of those whose fields are not known yet.
+    unresolved: Vec<StructId>,
+    /// What the names of types mean in what takes them.
+    type_arguments: Arguments<'a>,
     /// The errors of modules already visited.
     reported: Vec<(usize, Diagnostic)>,
     /// The errors of the current module.
@@ -289,7 +295,9 @@ impl<'a> Checker<'a> {
             has_fields: false,
             unchecked_pointers: Vec::new(),
             in_unsafe: false,
-            type_argument: None,
+            templates: Vec::new(),
+            unresolved: Vec::new(),
+            type_arguments: Vec::new(),
             empty_lists: EmptyLists::default(),
             errors: Vec::new(),
             reported: Vec::new(),
@@ -353,6 +361,8 @@ impl<'a> Checker<'a> {
         let module = &self.modules[self.module];
         let is_allowed = self.is_high()
             || module.name.starts_with("std.")
+            // What takes types can get strings from files that import it.
+            || (self.type_arguments.iter()).any(|(_, ty)| ty.is_some_and(|ty| self.has_strings(ty)))
             || module
                 .imports
                 .iter()
@@ -374,7 +384,11 @@ impl<'a> Checker<'a> {
     }
 
     fn is_type(&self, name: &str) -> bool {
-        Type::from_name(name).is_some() || matches!(self.item_named(name), Some(Item::Struct(_)))
+        Type::from_name(name).is_some()
+            || matches!(
+                self.item_named(name),
+                Some(Item::Struct(_) | Item::Template(_))
+            )
     }
 
     /// Checks a body. `id` is `None` for one whose parameters have no types yet.
@@ -953,7 +967,10 @@ impl<'a> Checker<'a> {
             && target.steps.is_empty()
             && !self.scope.contains_key(name)
             && !self.is_function(name)
-            && !matches!(self.item_named(name), Some(Item::Struct(_)))
+            && !matches!(
+                self.item_named(name),
+                Some(Item::Struct(_) | Item::Template(_))
+            )
     }
 
     /// Reports the use of a variable that is not in scope.
@@ -1204,25 +1221,26 @@ impl<'a> Checker<'a> {
                 args,
             } if !types.is_empty() => {
                 let item = self.takes_type(path, callee);
-                let Some(Item::Memory(module, position)) = item else {
-                    let name = &callee.text;
-                    self.error(types[0].name.span, format!("`{name}` does not take a type"));
-                    self.unused_arguments(args);
-                    return None;
-                };
-                self.call_memory(module, position, types.first(), args, expr.span)?
+                self.call_with_types(item, callee, types, args, expr.span, wanted)?
             }
             ast::ExprKind::Call {
                 path, callee, args, ..
-            } if path.is_empty() => self.call(callee, args, expr.span)?,
+            } if path.is_empty() => self.call(callee, args, expr.span, wanted)?,
             ast::ExprKind::Call {
                 path, callee, args, ..
-            } => self.call_by_path(path, callee, args, expr.span)?,
-            ast::ExprKind::Field { base, name } => self.field(base, name, expr.span)?,
+            } => self.call_by_path(path, callee, args, expr.span, wanted)?,
+            ast::ExprKind::Field { base, name } => self.field(base, name, expr.span, wanted)?,
             ast::ExprKind::Repeat { value, length } => self.repeat(value, *length, wanted)?,
             ast::ExprKind::Bytes(text) => {
                 let ty = self.view_of(Type::unsigned(8));
                 (hir::ExprKind::Bytes(text.clone().into_bytes()), ty)
+            }
+            ast::ExprKind::Types(_) => {
+                self.error(
+                    expr.span,
+                    "only something that takes types can have them here",
+                );
+                return None;
             }
             ast::ExprKind::List(elements) => self.list(elements, wanted, expr.span)?,
             ast::ExprKind::Map { keys, values } => self.map(keys, values, wanted, expr.span)?,
@@ -1543,12 +1561,13 @@ impl<'a> Checker<'a> {
         callee: &ast::Name,
         args: &[ast::Arg],
         span: Span,
+        wanted: Option<Type>,
     ) -> Option<(hir::ExprKind, Type)> {
         if callee.text == MARKER {
             self.complete_member(&lists::expression(path));
         }
         let names: Vec<_> = path.iter().collect();
-        if let Some(variant) = self.variant(&names, callee, Some(args), span) {
+        if let Some(variant) = self.variant(&names, callee, Some(args), span, wanted) {
             return variant;
         }
         let module = &path[0];
@@ -1572,7 +1591,7 @@ impl<'a> Checker<'a> {
             self.unused_arguments(args);
             return None;
         };
-        self.call_item(item, &callee.text, args, span)
+        self.call_item(item, &callee.text, args, span, wanted)
     }
 
     fn call_item(
@@ -1581,13 +1600,55 @@ impl<'a> Checker<'a> {
         name: &str,
         args: &[ast::Arg],
         span: Span,
+        wanted: Option<Type>,
     ) -> Option<(hir::ExprKind, Type)> {
         match item {
             Item::Function(id) => self.call_function(id, name, args, span),
-            Item::Generic(id) => self.call_generic(id, name, args, span),
+            Item::Generic(id) => self.call_generic(id, name, None, args, span, wanted),
             Item::Memory(module, position) => self.call_memory(module, position, None, args, span),
-            Item::Struct(id) => self.construct(id, args, span),
+            Item::Struct(id) => self.construct(id, args, None, span),
+            Item::Template(id) => self.construct_template(id, args, span, wanted),
         }
+    }
+
+    /// Checks a call that gives types, as in `first[int](items)`.
+    fn call_with_types(
+        &mut self,
+        item: Option<Item>,
+        callee: &ast::Name,
+        types: &[ast::TypeRef],
+        args: &[ast::Arg],
+        span: Span,
+        wanted: Option<Type>,
+    ) -> Option<(hir::ExprKind, Type)> {
+        let name = &callee.text;
+        let given = match item {
+            Some(Item::Memory(module, position)) if types.len() == 1 => {
+                return self.call_memory(module, position, types.first(), args, span);
+            }
+            Some(Item::Generic(id)) if !self.generics[id.0].body.function.types.is_empty() => {
+                let function = self.generics[id.0].body.function;
+                let given = self.given_types(callee, &function.types, types);
+                if given.is_some() {
+                    return self.call_generic(id, name, given, args, span, wanted);
+                }
+                None
+            }
+            Some(Item::Template(id)) => {
+                let names = self.templates[id.0].declaration.types();
+                let given = self.given_types(callee, names, types);
+                given.and_then(|given| self.instantiate(id, given, span))
+            }
+            _ => {
+                self.error(types[0].name.span, format!("`{name}` does not take a type"));
+                None
+            }
+        };
+        let Some(Type::Struct(id)) = given else {
+            self.unused_arguments(args);
+            return None;
+        };
+        self.construct(id, args, None, span)
     }
 
     fn call(
@@ -1595,6 +1656,7 @@ impl<'a> Checker<'a> {
         callee: &ast::Name,
         args: &[ast::Arg],
         span: Span,
+        wanted: Option<Type>,
     ) -> Option<(hir::ExprKind, Type)> {
         let name = callee.text.as_str();
         if name == MARKER {
@@ -1608,7 +1670,12 @@ impl<'a> Checker<'a> {
         if let Some(function) = self.callable_variable(callee) {
             return self.call_pointer(function, args, span);
         }
-        if self.scope.contains_key(name) {
+        if let Some(binding) = self.scope.get(name).copied() {
+            if binding.local.is_none() {
+                // Its type is not known, so it may be a function.
+                self.unused_arguments(args);
+                return None;
+            }
             self.error(
                 callee.span,
                 format!("`{name}` is a variable, not a function"),
@@ -1617,7 +1684,7 @@ impl<'a> Checker<'a> {
             return None;
         }
         if let Some(item) = self.item_named(name) {
-            return self.call_item(item, name, args, span);
+            return self.call_item(item, name, args, span, wanted);
         }
         if name == LEN {
             return self.length(args, span);
@@ -1834,9 +1901,11 @@ impl<'a> Checker<'a> {
     /// The type that literals take inside a conversion. Integers in `float(...)` stay
     /// integers, so that the conversion rounds.
     fn wanted_in_conversion(&self, value: &ast::Expr, target: Option<Type>) -> Option<Type> {
-        target.filter(|ty| {
-            !matches!(ty, Type::Float(_))
-                || literal_type(value, self.is_high()) == Some(Type::FLOAT)
+        let literal = literal_type(value, self.is_high());
+        target.filter(|ty| match ty {
+            Type::Float(_) => literal == Some(Type::FLOAT),
+            Type::Int(_) => literal.is_some(),
+            _ => true,
         })
     }
 

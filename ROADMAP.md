@@ -46,7 +46,7 @@ objects, 0.5 for memory and 0.6 for systems.
 
 ### 0.6 Objects
 
-- Generics, then traits and interfaces, then classes and inheritance.
+- Traits and interfaces, then classes and inheritance. Generics are done.
 - Destructors, and ownership that the compiler checks.
 
 ### 0.7 Runtime

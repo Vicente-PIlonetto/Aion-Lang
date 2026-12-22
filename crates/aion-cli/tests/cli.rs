@@ -151,6 +151,17 @@ fn the_numbers_example_works() {
 }
 
 #[test]
+fn runs_the_generics_example() {
+    let out = aion(&repo_root(), &["run", "examples/generics.aion"]);
+    assert_eq!(
+        stdout(&out),
+        "Pair(left: 30, right: \"age\")\nages: 41\nprices: 2.5\nempty: nothing\n",
+        "{}",
+        stderr(&out)
+    );
+}
+
+#[test]
 fn runs_the_enums_example() {
     let out = aion(&repo_root(), &["run", "examples/enums.aion"]);
     assert_eq!(stderr(&out), "");
@@ -4033,5 +4044,258 @@ fn mistakes_in_what_looks_like_python_are_explained() {
         let test = format!("python_{index}");
         let shown = errors_with_files(&test, &[("t.aion", &text)], "t.aion");
         assert!(shown.contains(message), "{text}\n{shown}");
+    }
+}
+
+#[test]
+fn structs_enums_and_functions_take_types() {
+    let high = "levelDefine: high
+struct Box[T]:
+    value: T
+
+struct Pair[A, B]:
+    left: A
+    right: B
+
+enum Maybe[T]:
+    Some(value: T)
+    None
+
+struct Tree[T]:
+    value: T
+    children: list[Tree[T]]
+
+fn first[T](items: list[T]) -> Maybe[T]:
+    if len(items) == 0: return Maybe.None
+    return Maybe.Some(items[0])
+
+fn swap[A, B](pair: Pair[A, B]) -> Pair[B, A]:
+    return Pair(left: pair.right, right: pair.left)
+
+fn or_else[T](found: Maybe[T], other: T) -> T:
+    match found:
+        Some(value): return value
+        None: return other
+
+fn total[T](tree: Tree[T]) -> T:
+    sum = tree.value
+    for child in tree.children: sum += total(child)
+    return sum
+
+fn twice(x): return Box(value: [x, x])
+
+fn mix[T](a: T, b): return \"{a}{b}\"
+
+b: Box[int] = Box(value: 5)
+println(b)
+println(Box(value: 'a').value + Box[string](value: 'b').value)
+println(swap(Pair(left: 1, right: 'x')))
+println(first([1.5, 2]))
+println(first[string]([]))
+println(or_else(first(['z']), 'none') + or_else(Maybe.None, 'none'))
+println(or_else(Maybe[int].Some(3), 4) + or_else(Maybe[int].None, 4))
+tree = Tree(value: 1, children: [Tree(value: 2, children: []), Tree(value: 3, children: [])])
+println(total(tree))
+nested = Box(value: Box(value: Maybe.Some([1])))
+println(nested)
+println(nested.value.value == Maybe.Some([1]))
+println(twice('q'))
+println(mix(1, true) + mix[string]('s', 2))
+small: Box[u8] = Box(value: 200)
+println(small)
+several = {'a': Box(value: 1)}
+several['b'] = Box(value: 2)
+println(several)
+items = [Maybe.Some(1), Maybe.None]
+println(items)
+x: float = or_else(Maybe.Some(1), 2)
+println(x)
+println(int(or_else(Maybe.Some(1.9), 2.5)))
+index = 0
+println(items[index])
+";
+    assert_eq!(
+        output_without_leaks("types_high", high),
+        "Box(value: 5)\nab\nPair(left: \"x\", right: 1)\nSome(value: 1.5)\nNone\nznone\n7\n6\n\
+         Box(value: Box(value: Some(value: [1])))\ntrue\nBox(value: [\"q\", \"q\"])\n1trues2\n\
+         Box(value: 200)\n{\"a\": Box(value: 1), \"b\": Box(value: 2)}\n[Some(value: 1), None]\n\
+         1.0\n1\nSome(value: 1)\n"
+    );
+    let medium = "levelDefine: medium
+import std.string
+public struct Stack[T] { items: list[T] }
+fn Stack[T] push[T](stack: Stack[T], item: T) {
+    var items = stack.items
+    items.append(item)
+    return Stack(items: items)
+}
+fn largest[T](a: T, b: T) -> T { if a > b { return a }; return b }
+fn show[T](x: T) { println(x) }
+fn main() {
+    var s: Stack[string] = Stack(items: [])
+    s = push(push(s, \"a\"), \"b\")
+    println(s)
+    show(s.items[1])
+    show[int](4)
+}
+"
+    .replace(
+        "fn largest[T](a: T, b: T) -> T {",
+        "fn T largest[T](a: T, b: T) {",
+    )
+    .replace(
+        "show(s.items[1])",
+        "show(s.items[1]); println(largest(2, 7)); println(largest(2.5, 1))",
+    );
+    assert_eq!(
+        output_without_leaks("types_medium", &medium),
+        "Stack(items: [\"a\", \"b\"])\nb\n7\n2.5\n4\n"
+    );
+    let low = "levelDefine: low
+import std.memory
+struct Node[T] { value: T, next: *Node[T] }
+fn *Node[T] push[T](next: *Node[T], value: T) {
+    unsafe {
+        var node: *Node[T] = memory.alloc[Node[T]](1)
+        *node = Node(value: value, next: next)
+        return node
+    }
+}
+fn T sum[T](first: *Node[T], zero: T) {
+    var total: T = zero
+    var node: *Node[T] = first
+    while node != null {
+        unsafe {
+            total += node.value
+            let next: *Node[T] = node.next
+            memory.free(node)
+            node = next
+        }
+    }
+    return total
+}
+fn T last[T](items: []T) { return items[len(items) - 1] }
+fn main() {
+    println(sum(push(push[f32](null, 1.5), 2), 0))
+    println(sum(push(push(null, 7 as u8), 8), 0))
+    var numbers: [i64; 3] = [1, 2, 3]
+    unsafe { println(last(numbers[..])) }
+    println(memory.size_of::<Node[u8]>())
+}
+";
+    assert_eq!(output_without_leaks("types_low", low), "3.5\n15\n3\n16\n");
+}
+
+#[test]
+fn things_that_take_types_work_across_files() {
+    let shapes = "levelDefine: medium
+public struct Box[T] { public value: T }
+public enum Maybe[T] { Some(value: T), None }
+public fn Box[T] wrap[T](value: T) { return Box(value: value) }
+struct Hidden { x: int }
+public struct Closed[T] { value: T }
+public fn Closed[T] close[T](value: T) { return Closed(value: value) }
+public fn bool same[T](a: T, b: T) { return a == b }
+";
+    let main = "levelDefine: high
+import shapes
+from shapes import Maybe, wrap
+a: shapes.Box[int] = shapes.Box(value: 1)
+b = shapes.Box[string](value: 'x')
+println('{a} {b} {wrap(2.5)}')
+c: Maybe[int] = Maybe.None
+println('{c} {Maybe[int].Some(1)} {shapes.Maybe[string].None} {shapes.Maybe.Some(true)}')
+println(shapes.close('q'))
+println(shapes.same('a', 'a'))
+";
+    let main = main.replace(
+        "from shapes import Maybe, wrap",
+        "import shapes.{Maybe, wrap}",
+    );
+    let files = [("shapes.aion", shapes), ("t.aion", main.as_str())];
+    let out = with_files("types_files", &files, &["run", "t.aion"]);
+    assert_eq!(stderr(&out), "");
+    assert_eq!(
+        stdout(&out),
+        "Box(value: 1) Box(value: \"x\") Box(value: 2.5)\nNone Some(value: 1) None \
+         Some(value: true)\nClosed(value: \"q\")\ntrue\n"
+    );
+}
+
+#[test]
+fn mistakes_with_types_in_brackets_are_explained() {
+    let start = "levelDefine: high
+struct Box[T]:
+    value: T
+struct Pair[A, B]:
+    left: A
+    right: B
+enum Maybe[T]:
+    Some(value: T)
+    None
+fn first[T](items: list[T]) -> T: return items[0]
+fn add[T](a: T, b: T) -> T: return a + b
+fn make[T]() -> list[T]: return []
+";
+    let cases = [
+        ("a: Box = Box(value: 1)", "`Box` needs the type for `T`"),
+        ("a: Pair[int] = 1", "`Pair` takes 2 types, but 1 was given"),
+        ("a: int[int] = 1", "`int` takes no types"),
+        ("a = Maybe.None", "nothing tells the type `T` of `Maybe`"),
+        ("a = make()", "nothing tells the type `T` of `make`"),
+        (
+            "a: Box[string] = Box(value: 1)",
+            "expected `string`, found `int`",
+        ),
+        ("a = add(1, 'a')", "expected `string`, found `int`"),
+        ("a = first(5)", "nothing tells the type `T` of `first`"),
+        ("a = first[int](['a'])", "expected `int`, found `string`"),
+        ("a = add(true, false)", "here `T` is `bool`"),
+        ("a = Box(1)", "the fields of `Box` must be given by name"),
+        ("a = Box(other: 1)", "struct `Box` has no field `other`"),
+        ("a = Pair(left: 1)", "field `right` of `Pair` has no value"),
+        ("a = Maybe.Other", "enum `Maybe` has no variant `Other`"),
+        (
+            "a = Maybe.Some(1, 2)",
+            "`Some` takes 1 argument, but 2 were given",
+        ),
+        (
+            "a = Maybe.Some",
+            "variant `Some` of `Maybe` needs its values",
+        ),
+        ("a = Maybe(1)", "`Maybe` is an enum"),
+        (
+            "a = [1]\nb = a[int, int]",
+            "only something that takes types",
+        ),
+        ("a = len[int]([1])", "`len` does not take a type"),
+        ("struct A[T, T]:\n    x: T", "type `T` is already declared"),
+        ("struct A[int]:\n    x: int", "`int` is a built-in type"),
+        ("struct A[T]:\n    x: Nothing", "unknown type `Nothing`"),
+        (
+            "struct A[T]:\n    x: map[T, int]\nfn f(a: A[float]): return a",
+            "here `T` is `float`",
+        ),
+        (
+            "struct A[T]:\n    x: A[T]\nfn f(a: A[int]): return a",
+            "contains itself",
+        ),
+        (
+            "struct A[T]:\n    x: list[A[list[T]]]\na = A[int](x: [])",
+            "too many combinations",
+        ),
+        (
+            "struct A[T]:\n    x: list[A[Pair[T, T]]]\na = A[int](x: [])",
+            "too many combinations",
+        ),
+        ("fn f[T](x: T): f([x])\nf(1)", "too many combinations"),
+        ("fn f[T](x: T): return y\n", "unknown name `y`"),
+    ];
+    for (index, (text, message)) in cases.iter().enumerate() {
+        let text = format!("{start}{text}\nprintln(0)\n");
+        let test = format!("brackets_{index}");
+        let shown = errors_with_files(&test, &[("t.aion", &text)], "t.aion");
+        assert!(shown.contains(message), "{text}\n{shown}");
+        assert_eq!(shown.matches("error:").count(), 1, "{text}\n{shown}");
     }
 }

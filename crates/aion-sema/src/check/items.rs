@@ -7,6 +7,7 @@ use std::ops::Range;
 use super::enums::TAG;
 use super::generics::{Generic, GenericId, is_generic};
 use super::results::Body;
+use super::templates::{Declaration, TemplateId};
 use super::{Checker, MAIN, MARKER, Module, is_print};
 
 use crate::hir::{self, FunctionId, StructId, Type};
@@ -31,6 +32,8 @@ pub(super) enum Item {
     /// A function of the library that takes a type, by its place there.
     Memory(usize, usize),
     Struct(StructId),
+    /// A struct or enum that takes types.
+    Template(TemplateId),
 }
 
 /// What names mean in a module, outside its functions.
@@ -52,6 +55,8 @@ pub(super) struct Signature {
     pub result: Option<Type>,
     /// Whether the result type was left out and is not known yet.
     pub is_pending: bool,
+    /// In a version of a function that takes types, those types.
+    pub arguments: Vec<Type>,
 }
 
 /// A struct or an enum.
@@ -63,7 +68,12 @@ pub(super) struct Struct<'a> {
     pub fields: Vec<Field<'a>>,
     /// Only for enums.
     pub variants: Option<Vec<Variant<'a>>>,
-    size: Size,
+    pub size: Size,
+    /// Set for a version of a struct that takes types, with those types.
+    pub template: Option<TemplateId>,
+    pub arguments: Vec<Type>,
+    /// How many names of types it has in its own name.
+    pub weight: usize,
 }
 
 pub(super) struct Variant<'a> {
@@ -116,7 +126,7 @@ pub(super) struct Field<'a> {
 }
 
 #[derive(Clone, Copy)]
-enum Size {
+pub(super) enum Size {
     Unknown,
     /// Being computed, so finding it again means the struct contains itself.
     Pending,
@@ -135,29 +145,25 @@ impl<'a> Checker<'a> {
             _ => None,
         };
         self.for_each_module(Self::resolve_imports);
+        self.check_templates();
 
         // Ids follow the order of declaration.
         let mut next = 0;
         self.for_each_module(|checker, module| {
-            for declaration in &module.program.structs {
-                checker.resolve_fields(StructId(next), declaration);
+            let structs = module.program.structs.iter();
+            for declaration in structs.filter(|declaration| declaration.types.is_empty()) {
+                checker.structs[next].fields = checker.fields(declaration);
                 next += 1;
             }
-            for declaration in &module.program.enums {
-                checker.resolve_variants(StructId(next), declaration);
+            let enums = module.program.enums.iter();
+            for declaration in enums.filter(|declaration| declaration.types.is_empty()) {
+                let (fields, variants) = checker.variants(declaration);
+                checker.structs[next].fields = fields;
+                checker.structs[next].variants = Some(variants);
                 next += 1;
             }
         });
-        for index in 0..self.structs.len() {
-            self.size_of(StructId(index), 0);
-        }
-        self.has_fields = true;
-        for (module, span, ty) in std::mem::take(&mut self.unchecked_pointers) {
-            self.module = module;
-            self.check_pointee(ty, span);
-            let errors = self.diagnostics.drain(..);
-            self.reported.extend(errors.map(|error| (module, error)));
-        }
+        self.finish_structs();
         for index in 0..self.bodies.len() {
             self.signatures[index] = self.resolve_signature(self.bodies[index]);
         }
@@ -176,9 +182,11 @@ impl<'a> Checker<'a> {
                 function,
                 version: None,
             };
-            let item = if !function.types.is_empty() {
+            let is_library = module.name.starts_with("std.");
+            let item = if is_library && !function.types.is_empty() {
                 Item::Memory(self.module, position)
             } else if is_generic(function) {
+                self.check_type_names(&function.types);
                 self.generics.push(Generic::new(body));
                 Item::Generic(GenericId(self.generics.len() - 1))
             } else {
@@ -198,12 +206,20 @@ impl<'a> Checker<'a> {
             }
         }
         for declaration in &module.program.structs {
-            let item = self.declare_type(declaration.is_public, &declaration.name, None);
+            let item = if declaration.types.is_empty() {
+                self.declare_type(declaration.is_public, &declaration.name, None)
+            } else {
+                self.declare_template(Declaration::Struct(declaration))
+            };
             items.push((&declaration.name, item));
         }
         for declaration in &module.program.enums {
             let variants = Some(Vec::new());
-            let item = self.declare_type(declaration.is_public, &declaration.name, variants);
+            let item = if declaration.types.is_empty() {
+                self.declare_type(declaration.is_public, &declaration.name, variants)
+            } else {
+                self.declare_template(Declaration::Enum(declaration))
+            };
             items.push((&declaration.name, item));
         }
         // Of two items with one name, the second is the mistake.
@@ -238,6 +254,9 @@ impl<'a> Checker<'a> {
             fields: Vec::new(),
             variants,
             size: Size::Unknown,
+            template: None,
+            arguments: Vec::new(),
+            weight: 1,
         });
         Item::Struct(StructId(self.structs.len() - 1))
     }
@@ -245,7 +264,13 @@ impl<'a> Checker<'a> {
     /// Whether an item could be confused with a module, as `name.x` can be a
     /// variant.
     fn is_enum(&self, item: Option<Item>) -> bool {
-        matches!(item, Some(Item::Struct(id)) if self.structs[id.0].variants.is_some())
+        match item {
+            Some(Item::Struct(id)) => self.structs[id.0].variants.is_some(),
+            Some(Item::Template(id)) => {
+                matches!(self.templates[id.0].declaration, Declaration::Enum(_))
+            }
+            _ => false,
+        }
     }
 
     fn resolve_imports(&mut self, module: &'a Module) {
@@ -313,6 +338,7 @@ impl<'a> Checker<'a> {
         if !self.is_public(item) && module != self.module {
             let keyword = match item {
                 Item::Struct(id) => self.structs[id.0].noun(),
+                Item::Template(id) => self.templates[id.0].declaration.noun(),
                 _ => "fn",
             };
             self.diagnostics.push(
@@ -333,6 +359,7 @@ impl<'a> Checker<'a> {
             Item::Generic(id) => self.generics[id.0].body.function.is_public,
             Item::Memory(..) => true,
             Item::Struct(id) => self.structs[id.0].is_public,
+            Item::Template(id) => self.templates[id.0].declaration.is_public(),
         }
     }
 
@@ -361,7 +388,7 @@ impl<'a> Checker<'a> {
 
     // Types
 
-    fn resolve_fields(&mut self, id: StructId, declaration: &'a ast::Struct) {
+    pub(super) fn fields(&mut self, declaration: &'a ast::Struct) -> Vec<Field<'a>> {
         if declaration.fields.is_empty() {
             self.error(declaration.name.span, "a struct needs at least one field");
         }
@@ -386,10 +413,14 @@ impl<'a> Checker<'a> {
                 ty,
             });
         }
-        self.structs[id.0].fields = fields;
+        fields
     }
 
-    fn resolve_variants(&mut self, id: StructId, declaration: &'a ast::Enum) {
+    /// The values of all variants, and the variants.
+    pub(super) fn variants(
+        &mut self,
+        declaration: &'a ast::Enum,
+    ) -> (Vec<Field<'a>>, Vec<Variant<'a>>) {
         if declaration.variants.is_empty() {
             self.error(declaration.name.span, "an enum needs at least one variant");
         }
@@ -429,13 +460,12 @@ impl<'a> Checker<'a> {
                 values: start..fields.len(),
             });
         }
-        self.structs[id.0].fields = fields;
-        self.structs[id.0].variants = Some(variants);
+        (fields, variants)
     }
 
     /// Counts the values in a struct, itself included, and reports structs that
     /// contain themselves or are too large. `depth` counts the structs around it.
-    fn size_of(&mut self, id: StructId, depth: usize) -> usize {
+    pub(super) fn size_of(&mut self, id: StructId, depth: usize) -> usize {
         if let Size::Known(size) = self.structs[id.0].size {
             return size;
         }
@@ -477,14 +507,11 @@ impl<'a> Checker<'a> {
         total
     }
 
-    fn report_in_struct(&mut self, id: StructId, diagnostic: Diagnostic) {
-        let module = self.structs[id.0].module;
-        self.reported.push((module, diagnostic));
-    }
-
     fn resolve_signature(&mut self, body: Body<'a>) -> Signature {
         let function = body.function;
         self.module = body.module;
+        let names = function.types.iter();
+        self.type_arguments = names.map(|name| (name.text.as_str(), None)).collect();
         let params: Vec<_> = function
             .params
             .iter()
@@ -510,8 +537,15 @@ impl<'a> Checker<'a> {
                 self.reject_private(result, written, &user);
             }
         }
+        self.type_arguments.clear();
+        if function.linkage != ast::Linkage::Aion && !function.types.is_empty() {
+            let message = "a function that takes types has no name for C";
+            self.error(function.types[0].span, message);
+        }
         let returns_value = result.is_some_and(|ty| ty != Type::Void);
-        if is_main && (returns_value || !params.is_empty()) {
+        if is_main && !function.types.is_empty() {
+            self.error(function.types[0].span, "`main` cannot take types");
+        } else if is_main && (returns_value || !params.is_empty()) {
             self.error(
                 function.name.span,
                 "`main` cannot take parameters or return a value",
@@ -524,6 +558,7 @@ impl<'a> Checker<'a> {
             params,
             result: result.filter(|_| !is_pending),
             is_pending,
+            arguments: Vec::new(),
         }
     }
 
@@ -560,12 +595,18 @@ impl<'a> Checker<'a> {
     /// Reports a struct that `user`, which is public, would give to files that
     /// cannot use it.
     fn reject_private(&mut self, ty: Option<Type>, written: &ast::TypeRef, user: &str) {
+        for part in written.args.iter().chain(written.element.as_deref()) {
+            // Its errors are those of the whole type.
+            let errors = self.diagnostics.len();
+            let ty = self.resolve_type(part);
+            self.diagnostics.truncate(errors);
+            self.reject_private(ty, part, user);
+        }
         let Some(Type::Struct(id)) = ty.map(|ty| self.innermost(ty)) else {
             return;
         };
-        let mut written = written;
-        while let Some(element) = &written.element {
-            written = element;
+        if self.structs[id.0].name.text != written.name.text {
+            return;
         }
         if !self.structs[id.0].is_public {
             let name = &written.name.text;
@@ -619,19 +660,24 @@ impl<'a> Checker<'a> {
             self.check_later(ty, element.name.span)?;
             return Some(ty);
         }
-        if let Some((name, given)) = self.type_argument {
-            if ty.name.text == name {
-                return Some(given);
+        let name = &ty.name;
+        if ty.module.is_none() {
+            let mut arguments = self.type_arguments.iter();
+            if let Some(&(_, given)) = arguments.find(|(other, _)| *other == name.text) {
+                if !ty.args.is_empty() {
+                    self.error(name.span, format!("`{}` takes no types", name.text));
+                    return None;
+                }
+                return given;
             }
         }
-        let name = &ty.name;
         if name.text == MARKER {
             self.complete_types(ty.module.as_ref());
         }
         let is_list = name.text == LIST && ty.module.is_none() && self.item_named(LIST).is_none();
         let is_map = name.text == MAP && ty.module.is_none() && self.item_named(MAP).is_none();
         if is_map {
-            let (Some(key), Some(value)) = (&ty.key, &ty.element) else {
+            let [key, value] = ty.args.as_slice() else {
                 self.diagnostics.push(
                     Diagnostic::error(name.span, "a `map` needs the types of its keys and values")
                         .with_help("write them in brackets, as in `map[string, bool]`"),
@@ -643,19 +689,15 @@ impl<'a> Checker<'a> {
             let key = self.valid_key(key?, key_span)?;
             return Some(self.map_of(key, value?));
         }
-        if let Some(element) = &ty.element {
-            if is_list && ty.key.is_some() {
+        if is_list {
+            if let [element] = ty.args.as_slice() {
+                let element = self.value_type(element)?;
+                return Some(self.list_of(element));
+            }
+            if !ty.args.is_empty() {
                 self.error(name.span, "a `list` has a single type of elements");
                 return None;
             }
-            if !is_list {
-                self.error(name.span, format!("`{}` has no elements", name.text));
-                return None;
-            }
-            let element = self.value_type(element)?;
-            return Some(self.list_of(element));
-        }
-        if is_list {
             let example = self.show(self.default_int());
             self.diagnostics.push(
                 Diagnostic::error(name.span, "a `list` needs the type of its elements")
@@ -669,6 +711,9 @@ impl<'a> Checker<'a> {
                 return None;
             };
             self.item_of(target, name)?
+        } else if let (Some(_), false) = (Type::from_name(&name.text), ty.args.is_empty()) {
+            self.error(name.span, format!("`{}` takes no types", name.text));
+            return None;
         } else if let Some(ty) = Type::from_name(&name.text) {
             if ty == Type::String {
                 self.uses_string(name.span);
@@ -691,7 +736,16 @@ impl<'a> Checker<'a> {
             return None;
         };
         match item {
+            Item::Struct(_) if !ty.args.is_empty() => {
+                self.error(name.span, format!("`{}` takes no types", name.text));
+                None
+            }
             Item::Struct(id) => Some(Type::Struct(id)),
+            Item::Template(id) => {
+                let names = self.templates[id.0].declaration.types();
+                let types = self.given_types(name, names, &ty.args)?;
+                self.instantiate(id, types, name.span)
+            }
             Item::Function(_) | Item::Generic(_) | Item::Memory(..) => {
                 self.error(
                     name.span,
@@ -754,10 +808,15 @@ impl<'a> Checker<'a> {
             }
             Type::Struct(id) => {
                 let found = &self.structs[id.0];
-                if found.module == self.module {
-                    return found.name.text.clone();
+                let mut shown = found.name.text.clone();
+                if found.module != self.module {
+                    shown = format!("{}.{shown}", self.modules[found.module].name);
                 }
-                format!("{}.{}", self.modules[found.module].name, found.name.text)
+                if !found.arguments.is_empty() {
+                    let types: Vec<_> = found.arguments.iter().map(|ty| self.show(*ty)).collect();
+                    shown += &format!("[{}]", types.join(", "));
+                }
+                shown
             }
         }
     }

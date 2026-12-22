@@ -95,7 +95,7 @@ pub struct Function {
     /// Whether calls need an `unsafe` block, which its own body then is.
     pub is_unsafe: bool,
     pub name: Name,
-    /// The names of the types it takes, as in `fn alloc<T>`. Only in the library.
+    /// The names of the types it takes, as in `fn first[T]`. The library writes `<T>`.
     pub types: Vec<Name>,
     pub params: Vec<Param>,
     /// The type after `->`, if written.
@@ -146,6 +146,8 @@ pub struct Struct {
     /// Whether other files may use it.
     pub is_public: bool,
     pub name: Name,
+    /// The names of the types it takes, as in `struct Box[T]`.
+    pub types: Vec<Name>,
     pub fields: Vec<Field>,
 }
 
@@ -162,6 +164,8 @@ pub struct Enum {
     /// Whether other files may use it.
     pub is_public: bool,
     pub name: Name,
+    /// The names of the types it takes, as in `enum Maybe[T]`.
+    pub types: Vec<Name>,
     pub variants: Vec<Variant>,
 }
 
@@ -185,10 +189,9 @@ pub struct TypeRef {
     pub pointers: usize,
     pub module: Option<Name>,
     pub name: Name,
-    /// The first of two types in brackets, as in `map[string, int]`.
-    pub key: Option<Box<TypeRef>>,
-    /// The only or last type in brackets after the name, or that of the elements of an
-    /// array or a view.
+    /// The types in brackets after the name, as in `map[string, int]`.
+    pub args: Vec<TypeRef>,
+    /// The type of the elements of an array or a view, or of the result of a function.
     pub element: Option<Box<TypeRef>>,
     pub shape: Shape,
     /// The types of the parameters of a function.
@@ -230,11 +233,70 @@ impl std::fmt::Display for TypeRef {
                 Shape::View => return write!(f, "[]{element}"),
             }
         }
-        match (&self.key, &self.element) {
-            (Some(key), Some(element)) => write!(f, "[{key}, {element}]"),
-            (_, Some(element)) => write!(f, "[{element}]"),
-            (_, None) => Ok(()),
+        if self.args.is_empty() {
+            return Ok(());
         }
+        let args: Vec<_> = self.args.iter().map(TypeRef::to_string).collect();
+        write!(f, "[{}]", args.join(", "))
+    }
+}
+
+impl TypeRef {
+    /// A type that is only a name.
+    pub fn named(name: Name) -> Self {
+        Self {
+            pointers: 0,
+            module: None,
+            name,
+            args: Vec::new(),
+            element: None,
+            shape: Shape::Named,
+            params: Vec::new(),
+        }
+    }
+
+    /// The type that an expression such as `Box[int]` or `geometry.Point` names, if it can
+    /// name one. Until its names are known, `Box[int]` looks like an element of a list.
+    pub fn from_expr(expr: &Expr) -> Option<Self> {
+        let named = |text: &String| Name {
+            text: text.clone(),
+            span: expr.span,
+        };
+        Some(match &expr.kind {
+            ExprKind::Name(text) => Self::named(named(text)),
+            ExprKind::Field { base, name } => match &base.kind {
+                ExprKind::Name(module) => Self {
+                    module: Some(Name {
+                        text: module.clone(),
+                        span: base.span,
+                    }),
+                    ..Self::named(name.clone())
+                },
+                _ => return None,
+            },
+            ExprKind::Index { base, index } => {
+                let ty = Self::from_expr(base)?;
+                if ty.pointers > 0 || !ty.args.is_empty() {
+                    return None;
+                }
+                let args = match &index.kind {
+                    ExprKind::Types(types) => types.clone(),
+                    _ => vec![Self::from_expr(index)?],
+                };
+                Self { args, ..ty }
+            }
+            ExprKind::Unary {
+                op: UnaryOp::Deref,
+                operand,
+            } => {
+                let ty = Self::from_expr(operand)?;
+                Self {
+                    pointers: ty.pointers + 1,
+                    ..ty
+                }
+            }
+            _ => return None,
+        })
     }
 }
 
@@ -405,12 +467,15 @@ pub enum ExprKind {
         lhs: Box<Expr>,
         rhs: Box<Expr>,
     },
+    /// Types in the brackets of an `Index`, if they cannot be an expression, as in
+    /// `Pair[int, string]`.
+    Types(Vec<TypeRef>),
     Call {
         /// The names before `callee`, such as `math` in `math.square(2)`. There
         /// are at most two.
         path: Vec<Name>,
         callee: Name,
-        /// The types given to it, as in `alloc::<u8>(4)`.
+        /// The types given to it, as in `first[int](items)` or `alloc::<u8>(4)`.
         types: Vec<TypeRef>,
         args: Vec<Arg>,
     },

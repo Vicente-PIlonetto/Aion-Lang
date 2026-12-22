@@ -21,7 +21,8 @@ import         = "import", path,
 path           = identifier, { ".", identifier } ;
 
 (* A function without a type gives nothing. *)
-function       = [ visibility ], [ "extern", '"C"', [ "section", string ] ], [ "unsafe" ], "fn", [ type ], identifier, "(", [ parameters ], ")", [ "throws" ], block ;
+function       = [ visibility ], [ "extern", '"C"', [ "section", string ] ], [ "unsafe" ], "fn", [ type ], identifier, [ type names ],
+                 "(", [ parameters ], ")", [ "throws" ], block ;
 
 variable       = declaration, terminator ;                 (* only at the low level *)
 
@@ -37,14 +38,16 @@ parameters     = parameter, { ",", parameter }, [ "," ] ;
 parameter      = identifier, ":", type, [ default ] ;
 default        = "=", expression ;    (* a number, "true", "false" or a string *)
 type           = { "*" }, plain type ;                     (* "*" only at the low level *)
-plain type     = [ identifier, "." ], identifier | "list", "[", type, "]"
+plain type     = [ identifier, "." ], identifier, [ types ]
                | "[", type, ";", integer, "]" | "[", "]", type    (* only at the low level *)
                | "fn", [ type ], "(", [ type, { ",", type }, [ "," ] ], ")" ;    (* same *)
-struct         = [ visibility ], "struct", identifier, "{", { ";" },
+struct         = [ visibility ], "struct", identifier, [ type names ], "{", { ";" },
                  { field, field end, { ";" } }, "}" ;
+type names     = "[", identifier, { ",", identifier }, "]" ;    (* of the types it takes *)
+types          = "[", type, { ",", type }, "]" ;
 field          = [ visibility ], identifier, ":", type ;
 field end      = "," | terminator ;
-enum           = [ visibility ], "enum", identifier, "{", { ";" },
+enum           = [ visibility ], "enum", identifier, [ type names ], "{", { ";" },
                  { variant, field end, { ";" } }, "}" ;
 variant        = identifier, [ "(", value, { ",", value }, [ "," ], ")" ] ;
 value          = identifier, ":", type ;
@@ -88,7 +91,9 @@ sum            = product, { ( "+" | "-" ), product } ;
 product        = converted, { ( "*" | "/" | "%" ), converted } ;
 converted      = unary, { "as", type } ;                  (* "as" only at the low level *)
 unary          = { "-" | "!" | "*" | "&" }, postfix ;      (* "*" and "&" only at the low level *)
-postfix        = primary, { ".", identifier, [ arguments ] | parse | "[", ( expression | slice ), "]" } ;
+postfix        = primary, { ".", identifier, [ arguments ] | parse | "[", ( expression | slice ), "]"
+                 | types, [ arguments ] } ;    (* as in "Maybe[int].None"; types only after the name of
+                                                  what takes them, where "[" is no index *)
 slice          = [ expression ], "..", [ expression ] ;
 parse          = ".", "parse", ":", ":", "<", type, ">", "(", ")" ;   (* only at the low level *)
 primary        = integer | float | string | bytes | "true" | "false" | "null" | identifier | call
@@ -121,10 +126,11 @@ argument       = [ identifier, ":" ], expression ;
    keyword that begins a statement. Every line of a block has the same indentation. *)
 program        = { ";" }, [ namespace, { ";" } ], { import, { ";" } },
                  { ( function | struct | enum | statement ), { ";" } }, end of file ;
-function       = [ visibility ], "fn", identifier, "(", [ parameters ], ")", [ "->", type ], block ;
-struct         = [ visibility ], "struct", identifier, ":", indent,
+function       = [ visibility ], "fn", identifier, [ type names ], "(", [ parameters ], ")",
+                 [ "->", type ], block ;
+struct         = [ visibility ], "struct", identifier, [ type names ], ":", indent,
                  { field, field end, { ";" } }, dedent ;
-enum           = [ visibility ], "enum", identifier, ":", indent,
+enum           = [ visibility ], "enum", identifier, [ type names ], ":", indent,
                  { variant, field end, { ";" } }, dedent ;
 parameter      = identifier, [ ":", type ], [ default ] ;
 assignment     = place, ( "=" | "+=" | "-=" | "*=" | "/=" | "//=" | "%=" ), expression

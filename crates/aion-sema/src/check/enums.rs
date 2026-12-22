@@ -6,6 +6,7 @@
 use std::collections::HashSet;
 
 use super::items::Item;
+use super::templates::TemplateId;
 use super::{Branches, Checker, LocalKind, MARKER};
 use crate::hir::{self, CompareOp, Local, LocalId, StructId, Type};
 use aion_ast as ast;
@@ -17,6 +18,7 @@ pub(super) const TAG: Type = Type::unsigned(32);
 /// What a name before a dot refers to, as far as types go.
 enum Owner {
     Type(StructId),
+    Template(TemplateId),
     NotAType,
     /// Wrong and already reported.
     Invalid,
@@ -47,9 +49,13 @@ impl<'a> Checker<'a> {
         name: &ast::Name,
         args: Option<&[ast::Arg]>,
         span: Span,
+        wanted: Option<Type>,
     ) -> Option<Option<(hir::ExprKind, Type)>> {
         let checked = match self.owner(path) {
             Owner::NotAType => return None,
+            Owner::Template(id) => {
+                return Some(self.template_variant(id, name, args, span, wanted));
+            }
             Owner::Invalid => None,
             Owner::Type(id) => self.variant_index(id, name).map(|index| (id, index)),
         };
@@ -57,7 +63,26 @@ impl<'a> Checker<'a> {
             self.unused_arguments(args.unwrap_or_default());
             return Some(None);
         };
-        Some(self.create_variant(id, index, args, span))
+        Some(self.create_variant(id, index, args, None, span))
+    }
+
+    /// Checks `Maybe[int].None`, where `ty` is what is before the last dot, if it is right.
+    pub(super) fn variant_of(
+        &mut self,
+        ty: Option<Type>,
+        name: &ast::Name,
+        args: Option<&[ast::Arg]>,
+        span: Span,
+    ) -> Option<(hir::ExprKind, Type)> {
+        let found = match ty {
+            Some(Type::Struct(id)) => self.variant_index(id, name).map(|index| (id, index)),
+            _ => None,
+        };
+        let Some((id, index)) = found else {
+            self.unused_arguments(args.unwrap_or_default());
+            return None;
+        };
+        self.create_variant(id, index, args, None, span)
     }
 
     fn owner(&mut self, path: &[&ast::Name]) -> Owner {
@@ -79,11 +104,12 @@ impl<'a> Checker<'a> {
         };
         match item {
             Some(Item::Struct(id)) => Owner::Type(id),
+            Some(Item::Template(id)) => Owner::Template(id),
             _ => Owner::NotAType,
         }
     }
 
-    fn variant_index(&mut self, id: StructId, name: &ast::Name) -> Option<usize> {
+    pub(super) fn variant_index(&mut self, id: StructId, name: &ast::Name) -> Option<usize> {
         let shown = self.show(Type::Struct(id));
         let Some(variants) = &self.structs[id.0].variants else {
             self.error(name.span, format!("struct `{shown}` has no variants"));
@@ -111,7 +137,7 @@ impl<'a> Checker<'a> {
         info.fields[values].iter().map(|field| field.ty).collect()
     }
 
-    /// The name of a variant and, as an example, how to write its values.
+    /// The name of a variant and those of its values.
     fn variant_names(&self, id: StructId, index: usize) -> (String, String) {
         let info = &self.structs[id.0];
         let Some(variant) = info.variants.as_ref().map(|variants| &variants[index]) else {
@@ -121,9 +147,7 @@ impl<'a> Checker<'a> {
             .iter()
             .map(|field| field.name.text.as_str())
             .collect();
-        let name = variant.name.text.clone();
-        let example = format!("{name}({})", values.join(", "));
-        (name, example)
+        (variant.name.text.clone(), values.join(", "))
     }
 
     /// Where a variant's values start among the fields of the HIR struct.
@@ -132,26 +156,23 @@ impl<'a> Checker<'a> {
         1 + variants.map_or(0, |variants| variants[index].values.start)
     }
 
-    fn create_variant(
+    /// `checked` has the values of the arguments if finding the types of the enum has
+    /// already checked them.
+    pub(super) fn create_variant(
         &mut self,
         id: StructId,
         index: usize,
         args: Option<&[ast::Arg]>,
+        checked: Option<Vec<Option<hir::Expr>>>,
         span: Span,
     ) -> Option<(hir::ExprKind, Type)> {
         let ty = Type::Struct(id);
         let shown = self.show(ty);
         let types = self.variant_types(id, index);
-        let (name, example) = self.variant_names(id, index);
+        let (name, values) = self.variant_names(id, index);
         let args = match args {
             None if !types.is_empty() => {
-                self.diagnostics.push(
-                    Diagnostic::error(
-                        span,
-                        format!("variant `{name}` of `{shown}` needs its values"),
-                    )
-                    .with_help(format!("write them, as in `{example}`")),
-                );
+                self.needs_values(&name, &shown, &values, span);
                 return None;
             }
             Some(args) if types.is_empty() => {
@@ -161,7 +182,14 @@ impl<'a> Checker<'a> {
             }
             args => args.unwrap_or_default(),
         };
-        let values = self.typed_arguments(&name, args, &types, span)?;
+        let values = match checked {
+            None => self.typed_arguments(&name, args, &types, span)?,
+            Some(checked) => {
+                let values = checked.into_iter().zip(types);
+                let values: Vec<_> = values.map(|(value, ty)| self.expect(value, ty)).collect();
+                values.into_iter().collect::<Option<Vec<_>>>()?
+            }
+        };
         let first = self.first_value(id, index);
         let tag = hir::Expr {
             kind: hir::ExprKind::Int(index as i128),
@@ -178,7 +206,17 @@ impl<'a> Checker<'a> {
         Some((hir::ExprKind::Struct(fields), ty))
     }
 
-    fn no_values(&mut self, name: &str, shown: &str, span: Span) {
+    pub(super) fn needs_values(&mut self, name: &str, shown: &str, values: &str, span: Span) {
+        self.diagnostics.push(
+            Diagnostic::error(
+                span,
+                format!("variant `{name}` of `{shown}` needs its values"),
+            )
+            .with_help(format!("write them, as in `{name}({values})`")),
+        );
+    }
+
+    pub(super) fn no_values(&mut self, name: &str, shown: &str, span: Span) {
         self.diagnostics.push(
             Diagnostic::error(
                 span,

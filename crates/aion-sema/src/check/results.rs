@@ -13,6 +13,9 @@ use crate::hir::{self, FunctionId, Type};
 use aion_ast as ast;
 use aion_diagnostics::{Diagnostic, Span};
 
+/// How the errors about types that are not known begin.
+const NOTHING_TELLS: &str = "nothing tells";
+
 /// A function to check.
 #[derive(Clone, Copy)]
 pub(super) struct Body<'a> {
@@ -174,7 +177,20 @@ impl Checker<'_> {
             ),
         };
         let signature = signature.clone();
-        self.function(body, id, &signature)
+        let types = signature.arguments.iter().copied().map(Some);
+        let types = types.chain(std::iter::repeat(None));
+        let names = body.function.types.iter().map(|name| name.text.as_str());
+        self.type_arguments = names.zip(types).collect();
+        let hidden = self.empty_lists.hidden.len();
+        let function = self.function(body, id, &signature);
+        self.type_arguments.clear();
+        if id.is_none() && !body.function.types.is_empty() {
+            // The versions know the types that nothing tells here.
+            self.diagnostics
+                .retain(|error| !error.message.starts_with(NOTHING_TELLS));
+            self.empty_lists.hidden.truncate(hidden);
+        }
+        function
     }
 
     /// Whether the result type of the current function is left out and not found.

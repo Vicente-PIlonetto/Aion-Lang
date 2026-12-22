@@ -253,7 +253,7 @@ impl<'a> Checker<'a> {
     ) -> Option<hir::Expr> {
         let errors = self.diagnostics.len();
         let span = base.span.to(name.span);
-        let field = self.field(base, name, span);
+        let field = self.field(base, name, span, None);
         if let Some((kind, ty @ Type::Function(_))) = field {
             return Some(hir::Expr { kind, ty, span });
         }

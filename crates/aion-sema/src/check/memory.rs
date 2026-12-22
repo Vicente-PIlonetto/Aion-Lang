@@ -114,9 +114,10 @@ impl<'a> Checker<'a> {
         given: Option<Type>,
         written: &ast::TypeRef,
     ) -> Option<Type> {
-        self.type_argument = given.map(|ty| (name, ty));
+        let names = given.map(|ty| (name, Some(ty))).into_iter().collect();
+        let outside = std::mem::replace(&mut self.type_arguments, names);
         let ty = self.resolve_type(written);
-        self.type_argument = None;
+        self.type_arguments = outside;
         ty
     }
 }

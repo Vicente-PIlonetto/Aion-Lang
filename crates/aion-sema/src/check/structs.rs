@@ -76,41 +76,33 @@ impl Place {
 }
 
 impl Checker<'_> {
-    /// Checks a call such as `Point(x: 1, y: 2)`.
+    /// Checks a call such as `Point(x: 1, y: 2)`. `checked` has the values of the arguments
+    /// if finding the types of the struct has already checked them.
     pub(super) fn construct(
         &mut self,
         id: StructId,
         args: &[ast::Arg],
+        mut checked: Option<Vec<Option<hir::Expr>>>,
         span: Span,
     ) -> Option<(hir::ExprKind, Type)> {
         let ty = Type::Struct(id);
         let shown = self.show(ty);
         if let Some(variants) = &self.structs[id.0].variants {
-            let example = variants.first().map_or("...", |variant| &variant.name.text);
-            let help = format!("write one, as in `{shown}.{example}`");
-            let message = format!("`{shown}` is an enum, so one of its variants must be named");
-            self.diagnostics
-                .push(Diagnostic::error(span, message).with_help(help));
-            self.unused_arguments(args);
+            let example = variants.first().map(|variant| variant.name.text.as_str());
+            self.needs_variant(&shown, example.unwrap_or("..."), args, span);
             return None;
         }
         let count = self.structs[id.0].fields.len();
         let mut given = vec![false; count];
         let mut is_unnamed = false;
         let mut values = Vec::new();
-        for arg in args {
+        for (place, arg) in args.iter().enumerate() {
             let Some(name) = &arg.name else {
                 if !is_unnamed {
                     let first = self.structs[id.0].fields.first();
                     let example = first.map_or("name", |field| &field.name.text);
-                    let help = format!("write the names, as in `{example}: ...`");
-                    self.diagnostics.push(
-                        Diagnostic::error(
-                            arg.value.span,
-                            format!("the fields of `{shown}` must be given by name"),
-                        )
-                        .with_help(help),
-                    );
+                    let example = example.to_string();
+                    self.needs_field_name(&shown, &example, arg.value.span);
                 }
                 is_unnamed = true;
                 if matches!(&arg.value.kind, ast::ExprKind::Name(name) if name == MARKER) {
@@ -124,7 +116,10 @@ impl Checker<'_> {
             };
             let index = self.field_index(id, name);
             let wanted = index.and_then(|index| self.structs[id.0].fields[index].ty);
-            let value = self.expr(&arg.value, wanted);
+            let value = match &mut checked {
+                Some(values) => values[place].take(),
+                None => self.expr(&arg.value, wanted),
+            };
             let value = self.expect(value, wanted);
             if let Some(index) = index {
                 if given[index] {
@@ -149,28 +144,56 @@ impl Checker<'_> {
                 return None;
             }
         }
-        let missing: Vec<String> = info
+        let missing: Vec<&str> = info
             .fields
             .iter()
             .zip(&given)
             .filter(|(_, given)| !**given)
-            .map(|(field, _)| format!("`{}`", field.name.text))
+            .map(|(field, _)| field.name.text.as_str())
             .collect();
         if !missing.is_empty() && !is_unnamed {
-            let (noun, verb) = if missing.len() == 1 {
-                ("field", "has")
-            } else {
-                ("fields", "have")
-            };
-            let missing = missing.join(", ");
-            self.error(
-                span,
-                format!("{noun} {missing} of `{shown}` {verb} no value"),
-            );
+            self.missing_fields(&shown, &missing, span);
             return None;
         }
         let values = values.into_iter().collect::<Option<Vec<_>>>()?;
         Some((hir::ExprKind::Struct(values), ty))
+    }
+
+    pub(super) fn needs_variant(
+        &mut self,
+        shown: &str,
+        example: &str,
+        args: &[ast::Arg],
+        span: Span,
+    ) {
+        let help = format!("write one, as in `{shown}.{example}`");
+        let message = format!("`{shown}` is an enum, so one of its variants must be named");
+        self.diagnostics
+            .push(Diagnostic::error(span, message).with_help(help));
+        self.unused_arguments(args);
+    }
+
+    pub(super) fn needs_field_name(&mut self, shown: &str, example: &str, span: Span) {
+        let message = format!("the fields of `{shown}` must be given by name");
+        let help = format!("write the names, as in `{example}: ...`");
+        self.diagnostics
+            .push(Diagnostic::error(span, message).with_help(help));
+    }
+
+    pub(super) fn missing_fields(&mut self, shown: &str, missing: &[&str], span: Span) {
+        let (noun, verb) = if missing.len() == 1 {
+            ("field", "has")
+        } else {
+            ("fields", "have")
+        };
+        let missing = missing.join("`, `");
+        let message = format!("{noun} `{missing}` of `{shown}` {verb} no value");
+        self.error(span, message);
+    }
+
+    pub(super) fn no_field(&mut self, shown: &str, name: &ast::Name) {
+        let message = format!("struct `{shown}` has no field `{}`", name.text);
+        self.error(name.span, message);
     }
 
     /// Checks an expression such as `point.x`.
@@ -179,9 +202,13 @@ impl Checker<'_> {
         base: &ast::Expr,
         name: &ast::Name,
         span: Span,
+        wanted: Option<Type>,
     ) -> Option<(hir::ExprKind, Type)> {
         if name.text == MARKER {
             self.complete_member(base);
+        }
+        if let Some(ty) = self.type_before(base) {
+            return self.variant_of(ty, name, None, span);
         }
         let path = match &base.kind {
             ast::ExprKind::Name(text) => Some((None, text)),
@@ -201,7 +228,7 @@ impl Checker<'_> {
                 span,
             });
             let path: Vec<_> = module.iter().chain([&owner]).collect();
-            if let Some(variant) = self.variant(&path, name, None, span) {
+            if let Some(variant) = self.variant(&path, name, None, span, wanted) {
                 return variant;
             }
         }
@@ -253,10 +280,7 @@ impl Checker<'_> {
         let index = fields.position(|field| field.name.text == name.text);
         if index.is_none() {
             let shown = self.show(Type::Struct(id));
-            self.error(
-                name.span,
-                format!("struct `{shown}` has no field `{}`", name.text),
-            );
+            self.no_field(&shown, name);
         }
         index
     }

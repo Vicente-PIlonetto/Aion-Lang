@@ -5,6 +5,7 @@
 
 use super::items::{Item, Signature};
 use super::lists::parts;
+use super::templates::{Declaration, TemplateId};
 use super::{Checker, LEN, LocalKind, Module, PRINT, PRINTLN};
 use crate::hir::{StructId, Type};
 use aion_ast as ast;
@@ -160,11 +161,14 @@ impl Checker<'_> {
             .items
             .iter()
             .chain(&names.imported)
-            .filter(|(_, item)| matches!(item, Item::Struct(_)))
+            .filter(|(_, item)| matches!(item, Item::Struct(_) | Item::Template(_)))
             .map(|(name, item)| self.describe(name, *item))
             .collect();
         for item in &mut found {
             item.takes_values = None;
+        }
+        for (name, _) in &self.type_arguments {
+            found.push(Completion::new(*name, "type", ""));
         }
         for name in names.modules.keys() {
             found.push(Completion::new(*name, "module", ""));
@@ -210,6 +214,15 @@ impl Checker<'_> {
         };
         if let Some(Item::Struct(id)) = item {
             return self.complete_variants(id);
+        }
+        if let Some(Item::Template(id)) = item {
+            return self.complete_template(id);
+        }
+        if let Some(ty) = self.type_before(base) {
+            if let Some(Type::Struct(id)) = ty {
+                self.complete_variants(id);
+            }
+            return;
         }
         // The same condition as in `Checker::assignable`, which would report an error.
         let can_change = parts(base).is_some_and(|(variable, _)| {
@@ -328,6 +341,26 @@ impl Checker<'_> {
         self.offer(fields);
     }
 
+    /// Offers the variants of an enum that takes types.
+    fn complete_template(&mut self, id: TemplateId) {
+        let Declaration::Enum(declaration) = self.templates[id.0].declaration else {
+            return;
+        };
+        let variants = declaration.variants.iter().map(|variant| {
+            let name = &variant.name.text;
+            if variant.values.is_empty() {
+                return Completion::new(name, "variant", "");
+            }
+            let values = variant.values.iter();
+            let values: Vec<_> = values
+                .map(|value| format!("{}: {}", value.name.text, value.ty))
+                .collect();
+            let detail = format!("{name}({})", values.join(", "));
+            Completion::new(name, "variant", detail).called(true)
+        });
+        self.offer(variants.collect());
+    }
+
     /// Offers the variants of an enum.
     pub(super) fn complete_variants(&mut self, id: StructId) {
         let info = &self.structs[id.0];
@@ -371,6 +404,19 @@ impl Checker<'_> {
                 (generic.body.function, &generic.signature)
             }
             Item::Memory(..) => unreachable!("described above"),
+            Item::Template(id) => {
+                let declaration = self.templates[id.0].declaration;
+                let noun = declaration.noun();
+                let types = declaration.types().iter().map(|name| name.text.as_str());
+                let types: Vec<_> = types.collect();
+                let detail = format!("{noun} {name}[{}]", types.join(", "));
+                let item = Completion::new(name, noun, detail);
+                return if noun == "struct" {
+                    item.called(true)
+                } else {
+                    item
+                };
+            }
             Item::Struct(id) => {
                 let noun = self.structs[id.0].noun();
                 let item = Completion::new(name, noun, format!("{noun} {name}"));

@@ -1428,7 +1428,7 @@ fn lists_have_elements_of_one_type() {
             "nothing tells the type of the elements of this list",
         ),
         ("a: list = [1]", "a `list` needs the type of its elements"),
-        ("a: int[int] = 1", "`int` has no elements"),
+        ("a: int[int] = 1", "`int` takes no types"),
         (
             "a: list[void] = []",
             "`void` can only be used as a result type",

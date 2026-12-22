@@ -310,6 +310,9 @@ impl<'a> Checker<'a> {
         if text == MARKER {
             self.complete_member(base);
         }
+        if let Some(ty) = self.type_before(base) {
+            return self.variant_of(ty, name, Some(args), span);
+        }
         match text {
             "contains" | "find" => return self.search(base, name, args, span),
             "get" | "keys" | "values" => {

@@ -196,21 +196,16 @@ impl<'a> Checker<'a> {
             self.complete_errors();
             return (None, None);
         }
-        let is_type = matches!(self.item_named(&alone.text), Some(Item::Struct(_)));
+        let is_type = matches!(
+            self.item_named(&alone.text),
+            Some(Item::Struct(_) | Item::Template(_))
+        );
         // The name of a type that is misspelled would become a variable, and the handler
         // would take every error.
         if !is_type && !alone.text.starts_with(|c: char| c.is_uppercase()) {
             return (None, name);
         }
-        let ty = self.value_type(&ast::TypeRef {
-            pointers: 0,
-            shape: ast::Shape::Named,
-            params: Vec::new(),
-            module: None,
-            name: alone.clone(),
-            key: None,
-            element: None,
-        });
+        let ty = self.value_type(&ast::TypeRef::named(alone.clone()));
         (Some(self.handled_type(ty, alone.span)), None)
     }
 

@@ -17,6 +17,10 @@ fn errors(text: &str) -> Vec<String> {
 /// Prints an expression as an S-expression, which makes grouping visible.
 fn show(e: &Expr) -> String {
     match &e.kind {
+        ExprKind::Types(types) => {
+            let types: Vec<_> = types.iter().map(ToString::to_string).collect();
+            types.join(", ")
+        }
         ExprKind::Int(n) => n.to_string(),
         ExprKind::Float(n) => format!("{n:?}"),
         ExprKind::Bool(b) => b.to_string(),

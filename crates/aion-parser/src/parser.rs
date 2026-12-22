@@ -402,43 +402,30 @@ impl<'a> Parser<'a> {
         if self.at(&TokenKind::Fn) {
             return self.function_type();
         }
-        let name = self.name("a type")?;
+        let mut name = self.name("a type")?;
+        let mut module = None;
         if self.at(&TokenKind::Dot) && !self.peek().newline_before {
             self.bump();
-            return Ok(TypeRef {
-                pointers: 0,
-                module: Some(name),
-                name: self.name("a type")?,
-                key: None,
-                element: None,
-                shape: Shape::Named,
-                params: Vec::new(),
-            });
+            module = Some(std::mem::replace(&mut name, self.name("a type")?));
         }
-        let mut key = None;
-        let mut element = None;
+        let mut args = Vec::new();
         if self.at(&TokenKind::LBracket) && !self.peek().newline_before {
             let open = self.bump().span;
             if self.nesting == MAX_NESTING {
                 return Err(too_complex(open));
             }
             self.nesting += 1;
-            element = Some(Box::new(self.type_ref()?));
-            if self.eat(&TokenKind::Comma) {
-                key = element;
-                element = Some(Box::new(self.type_ref()?));
+            args.push(self.type_ref()?);
+            while self.eat(&TokenKind::Comma) {
+                args.push(self.type_ref()?);
             }
             self.nesting -= 1;
             self.expect(&TokenKind::RBracket)?;
         }
         Ok(TypeRef {
-            pointers: 0,
-            module: None,
-            name,
-            key,
-            element,
-            shape: Shape::Named,
-            params: Vec::new(),
+            module,
+            args,
+            ..TypeRef::named(name)
         })
     }
 
@@ -470,7 +457,7 @@ impl<'a> Parser<'a> {
                 text: String::new(),
                 span: open,
             },
-            key: None,
+            args: Vec::new(),
             element: Some(Box::new(element)),
             shape,
             params: Vec::new(),
@@ -500,7 +487,7 @@ impl<'a> Parser<'a> {
                 text: String::new(),
                 span: start,
             },
-            key: None,
+            args: Vec::new(),
             element: result,
             shape: Shape::Function,
             params,
@@ -602,12 +589,28 @@ impl<'a> Parser<'a> {
         let is_public = self.visibility()?;
         self.expect(&TokenKind::Struct)?;
         let name = self.name("a struct name")?;
+        let types = self.type_names()?;
         let fields = self.in_block(|parser, _| parser.fields())?;
         Ok(Struct {
             is_public,
             name,
+            types,
             fields,
         })
+    }
+
+    /// Parses the names of the types that something takes, as in `[K, V]`.
+    fn type_names(&mut self) -> Parse<Vec<Name>> {
+        let mut names = Vec::new();
+        if self.at(&TokenKind::LBracket) && !self.peek().newline_before {
+            self.bump();
+            names.push(self.name("a name for a type")?);
+            while self.eat(&TokenKind::Comma) {
+                names.push(self.name("a name for a type")?);
+            }
+            self.expect(&TokenKind::RBracket)?;
+        }
+        Ok(names)
     }
 
     fn fields(&mut self) -> Parse<Vec<Field>> {
@@ -651,10 +654,12 @@ impl<'a> Parser<'a> {
         let is_public = self.visibility()?;
         self.expect(&TokenKind::Enum)?;
         let name = self.name("an enum name")?;
+        let types = self.type_names()?;
         let variants = self.in_block(|parser, _| parser.variants())?;
         Ok(Enum {
             is_public,
             name,
+            types,
             variants,
         })
     }
@@ -770,10 +775,27 @@ impl<'a> Parser<'a> {
             || self.at(&TokenKind::LBracket)
             || self.at(&TokenKind::Fn)
             || matches!(self.peek().kind, TokenKind::Ident(_))
+                && !self.at_name_with_types()
                 && matches!(
                     next,
                     TokenKind::Ident(_) | TokenKind::Dot | TokenKind::LBracket
                 )
+    }
+
+    /// Whether the name of a function and the types it takes come next, as in `first[T](`.
+    /// Before a name instead of the parenthesis, `list[int]` is the type of the result.
+    fn at_name_with_types(&self) -> bool {
+        let mut depth = 0;
+        for token in &self.tokens[self.pos + 1..] {
+            match token.kind {
+                TokenKind::LBracket => depth += 1,
+                TokenKind::RBracket => depth -= 1,
+                TokenKind::Eof => return false,
+                _ if depth == 0 => return token.kind == TokenKind::LParen,
+                _ => {}
+            }
+        }
+        false
     }
 
     fn function(&mut self) -> Parse<Function> {
@@ -802,7 +824,7 @@ impl<'a> Parser<'a> {
                     .with_help(format!("write `fn {}(...) -> {ty}`", name.text)),
             );
         }
-        let mut types = Vec::new();
+        let mut types = self.type_names()?;
         if self.is_library && self.eat(&TokenKind::Lt) {
             types.push(self.name("the name of a type")?);
             self.expect(&TokenKind::Gt)?;
@@ -1174,7 +1196,7 @@ impl<'a> Parser<'a> {
             if self.eat(&TokenKind::As) {
                 ty = Some(written);
                 name = Some(self.name("a name for the error")?);
-            } else if written.module.is_none() && written.element.is_none() {
+            } else if written.module.is_none() && written.args.is_empty() {
                 name = Some(written.name);
             } else {
                 ty = Some(written);
@@ -1810,6 +1832,11 @@ impl<'a> Parser<'a> {
             let is_index = self.bump().kind == TokenKind::LBracket;
             if is_index {
                 expr = self.index(expr)?;
+                if self.continues_with(&TokenKind::LParen) {
+                    if let Some((path, callee, types)) = callee_with_types(&expr) {
+                        expr = self.call_with(path, callee, types)?;
+                    }
+                }
                 continue;
             }
             let name = self.name("a name")?;
@@ -1847,6 +1874,21 @@ impl<'a> Parser<'a> {
     /// Parses an index or slice, after its `[`.
     fn index(&mut self, base: Expr) -> Parse<Expr> {
         self.parens += 1;
+        if let Some(types) = self.types_in_brackets() {
+            let close = self.expect(&TokenKind::RBracket)?.span;
+            self.parens -= 1;
+            let index = Expr {
+                span: types[0].name.span,
+                kind: ExprKind::Types(types),
+            };
+            return Ok(Expr {
+                span: base.span.to(close),
+                kind: ExprKind::Index {
+                    base: Box::new(base),
+                    index: Box::new(index),
+                },
+            });
+        }
         let start = if self.at_slice() {
             None
         } else {
@@ -1874,6 +1916,27 @@ impl<'a> Parser<'a> {
         })
     }
 
+    /// Parses the types before a `]` if they cannot be an index: several, or one such as
+    /// `[]u8`. Otherwise, nothing is consumed.
+    fn types_in_brackets(&mut self) -> Option<Vec<TypeRef>> {
+        let (pos, nesting, errors) = (self.pos, self.nesting, self.diagnostics.len());
+        let mut types = Vec::new();
+        while let Ok(ty) = self.type_ref() {
+            types.push(ty);
+            if !self.eat(&TokenKind::Comma) {
+                break;
+            }
+        }
+        let is_index = types.len() == 1 && types[0].shape == Shape::Named;
+        if !types.is_empty() && !is_index && self.at(&TokenKind::RBracket) {
+            return Some(types);
+        }
+        self.pos = pos;
+        self.nesting = nesting;
+        self.diagnostics.truncate(errors);
+        None
+    }
+
     /// Whether the ends of a slice are separated here. High-level files may write
     /// `:` for it, as in Python.
     fn at_slice(&self) -> bool {
@@ -1891,7 +1954,6 @@ impl<'a> Parser<'a> {
 
     /// Parses the types and arguments of a call, from its `::` or `(`.
     fn call(&mut self, path: Vec<Name>, callee: Name) -> Parse<Expr> {
-        let start = path.first().map_or(callee.span, |first| first.span);
         let mut types = Vec::new();
         if self.at_type_arguments() {
             self.pos += 3;
@@ -1901,6 +1963,12 @@ impl<'a> Parser<'a> {
                 return Err(self.unexpected("`(`"));
             }
         }
+        self.call_with(path, callee, types)
+    }
+
+    /// Parses the arguments of a call.
+    fn call_with(&mut self, path: Vec<Name>, callee: Name, types: Vec<TypeRef>) -> Parse<Expr> {
+        let start = path.first().map_or(callee.span, |first| first.span);
         let (args, end) = self.arguments()?;
         Ok(Expr {
             span: start.to(end),
@@ -2019,6 +2087,18 @@ fn short_path(expr: &Expr) -> Option<Vec<Name>> {
         }
         _ => None,
     }
+}
+
+/// What a call such as `first[int](items)` is of, from what is before its `(`: the names
+/// before the function, the function, and the types given to it.
+fn callee_with_types(expr: &Expr) -> Option<(Vec<Name>, Name, Vec<TypeRef>)> {
+    let ExprKind::Index { base, .. } = &expr.kind else {
+        return None;
+    };
+    let types = TypeRef::from_expr(expr)?.args;
+    let mut path = short_path(base)?;
+    let callee = path.pop()?;
+    Some((path, callee, types))
 }
 
 /// The part of a variable that an expression stands for, if it does.
