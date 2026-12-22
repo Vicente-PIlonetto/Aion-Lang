@@ -142,7 +142,7 @@ impl Checker<'_> {
         for name in NUMBERS.iter().chain(short) {
             found.push(Completion::new(*name, "type", ""));
         }
-        for name in ["bool", "string", "void", "list", "map"] {
+        for name in ["bool", "string", "void", "any", "list", "map"] {
             found.push(Completion::new(name, "type", ""));
         }
         self.offer(found);

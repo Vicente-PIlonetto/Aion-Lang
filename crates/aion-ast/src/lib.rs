@@ -413,6 +413,9 @@ pub enum Pattern {
     },
     /// Any expression that is not just a name. Type checking accepts literals.
     Literal(Expr),
+    /// A type that a value of type `any` can have, as in `int as n`. A type that is only a
+    /// name and gives none to the value is a `Variant`.
+    Type { ty: TypeRef, name: Option<Name> },
 }
 
 /// What an assignment changes: a variable, or a field such as `line.start.x`.

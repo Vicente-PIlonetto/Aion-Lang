@@ -118,7 +118,6 @@ pub enum TokenKind {
 /// programs that used them as names.
 const RESERVED: &[&str] = &[
     "abstract",
-    "any",
     "async",
     "await",
     "borrow",

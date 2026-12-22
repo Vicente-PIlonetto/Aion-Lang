@@ -76,7 +76,8 @@ match          = "match", expression, "{", { ";" }, { case, field end, { ";" } }
 case           = pattern, { ",", pattern }, case body ;
 case body      = "=>", ( block | statement without its terminator ) ;
 pattern        = identifier, [ "(", [ identifier, { ",", identifier }, [ "," ] ], ")" ]
-               | expression ;      (* only literals pass type checking *)
+               | expression
+               | type, [ "as", identifier ] ;      (* only literals pass type checking *)
 
 (* A terminator is a ";", or a line break before the next token. It may be
    omitted before "}" and at the end of the file. *)

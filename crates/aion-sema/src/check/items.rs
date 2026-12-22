@@ -785,6 +785,7 @@ impl<'a> Checker<'a> {
             Type::Bool => "bool".to_string(),
             Type::String => "string".to_string(),
             Type::Error => "error".to_string(),
+            Type::Any => "any".to_string(),
             Type::Void => "void".to_string(),
             Type::List(id) => format!("{LIST}[{}]", self.show(self.lists[id.0])),
             Type::Map(id) => {

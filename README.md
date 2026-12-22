@@ -88,7 +88,7 @@ stop the program with a location too, instead of giving a wrong result.
 | | Supported | Not yet |
 | --- | --- | --- |
 | **Functions** | Parameters, results, recursion | Closures, functions as values |
-| **Types** | `int`, `i8` to `u128`, `float`, `f32`, `bool`, `string`, structs, enums, lists, maps, generics | Classes |
+| **Types** | `int`, `i8` to `u128`, `float`, `f32`, `bool`, `string`, structs, enums, lists, maps, generics, `any` | Classes |
 | **Operators** | `+ - * / %`, comparisons, `&& \|\| !`, joining and interpolating strings, slices of lists, `==` on any type | |
 | **Statements** | `let`, `var`, assignment, `return`, `if`, `while`, `loop`, `for` over ranges, lists and maps, `match`, `try` with types of errors and `finally` | |
 | **Modules** | One per file, `import`, `public` functions and types | Packages |

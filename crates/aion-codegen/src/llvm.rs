@@ -50,6 +50,7 @@ declare void @aion_rt_list_close(ptr, i64)
 declare ptr @aion_rt_list_slice(ptr, i64, i64)
 declare i64 @aion_rt_list_find(ptr, ptr)
 declare i32 @aion_rt_list_equals(ptr, ptr)
+declare i32 @aion_rt_any_equals(ptr, ptr)
 declare ptr @aion_rt_list_join(ptr, ptr)
 declare void @aion_rt_list_sort(ptr)
 declare void @aion_rt_list_reverse(ptr)
@@ -70,6 +71,7 @@ declare void @aion_rt_raised(ptr, i64)
 declare ptr @aion_rt_take_error()
 declare ptr @aion_rt_error(ptr)
 declare ptr @aion_rt_string_from_error(ptr)
+declare ptr @aion_rt_string_from_any(ptr)
 declare i64 @aion_rt_int_from_string(ptr, i64, i64, ptr, i64)
 declare double @aion_rt_float_from_string(ptr, ptr, i64)
 declare float @aion_rt_f32_from_string(ptr, ptr, i64)
@@ -303,12 +305,7 @@ fn define_equality(module: &mut Module, id: StructId) -> String {
     let ty = Type::Struct(id);
     let mut body = Body::new(module);
     // The values may be as deep as memory allows.
-    let is_over = body.is_stack_over();
-    let (over, ok) = (body.label("over"), body.label("ok"));
-    body.line(&format!("br i1 {is_over}, label %{over}, label %{ok}"));
-    body.start_block(over);
-    body.panic("stack overflow while comparing two values");
-    body.start_block(ok);
+    body.check_depth("comparing two values");
     for (index, field) in fields.iter().enumerate() {
         // The first one tells the variants of an enum apart. The rest is of the same.
         let left = body.extract("%left", ty, &[index]);
@@ -334,12 +331,7 @@ fn define_text(module: &mut Module, id: StructId) -> String {
     let ty = Type::Struct(id);
     let mut body = Body::new(module);
     // The value may be as deep as memory allows.
-    let is_over = body.is_stack_over();
-    let (over, ok) = (body.label("over"), body.label("ok"));
-    body.line(&format!("br i1 {is_over}, label %{over}, label %{ok}"));
-    body.start_block(over);
-    body.panic("stack overflow while writing a value");
-    body.start_block(ok);
+    body.check_depth("writing a value");
     if data.is_enum {
         let variant = body.extract("%value", ty, &[0]);
         let mut cases = String::new();
@@ -388,7 +380,11 @@ fn define_text(module: &mut Module, id: StructId) -> String {
 /// `AionElement`: their size and how to retain, release, write and compare them.
 fn define_element(module: &mut Module, id: ListId) -> String {
     let ty = module.program.lists[id.0];
-    let equal = matches!(ty, Type::Struct(_) | Type::Array(_) | Type::View(_)).then_some(ty);
+    let equal = matches!(
+        ty,
+        Type::Struct(_) | Type::Array(_) | Type::View(_) | Type::Any
+    )
+    .then_some(ty);
     // As in `AionKind` of the runtime.
     let kind = match ty {
         Type::Int(IntType { signed: true, .. }) => 1,
@@ -462,7 +458,12 @@ fn describe(
             }),
         ];
     }
+    // Unlike other types, `any` does not limit how deep a value is.
+    let is_endless = types.contains(&Type::Any);
     let text = function(module, "text", &|body, values| {
+        if is_endless {
+            body.check_depth("writing a value");
+        }
         let texts: Vec<_> = values
             .iter()
             .zip(types)
@@ -481,6 +482,9 @@ fn describe(
     });
     let equal = equal.map_or("null".to_string(), |ty| {
         let mut body = Body::new(module);
+        if is_endless {
+            body.check_depth("comparing two values");
+        }
         let left = body.load("%left", ty);
         let right = body.load("%right", ty);
         let equal = body.equals(&left, &right, ty);
@@ -2529,6 +2533,7 @@ impl<'m, 'a> Body<'m, 'a> {
                         | Type::Struct(_)
                         | Type::Array(_)
                         | Type::View(_)
+                        | Type::Any
                 ) {
                     let equal = self.equals(&lhs, &rhs, ty);
                     self.release_all(&lhs, ty, None);
@@ -2605,6 +2610,7 @@ impl<'m, 'a> Body<'m, 'a> {
                 let value = self.value(operand);
                 self.text_of(&value, operand.ty, false)
             }
+            ExprKind::ToAny(list) => self.value(list),
             ExprKind::ErrorValue(error) => {
                 let error = self.assign(&format!("load ptr, ptr %v{}", error.0));
                 let slot = self.assign(&format!("getelementptr %aion.list, ptr {error}, i64 1"));
@@ -2771,6 +2777,7 @@ impl<'m, 'a> Body<'m, 'a> {
                             | Type::Array(_)
                             | Type::View(_)
                             | Type::Error
+                            | Type::Any
                     ) =>
                 {
                     operand
@@ -2802,7 +2809,9 @@ impl<'m, 'a> Body<'m, 'a> {
             ));
         }
         let (kind, argument) = self.typed_argument(value, ty);
-        self.assign(&if ty == Type::String && is_inside {
+        self.assign(&if ty == Type::Any && is_inside {
+            format!("call ptr @aion_rt_string_from_any({argument})")
+        } else if ty == Type::String && is_inside {
             format!("call ptr @aion_rt_string_quote({argument})")
         } else {
             format!("call ptr @aion_rt_string_from_{kind}({argument})")
@@ -2838,7 +2847,7 @@ impl<'m, 'a> Body<'m, 'a> {
             Type::String => ("string", format!("ptr {value}")),
             Type::List(_) => ("list", format!("ptr {value}")),
             Type::Map(_) => ("map", format!("ptr {value}")),
-            Type::Error => ("error", format!("ptr {value}")),
+            Type::Error | Type::Any => ("error", format!("ptr {value}")),
             Type::Pointer(_) | Type::Function(_) => ("pointer", format!("ptr {value}")),
             Type::Struct(_) | Type::Array(_) | Type::View(_) | Type::Void => {
                 unreachable!("these are turned into text first, and `void` has no values")
@@ -2922,6 +2931,7 @@ impl<'m, 'a> Body<'m, 'a> {
             Type::String => "aion_rt_string_equals".to_string(),
             Type::List(_) => "aion_rt_list_equals".to_string(),
             Type::Map(_) => "aion_rt_map_equals".to_string(),
+            Type::Any => "aion_rt_any_equals".to_string(),
             Type::Struct(StructId(id)) => format!("aion.equal.{id}"),
             _ => return self.compare(CompareOp::Eq, ty, left, right),
         };
@@ -3224,6 +3234,16 @@ impl<'m, 'a> Body<'m, 'a> {
         self.assign(&format!("icmp ult ptr {end}, {limit}"))
     }
 
+    /// Emits a panic for when a value is too deep for a function that calls itself.
+    fn check_depth(&mut self, action: &str) {
+        let is_over = self.is_stack_over();
+        let (over, ok) = (self.label("over"), self.label("ok"));
+        self.line(&format!("br i1 {is_over}, label %{over}, label %{ok}"));
+        self.start_block(over);
+        self.panic(&format!("stack overflow while {action}"));
+        self.start_block(ok);
+    }
+
     /// Emits a panic for when the function's frame reaches past the stack limit.
     fn check_stack(&mut self, function: &Function) {
         let is_over = self.is_stack_over();
@@ -3291,7 +3311,7 @@ fn references(program: &Program, ty: Type) -> Vec<(Vec<usize>, Reference)> {
     ) {
         match ty {
             Type::String => found.push((path.clone(), Reference::String)),
-            Type::List(_) | Type::Map(_) | Type::Error => {
+            Type::List(_) | Type::Map(_) | Type::Error | Type::Any => {
                 found.push((path.clone(), Reference::List))
             }
             Type::Struct(StructId(id)) => {
@@ -3420,6 +3440,7 @@ fn needs_runtime(program: &Program, ty: Type) -> bool {
         | Type::List(_)
         | Type::Map(_)
         | Type::Error
+        | Type::Any
         | Type::Float(_) => true,
         Type::Struct(id) => {
             let fields = &program.structs[id.0].fields;
@@ -3481,7 +3502,8 @@ fn llvm_type(ty: Type) -> Cow<'static, str> {
         | Type::Map(_)
         | Type::Pointer(_)
         | Type::Function(_)
-        | Type::Error => "ptr",
+        | Type::Error
+        | Type::Any => "ptr",
         Type::Struct(StructId(id)) => return Cow::Owned(format!("%struct.{id}")),
         Type::View(_) => "%aion.view",
         Type::Array(ArrayId(id)) => return Cow::Owned(format!("%array.{id}")),

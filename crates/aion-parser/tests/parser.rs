@@ -102,6 +102,10 @@ fn show_pattern(pattern: &Pattern) -> String {
             format!("{}({})", name.text, values.join(" "))
         }
         Pattern::Literal(value) => show(value),
+        Pattern::Type { ty, name } => match name {
+            Some(name) => format!("{ty} as {}", name.text),
+            None => ty.to_string(),
+        },
     }
 }
 

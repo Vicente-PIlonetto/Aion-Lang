@@ -84,7 +84,8 @@ ADR 0029 describes it.
 - [x] `range`, `str`, single quotes and methods of strings in high-level files (ADR 0031)
 - [x] Generics, with the types in brackets, as in `Box[int]` and `fn T first[T](items: list[T])`
       (ADR 0032)
-- [ ] Pages about generics on the site
+- [x] `any`, with a `match` that tells the types apart (ADR 0033)
+- [ ] Pages about generics and `any` on the site
 - [ ] Traits and interfaces
 - [ ] Classes and inheritance
 - [ ] Destructors, and ownership that the compiler checks

@@ -28,6 +28,9 @@ pub enum Type {
     Function(CallableId),
     /// Any error, together with its type. Programs cannot name it.
     Error,
+    /// A value of any type but `Void`, together with its type. Kept like an error, as a list
+    /// with that value alone.
+    Any,
     Void,
 }
 
@@ -92,6 +95,7 @@ impl Type {
             "bool" => Type::Bool,
             "string" => Type::String,
             "void" => Type::Void,
+            "any" => Type::Any,
             _ => return None,
         })
     }
@@ -452,9 +456,11 @@ pub enum ExprKind {
     Asm(Asm),
     /// A pointer moved by so many values, backwards if the last part is true.
     Offset(Box<Expr>, Index, bool),
-    /// Whether the error in a variable is the element of a list of this type.
+    /// A value put in an `any`, given as a list with it alone.
+    ToAny(Box<Expr>),
+    /// Whether the error or `any` in a variable is the element of a list of this type.
     IsError(LocalId, ListId),
-    /// The struct or enum in an error, after `IsError` told that it has this type.
+    /// The value in an error or `any`, after `IsError` told that it has this type.
     ErrorValue(LocalId),
     /// Creates a map from keys and values. Of two equal keys, the last value stays.
     Map(Vec<(Expr, Expr)>),
@@ -562,6 +568,7 @@ impl Expr {
             | ExprKind::Entries(operand, _)
             | ExprKind::Convert(operand)
             | ExprKind::ToString(operand)
+            | ExprKind::ToAny(operand)
             | ExprKind::Print(Some(operand), _) => vec![operand],
             ExprKind::Arith(_, lhs, rhs)
             | ExprKind::Quotient(lhs, rhs)

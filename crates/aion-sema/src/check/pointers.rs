@@ -43,7 +43,9 @@ impl Checker<'_> {
             // The elements were checked with the type itself.
             Type::Array(id) => self.is_plain(self.arrays[id.0].0),
             Type::View(_) => true,
-            Type::String | Type::List(_) | Type::Map(_) | Type::Error | Type::Void => false,
+            Type::String | Type::List(_) | Type::Map(_) | Type::Error | Type::Any | Type::Void => {
+                false
+            }
         }
     }
 

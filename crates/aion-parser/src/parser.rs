@@ -1277,7 +1277,28 @@ impl<'a> Parser<'a> {
         Ok(Block { statements, close })
     }
 
+    /// Parses a type that is a pattern, if there is one that can be nothing else.
+    fn type_pattern(&mut self) -> Parse<Option<Pattern>> {
+        let (pos, nesting, errors) = (self.pos, self.nesting, self.diagnostics.len());
+        if let Ok(ty) = self.type_ref() {
+            if self.eat(&TokenKind::As) {
+                let name = Some(self.name("a name for the value")?);
+                return Ok(Some(Pattern::Type { ty, name }));
+            }
+            if !ty.args.is_empty() || ty.shape != Shape::Named {
+                return Ok(Some(Pattern::Type { ty, name: None }));
+            }
+        }
+        self.pos = pos;
+        self.nesting = nesting;
+        self.diagnostics.truncate(errors);
+        Ok(None)
+    }
+
     fn pattern(&mut self) -> Parse<Pattern> {
+        if let Some(pattern) = self.type_pattern()? {
+            return Ok(pattern);
+        }
         if !matches!(self.peek().kind, TokenKind::Ident(_)) {
             return Ok(Pattern::Literal(self.expression()?));
         }

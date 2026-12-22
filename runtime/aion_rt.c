@@ -817,6 +817,15 @@ int32_t aion_rt_list_equals(const AionList *left, const AionList *right) {
     return 1;
 }
 
+/* Whether two values of type `any` are of one type and equal. Borrows both, which are NULL
+ * in the variants of an enum that have no such value. */
+int32_t aion_rt_any_equals(const AionList *left, const AionList *right) {
+    if (left == NULL || right == NULL) {
+        return left == right;
+    }
+    return left->element == right->element && aion_rt_list_equals(left, right);
+}
+
 /* Whether an element comes before another one. NaN comes last. */
 static _Bool goes_before(const AionElement *element, const char *left, const char *right) {
     switch (element->kind) {
@@ -1597,10 +1606,18 @@ AionList *aion_rt_error(AionString *text) {
     return error;
 }
 
-/* Takes over the error. A text comes without quotes. */
+/* The text of the value in an `any` that is a part of another value. Takes it over. */
+AionString *aion_rt_string_from_any(AionList *value) {
+    AionString *text = value->element->text(element_at(value, 0));
+    aion_rt_list_release(value);
+    return text;
+}
+
+/* Takes over the error, or an `any`, which is kept in the same way. A text comes without
+ * quotes. */
 AionString *aion_rt_string_from_error(AionList *error) {
     AionString *text;
-    if (error->element == &STRING_ELEMENT) {
+    if (error->element->kind == KIND_STRING) {
         memcpy(&text, element_at(error, 0), sizeof text);
         aion_rt_string_retain(text);
     } else {

@@ -38,6 +38,7 @@ const NEEDS_STRINGS: &str = "strings need `import std.string` at this level";
 const PRINT: &str = "print";
 const PRINTLN: &str = "println";
 const LEN: &str = "len";
+const FIND_TYPE: &str = "find out the type of an `any` with `match`, as in `int as n`";
 const RANGE: &str = "range";
 const MAIN: &str = "main";
 
@@ -1107,12 +1108,17 @@ impl<'a> Checker<'a> {
     /// Checks that a value has the wanted type, if both are known.
     fn expect(&mut self, value: Option<hir::Expr>, wanted: Option<Type>) -> Option<hir::Expr> {
         let (value, wanted) = (value?, wanted?);
+        if wanted == Type::Any && !matches!(value.ty, Type::Any | Type::Void) {
+            return Some(self.in_any(value));
+        }
         if value.ty != wanted {
             let found = value.ty;
             let shown = self.show(wanted);
             let message = format!("expected `{shown}`, found `{}`", self.show(found));
             let mut diagnostic = Diagnostic::error(value.span, message);
-            if matches!(value.kind, hir::ExprKind::Quotient(..)) && wanted.is_number() {
+            if found == Type::Any {
+                diagnostic = diagnostic.with_help(FIND_TYPE);
+            } else if matches!(value.kind, hir::ExprKind::Quotient(..)) && wanted.is_number() {
                 diagnostic =
                     diagnostic.with_help("`/` gives a `float`; for a whole number, use `//`");
             } else if wanted.is_number() && found.is_number() {
@@ -1148,6 +1154,21 @@ impl<'a> Checker<'a> {
             return None;
         }
         Some(value)
+    }
+
+    /// Puts a value in an `any`, with its type.
+    fn in_any(&mut self, value: hir::Expr) -> hir::Expr {
+        let span = value.span;
+        let list = hir::Expr {
+            ty: self.list_of(value.ty),
+            kind: hir::ExprKind::List(vec![value]),
+            span,
+        };
+        hir::Expr {
+            kind: hir::ExprKind::ToAny(Box::new(list)),
+            ty: Type::Any,
+            span,
+        }
     }
 
     /// Checks that a value can be kept in a variable.
@@ -1483,6 +1504,13 @@ impl<'a> Checker<'a> {
         rhs: hir::Expr,
         span: Span,
     ) -> Option<(hir::ExprKind, Type)> {
+        // `any` can be compared with a value of any type.
+        let is_equality = matches!(op, BinaryOp::Eq | BinaryOp::Ne);
+        let (lhs, rhs) = match (lhs.ty, rhs.ty) {
+            (Type::Any, _) if is_equality => (lhs, self.expect(Some(rhs), Some(Type::Any))?),
+            (_, Type::Any) if is_equality => (self.expect(Some(lhs), Some(Type::Any))?, rhs),
+            _ => (lhs, rhs),
+        };
         let (lhs, rhs) = (Box::new(lhs), Box::new(rhs));
         let is_high = self.is_high();
         let types = (lhs.ty, rhs.ty);
@@ -1534,7 +1562,9 @@ impl<'a> Checker<'a> {
                     span,
                     format!("operator `{symbol}` cannot be applied to `{shown}` and `{other}`"),
                 );
-                if left.is_number() && right.is_number() {
+                if left == Type::Any || right == Type::Any {
+                    diagnostic = diagnostic.with_help(FIND_TYPE);
+                } else if left.is_number() && right.is_number() {
                     diagnostic = diagnostic.with_help(if self.is_low() {
                         format!("convert one side, as in `x as {shown}`")
                     } else {
@@ -1741,7 +1771,12 @@ impl<'a> Checker<'a> {
         }
         let arg = if matches!(
             arg.ty,
-            Type::List(_) | Type::Map(_) | Type::Struct(_) | Type::Array(_) | Type::View(_)
+            Type::List(_)
+                | Type::Map(_)
+                | Type::Struct(_)
+                | Type::Array(_)
+                | Type::View(_)
+                | Type::Any
         ) {
             self.text_of(arg)?
         } else {
@@ -1964,6 +1999,11 @@ impl<'a> Checker<'a> {
         args: Vec<Option<hir::Expr>>,
         span: Span,
     ) -> Option<(hir::ExprKind, Type)> {
+        if ty == Type::Any {
+            self.expect_args(&callee.text, 1, args.len(), span)?;
+            let value = self.expect(args.into_iter().next()?, Some(ty))?;
+            return Some((value.kind, ty));
+        }
         if !ty.is_number() && ty != Type::String {
             let ty = self.show(ty);
             self.error(callee.span, format!("cannot convert to `{ty}`"));
@@ -1982,7 +2022,12 @@ impl<'a> Checker<'a> {
     fn converted(&mut self, value: hir::Expr, ty: Type) -> Option<(hir::ExprKind, Type)> {
         if !value.ty.is_number() && value.ty != Type::String {
             let (found, ty) = (self.show(value.ty), self.show(ty));
-            self.error(value.span, format!("cannot convert `{found}` to `{ty}`"));
+            let mut error =
+                Diagnostic::error(value.span, format!("cannot convert `{found}` to `{ty}`"));
+            if value.ty == Type::Any {
+                error = error.with_help(FIND_TYPE);
+            }
+            self.diagnostics.push(error);
             return None;
         }
         Some((hir::ExprKind::Convert(Box::new(value)), ty))
