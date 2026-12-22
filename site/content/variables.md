@@ -1,6 +1,18 @@
 # Variables
 
+<!-- high -->
+
 The first assignment to a name creates a variable, and later ones change it:
+
+<!-- medium -->
+
+`var` declares a variable that can change, and `let` one that cannot:
+
+<!-- low -->
+
+`var` declares a variable that can change, and `let` one that cannot. Both have their type written:
+
+<!-- high -->
 
 ```aion
 name = "Ana"
@@ -14,9 +26,103 @@ println("{name} has {score} points")
 Ana has 30 points
 ```
 
+<!-- medium -->
+
+```aion
+levelDefine: medium
+
+fn main() {
+    let bonus = 5
+    var score = 10
+    score = score + bonus
+    score *= 2
+    println("Ana has {score} points")
+}
+```
+
+```output
+Ana has 30 points
+```
+
+<!-- low -->
+
+```aion
+levelDefine: low
+
+fn main() {
+    let bonus: i32 = 5
+    var score: i32 = 10
+    score = score + bonus
+    score *= 2
+    println("Ana has {score} points")
+}
+```
+
+```output
+Ana has 30 points
+```
+
+<!-- medium low -->
+
+Use `let` unless the variable has to change. Changing one is an error:
+
+<!-- medium -->
+
+```aion error
+levelDefine: medium
+
+fn main() {
+    let score = 10
+    score = 20
+}
+```
+
+```output
+error: `score` is declared with `let` and cannot change
+ --> main.aion:5:5
+  |
+5 |     score = 20
+  |     ^^^^^
+  = help: declare it with `var` instead
+```
+
+<!-- low -->
+
+```aion error
+levelDefine: low
+
+fn main() {
+    let score: i32 = 10
+    score = 20
+}
+```
+
+```output
+error: `score` is declared with `let` and cannot change
+ --> main.aion:5:5
+  |
+5 |     score = 20
+  |     ^^^^^
+  = help: declare it with `var` instead
+```
+
+<!-- all -->
+
 ## The type stays
 
+<!-- high -->
+
 A variable keeps the type of its first value. AION is compiled, so a value of another type is an error before the program runs:
+
+<!-- medium -->
+
+The type comes from the first value and stays. A value of another type is an error before the program runs:
+
+<!-- low -->
+
+A variable only takes values of its type. Another one is an error before the program runs:
+
+<!-- high -->
 
 ```aion error
 score = 10
@@ -31,9 +137,82 @@ error: expected `int`, found `string`
   |         ^^^^^
 ```
 
+<!-- medium -->
+
+```aion error
+levelDefine: medium
+
+fn main() {
+    var score = 10
+    score = "ten"
+}
+```
+
+```output
+error: expected `int`, found `string`
+ --> main.aion:5:13
+  |
+5 |     score = "ten"
+  |             ^^^^^
+```
+
+<!-- low -->
+
+```aion error
+levelDefine: low
+
+fn main() {
+    var score: i32 = 10
+    score = "ten"
+}
+```
+
+```output
+error: expected `i32`, found `string`
+ --> main.aion:5:13
+  |
+5 |     score = "ten"
+  |             ^^^^^
+```
+
+Leaving the type out is an error too:
+
+<!-- low -->
+
+```aion error
+levelDefine: low
+
+fn main() {
+    var score = 10
+}
+```
+
+```output
+error: variables need a type in low-level files
+ --> main.aion:4:9
+  |
+4 |     var score = 10
+  |         ^^^^^
+  = help: write it, as in `score: i32`
+```
+
+<!-- all -->
+
 ## Types
 
+<!-- high -->
+
 The compiler works out the type from the value. You can also write it:
+
+<!-- medium -->
+
+The compiler works out the type from the value. You can also write it, which this level needs only for empty lists and maps:
+
+<!-- low -->
+
+A number written in the code takes the type of the variable:
+
+<!-- high -->
 
 ```aion
 age: u8 = 42
@@ -47,15 +226,66 @@ println("{age}, {height}, {is_member}, {city}")
 42, 1.7, true, Curitiba
 ```
 
+<!-- medium -->
+
+```aion
+levelDefine: medium
+
+fn main() {
+    let age: u8 = 42
+    let height: float = 1.7
+    let is_member = true
+    println("{age}, {height}, {is_member}")
+}
+```
+
+```output
+42, 1.7, true
+```
+
+<!-- low -->
+
+```aion
+levelDefine: low
+
+fn main() {
+    let age: u8 = 42
+    let height: f64 = 1.7
+    let is_member: bool = true
+    println("{age}, {height}, {is_member}")
+}
+```
+
+```output
+42, 1.7, true
+```
+
+<!-- high medium -->
+
 | Type | Holds |
 | --- | --- |
 | `int`, `uint` | Whole numbers of 64 bits, with and without a sign |
-| `i8` to `i64`, `u8` to `u64` | Whole numbers of a given size |
+| `i8` to `i128`, `u8` to `u128` | Whole numbers of a given size |
+| `f32` | A number with a fraction, in half the memory |
 | `float` | Numbers with a fraction, of 64 bits |
 | `bool` | `true` or `false` |
-| `string` | Text |
+| `string` | [Text](strings.md) |
+
+<!-- low -->
+
+| Type | Holds |
+| --- | --- |
+| `i8`, `i16`, `i32`, `i64`, `i128` | Whole numbers of that many bits |
+| `u8`, `u16`, `u32`, `u64`, `u128` | Whole numbers without a sign |
+| `f32`, `f64` | Numbers with a fraction |
+| `bool` | `true` or `false` |
+| `string` | [Text](strings.md), with `import std.string` |
+
+<!-- all -->
 
 You can add your own types with [structs](structs.md) and [enums](enums.md).
+
+<!-- high -->
 
 ## A value on every path
 
@@ -94,8 +324,60 @@ error: `advice` may have no value here
 
 The same goes for a variable created inside a loop, as the loop may not run at all.
 
+<!-- medium low -->
+
+## Where a variable lives
+
+A variable lives until the end of the block that declares it. To use a value after an `if`, declare the variable before it:
+
+<!-- medium -->
+
+```aion
+levelDefine: medium
+
+fn main() {
+    let temperature = 18
+    var hours = 1
+    if temperature < 20 {
+        hours = 3
+    }
+    println("Heat for {hours} hours")
+}
+```
+
+```output
+Heat for 3 hours
+```
+
+<!-- low -->
+
+```aion
+levelDefine: low
+
+fn main() {
+    let temperature: i32 = 18
+    var hours: i32 = 1
+    if temperature < 20 {
+        hours = 3
+    }
+    println("Heat for {hours} hours")
+}
+```
+
+```output
+Heat for 3 hours
+```
+
+<!-- all -->
+
 ## Inside functions
+
+<!-- high -->
 
 Functions do not see the variables outside them. Pass what they need as [parameters](functions.md).
 
 To declare variables that cannot change, use the [medium or low level](levels.md).
+
+<!-- medium low -->
+
+Functions do not see the variables of other functions. Pass what they need as [parameters](functions.md).

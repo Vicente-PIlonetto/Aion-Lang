@@ -1,6 +1,6 @@
 //! Creating structs and using their fields.
 
-use super::Checker;
+use super::{Checker, MARKER};
 use crate::hir::{self, LocalId, Step, StructId, Type};
 use aion_ast as ast;
 use aion_diagnostics::{Diagnostic, Span};
@@ -47,6 +47,7 @@ impl Place {
                 kind: match step {
                     Step::Field(index) => hir::ExprKind::Field(base, *index),
                     Step::Index(index) => hir::ExprKind::Element(base, index.clone()),
+                    Step::Key(key) => hir::ExprKind::AtKey(base, Box::new(key.clone())),
                 },
                 ty: *ty,
                 span: self.span,
@@ -106,6 +107,11 @@ impl Checker<'_> {
                     );
                 }
                 is_unnamed = true;
+                if matches!(&arg.value.kind, ast::ExprKind::Name(name) if name == MARKER) {
+                    self.complete_fields(id);
+                    values.push(None);
+                    continue;
+                }
                 self.expr(&arg.value, None);
                 values.push(None);
                 continue;
@@ -168,6 +174,9 @@ impl Checker<'_> {
         name: &ast::Name,
         span: Span,
     ) -> Option<(hir::ExprKind, Type)> {
+        if name.text == MARKER {
+            self.complete_member(base);
+        }
         let path = match &base.kind {
             ast::ExprKind::Name(text) => Some((None, text)),
             ast::ExprKind::Field { base, name } => match &base.kind {
@@ -252,9 +261,21 @@ impl Checker<'_> {
         };
         for step in steps {
             let (step, span) = match step {
+                StepRef::Field(name) if name.text == MARKER => {
+                    self.complete_value(place.ty(), true);
+                    return None;
+                }
                 StepRef::Field(name) => {
                     let (index, ty) = self.field_of(place.ty(), name)?;
                     ((Step::Field(index), ty), name.span)
+                }
+                StepRef::Index(index) if matches!(place.ty(), Type::Map(_)) => {
+                    let Type::Map(id) = place.ty() else {
+                        unreachable!("the pattern tells that it is a map");
+                    };
+                    let (key, value) = self.maps[id.0];
+                    let found = self.key(index, key);
+                    ((Step::Key(found?), value), index.span)
                 }
                 StepRef::Index(index) => {
                     let ty = self.element_of(place.ty(), place.span);

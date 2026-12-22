@@ -12,7 +12,8 @@ From 0.2: variables, assignment, function parameters, results, `return`,
 `if`, loops, `for` over ranges, compound assignment, block scopes,
 `float`, sized integers and conversions.
 
-From 0.3: modules, structs, enums, `match` and levels.
+0.3 is done: modules, structs, enums, `match`, levels, lists, maps, errors with types and the
+first libraries.
 
 ## Decisions
 
@@ -26,13 +27,20 @@ Recorded as ADRs, linked from `ARCHITECTURE.md`. In addition:
   `.github/workflows/pages.yml` from `main`.
   `site/assets/vytra.css` is a copy of `packages/css/dist/vytra.css` of Vytra UI at `6ad68ad`.
   Do not edit it; `style.css` has what differs.
+- The owner wants the documentation apart for each level. A lesson in `LESSONS` of
+  `site/build.py` is one file that makes three pages: `<!-- medium low -->` starts text for those
+  levels and `<!-- all -->` ends it. A new lesson needs examples for each level.
 - `install.sh` and `install.ps1` build from source and set up `PATH`. Their tests in
   `scripts/` run in CI; the Windows one changes the PATH of the user while it runs.
 - A file is high-level unless it declares another level (ADR 0013). `lex_at` gives tests
   another default. The levels differ in the lexer, the parser, and where
   `Checker::is_high` is used.
 - `editors/vscode` holds the VS Code extension. It has no dependencies and calls
-  `aion check --json --stdin --module`. Its README tells how to test it.
+  `aion check --json --stdin --module` and `aion complete`. Its README tells how to test it.
+- `aion complete` puts the name `MARKER` where the cursor is and checks the program. Where the
+  checker meets it, `check/complete.rs` lists what fits, so a new kind of name, member or type
+  must be added there. `aion-driver/src/complete.rs` finishes unfinished lines and picks the
+  keywords.
 - A function without parameter types has one version for each combination of types it is
   called with (ADR 0015). They are found together with the result types, in
   `check/results.rs` and `check/generics.rs`.
@@ -40,12 +48,18 @@ Recorded as ADRs, linked from `ARCHITECTURE.md`. In addition:
   line that starts with it is reported as a wrong comment.
 - Lists are copied when they change (ADR 0017). `check/lists.rs` checks them. In the code
   generator `Part` is a place inside variables, and `locate` finds its address.
-- Errors are returned next to the result (ADR 0018). In the code generator, a value that
+- A map is a list of entries with a table after them (ADR 0024). The code generator releases
+  and retains it as a list, but `own` and what adds or removes keys have functions of their own.
+- Errors are returned next to the result (ADR 0018). Each is a list with one element, whose
+  `AionElement` is its type (ADR 0026). In the code generator, a value that
   waits while another expression is evaluated goes through `hold`, or an error leaks it.
 - Every way out of a `Finally` stores the number of its `Exit` and jumps to the only copy of
   the last block, which then goes on with it (ADR 0018). `defer` can use the same.
 - The brand files are in `assets/branding` (`BRANDING.md`). `scripts/build-icons.py` makes the
   icons, also those of the site and the extension; the banners in `docs/images` hold a copy.
+- `aion-cli/src/welcome.rs` draws what `aion` shows. It has no dependency and no `unsafe`, so it
+  asks `stty` or `mode con` for the width, and runs `cmd` once to turn on colors on Windows.
+  `scripts/test-welcome.py` and `.ps1` run it in real terminals.
 - `std/io.aion` declares `std.io` and the runtime defines it (ADR 0019). A new module also
   goes in `LIBRARY` in `aion-driver/src/load.rs` and in `LIBRARIES` in `site/build.py`, with
   one page for each level, as the owner asked.
@@ -74,6 +88,6 @@ Recorded as ADRs, linked from `ARCHITECTURE.md`. In addition:
 
 ## Next
 
-The owner asked to finish what is left of 0.2 and 0.3 first: `f32` and 128-bit integers, maps,
-types of errors and fuzzing. Then come the pointers of ADR 0023, which is approved. See
-`ROADMAP.md` and `TASKS.md`.
+The owner wants everything up to 0.6 finished, with one pull request for each finished version.
+0.4 comes next and starts with the pointers of ADR 0023, which is approved. Fuzzing is left from
+0.1. See `ROADMAP.md` and `TASKS.md`.

@@ -20,7 +20,7 @@
 - [x] Function parameters, results and `return`
 - [x] `if`, `while`, `loop`, `break`, `continue`
 - [x] `float` and sized integers
-- [ ] `f32`, `i128` and `u128`
+- [x] `f32`, `i128` and `u128`
 - [x] Decide when the MIR arrives (ADR 0005: with ownership)
 - [x] Compound assignment (`+=` and friends) and `for` over ranges
 - [x] Strings built at run time: reference counting, `+`, comparison, interpolation
@@ -38,18 +38,20 @@
 - [x] Lists, copied by value (ADR 0017)
 - [x] Errors that a program can handle, at every level (ADR 0018)
 - [x] `finally`
-- [ ] Types of errors and a shorter way to pass an error on
+- [x] Types of errors (ADR 0026)
 - [x] `std.io` (ADR 0019): read lines and files, write files
 - [x] A part of the documentation for libraries, apart from the language
 - [x] `println` ends the line and `print` does not
 - [x] `std.string`, which strings need at the medium and low levels (ADR 0020)
-- [ ] Letters outside ASCII typed in the Windows console (needs `ReadConsoleW`)
+- [x] Letters outside ASCII typed in the Windows console
 - [x] Arguments of the program
-- [ ] List and delete files
+- [x] List and delete files
 - [x] Remove, sort, search and slice lists (ADR 0021)
 - [x] Sizes in the names of low-level numbers, `as` and `parse` (ADR 0022)
 - [x] Join lists with `+`
-- [ ] Other collections, such as maps
+- [x] Maps (ADR 0024)
+- [x] Parameters with a default (ADR 0025), and `io.input` as in Python
+- [x] Lessons of the documentation for each level
 
 ## 0.4 Memory and C
 
@@ -60,11 +62,14 @@ ADR 0023 describes it.
 - [ ] `defer`
 - [ ] `std.memory`: `alloc`, `free`, `resize`, `copy` and `size_of`
 - [ ] Arrays of a fixed size, `[T; N]`, and views, `[]T`
+- [ ] `std.io` for the low level: read and write bytes in memory of the program, piece by piece,
+  without a new string for each line
 
 ## Tools
 
 - [x] Installers that set up `PATH`
 - [x] VS Code extension that highlights the code and shows the errors of the compiler
+- [x] Suggestions in the VS Code extension, from the compiler (`aion complete`)
 - [ ] Publish the extension in the Marketplace
 - [ ] Packaged releases, so that installing needs no Rust
 

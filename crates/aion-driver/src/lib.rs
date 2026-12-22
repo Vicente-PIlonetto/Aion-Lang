@@ -1,5 +1,6 @@
 //! Runs the compilation pipeline and links native executables.
 
+mod complete;
 mod link;
 mod load;
 
@@ -8,6 +9,10 @@ use std::path::Path;
 
 use aion_diagnostics::{Diagnostic, SourceFile};
 use aion_sema::hir;
+
+pub use aion_diagnostics::json_string;
+pub use aion_sema::Completion;
+pub use complete::complete;
 
 /// Why a command failed, ready to show to the user.
 #[derive(Debug)]

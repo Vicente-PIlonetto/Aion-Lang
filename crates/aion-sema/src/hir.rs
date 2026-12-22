@@ -6,20 +6,24 @@ use aion_diagnostics::Span;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Type {
     Int(IntType),
-    /// 64-bit IEEE 754 floating point.
-    Float,
+    /// IEEE 754 floating point of 32 or 64 bits.
+    Float(u32),
     Bool,
     String,
     /// Copied as a whole, with all its fields.
     Struct(StructId),
     /// Copied as a whole too, which happens only once one of the copies changes.
     List(ListId),
+    /// Copied like a list.
+    Map(MapId),
+    /// Any error, together with its type. Programs cannot name it.
+    Error,
     Void,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct IntType {
-    /// 8, 16, 32 or 64.
+    /// 8, 16, 32, 64 or 128.
     pub bits: u32,
     pub signed: bool,
 }
@@ -27,25 +31,28 @@ pub struct IntType {
 impl IntType {
     pub fn min(self) -> i128 {
         if self.signed {
-            -(1 << (self.bits - 1))
+            i128::MIN >> (128 - self.bits)
         } else {
             0
         }
     }
 
-    pub fn max(self) -> i128 {
+    pub fn max(self) -> u128 {
         let value_bits = if self.signed {
             self.bits - 1
         } else {
             self.bits
         };
-        (1 << value_bits) - 1
+        u128::MAX >> (128 - value_bits)
     }
 }
 
 impl Type {
     /// The type of integers when nothing else decides: 64 bits, signed.
     pub const INT: Type = Type::signed(64);
+
+    /// The same for numbers with a fraction.
+    pub const FLOAT: Type = Type::Float(64);
 
     pub(crate) const fn signed(bits: u32) -> Type {
         Type::Int(IntType { bits, signed: true })
@@ -64,11 +71,14 @@ impl Type {
             "i8" => Type::signed(8),
             "i16" => Type::signed(16),
             "i32" => Type::signed(32),
+            "i128" => Type::signed(128),
             "uint" | "u64" => Type::unsigned(64),
             "u8" => Type::unsigned(8),
             "u16" => Type::unsigned(16),
             "u32" => Type::unsigned(32),
-            "float" | "f64" => Type::Float,
+            "u128" => Type::unsigned(128),
+            "f32" => Type::Float(32),
+            "float" | "f64" => Type::FLOAT,
             "bool" => Type::Bool,
             "string" => Type::String,
             "void" => Type::Void,
@@ -77,7 +87,7 @@ impl Type {
     }
 
     pub fn is_number(self) -> bool {
-        matches!(self, Type::Int(_) | Type::Float)
+        matches!(self, Type::Int(_) | Type::Float(_))
     }
 }
 
@@ -107,11 +117,26 @@ pub struct StructId(pub usize);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ListId(pub usize);
 
+/// An index into `Program::maps`. Each pair of types has a single one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct MapId(pub usize);
+
 /// A struct, or an enum in the form of one. It contains itself only through lists.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Struct {
     /// The type of each field, in order. Never empty.
     pub fields: Vec<Type>,
+    /// How to write its values: once for a struct, and once for each variant of an enum,
+    /// in the order of the numbers in the first field.
+    pub shapes: Vec<Shape>,
+    pub is_enum: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Shape {
+    pub name: String,
+    /// The index and the name of each field.
+    pub fields: Vec<(usize, String)>,
 }
 
 /// An index into `Program::functions`.
@@ -127,6 +152,9 @@ pub struct Program {
     pub structs: Vec<Struct>,
     /// The type of the elements of each type of list. Never `Void`.
     pub lists: Vec<Type>,
+    /// The types of the keys and values of each type of map. Keys are integers, `Bool`
+    /// or `String`.
+    pub maps: Vec<(Type, Type)>,
     pub functions: Vec<Function>,
     pub main: FunctionId,
 }
@@ -205,19 +233,25 @@ pub enum Stmt {
         inclusive: bool,
         body: Vec<Stmt>,
     },
-    /// Ends the innermost `Try` around it, or else the function, with an error.
+    /// Ends the innermost `Try` around it, or else the function, with an error: a
+    /// `String`, an `Error`, or a list whose only element is a struct or enum.
     Throw(Expr),
+    /// The same with the error in a variable, which no handler of its `Try` was for.
+    PassOn(LocalId),
     /// Runs the body. If something in it ends with an error, that becomes the value
-    /// of the variable, a string, and the handler runs.
+    /// of the variable, an `Error`, and the handler runs.
     Try {
         body: Vec<Stmt>,
         error: LocalId,
+        /// The types of errors that the handler is for, in lists as `Throw` has them. It
+        /// passes the others on. `None` if it handles all.
+        handled: Option<Vec<ListId>>,
         handler: Vec<Stmt>,
     },
     /// Runs the body and then `last`, also if the body is left by an error, `return`,
     /// `break` or `continue`, which goes on afterwards. Nothing but an error leaves
     /// `last` early, and it replaces what was going on. An error that waits for `last`
-    /// is kept in the variable, a string.
+    /// is kept in the variable, an `Error`.
     Finally {
         body: Vec<Stmt>,
         error: LocalId,
@@ -238,6 +272,20 @@ pub enum Step {
     /// The field of a struct with this index.
     Field(usize),
     Index(Index),
+    /// The value of a map for this key. Panics if there is none, except in the last step
+    /// of a `Store`, which then adds the key.
+    Key(Expr),
+}
+
+impl Step {
+    /// The expression that has to be evaluated to take it.
+    pub fn expr(&self) -> Option<&Expr> {
+        match self {
+            Step::Field(_) => None,
+            Step::Index(index) => Some(&index.value),
+            Step::Key(key) => Some(key),
+        }
+    }
 }
 
 /// The place of an element in a list. Panics if there is none.
@@ -258,7 +306,8 @@ pub struct Expr {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum ExprKind {
-    /// Within the range of the expression's integer type.
+    /// Within the range of the expression's integer type. The largest values of `u128`
+    /// do not fit here, and stand as the negative number with the same bits.
     Int(i128),
     Float(f64),
     Bool(bool),
@@ -271,7 +320,7 @@ pub enum ExprKind {
     /// Arithmetic on two numbers of the same type. For integers it panics on
     /// overflow and on division by zero; `float` follows IEEE 754.
     Arith(ArithOp, Box<Expr>, Box<Expr>),
-    /// Divides two numbers, whose types may differ, as `float`. Panics if the right
+    /// Divides two numbers, whose types may differ, as 64-bit `float`. Panics if the right
     /// one is an integer and zero.
     Quotient(Box<Expr>, Box<Expr>),
     /// Both operands have the same type: a number, or any type for `Eq` and
@@ -293,6 +342,24 @@ pub enum ExprKind {
     List(Vec<Expr>),
     /// An element of a list.
     Element(Box<Expr>, Index),
+    /// Whether the error in a variable is the element of a list of this type.
+    IsError(LocalId, ListId),
+    /// The struct or enum in an error, after `IsError` told that it has this type.
+    ErrorValue(LocalId),
+    /// Creates a map from keys and values. Of two equal keys, the last value stays.
+    Map(Vec<(Expr, Expr)>),
+    /// The value of a map for a key. Panics if there is none.
+    AtKey(Box<Expr>, Box<Expr>),
+    /// Whether a map has a key.
+    HasKey(Box<Expr>, Box<Expr>),
+    /// The value of a map for a key, or else another one, which is always evaluated.
+    Get {
+        map: Box<Expr>,
+        key: Box<Expr>,
+        otherwise: Box<Expr>,
+    },
+    /// A list with the keys or the values of a map.
+    Entries(Box<Expr>, MapPart),
     /// A new list with the elements from one position up to another. At the high level
     /// positions outside the list stand for its ends, elsewhere they panic.
     Slice {
@@ -310,12 +377,12 @@ pub enum ExprKind {
         path: Vec<Step>,
         change: Box<ListChange>,
     },
-    /// How many elements a list has.
+    /// How many elements a list has, or keys a map.
     Length(Box<Expr>),
     /// Converts a string to the number it holds, which can fail, or a number to the expression's type. Fractions are cut off when
     /// converting to an integer. Panics if the result does not fit.
     Convert(Box<Expr>),
-    /// The text of a number, `bool` or list, as `print` writes it.
+    /// The text of a value of any type but `Void`, as `print` writes it.
     ToString(Box<Expr>),
     /// Joins two or more strings, or two lists of the same type.
     Concat(Vec<Expr>),
@@ -324,6 +391,13 @@ pub enum ExprKind {
     Print(Option<Box<Expr>>, bool),
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MapPart {
+    Keys,
+    Values,
+}
+
+/// How to change a list or, with `RemoveKey` and `Clear`, a map.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ListChange {
     /// Puts a value before the element at a position, or at the end.
@@ -333,6 +407,8 @@ pub enum ListChange {
     /// Removes the first element that is equal to the only one of this list. Panics
     /// if there is none.
     Remove(Expr),
+    /// Removes a key of a map and its value. Panics if there is none.
+    RemoveKey(Expr),
     /// Sorts numbers or strings.
     Sort,
     Reverse,
@@ -348,11 +424,14 @@ impl Expr {
             | ExprKind::Bool(_)
             | ExprKind::Str(_)
             | ExprKind::Local(_)
+            | ExprKind::IsError(..)
+            | ExprKind::ErrorValue(_)
             | ExprKind::Print(None, _) => Vec::new(),
             ExprKind::Neg(operand)
             | ExprKind::Not(operand)
             | ExprKind::Field(operand, _)
             | ExprKind::Length(operand)
+            | ExprKind::Entries(operand, _)
             | ExprKind::Convert(operand)
             | ExprKind::ToString(operand)
             | ExprKind::Print(Some(operand), _) => vec![operand],
@@ -361,7 +440,15 @@ impl Expr {
             | ExprKind::Compare(_, lhs, rhs)
             | ExprKind::And(lhs, rhs)
             | ExprKind::Or(lhs, rhs)
+            | ExprKind::AtKey(lhs, rhs)
+            | ExprKind::HasKey(lhs, rhs)
             | ExprKind::Find(lhs, rhs) => vec![lhs, rhs],
+            ExprKind::Get {
+                map,
+                key,
+                otherwise,
+            } => vec![map, key, otherwise],
+            ExprKind::Map(pairs) => pairs.iter().flat_map(|(key, value)| [key, value]).collect(),
             ExprKind::Element(base, index) => vec![base, &index.value],
             ExprKind::Slice { list, start, end } => {
                 let ends = [start, end].into_iter().flatten();
@@ -374,17 +461,13 @@ impl Expr {
                 values.iter().collect()
             }
             ExprKind::Change { path, change, .. } => {
-                let mut children: Vec<_> = path
-                    .iter()
-                    .filter_map(|step| match step {
-                        Step::Index(index) => Some(&*index.value),
-                        Step::Field(_) => None,
-                    })
-                    .collect();
+                let mut children: Vec<_> = path.iter().filter_map(Step::expr).collect();
                 match &**change {
                     ListChange::Insert(index, value) => children.extend([&*index.value, value]),
                     ListChange::Pop(Some(index)) => children.push(&index.value),
-                    ListChange::Remove(value) => children.push(value),
+                    ListChange::Remove(value) | ListChange::RemoveKey(value) => {
+                        children.push(value)
+                    }
                     ListChange::Pop(None)
                     | ListChange::Sort
                     | ListChange::Reverse

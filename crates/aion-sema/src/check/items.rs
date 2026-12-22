@@ -7,7 +7,7 @@ use std::ops::Range;
 use super::enums::TAG;
 use super::generics::{Generic, GenericId, is_generic};
 use super::results::Body;
-use super::{Checker, MAIN, Module, is_print};
+use super::{Checker, MAIN, MARKER, Module, is_print};
 
 use crate::hir::{self, FunctionId, StructId, Type};
 use aion_ast as ast;
@@ -15,6 +15,9 @@ use aion_diagnostics::Diagnostic;
 
 /// The name of the type of lists, unless a file gives it to something else.
 const LIST: &str = "list";
+
+/// The same for maps.
+const MAP: &str = "map";
 
 /// How many values a struct may hold, counting those inside its fields. Structs
 /// are copied whole, and nesting them multiplies their size.
@@ -32,11 +35,11 @@ pub(super) enum Item {
 #[derive(Default)]
 pub(super) struct Names<'a> {
     /// The items it declares.
-    items: HashMap<&'a str, Item>,
+    pub items: HashMap<&'a str, Item>,
     /// The items it imports by name.
-    imported: HashMap<&'a str, Item>,
+    pub imported: HashMap<&'a str, Item>,
     /// The indices of the modules it imports.
-    modules: HashMap<&'a str, usize>,
+    pub modules: HashMap<&'a str, usize>,
 }
 
 /// A function's types. `None` stands for a type that is wrong and already
@@ -79,8 +82,25 @@ impl Struct<'_> {
     pub fn lower(&self) -> hir::Struct {
         let tag = self.variants.is_some().then_some(TAG);
         let fields = self.fields.iter().filter_map(|field| field.ty);
+        let shape = |name: &ast::Name, values: Range<usize>| hir::Shape {
+            name: name.text.clone(),
+            fields: values
+                .map(|index| {
+                    let place = index + usize::from(tag.is_some());
+                    (place, self.fields[index].name.text.clone())
+                })
+                .collect(),
+        };
         hir::Struct {
             fields: tag.into_iter().chain(fields).collect(),
+            shapes: match &self.variants {
+                Some(variants) => variants
+                    .iter()
+                    .map(|variant| shape(variant.name, variant.values.clone()))
+                    .collect(),
+                None => vec![shape(self.name, 0..self.fields.len())],
+            },
+            is_enum: tag.is_some(),
         }
     }
 }
@@ -279,12 +299,11 @@ impl<'a> Checker<'a> {
             self.error(name.span, format!("module `{path}` has no `{text}`"));
             return None;
         };
-        let (is_public, keyword) = match item {
-            Item::Function(id) => (self.bodies[id.0].function.is_public, "fn"),
-            Item::Generic(id) => (self.generics[id.0].body.function.is_public, "fn"),
-            Item::Struct(id) => (self.structs[id.0].is_public, self.structs[id.0].noun()),
-        };
-        if !is_public && module != self.module {
+        if !self.is_public(item) && module != self.module {
+            let keyword = match item {
+                Item::Struct(id) => self.structs[id.0].noun(),
+                _ => "fn",
+            };
             self.diagnostics.push(
                 Diagnostic::error(
                     name.span,
@@ -295,6 +314,14 @@ impl<'a> Checker<'a> {
             return None;
         }
         Some(item)
+    }
+
+    pub(super) fn is_public(&self, item: Item) -> bool {
+        match item {
+            Item::Function(id) => self.bodies[id.0].function.is_public,
+            Item::Generic(id) => self.generics[id.0].body.function.is_public,
+            Item::Struct(id) => self.structs[id.0].is_public,
+        }
     }
 
     /// Finds an item the current module can use without naming a module.
@@ -451,6 +478,7 @@ impl<'a> Checker<'a> {
             .iter()
             .map(|param| self.value_type(param.ty.as_ref()?))
             .collect();
+        self.check_defaults(function, &params);
         let result = match &function.result {
             Some(ty) => self.resolve_type(ty),
             None => Some(Type::Void),
@@ -486,6 +514,36 @@ impl<'a> Checker<'a> {
         }
     }
 
+    /// Checks the values that parameters take when a call leaves them out.
+    fn check_defaults(&mut self, function: &ast::Function, params: &[Option<Type>]) {
+        let mut had_default = false;
+        for (param, ty) in function.params.iter().zip(params) {
+            let Some(default) = &param.default else {
+                if had_default {
+                    let message = format!(
+                        "`{}` needs a default too, since the parameter before it has one",
+                        param.name.text
+                    );
+                    self.error(param.name.span, message);
+                }
+                continue;
+            };
+            had_default = true;
+            if !is_literal(default) {
+                self.diagnostics.push(
+                    Diagnostic::error(default.span, "a default has to be a plain value")
+                        .with_help("write a number, `true`, `false` or a string"),
+                );
+                continue;
+            }
+            // Without its own type, the parameter takes that of the default.
+            let value = self.expr(default, *ty);
+            if ty.is_some() {
+                self.expect(value, *ty);
+            }
+        }
+    }
+
     /// Reports a struct that `user`, which is public, would give to files that
     /// cannot use it.
     fn reject_private(&mut self, ty: Option<Type>, written: &ast::TypeRef, user: &str) {
@@ -511,8 +569,29 @@ impl<'a> Checker<'a> {
 
     pub(super) fn resolve_type(&mut self, ty: &ast::TypeRef) -> Option<Type> {
         let name = &ty.name;
+        if name.text == MARKER {
+            self.complete_types(ty.module.as_ref());
+        }
         let is_list = name.text == LIST && ty.module.is_none() && self.item_named(LIST).is_none();
+        let is_map = name.text == MAP && ty.module.is_none() && self.item_named(MAP).is_none();
+        if is_map {
+            let (Some(key), Some(value)) = (&ty.key, &ty.element) else {
+                self.diagnostics.push(
+                    Diagnostic::error(name.span, "a `map` needs the types of its keys and values")
+                        .with_help("write them in brackets, as in `map[string, bool]`"),
+                );
+                return None;
+            };
+            let key_span = key.name.span;
+            let (key, value) = (self.value_type(key), self.value_type(value));
+            let key = self.valid_key(key?, key_span)?;
+            return Some(self.map_of(key, value?));
+        }
         if let Some(element) = &ty.element {
+            if is_list && ty.key.is_some() {
+                self.error(name.span, "a `list` has a single type of elements");
+                return None;
+            }
             if !is_list {
                 self.error(name.span, format!("`{}` has no elements", name.text));
                 return None;
@@ -590,12 +669,18 @@ impl<'a> Checker<'a> {
         match ty {
             Type::Int(int) if self.is_low() => int.sized_name(),
             Type::Int(int) => int.to_string(),
-            Type::Float if self.is_low() => "f64".to_string(),
-            Type::Float => "float".to_string(),
+            Type::Float(32) => "f32".to_string(),
+            Type::Float(_) if self.is_low() => "f64".to_string(),
+            Type::Float(_) => "float".to_string(),
             Type::Bool => "bool".to_string(),
             Type::String => "string".to_string(),
+            Type::Error => "error".to_string(),
             Type::Void => "void".to_string(),
             Type::List(id) => format!("{LIST}[{}]", self.show(self.lists[id.0])),
+            Type::Map(id) => {
+                let (key, value) = self.maps[id.0];
+                format!("{MAP}[{}, {}]", self.show(key), self.show(value))
+            }
             Type::Struct(id) => {
                 let found = &self.structs[id.0];
                 if found.module == self.module {
@@ -604,5 +689,23 @@ impl<'a> Checker<'a> {
                 format!("{}.{}", self.modules[found.module].name, found.name.text)
             }
         }
+    }
+}
+
+/// Whether a value is the same wherever it is written.
+fn is_literal(value: &ast::Expr) -> bool {
+    match &value.kind {
+        ast::ExprKind::Int(_)
+        | ast::ExprKind::Float(_)
+        | ast::ExprKind::Bool(_)
+        | ast::ExprKind::Str(_) => true,
+        ast::ExprKind::Unary {
+            op: ast::UnaryOp::Neg,
+            operand,
+        } => matches!(
+            operand.kind,
+            ast::ExprKind::Int(_) | ast::ExprKind::Float(_)
+        ),
+        _ => false,
     }
 }

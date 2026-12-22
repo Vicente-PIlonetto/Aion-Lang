@@ -2,6 +2,9 @@
 
 - Colors for AION code at the high, medium and low levels.
 - The errors of the compiler, shown as you type.
+- Suggestions as you type: the variables, functions, fields, methods, variants, modules,
+  types and keywords that fit where you are. The compiler finds them, so they are the ones
+  that exist, with their types.
 - A button that runs the open file.
 - An icon for `.aion` files, in icon themes that have none for them.
 
@@ -24,5 +27,7 @@ The extension is not in the Marketplace yet. From a copy of the repository, with
 
 `node --test` needs no packages. `test/editor.js` tests the extension inside VS Code:
 
-    code --extensionDevelopmentPath="$PWD" --extensionTestsPath="$PWD/test/editor.js" \
+    code --verbose --extensionDevelopmentPath="$PWD" --extensionTestsPath="$PWD/test/editor.js" \
         --user-data-dir="$(mktemp -d)" --disable-extensions --disable-workspace-trust
+
+It worked if the output has `The extension works.` The exit code is 0 even if a test fails.

@@ -12,7 +12,7 @@ pub struct Token {
 #[derive(Debug, Clone, PartialEq)]
 pub enum TokenKind {
     Ident(String),
-    Int(u64),
+    Int(u128),
     Float(f64),
     /// A string literal with its escapes already decoded.
     Str(String),

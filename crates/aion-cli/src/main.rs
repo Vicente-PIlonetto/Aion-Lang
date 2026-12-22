@@ -1,5 +1,7 @@
 //! The `aion` command line tool.
 
+mod welcome;
+
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -12,17 +14,21 @@ Usage:
   aion build <file> --emit-llvm   Print the generated LLVM IR instead
   aion run <file> [arguments]     Compile and run with these arguments
   aion check <file> [options]     Report errors without compiling
+  aion complete <file> --at <line>:<column> [--stdin]
+                                  List what fits there, for editors
+  aion about                      Show the version, system and links
 
 Options:
   -o <path>       Where to write the executable (default: build/<name>)
   --module        For check: the file needs no `main`
-  --stdin         For check: read the text of the file from standard input
+  --stdin         For check and complete: read the text of the file from standard input
   --json          For check: print each error as a line of JSON
   -h, --help      Show this help
   -V, --version   Show the version
 
 Environment:
   AION_CLANG      The clang to use (default: clang)
+  NO_COLOR        Turns off the colors of `aion` and `aion about`
 ";
 
 /// Commands of the planned tool. Naming them gives a better error than
@@ -33,6 +39,8 @@ const PLANNED: &[&str] = &[
 ];
 
 enum Command {
+    Welcome,
+    About,
     Help,
     Version,
     Build {
@@ -51,6 +59,12 @@ enum Command {
         is_module: bool,
         uses_stdin: bool,
         is_json: bool,
+    },
+    Complete {
+        input: PathBuf,
+        line: usize,
+        column: usize,
+        uses_stdin: bool,
     },
 }
 
@@ -96,7 +110,7 @@ fn usage_error(message: &str) -> ExitCode {
 
 fn parse_args(args: &[String]) -> Result<Command, String> {
     let Some((command, rest)) = args.split_first() else {
-        return Ok(Command::Help);
+        return Ok(Command::Welcome);
     };
     match command.as_str() {
         "-h" | "--help" | "help" => Ok(Command::Help),
@@ -111,6 +125,11 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
             })
         }
         "check" => parse_check(rest),
+        "complete" => parse_complete(rest),
+        "about" => match rest.first() {
+            None => Ok(Command::About),
+            Some(extra) => Err(format!("unexpected argument `{extra}`")),
+        },
         name if PLANNED.contains(&name) => {
             Err(format!("`aion {name}` is planned but not implemented yet"))
         }
@@ -134,6 +153,39 @@ fn parse_check(args: &[String]) -> Result<Command, String> {
         is_module,
         uses_stdin,
         is_json,
+    })
+}
+
+fn parse_complete(args: &[String]) -> Result<Command, String> {
+    let mut positional = Vec::new();
+    let mut place = None;
+    let mut uses_stdin = false;
+    let mut args = args.iter();
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--at" => {
+                let text = args.next().ok_or("`--at` needs a line and column")?;
+                let parsed = text
+                    .split_once(':')
+                    .and_then(|(line, column)| Some((line.parse().ok()?, column.parse().ok()?)));
+                // Both count from 1.
+                place = Some(
+                    parsed
+                        .filter(|(line, column)| *line > 0 && *column > 0)
+                        .ok_or_else(|| format!("`{text}` is not a place such as `3:14`"))?,
+                );
+            }
+            "--stdin" => uses_stdin = true,
+            _ => positional.push(arg.clone()),
+        }
+    }
+    let input = only_input(&positional)?;
+    let (line, column) = place.ok_or("`--at` is missing, as in `--at 3:14`")?;
+    Ok(Command::Complete {
+        input,
+        line,
+        column,
+        uses_stdin,
     })
 }
 
@@ -182,6 +234,8 @@ fn default_output(input: &Path) -> PathBuf {
 
 fn execute(command: Command) -> ExitCode {
     let result = match command {
+        Command::Welcome => Ok(write_stdout(&welcome::welcome(welcome::Look::of_stdout()))),
+        Command::About => Ok(write_stdout(&welcome::about(welcome::Look::of_stdout()))),
         Command::Help => Ok(write_stdout(HELP)),
         Command::Version => Ok(write_stdout(concat!(
             "aion ",
@@ -194,6 +248,12 @@ fn execute(command: Command) -> ExitCode {
             uses_stdin,
             is_json,
         } => check(&input, is_module, uses_stdin, is_json),
+        Command::Complete {
+            input,
+            line,
+            column,
+            uses_stdin,
+        } => complete(&input, line, column, uses_stdin),
         Command::EmitLlvm { input } => aion_driver::emit_llvm(&input).map(|ir| write_stdout(&ir)),
         Command::Build { input, output } => aion_driver::build(&input, &output).map(|()| {
             eprintln!("Built {}", output.display());
@@ -221,13 +281,7 @@ fn check(
     uses_stdin: bool,
     is_json: bool,
 ) -> Result<ExitCode, aion_driver::Error> {
-    let text = if uses_stdin {
-        Some(std::io::read_to_string(std::io::stdin()).map_err(|e| {
-            aion_driver::Error::Environment(format!("cannot read standard input: {e}"))
-        })?)
-    } else {
-        None
-    };
+    let text = uses_stdin.then(read_stdin).transpose()?;
     match aion_driver::check(input, aion_driver::CheckOptions { text, is_module }) {
         Err(aion_driver::Error::Program(problems)) if is_json => {
             let lines: String = problems
@@ -239,6 +293,37 @@ fn check(
         }
         result => result.map(|()| ExitCode::SUCCESS),
     }
+}
+
+/// Prints each completion as a line of JSON.
+fn complete(
+    input: &Path,
+    line: usize,
+    column: usize,
+    uses_stdin: bool,
+) -> Result<ExitCode, aion_driver::Error> {
+    let text = uses_stdin.then(read_stdin).transpose()?;
+    let found = aion_driver::complete(input, text, line, column)?;
+    let mut lines = String::new();
+    for item in found {
+        let takes_values = match item.takes_values {
+            None => "null",
+            Some(true) => "true",
+            Some(false) => "false",
+        };
+        lines += &format!(
+            "{{\"label\":{},\"kind\":\"{}\",\"detail\":{},\"takesValues\":{takes_values}}}\n",
+            aion_driver::json_string(&item.label),
+            item.kind,
+            aion_driver::json_string(&item.detail),
+        );
+    }
+    Ok(write_stdout(&lines))
+}
+
+fn read_stdin() -> Result<String, aion_driver::Error> {
+    std::io::read_to_string(std::io::stdin())
+        .map_err(|e| aion_driver::Error::Environment(format!("cannot read standard input: {e}")))
 }
 
 /// Unlike `print!`, does not panic when the reader has gone away.

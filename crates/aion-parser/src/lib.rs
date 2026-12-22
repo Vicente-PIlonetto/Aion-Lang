@@ -3,4 +3,4 @@
 
 mod parser;
 
-pub use parser::{parse, parse_library};
+pub use parser::{parse, parse_library, parse_partly};

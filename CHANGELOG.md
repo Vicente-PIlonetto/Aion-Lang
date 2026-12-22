@@ -4,6 +4,22 @@
 
 ### Added
 
+- The documentation teaches each level on its own: every lesson exists for high, medium and low,
+  with its examples written and run at that level.
+- The VS Code extension suggests what fits while you type: variables, functions, fields, methods,
+  variants, modules, types and keywords. They come from the new command `aion complete`.
+- Maps, as in `{"ana": 30}`, with the type `map[string, int]`: `m[key]`, `get`, `contains`,
+  `remove`, `clear`, `keys`, `values`, `len` and `for key in m`.
+- Errors with a type: `raise` accepts structs and enums, and `except NotFound as error`
+  handles only those.
+- `print`, `println` and `string` write structs and enums, as in `Point(x: 1, y: 2)`.
+- Parameters with a default, as in `fn greet(name: string, greeting: string = "Hello")`.
+- `std.io`: `input`, which writes a question and reads the answer, `delete_file` and
+  `list_folder`.
+- `f32`, `i128` and `u128`.
+- `aion` without arguments shows the emblem, the version, the system and the commands, and
+  `aion about` shows the license and links. Both adapt to the width, the colors and the encoding
+  of the terminal, and respect `NO_COLOR`.
 - The documentation site uses Vytra UI, with a choice of dark, light and OLED themes.
 - The official logo, with icons for Windows, macOS, Linux and VS Code, and `BRANDING.md`.
 - `==` and `!=` for structs and enums, also inside lists, where `contains`, `find` and `remove`

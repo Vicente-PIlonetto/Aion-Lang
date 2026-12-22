@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Makes the icons of each system from the SVG files in assets/branding/svg.
+"""Makes the icons of each system, and the emblem as text, from the SVG files in
+assets/branding/svg.
 
 Needs `rsvg-convert` (librsvg). Run it after changing one of those files."""
 
@@ -141,6 +142,37 @@ def icns(draw):
     return b"icns" + struct.pack(">I", len(body) + 8) + body
 
 
+# By the covered quarters of a character: top left, top right, bottom left, bottom right.
+ASCII = {
+    "0000": " ", "1111": "8", "1100": '"', "0011": "o", "1010": "8", "0101": "8", "1001": "8", "0110": "8",
+    "1000": "'", "0100": "'", "0010": ".", "0001": ".", "0111": "d", "1011": "b", "1101": "Y", "1110": "P",
+}
+
+
+def text_art(name, width):
+    """The emblem in half blocks and in ASCII. A character is twice as tall as wide."""
+    detail = 8  # Pixels in half the width of a character.
+    svg = (SVG / f"{name}.svg").read_text(encoding="utf-8")
+    alpha = [row[3::4] for row in pixels(png(svg, width * 2 * detail))]
+
+    def covered(x, y, w, h):
+        """Whether the emblem covers at least half of these pixels."""
+        return sum(sum(row[x:x + w]) for row in alpha[y:y + h]) * 2 >= 255 * w * h
+
+    blocks, ascii_ = [], []
+    for top in range(0, width * 2 * detail, 4 * detail):
+        block_row, ascii_row = "", ""
+        for left in range(0, width * 2 * detail, 2 * detail):
+            halves = [covered(left, top + y, 2 * detail, 2 * detail) for y in (0, 2 * detail)]
+            quarters = [covered(left + x, top + y, detail, 2 * detail)
+                        for y in (0, 2 * detail) for x in (0, detail)]
+            block_row += " ▄▀█"[halves[0] * 2 + halves[1]]
+            ascii_row += ASCII["".join(str(int(quarter)) for quarter in quarters)]
+        blocks.append(block_row.rstrip())
+        ascii_.append(ascii_row.rstrip())
+    return ["\n".join(rows).strip("\n") + "\n" for rows in (blocks, ascii_)]
+
+
 def save(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(data.encode() if isinstance(data, str) else data)
@@ -164,6 +196,11 @@ def main():
     for theme, name in [("dark", "aion-symbol-minimal"), ("light", "aion-symbol-minimal-dark")]:
         save(VSCODE / f"file-{theme}.svg", (SVG / f"{name}.svg").read_bytes())
     save(SITE / "icon.svg", tile(32))
+
+    for size, name, width in [("full", "aion-symbol-flat", 40), ("compact", "aion-symbol-minimal", 24)]:
+        blocks, ascii_ = text_art(name, width)
+        save(BRANDING / "terminal" / f"{size}-blocks.txt", blocks)
+        save(BRANDING / "terminal" / f"{size}-ascii.txt", ascii_)
 
 
 main()

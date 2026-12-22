@@ -152,6 +152,31 @@ fn main() {
 0
 ```
 
+## Maps
+
+```aion
+levelDefine: medium
+
+import std.string
+
+fn main() {
+    var ages = {"ana": 30}
+    ages["bia"] = 25
+    ages["ana"] += 1
+    println("{ages} {len(ages)}")
+    println("{ages.get("caio", 0)} {ages.contains("caio")}")
+    for name in ages { println(name) }
+    let empty: map[string, int] = {}
+}
+```
+
+```output
+{"ana": 31, "bia": 25} 2
+0 false
+ana
+bia
+```
+
 ## Errors
 
 ```aion

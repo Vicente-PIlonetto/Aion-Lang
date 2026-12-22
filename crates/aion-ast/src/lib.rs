@@ -107,6 +107,8 @@ pub struct Param {
     pub name: Name,
     /// High-level functions may leave it out, to take values of any type.
     pub ty: Option<TypeRef>,
+    /// The value it takes in calls that leave it out.
+    pub default: Option<Expr>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -151,7 +153,9 @@ pub struct VariantValue {
 pub struct TypeRef {
     pub module: Option<Name>,
     pub name: Name,
-    /// The type in brackets after the name.
+    /// The first of two types in brackets, as in `map[string, int]`.
+    pub key: Option<Box<TypeRef>>,
+    /// The only or last type in brackets after the name.
     pub element: Option<Box<TypeRef>>,
 }
 
@@ -161,9 +165,10 @@ impl std::fmt::Display for TypeRef {
             write!(f, "{}.", module.text)?;
         }
         f.write_str(&self.name.text)?;
-        match &self.element {
-            Some(element) => write!(f, "[{element}]"),
-            None => Ok(()),
+        match (&self.key, &self.element) {
+            (Some(key), Some(element)) => write!(f, "[{key}, {element}]"),
+            (_, Some(element)) => write!(f, "[{element}]"),
+            (_, None) => Ok(()),
         }
     }
 }
@@ -234,16 +239,27 @@ pub enum Stmt {
     },
     Try {
         body: Block,
-        /// The variable for the error, if it has a name.
-        error: Option<Name>,
-        /// Only left out if there is a `finally`.
-        handler: Option<Block>,
+        /// Only empty if there is a `finally`.
+        handlers: Vec<Handler>,
         /// The block of `finally`.
         last: Option<Block>,
     },
     Break(Span),
     Continue(Span),
     Expr(Expr),
+}
+
+/// What to do for the errors of a `Try`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Handler {
+    /// From the keyword to what is before the body.
+    pub span: Span,
+    /// Without one, it handles every error. In `catch NotFound { }` the name of the type
+    /// is in `name`, as only the type checker can tell it from that of a variable.
+    pub ty: Option<TypeRef>,
+    /// The variable for the error.
+    pub name: Option<Name>,
+    pub body: Block,
 }
 
 /// One or more patterns and what to do for them.
@@ -295,7 +311,7 @@ pub struct Expr {
 pub enum ExprKind {
     /// The magnitude as written. A minus sign is a separate `Unary` node, so
     /// range checking happens during semantic analysis.
-    Int(u64),
+    Int(u128),
     Float(f64),
     Bool(bool),
     Str(String),
@@ -324,6 +340,11 @@ pub enum ExprKind {
     },
     /// `[1, 2]`
     List(Vec<Expr>),
+    /// `{"a": 1}`. There are as many keys as values.
+    Map {
+        keys: Vec<Expr>,
+        values: Vec<Expr>,
+    },
     /// `base[index]`
     Index {
         base: Box<Expr>,

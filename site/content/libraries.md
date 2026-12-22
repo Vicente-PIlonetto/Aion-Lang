@@ -50,8 +50,9 @@ These need no import:
 | --- | --- |
 | `println(value)` | Writes a value and ends the line. `println()` only ends it |
 | `print(value)` | Writes a value and leaves the line open |
-| `len(list)` | How many elements a [list](lists.md) has |
+| `len(list)` | How many elements a [list](lists.md) has, or keys a [map](maps.md) |
 | `list.append(value)` | Adds an element to the end of a list |
 | `list.insert`, `pop`, `remove`, `clear`, `sort`, `reverse`, `contains`, `find` | [Change and search a list](lists.md) |
+| `map.contains`, `get`, `remove`, `clear`, `keys`, `values` | [Look up and change a map](maps.md) |
 | `string(value)` | The [text](strings.md) of a value |
 | `int(value)`, `u8(value)`, `float(value)` and the other [number types](numbers.md) | Converts a number, or a text that holds one |

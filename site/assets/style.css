@@ -26,6 +26,13 @@
   --type: light-dark(#1f6b6b, #a9d8d8);
 }
 
+/* Clearer glass than Vytra UI has, so that the background shows through. */
+:root[data-vytra-theme] {
+  --vytra-glass: light-dark(rgba(255, 255, 255, .32), rgba(255, 255, 255, .035));
+  --vytra-border: light-dark(rgba(16, 20, 28, .14), rgba(255, 255, 255, .18));
+  --vytra-blur: 14px;
+}
+
 * { box-sizing: border-box; }
 
 html {
@@ -37,7 +44,8 @@ html {
 body.vytra-root {
   margin: 0;
   background:
-    radial-gradient(40rem 26rem at 8% 0, color-mix(in srgb, var(--vytra-accent) 16%, transparent), transparent 70%) fixed,
+    radial-gradient(48rem 32rem at 8% 0, color-mix(in srgb, var(--vytra-accent) 24%, transparent), transparent 70%) fixed,
+    radial-gradient(52rem 40rem at 95% 100%, color-mix(in srgb, var(--vytra-accent) 18%, transparent), transparent 70%) fixed,
     var(--vytra-bg);
   font-size: 1rem;
   line-height: 1.65;
@@ -102,7 +110,7 @@ button { font: inherit; cursor: pointer; }
   min-height: var(--top);
   padding: .5rem clamp(1rem, 3vw, 2.5rem);
   /* More solid than other surfaces, as text scrolls behind it. */
-  background: color-mix(in srgb, var(--vytra-glass-solid) 82%, transparent);
+  background: color-mix(in srgb, var(--vytra-glass-solid) 45%, transparent);
   border-width: 0 0 1px;
   border-radius: 0;
   box-shadow: none;
@@ -257,6 +265,31 @@ button { font: inherit; cursor: pointer; }
 }
 
 .docs main { min-width: 0; }
+
+/* The same page at each level. */
+.levels {
+  display: inline-flex;
+  gap: .25rem;
+  margin: 2.25rem 0 -1rem;
+  padding: .25rem;
+  background: var(--vytra-glass);
+  border: 1px solid var(--vytra-border);
+  border-radius: var(--vytra-radius-md);
+}
+
+.levels a {
+  padding: .25rem .85rem;
+  border-radius: var(--vytra-radius-sm);
+  color: var(--vytra-muted);
+  font-size: .9375rem;
+  text-decoration: none;
+}
+
+.levels a:hover { color: var(--vytra-text); }
+
+.levels [aria-current] { background: var(--vytra-accent); color: var(--vytra-on-accent); }
+
+.levels [aria-current]:hover { color: var(--vytra-on-accent); }
 
 article {
   max-width: 44rem;
@@ -466,6 +499,10 @@ th { color: var(--vytra-muted); font-weight: 500; }
   .top nav { gap: 0; }
 
   .top nav .vytra-nav__link { padding: .4rem .5rem; }
+
+  .top nav { flex-wrap: wrap; justify-content: end; }
+
+  .wide { display: none; }
 
   .brand { font-size: 0; gap: 0; }
 

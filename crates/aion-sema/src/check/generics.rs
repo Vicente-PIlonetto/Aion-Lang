@@ -49,6 +49,8 @@ impl Checker<'_> {
         span: Span,
     ) -> Option<(hir::ExprKind, Type)> {
         let params = self.generics[id.0].signature.params.clone();
+        let function = self.generics[id.0].body.function;
+        let args = &self.with_defaults(function, name, args, span)?;
         let args = self.arguments(args, &params);
         let declared = &self.generics[id.0].body.function.params;
         self.expect_args(name, declared.len(), args.len(), span)?;

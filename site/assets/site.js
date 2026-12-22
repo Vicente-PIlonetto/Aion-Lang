@@ -109,7 +109,10 @@ function find(all, query) {
     // The language comes before the decisions about it.
     return /^\d/.test(entry.url) ? total / 4 : total;
   };
+  // Lessons exist once for each level, so only the ones of this level are of use here.
+  const level = document.body.dataset.level || "high";
   return all
+    .filter((entry) => !entry.level || entry.level === level)
     .map((entry) => ({ entry, score: score(entry) }))
     .filter((found) => found.score > 0)
     .sort((a, b) => b.score - a.score)

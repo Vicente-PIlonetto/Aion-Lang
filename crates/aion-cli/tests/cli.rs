@@ -742,6 +742,123 @@ fn help_and_version() {
 }
 
 #[test]
+fn welcome_and_about() {
+    let dir = workdir("welcome");
+    let system = format!("{} {}", std::env::consts::OS, std::env::consts::ARCH);
+    for args in [&[][..], &["about"]] {
+        let out = aion(&dir, args);
+        assert!(out.status.success());
+        assert_eq!(stderr(&out), "");
+        let text = stdout(&out);
+        for part in [
+            "One language. Every level.",
+            env!("CARGO_PKG_VERSION"),
+            &system,
+        ] {
+            assert!(text.contains(part), "{text}");
+        }
+        // The output of the tests is not a terminal.
+        assert!(text.is_ascii() && !text.contains('\x1b'), "{text}");
+    }
+    assert_eq!(aion(&dir, &["about", "it"]).status.code(), Some(2));
+}
+
+#[test]
+fn wide_integers_and_f32() {
+    let body = r#"let big = u128(340282366920938463463374607431768211455)
+    println("{big} {[big, 1]}"); println(big / 10); println(big % 1000000007)
+    let low = i128(-170141183460469231731687303715884105728)
+    println(low / 7); println(low % 7); println(low + 1)
+    try { println(i128("-3") * 4); println(u128("-3")) } catch e { println(e) }
+    println(float(big)); println(f32(low)); println(u128(3e38)); println(i128(-2.5))
+    var many = [i128(5), low, -3]; many.sort(); println(many); println(many[u128(1)])
+    for i in i128(9223372036854775807)..=9223372036854775808 { println(i * i) }"#;
+    assert_eq!(
+        output_of("wide", body),
+        "340282366920938463463374607431768211455 [340282366920938463463374607431768211455, 1]\n\
+         34028236692093846346337460743176821145\n279632276\n\
+         -24305883351495604533098186245126300818\n-2\n\
+         -170141183460469231731687303715884105727\n-12\ncannot convert \"-3\" to `u128`\n3.402823669209385e38\n\
+         -1.7014118e38\n300000000000000012135895401846682943488\n-2\n\
+         [-170141183460469231731687303715884105728, -3, 5]\n-3\n\
+         85070591730234615847396907784232501249\n85070591730234615865843651857942052864\n"
+    );
+
+    let body = r#"let x: f32 = 0.1; let sum = x + 0.2
+    println(sum); println(float(x)); println(f32(0.7)); println(int(f32(2.5))); println(-x)
+    var some = [f32(3.5), -1, 0.1]; some.sort(); println(some); println(some.find(0.1))
+    try { println(f32("3.4028235e38")) } catch e { println(e) }; println(x < 0.2); let huge = 1e300; println(f32(huge)); println(x / 3)"#;
+    assert_eq!(
+        output_of("f32", body),
+        "0.3\n0.10000000149011612\n0.7\n2\n-0.1\n[-1.0, 0.1, 3.5]\n1\n3.4028235e38\ntrue\n\
+         inf\n0.033333335\n"
+    );
+}
+
+#[test]
+fn high_level_division_keeps_f32() {
+    let dir = workdir("f32_high");
+    let text = "x = f32(1)\nx /= 3\nprintln(x)\nprintln(1 / x)\nprintln(x / 1.5)\n\
+                half: f32 = 1 / 2\nprintln(half)\nprintln(x / 1.5 / float(1))\n";
+    fs::write(dir.join("t.aion"), text).unwrap();
+    let out = aion(&dir, &["run", "t.aion"]);
+    let expected = "0.33333334\n3.0\n0.22222222\n0.5\n0.2222222238779068\n";
+    assert_eq!(
+        (stdout(&out).as_str(), stderr(&out).as_str()),
+        (expected, "")
+    );
+}
+
+#[test]
+fn wide_integers_panic_when_they_do_not_fit() {
+    let max = "170141183460469231731687303715884105727";
+    for (name, body, message) in [
+        (
+            "add",
+            format!("println(i128({max}) + one)"),
+            "integer overflow",
+        ),
+        (
+            "mul",
+            format!("println(i128({max}) * (one + 1))"),
+            "integer overflow",
+        ),
+        (
+            "neg",
+            "println(-(-i128(2) * 85070591730234615865843651857942052864 * one))".into(),
+            "integer overflow",
+        ),
+        ("div", "println(one / (one - 1))".into(), "division by zero"),
+        (
+            "fit",
+            "println(u128(-one))".into(),
+            "value does not fit in `u128`",
+        ),
+        (
+            "narrow",
+            "println(int(one * 9223372036854775808))".into(),
+            "value does not fit in `int`",
+        ),
+        (
+            "index",
+            "println([1][one * 18446744073709551616])".into(),
+            "index out of range",
+        ),
+    ] {
+        let out = run_main(
+            &format!("wide_{name}"),
+            &format!("let one = i128(1)\n{body}"),
+        );
+        let expected = format!("panic: {message} at t.aion:3:");
+        assert!(
+            stderr(&out).starts_with(&expected),
+            "{body}: {}",
+            stderr(&out)
+        );
+    }
+}
+
+#[test]
 fn strings_can_be_built_at_run_time() {
     let body = r#"let name = "Ana"
     var s = "Olá, " + name + "!"
@@ -2159,6 +2276,51 @@ fn problems_with_files_are_errors() {
 }
 
 #[test]
+fn folders_are_listed_and_files_deleted() {
+    let text = r#"levelDefine: high
+import std.io
+for name in ["b.txt", "ção.txt", "a.txt", "ab"]:
+    io.write_file("notes/" + name, "")
+print(io.list_folder("notes"))
+print(io.list_folder("notes/"))
+io.delete_file("notes/ção.txt")
+print(io.list_folder("notes/inner"))
+print(len(io.list_folder(".")))
+for path in ["none", "", "a\0b"]:
+    try: print(io.list_folder(path))
+    except error: println(error)
+    try: io.delete_file(path)
+    except error: println(error)
+try: io.list_folder("a.aion")
+except: println("not a folder")
+try: io.delete_file("notes/inner")
+except: println("a folder stays")
+println(io.list_folder("notes"))
+"#
+    .replace("print(io", "println(io")
+    .replace("print(len", "println(len");
+    let dir = workdir("folders");
+    fs::create_dir_all(dir.join("notes/inner")).unwrap();
+    fs::write(dir.join("a.aion"), text).unwrap();
+    let out = aion(&dir, &["run", "a.aion"]);
+    let all = "[\"a.txt\", \"ab\", \"b.txt\", \"inner\", \"ção.txt\"]";
+    let missing = "No such file or directory";
+    assert_eq!(
+        stdout(&out),
+        format!(
+            "{all}\n{all}\n[]\n2\n\
+             cannot list \"none\": {missing}\ncannot delete \"none\": {missing}\n\
+             cannot list \"\": {missing}\ncannot delete \"\": {missing}\n\
+             cannot list \"a\\0b\": a path cannot contain a zero byte\n\
+             cannot delete \"a\\0b\": a path cannot contain a zero byte\n\
+             not a folder\na folder stays\n[\"a.txt\", \"ab\", \"b.txt\", \"inner\"]\n"
+        ),
+        "{}",
+        stderr(&out)
+    );
+}
+
+#[test]
 fn text_is_converted_to_numbers() {
     let text = r#"levelDefine: high
 for text in ["42", " -7\n", "+3", "", "-", "4 2", "1.5", "9223372036854775807", "-9223372036854775808", "9223372036854775808", "99999999999999999999", "x\0", "7\0"]:
@@ -2233,8 +2395,13 @@ fn the_library_frees_what_it_uses() {
             try { println(float("{i}.5") + float("q{i}")) } catch { }
             try { println(int("{i}") + int("-{i}")) } catch { }
             try { io.read_line() } catch { }
+            try { println(len(io.list_folder("none{i}"))) } catch { }
+            try { io.delete_file("none{i}") } catch { }
+            if len(io.list_folder("FOLDER")) == 0 { println("empty") }
         }
+        io.delete_file(path)
     }"#
+    .replace("FOLDER", &dir.to_str().unwrap().replace('\\', "/"))
     .replace("PATH", &path);
     let rounds = [0, 1, 2, 3, 4];
     let expected = rounds
@@ -2352,6 +2519,8 @@ fn printing_builds_no_string_and_waits_for_every_part() {
     assert!(
         !calls
             .iter()
+            // The text of an error is not a new one.
+            .filter(|line| !line.contains("string_from_error"))
             .any(|line| line.contains("string_append") || line.contains("string_from")),
         "{calls:?}"
     );
@@ -2775,4 +2944,199 @@ fn lists_are_joined_with_a_plus() {
          20 [\"a1\", \"b2\", \"c3\"]\n[\"d4\", \"e\", \"d4\", \"e\"] true\n\
          [1, 2, 3, 255, 1, 2, 3]\nno1\n20\n"
     );
+}
+
+#[test]
+fn maps_work_as_in_python() {
+    let text = r#"levelDefine: high
+ages = {"ana": 30, "bia": 25, "ana": 31}
+println(ages)
+saved = ages
+ages["caio"] = 7
+ages["bia"] += 1
+ages.remove("ana")
+println("{ages} {saved} {len(ages)}")
+println(ages.contains("ana"))
+println(ages.get("ana", -1) + ages.get("caio", -1))
+for name in ages:
+    ages["x" + name] = 0
+println(ages.keys())
+println(ages.values())
+println({1: 2, 3: 4} == {3: 4, 1: 2})
+println({1: 2} != {1: 3})
+found = {}
+for word in ["um", "oi", "um"]: found[word] = found.get(word, 0) + 1
+println(found)
+println([{true: [1]}, {}])
+found.clear()
+println(found)
+"#;
+    let out = with_files("maps", &[("a.aion", text)], &["run", "a.aion"]);
+    assert_eq!(
+        stdout(&out),
+        "{\"ana\": 31, \"bia\": 25}\n\
+         {\"bia\": 26, \"caio\": 7} {\"ana\": 31, \"bia\": 25} 2\nfalse\n6\n\
+         [\"bia\", \"caio\", \"xbia\", \"xcaio\"]\n[26, 7, 0, 0]\ntrue\ntrue\n\
+         {\"um\": 2, \"oi\": 1}\n[{true: [1]}, {}]\n{}\n",
+        "{}",
+        stderr(&out)
+    );
+}
+
+#[test]
+fn a_missing_key_panics() {
+    for line in [
+        "println(m[\"b\"])",
+        "m.remove(\"b\")",
+        "m[\"b\"] += 1",
+        "println({\"a\": 1}[\"b\"])",
+    ] {
+        let text = format!("levelDefine: high\nm = {{\"a\": 1}}\n{line}\n");
+        let out = with_files("nokey", &[("a.aion", &text)], &["run", "a.aion"]);
+        let at = line.find("\"b\"").unwrap() + 1;
+        assert_eq!(
+            stderr(&out),
+            format!("panic: the map does not have this key at a.aion:3:{at}\n")
+        );
+        assert_eq!(out.status.code(), Some(101));
+    }
+}
+
+#[test]
+fn maps_are_freed_exactly_once() {
+    let text = r#"struct Person { name: string, friends: map[string, list[Person]] }
+    enum Tree { Leaf, Node(inner: map[string, Tree]) }
+    fn fail(text: string) -> string throws { throw "no {text}" }
+    fn make(i: int) -> map[string, string] { return {"a{i}": "b{i}", "c": "d{i}"} }
+    fn main() {
+        for i in 0..3 {
+            var all: map[string, map[string, string]] = {"x{i}": make(i)}
+            all["y{i}"] = make(i)
+            all["x{i}"]["new{i}"] = "value{i}"
+            all["x{i}"]["new{i}"] += "!"
+            println(make(i)["c"] + all["x{i}"]["new{i}"])
+            try { all[fail("1")]["a{i}"] = "z{i}" } catch error { println(error) }
+            try { all["x{i}"][fail("2")] = "z{i}" } catch error { println(error) }
+            try { all["x{i}"]["k{i}"] = fail("3") } catch error { println(error) }
+            try { println(make(i)[fail("4")]) } catch error { println(error) }
+            try { println(make(i).get("q{i}", fail("5"))) } catch error { println(error) }
+            try { let m = {"k{i}": "v{i}", "l{i}": fail("6")} } catch error { println(error) }
+            try { all.remove(fail("7")) } catch error { println(error) }
+            try { println(all["x{i}"][fail("8")]) } catch error { println(error) }
+            println(make(i).get("c", "e{i}") + make(i).get("no", "e{i}"))
+            let copy = all
+            all.remove("x{i}")
+            println("{len(copy)} {len(all)} {copy == all} {make(i) == make(i)}")
+            var ana = Person(name: "Ana{i}", friends: {})
+            ana.friends["school{i}"] = [ana, ana]
+            ana.friends["school{i}"].append(ana)
+            println(len(ana.friends["school{i}"]))
+        }
+    }"#;
+    let mut expected = String::new();
+    for i in 0..3 {
+        expected += &format!(
+            "d{i}value{i}!\nno 1\nno 2\nno 3\nno 4\nno 5\nno 6\nno 7\nno 8\n\
+             d{i}e{i}\n2 1 false true\n3\n"
+        );
+    }
+    assert_eq!(output_without_leaks("mapleaks", text), expected);
+}
+
+#[test]
+fn calls_can_leave_out_parameters_with_a_default() {
+    let files = [
+        (
+            "a.aion",
+            "levelDefine: high\nimport lib\nfn both(a, b = \"x\", c: f32 = -1.5): println(\"{a} {b} {c}\")\n\
+             both(1)\nboth(\"y\", 2)\nboth(true, false, 0.5)\nprintln(lib.add())\nprintln(lib.add(5))\n",
+        ),
+        (
+            "lib.aion",
+            "levelDefine: low\npublic fn add(a: i64 = 2, b: i64 = -3) -> i64 { return a * b; }\n",
+        ),
+    ];
+    let out = with_files("defaults", &files, &["run", "a.aion"]);
+    let expected = "1 x -1.5\ny 2 -1.5\ntrue false 0.5\n-6\n-15\n";
+    assert_eq!(stdout(&out), expected, "{}", stderr(&out));
+}
+
+#[test]
+fn input_asks_and_reads_the_answer() {
+    let text = "levelDefine: high\nimport std.io\nname = io.input(\"Name: \")\n\
+                println(\"<{name}> <{io.input()}>\")\n\
+                try: io.input(\"More? \")\nexcept error: println(error)\n";
+    let out = run_with_input("askinput", text, "José\n\n".as_bytes());
+    let expected = "Name: <José> <>\nMore? there is no more input\n";
+    assert_eq!(stdout(&out), expected, "{}", stderr(&out));
+}
+
+#[test]
+fn errors_have_types() {
+    let text = r#"levelDefine: high
+enum FileError:
+    NotFound(path: string)
+    Broken
+struct Bad:
+    line: int
+    words: list[string]
+fn load(n):
+    if n == 0: raise FileError.NotFound("a{n}")
+    if n == 1: raise FileError.Broken
+    if n == 2: raise Bad(line: 3, words: ["x{n}", "y"])
+    if n == 3: raise "just {n}"
+    return "ok{n}"
+fn mid(n):
+    held = ["h{n}"]
+    try: return held + [load(n)]
+    except Bad as error:
+        held = error.words
+        raise error
+    except FileError: raise Bad(line: 1, words: held)
+    finally: held.append("z{n}")
+for n in 0..5:
+    try: println(mid(n))
+    except Bad as error: println("{error} {error.words}")
+    except error:
+        println(error)
+        try: raise error
+        except again: println(again)
+    try:
+        try: load(n)
+        except FileError as e: println(e)
+    except error: println("out {error}")
+"#;
+    let expected = "Bad(line: 1, words: [\"h0\"]) [\"h0\"]\nNotFound(path: \"a0\")\n\
+                    Bad(line: 1, words: [\"h1\"]) [\"h1\"]\nBroken\n\
+                    Bad(line: 3, words: [\"x2\", \"y\"]) [\"x2\", \"y\"]\n\
+                    out Bad(line: 3, words: [\"x2\", \"y\"])\n\
+                    just 3\njust 3\nout just 3\n[\"h4\", \"ok4\"]\n";
+    assert_eq!(output_without_leaks("errortypes", text), expected);
+}
+
+#[test]
+fn an_error_passes_a_try_that_is_not_for_it() {
+    let text = "levelDefine: medium\nimport std.string\nstruct A { x: int }\n\
+                enum B { None, Some(text: string) }\nfn main() throws {\n    \
+                try {\n        throw B.Some(\"a\\\"b\")\n    } catch A {\n        \
+                println(\"A\")\n    } finally {\n        \
+                try { throw \"other\" } catch { }\n    }\n}\n";
+    let out = with_files("passeson", &[("a.aion", text)], &["run", "a.aion"]);
+    let expected = "unhandled error: Some(text: \"a\\\"b\") at a.aion:7:9\n";
+    assert_eq!(stderr(&out), expected);
+    assert_eq!(out.status.code(), Some(101));
+}
+
+#[test]
+fn structs_and_enums_can_be_printed() {
+    let text = "levelDefine: high\nstruct P:\n    x: int\n    names: list[string]\n    inner: list[P]\n\
+                enum E:\n    A\n    B(p: P, f: f32)\n\
+                p = P(x: -1, names: [\"a\"], inner: [P(x: 2, names: [], inner: [])])\n\
+                println(p)\nprint(E.A)\nprintln(\" {E.B(p.inner[0], 0.5)}\")\nprintln({1: E.A})\n\
+                println(string(p.inner[0]) + \"!\")\n";
+    let small = "P(x: 2, names: [], inner: [])";
+    let expected = format!(
+        "P(x: -1, names: [\"a\"], inner: [{small}])\nA B(p: {small}, f: 0.5)\n{{1: A}}\n{small}!\n"
+    );
+    assert_eq!(output_without_leaks("printstruct", text), expected);
 }

@@ -3,7 +3,14 @@
 const os = require("os");
 const path = require("path");
 const vscode = require("vscode");
-const { findCompiler, check, editorColumn, levelOf } = require("./compiler");
+const {
+  findCompiler,
+  check,
+  complete,
+  editorColumn,
+  compilerColumn,
+  levelOf,
+} = require("./compiler");
 
 const INSTALL_PAGE = "https://vicente-pilonetto.github.io/Aion-Lang/install.html";
 /// How long to wait after the last key before checking, in milliseconds.
@@ -22,6 +29,11 @@ function activate(context) {
   context.subscriptions.push(
     diagnostics,
     vscode.commands.registerCommand("aion.run", runFile),
+    vscode.languages.registerCompletionItemProvider(
+      { language: "aion", scheme: "file" },
+      { provideCompletionItems },
+      ".",
+    ),
     workspace.onDidOpenTextDocument((document) => schedule(document, 0)),
     workspace.onDidChangeTextDocument(({ document }) => {
       schedule(document, DELAY);
@@ -162,6 +174,58 @@ function compilerOrWarn() {
     );
   }
   return compiler;
+}
+
+/// Asks the compiler what fits at a place. Errors stay quiet here, as checking shows them.
+async function provideCompletionItems(document, position, token) {
+  const compiler = compilerOrWarn();
+  if (!compiler) {
+    return [];
+  }
+  const line = document.lineAt(position.line).text;
+  const running = complete(
+    compiler,
+    document.fileName,
+    document.getText(),
+    position.line + 1,
+    compilerColumn(line, position.character),
+  );
+  const cancelling = token.onCancellationRequested(running.cancel);
+  try {
+    const next = line.slice(position.character).replace(/^[\p{L}\p{N}_]+/u, "");
+    return ((await running.result) || []).map((found) => completionItem(found, next));
+  } catch {
+    return [];
+  } finally {
+    cancelling.dispose();
+  }
+}
+
+/// `next` is the text after the word that is written.
+function completionItem({ label, kind, detail, takesValues }, next) {
+  const kinds = vscode.CompletionItemKind;
+  const item = new vscode.CompletionItem(
+    label,
+    {
+      variable: kinds.Variable,
+      function: kinds.Function,
+      method: kinds.Method,
+      struct: kinds.Struct,
+      enum: kinds.Enum,
+      variant: kinds.EnumMember,
+      field: kinds.Field,
+      module: kinds.Module,
+      type: kinds.Class,
+      keyword: kinds.Keyword,
+    }[kind],
+  );
+  item.detail = detail;
+  // What the program declares comes before the words of the language.
+  item.sortText = `${{ keyword: 2, type: 1 }[kind] || 0}${label}`;
+  if (["function", "method"].includes(kind) && takesValues !== null && !next.startsWith("(")) {
+    item.insertText = new vscode.SnippetString(takesValues ? `${label}($0)` : `${label}()$0`);
+  }
+  return item;
 }
 
 async function warnOnce(message) {

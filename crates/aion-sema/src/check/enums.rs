@@ -6,7 +6,7 @@
 use std::collections::HashSet;
 
 use super::items::Item;
-use super::{Branches, Checker, LocalKind};
+use super::{Branches, Checker, LocalKind, MARKER};
 use crate::hir::{self, CompareOp, Local, LocalId, StructId, Type};
 use aion_ast as ast;
 use aion_diagnostics::{Diagnostic, Span};
@@ -227,6 +227,11 @@ impl<'a> Checker<'a> {
                 let before = self.diagnostics.len();
                 conditions.extend(match pattern {
                     ast::Pattern::Variant { name, values } => {
+                        if let Some(Type::Struct(id)) = kept.map(|kept| kept.ty) {
+                            if name.text == MARKER {
+                                self.complete_variants(id);
+                            }
+                        }
                         let values = values.as_deref();
                         let index = self.variant_pattern(kept, name, values, &mut covered);
                         for (i, name) in values.unwrap_or_default().iter().enumerate() {
@@ -284,7 +289,7 @@ impl<'a> Checker<'a> {
         let is_allowed = match value.ty {
             Type::Int(_) | Type::Bool | Type::String => true,
             Type::Struct(id) => self.structs[id.0].variants.is_some(),
-            Type::Float | Type::List(_) | Type::Void => false,
+            Type::Float(_) | Type::List(_) | Type::Map(_) | Type::Error | Type::Void => false,
         };
         if !is_allowed {
             let ty = self.show(value.ty);
@@ -407,7 +412,15 @@ impl<'a> Checker<'a> {
         let value = self.expr(literal, Some(kept.ty));
         let value = self.expect(value, Some(kept.ty))?;
         let (case, text) = match &value.kind {
-            hir::ExprKind::Int(value) => (Covered::Int(*value), value.to_string()),
+            hir::ExprKind::Int(value) => {
+                let is_signed = matches!(kept.ty, Type::Int(int) if int.signed);
+                let text = if is_signed {
+                    value.to_string()
+                } else {
+                    (*value as u128).to_string()
+                };
+                (Covered::Int(*value), text)
+            }
             hir::ExprKind::Bool(value) => (Covered::Bool(*value), value.to_string()),
             hir::ExprKind::Str(value) => (Covered::Str(value.clone()), format!("{value:?}")),
             _ => unreachable!("literals of the allowed types have these kinds"),

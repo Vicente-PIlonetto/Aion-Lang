@@ -8,7 +8,10 @@
 | `aion build main.aion -o app` | Writes the executable to `app` |
 | `aion build main.aion --emit-llvm` | Prints the LLVM IR instead of building |
 | `aion check main.aion` | Reports errors without building |
-| `aion --version` | Shows the version |
+| `aion complete main.aion --at 3:14` | Lists what could be written at line 3, column 14, for editors |
+| `aion` | Shows the version, your system and the commands |
+| `aion about` | Shows the version, your system, the license and links |
+| `aion --version` | Shows only the version, for scripts |
 | `aion --help` | Shows the commands |
 
 Give the main file only. The compiler finds the files it [imports](modules.md).
@@ -28,6 +31,9 @@ Give the main file only. The compiler finds the files it [imports](modules.md).
 
 `AION_CLANG` names the clang to use. Without it, the compiler looks for `clang` in your `PATH`.
 
+`NO_COLOR`, with any value that is not empty, turns off the colors of `aion` and `aion about`. They also stay off
+when the output goes to a file or another program.
+
 ## Options of `check`
 
 These help editors and other tools:
@@ -39,3 +45,12 @@ These help editors and other tools:
 | `--module` | Accepts a file without `main`, such as one that others import |
 
 Lines and columns start at 1. Columns count characters, and the end is just after the last one.
+
+## What `complete` prints
+
+`aion complete` prints each suggestion as a line of JSON, with `label`, `kind`, `detail` and
+`takesValues`. The `kind` is one of `variable`, `function`, `method`, `struct`, `enum`, `variant`,
+`field`, `module`, `type` and `keyword`. The `detail` has the type or how it is declared, and
+`takesValues` tells whether a call needs values, or is `null` for what is not called.
+
+The file may be unfinished or have errors. `--stdin` works as in `check`.

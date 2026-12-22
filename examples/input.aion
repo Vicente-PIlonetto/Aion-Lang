@@ -2,13 +2,12 @@ levelDefine: high
 
 import std.io
 
-print("Your name: ")
-name = io.read_line()
+name = io.input("Your name: ")
 println("Grades of {name}, one on each line. An empty line ends them.")
 
 grades = []
 loop:
-    line = io.read_line()
+    line = io.input()
     if line == "": break
     try:
         grades.append(float(line))

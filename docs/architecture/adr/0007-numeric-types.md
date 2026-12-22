@@ -26,6 +26,15 @@ Status: accepted, 2026-12-22
 - `print` writes the shortest decimal that reads back as the same `float`, always with
   a `.` or an exponent.
 
+## Later additions
+
+- `i128`, `u128` and `f32` follow the same rules (2026-12-22). A literal becomes the nearest
+  `f32`, and is an error if it is too large for one. In high-level files `/` gives a `float`,
+  except that two `f32` give an `f32`.
+- The runtime multiplies and divides 128-bit integers and converts them to and from `float`.
+  LLVM would call functions for that which Windows does not have. It takes such numbers in two
+  halves of 64 bits, since systems differ in how C passes them.
+
 ## Consequences
 
 - Code that mixes sizes is longer, but no value changes silently.

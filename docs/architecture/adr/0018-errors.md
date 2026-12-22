@@ -6,7 +6,7 @@ Status: accepted, 2026-12-22
 
 - `throw "text"` ends a function with an error, and `try { } catch error { }` handles one.
   High-level files write `raise` and `except`, as Python does.
-- An error is a `string` for now. The name after `catch` can be left out.
+- An error is a `string`, or since ADR 0026 a struct or enum. The name after `catch` can be left out.
 - A function that can fail says so in medium and low files, with `throws` after its result:
   `fn read(name: string) -> string throws {`. Calling it outside a `try`, in a function
   without `throws`, is an error of the compiler.
@@ -53,4 +53,3 @@ Status: accepted, 2026-12-22
 - Adding a `raise` to a high-level function can break medium and low files that call it.
 - The code after `catch` counts as reachable even if nothing in the `try` can fail, since that
   is known only later. A function may then need a `return` that never runs.
-- A type of its own for each error and a shorter way to pass an error on are left for later. A string does not tell apart kinds of errors except by its text.

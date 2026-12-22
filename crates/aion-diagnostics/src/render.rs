@@ -94,7 +94,8 @@ impl Diagnostic {
     }
 }
 
-fn json_string(text: &str) -> String {
+/// Writes a text as a JSON string.
+pub fn json_string(text: &str) -> String {
     let mut out = String::from("\"");
     for c in text.chars() {
         match c {

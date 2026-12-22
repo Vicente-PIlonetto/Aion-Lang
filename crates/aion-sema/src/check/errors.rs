@@ -1,24 +1,41 @@
 //! Errors that a program can handle: raising them, `try`, and which functions can
 //! fail.
 
-use super::{Branches, Checker, LocalKind};
-use crate::hir::{Expr, ExprKind, Function, Step, Stmt, Type};
+use super::items::Item;
+use super::{Branches, Checker, LocalKind, MARKER};
+use crate::hir::{Expr, ExprKind, Function, ListId, LocalId, Step, Stmt, Type};
 use aion_ast as ast;
 use aion_diagnostics::{Diagnostic, Span};
 
 impl<'a> Checker<'a> {
     pub(super) fn throw(&mut self, error: &'a ast::Expr, span: Span) -> Option<Stmt> {
         let mut error = self.expr(error, Some(Type::String))?;
-        if error.ty != Type::String {
-            let ty = self.show(error.ty);
-            let message = format!("an error is a `string`, but this is `{ty}`");
-            let mut diagnostic = Diagnostic::error(error.span, message);
-            if self.has_text(error.ty) {
-                diagnostic = diagnostic.with_help("convert it with `string(...)`");
+        error = match (&error.kind, error.ty) {
+            // What is passed on is the error, and not its text.
+            (ExprKind::Local(text), Type::String) => {
+                let known = self.errors.iter().find(|(known, _)| known == text);
+                match known {
+                    Some((_, whole)) => read(*whole, Type::Error, span),
+                    None => error,
+                }
             }
-            self.diagnostics.push(diagnostic);
-            return None;
-        }
+            (_, Type::String) => error,
+            (_, Type::Struct(_)) => Expr {
+                ty: self.list_of(error.ty),
+                kind: ExprKind::List(vec![error]),
+                span,
+            },
+            (_, ty) => {
+                let ty = self.show(ty);
+                let message = format!("an error is a `string`, struct or enum, but this is `{ty}`");
+                let mut diagnostic = Diagnostic::error(error.span, message);
+                if self.has_text(error.ty) {
+                    diagnostic = diagnostic.with_help("convert it with `string(...)`");
+                }
+                self.diagnostics.push(diagnostic);
+                return None;
+            }
+        };
         // What is reported is the statement.
         error.span = span;
         Some(Stmt::Throw(error))
@@ -28,18 +45,18 @@ impl<'a> Checker<'a> {
     pub(super) fn try_statement(
         &mut self,
         body: &'a ast::Block,
-        error: Option<&'a ast::Name>,
-        handler: Option<&'a ast::Block>,
+        handlers: &'a [ast::Handler],
         last: Option<&'a ast::Block>,
     ) -> (Option<Stmt>, bool) {
         let mut paths = Branches::default();
         let body = self.branch(body, &mut paths);
-        let statement = match handler {
-            Some(handler) => self.handler(body, error, handler, &mut paths),
-            None => Some(Stmt::Block(body)),
+        let statement = if handlers.is_empty() {
+            Stmt::Block(body)
+        } else {
+            self.handlers(body, handlers, &mut paths)
         };
         let Some(last) = last else {
-            return (statement, self.join(paths));
+            return (Some(statement), self.join(paths));
         };
 
         // Leaving the block would forget the error or result that waits for its end.
@@ -50,43 +67,172 @@ impl<'a> Checker<'a> {
         self.loops = loops;
 
         self.has_finally = true;
-        let error = self.hidden(Type::String);
-        let statement = statement.map(|body| Stmt::Finally {
-            body: vec![body],
-            error,
+        let statement = Stmt::Finally {
+            body: vec![statement],
+            error: self.hidden(Type::Error),
             last,
-        });
+        };
         let joins = self.join(paths);
         // These get their value whichever way the other blocks end.
         let mut always = Branches::default();
         always.add(variables);
         self.join(always);
-        (statement, joins && completes)
+        (Some(statement), joins && completes)
     }
 
-    /// Checks the handler of a `try` with this body.
-    fn handler(
+    /// Checks the handlers of a `try` with this body.
+    fn handlers(
         &mut self,
         body: Vec<Stmt>,
-        error: Option<&'a ast::Name>,
-        handler: &'a ast::Block,
+        handlers: &'a [ast::Handler],
         paths: &mut Branches<'a>,
-    ) -> Option<Stmt> {
-        let is_new = error.is_some_and(|name| !self.scope.contains_key(name.text.as_str()));
-        let local = if let Some(name) = error {
-            self.declare(name, LocalKind::Error, Some(Type::String))
-        } else {
-            Some(self.hidden(Type::String))
+    ) -> Stmt {
+        let whole = self.hidden(Type::Error);
+        let mut branches = Vec::new();
+        let mut handled: Vec<ListId> = Vec::new();
+        let mut otherwise = None;
+        let mut is_wrong = false;
+        for handler in handlers {
+            let span = handler.span;
+            if otherwise.is_some() {
+                let message = "the one before it already handles every error";
+                self.diagnostics
+                    .push(Diagnostic::error(span, message).with_help("put this one before it"));
+            }
+            let (ty, name) = self.type_and_name(handler);
+            let Some(ty) = ty else {
+                let mut statements = Vec::new();
+                let block = self.handler(name, Some(Type::String), &handler.body, paths, |text| {
+                    statements.push(Stmt::Store {
+                        local: text,
+                        path: Vec::new(),
+                        value: Expr {
+                            kind: ExprKind::ToString(Box::new(read(whole, Type::Error, span))),
+                            ty: Type::String,
+                            span,
+                        },
+                    });
+                    Some((text, whole))
+                });
+                statements.extend(block);
+                otherwise.get_or_insert(statements);
+                continue;
+            };
+            let list = ty.map(|ty| self.list_of(ty));
+            let mut statements = Vec::new();
+            let block = self.handler(name, ty, &handler.body, paths, |local| {
+                if let Some(ty) = ty {
+                    statements.push(Stmt::Store {
+                        local,
+                        path: Vec::new(),
+                        value: Expr {
+                            kind: ExprKind::ErrorValue(whole),
+                            ty,
+                            span,
+                        },
+                    });
+                }
+                None
+            });
+            statements.extend(block);
+            is_wrong |= list.is_none();
+            if let Some(Type::List(id)) = list {
+                if handled.contains(&id) {
+                    self.error(span, "the errors of this type are already handled above");
+                }
+                handled.push(id);
+                let condition = Expr {
+                    kind: ExprKind::IsError(whole, id),
+                    ty: Type::Bool,
+                    span,
+                };
+                branches.push((condition, statements));
+            }
+        }
+        // A type that is wrong was reported, so what it leaves out is not.
+        let handles_all = otherwise.is_some() || is_wrong;
+        let otherwise = otherwise.unwrap_or_else(|| vec![Stmt::PassOn(whole)]);
+        Stmt::Try {
+            body,
+            error: whole,
+            handled: (!handles_all).then_some(handled),
+            handler: if branches.is_empty() {
+                otherwise
+            } else {
+                vec![Stmt::If {
+                    branches,
+                    otherwise,
+                }]
+            },
+        }
+    }
+
+    /// The type of the errors that a handler is for and the name of its variable. The type
+    /// is `None` if it handles all, and `Some(None)` if it is wrong.
+    fn type_and_name(
+        &mut self,
+        handler: &'a ast::Handler,
+    ) -> (Option<Option<Type>>, Option<&'a ast::Name>) {
+        let name = handler.name.as_ref();
+        if let Some(written) = &handler.ty {
+            let ty = self.value_type(written);
+            return (Some(self.handled_type(ty, written.name.span)), name);
+        }
+        let Some(alone) = name else {
+            return (None, None);
         };
-        let handler = self.branch(handler, paths);
-        if let Some(name) = error.filter(|_| is_new) {
+        if alone.text == MARKER {
+            self.complete_errors();
+            return (None, None);
+        }
+        let is_type = matches!(self.item_named(&alone.text), Some(Item::Struct(_)));
+        // The name of a type that is misspelled would become a variable, and the handler
+        // would take every error.
+        if !is_type && !alone.text.starts_with(|c: char| c.is_uppercase()) {
+            return (None, name);
+        }
+        let ty = self.value_type(&ast::TypeRef {
+            module: None,
+            name: alone.clone(),
+            key: None,
+            element: None,
+        });
+        (Some(self.handled_type(ty, alone.span)), None)
+    }
+
+    fn handled_type(&mut self, ty: Option<Type>, span: Span) -> Option<Type> {
+        let ty = ty?;
+        if matches!(ty, Type::Struct(_)) {
+            return Some(ty);
+        }
+        let shown = self.show(ty);
+        let keyword = if self.is_high() { "except" } else { "catch" };
+        self.diagnostics.push(
+            Diagnostic::error(span, format!("`{shown}` is not a struct or enum"))
+                .with_help(format!("`{keyword} error` handles every error, as a text")),
+        );
+        None
+    }
+
+    /// Checks the body of a handler, whose variable `set` gives a value. If that is the
+    /// text of an error, `set` returns it with the variable of the error.
+    fn handler(
+        &mut self,
+        name: Option<&'a ast::Name>,
+        ty: Option<Type>,
+        body: &'a ast::Block,
+        paths: &mut Branches<'a>,
+        set: impl FnOnce(LocalId) -> Option<(LocalId, LocalId)>,
+    ) -> Vec<Stmt> {
+        let is_new = name.is_some_and(|name| !self.scope.contains_key(name.text.as_str()));
+        if let Some(local) = name.and_then(|name| self.declare(name, LocalKind::Error, ty)) {
+            self.errors.extend(set(local));
+        }
+        let body = self.branch(body, paths);
+        if let Some(name) = name.filter(|_| is_new) {
             self.scope.remove(name.text.as_str());
         }
-        local.map(|error| Stmt::Try {
-            body,
-            error,
-            handler,
-        })
+        body
     }
 
     /// Finds which high-level functions can fail, and reports errors that no other
@@ -100,7 +246,7 @@ impl<'a> Checker<'a> {
         let mut callers = vec![Vec::new(); functions.len()];
         let mut found = Vec::new();
         for (index, failures) in failures.iter().enumerate() {
-            for (callee, _) in &failures.calls {
+            for (callee, ..) in &failures.calls {
                 callers[*callee].push(index);
             }
             if functions[index].throws || is_high[index] && !failures.throws.is_empty() {
@@ -117,6 +263,7 @@ impl<'a> Checker<'a> {
             }
         }
 
+        let more = "add `catch error { }` after the others, or write `throws` before the `{` of this function";
         let help = "put it inside a `try`, or write `throws` before the `{` of this function";
         for (index, failures) in failures.iter().enumerate() {
             let function = &functions[index];
@@ -126,17 +273,22 @@ impl<'a> Checker<'a> {
             let mut errors: Vec<_> = failures
                 .throws
                 .iter()
-                .map(|(span, message)| (*span, message.to_string()))
+                .map(|(span, message, is_partial)| (*span, message.to_string(), *is_partial))
                 .collect();
-            for (callee, span) in &failures.calls {
+            for (callee, span, is_partial) in &failures.calls {
                 if functions[*callee].throws {
                     let name = &functions[*callee].name;
-                    let message = format!("`{name}` can fail, but nothing handles its error");
-                    errors.push((*span, message));
+                    let message = if *is_partial {
+                        format!("`{name}` can fail with other errors than those handled here")
+                    } else {
+                        format!("`{name}` can fail, but nothing handles its error")
+                    };
+                    errors.push((*span, message, *is_partial));
                 }
             }
-            errors.sort_by_key(|(span, _)| span.start);
-            for (span, message) in errors {
+            errors.sort_by_key(|(span, ..)| span.start);
+            for (span, message, is_partial) in errors {
+                let help = if is_partial { more } else { help };
                 let error = Diagnostic::error(span, message).with_help(help);
                 self.reported.push((function.module, error));
             }
@@ -147,10 +299,22 @@ impl<'a> Checker<'a> {
 /// What in a function can end it with an error.
 #[derive(Default)]
 struct Failures {
-    /// Each place, with what to say if nothing handles its error.
-    throws: Vec<(Span, &'static str)>,
-    /// The index of each function called, which may fail or not.
-    calls: Vec<(usize, Span)>,
+    /// Each place, with what to say if nothing handles its error, and whether it is in a
+    /// `try` that handles others.
+    throws: Vec<(Span, &'static str, bool)>,
+    /// The index of each function called, which may fail or not, and the same.
+    calls: Vec<(usize, Span, bool)>,
+    /// What the `try` statements around handle.
+    handled: Vec<ListId>,
+}
+
+/// Reads a variable.
+fn read(local: LocalId, ty: Type, span: Span) -> Expr {
+    Expr {
+        kind: ExprKind::Local(local),
+        ty,
+        span,
+    }
 }
 
 impl Failures {
@@ -170,10 +334,8 @@ impl Failures {
         match statement {
             Stmt::Store { path, value, .. } | Stmt::Append { path, value, .. } => {
                 self.expr(value);
-                for step in path {
-                    if let Step::Index(index) = step {
-                        self.expr(&index.value);
-                    }
+                for expr in path.iter().filter_map(Step::expr) {
+                    self.expr(expr);
                 }
             }
             Stmt::Return(value) => {
@@ -206,18 +368,38 @@ impl Failures {
             }
             Stmt::Throw(error) => {
                 self.expr(error);
-                self.throws.push((error.span, "nothing handles this error"));
+                let is_handled = matches!(error.ty, Type::List(id) if self.handled.contains(&id));
+                if !is_handled {
+                    self.fails(error.span, "nothing handles this error");
+                }
             }
-            // Nothing in the body gets past the handler.
-            Stmt::Try { handler, .. } => self.statements(handler),
+            Stmt::Try {
+                body,
+                handled,
+                handler,
+                ..
+            } => {
+                // Without `handled`, nothing in the body gets past the handler.
+                if let Some(handled) = handled {
+                    let around = self.handled.len();
+                    self.handled.extend(handled);
+                    self.statements(body);
+                    self.handled.truncate(around);
+                }
+                self.statements(handler);
+            }
             Stmt::Finally { body, last, .. } => {
                 self.statements(body);
                 self.statements(last);
             }
             Stmt::Block(statements) => self.statements(statements),
-            Stmt::Break | Stmt::Continue => {}
+            Stmt::PassOn(_) | Stmt::Break | Stmt::Continue => {}
             Stmt::Expr(expr) => self.expr(expr),
         }
+    }
+
+    fn fails(&mut self, span: Span, message: &'static str) {
+        self.throws.push((span, message, !self.handled.is_empty()));
     }
 
     fn expr(&mut self, expr: &Expr) {
@@ -227,9 +409,12 @@ impl Failures {
         match &expr.kind {
             ExprKind::Convert(operand) if operand.ty == Type::String => {
                 let message = "a string may not hold a number, and nothing handles that error";
-                self.throws.push((expr.span, message));
+                self.fails(expr.span, message);
             }
-            ExprKind::Call(callee, _) => self.calls.push((callee.0, expr.span)),
+            ExprKind::Call(callee, _) => {
+                let is_partial = !self.handled.is_empty();
+                self.calls.push((callee.0, expr.span, is_partial));
+            }
             _ => {}
         }
     }

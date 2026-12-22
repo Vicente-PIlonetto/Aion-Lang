@@ -3,4 +3,4 @@
 mod check;
 pub mod hir;
 
-pub use check::{Module, check, check_library};
+pub use check::{Completion, MARKER, Module, check, check_library, complete};

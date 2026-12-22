@@ -5,7 +5,14 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const { test } = require("node:test");
-const { findCompiler, check, editorColumn, levelOf } = require("../compiler");
+const {
+  findCompiler,
+  check,
+  complete,
+  editorColumn,
+  compilerColumn,
+  levelOf,
+} = require("../compiler");
 
 const EXE = process.platform === "win32" ? "aion.exe" : "aion";
 const BUILT = path.join(__dirname, "../../../target/debug", EXE);
@@ -41,6 +48,18 @@ test("reports the errors of text that is not saved", async () => {
   assert.deepStrictEqual(await check(BUILT, file, "fn helper(): pass\n").result, []);
 });
 
+test("lists what fits at a place", async () => {
+  const directory = folder({ "lib.aion": "public fn twice(x: int): return x * 2\n" });
+  const file = path.join(directory, "main.aion");
+  const found = await complete(BUILT, file, "import lib\nprint(lib.", 2, 11).result;
+  assert.deepStrictEqual(found, [
+    { label: "twice", kind: "function", detail: "fn twice(x: int) -> int", takesValues: true },
+  ]);
+  const stopped = complete(BUILT, file, "", 1, 1);
+  stopped.cancel();
+  assert.strictEqual(await stopped.result, null);
+});
+
 test("a check can be cancelled", async () => {
   const running = check(BUILT, path.join(folder(), "a.aion"), "x = 1\n");
   running.cancel();
@@ -56,6 +75,8 @@ test("columns count what the editor counts", () => {
   assert.strictEqual(editorColumn('x = "é🦀" + 1', 1), 0);
   assert.strictEqual(editorColumn('x = "é🦀" + 1', 9), 9);
   assert.strictEqual(editorColumn("ab", 9), 2);
+  assert.strictEqual(compilerColumn('x = "é🦀" + 1', 9), 9);
+  assert.strictEqual(compilerColumn("ab", 0), 1);
 });
 
 test("knows the level of a file", () => {

@@ -1,6 +1,14 @@
 # Functions
 
+<!-- high -->
+
 A function lists its parameters, here with their types. `return` gives its result:
+
+<!-- medium low -->
+
+A function lists its parameters with their types. The type of the result comes after `->`, and `return` gives it:
+
+<!-- high -->
 
 ```aion
 println(area(6, 7))
@@ -18,7 +26,63 @@ fn greet(name: string):
 Hello, Ana!
 ```
 
+<!-- medium -->
+
+```aion
+levelDefine: medium
+
+import std.string
+
+fn main() {
+    println(area(6, 7))
+    greet("Ana")
+}
+
+fn area(width: int, height: int) -> int {
+    return width * height
+}
+
+fn greet(name: string) {
+    println("Hello, {name}!")
+}
+```
+
+```output
+42
+Hello, Ana!
+```
+
+<!-- low -->
+
+```aion
+levelDefine: low
+
+import std.string
+
+fn main() {
+    println(area(6, 7))
+    greet("Ana")
+}
+
+fn area(width: i32, height: i32) -> i32 {
+    return width * height
+}
+
+fn greet(name: string) {
+    println("Hello, {name}!")
+}
+```
+
+```output
+42
+Hello, Ana!
+```
+
+<!-- all -->
+
 The order of the functions in a file does not matter.
+
+<!-- high -->
 
 ## The type of the result
 
@@ -40,9 +104,17 @@ fn half(n: int) -> float:
 
 A function without a `return` that gives a value returns nothing. If the type of every `return` depends on the function itself, it has to be written.
 
+<!-- medium low -->
+
+A function without `->` returns nothing, as `greet` does.
+
+<!-- all -->
+
 ## Every path must return
 
 A function with a result has to return one whichever way it runs. The compiler checks that:
+
+<!-- high -->
 
 ```aion error
 println(sign(5))
@@ -62,6 +134,60 @@ error: function `sign` can end without returning `int`
   |                 ^
 ```
 
+<!-- medium -->
+
+```aion error
+levelDefine: medium
+
+fn main() {
+    println(sign(5))
+}
+
+fn sign(n: int) -> int {
+    if n > 0 {
+        return 1
+    } else if n < 0 {
+        return -1
+    }
+}
+```
+
+```output
+error: function `sign` can end without returning `int`
+  --> main.aion:13:1
+   |
+13 | }
+   | ^
+```
+
+<!-- low -->
+
+```aion error
+levelDefine: low
+
+fn main() {
+    println(sign(5))
+}
+
+fn sign(n: i32) -> i32 {
+    if n > 0 {
+        return 1
+    } else if n < 0 {
+        return -1
+    }
+}
+```
+
+```output
+error: function `sign` can end without returning `i32`
+  --> main.aion:13:1
+   |
+13 | }
+   | ^
+```
+
+<!-- high -->
+
 ## Parameters are variables
 
 A function can change its parameters. That never affects the caller, which keeps its own values:
@@ -80,6 +206,139 @@ fn digits(n: int) -> int:
 ```output
 4
 ```
+
+<!-- medium low -->
+
+## Parameters stay the same
+
+A parameter cannot change. Copy it into a `var` to work on it, which never affects the caller:
+
+<!-- medium -->
+
+```aion
+levelDefine: medium
+
+fn main() {
+    println(digits(2026))
+}
+
+fn digits(n: int) -> int {
+    var left = n
+    var count = 1
+    while left >= 10 {
+        left /= 10
+        count += 1
+    }
+    return count
+}
+```
+
+```output
+4
+```
+
+<!-- low -->
+
+```aion
+levelDefine: low
+
+fn main() {
+    println(digits(2026))
+}
+
+fn digits(n: i32) -> i32 {
+    var left: i32 = n
+    var count: i32 = 1
+    while left >= 10 {
+        left /= 10
+        count += 1
+    }
+    return count
+}
+```
+
+```output
+4
+```
+
+<!-- all -->
+
+## Parameters with a default
+
+Give a parameter a default with `=`, and calls can leave it out:
+
+<!-- high -->
+
+```aion
+fn greet(name: string, greeting: string = "Hello", times: int = 1):
+    for i in 0..times:
+        println("{greeting}, {name}!")
+
+greet("Ana")
+greet("Bia", "Hi", 2)
+```
+
+```output
+Hello, Ana!
+Hi, Bia!
+Hi, Bia!
+```
+
+<!-- medium -->
+
+```aion
+levelDefine: medium
+
+import std.string
+
+fn main() {
+    greet("Ana")
+    greet("Bia", "Hi", 2)
+}
+
+fn greet(name: string, greeting: string = "Hello", times: int = 1) {
+    for i in 0..times {
+        println("{greeting}, {name}!")
+    }
+}
+```
+
+```output
+Hello, Ana!
+Hi, Bia!
+Hi, Bia!
+```
+
+<!-- low -->
+
+```aion
+levelDefine: low
+
+import std.string
+
+fn main() {
+    greet("Ana")
+    greet("Bia", "Hi", 2)
+}
+
+fn greet(name: string, greeting: string = "Hello", times: i32 = 1) {
+    for i in 0..times {
+        println("{greeting}, {name}!")
+    }
+}
+```
+
+```output
+Hello, Ana!
+Hi, Bia!
+Hi, Bia!
+```
+
+<!-- all -->
+
+A default is a number, `true`, `false` or a string. The parameters with one come last.
+
+<!-- high -->
 
 ## Parameters without a type
 
@@ -120,9 +379,13 @@ error: operator `+` cannot be applied to `int` and `string`
 
 The compiler makes one version of the function for each combination of types it is called with, so leaving types out does not make a program slower.
 
+<!-- all -->
+
 ## Recursion
 
 A function can call itself. If it never stops, the program ends with a clear message instead of a crash:
+
+<!-- high -->
 
 ```aion panic
 println(endless(1))
@@ -133,4 +396,40 @@ fn endless(n: int) -> int:
 
 ```output
 panic: stack overflow in `endless` at main.aion:3:4
+```
+
+<!-- medium -->
+
+```aion panic
+levelDefine: medium
+
+fn main() {
+    println(endless(1))
+}
+
+fn endless(n: int) -> int {
+    return endless(n) + 1
+}
+```
+
+```output
+panic: stack overflow in `endless` at main.aion:7:4
+```
+
+<!-- low -->
+
+```aion panic
+levelDefine: low
+
+fn main() {
+    println(endless(1))
+}
+
+fn endless(n: i32) -> i32 {
+    return endless(n) + 1
+}
+```
+
+```output
+panic: stack overflow in `endless` at main.aion:7:4
 ```

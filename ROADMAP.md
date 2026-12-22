@@ -10,8 +10,8 @@ No version has been released yet: 0.1.0-dev has all of what is marked as done be
 | Version | Theme | State |
 | --- | --- | --- |
 | 0.1 | Foundation | Done, except for continuous fuzzing |
-| 0.2 | Basic language | Done, except for `f32` and 128-bit integers |
-| 0.3 | Modules, data and levels | Almost done |
+| 0.2 | Basic language | Done |
+| 0.3 | Modules, data and levels | Done |
 | **0.4** | Memory and C | **Next**. The [design](docs/architecture/adr/0023-manual-memory.md) is approved |
 | 0.5 | Systems | Planned |
 | 0.6 | Objects | Planned |
@@ -26,7 +26,7 @@ objects, 0.5 for memory and 0.6 for systems.
 
 ## What works
 
-- **Language**: variables, functions, `if`, loops, `match`, structs, enums, lists, strings,
+- **Language**: variables, functions, `if`, loops, `match`, structs, enums, lists, maps, strings,
   numbers of every size with checked arithmetic, and errors that a program can handle.
 - **Levels**: `high`, close to Python; `medium`, with braces; `low`, close to Rust and C.
 - **Library**: `std.io` for the keyboard and files, `std.string` for text, and `std.env` for the
@@ -36,16 +36,13 @@ objects, 0.5 for memory and 0.6 for systems.
 
 ## What comes, in order
 
-### Left from 0.1 to 0.3
+### Left from 0.1
 
-- `f32` and 128-bit integers.
-- Maps.
-- Types of errors.
 - Continuous fuzzing.
 
 ### 0.4 Memory and C
 
-Each step works on its own and ends in a pull request:
+Each step works on its own, and the whole version ends in one pull request:
 
 1. Pointers and `unsafe` at the low level.
 2. `defer`, and `std.memory` to take and give back memory.

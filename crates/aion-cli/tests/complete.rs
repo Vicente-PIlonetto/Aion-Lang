@@ -1,0 +1,406 @@
+//! Tests of `aion complete`. In the texts, `|` is the place to complete.
+
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+fn workdir(test: &str) -> PathBuf {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("complete-{test}"));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn lines_at(dir: &Path, text: &str) -> Vec<String> {
+    let (before, after) = text.split_once('|').unwrap();
+    let line = before.matches('\n').count() + 1;
+    let column = before.rsplit('\n').next().unwrap().chars().count() + 1;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_aion"))
+        .current_dir(dir)
+        .args(["complete", "main.aion", "--stdin", "--at"])
+        .arg(format!("{line}:{column}"))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    stdin
+        .write_all((before.to_string() + after).as_bytes())
+        .unwrap();
+    drop(stdin);
+    let out = child.wait_with_output().unwrap();
+    let errors = String::from_utf8(out.stderr).unwrap();
+    assert!(out.status.success(), "{text}\n{errors}");
+    let text = String::from_utf8(out.stdout).unwrap();
+    text.lines().map(str::to_string).collect()
+}
+
+fn part<'a>(line: &'a str, name: &str) -> &'a str {
+    let start = line.find(&format!("\"{name}\":\"")).unwrap() + name.len() + 4;
+    line[start..].split('"').next().unwrap()
+}
+
+/// What is offered besides keywords, types and the functions of the language, each as
+/// `label: detail`.
+fn own(dir: &Path, text: &str) -> Vec<String> {
+    lines_at(dir, text)
+        .iter()
+        .filter(|line| !matches!(part(line, "kind"), "keyword" | "type"))
+        .filter(|line| !matches!(part(line, "label"), "len" | "print" | "println"))
+        .map(|line| {
+            let detail = part(line, "detail");
+            let label = part(line, "label");
+            if detail.is_empty() {
+                label.to_string()
+            } else {
+                format!("{label}: {detail}")
+            }
+        })
+        .collect()
+}
+
+fn labels(text: &str) -> Vec<String> {
+    // Nothing is written there, so all tests can share it.
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("complete-labels");
+    fs::create_dir_all(&dir).unwrap();
+    lines_at(&dir, text)
+        .iter()
+        .map(|line| part(line, "label").to_string())
+        .collect()
+}
+
+fn has(text: &str, wanted: &[&str], unwanted: &[&str]) {
+    let found = labels(text);
+    for name in wanted {
+        assert!(
+            found.iter().any(|f| f == name),
+            "`{name}` is missing in {text}\n{found:?}"
+        );
+    }
+    for name in unwanted {
+        assert!(
+            !found.iter().any(|f| f == name),
+            "`{name}` is offered in {text}\n{found:?}"
+        );
+    }
+}
+
+#[test]
+fn offers_what_is_in_scope() {
+    let dir = workdir("scope");
+    let text = "levelDefine: medium\nimport std.io\nfn twice(x: int) -> int { return x * 2 }\n\
+                fn main() {\n    let count = 3\n    if count > 1 { let inner = 1.5; println(inner) }\n    \
+                let name = c|\n    let later = 1\n}\n";
+    assert_eq!(
+        own(&dir, text),
+        ["count: int", "io", "twice: fn twice(x: int) -> int"]
+    );
+    // At the high level, types come from the values.
+    let text = "fn half(x): return x / 2\ntotal = 1.5\nnames = [\"a\"]\nfor name in names:\n    print(|)\n";
+    assert_eq!(
+        own(&dir, text),
+        [
+            "half: fn half(x)",
+            "name: string",
+            "names: list[string]",
+            "total: float"
+        ]
+    );
+}
+
+const TYPES: &str = "levelDefine: medium\nstruct Point { x: int, y: float }\n\
+                     enum Shape { Empty, Circle(center: Point, radius: float) }\n";
+
+#[test]
+fn offers_members() {
+    let dir = workdir("members");
+    let own_in = |body: &str| own(&dir, &format!("{TYPES}fn main() {{\n{body}\n}}\n"));
+    let fields = ["x: int", "y: float"];
+    assert_eq!(own_in("var p = Point(x: 1, y: 2.0)\np.|"), fields);
+    assert_eq!(own_in("var p = Point(x: 1, y: 2.0)\np.| = 3"), fields);
+    assert_eq!(own_in("var p = Point(x: 1, y: 2.0)\nif p.| "), fields);
+    assert_eq!(own_in("var p = Point(x: 1, y: 2.0)\nprintln(p.|"), fields);
+    assert_eq!(
+        own_in("var p = [Point(x: 1, y: 2.0)]\nprintln(p[0].|)"),
+        fields
+    );
+    assert_eq!(
+        own_in("var p = [Point(x: 1, y: 2.0)]\np[0].|\nlet z = 1"),
+        fields
+    );
+    assert_eq!(own_in("let p = Point(|)"), fields);
+    let variants = ["Circle: Circle(center: Point, radius: float)", "Empty"];
+    assert_eq!(own_in("let s = Shape.|"), variants);
+    assert_eq!(own_in("let s = Shape.Empty\nmatch s {\n|\n}"), variants);
+    assert_eq!(
+        own_in("let s = Shape.Empty\nmatch s {\nEmpty => {}\nC| => {}\n}"),
+        variants
+    );
+    let methods = own_in("var list = [1]\nlist.|");
+    assert!(
+        methods.contains(&"append: append(value: int)".to_string()),
+        "{methods:?}"
+    );
+    assert!(
+        methods.contains(&"pop: pop() -> int".to_string()),
+        "{methods:?}"
+    );
+    assert_eq!(own_in("let n = 1\nn.|"), [] as [&str; 0]);
+    // What changes a list needs a variable that can change.
+    let reading = [
+        "contains: contains(value: int) -> bool",
+        "find: find(value: int) -> int",
+    ];
+    assert_eq!(own_in("let list = [1]\nlist.|"), reading);
+    assert_eq!(own_in("println([1].|)"), reading);
+    // A mistake elsewhere hides nothing.
+    assert_eq!(
+        own_in("let = 5\nlet p = Point(x: 1, y: 2.0)\nlet q = p.|\nwrong wrong"),
+        fields
+    );
+}
+
+#[test]
+fn every_method_offered_exists() {
+    let dir = workdir("methods");
+    let text = "levelDefine: medium\nfn main() {\nvar list = [1]\nlist.|\n}\n";
+    let lines = lines_at(&dir, text);
+    assert_eq!(lines.len(), 9);
+    for line in lines {
+        let args = match part(&line, "label") {
+            "insert" => "0, 1",
+            _ if line.contains("\"takesValues\":true") => "1",
+            _ => "",
+        };
+        let call = format!("list.{}({args})", part(&line, "label"));
+        fs::write(dir.join("t.aion"), text.replace("list.|", &call)).unwrap();
+        let out = Command::new(env!("CARGO_BIN_EXE_aion"))
+            .current_dir(&dir)
+            .args(["check", "t.aion"])
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{call}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+}
+
+#[test]
+fn offers_modules_and_what_they_share() {
+    let dir = workdir("modules");
+    fs::create_dir_all(dir.join("shapes/round")).unwrap();
+    fs::create_dir_all(dir.join("notes")).unwrap();
+    fs::write(dir.join("notes/readme.txt"), "").unwrap();
+    let shapes = "levelDefine: medium\nnamespace shapes.round.circle\npublic fn area(r: float) -> float { return r }\n\
+                  fn hidden() {}\npublic struct Ring { public size: int, secret: int }\n\
+                  public fn ring() -> Ring { return Ring(size: 1, secret: 2) }\n";
+    fs::write(dir.join("shapes/round/circle.aion"), shapes).unwrap();
+    fs::write(dir.join("tools.aion"), "public fn one(): return 1\n").unwrap();
+    fs::write(dir.join("main.aion"), "").unwrap();
+    assert_eq!(own(&dir, "import |"), ["shapes", "std", "tools"]);
+    assert_eq!(
+        own(&dir, "import std.|\nprint(1)\n"),
+        ["env", "io", "string"]
+    );
+    assert_eq!(own(&dir, "import shapes.|"), ["round"]);
+    assert_eq!(own(&dir, "import shapes.round.|"), ["circle"]);
+    let area = "area: fn area(r: float) -> float";
+    let ring = "ring: fn ring() -> shapes.round.circle.Ring";
+    let start = "import shapes.round.circle\n";
+    assert_eq!(
+        own(&dir, &format!("{start}x = circle.|")),
+        ["Ring: struct Ring", area, ring]
+    );
+    assert_eq!(
+        own(&dir, &format!("{start}x = circle.ring()\nprint(x.|)")),
+        ["size: int"]
+    );
+    assert_eq!(
+        own(&dir, "import shapes.round.circle.{|}"),
+        ["Ring: struct Ring", area, ring]
+    );
+    assert_eq!(
+        own(&dir, "import shapes.round.circle.{area, |"),
+        ["Ring: struct Ring", area, ring]
+    );
+    assert_eq!(
+        own(&dir, &format!("{start}fn f(r: circle.|): pass")),
+        ["Ring: struct Ring"]
+    );
+    assert_eq!(
+        own(&dir, "import tools\nprint(tools.|)"),
+        ["one: fn one() -> int"]
+    );
+    fs::create_dir_all(dir.join("deep/b/c")).unwrap();
+    fs::write(dir.join("deep/b/c/d.aion"), "").unwrap();
+    assert_eq!(own(&dir, "import d|"), ["deep", "shapes", "std", "tools"]);
+    // An import that leads nowhere does not hide the others.
+    assert_eq!(
+        own(&dir, "import missing\nimport tools\ntools.|"),
+        ["one: fn one() -> int"]
+    );
+}
+
+#[test]
+fn offers_types_where_types_go() {
+    let start = TYPES;
+    has(
+        &format!("{start}fn f(p: |) {{}}"),
+        &["Point", "Shape", "int", "list"],
+        &["true", "f", "let"],
+    );
+    has(
+        &format!("{start}fn f() -> |"),
+        &["Point", "void"],
+        &["true", "f"],
+    );
+    has(
+        &format!("{start}struct Line {{ a: | }}"),
+        &["Point", "i32"],
+        &["true", "public"],
+    );
+    has(
+        &format!("{start}fn f() {{ let a: | }}"),
+        &["Point", "u128"],
+        &["true"],
+    );
+    has(
+        "levelDefine: low\nfn f() { let a: | }",
+        &["i32"],
+        &["int", "uint", "float"],
+    );
+    has(
+        "levelDefine: low\nfn f(x: i64) { println(x as |) }",
+        &["i32"],
+        &["int", "x"],
+    );
+    has("levelDefine: medium\nfn f(x: |) {}", &["int"], &["void"]);
+    has(
+        "levelDefine: medium\nfn f() -> list[|]",
+        &["int"],
+        &["void"],
+    );
+}
+
+#[test]
+fn offers_the_keywords_that_fit() {
+    has("levelDefine: |", &["high", "low", "medium"], &["fn"]);
+    has(
+        "|",
+        &["import", "fn", "raise", "if", "print"],
+        &["let", "throw"],
+    );
+    has(
+        "levelDefine: medium\n|",
+        &["import", "fn", "struct"],
+        &["let", "if", "raise"],
+    );
+    has(
+        "levelDefine: medium\nfn main() {\n    |\n}",
+        &["let", "if", "throw"],
+        &["fn", "raise", "pass"],
+    );
+    has(
+        "levelDefine: medium\nfn main() {\n    if true {}\n    el|\n}",
+        &["else"],
+        &[],
+    );
+    has(
+        "levelDefine: medium\nfn main() { let x = | }",
+        &["true"],
+        &["let", "if", "not"],
+    );
+    has("x = |", &["true", "not"], &["if", "for"]);
+    has("x = 1\nif x > 0 a|", &["and", "or"], &["if", "x"]);
+    has("for x |", &["in"], &["x", "and"]);
+    has("levelDefine: medium\nfn f() t|", &["throws"], &[]);
+    has(
+        "levelDefine: medium\npublic |",
+        &["fn", "struct", "enum"],
+        &["let"],
+    );
+    has(
+        "levelDefine: medium\nstruct A {\n    |\n}",
+        &["public"],
+        &["let", "fn"],
+    );
+    has(
+        "levelDefine: medium\nstruct A { x: int }\nfn main() {\n    A(x: 1).|\n}",
+        &["x"],
+        &["true"],
+    );
+}
+
+#[test]
+fn offers_nothing_where_nothing_is_known() {
+    for text in [
+        "x = 1 # com|",
+        "x = \"te|xt\"",
+        "x = 12|",
+        "fn na|",
+        "for i|",
+        "struct A|",
+        "levelDefine: medium\nfn main() { let a| }",
+        "levelDefine: medium\nfn main() { let a = 1; a.| }",
+        "missing.|",
+        "import missing\nmissing.|",
+    ] {
+        assert_eq!(labels(text), [] as [&str; 0], "{text}");
+    }
+    // Inside the braces of a text there are values again.
+    has("name = 1\nprint(\"a {|} b\")", &["name"], &[]);
+}
+
+#[test]
+fn survives_every_place_of_the_examples() {
+    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    let mut places = 0;
+    for entry in fs::read_dir(&examples).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_none_or(|end| end != "aion") {
+            continue;
+        }
+        let text = fs::read_to_string(&path).unwrap();
+        for (index, line) in text.lines().enumerate() {
+            // Whole files and files that end here, as when they are written.
+            let until: String = text.split_inclusive('\n').take(index).collect();
+            for column in (1..=line.chars().count() + 1).step_by(5) {
+                let start: String = line.chars().take(column - 1).collect();
+                for text in [text.clone(), format!("{until}{start}")] {
+                    aion_driver::complete(&path, Some(text), index + 1, column).unwrap();
+                    places += 1;
+                }
+            }
+        }
+    }
+    assert!(places > 100, "{places}");
+}
+
+#[test]
+fn offers_what_maps_have() {
+    let dir = workdir("maps");
+    let text = "ages = {\"ana\": 30}\nages.|";
+    assert_eq!(
+        own(&dir, text),
+        [
+            "clear: clear()",
+            "contains: contains(key: string) -> bool",
+            "get: get(key: string, otherwise: int) -> int",
+            "keys: keys() -> list[string]",
+            "remove: remove(key: string)",
+            "values: values() -> list[int]",
+        ]
+    );
+}
+
+#[test]
+fn offers_types_of_errors() {
+    let dir = workdir("errortypes");
+    let text =
+        "struct NotFound:\n    path: string\ntry: raise NotFound(path: \"a\")\nexcept Not|: pass";
+    assert_eq!(own(&dir, text), ["NotFound: struct NotFound"]);
+}

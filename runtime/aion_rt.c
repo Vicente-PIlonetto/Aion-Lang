@@ -26,6 +26,7 @@
 #include <io.h>
 #include <windows.h>
 #else
+#include <dirent.h>
 #include <sys/resource.h>
 #include <unistd.h>
 #endif
@@ -59,13 +60,193 @@ void aion_rt_print_uint(uint64_t value) {
     printf("%" PRIu64, value);
 }
 
+/* Numbers of 128 bits come from the program in two halves, the low one first, and go back
+ * through memory. Dividing them, or converting them to and from `double`, would call
+ * functions that not every system has, so that is done here. */
+typedef unsigned __int128 Wide;
+
+static Wide wide(uint64_t low, uint64_t high) {
+    return (Wide)high << 64 | low;
+}
+
+static Wide distance_from_zero(Wide value, _Bool *is_negative) {
+    *is_negative = value >> 127 != 0;
+    return *is_negative ? 0 - value : value;
+}
+
+static Wide divide_wide(Wide left, Wide right, Wide *rest) {
+    if ((left | right) >> 64 == 0) {
+        *rest = (uint64_t)left % (uint64_t)right;
+        return (uint64_t)left / (uint64_t)right;
+    }
+    Wide quotient = 0, over = 0;
+    for (int bit = 127; bit >= 0; bit--) {
+        /* What moves out at the top makes it larger than any divisor. */
+        _Bool is_larger = over >> 127 != 0;
+        over = over << 1 | (left >> bit & 1);
+        if (is_larger || over >= right) {
+            over -= right;
+            quotient |= (Wide)1 << bit;
+        }
+    }
+    *rest = over;
+    return quotient;
+}
+
+/* Returns whether the product does not fit. */
+static int32_t multiply_wide(Wide *out, Wide left, Wide right) {
+    uint64_t left_high = (uint64_t)(left >> 64), right_high = (uint64_t)(right >> 64);
+    /* At most one of these is not zero, unless the product does not fit. */
+    Wide middle = (Wide)left_high * (uint64_t)right + (Wide)right_high * (uint64_t)left;
+    Wide low = (Wide)(uint64_t)left * (uint64_t)right;
+    *out = low + (middle << 64);
+    return (left_high != 0 && right_high != 0) || middle >> 64 != 0 || *out < low;
+}
+
+int32_t aion_rt_umul(Wide *out, uint64_t a, uint64_t b, uint64_t c, uint64_t d) {
+    return multiply_wide(out, wide(a, b), wide(c, d));
+}
+
+int32_t aion_rt_smul(Wide *out, uint64_t a, uint64_t b, uint64_t c, uint64_t d) {
+    _Bool left_negative, right_negative;
+    Wide left = distance_from_zero(wide(a, b), &left_negative);
+    Wide right = distance_from_zero(wide(c, d), &right_negative);
+    int32_t is_over = multiply_wide(out, left, right);
+    _Bool is_negative = left_negative != right_negative;
+    is_over |= *out > ((Wide)1 << 127) - !is_negative;
+    if (is_negative) {
+        *out = 0 - *out;
+    }
+    return is_over;
+}
+
+int32_t aion_rt_udiv(Wide *out, uint64_t a, uint64_t b, uint64_t c, uint64_t d) {
+    Wide rest;
+    *out = divide_wide(wide(a, b), wide(c, d), &rest);
+    return 0;
+}
+
+int32_t aion_rt_urem(Wide *out, uint64_t a, uint64_t b, uint64_t c, uint64_t d) {
+    divide_wide(wide(a, b), wide(c, d), out);
+    return 0;
+}
+
+int32_t aion_rt_sdiv(Wide *out, uint64_t a, uint64_t b, uint64_t c, uint64_t d) {
+    _Bool left_negative, right_negative;
+    Wide left = distance_from_zero(wide(a, b), &left_negative), rest;
+    Wide quotient = divide_wide(left, distance_from_zero(wide(c, d), &right_negative), &rest);
+    *out = left_negative != right_negative ? 0 - quotient : quotient;
+    return 0;
+}
+
+int32_t aion_rt_srem(Wide *out, uint64_t a, uint64_t b, uint64_t c, uint64_t d) {
+    _Bool left_negative, right_negative;
+    Wide left = distance_from_zero(wide(a, b), &left_negative), rest;
+    divide_wide(left, distance_from_zero(wide(c, d), &right_negative), &rest);
+    *out = left_negative ? 0 - rest : rest;
+    return 0;
+}
+
+/* The highest 64 bits that matter, and how many were left out. If any of those was one,
+ * so is the last bit, which keeps the rounding that follows right. */
+static uint64_t shorten(Wide value, int *left_out) {
+    *left_out = 0;
+    _Bool has_more = 0;
+    while (value >> 64 != 0) {
+        has_more |= value & 1;
+        value >>= 1;
+        ++*left_out;
+    }
+    return (uint64_t)value | has_more;
+}
+
+double aion_rt_double_from_u128(uint64_t low, uint64_t high) {
+    int left_out;
+    uint64_t start = shorten(wide(low, high), &left_out);
+    return ldexp((double)start, left_out);
+}
+
+double aion_rt_double_from_i128(uint64_t low, uint64_t high) {
+    _Bool is_negative;
+    Wide value = distance_from_zero(wide(low, high), &is_negative);
+    double number = aion_rt_double_from_u128((uint64_t)value, (uint64_t)(value >> 64));
+    return is_negative ? -number : number;
+}
+
+float aion_rt_float_from_u128(uint64_t low, uint64_t high) {
+    int left_out;
+    uint64_t start = shorten(wide(low, high), &left_out);
+    return ldexpf((float)start, left_out);
+}
+
+float aion_rt_float_from_i128(uint64_t low, uint64_t high) {
+    _Bool is_negative;
+    Wide value = distance_from_zero(wide(low, high), &is_negative);
+    float number = aion_rt_float_from_u128((uint64_t)value, (uint64_t)(value >> 64));
+    return is_negative ? -number : number;
+}
+
+/* The program has checked that these whole numbers fit. */
+int32_t aion_rt_u128_from_double(Wide *out, double value) {
+    double high = floor(ldexp(value, -64));
+    *out = wide((uint64_t)(value - ldexp(high, 64)), (uint64_t)high);
+    return 0;
+}
+
+int32_t aion_rt_i128_from_double(Wide *out, double value) {
+    aion_rt_u128_from_double(out, fabs(value));
+    if (value < 0) {
+        *out = 0 - *out;
+    }
+    return 0;
+}
+
+/* Enough for the 39 digits of the largest number and a sign. */
+enum { WIDE_TEXT_SIZE = 40 };
+
+/* Writes the digits at the end of the text and returns where they start. */
+static int format_wide(Wide value, _Bool is_negative, char *out) {
+    int start = WIDE_TEXT_SIZE;
+    do {
+        Wide digit;
+        value = divide_wide(value, 10, &digit);
+        out[--start] = (char)('0' + (int)digit);
+    } while (value != 0);
+    if (is_negative) {
+        out[--start] = '-';
+    }
+    return start;
+}
+
+static int format_u128(uint64_t low, uint64_t high, char *out) {
+    return format_wide(wide(low, high), 0, out);
+}
+
+static int format_i128(uint64_t low, uint64_t high, char *out) {
+    _Bool is_negative;
+    Wide value = distance_from_zero(wide(low, high), &is_negative);
+    return format_wide(value, is_negative, out);
+}
+
+void aion_rt_print_u128(uint64_t low, uint64_t high) {
+    char text[WIDE_TEXT_SIZE];
+    int start = format_u128(low, high, text);
+    fwrite(text + start, 1, (size_t)(WIDE_TEXT_SIZE - start), stdout);
+}
+
+void aion_rt_print_i128(uint64_t low, uint64_t high) {
+    char text[WIDE_TEXT_SIZE];
+    int start = format_i128(low, high, text);
+    fwrite(text + start, 1, (size_t)(WIDE_TEXT_SIZE - start), stdout);
+}
+
 /* Enough for any `float`: a sign, 17 digits, a point and "e-324", or up to four
  * zeros after "0." instead of the exponent. */
 enum { FLOAT_TEXT_SIZE = 32 };
 
-/* Writes the shortest decimal that reads back as the same value, without a NUL,
- * and returns its length. */
-static int format_float(double value, char *out) {
+/* Writes the shortest decimal that reads back as the same value, as `f32` if it is one,
+ * without a NUL. Returns its length. */
+static int format_float(double value, _Bool is_f32, char *out) {
     if (isnan(value)) {
         memcpy(out, "nan", 3);
         return 3;
@@ -80,7 +261,7 @@ static int format_float(double value, char *out) {
     int precision = 0;
     do {
         snprintf(text, sizeof text, "%.*e", precision, value);
-    } while (strtod(text, NULL) != value && ++precision < 17);
+    } while ((is_f32 ? strtof(text, NULL) : strtod(text, NULL)) != value && ++precision < 17);
 
     char digits[18];
     int count = 0;
@@ -130,7 +311,12 @@ static int format_float(double value, char *out) {
 
 void aion_rt_print_float(double value) {
     char text[FLOAT_TEXT_SIZE];
-    fwrite(text, 1, (size_t)format_float(value, text), stdout);
+    fwrite(text, 1, (size_t)format_float(value, 0, text), stdout);
+}
+
+void aion_rt_print_f32(float value) {
+    char text[FLOAT_TEXT_SIZE];
+    fwrite(text, 1, (size_t)format_float(value, 1, text), stdout);
 }
 
 void aion_rt_print_bool(int32_t value) {
@@ -287,8 +473,26 @@ AionString *aion_rt_string_from_uint(uint64_t value) {
 
 AionString *aion_rt_string_from_float(double value) {
     char text[FLOAT_TEXT_SIZE];
-    int length = format_float(value, text);
+    int length = format_float(value, 0, text);
     return new_string(text, length, length);
+}
+
+AionString *aion_rt_string_from_f32(float value) {
+    char text[FLOAT_TEXT_SIZE];
+    int length = format_float(value, 1, text);
+    return new_string(text, length, length);
+}
+
+AionString *aion_rt_string_from_u128(uint64_t low, uint64_t high) {
+    char text[WIDE_TEXT_SIZE];
+    int start = format_u128(low, high, text), length = WIDE_TEXT_SIZE - start;
+    return new_string(text + start, length, length);
+}
+
+AionString *aion_rt_string_from_i128(uint64_t low, uint64_t high) {
+    char text[WIDE_TEXT_SIZE];
+    int start = format_i128(low, high, text), length = WIDE_TEXT_SIZE - start;
+    return new_string(text + start, length, length);
 }
 
 AionString *aion_rt_string_from_bool(int32_t value) {
@@ -315,19 +519,6 @@ void aion_rt_raised(const char *place, int64_t length) {
 void aion_rt_last_raised(const char **place, int64_t *length) {
     *place = raised_at;
     *length = raised_at_length;
-}
-
-/* Ends the program if its `main` returned an error. NULL means there is none. */
-void aion_rt_unhandled(AionString *error) {
-    if (error == NULL) {
-        return;
-    }
-    fflush(stdout);
-    fputs("unhandled error: ", stderr);
-    fwrite(error->bytes, 1, (size_t)error->length, stderr);
-    fwrite(raised_at, 1, (size_t)raised_at_length, stderr);
-    fputc('\n', stderr);
-    _Exit(101);
 }
 
 /* The string as it is written in a program. */
@@ -368,13 +559,17 @@ typedef struct {
     int64_t kind;
     /* Whether two are equal. Only for `KIND_OTHER`. */
     int32_t (*equal)(const char *left, const char *right);
+    /* Only for the entries of maps, which hold a key and then a value. `equal` compares
+     * their values. The size of the key is 0 if it is a string. */
+    int64_t key_size;
+    int64_t value_offset;
 } AionElement;
 
 /* How elements are compared. The compiler knows these numbers. */
-enum AionKind { KIND_OTHER, KIND_SIGNED, KIND_UNSIGNED, KIND_FLOAT, KIND_STRING, KIND_LIST };
+enum AionKind { KIND_OTHER, KIND_SIGNED, KIND_UNSIGNED, KIND_FLOAT, KIND_STRING, KIND_LIST, KIND_MAP };
 
 /* A list, shared by counted references like a string. The compiler knows this
- * layout. The elements follow, aligned to 8 bytes, which is enough for all. */
+ * layout. The elements follow, aligned to 16 bytes, which is enough for all. */
 typedef struct AionList {
     int64_t references;
     int64_t length;
@@ -386,7 +581,7 @@ typedef struct AionList {
     const AionElement *element;
 } AionList;
 
-_Static_assert(sizeof(AionList) % 8 == 0, "elements must be aligned");
+_Static_assert(sizeof(AionList) % 16 == 0, "elements must be aligned");
 
 /* All lists without elements begin as this one, which never changes. */
 AionList aion_rt_empty_list = {-1, 0, {0}, NULL};
@@ -528,16 +723,23 @@ void aion_rt_list_close(AionList *list, int64_t index) {
 }
 
 int32_t aion_rt_list_equals(const AionList *left, const AionList *right);
+int32_t aion_rt_map_equals(const AionList *left, const AionList *right);
+
+static double float_at(const AionElement *element, const char *slot) {
+    return element->size == sizeof(float) ? *(const float *)slot : *(const double *)slot;
+}
 
 static _Bool same_elements(const AionElement *element, const char *left, const char *right) {
     switch (element->kind) {
     case KIND_FLOAT:
-        return *(const double *)left == *(const double *)right;
+        return float_at(element, left) == float_at(element, right);
     case KIND_STRING:
         return aion_rt_string_equals(*(AionString *const *)left, *(AionString *const *)right);
     case KIND_LIST:
         /* As deep as the type, which is written in the program. */
         return aion_rt_list_equals(*(AionList *const *)left, *(AionList *const *)right);
+    case KIND_MAP:
+        return aion_rt_map_equals(*(AionList *const *)left, *(AionList *const *)right);
     case KIND_OTHER:
         return element->equal(left, right) != 0;
     default:
@@ -565,7 +767,7 @@ int32_t aion_rt_list_equals(const AionList *left, const AionList *right) {
 static _Bool goes_before(const AionElement *element, const char *left, const char *right) {
     switch (element->kind) {
     case KIND_FLOAT: {
-        double a = *(const double *)left, b = *(const double *)right;
+        double a = float_at(element, left), b = float_at(element, right);
         return a < b || (b != b && a == a);
     }
     case KIND_STRING: {
@@ -580,14 +782,16 @@ static _Bool goes_before(const AionElement *element, const char *left, const cha
         case 1: return *(const int8_t *)left < *(const int8_t *)right;
         case 2: return *(const int16_t *)left < *(const int16_t *)right;
         case 4: return *(const int32_t *)left < *(const int32_t *)right;
-        default: return *(const int64_t *)left < *(const int64_t *)right;
+        case 8: return *(const int64_t *)left < *(const int64_t *)right;
+        default: return *(const __int128 *)left < *(const __int128 *)right;
         }
     default:
         switch (element->size) {
         case 1: return *(const uint8_t *)left < *(const uint8_t *)right;
         case 2: return *(const uint16_t *)left < *(const uint16_t *)right;
         case 4: return *(const uint32_t *)left < *(const uint32_t *)right;
-        default: return *(const uint64_t *)left < *(const uint64_t *)right;
+        case 8: return *(const uint64_t *)left < *(const uint64_t *)right;
+        default: return *(const Wide *)left < *(const Wide *)right;
         }
     }
 }
@@ -689,8 +893,227 @@ AionList *aion_rt_list_slice(AionList *list, int64_t start, int64_t end) {
     return part;
 }
 
-AionString *aion_rt_string_from_list(AionList *list) {
-    AionString *text = new_string("[", 1, 16);
+/* Maps are lists of entries in the order they were added, followed by a table to find
+ * them: for each place, the position of an entry plus one, or 0. An entry goes in the
+ * first free place from the one that its key chooses. The capacity is a power of 2, and
+ * the table has twice as many places, so that it is never full. The functions for lists
+ * that only release or count work for maps too. */
+
+enum { SMALLEST_MAP = 8 };
+
+static int64_t *table_of(const AionList *map) {
+    return (int64_t *)(void *)element_at(map, map->u.capacity);
+}
+
+static uint64_t mix(uint64_t bits) {
+    bits = (bits ^ bits >> 30) * 0xbf58476d1ce4e5b9u;
+    bits = (bits ^ bits >> 27) * 0x94d049bb133111ebu;
+    return bits ^ bits >> 31;
+}
+
+static uint64_t hash_of(const AionElement *element, const char *key) {
+    if (element->key_size > 0) {
+        uint64_t halves[2] = {0, 0};
+        memcpy(halves, key, (size_t)element->key_size);
+        return mix(halves[0] + mix(halves[1] + 0x9e3779b97f4a7c15u));
+    }
+    const AionString *text = *(AionString *const *)key;
+    uint64_t hash = (uint64_t)text->length;
+    int64_t at = 0;
+    for (; at + 8 <= text->length; at += 8) {
+        uint64_t part;
+        memcpy(&part, text->bytes + at, 8);
+        hash = mix(hash ^ part) + 0x9e3779b97f4a7c15u;
+    }
+    uint64_t rest = 0;
+    memcpy(&rest, text->bytes + at, (size_t)(text->length - at));
+    return mix(hash ^ rest);
+}
+
+static _Bool same_keys(const AionElement *element, const char *left, const char *right) {
+    if (element->key_size > 0) {
+        return memcmp(left, right, (size_t)element->key_size) == 0;
+    }
+    return aion_rt_string_equals(*(AionString *const *)left, *(AionString *const *)right) != 0;
+}
+
+/* The place in the table of a key, or the free one where it would go. */
+static uint64_t place_of(const AionList *map, const char *key) {
+    const int64_t *table = table_of(map);
+    uint64_t last = (uint64_t)map->u.capacity * 2 - 1;
+    uint64_t place = hash_of(map->element, key) & last;
+    while (table[place] != 0 &&
+           !same_keys(map->element, element_at(map, table[place] - 1), key)) {
+        place = (place + 1) & last;
+    }
+    return place;
+}
+
+/* The position of the entry with a key, which is borrowed, or -1. */
+int64_t aion_rt_map_find(const AionList *map, const char *key) {
+    return map->length == 0 ? -1 : table_of(map)[place_of(map, key)] - 1;
+}
+
+/* Copies a map, or moves it to a larger one if nothing else shares it. */
+static AionList *remake_map(AionList *map, const AionElement *element, int64_t capacity) {
+    int64_t entry = element->size + 2 * (int64_t)sizeof(int64_t);
+    if (capacity > MAX_STRING_LENGTH / entry) {
+        static const char message[] = "map is too long";
+        aion_rt_panic(message, sizeof message - 1);
+    }
+    _Bool is_moved = map->references == 1;
+    AionList *copy = malloc(sizeof(AionList) + (size_t)(capacity * entry));
+    if (copy == NULL) {
+        static const char message[] = "out of memory";
+        aion_rt_panic(message, sizeof message - 1);
+    }
+    copy->references = 1;
+    copy->length = map->length;
+    copy->u.capacity = capacity;
+    copy->element = element;
+    memcpy(copy + 1, map + 1, (size_t)(map->length * element->size));
+    size_t table_size = (size_t)capacity * 2 * sizeof(int64_t);
+    if (map->length > 0 && map->u.capacity == capacity) {
+        memcpy(table_of(copy), table_of(map), table_size);
+    } else {
+        memset(table_of(copy), 0, table_size);
+        for (int64_t i = 0; i < copy->length; i++) {
+            table_of(copy)[place_of(copy, element_at(copy, i))] = i + 1;
+        }
+    }
+    if (is_moved) {
+        free(map);
+        return copy;
+    }
+    COUNT_OBJECT(1);
+    if (element->retain != NULL) {
+        for (int64_t i = 0; i < copy->length; i++) {
+            element->retain(element_at(copy, i));
+        }
+    }
+    aion_rt_list_release(map);
+    return copy;
+}
+
+/* Returns a map with the same entries that nothing else shares. */
+AionList *aion_rt_map_own(AionList *map) {
+    if (map->references == 1 || map->length == 0) {
+        return map;
+    }
+    return remake_map(map, map->element, map->u.capacity);
+}
+
+/* Where `aion_rt_map_add` left the entry. */
+int64_t aion_rt_map_position = 0;
+
+/* Makes sure that a map has a key, whose reference it takes over. The value of a new
+ * entry is all zero. Returns a map that nothing else shares. */
+AionList *aion_rt_map_add(AionList *map, const AionElement *element, const char *key) {
+    int64_t position = aion_rt_map_find(map, key);
+    if (position >= 0) {
+        if (element->key_size == 0) {
+            aion_rt_string_release(*(AionString *const *)key);
+        }
+        aion_rt_map_position = position;
+        return aion_rt_map_own(map);
+    }
+    int64_t capacity = map->length == 0 && map->references != 1 ? 0 : map->u.capacity;
+    if (map->length == capacity) {
+        map = remake_map(map, element, capacity == 0 ? SMALLEST_MAP : capacity * 2);
+    } else {
+        map = map->references == 1 ? map : remake_map(map, element, capacity);
+    }
+    table_of(map)[place_of(map, key)] = map->length + 1;
+    char *entry = element_at(map, map->length);
+    memset(entry, 0, (size_t)element->size);
+    memcpy(entry, key, element->key_size == 0 ? sizeof(AionString *) : (size_t)element->key_size);
+    aion_rt_map_position = map->length++;
+    return map;
+}
+
+/* Removes the entry at a position from a map that nothing else shares. */
+void aion_rt_map_remove(AionList *map, int64_t position) {
+    const AionElement *element = map->element;
+    char *entry = element_at(map, position);
+    int64_t *table = table_of(map);
+    uint64_t last = (uint64_t)map->u.capacity * 2 - 1;
+    uint64_t gap = place_of(map, entry);
+    /* Entries after the gap move back to it, unless the place they want is after it. */
+    for (uint64_t next = (gap + 1) & last; table[next] != 0; next = (next + 1) & last) {
+        uint64_t wanted = hash_of(element, element_at(map, table[next] - 1)) & last;
+        if (((next - wanted) & last) >= ((next - gap) & last)) {
+            table[gap] = table[next];
+            gap = next;
+        }
+    }
+    table[gap] = 0;
+    map->length--;
+    if (position < map->length) {
+        for (uint64_t place = 0; place <= last; place++) {
+            table[place] -= table[place] > position + 1;
+        }
+    }
+    /* Releasing can free other objects, but none that leads back here. */
+    if (element->release != NULL) {
+        element->release(entry);
+    }
+    memmove(entry, entry + element->size, (size_t)((map->length - position) * element->size));
+}
+
+/* A list of the parts of the entries that start at `offset`. Takes over the map. */
+static AionList *parts_of(AionList *map, const AionElement *element, int64_t offset) {
+    AionList *list = &aion_rt_empty_list;
+    if (map->length > 0) {
+        list = aion_rt_list_reserve(list, element, map->length);
+        for (int64_t i = 0; i < map->length; i++) {
+            char *slot = element_at(list, i);
+            memcpy(slot, element_at(map, i) + offset, (size_t)element->size);
+            if (element->retain != NULL) {
+                element->retain(slot);
+            }
+        }
+        list->length = map->length;
+    }
+    aion_rt_list_release(map);
+    return list;
+}
+
+AionList *aion_rt_map_keys(AionList *map, const AionElement *element) {
+    return parts_of(map, element, 0);
+}
+
+AionList *aion_rt_map_values(AionList *map, const AionElement *element) {
+    return parts_of(map, element, map->length > 0 ? map->element->value_offset : 0);
+}
+
+/* Borrows both, like `aion_rt_list_equals`. The order does not matter. */
+int32_t aion_rt_map_equals(const AionList *left, const AionList *right) {
+    if (left == NULL || right == NULL) {
+        return left == right;
+    }
+    if (left->length != right->length) {
+        return 0;
+    }
+    for (int64_t i = 0; i < left->length; i++) {
+        const AionElement *element = left->element;
+        const char *entry = element_at(left, i);
+        int64_t position = aion_rt_map_find(right, entry);
+        if (position < 0 || !element->equal(entry + element->value_offset,
+                                            element_at(right, position) + element->value_offset)) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+/* Joins the texts of a key and a value. */
+AionString *aion_rt_string_from_entry(AionString *key, AionString *value) {
+    return aion_rt_string_append(aion_rt_string_append(key, new_string(": ", 2, 2)), value);
+}
+
+/* The text of a list or map between two characters. */
+static AionString *text_between(const char *open, AionList *list, const char *close) {
+    AionString *text = new_string(open, 1, 16);
     for (int64_t i = 0; i < list->length; i++) {
         if (i > 0) {
             text = aion_rt_string_append(text, new_string(", ", 2, 2));
@@ -698,15 +1121,28 @@ AionString *aion_rt_string_from_list(AionList *list) {
         text = aion_rt_string_append(text, list->element->text(element_at(list, i)));
     }
     aion_rt_list_release(list);
-    return aion_rt_string_append(text, new_string("]", 1, 1));
+    return aion_rt_string_append(text, new_string(close, 1, 1));
+}
+
+AionString *aion_rt_string_from_list(AionList *list) {
+    return text_between("[", list, "]");
+}
+
+AionString *aion_rt_string_from_map(AionList *map) {
+    return text_between("{", map, "}");
 }
 
 /* Errors of the runtime. A function that failed leaves its error here, and the
  * program takes it right after the call. The result then has no references. */
 static AionString *failure = NULL;
 
-AionString *aion_rt_take_error(void) {
-    AionString *error = failure;
+AionList *aion_rt_error(AionString *text);
+
+AionList *aion_rt_take_error(void) {
+    if (failure == NULL) {
+        return NULL;
+    }
+    AionList *error = aion_rt_error(failure);
     failure = NULL;
     return error;
 }
@@ -747,9 +1183,10 @@ static void fail_to_convert(AionString *string, const char *type, int64_t type_l
     fail_about("cannot convert ", string, aion_rt_string_append(after, text_of("`")));
 }
 
-/* `max` is unsigned, for `u64`. The result has the bits of the number. */
-int64_t aion_rt_int_from_string(AionString *string, int64_t min, uint64_t max, const char *type,
-                                int64_t type_length) {
+/* `lowest` is the distance from zero that negative numbers may have. The result has the
+ * bits of the number. */
+static Wide parse_whole(AionString *string, Wide lowest, Wide max, const char *type,
+                        int64_t type_length) {
     const char *at = string->bytes;
     const char *end = at + string->length;
     trim(&at, &end);
@@ -757,13 +1194,14 @@ int64_t aion_rt_int_from_string(AionString *string, int64_t min, uint64_t max, c
     if (at < end && (*at == '-' || *at == '+')) {
         at++;
     }
-    /* The distance from zero that is allowed on this side of it. */
-    uint64_t limit = negative ? 0 - (uint64_t)min : max;
-    uint64_t number = 0;
+    Wide limit = negative ? lowest : max;
+    Wide last_digit;
+    Wide limit_of_start = divide_wide(limit, 10, &last_digit);
+    Wide number = 0;
     int is_valid = at < end;
     for (; is_valid && at < end; at++) {
         uint64_t digit = (uint64_t)(*at - '0');
-        is_valid = is_digit(*at) && number <= limit / 10 && digit <= limit - number * 10;
+        is_valid = is_digit(*at) && number <= limit_of_start && digit <= limit - number * 10;
         number = number * 10 + digit;
     }
     if (!is_valid) {
@@ -771,12 +1209,32 @@ int64_t aion_rt_int_from_string(AionString *string, int64_t min, uint64_t max, c
         return 0;
     }
     aion_rt_string_release(string);
-    return (int64_t)(negative ? 0 - number : number);
+    return negative ? 0 - number : number;
+}
+
+/* `max` is unsigned, for `u64`. */
+int64_t aion_rt_int_from_string(AionString *string, int64_t min, uint64_t max, const char *type,
+                                int64_t type_length) {
+    return (int64_t)(uint64_t)parse_whole(string, 0 - (uint64_t)min, max, type, type_length);
+}
+
+int32_t aion_rt_i128_from_string(Wide *out, AionString *string, const char *type,
+                                 int64_t type_length) {
+    Wide lowest = (Wide)1 << 127;
+    *out = parse_whole(string, lowest, lowest - 1, type, type_length);
+    return 0;
+}
+
+int32_t aion_rt_u128_from_string(Wide *out, AionString *string, const char *type,
+                                 int64_t type_length) {
+    *out = parse_whole(string, 0, ~(Wide)0, type, type_length);
+    return 0;
 }
 
 /* Takes what `format_float` writes, and what programs do. `strtod` alone would
  * also take hexadecimal numbers and other names. */
-double aion_rt_float_from_string(AionString *string, const char *type, int64_t type_length) {
+static double parse_float(AionString *string, _Bool is_f32, const char *type,
+                          int64_t type_length) {
     const char *at = string->bytes;
     const char *end = at + string->length;
     trim(&at, &end);
@@ -792,7 +1250,7 @@ double aion_rt_float_from_string(AionString *string, const char *type, int64_t t
     int is_valid = strcmp(digits, "inf") == 0 || strcmp(digits, "nan") == 0 ||
                    (*digits != 0 && strspn(digits, "0123456789.eE+-") == strlen(digits));
     char *rest = text;
-    double number = is_valid ? strtod(text, &rest) : 0;
+    double number = !is_valid ? 0 : is_f32 ? strtof(text, &rest) : strtod(text, &rest);
     is_valid = is_valid && rest == text + length;
     free(text);
     if (!is_valid) {
@@ -801,6 +1259,14 @@ double aion_rt_float_from_string(AionString *string, const char *type, int64_t t
     }
     aion_rt_string_release(string);
     return number;
+}
+
+double aion_rt_float_from_string(AionString *string, const char *type, int64_t type_length) {
+    return parse_float(string, 0, type, type_length);
+}
+
+float aion_rt_f32_from_string(AionString *string, const char *type, int64_t type_length) {
+    return (float)parse_float(string, 1, type, type_length);
 }
 
 /* The functions of `std.io`, declared in std/io.aion. */
@@ -847,12 +1313,69 @@ static AionString *grow(AionString *string) {
     return allocate(string, string->capacity * 2);
 }
 
+#ifdef _WIN32
+/* The next part of what is typed in a console, or 0 at its end. The C library would give
+ * letters outside ASCII in the encoding of the console, or not at all. */
+static wchar_t next_typed(HANDLE console) {
+    static wchar_t typed[512];
+    static DWORD count = 0;
+    static DWORD at = 0;
+    static int is_line_start = 1;
+    if (at == count) {
+        at = 0;
+        if (!ReadConsoleW(console, typed, sizeof typed / sizeof *typed, &count, NULL)) {
+            count = 0;
+        }
+        if (count == 0) {
+            return 0;
+        }
+    }
+    /* Ctrl+Z at the start of a line ends the input. */
+    if (is_line_start && typed[at] == 26) {
+        at = count;
+        return 0;
+    }
+    is_line_start = typed[at] == L'\n';
+    return typed[at++];
+}
+#endif
+
+/* The next byte of the input, or EOF. */
+static int next_byte(void) {
+#ifdef _WIN32
+    static char bytes[4];
+    static int count = 0;
+    static int at = 0;
+    HANDLE console = GetStdHandle(STD_INPUT_HANDLE);
+    DWORD mode;
+    if (at < count) {
+        return (unsigned char)bytes[at++];
+    }
+    if (GetConsoleMode(console, &mode)) {
+        wchar_t typed[2] = {next_typed(console), 0};
+        if (typed[0] == 0) {
+            return EOF;
+        }
+        int is_pair = IS_HIGH_SURROGATE(typed[0]);
+        if (is_pair) {
+            typed[1] = next_typed(console);
+        }
+        /* Half a pair alone becomes U+FFFD. */
+        count = WideCharToMultiByte(CP_UTF8, 0, typed, is_pair ? 2 : 1, bytes, sizeof bytes, NULL,
+                                    NULL);
+        at = 0;
+        return count > 0 ? (unsigned char)bytes[at++] : EOF;
+    }
+#endif
+    return getc(stdin);
+}
+
 AionString *aion_rt_io_read_line(void) {
     /* Even if the output is not a terminal, a question comes before its answer. */
     fflush(stdout);
     AionString *line = new_string("", 0, 64);
     int byte;
-    while ((byte = getc(stdin)) != EOF && byte != '\n') {
+    while ((byte = next_byte()) != EOF && byte != '\n') {
         line = grow(line);
         line->bytes[line->length++] = (char)byte;
     }
@@ -875,44 +1398,72 @@ AionString *aion_rt_io_read_line(void) {
     return line;
 }
 
+AionString *aion_rt_io_input(AionString *prompt) {
+    fwrite(prompt->bytes, 1, (size_t)prompt->length, stdout);
+    aion_rt_string_release(prompt);
+    return aion_rt_io_read_line();
+}
+
 /* Fails with `cannot read "path": reason`. */
 static void fail_with_file(const char *action, AionString *path, const char *reason) {
     fail_about(action, path, aion_rt_string_append(text_of(": "), text_of(reason)));
 }
 
-/* Opens a file, or returns NULL with the reason in `reason`. */
-static FILE *open_file(AionString *path, const char *mode, const char **reason) {
+/* How the system writes the name of a file. */
+#ifdef _WIN32
+typedef wchar_t PathCharacter;
+#else
+typedef char PathCharacter;
+#endif
+
+/* A path with `ending` after it, for the system. `free` releases it. If there is none,
+ * returns NULL with the reason in `reason`. */
+static PathCharacter *system_path(AionString *path, const char *ending, const char **reason) {
     if (memchr(path->bytes, 0, (size_t)path->length) != NULL) {
         *reason = "a path cannot contain a zero byte";
         return NULL;
     }
-    FILE *file = NULL;
-    char *name = malloc((size_t)path->length + 1);
+    size_t length = (size_t)path->length;
+    size_t size = length + strlen(ending) + 1;
+    char *name = malloc(size);
+    PathCharacter *result = NULL;
     if (name != NULL) {
-        memcpy(name, path->bytes, (size_t)path->length);
-        name[path->length] = 0;
+        memcpy(name, path->bytes, length);
+        memcpy(name + length, ending, size - length);
 #ifdef _WIN32
-        /* `fopen` would not read the name as UTF-8. */
-        wchar_t wide_mode[3] = {(wchar_t)mode[0], L'b', 0};
-        int size = MultiByteToWideChar(CP_UTF8, 0, name, -1, NULL, 0);
-        wchar_t *wide = malloc((size_t)size * sizeof(wchar_t));
-        if (wide != NULL) {
-            MultiByteToWideChar(CP_UTF8, 0, name, -1, wide, size);
-            file = _wfopen(wide, wide_mode);
-            int error = errno;
-            free(wide);
-            errno = error;
+        /* The functions that take `char` would not read the name as UTF-8. */
+        int count = MultiByteToWideChar(CP_UTF8, 0, name, -1, NULL, 0);
+        result = malloc((size_t)count * sizeof(wchar_t));
+        if (result != NULL) {
+            MultiByteToWideChar(CP_UTF8, 0, name, -1, result, count);
         }
-#else
-        file = fopen(name, mode);
-#endif
-        int error = errno;
         free(name);
-        errno = error;
+#else
+        result = name;
+#endif
     }
+    if (result == NULL) {
+        *reason = strerror(ENOMEM);
+    }
+    return result;
+}
+
+/* Opens a file, or returns NULL with the reason in `reason`. */
+static FILE *open_file(AionString *path, const char *mode, const char **reason) {
+    PathCharacter *name = system_path(path, "", reason);
+    if (name == NULL) {
+        return NULL;
+    }
+#ifdef _WIN32
+    wchar_t wide_mode[3] = {(wchar_t)mode[0], L'b', 0};
+    FILE *file = _wfopen(name, wide_mode);
+#else
+    FILE *file = fopen(name, mode);
+#endif
     if (file == NULL) {
         *reason = strerror(errno);
     }
+    free(name);
     return file;
 }
 
@@ -959,7 +1510,42 @@ static AionString *quote_element(const char *slot) {
 }
 
 static const AionElement STRING_ELEMENT = {sizeof(AionString *), retain_element, release_element,
-                                           quote_element, KIND_STRING, NULL};
+                                           quote_element, KIND_STRING, NULL, 0, 0};
+
+/* An error is a list with a single element, whose `AionElement` tells the type. */
+AionList *aion_rt_error(AionString *text) {
+    AionList *error = aion_rt_list_reserve(&aion_rt_empty_list, &STRING_ELEMENT, 1);
+    memcpy(element_at(error, 0), &text, sizeof text);
+    error->length = 1;
+    return error;
+}
+
+/* Takes over the error. A text comes without quotes. */
+AionString *aion_rt_string_from_error(AionList *error) {
+    AionString *text;
+    if (error->element == &STRING_ELEMENT) {
+        memcpy(&text, element_at(error, 0), sizeof text);
+        aion_rt_string_retain(text);
+    } else {
+        text = error->element->text(element_at(error, 0));
+    }
+    aion_rt_list_release(error);
+    return text;
+}
+
+/* Ends the program if its `main` returned an error. NULL means there is none. */
+void aion_rt_unhandled(AionList *error) {
+    if (error == NULL) {
+        return;
+    }
+    AionString *text = aion_rt_string_from_error(error);
+    fflush(stdout);
+    fputs("unhandled error: ", stderr);
+    fwrite(text->bytes, 1, (size_t)text->length, stderr);
+    fwrite(raised_at, 1, (size_t)raised_at_length, stderr);
+    fputc('\n', stderr);
+    _Exit(101);
+}
 
 /* Adds a new string with these bytes to a list. */
 static AionList *add_text(AionList *list, const char *start, const char *end) {
@@ -1019,6 +1605,112 @@ void aion_rt_io_write_file(AionString *path, AionString *text) {
 
 void aion_rt_io_append_file(AionString *path, AionString *text) {
     write_to(path, text, "ab");
+}
+
+void aion_rt_io_delete_file(AionString *path) {
+    const char *reason = NULL;
+    PathCharacter *name = system_path(path, "", &reason);
+    if (name != NULL) {
+#ifdef _WIN32
+        int result = _wunlink(name);
+#else
+        int result = unlink(name);
+#endif
+        if (result != 0) {
+            reason = strerror(errno);
+        }
+        free(name);
+    }
+    if (reason != NULL) {
+        fail_with_file("cannot delete ", path, reason);
+        return;
+    }
+    aion_rt_string_release(path);
+}
+
+/* Adds a name that the system gave to a list, unless it stands for the folder itself or the
+ * one around it. */
+static AionList *add_name(AionList *names, const char *name, const char **reason) {
+    int64_t length = (int64_t)strlen(name);
+    if (strcmp(name, ".") == 0 || strcmp(name, "..") == 0) {
+        return names;
+    }
+    if (!is_utf8(name, length)) {
+        *reason = "it has a name that is not UTF-8 text";
+        return names;
+    }
+    return add_text(names, name, name + length);
+}
+
+static int compare_names(const void *a, const void *b) {
+    const AionString *first = *(AionString *const *)a;
+    const AionString *second = *(AionString *const *)b;
+    int64_t shorter = first->length < second->length ? first->length : second->length;
+    int order = memcmp(first->bytes, second->bytes, (size_t)shorter);
+    return order != 0 ? order : (first->length > second->length) - (first->length < second->length);
+}
+
+AionList *aion_rt_io_list_folder(AionString *path) {
+    const char *reason = NULL;
+    AionList *names = &aion_rt_empty_list;
+#ifdef _WIN32
+    /* With an ending alone, an empty path would be the root of the disk. */
+    PathCharacter *pattern = NULL;
+    if (path->length == 0) {
+        reason = strerror(ENOENT);
+    } else {
+        pattern = system_path(path, "/*", &reason);
+    }
+    if (pattern != NULL) {
+        struct _wfinddata64_t found;
+        intptr_t search = _wfindfirst64(pattern, &found);
+        if (search == -1) {
+            reason = strerror(errno);
+        } else {
+            do {
+                /* Each unit of UTF-16 takes up to 3 bytes. */
+                char name[sizeof found.name / sizeof *found.name * 3];
+                int count = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, found.name, -1,
+                                                name, sizeof name, NULL, NULL);
+                names = add_name(names, count > 0 ? name : "\xff", &reason);
+            } while (reason == NULL && _wfindnext64(search, &found) == 0);
+            if (reason == NULL && errno != ENOENT) {
+                reason = strerror(errno);
+            }
+            _findclose(search);
+        }
+        free(pattern);
+    }
+#else
+    PathCharacter *name = system_path(path, "", &reason);
+    if (name != NULL) {
+        DIR *folder = opendir(name);
+        if (folder == NULL) {
+            reason = strerror(errno);
+        } else {
+            struct dirent *entry;
+            while (reason == NULL && (errno = 0, entry = readdir(folder)) != NULL) {
+                names = add_name(names, entry->d_name, &reason);
+            }
+            if (reason == NULL && errno != 0) {
+                reason = strerror(errno);
+            }
+            closedir(folder);
+        }
+        free(name);
+    }
+#endif
+    if (reason != NULL) {
+        aion_rt_list_release(names);
+        fail_with_file("cannot list ", path, reason);
+        return NULL;
+    }
+    /* Each system gives them in an order of its own. */
+    if (names->length > 1) {
+        qsort(element_at(names, 0), (size_t)names->length, sizeof(AionString *), compare_names);
+    }
+    aion_rt_string_release(path);
+    return names;
 }
 
 /* The functions of `std.string`, declared in std/string.aion. Text is always valid

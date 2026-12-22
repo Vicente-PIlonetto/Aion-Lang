@@ -2,6 +2,8 @@
 
 Each file is a module, found by its path. `import shapes` reads `shapes.aion` in the same folder as the main file, and `import app.math` reads `app/math.aion`.
 
+<!-- high -->
+
 ```aion file=main.aion
 import shapes
 
@@ -26,7 +28,87 @@ public fn area(shape: Shape) -> int:
 square: 16
 ```
 
+<!-- medium -->
+
+```aion file=main.aion
+levelDefine: medium
+
+import shapes
+
+fn main() {
+    let garden = shapes.square(4)
+    println("The side is {garden.side} and the area {shapes.area(garden)}")
+}
+```
+
+```aion file=shapes.aion
+levelDefine: medium
+
+public struct Shape {
+    public side: int
+    border: int
+}
+
+public fn square(side: int) -> Shape {
+    return Shape(side: side, border: 1)
+}
+
+public fn area(shape: Shape) -> int {
+    let whole = shape.side + 2 * shape.border
+    return whole * whole
+}
+```
+
+```output
+The side is 4 and the area 36
+```
+
+<!-- low -->
+
+```aion file=main.aion
+levelDefine: low
+
+import shapes
+
+fn main() {
+    let garden: shapes.Shape = shapes.square(4)
+    println("The side is {garden.side} and the area {shapes.area(garden)}")
+}
+```
+
+```aion file=shapes.aion
+levelDefine: low
+
+public struct Shape {
+    public side: i32
+    border: i32
+}
+
+public fn square(side: i32) -> Shape {
+    return Shape(side: side, border: 1)
+}
+
+public fn area(shape: Shape) -> i32 {
+    let whole: i32 = shape.side + 2 * shape.border
+    return whole * whole
+}
+```
+
+```output
+The side is 4 and the area 36
+```
+
+<!-- high -->
+
 Other files see only what is `public`. Here `main.aion` can read `garden.name`, but not `garden.width`, and it must call `square` to create a `Shape`.
+
+<!-- medium low -->
+
+Other files see only what is `public`. Here `main.aion` can read `garden.side`, but not `garden.border`, and it must call `square` to create a `Shape`.
+
+<!-- all -->
+
+The files of a program can be of different [levels](levels.md#use-them-together).
 
 ## Three ways to import
 
@@ -43,6 +125,8 @@ An import is only for the file that writes it. Files can import each other, and 
 ## Programs in a deeper folder
 
 Paths start from the folder of the main file. If that file is inside a package, say so with a `namespace`, and paths start from the folder above the package:
+
+<!-- high -->
 
 ```aion file=src/app/main.aion
 namespace app.main
@@ -62,5 +146,63 @@ public fn square(n: int) -> int:
 ```output
 25
 ```
+
+<!-- medium -->
+
+```aion file=src/app/main.aion
+levelDefine: medium
+
+namespace app.main
+
+import app.math.{square}
+
+fn main() {
+    println(square(5))
+}
+```
+
+```aion file=src/app/math.aion
+levelDefine: medium
+
+namespace app.math
+
+public fn square(n: int) -> int {
+    return n * n
+}
+```
+
+```output
+25
+```
+
+<!-- low -->
+
+```aion file=src/app/main.aion
+levelDefine: low
+
+namespace app.main
+
+import app.math.{square}
+
+fn main() {
+    println(square(5))
+}
+```
+
+```aion file=src/app/math.aion
+levelDefine: low
+
+namespace app.math
+
+public fn square(n: i32) -> i32 {
+    return n * n
+}
+```
+
+```output
+25
+```
+
+<!-- all -->
 
 The namespace has to match the path of the file. Upper and lower case count, even on systems that ignore them.

@@ -3,5 +3,5 @@
 mod render;
 mod source;
 
-pub use render::Diagnostic;
+pub use render::{Diagnostic, json_string};
 pub use source::{Location, SourceFile, Span};

@@ -160,6 +160,37 @@ fn integer_literals_must_fit() {
     let too_large = ["integer literal does not fit in `int`"];
     assert_eq!(errors_in_main("9223372036854775808"), too_large);
     assert_eq!(errors_in_main("-9223372036854775809"), too_large);
+    let limits = "fn main() { u128(340282366920938463463374607431768211455)
+        i128(-170141183460469231731687303715884105728)
+        9223372036854775808 + i128(1) }";
+    assert!(check(limits).is_ok());
+    let above = "i128(170141183460469231731687303715884105728)\nu128(-1)";
+    assert_eq!(
+        errors_in_main(above),
+        [
+            "integer literal does not fit in `i128`",
+            "integer literal does not fit in `u128`",
+        ]
+    );
+}
+
+#[test]
+fn literals_become_f32() {
+    let program = check("fn main() { let x: f32 = 0.1; x * 2 }").unwrap();
+    let expected = ExprKind::Float(f64::from(0.1f32));
+    let is_rounded = program.functions[0]
+        .body
+        .iter()
+        .any(|stmt| matches!(stmt, Stmt::Store { value, .. } if value.kind == expected));
+    assert!(is_rounded, "{:?}", program.functions[0].body);
+    assert_eq!(
+        errors_in_main("let x: f32 = 1e39\nlet y: f32 = 16777217\nf32(1) + float(1)"),
+        [
+            "floating-point literal does not fit in `f32`",
+            "integer literal has no exact `f32` value",
+            "operator `+` cannot be applied to `f32` and `float`",
+        ]
+    );
 }
 
 #[test]
@@ -790,15 +821,13 @@ fn struct_values_are_checked() {
             q.p = q
             let r = q
             r.p.x = 1
-            println(q)
-            println(\"{q.p}\")
             println(q == q)
             println(q.p.x.y)
             println(P)
             P = 1
             let n: P = 1
             let s: string = q
-            println(string(q) + \"\" + q)
+            println(\"\" + q)
             f = 1
         }",
     )
@@ -819,14 +848,12 @@ fn struct_values_are_checked() {
             "operator `+` cannot be applied to `int` and `bool`",
             "expected `P`, found `Q`",
             "`r` is declared with `let` and cannot change",
-            "cannot print a value of type `Q`",
-            "cannot convert `P` to `string`",
             "`int` has no fields",
             "type `P` is not a value",
             "type `P` cannot be assigned to",
             "expected `P`, found `int`",
             "expected `string`, found `Q`",
-            "cannot convert `Q` to `string`",
+            "operator `+` cannot be applied to `string` and `Q`",
             "function `f` cannot be assigned to",
         ]
     );
@@ -948,7 +975,6 @@ fn enum_values_are_checked() {
             "struct `P` has no variants",
             "`E` has no fields",
             "`E` has no fields",
-            "cannot print a value of type `E`",
             "type `E` cannot be assigned to",
             "methods are not supported yet",
             "methods are not supported yet",
@@ -1454,11 +1480,7 @@ fn lists_have_elements_of_one_type() {
             "operator `==` cannot be applied to `list[int]` and `list[bool]`",
         ),
         ("for i in 3: println(i)", "cannot go through `int`"),
-        ("println(len(3))", "`len` takes a list, found `int`"),
-        (
-            "struct P:\n    x: int\nprintln([P(x: 1)])",
-            "cannot print a value of type `list[P]`",
-        ),
+        ("println(len(3))", "`len` takes a list or map, found `int`"),
     ] {
         assert_eq!(high(text), [error], "{text}");
     }
@@ -1531,7 +1553,7 @@ fn functions_that_can_fail_are_declared_below_the_high_level() {
         ("fn main() { try { throw \"b\" } catch { } }", vec![]),
         (
             "fn main() throws { throw 1 }",
-            vec!["an error is a `string`, but this is `int`"],
+            vec!["an error is a `string`, struct or enum, but this is `int`"],
         ),
         (
             "fn g() -> int throws { try { return 1 } catch { } }\nfn main() { }",
@@ -1788,4 +1810,157 @@ fn only_lists_of_the_same_type_are_joined() {
         Some("add one value with `append`, or put it in a list, as in `[value]`")
     );
     assert_eq!(found[1].message, "expected `int`, found `string`");
+}
+
+#[test]
+fn maps_are_checked() {
+    for (text, error) in [
+        (
+            "m = {}",
+            "nothing tells the types of the keys and values of `m`",
+        ),
+        (
+            "println({})",
+            "nothing tells the types of the keys and values of this map",
+        ),
+        ("m = {1.5: 1}", "the keys of a map cannot be `float`"),
+        (
+            "m: map[list[int], int] = {}",
+            "the keys of a map cannot be `list[int]`",
+        ),
+        (
+            "m = {\"a\": 1, \"b\": \"c\"}",
+            "expected `int`, found `string`",
+        ),
+        ("m = {\"a\": 1, 2: 3}", "expected `string`, found `int`"),
+        ("m = {\"a\": 1}\nm[1] = 2", "expected `string`, found `int`"),
+        (
+            "m = {\"a\": 1}\nm[\"b\"] = \"c\"",
+            "expected `int`, found `string`",
+        ),
+        (
+            "m = {\"a\": 1}\nm.insert(1, 2)",
+            "`map[string, int]` has no `insert`",
+        ),
+        (
+            "m = {\"a\": 1}\nm.append(2)",
+            "`map[string, int]` has no `append`",
+        ),
+        (
+            "m = {\"a\": 1}\nm.find(\"a\")",
+            "`map[string, int]` has no `find`",
+        ),
+        ("m = [1]\nm.keys()", "`list[int]` has no `keys`"),
+        (
+            "m = {\"a\": 1}\nm.get(\"a\")",
+            "`get` takes 2 arguments, but 1 was given",
+        ),
+        (
+            "m: map[int] = {}",
+            "a `map` needs the types of its keys and values",
+        ),
+        (
+            "m: map = {}",
+            "a `map` needs the types of its keys and values",
+        ),
+        (
+            "m: list[int, int] = []",
+            "a `list` has a single type of elements",
+        ),
+        (
+            "println({1: 2} + {3: 4})",
+            "operator `+` cannot be applied to `map[int, int]` and `map[int, int]`",
+        ),
+    ] {
+        let text = format!("levelDefine: high\n{text}\n");
+        assert_eq!(errors(&text), [error], "{text}");
+    }
+    assert_eq!(
+        errors_in_main("let m = {1: 2}; m[3] = 4"),
+        ["`m` is declared with `let` and cannot change"]
+    );
+    // Below the high level, a map with strings needs their library, as a list does.
+    let text = "levelDefine: medium\nfn main() { let m = {\"a\": 1} }";
+    assert_eq!(check_exactly(&[("main", text)]).unwrap_err().len(), 1);
+}
+
+#[test]
+fn defaults_of_parameters_are_checked() {
+    for (text, error) in [
+        (
+            "fn f(a: int = 1, b: int) { }",
+            "`b` needs a default too, since the parameter before it has one",
+        ),
+        (
+            "fn f(a: u8 = 300) { }",
+            "integer literal does not fit in `u8`",
+        ),
+        ("fn f(a: int = \"x\") { }", "expected `int`, found `string`"),
+        (
+            "fn f(a: int = 1 + 1) { }",
+            "a default has to be a plain value",
+        ),
+        (
+            "fn f(a: int, b: int = 1) { f() }",
+            "`f` takes 1 to 2 arguments, but 0 were given",
+        ),
+        (
+            "fn f(a: int, b: int = 1) { f(1, 2, 3) }",
+            "`f` takes 1 to 2 arguments, but 3 were given",
+        ),
+    ] {
+        assert_eq!(
+            errors(&format!("{text}\nfn main() {{ }}")),
+            [error],
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn handlers_are_checked() {
+    let start = "struct A { x: int }\nstruct B { x: int }\nfn f() throws { throw A(x: 1) }\n";
+    let partial = "`f` can fail with other errors than those handled here";
+    for (body, found) in [
+        (
+            "try { f() } catch A as e { println(e.x) } catch { }",
+            vec![],
+        ),
+        ("try { f() } catch A as e { println(e.x) }", vec![partial]),
+        ("try { try { f() } catch A { } } catch { }", vec![]),
+        ("try { throw A(x: 1) } catch A { }", vec![]),
+        (
+            "try { throw B(x: 1) } catch A { }",
+            vec!["nothing handles this error"],
+        ),
+        (
+            "try { f() } catch A { throw B(x: 1) } catch { }",
+            vec!["nothing handles this error"],
+        ),
+        (
+            "try { f() } catch A { } catch A { } catch { }",
+            vec!["the errors of this type are already handled above"],
+        ),
+        (
+            "try { f() } catch { } catch A { }",
+            vec!["the one before it already handles every error"],
+        ),
+        ("try { f() } catch Nope { }", vec!["unknown type `Nope`"]),
+        (
+            "try { f() } catch int as e { }",
+            vec!["`int` is not a struct or enum"],
+        ),
+        (
+            "try { f() } catch A as e { e = A(x: 2) } catch { }",
+            vec!["`e` comes from a `catch` and cannot change"],
+        ),
+    ] {
+        let messages: Vec<_> = check(&format!("{start}fn main() {{ {body} }}"))
+            .err()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|error| error.message)
+            .collect();
+        assert_eq!(messages, found, "{body}");
+    }
 }

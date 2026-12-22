@@ -68,7 +68,7 @@ error: variables need a type in low-level files
 
 ## Numbers
 
-The types are `i8`, `i16`, `i32` and `i64`, the same with `u` for numbers without a sign, and `f64` for numbers with a fraction. There is no `int` or `float` here. A whole number that nothing else decides is an `i32`.
+The types are `i8`, `i16`, `i32`, `i64` and `i128`, the same with `u` for numbers without a sign, and `f32` and `f64` for numbers with a fraction. There is no `int` or `float` here. A whole number that nothing else decides is an `i32`.
 
 `as` converts one number to another type, and `parse` reads a number from a text:
 
@@ -200,6 +200,31 @@ fn main() {
 7
 10
 0
+```
+
+## Maps
+
+```aion
+levelDefine: low
+
+import std.string
+
+fn main() {
+    var ages: map[string, i32] = {"ana": 30};
+    ages["bia"] = 25;
+    ages["ana"] += 1;
+    println("{ages} {len(ages)}");
+    println("{ages.get("caio", 0)} {ages.contains("caio")}");
+    for name in ages { println(name); }
+    let empty: map[string, i32] = {};
+}
+```
+
+```output
+{"ana": 31, "bia": 25} 2
+0 false
+ana
+bia
 ```
 
 ## Errors
