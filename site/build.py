@@ -44,7 +44,9 @@ DOCS = [
 ]
 LIBRARIES = [
     ("Start here", ["libraries"]),
-    ("Standard library", ["std-io"]),
+    ("High level", ["std-io-high"]),
+    ("Medium level", ["std-io-medium"]),
+    ("Low level", ["std-io-low"]),
 ]
 # The tabs at the top. Each has its own list of pages at the side.
 TABS = {"docs": DOCS, "libraries": LIBRARIES}
@@ -97,6 +99,9 @@ def check_examples(path, bless):
             files = [("main.aion", code)]
         else:
             raise Failure(f"{path.name}: unknown kind of example `{kind}`")
+        level = path.stem.rpartition("-")[2]
+        if path.stem.startswith("std-") and not code.startswith(f"levelDefine: {level}\n"):
+            raise Failure(f"{path.name}: this example must be at the {level} level:\n{code}")
         typed = ""
         if following and following[1] == "input":
             typed = following[2]

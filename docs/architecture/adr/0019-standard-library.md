@@ -11,6 +11,8 @@ Status: accepted, 2026-12-22
   files or the keyboard needs the import.
 - `std.io` has `write`, `read_line`, `read_file`, `read_lines`, `write_file` and
   `append_file`. All but `write` can fail, and report it as an error (ADR 0018).
+- A library works at every level that it makes sense for, and the documentation has one page
+  for each of those levels, with the examples in its syntax.
 - Text is UTF-8. Input that is not is an error, so that every string stays valid.
 - `int`, the other integer types and `float` also convert a `string`. Since the text may not
   hold a number, that is an error and not a panic: it depends on who types it.

@@ -2,9 +2,11 @@
 
 A library is a set of functions that a program can import. The standard library comes with the compiler, so there is nothing to install. Its modules start with `std`:
 
-| Module | For |
-| --- | --- |
-| [`std.io`](std-io.md) | The keyboard, the screen and files |
+| Module | For | How to use it |
+| --- | --- | --- |
+| `std.io` | The keyboard, the screen and files | [High](std-io-high.md), [medium](std-io-medium.md), [low](std-io-low.md) |
+
+Each library has one page for each [level](levels.md), with the examples written in the syntax of that level.
 
 More modules will come. Libraries written by others need a package manager, which does not exist yet. Until then, a program can be split into [modules](modules.md) of its own.
 
@@ -35,7 +37,7 @@ write("Hello!\n")
 Hello!
 ```
 
-The same functions work at every [level](levels.md).
+A file can use a library at any level, whatever the level of the library itself.
 
 ## Always there
 

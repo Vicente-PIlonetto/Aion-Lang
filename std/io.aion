@@ -2,7 +2,7 @@ levelDefine: low
 
 // The functions of `std.io`. They have no body because `runtime/aion_rt.c`
 // defines them, with the prefix `aion_rt_io_`. Document each change in
-// `site/content/std-io.md`.
+// `site/content/std-io-*.md`, one page for each level.
 
 // Writes text to the screen without ending the line.
 public fn write(text: string);
