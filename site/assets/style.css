@@ -383,7 +383,11 @@ th { color: var(--vytra-muted); font-weight: 500; }
   text-transform: none;
 }
 
-.pages .vytra-sidebar__item { min-height: 2.125rem; }
+/* Straight on the side of the mark of the current page, which would bend with a corner. */
+.pages .vytra-sidebar__item {
+  min-height: 2.125rem;
+  border-radius: 0 var(--vytra-radius-md) var(--vytra-radius-md) 0;
+}
 
 .contents { display: none; }
 
@@ -501,8 +505,6 @@ th { color: var(--vytra-muted); font-weight: 500; }
   .top nav .vytra-nav__link { padding: .4rem .5rem; }
 
   .top nav { flex-wrap: wrap; justify-content: end; }
-
-  .wide { display: none; }
 
   .brand { font-size: 0; gap: 0; }
 

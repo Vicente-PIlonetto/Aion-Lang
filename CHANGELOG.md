@@ -4,7 +4,8 @@
 
 ### Added
 
-- The Libraries tab of the site only lists the pages of the level chosen at the top.
+- The site has one tab to learn the language and one for the libraries. Both only list the pages of
+  the level chosen at the top.
 - Medium and low files write the type of a result before the name of the function, as in
   `fn int area(side: int)`, instead of `-> int` after it.
 - `private` before functions, structs, enums and fields, which is what they are without `public`.

@@ -52,9 +52,10 @@ LIBRARIES = ["std-env", "std-io", "std-string"]
 # The tabs at the top. Each has its own list of pages at the side.
 TABS = {
     "docs": DOCS,
-    **{level: [("Start here", [f"first-program-{level}"]),
-               ("The language", [f"{name}-{level}" for name in LESSONS[1:]]),
-               ("In short", [f"syntax-{level}"])] for level in LEVELS},
+    "learn": [section for level in LEVELS for section in (
+        ("Start here", [f"first-program-{level}"]),
+        ("The language", [f"{name}-{level}" for name in LESSONS[1:]]),
+        ("In short", [f"syntax-{level}"]))],
     "libraries": [section for level in LEVELS for section in (
         ("Start here", [f"libraries-{level}"]),
         ("Standard library", [f"{name}-{level}" for name in LIBRARIES]))],
@@ -451,8 +452,7 @@ def tabs(current):
     links = []
     for tab in TABS:
         state = ' aria-current="page"' if tab == current else ""
-        label = tab.capitalize() + ('<span class="wide"> level</span>' if tab in LEVELS else "")
-        links.append(f'<a class="vytra-nav__link" href="{names_of(tab)[0]}.html"{state}>{label}</a>')
+        links.append(f'<a class="vytra-nav__link" href="{names_of(tab)[0]}.html"{state}>{tab.capitalize()}</a>')
     return "\n    ".join(links)
 
 
