@@ -1,0 +1,175 @@
+use aion_diagnostics::Span;
+use aion_lexer::{TokenKind as T, lex};
+
+fn kinds(text: &str) -> Vec<T> {
+    let out = lex(text);
+    assert_eq!(out.diagnostics, [], "unexpected errors in {text:?}");
+    let mut kinds: Vec<T> = out.tokens.into_iter().map(|t| t.kind).collect();
+    assert_eq!(kinds.pop(), Some(T::Eof));
+    kinds
+}
+
+fn error(text: &str) -> (String, Span) {
+    let out = lex(text);
+    assert_eq!(out.diagnostics.len(), 1, "{:?}", out.diagnostics);
+    let d = &out.diagnostics[0];
+    (d.message.clone(), d.span)
+}
+
+fn ident(name: &str) -> T {
+    T::Ident(name.into())
+}
+
+#[test]
+fn keywords_names_and_reserved_words() {
+    assert_eq!(
+        kinds("fn main class fnord ação _x1"),
+        [
+            T::Fn,
+            ident("main"),
+            T::Reserved("class"),
+            ident("fnord"),
+            ident("ação"),
+            ident("_x1")
+        ]
+    );
+}
+
+#[test]
+fn takes_the_longest_operator() {
+    assert_eq!(
+        kinds("- -> = == ! != < <= > >= && ||"),
+        [
+            T::Minus,
+            T::Arrow,
+            T::Assign,
+            T::EqEq,
+            T::Bang,
+            T::BangEq,
+            T::Lt,
+            T::LtEq,
+            T::Gt,
+            T::GtEq,
+            T::AndAnd,
+            T::OrOr
+        ]
+    );
+}
+
+#[test]
+fn integers_in_every_base_with_separators() {
+    assert_eq!(
+        kinds("0 1_000 0xFF 0b1010 0o17"),
+        [T::Int(0), T::Int(1000), T::Int(255), T::Int(10), T::Int(15)]
+    );
+}
+
+#[test]
+fn malformed_numbers_are_one_error_over_the_whole_literal() {
+    assert_eq!(
+        error("0b12"),
+        (
+            "invalid digit `2` in a binary number".into(),
+            Span::new(0, 4)
+        )
+    );
+    assert_eq!(
+        error("12abc"),
+        (
+            "invalid digit `a` in a decimal number".into(),
+            Span::new(0, 5)
+        )
+    );
+    assert_eq!(error("0x").0, "number has no digits");
+    assert_eq!(
+        error("99999999999999999999").0,
+        "integer literal is too large"
+    );
+    assert_eq!(
+        error("3.14"),
+        (
+            "floating-point numbers are not supported yet".into(),
+            Span::new(0, 4)
+        )
+    );
+}
+
+#[test]
+fn decodes_string_escapes() {
+    assert_eq!(
+        kinds(r#""a\n\r\t\0\\\"\{\}\u{e9}é""#),
+        [T::Str("a\n\r\t\0\\\"{}éé".into())]
+    );
+}
+
+#[test]
+fn string_errors_point_at_the_problem() {
+    assert_eq!(error("\"abc\nfn").0, "unterminated string");
+    assert_eq!(
+        error(r#""\q""#),
+        ("unknown escape `\\q`".into(), Span::new(1, 3))
+    );
+    assert_eq!(error(r#""\u{D800}""#).0, "invalid Unicode escape");
+    assert_eq!(error(r#""\u{""#).0, "invalid Unicode escape");
+    assert_eq!(
+        error(r#""{x}""#),
+        (
+            "string interpolation is not supported yet".into(),
+            Span::new(1, 2)
+        )
+    );
+}
+
+#[test]
+fn a_bad_string_still_yields_a_token_so_later_errors_are_real() {
+    let out = lex(r#"("\q")"#);
+    let kinds: Vec<T> = out.tokens.into_iter().map(|t| t.kind).collect();
+    assert!(matches!(
+        kinds[..],
+        [T::LParen, T::Str(_), T::RParen, T::Eof]
+    ));
+}
+
+#[test]
+fn skips_comments_and_nested_block_comments() {
+    assert_eq!(
+        kinds("a // b\n/* c /* d */ e */ f"),
+        [ident("a"), ident("f")]
+    );
+    assert_eq!(
+        error("a /* /* */"),
+        ("unterminated block comment".into(), Span::new(2, 4))
+    );
+}
+
+#[test]
+fn records_line_breaks_even_inside_comments() {
+    let breaks: Vec<bool> = lex("a b\nc /*\n*/ d // x\ne")
+        .tokens
+        .iter()
+        .map(|t| t.newline_before)
+        .collect();
+    assert_eq!(breaks, [false, false, true, true, true, false]);
+}
+
+#[test]
+fn spans_are_byte_ranges() {
+    let out = lex("é \"x\"");
+    assert_eq!(out.tokens[0].span, Span::new(0, 2));
+    assert_eq!(out.tokens[1].span, Span::new(3, 6));
+    assert_eq!(out.tokens[2].span, Span::new(6, 6));
+}
+
+#[test]
+fn unknown_characters_are_reported() {
+    assert_eq!(
+        error("a € b"),
+        ("unexpected character `€`".into(), Span::new(2, 5))
+    );
+    assert_eq!(error("a & b").0, "unexpected character `&`");
+}
+
+#[test]
+fn ignores_a_byte_order_mark_at_the_start() {
+    assert_eq!(kinds("\u{feff}fn"), [T::Fn]);
+}

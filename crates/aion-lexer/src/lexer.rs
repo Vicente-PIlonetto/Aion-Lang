@@ -1,0 +1,298 @@
+use crate::{Token, TokenKind};
+use aion_diagnostics::{Diagnostic, Span};
+
+#[derive(Debug)]
+pub struct LexOutput {
+    /// Always ends with an `Eof` token.
+    pub tokens: Vec<Token>,
+    pub diagnostics: Vec<Diagnostic>,
+}
+
+pub fn lex(text: &str) -> LexOutput {
+    let mut lexer = Lexer {
+        text,
+        pos: 0,
+        newline: false,
+        tokens: Vec::new(),
+        diagnostics: Vec::new(),
+    };
+    lexer.eat("\u{feff}");
+    lexer.run();
+    LexOutput {
+        tokens: lexer.tokens,
+        diagnostics: lexer.diagnostics,
+    }
+}
+
+struct Lexer<'a> {
+    text: &'a str,
+    pos: usize,
+    /// Whether a line break was seen since the last token.
+    newline: bool,
+    tokens: Vec<Token>,
+    diagnostics: Vec<Diagnostic>,
+}
+
+impl Lexer<'_> {
+    fn run(&mut self) {
+        loop {
+            self.skip_trivia();
+            let start = self.pos;
+            let Some(c) = self.peek() else {
+                self.push(TokenKind::Eof, start);
+                return;
+            };
+            let kind = if c == '"' {
+                self.string()
+            } else if c.is_ascii_digit() {
+                self.number()
+            } else if is_word_start(c) {
+                TokenKind::from_word(self.take_while(is_word_part))
+            } else if let Some(kind) = self.symbol() {
+                kind
+            } else {
+                self.bump();
+                self.error(start, format!("unexpected character `{c}`"));
+                continue;
+            };
+            self.push(kind, start);
+        }
+    }
+
+    fn peek(&self) -> Option<char> {
+        self.text[self.pos..].chars().next()
+    }
+
+    fn bump(&mut self) -> Option<char> {
+        let c = self.peek()?;
+        self.pos += c.len_utf8();
+        Some(c)
+    }
+
+    fn eat(&mut self, expected: &str) -> bool {
+        let found = self.text[self.pos..].starts_with(expected);
+        if found {
+            self.pos += expected.len();
+        }
+        found
+    }
+
+    fn take_while(&mut self, accept: impl Fn(char) -> bool) -> &str {
+        let start = self.pos;
+        while self.peek().is_some_and(&accept) {
+            self.bump();
+        }
+        &self.text[start..self.pos]
+    }
+
+    fn push(&mut self, kind: TokenKind, start: usize) {
+        self.tokens.push(Token {
+            kind,
+            span: Span::new(start, self.pos),
+            newline_before: std::mem::take(&mut self.newline),
+        });
+    }
+
+    /// Reports an error covering `start` up to the current position.
+    fn error(&mut self, start: usize, message: impl Into<String>) {
+        self.report(Diagnostic::error(Span::new(start, self.pos), message));
+    }
+
+    fn report(&mut self, diagnostic: Diagnostic) {
+        self.diagnostics.push(diagnostic);
+    }
+
+    fn skip_trivia(&mut self) {
+        loop {
+            if self.eat("//") {
+                self.take_while(|c| c != '\n');
+            } else if self.eat("/*") {
+                self.block_comment();
+            } else if self.peek().is_some_and(char::is_whitespace) {
+                self.newline |= self.bump() == Some('\n');
+            } else {
+                return;
+            }
+        }
+    }
+
+    /// Skips the rest of a block comment whose `/*` was just consumed.
+    fn block_comment(&mut self) {
+        let start = self.pos - 2;
+        let mut depth = 1;
+        while depth > 0 {
+            if self.eat("/*") {
+                depth += 1;
+            } else if self.eat("*/") {
+                depth -= 1;
+            } else {
+                match self.bump() {
+                    Some(c) => self.newline |= c == '\n',
+                    None => {
+                        let opening = Span::new(start, start + 2);
+                        self.report(Diagnostic::error(opening, "unterminated block comment"));
+                        return;
+                    }
+                }
+            }
+        }
+    }
+
+    fn symbol(&mut self) -> Option<TokenKind> {
+        // Longer symbols come before their own prefixes.
+        const SYMBOLS: &[(&str, TokenKind)] = &[
+            ("->", TokenKind::Arrow),
+            ("==", TokenKind::EqEq),
+            ("!=", TokenKind::BangEq),
+            ("<=", TokenKind::LtEq),
+            (">=", TokenKind::GtEq),
+            ("&&", TokenKind::AndAnd),
+            ("||", TokenKind::OrOr),
+            ("(", TokenKind::LParen),
+            (")", TokenKind::RParen),
+            ("{", TokenKind::LBrace),
+            ("}", TokenKind::RBrace),
+            (",", TokenKind::Comma),
+            (".", TokenKind::Dot),
+            (":", TokenKind::Colon),
+            (";", TokenKind::Semicolon),
+            ("=", TokenKind::Assign),
+            ("+", TokenKind::Plus),
+            ("-", TokenKind::Minus),
+            ("*", TokenKind::Star),
+            ("/", TokenKind::Slash),
+            ("%", TokenKind::Percent),
+            ("!", TokenKind::Bang),
+            ("<", TokenKind::Lt),
+            (">", TokenKind::Gt),
+        ];
+        let (_, kind) = SYMBOLS.iter().find(|(text, _)| self.eat(text))?;
+        Some(kind.clone())
+    }
+
+    /// Lexes a number. After an error the value is 0 so parsing could go on.
+    fn number(&mut self) -> TokenKind {
+        let start = self.pos;
+        let (radix, base) = if self.eat("0x") {
+            (16, "hexadecimal")
+        } else if self.eat("0b") {
+            (2, "binary")
+        } else if self.eat("0o") {
+            (8, "octal")
+        } else {
+            (10, "decimal")
+        };
+        // Taking the whole word keeps `12abc` a single error.
+        let digits = self.take_while(is_word_part).replace('_', "");
+
+        if self.fraction_follows() {
+            self.bump();
+            self.take_while(is_word_part);
+            self.error(start, "floating-point numbers are not supported yet");
+            return TokenKind::Int(0);
+        }
+        if digits.is_empty() {
+            self.error(start, "number has no digits");
+            return TokenKind::Int(0);
+        }
+        if let Some(bad) = digits.chars().find(|c| !c.is_digit(radix)) {
+            self.error(start, format!("invalid digit `{bad}` in a {base} number"));
+            return TokenKind::Int(0);
+        }
+        match u64::from_str_radix(&digits, radix) {
+            Ok(value) => TokenKind::Int(value),
+            Err(_) => {
+                self.error(start, "integer literal is too large");
+                TokenKind::Int(0)
+            }
+        }
+    }
+
+    fn fraction_follows(&self) -> bool {
+        let mut rest = self.text[self.pos..].chars();
+        rest.next() == Some('.') && rest.next().is_some_and(|c| c.is_ascii_digit())
+    }
+
+    fn string(&mut self) -> TokenKind {
+        let start = self.pos;
+        self.bump();
+        let mut value = String::new();
+        loop {
+            let at = self.pos;
+            match self.peek() {
+                None | Some('\n') => {
+                    self.error(start, "unterminated string");
+                    break;
+                }
+                Some('"') => {
+                    self.bump();
+                    break;
+                }
+                Some('\\') => {
+                    self.bump();
+                    value.extend(self.escape(at));
+                }
+                Some('{') => {
+                    self.bump();
+                    let span = Span::new(at, self.pos);
+                    self.report(
+                        Diagnostic::error(span, "string interpolation is not supported yet")
+                            .with_help("write `\\{` for a literal brace"),
+                    );
+                }
+                Some(c) => {
+                    self.bump();
+                    value.push(c);
+                }
+            }
+        }
+        TokenKind::Str(value)
+    }
+
+    /// Decodes an escape whose backslash, at `start`, was just consumed.
+    fn escape(&mut self, start: usize) -> Option<char> {
+        // Leave a line end for `string` to report as unterminated.
+        let c = self.peek().filter(|c| *c != '\n')?;
+        self.bump();
+        match c {
+            'n' => Some('\n'),
+            'r' => Some('\r'),
+            't' => Some('\t'),
+            '0' => Some('\0'),
+            '\\' | '"' | '{' | '}' => Some(c),
+            'u' => {
+                let decoded = self.unicode_escape();
+                if decoded.is_none() {
+                    self.report(
+                        Diagnostic::error(Span::new(start, self.pos), "invalid Unicode escape")
+                            .with_help("write the code point in hexadecimal, as in `\\u{e9}`"),
+                    );
+                }
+                decoded
+            }
+            _ => {
+                self.error(start, format!("unknown escape `\\{c}`"));
+                None
+            }
+        }
+    }
+
+    fn unicode_escape(&mut self) -> Option<char> {
+        if !self.eat("{") {
+            return None;
+        }
+        let digits = self.take_while(|c| c.is_ascii_hexdigit()).to_string();
+        if !self.eat("}") {
+            return None;
+        }
+        char::from_u32(u32::from_str_radix(&digits, 16).ok()?)
+    }
+}
+
+fn is_word_start(c: char) -> bool {
+    c == '_' || c.is_alphabetic()
+}
+
+fn is_word_part(c: char) -> bool {
+    c == '_' || c.is_alphanumeric()
+}

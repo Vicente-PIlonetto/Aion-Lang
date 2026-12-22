@@ -1,0 +1,22 @@
+namespace examples.expressions
+
+// Everything v0.1 can compute: integers, booleans and string literals.
+fn main() {
+    arithmetic()
+    logic()
+}
+
+fn arithmetic() {
+    print(1 + 2 * 3)
+    print((1 + 2) * 3)
+    print(-7 / 2)
+    print(-7 % 2)
+    print(0xFF + 0b1010 + 0o17 + 1_000)
+}
+
+fn logic() {
+    print(1 < 2 && !(3 == 4))
+    // The right side never runs, so this does not panic.
+    print(false && 1 / 0 == 0)
+    print("Olá, \{mundo\} \u{1F985}")
+}

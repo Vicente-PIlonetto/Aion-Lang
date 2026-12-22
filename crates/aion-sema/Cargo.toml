@@ -1,0 +1,18 @@
+[package]
+name = "aion-sema"
+description = "Name resolution and type checking for AION"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+aion-ast.workspace = true
+aion-diagnostics.workspace = true
+
+[dev-dependencies]
+aion-lexer.workspace = true
+aion-parser.workspace = true

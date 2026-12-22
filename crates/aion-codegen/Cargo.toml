@@ -1,0 +1,18 @@
+[package]
+name = "aion-codegen"
+description = "LLVM IR generation for AION"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+aion-diagnostics.workspace = true
+aion-sema.workspace = true
+
+[dev-dependencies]
+aion-lexer.workspace = true
+aion-parser.workspace = true

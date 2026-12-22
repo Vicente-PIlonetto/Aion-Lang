@@ -1,0 +1,56 @@
+use aion_diagnostics::{Diagnostic, Location, SourceFile, Span};
+
+#[test]
+fn columns_count_characters_not_bytes() {
+    let source = SourceFile::new("a.aion", "x\nolá b");
+    let offset = source.text().find('b').unwrap();
+    assert_eq!(source.location(offset), Location { line: 2, column: 5 });
+}
+
+#[test]
+fn line_text_drops_windows_line_endings() {
+    let source = SourceFile::new("a.aion", "one\r\ntwo\r\n");
+    assert_eq!(source.line_text(1), "one");
+    assert_eq!(source.line_text(2), "two");
+}
+
+#[test]
+fn renders_file_position_snippet_label_and_help() {
+    let source = SourceFile::new("a.aion", "fn main() {\n    prnt(1)\n}\n");
+    let text = Diagnostic::error(Span::new(16, 20), "unknown function `prnt`")
+        .with_label("not found")
+        .with_help("did you mean `print`?")
+        .render(&source);
+    assert_eq!(
+        text,
+        "error: unknown function `prnt`
+ --> a.aion:2:5
+  |
+2 |     prnt(1)
+  |     ^^^^ not found
+  = help: did you mean `print`?
+"
+    );
+}
+
+#[test]
+fn underline_keeps_tabs_so_it_lines_up() {
+    let source = SourceFile::new("a.aion", "\tx");
+    let text = Diagnostic::error(Span::new(1, 2), "bad").render(&source);
+    assert!(text.ends_with("1 | \tx\n  | \t^\n"), "{text}");
+}
+
+#[test]
+fn an_empty_span_at_end_of_file_still_shows_a_caret() {
+    let source = SourceFile::new("a.aion", "ab");
+    let text = Diagnostic::error(Span::new(2, 2), "bad").render(&source);
+    assert!(text.contains(":1:3\n"), "{text}");
+    assert!(text.ends_with("  |   ^\n"), "{text}");
+}
+
+#[test]
+fn a_multi_line_span_underlines_only_its_first_line() {
+    let source = SourceFile::new("a.aion", "abc\ndef");
+    let text = Diagnostic::error(Span::new(1, 7), "bad").render(&source);
+    assert!(text.ends_with("1 | abc\n  |  ^^\n"), "{text}");
+}

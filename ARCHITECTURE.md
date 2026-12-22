@@ -1,0 +1,43 @@
+# Architecture
+
+## Pipeline
+
+    source text
+      -> aion-lexer      tokens
+      -> aion-parser     syntax tree (aion-ast)
+      -> aion-sema       checked program (aion_sema::hir): names resolved, types known
+      -> aion-codegen    LLVM IR text
+      -> clang           machine code, linked with runtime/aion_rt.c
+      -> executable
+
+`aion-driver` runs the stages and `aion-cli` is the command line on top of it.
+`aion-diagnostics` holds source files, spans and error rendering for all stages.
+Dependencies follow the pipeline; no stage knows about a later one.
+
+Each stage collects as many errors as it can. The next stage runs only if there
+were none.
+
+## Rules worth knowing
+
+- **Limits protect the stack.** The parser caps nesting and operator count, so
+  later stages may recurse over the tree freely.
+- **The HIR is valid by construction.** `aion_sema::check` returns a program only
+  if it found no error, so code generation has no user errors to report.
+- **The runtime interface is written twice**, in `runtime/aion_rt.c` and in the
+  prelude of `crates/aion-codegen/src/llvm.rs`.
+- **The runtime is embedded** in the compiler and built into each executable.
+
+## Planned but absent
+
+- **MIR and ownership analysis** arrive when control flow and ownership need them.
+- **`aion-source`, `aion-hir`, `aion-mir`, `aion-target`** become crates when there
+  is enough to put in them. Source files live in `aion-diagnostics` and the HIR in
+  `aion-sema` for now.
+- **`libraries/`** (`core`, `alloc`, `std`) needs modules first. `core` must not
+  depend on `alloc` or `std`.
+
+## Decisions
+
+- [ADR 0001: textual LLVM IR](docs/architecture/adr/0001-textual-llvm-ir.md)
+- [ADR 0002: a line break ends a statement](docs/architecture/adr/0002-statement-termination.md)
+- [ADR 0003: integer semantics](docs/architecture/adr/0003-integer-semantics.md)

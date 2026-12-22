@@ -1,0 +1,14 @@
+# Changelog
+
+## Unreleased (0.1.0-dev)
+
+### Added
+
+- `aion build`, `aion run` and `aion check`, plus `--emit-llvm`.
+- Lexer with nested comments, integers in four bases and string escapes.
+- Parser with error recovery and optional semicolons.
+- Type checking for `int`, `bool` and string literals.
+- Native code generation through LLVM IR and clang.
+- Panics with source locations for overflow and division by zero.
+- Error messages with file, line, column, snippet and hints.
+- Grammar specification for v0.1.

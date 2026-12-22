@@ -1,0 +1,5 @@
+//! Generates LLVM IR as text. See ADR 0001 for why text and not the LLVM API.
+
+mod llvm;
+
+pub use llvm::generate;

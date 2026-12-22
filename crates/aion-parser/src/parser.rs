@@ -1,0 +1,456 @@
+use aion_ast::{BinaryOp, Expr, ExprKind, Function, Import, Name, Path, Program, UnaryOp};
+use aion_diagnostics::{Diagnostic, Span};
+use aion_lexer::{Token, TokenKind};
+
+/// Limits that keep recursion over the tree, here and in later stages, well
+/// within the stack.
+const MAX_NESTING: usize = 256;
+const MAX_OPERATORS: usize = 1000;
+
+const COMPARISON: u8 = 3;
+
+/// Parses a whole file. `tokens` must end with `Eof`, as `aion_lexer::lex`
+/// guarantees. On failure, returns every error found.
+pub fn parse(tokens: &[Token]) -> Result<Program, Vec<Diagnostic>> {
+    let mut parser = Parser {
+        tokens,
+        pos: 0,
+        diagnostics: Vec::new(),
+        nesting: 0,
+        operators: 0,
+        parens: 0,
+    };
+    let program = parser.program();
+    if parser.diagnostics.is_empty() {
+        Ok(program)
+    } else {
+        Err(parser.diagnostics)
+    }
+}
+
+type Parse<T> = Result<T, Diagnostic>;
+
+struct Parser<'a> {
+    tokens: &'a [Token],
+    pos: usize,
+    diagnostics: Vec<Diagnostic>,
+    /// Current expression recursion depth.
+    nesting: usize,
+    /// Binary operators seen in the current statement.
+    operators: usize,
+    /// Open parentheses in the current statement. Line breaks inside them do
+    /// not end anything.
+    parens: usize,
+}
+
+impl<'a> Parser<'a> {
+    fn peek(&self) -> &'a Token {
+        &self.tokens[self.pos]
+    }
+
+    fn at(&self, kind: &TokenKind) -> bool {
+        self.peek().kind == *kind
+    }
+
+    /// Consumes the current token. `Eof` is never passed.
+    fn bump(&mut self) -> &'a Token {
+        let token = self.peek();
+        if token.kind != TokenKind::Eof {
+            self.pos += 1;
+        }
+        token
+    }
+
+    fn eat(&mut self, kind: &TokenKind) -> bool {
+        let found = self.at(kind);
+        if found {
+            self.bump();
+        }
+        found
+    }
+
+    fn unexpected(&self, expected: &str) -> Diagnostic {
+        let token = self.peek();
+        match token.kind {
+            TokenKind::Reserved(word) => unsupported(token.span, &format!("`{word}` is")),
+            _ => Diagnostic::error(
+                token.span,
+                format!("expected {expected}, found {}", token.kind.describe()),
+            ),
+        }
+    }
+
+    fn expect(&mut self, kind: &TokenKind) -> Parse<&'a Token> {
+        if self.at(kind) {
+            Ok(self.bump())
+        } else {
+            Err(self.unexpected(&kind.describe()))
+        }
+    }
+
+    fn name(&mut self, expected: &str) -> Parse<Name> {
+        let token = self.peek();
+        let TokenKind::Ident(text) = &token.kind else {
+            return Err(self.unexpected(expected));
+        };
+        self.bump();
+        Ok(Name {
+            text: text.clone(),
+            span: token.span,
+        })
+    }
+
+    // Files and declarations
+
+    fn program(&mut self) -> Program {
+        let mut program = Program {
+            namespace: None,
+            imports: Vec::new(),
+            functions: Vec::new(),
+        };
+        loop {
+            while self.eat(&TokenKind::Semicolon) {}
+            if self.at(&TokenKind::Eof) {
+                return program;
+            }
+            let start = self.pos;
+            if let Err(diagnostic) = self.item(&mut program) {
+                self.diagnostics.push(diagnostic);
+                self.recover_to_item(start);
+            }
+        }
+    }
+
+    fn item(&mut self, program: &mut Program) -> Parse<()> {
+        let token = self.peek();
+        match token.kind {
+            TokenKind::Namespace => {
+                let is_first = program.namespace.is_none()
+                    && program.imports.is_empty()
+                    && program.functions.is_empty();
+                self.bump();
+                let path = self.path()?;
+                self.end_of_line()?;
+                if !is_first {
+                    return Err(Diagnostic::error(
+                        token.span.to(path.span),
+                        "`namespace` must appear once, at the top of the file",
+                    ));
+                }
+                program.namespace = Some(path);
+            }
+            TokenKind::Import => {
+                self.bump();
+                let path = self.path()?;
+                self.end_of_line()?;
+                let span = token.span.to(path.span);
+                if !program.functions.is_empty() {
+                    return Err(Diagnostic::error(
+                        span,
+                        "imports must come before functions",
+                    ));
+                }
+                program.imports.push(Import { path, span });
+            }
+            TokenKind::Fn => {
+                let function = self.function()?;
+                program.functions.push(function);
+            }
+            _ => return Err(self.unexpected("a function")),
+        }
+        Ok(())
+    }
+
+    fn path(&mut self) -> Parse<Path> {
+        let first = self.name("a name")?;
+        let mut span = first.span;
+        let mut segments = vec![first];
+        while self.eat(&TokenKind::Dot) {
+            let segment = self.name("a name")?;
+            span = span.to(segment.span);
+            segments.push(segment);
+        }
+        Ok(Path { segments, span })
+    }
+
+    fn function(&mut self) -> Parse<Function> {
+        self.expect(&TokenKind::Fn)?;
+        let name = self.name("a function name")?;
+        self.expect(&TokenKind::LParen)?;
+        if matches!(self.peek().kind, TokenKind::Ident(_)) {
+            return Err(unsupported(self.peek().span, "function parameters are"));
+        }
+        self.expect(&TokenKind::RParen)?;
+        if self.at(&TokenKind::Arrow) {
+            return Err(unsupported(self.peek().span, "return types are"));
+        }
+        let body = self.block()?;
+        Ok(Function { name, body })
+    }
+
+    // Statements
+
+    fn block(&mut self) -> Parse<Vec<Expr>> {
+        let open = self.expect(&TokenKind::LBrace)?.span;
+        let mut statements = Vec::new();
+        loop {
+            while self.eat(&TokenKind::Semicolon) {}
+            if self.eat(&TokenKind::RBrace) {
+                return Ok(statements);
+            }
+            if self.at(&TokenKind::Eof) {
+                return Err(Diagnostic::error(open, "this block is never closed"));
+            }
+            let start = self.pos;
+            match self.statement() {
+                Ok(statement) => statements.push(statement),
+                Err(diagnostic) => {
+                    self.diagnostics.push(diagnostic);
+                    self.recover_to_statement(start);
+                }
+            }
+        }
+    }
+
+    fn statement(&mut self) -> Parse<Expr> {
+        self.nesting = 0;
+        self.operators = 0;
+        self.parens = 0;
+        let expr = self.expr(0)?;
+        self.end_of_line()?;
+        Ok(expr)
+    }
+
+    /// Checks that a statement or declaration may end here.
+    fn end_of_line(&mut self) -> Parse<()> {
+        let token = self.peek();
+        let ends = token.newline_before
+            || matches!(token.kind, TokenKind::RBrace | TokenKind::Eof)
+            || self.eat(&TokenKind::Semicolon);
+        if ends {
+            Ok(())
+        } else {
+            Err(self.unexpected("a line break or `;`"))
+        }
+    }
+
+    // Error recovery. Both functions rescan from where the broken construct
+    // began, so brackets opened before the error are matched correctly.
+
+    /// Skips to the start of the next statement, or to the `}` or end of file
+    /// that closes the block.
+    fn recover_to_statement(&mut self, start: usize) {
+        let error = self.pos;
+        let (mut braces, mut parens) = (0usize, 0usize);
+        self.pos = start;
+        loop {
+            let token = self.peek();
+            let past_error = self.pos > start && self.pos >= error;
+            if past_error && braces == 0 && parens == 0 && token.newline_before {
+                return;
+            }
+            match token.kind {
+                TokenKind::Eof => return,
+                TokenKind::RBrace if braces == 0 => return,
+                TokenKind::Semicolon if past_error && braces == 0 => return,
+                TokenKind::LBrace => braces += 1,
+                TokenKind::RBrace => braces -= 1,
+                TokenKind::LParen => parens += 1,
+                TokenKind::RParen => parens = parens.saturating_sub(1),
+                _ => {}
+            }
+            self.bump();
+        }
+    }
+
+    /// Skips to the next `fn` outside any braces, or to the end of file.
+    fn recover_to_item(&mut self, start: usize) {
+        let error = self.pos;
+        let mut braces = 0usize;
+        self.pos = start;
+        loop {
+            match self.peek().kind {
+                TokenKind::Eof => return,
+                TokenKind::Fn if braces == 0 && self.pos > start && self.pos >= error => return,
+                TokenKind::LBrace => braces += 1,
+                TokenKind::RBrace => braces = braces.saturating_sub(1),
+                _ => {}
+            }
+            self.bump();
+        }
+    }
+
+    // Expressions
+
+    /// Pratt parser: parses operators that bind at least as tightly as `min`.
+    fn expr(&mut self, min: u8) -> Parse<Expr> {
+        let mut lhs = self.unary()?;
+        let mut after_comparison = false;
+        loop {
+            let token = self.peek();
+            if token.newline_before && self.parens == 0 {
+                return Ok(lhs);
+            }
+            let Some((op, power)) = binary_op(&token.kind) else {
+                return Ok(lhs);
+            };
+            if power < min {
+                return Ok(lhs);
+            }
+            if power == COMPARISON && after_comparison {
+                return Err(Diagnostic::error(
+                    token.span,
+                    "comparison operators cannot be chained",
+                )
+                .with_help("group them with parentheses or join them with `&&`"));
+            }
+            after_comparison = power == COMPARISON;
+
+            self.operators += 1;
+            if self.operators > MAX_OPERATORS {
+                return Err(too_complex(token.span));
+            }
+            self.bump();
+            let rhs = self.expr(power + 1)?;
+            lhs = Expr {
+                span: lhs.span.to(rhs.span),
+                kind: ExprKind::Binary {
+                    op,
+                    lhs: Box::new(lhs),
+                    rhs: Box::new(rhs),
+                },
+            };
+        }
+    }
+
+    fn unary(&mut self) -> Parse<Expr> {
+        // Every recursive path through the expression grammar passes here.
+        if self.nesting == MAX_NESTING {
+            return Err(too_complex(self.peek().span));
+        }
+        self.nesting += 1;
+        let token = self.peek();
+        let op = match token.kind {
+            TokenKind::Minus => Some(UnaryOp::Neg),
+            TokenKind::Bang => Some(UnaryOp::Not),
+            _ => None,
+        };
+        let expr = match op {
+            Some(op) => {
+                self.bump();
+                let operand = self.unary()?;
+                Expr {
+                    span: token.span.to(operand.span),
+                    kind: ExprKind::Unary {
+                        op,
+                        operand: Box::new(operand),
+                    },
+                }
+            }
+            None => self.primary()?,
+        };
+        self.nesting -= 1;
+        Ok(expr)
+    }
+
+    fn primary(&mut self) -> Parse<Expr> {
+        let token = self.peek();
+        let kind = match &token.kind {
+            TokenKind::Int(value) => ExprKind::Int(*value),
+            TokenKind::Str(value) => ExprKind::Str(value.clone()),
+            TokenKind::True => ExprKind::Bool(true),
+            TokenKind::False => ExprKind::Bool(false),
+            TokenKind::Ident(_) => return self.name_or_call(),
+            TokenKind::LParen => {
+                self.bump();
+                self.parens += 1;
+                let inner = self.expr(0)?;
+                let close = self.expect(&TokenKind::RParen)?;
+                self.parens -= 1;
+                return Ok(Expr {
+                    span: token.span.to(close.span),
+                    kind: inner.kind,
+                });
+            }
+            _ => return Err(self.expected_expression()),
+        };
+        self.bump();
+        Ok(Expr {
+            kind,
+            span: token.span,
+        })
+    }
+
+    fn expected_expression(&self) -> Diagnostic {
+        let diagnostic = self.unexpected("an expression");
+        let token = self.peek();
+        if token.newline_before && self.parens == 0 && binary_op(&token.kind).is_some() {
+            diagnostic.with_help(
+                "to continue an expression, put the operator at the end of the previous line",
+            )
+        } else {
+            diagnostic
+        }
+    }
+
+    fn name_or_call(&mut self) -> Parse<Expr> {
+        let name = self.name("a name")?;
+        let next = self.peek();
+        let is_call = next.kind == TokenKind::LParen && (self.parens > 0 || !next.newline_before);
+        if !is_call {
+            return Ok(Expr {
+                span: name.span,
+                kind: ExprKind::Name(name.text),
+            });
+        }
+
+        self.bump();
+        self.parens += 1;
+        let mut args = Vec::new();
+        while !self.at(&TokenKind::RParen) {
+            args.push(self.expr(0)?);
+            if !self.eat(&TokenKind::Comma) {
+                break;
+            }
+        }
+        if !self.at(&TokenKind::RParen) {
+            return Err(self.unexpected("`,` or `)`"));
+        }
+        let close = self.bump();
+        self.parens -= 1;
+        Ok(Expr {
+            span: name.span.to(close.span),
+            kind: ExprKind::Call { callee: name, args },
+        })
+    }
+}
+
+/// Binary operators and how tightly they bind. All associate to the left,
+/// except comparisons, which do not associate.
+fn binary_op(kind: &TokenKind) -> Option<(BinaryOp, u8)> {
+    Some(match kind {
+        TokenKind::OrOr => (BinaryOp::Or, 1),
+        TokenKind::AndAnd => (BinaryOp::And, 2),
+        TokenKind::EqEq => (BinaryOp::Eq, COMPARISON),
+        TokenKind::BangEq => (BinaryOp::Ne, COMPARISON),
+        TokenKind::Lt => (BinaryOp::Lt, COMPARISON),
+        TokenKind::LtEq => (BinaryOp::Le, COMPARISON),
+        TokenKind::Gt => (BinaryOp::Gt, COMPARISON),
+        TokenKind::GtEq => (BinaryOp::Ge, COMPARISON),
+        TokenKind::Plus => (BinaryOp::Add, 4),
+        TokenKind::Minus => (BinaryOp::Sub, 4),
+        TokenKind::Star => (BinaryOp::Mul, 5),
+        TokenKind::Slash => (BinaryOp::Div, 5),
+        TokenKind::Percent => (BinaryOp::Rem, 5),
+        _ => return None,
+    })
+}
+
+fn unsupported(span: Span, what: &str) -> Diagnostic {
+    Diagnostic::error(span, format!("{what} not supported yet"))
+}
+
+fn too_complex(span: Span) -> Diagnostic {
+    Diagnostic::error(span, "expression is too complex")
+        .with_help("split it into smaller expressions")
+}

@@ -1,0 +1,308 @@
+//! End-to-end tests: they run the real `aion` binary, which calls clang, and
+//! then run the executables it produces.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+fn aion(dir: &Path, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_aion"))
+        .current_dir(dir)
+        .args(args)
+        .output()
+        .unwrap()
+}
+
+/// An empty directory of this test's own, inside Cargo's target directory.
+fn workdir(test: &str) -> PathBuf {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(test);
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn repo_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn stdout(out: &Output) -> String {
+    String::from_utf8(out.stdout.clone()).unwrap()
+}
+
+fn stderr(out: &Output) -> String {
+    String::from_utf8(out.stderr.clone()).unwrap()
+}
+
+/// Runs a program made of these `main` statements.
+fn run_main(test: &str, body: &str) -> Output {
+    let dir = workdir(test);
+    fs::write(dir.join("t.aion"), format!("fn main() {{\n{body}\n}}\n")).unwrap();
+    aion(&dir, &["run", "t.aion"])
+}
+
+fn output_of(test: &str, body: &str) -> String {
+    let out = run_main(test, body);
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert_eq!(stderr(&out), "");
+    stdout(&out)
+}
+
+fn assert_panics(test: &str, body: &str, message: &str) {
+    let out = run_main(test, body);
+    assert_eq!(out.status.code(), Some(101), "{}", stderr(&out));
+    assert_eq!(stderr(&out), format!("panic: {message}\n"));
+}
+
+#[test]
+fn build_produces_a_standalone_native_executable() {
+    let dir = workdir("hello");
+    fs::copy(
+        repo_root().join("examples/hello.aion"),
+        dir.join("hello.aion"),
+    )
+    .unwrap();
+    let out = aion(&dir, &["build", "hello.aion"]);
+    assert!(out.status.success(), "{}", stderr(&out));
+
+    let exe = dir
+        .join("build")
+        .join(format!("hello{}", std::env::consts::EXE_SUFFIX));
+    if cfg!(target_os = "linux") {
+        assert!(fs::read(&exe).unwrap().starts_with(b"\x7fELF"));
+    }
+    // It must not need the compiler, clang or the source.
+    fs::remove_file(dir.join("hello.aion")).unwrap();
+    let run = Command::new(&exe).env_clear().output().unwrap();
+    assert!(run.status.success());
+    assert_eq!(stdout(&run), "Hello, AION!\n");
+}
+
+#[test]
+fn run_prints_hello_and_leaves_no_files_behind() {
+    let dir = workdir("run_hello");
+    fs::copy(
+        repo_root().join("examples/hello.aion"),
+        dir.join("hello.aion"),
+    )
+    .unwrap();
+    let out = aion(&dir, &["run", "hello.aion"]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert_eq!(stdout(&out), "Hello, AION!\n");
+    assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+}
+
+#[test]
+fn the_expressions_example_works() {
+    let out = aion(&repo_root(), &["run", "examples/expressions.aion"]);
+    assert_eq!(
+        stdout(&out),
+        "7\n9\n-3\n-1\n1280\ntrue\nfalse\nOlá, {mundo} \u{1F985}\n"
+    );
+}
+
+#[test]
+fn build_honours_the_output_path() {
+    let dir = workdir("output_path");
+    fs::write(dir.join("a.aion"), "fn main() { print(1) }").unwrap();
+    let out = aion(&dir, &["build", "a.aion", "-o", "out/program"]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    let run = Command::new(dir.join("out/program")).output().unwrap();
+    assert_eq!(stdout(&run), "1\n");
+}
+
+#[test]
+fn build_never_overwrites_the_source() {
+    let dir = workdir("overwrite");
+    fs::write(dir.join("a.aion"), "fn main() {}").unwrap();
+    let out = aion(&dir, &["build", "a.aion", "-o", "./a.aion"]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(stderr(&out).contains("would overwrite the source file"));
+    assert_eq!(
+        fs::read_to_string(dir.join("a.aion")).unwrap(),
+        "fn main() {}"
+    );
+}
+
+#[test]
+fn integers_cover_their_whole_range() {
+    assert_eq!(
+        output_of(
+            "range",
+            "print(-9223372036854775808)\nprint(9223372036854775807)"
+        ),
+        "-9223372036854775808\n9223372036854775807\n"
+    );
+}
+
+#[test]
+fn comparisons_and_logic() {
+    let body = "print(1 < 1)\nprint(1 <= 1)\nprint(-1 > 1)\nprint(1 >= 2)\n\
+                print(1 != 2)\nprint(true == false)\nprint(true || false)\nprint(!true)";
+    assert_eq!(
+        output_of("logic", body),
+        "false\ntrue\nfalse\nfalse\ntrue\nfalse\ntrue\nfalse\n"
+    );
+}
+
+#[test]
+fn logic_operators_skip_the_right_side_when_they_can() {
+    let body = "print(false && 1 / 0 == 1)\nprint(true || 1 / 0 == 1)\n\
+                print(true && (false || true))";
+    assert_eq!(output_of("short_circuit", body), "false\ntrue\ntrue\n");
+    assert_panics(
+        "no_short_circuit",
+        "true && 1 / 0 == 1",
+        "division by zero at t.aion:2:9",
+    );
+}
+
+#[test]
+fn strings_may_contain_nul_and_be_empty() {
+    assert_eq!(
+        output_of("nul", "print(\"a\\0b\")\nprint(\"\")"),
+        "a\0b\n\n"
+    );
+}
+
+#[test]
+fn arithmetic_errors_panic_with_a_location() {
+    let max = "9223372036854775807";
+    let min = "-9223372036854775808";
+    assert_panics(
+        "add",
+        &format!("{max} + 1"),
+        "integer overflow at t.aion:2:1",
+    );
+    assert_panics(
+        "sub",
+        &format!("{min} - 1"),
+        "integer overflow at t.aion:2:1",
+    );
+    assert_panics(
+        "mul",
+        &format!("{max} * 2"),
+        "integer overflow at t.aion:2:1",
+    );
+    assert_panics(
+        "neg",
+        &format!("-({min})"),
+        "integer overflow at t.aion:2:1",
+    );
+    assert_panics(
+        "div",
+        &format!("{min} / -1"),
+        "integer overflow at t.aion:2:1",
+    );
+    assert_panics(
+        "rem",
+        &format!("{min} % -1"),
+        "integer overflow at t.aion:2:1",
+    );
+    assert_panics("div0", "print(1 / 0)", "division by zero at t.aion:2:7");
+    assert_panics("rem0", "print(1 % 0)", "division by zero at t.aion:2:7");
+}
+
+#[test]
+fn output_before_a_panic_is_kept() {
+    let out = run_main("flush", "print(\"before\")\n1 / 0\nprint(\"after\")");
+    assert_eq!(stdout(&out), "before\n");
+}
+
+#[test]
+fn check_accepts_and_rejects_without_writing_files() {
+    let dir = workdir("check");
+    fs::write(dir.join("good.aion"), "fn main() {}").unwrap();
+    fs::write(dir.join("bad.aion"), "fn main() {\n  prnt(1)\n}").unwrap();
+    assert!(aion(&dir, &["check", "good.aion"]).status.success());
+
+    let out = aion(&dir, &["check", "bad.aion"]);
+    assert_eq!(out.status.code(), Some(1));
+    let text = stderr(&out);
+    assert!(
+        text.contains("error: unknown function `prnt`\n --> bad.aion:2:3\n"),
+        "{text}"
+    );
+    assert!(text.contains("2 |   prnt(1)\n  |   ^^^^"), "{text}");
+    assert_eq!(fs::read_dir(&dir).unwrap().count(), 2);
+}
+
+#[test]
+fn a_failed_build_leaves_no_executable() {
+    let dir = workdir("failed_build");
+    fs::write(dir.join("a.aion"), "fn main() { x }").unwrap();
+    assert_eq!(aion(&dir, &["build", "a.aion"]).status.code(), Some(1));
+    assert!(!dir.join("build").exists());
+}
+
+#[test]
+fn a_missing_clang_is_explained() {
+    let dir = workdir("no_clang");
+    fs::write(dir.join("a.aion"), "fn main() {}").unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_aion"))
+        .current_dir(&dir)
+        .env("AION_CLANG", "no-such-clang")
+        .args(["build", "a.aion"])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    let text = stderr(&out);
+    assert!(
+        text.contains("no-such-clang") && text.contains("AION_CLANG"),
+        "{text}"
+    );
+}
+
+#[test]
+fn emit_llvm_prints_the_ir() {
+    let dir = workdir("emit");
+    fs::write(dir.join("a.aion"), "fn main() {}").unwrap();
+    let out = aion(&dir, &["build", "a.aion", "--emit-llvm"]);
+    assert!(stdout(&out).contains("define i32 @main()"));
+    assert!(!dir.join("build").exists());
+}
+
+#[test]
+fn unreadable_input_is_an_error() {
+    let dir = workdir("input");
+    let out = aion(&dir, &["check", "missing.aion"]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(stderr(&out).contains("cannot read `missing.aion`"));
+
+    fs::write(dir.join("latin1.aion"), b"// \xe9").unwrap();
+    let out = aion(&dir, &["check", "latin1.aion"]);
+    assert!(stderr(&out).contains("`latin1.aion` is not valid UTF-8"));
+}
+
+#[test]
+fn usage_errors_exit_with_code_2() {
+    let dir = workdir("usage");
+    for (args, message) in [
+        (&["frobnicate"][..], "unknown command `frobnicate`"),
+        (
+            &["fmt"][..],
+            "`aion fmt` is planned but not implemented yet",
+        ),
+        (&["build"][..], "missing source file"),
+        (&["build", "a.aion", "-o"][..], "`-o` needs a path"),
+        (
+            &["build", "a.aion", "--fast"][..],
+            "unknown option `--fast`",
+        ),
+        (
+            &["run", "a.aion", "b.aion"][..],
+            "unexpected argument `b.aion`",
+        ),
+    ] {
+        let out = aion(&dir, args);
+        assert_eq!(out.status.code(), Some(2), "{args:?}");
+        assert!(stderr(&out).contains(message), "{args:?}: {}", stderr(&out));
+    }
+}
+
+#[test]
+fn help_and_version() {
+    let dir = workdir("help");
+    assert!(stdout(&aion(&dir, &["--help"])).contains("aion build <file>"));
+    let version = format!("aion {}\n", env!("CARGO_PKG_VERSION"));
+    assert_eq!(stdout(&aion(&dir, &["--version"])), version);
+}

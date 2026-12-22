@@ -1,0 +1,89 @@
+(* AION v0.1 grammar. ISO 14977 EBNF; "? ... ?" describes in words.
+   Implemented by crates/aion-lexer and crates/aion-parser. Change them
+   together with this file. *)
+
+(* ---- Syntax ------------------------------------------------------------ *)
+
+program        = { ";" }, [ namespace, { ";" } ], { import, { ";" } },
+                 { function, { ";" } }, end of file ;
+
+namespace      = "namespace", path, terminator ;
+import         = "import", path, terminator ;   (* parsed, then rejected: see below *)
+path           = identifier, { ".", identifier } ;
+
+function       = "fn", identifier, "(", ")", block ;
+block          = "{", { ";" }, { statement, { ";" } }, "}" ;
+statement      = expression, terminator ;
+
+(* A terminator is a ";", or a line break before the next token. It may be
+   omitted before "}" and at the end of the file. *)
+terminator     = ";" | ? line break ? | ? next token is "}" or end of file ? ;
+
+expression     = or ;
+or             = and, { "||", and } ;
+and            = comparison, { "&&", comparison } ;
+comparison     = sum, [ comparison operator, sum ] ;      (* does not chain *)
+comparison operator = "==" | "!=" | "<" | "<=" | ">" | ">=" ;
+sum            = product, { ( "+" | "-" ), product } ;
+product        = unary, { ( "*" | "/" | "%" ), unary } ;
+unary          = { "-" | "!" }, primary ;
+primary        = integer | string | "true" | "false" | identifier | call
+               | "(", expression, ")" ;
+call           = identifier, "(", [ expression, { ",", expression }, [ "," ] ], ")" ;
+
+(* Outside parentheses, a binary operator and the "(" of a call must be on the
+   same line as the token before them. Inside parentheses line breaks are
+   ignored. See docs/architecture/adr/0002-statement-termination.md.
+
+   Limits: 256 levels of nesting and 1000 binary operators per statement. *)
+
+(* ---- Tokens ------------------------------------------------------------ *)
+
+(* Source is UTF-8. One byte order mark is allowed at the start of the file.
+   Whitespace and comments separate tokens and are otherwise ignored. A line
+   break inside a block comment counts as a line break. *)
+
+line comment   = "//", { ? any character except line feed ? } ;
+block comment  = "/*", { block comment | ? any character ? }, "*/" ;
+
+identifier     = word - ( keyword | reserved word ) ;
+word           = word start, { word part } ;
+word start     = "_" | ? Unicode Alphabetic character ? ;
+word part      = "_" | ? Unicode Alphabetic or Numeric character ? ;
+
+keyword        = "namespace" | "import" | "fn" | "true" | "false" ;
+
+(* Reserved for later versions; using one is an error today. *)
+reserved word  = "abstract" | "any" | "as" | "async" | "await" | "borrow"
+               | "break" | "catch" | "class" | "comptime" | "const"
+               | "constructor" | "continue" | "defer" | "destructor" | "else"
+               | "enum" | "export" | "extern" | "file" | "finally" | "for"
+               | "if" | "in" | "include" | "interface" | "internal" | "let"
+               | "loop" | "macro" | "match" | "move" | "never" | "null"
+               | "private" | "protected" | "public" | "return" | "self"
+               | "static" | "struct" | "super" | "throw" | "trait" | "try"
+               | "type" | "union" | "unsafe" | "var" | "while" ;
+
+(* "_" separates digits anywhere after the first digit or base prefix, and at
+   least one digit is required. The value must fit in 64 bits unsigned here, and
+   in "int" after type checking. *)
+integer        = decimal digit, { decimal digit | "_" }
+               | "0x", { hex digit | "_" }
+               | "0o", { octal digit | "_" }
+               | "0b", { "0" | "1" | "_" } ;
+decimal digit  = ? "0" to "9" ? ;
+octal digit    = ? "0" to "7" ? ;
+hex digit      = decimal digit | ? "a" to "f" or "A" to "F" ? ;
+
+string         = '"', { character | escape }, '"' ;
+character      = ? any character except line feed, '"', "\" and "{" ? ;
+escape         = "\", ( "n" | "r" | "t" | "0" | "\" | '"' | "{" | "}" )
+               | "\u{", hex digit, { hex digit }, "}" ;   (* a Unicode scalar value *)
+
+(* An unescaped "{" is an error: it is reserved for string interpolation. *)
+
+(* ---- Checked after parsing --------------------------------------------- *)
+
+(* - Imports are rejected until modules exist (planned for 0.3).
+   - A program needs a function named "main".
+   - An identifier that is not called is an error, as there are no variables. *)

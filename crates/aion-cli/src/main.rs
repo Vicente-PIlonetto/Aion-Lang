@@ -1,0 +1,159 @@
+//! The `aion` command line tool.
+
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+const HELP: &str = "\
+The AION compiler
+
+Usage:
+  aion build <file> [-o <path>]   Compile to a native executable
+  aion build <file> --emit-llvm   Print the generated LLVM IR instead
+  aion run <file>                 Compile and run
+  aion check <file>               Report errors without compiling
+
+Options:
+  -o <path>       Where to write the executable (default: build/<name>)
+  -h, --help      Show this help
+  -V, --version   Show the version
+
+Environment:
+  AION_CLANG      The clang to use (default: clang)
+";
+
+/// Commands of the planned tool. Naming them gives a better error than
+/// "unknown command".
+const PLANNED: &[&str] = &[
+    "new", "init", "test", "bench", "fmt", "lint", "add", "remove", "update", "doc", "repl",
+    "debug", "publish", "clean",
+];
+
+enum Command {
+    Help,
+    Version,
+    Build { input: PathBuf, output: PathBuf },
+    EmitLlvm { input: PathBuf },
+    Run { input: PathBuf },
+    Check { input: PathBuf },
+}
+
+fn main() -> ExitCode {
+    let args: Vec<String> = match std::env::args_os()
+        .skip(1)
+        .map(|arg| arg.into_string())
+        .collect()
+    {
+        Ok(args) => args,
+        Err(arg) => return usage_error(&format!("argument {arg:?} is not valid Unicode")),
+    };
+    match parse_args(&args) {
+        Ok(command) => execute(command),
+        Err(message) => usage_error(&message),
+    }
+}
+
+fn usage_error(message: &str) -> ExitCode {
+    eprintln!("error: {message}\nRun `aion --help` for usage.");
+    ExitCode::from(2)
+}
+
+fn parse_args(args: &[String]) -> Result<Command, String> {
+    let Some((command, rest)) = args.split_first() else {
+        return Ok(Command::Help);
+    };
+    match command.as_str() {
+        "-h" | "--help" | "help" => Ok(Command::Help),
+        "-V" | "--version" => Ok(Command::Version),
+        "build" => parse_build(rest),
+        "run" => Ok(Command::Run {
+            input: only_input(rest)?,
+        }),
+        "check" => Ok(Command::Check {
+            input: only_input(rest)?,
+        }),
+        name if PLANNED.contains(&name) => {
+            Err(format!("`aion {name}` is planned but not implemented yet"))
+        }
+        name => Err(format!("unknown command `{name}`")),
+    }
+}
+
+fn parse_build(args: &[String]) -> Result<Command, String> {
+    let mut positional = Vec::new();
+    let mut output = None;
+    let mut emit_llvm = false;
+    let mut args = args.iter();
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "-o" => {
+                let path = args.next().ok_or("`-o` needs a path")?;
+                output = Some(PathBuf::from(path));
+            }
+            "--emit-llvm" => emit_llvm = true,
+            _ => positional.push(arg.clone()),
+        }
+    }
+    let input = only_input(&positional)?;
+    match (emit_llvm, output) {
+        (true, Some(_)) => Err("`-o` cannot be combined with `--emit-llvm`".to_string()),
+        (true, None) => Ok(Command::EmitLlvm { input }),
+        (false, output) => Ok(Command::Build {
+            output: output.unwrap_or_else(|| default_output(&input)),
+            input,
+        }),
+    }
+}
+
+fn only_input(args: &[String]) -> Result<PathBuf, String> {
+    if let Some(option) = args.iter().find(|a| a.starts_with('-')) {
+        return Err(format!("unknown option `{option}`"));
+    }
+    match args {
+        [] => Err("missing source file".to_string()),
+        [input] => Ok(PathBuf::from(input)),
+        [_, extra, ..] => Err(format!("unexpected argument `{extra}`")),
+    }
+}
+
+fn default_output(input: &Path) -> PathBuf {
+    let mut name = input.file_stem().unwrap_or_default().to_os_string();
+    name.push(std::env::consts::EXE_SUFFIX);
+    Path::new("build").join(name)
+}
+
+fn execute(command: Command) -> ExitCode {
+    let result = match command {
+        Command::Help => Ok(write_stdout(HELP)),
+        Command::Version => Ok(write_stdout(concat!(
+            "aion ",
+            env!("CARGO_PKG_VERSION"),
+            "\n"
+        ))),
+        Command::Check { input } => aion_driver::check(&input).map(|()| ExitCode::SUCCESS),
+        Command::EmitLlvm { input } => aion_driver::emit_llvm(&input).map(|ir| write_stdout(&ir)),
+        Command::Build { input, output } => aion_driver::build(&input, &output).map(|()| {
+            eprintln!("Built {}", output.display());
+            ExitCode::SUCCESS
+        }),
+        // Exit codes are one byte on Unix; larger Windows codes become 1.
+        Command::Run { input } => {
+            aion_driver::run(&input).map(|code| ExitCode::from(u8::try_from(code).unwrap_or(1)))
+        }
+    };
+    result.unwrap_or_else(|error| {
+        match error {
+            aion_driver::Error::Program(diagnostics) => eprint!("{}", diagnostics.join("\n")),
+            aion_driver::Error::Environment(message) => eprintln!("error: {message}"),
+        }
+        ExitCode::FAILURE
+    })
+}
+
+/// Unlike `print!`, does not panic when the reader has gone away.
+fn write_stdout(text: &str) -> ExitCode {
+    match std::io::stdout().write_all(text.as_bytes()) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(_) => ExitCode::FAILURE,
+    }
+}

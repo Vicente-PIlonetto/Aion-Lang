@@ -1,0 +1,17 @@
+[package]
+name = "aion-driver"
+description = "Compilation pipeline and native linking for AION"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+aion-codegen.workspace = true
+aion-diagnostics.workspace = true
+aion-lexer.workspace = true
+aion-parser.workspace = true
+aion-sema.workspace = true

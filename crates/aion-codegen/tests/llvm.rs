@@ -1,0 +1,33 @@
+//! Behaviour is covered by running real executables in `aion-cli`. These tests
+//! cover only what an executable's output cannot show.
+
+use aion_diagnostics::SourceFile;
+
+fn generate(text: &str) -> String {
+    let source = SourceFile::new("dir/a \"b\".aion", text);
+    let tokens = aion_lexer::lex(text).tokens;
+    let program = aion_sema::check(&aion_parser::parse(&tokens).unwrap()).unwrap();
+    aion_codegen::generate(&program, &source)
+}
+
+#[test]
+fn text_is_escaped_so_it_cannot_break_out_of_a_constant() {
+    let ir = generate(r#"fn main() { print("é\"\\\n") }"#);
+    assert!(ir.contains(r#"[5 x i8] c"\C3\A9\22\5C\0A""#), "{ir}");
+}
+
+#[test]
+fn user_functions_cannot_collide_with_c_symbols() {
+    let ir = generate("fn main() { printf() }\nfn printf() {}\nfn ação() {}");
+    assert!(
+        ir.contains("define internal void @\"aion.printf\"()"),
+        "{ir}"
+    );
+    assert!(ir.contains("@\"aion.a\\C3\\A7\\C3\\A3o\"()"), "{ir}");
+}
+
+#[test]
+fn output_is_deterministic() {
+    let text = "fn main() { print(1 + 2)\n print(\"a\") }";
+    assert_eq!(generate(text), generate(text));
+}
