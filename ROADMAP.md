@@ -13,15 +13,15 @@ No version has been released yet: 0.1.0-dev has all of what is marked as done be
 | 0.2 | Basic language | Done |
 | 0.3 | Modules, data and levels | Done |
 | 0.4 | Memory and C | Done |
-| **0.5** | Systems | **Next** |
-| 0.6 | Objects | Planned |
+| 0.5 | Systems | Done |
+| **0.6** | Objects | **Next** |
 | 0.7 | Runtime | Planned |
 | 0.8 | Library | Planned |
 | 0.9 | Ecosystem | Planned |
 | **First stable** | Stable | Named after its year, as in 27.0 |
 
-Memory and systems used to come after objects. They moved ahead because calling C, and the
-first parts of Harpia, depend on them and not on classes. In older documents, 0.4 stands for
+Memory and systems used to come after objects. They moved ahead because calling C, and later
+Harpia Linux, depend on them and not on classes. In older documents, 0.4 stands for
 objects, 0.5 for memory and 0.6 for systems.
 
 ## What works
@@ -31,6 +31,8 @@ objects, 0.5 for memory and 0.6 for systems.
 - **Levels**: `high`, close to Python; `medium`, with braces; `low`, close to Rust and C.
 - **Memory and C**, at the low level: pointers, arrays, views, memory that the program takes and
   gives back, and calls between AION, C and Rust.
+- **Systems**, at the low level: programs without an operating system for x86-64 and 64-bit ARM,
+  with `asm` and access to devices. Small kernels start in QEMU.
 - **Library**: `std.io` for the keyboard and files, `std.string` for text, and `std.env` for the
   arguments of a program.
 - **Tools**: `aion build`, `run` and `check`, installers, a VS Code extension, and this
@@ -41,16 +43,6 @@ objects, 0.5 for memory and 0.6 for systems.
 ### Left from 0.1
 
 - Continuous fuzzing.
-
-### 0.5 Systems
-
-Each step works on its own, and the whole version ends in one pull request:
-
-1. Programs without an operating system or the C library.
-2. Reading and writing the registers of devices, and inline assembly.
-3. Control over sections and the entry point of a program.
-4. A small kernel written in AION that starts in QEMU.
-5. The first part of Harpia.
 
 ### 0.6 Objects
 
@@ -102,7 +94,8 @@ It comes when it is solid, not on a date. Besides the versions before it:
 - A review of all `unsafe` parts and of the runtime.
 - Linux, macOS and Windows required in CI.
 - Calls to and from C, and to Rust through the C ABI, tested on each supported platform.
-- Real programs written in AION, including the first parts of Harpia.
+- Real programs written in AION, including first parts of
+  [Harpia Linux](https://github.com/Vicente-PIlonetto/harpia-linux).
 
 ## Other languages
 

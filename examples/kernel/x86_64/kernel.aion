@@ -1,0 +1,106 @@
+levelDefine: low
+
+// A small kernel for x86-64. It writes to the serial port and the screen, and turns the
+// machine off. Build and start it from the root of the repository:
+//
+//   aion build examples/kernel/x86_64/kernel.aion --target x86_64-none
+//   qemu-system-x86_64 -kernel build/kernel.elf -serial stdio
+
+import std.memory
+
+extern "C" from "boot.s", "kernel.ld" {}
+
+let LIMITS: [u64; 3] = [10, 100, 1000];
+
+// How many bytes went to the serial port. Interrupts could share it.
+var written: u64 = 0;
+
+// Devices are reached through numbered ports.
+fn out8(port: u16, value: u8) {
+    unsafe { asm("out dx, al", dx: port, al: value); }
+}
+
+fn out16(port: u16, value: u16) {
+    unsafe { asm("out dx, ax", dx: port, ax: value); }
+}
+
+fn u8 in8(port: u16) {
+    unsafe { return asm::<u8>("in al, dx", out: "al", dx: port); }
+}
+
+fn start_serial() {
+    out8(1017, 0);          // no interrupts
+    out8(1019, 128);        // set the speed next
+    out8(1016, 1);          // 115200 bits each second
+    out8(1017, 0);
+    out8(1019, 3);          // 8 bits, one stop bit
+    out8(1018, 199);        // use the queue
+}
+
+fn write_byte(byte: u8) {
+    // The sixth bit of the status says that there is room.
+    while in8(1021) / 32 % 2 == 0 {}
+    out8(1016, byte);
+}
+
+fn write(text: []u8) {
+    for byte in text { write_byte(byte); }
+    unsafe { written += len(text) as u64; }
+}
+
+fn write_number(number: u64) {
+    if number >= 10 { write_number(number / 10); }
+    write_byte(48 + (number % 10) as u8);
+}
+
+// The screen is an array of letters and colors at a fixed address.
+fn show(row: i64, text: []u8) {
+    unsafe {
+        let screen: *u16 = 0xB8000 as *u16;
+        for i in 0..len(text) {
+            memory.write_volatile(screen + row * 80 + i, 3840 + text[i] as u16);
+        }
+    }
+}
+
+fn power_off() {
+    out16(1540, 8192);
+}
+
+public extern "C" fn aion_panic(message: *u8, length: i64) {
+    write(b"panic: ");
+    unsafe { write(message[0..length]); }
+    write(b"\n");
+    power_off();
+}
+
+struct Range { start: u64, end: u64 }
+
+fn u64 sum(range: Range) {
+    var total: u64 = 0;
+    for i in range.start..=range.end { total += i; }
+    return total;
+}
+
+public extern "C" fn kernel_main() {
+    start_serial();
+    defer power_off();
+    write(b"Hello from AION\n");
+    show(0, b"Hello from AION");
+    for end in LIMITS {
+        write(b"1 to ");
+        write_number(end);
+        write(b" is ");
+        write_number(sum(Range(start: 1, end: end)));
+        write(b"\n");
+    }
+    unsafe { write_number(written); }
+    write(b" bytes of text\n");
+    // Indexes are checked here too.
+    var i: i64 = 0;
+    while true {
+        write_number(LIMITS[i]);
+        write(b"\n");
+        i += 1;
+    }
+}

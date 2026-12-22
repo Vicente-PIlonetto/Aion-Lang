@@ -12,7 +12,7 @@ fn generate(text: &str) -> String {
         imports: Vec::new(),
     };
     let program = aion_sema::check(&[module]).unwrap();
-    aion_codegen::generate(&program, &[source])
+    aion_codegen::generate(&program, &[source], aion_codegen::Target::Host)
 }
 
 #[test]

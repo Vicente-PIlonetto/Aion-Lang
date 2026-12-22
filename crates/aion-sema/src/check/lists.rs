@@ -594,6 +594,7 @@ impl<'a> Checker<'a> {
         self.locals.push(Local {
             name: String::new(),
             ty,
+            global: None,
         });
         LocalId(self.locals.len() - 1)
     }

@@ -87,7 +87,11 @@ impl Checker<'_> {
     pub(super) fn complete_names(&mut self) {
         let mut found = Vec::new();
         for (name, binding) in &self.scope {
-            let ty = binding.local.map(|(_, ty)| self.show(ty));
+            let is_global = matches!(binding.kind, LocalKind::Global { .. });
+            let ty = binding.local.map(|(_, ty)| match ty {
+                ty if is_global => self.show(self.innermost_pointee(ty)),
+                ty => self.show(ty),
+            });
             found.push(Completion::new(*name, "variable", ty.unwrap_or_default()));
         }
         // What comes first wins over later items of the same name.
@@ -210,7 +214,12 @@ impl Checker<'_> {
         // The same condition as in `Checker::assignable`, which would report an error.
         let can_change = parts(base).is_some_and(|(variable, _)| {
             let binding = self.scope.get(variable.text.as_str());
-            binding.is_some_and(|binding| matches!(binding.kind, LocalKind::Var))
+            binding.is_some_and(|binding| {
+                matches!(
+                    binding.kind,
+                    LocalKind::Var | LocalKind::Global { is_mutable: true }
+                )
+            })
         });
         if let Some(value) = self.expr(base, None) {
             self.complete_value(value.ty, can_change);

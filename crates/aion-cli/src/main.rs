@@ -7,7 +7,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use aion_driver::Kind;
+use aion_driver::{CheckOptions, Kind, Target};
 
 const HELP: &str = "\
 The AION compiler
@@ -24,6 +24,8 @@ Usage:
   aion about                      Show the version, system and links
 
 Options:
+  --target <name> For build and check: a machine without an operating system, which is
+                  x86_64-none or aarch64-none
   -o <path>       Where to write the executable (default: build/<name>)
   --check         For update: only say whether there is a newer version
   --module        For check: the file needs no `main`
@@ -59,6 +61,7 @@ enum Command {
     },
     EmitLlvm {
         input: PathBuf,
+        kind: Kind,
     },
     Run {
         input: PathBuf,
@@ -69,6 +72,7 @@ enum Command {
         is_module: bool,
         uses_stdin: bool,
         is_json: bool,
+        target: Option<Target>,
     },
     Complete {
         input: PathBuf,
@@ -155,8 +159,11 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
 fn parse_check(args: &[String]) -> Result<Command, String> {
     let (mut is_module, mut uses_stdin, mut is_json) = (false, false, false);
     let mut positional = Vec::new();
-    for arg in args {
+    let mut target = None;
+    let mut args = args.iter();
+    while let Some(arg) = args.next() {
         match arg.as_str() {
+            "--target" => target = Some(parse_target(args.next())?),
             "--module" => is_module = true,
             "--stdin" => uses_stdin = true,
             "--json" => is_json = true,
@@ -168,7 +175,19 @@ fn parse_check(args: &[String]) -> Result<Command, String> {
         is_module,
         uses_stdin,
         is_json,
+        target,
     })
+}
+
+fn parse_target(name: Option<&String>) -> Result<Target, String> {
+    match name.map(String::as_str) {
+        Some("x86_64-none") => Ok(Target::BareX86_64),
+        Some("aarch64-none") => Ok(Target::BareAarch64),
+        Some(other) => Err(format!(
+            "unknown target `{other}`; there are `x86_64-none` and `aarch64-none`"
+        )),
+        None => Err("`--target` needs a name, such as `x86_64-none`".to_string()),
+    }
 }
 
 fn parse_complete(args: &[String]) -> Result<Command, String> {
@@ -208,7 +227,8 @@ fn parse_build(args: &[String]) -> Result<Command, String> {
     let mut positional = Vec::new();
     let mut output = None;
     let mut emit_llvm = false;
-    let mut kind = Kind::Program;
+    let mut is_shared = false;
+    let mut target = None;
     let mut args = args.iter();
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -217,17 +237,24 @@ fn parse_build(args: &[String]) -> Result<Command, String> {
                 output = Some(PathBuf::from(path));
             }
             "--emit-llvm" => emit_llvm = true,
-            "--shared" => kind = Kind::Library,
+            "--shared" => is_shared = true,
+            "--target" => target = Some(parse_target(args.next())?),
             _ => positional.push(arg.clone()),
         }
     }
     let input = only_input(&positional)?;
-    if emit_llvm && kind == Kind::Library {
-        return Err("`--shared` cannot be combined with `--emit-llvm`".to_string());
-    }
+    let kind = match (is_shared, target) {
+        (true, Some(_)) => return Err("`--shared` cannot be combined with `--target`".to_string()),
+        (true, None) if emit_llvm => {
+            return Err("`--shared` cannot be combined with `--emit-llvm`".to_string());
+        }
+        (true, None) => Kind::Library,
+        (false, Some(target)) => Kind::Bare(target),
+        (false, None) => Kind::Program,
+    };
     match (emit_llvm, output) {
         (true, Some(_)) => Err("`-o` cannot be combined with `--emit-llvm`".to_string()),
-        (true, None) => Ok(Command::EmitLlvm { input }),
+        (true, None) => Ok(Command::EmitLlvm { input, kind }),
         (false, output) => Ok(Command::Build {
             output: output.unwrap_or_else(|| default_output(&input, kind)),
             input,
@@ -251,6 +278,7 @@ fn default_output(input: &Path, kind: Kind) -> PathBuf {
     let (prefix, suffix) = match kind {
         Kind::Program => ("", std::env::consts::EXE_SUFFIX),
         Kind::Library => (std::env::consts::DLL_PREFIX, std::env::consts::DLL_SUFFIX),
+        Kind::Bare(_) => ("", ".elf"),
     };
     let mut name = std::ffi::OsString::from(prefix);
     name.push(input.file_stem().unwrap_or_default());
@@ -276,14 +304,27 @@ fn execute(command: Command) -> ExitCode {
             is_module,
             uses_stdin,
             is_json,
-        } => check(&input, is_module, uses_stdin, is_json),
+            target,
+        } => {
+            let text = uses_stdin.then(read_stdin).transpose();
+            text.and_then(|text| {
+                let options = CheckOptions {
+                    text,
+                    is_module,
+                    target,
+                };
+                check(&input, options, is_json)
+            })
+        }
         Command::Complete {
             input,
             line,
             column,
             uses_stdin,
         } => complete(&input, line, column, uses_stdin),
-        Command::EmitLlvm { input } => aion_driver::emit_llvm(&input).map(|ir| write_stdout(&ir)),
+        Command::EmitLlvm { input, kind } => {
+            aion_driver::emit_llvm(&input, kind).map(|ir| write_stdout(&ir))
+        }
         Command::Build {
             input,
             output,
@@ -310,12 +351,10 @@ fn execute(command: Command) -> ExitCode {
 
 fn check(
     input: &Path,
-    is_module: bool,
-    uses_stdin: bool,
+    options: CheckOptions,
     is_json: bool,
 ) -> Result<ExitCode, aion_driver::Error> {
-    let text = uses_stdin.then(read_stdin).transpose()?;
-    match aion_driver::check(input, aion_driver::CheckOptions { text, is_module }) {
+    match aion_driver::check(input, options) {
         Err(aion_driver::Error::Program(problems)) if is_json => {
             let lines: String = problems
                 .iter()

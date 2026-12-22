@@ -140,6 +140,10 @@ pub enum Memory {
     Resize,
     Copy,
     SizeOf,
+    /// Reads a value from a device, exactly once and in order with other such accesses.
+    ReadVolatile,
+    /// Writes one the same way.
+    WriteVolatile,
 }
 
 /// An index into `Program::pointers`. Each type pointed to has a single one.
@@ -201,9 +205,22 @@ pub struct Program {
     pub views: Vec<Type>,
     /// The types of the parameters and result of each type of pointer to a function.
     pub callables: Vec<(Vec<Type>, Type)>,
+    /// The variables outside functions.
+    pub globals: Vec<Global>,
     pub functions: Vec<Function>,
     /// Only absent from what is not a program of its own.
     pub main: Option<FunctionId>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Global {
+    /// The index of the module it is in.
+    pub module: usize,
+    pub name: String,
+    pub is_mutable: bool,
+    /// Known while compiling: a literal, `Null`, `Bytes`, `FunctionAddress`, one of these
+    /// converted to a pointer, or an `Array`, `Repeat` or `Struct` of them.
+    pub value: Expr,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -231,6 +248,8 @@ pub struct Function {
     pub linkage: Linkage,
     /// Whether C can find it by its name.
     pub is_exported: bool,
+    /// The section of the executable it goes in, if not the usual one.
+    pub section: Option<String>,
     /// Every path returns, unless `result` is `Void`. May contain statements
     /// that no path reaches.
     pub body: Vec<Stmt>,
@@ -245,6 +264,9 @@ pub struct Local {
     pub name: String,
     /// Never `Void`.
     pub ty: Type,
+    /// If this always holds the address of a variable outside functions, its index. Nothing
+    /// stores to it.
+    pub global: Option<usize>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -424,6 +446,8 @@ pub enum ExprKind {
     Address(LocalId, Vec<Step>),
     /// A function of `std.memory`, for values of this type.
     Memory(Memory, Type, Vec<Expr>),
+    /// Instructions of the processor.
+    Asm(Asm),
     /// A pointer moved by so many values, backwards if the last part is true.
     Offset(Box<Expr>, Index, bool),
     /// Whether the error in a variable is the element of a list of this type.
@@ -474,6 +498,18 @@ pub enum ExprKind {
     /// The built-in functions `print` and `println`: writes a number, `bool` or
     /// `string` if there is one, and ends the line if the second part is true.
     Print(Option<Box<Expr>>, bool),
+}
+
+/// Instructions, and the registers that hold values before and after them. All names are
+/// of lowercase letters and digits.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Asm {
+    pub text: String,
+    /// The register with the result, unless the type is `void`.
+    pub output: Option<String>,
+    pub inputs: Vec<(String, Expr)>,
+    /// Registers that have other values afterwards.
+    pub changes: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -560,6 +596,7 @@ impl Expr {
                 children.extend(ends.map(|end| &*end.value));
                 children
             }
+            ExprKind::Asm(asm) => asm.inputs.iter().map(|(_, value)| value).collect(),
             ExprKind::Struct(fields) => fields.iter().map(|(_, value)| value).collect(),
             ExprKind::Call(_, values)
             | ExprKind::Memory(_, _, values)
@@ -593,8 +630,10 @@ impl Expr {
     /// Whether evaluating this calls a function, which can change what a pointer leads to
     /// and variables whose address was taken.
     pub fn has_call(&self) -> bool {
-        matches!(self.kind, ExprKind::Call(..) | ExprKind::CallPointer(..))
-            || self.children().into_iter().any(Expr::has_call)
+        matches!(
+            self.kind,
+            ExprKind::Call(..) | ExprKind::CallPointer(..) | ExprKind::Asm(_)
+        ) || self.children().into_iter().any(Expr::has_call)
     }
 }
 

@@ -38,6 +38,8 @@ impl<'a> Checker<'a> {
             "resize" => Memory::Resize,
             "copy" => Memory::Copy,
             "size_of" => Memory::SizeOf,
+            "read_volatile" => Memory::ReadVolatile,
+            "write_volatile" => Memory::WriteVolatile,
             _ => unreachable!("`{name}` is not in `std.memory`"),
         };
         if function.is_unsafe {
@@ -88,6 +90,20 @@ impl<'a> Checker<'a> {
             );
             return None;
         };
+        let is_volatile = matches!(action, Memory::ReadVolatile | Memory::WriteVolatile);
+        if is_volatile
+            && !matches!(
+                ty,
+                Type::Int(_) | Type::Float(_) | Type::Bool | Type::Pointer(_)
+            )
+        {
+            let shown = self.show(ty);
+            self.diagnostics.push(
+                Diagnostic::error(span, format!("`{name}` cannot access a `{shown}` at once"))
+                    .with_help("use it for each number in it"),
+            );
+            return None;
+        }
         let result = self.type_with(type_name, known, function.result.as_ref()?)?;
         Some((hir::ExprKind::Memory(action, ty, values), result))
     }

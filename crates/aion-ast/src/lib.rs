@@ -42,6 +42,8 @@ pub struct Program {
     pub structs: Vec<Struct>,
     pub enums: Vec<Enum>,
     pub links: Vec<Link>,
+    /// The `let` and `var` outside functions, which only low-level files have.
+    pub variables: Vec<Stmt>,
     pub functions: Vec<Function>,
 }
 
@@ -104,6 +106,8 @@ pub struct Function {
     /// Whether the runtime defines it, so that it has no body. Only in the library.
     pub is_native: bool,
     pub linkage: Linkage,
+    /// The section of the executable it goes in, if written.
+    pub section: Option<Link>,
     /// Whether this is the `main` made of the statements outside functions.
     pub is_script: bool,
 }
@@ -120,7 +124,8 @@ pub enum Linkage {
     },
 }
 
-/// What a block `extern "C" from "name"` needs: a file or a library.
+/// A name written as a string: what a block `extern "C" from "name"` needs, which is a file
+/// or a library, or the section of a function.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Link {
     pub name: String,

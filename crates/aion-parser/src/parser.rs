@@ -247,6 +247,7 @@ impl<'a> Parser<'a> {
             },
             is_native: false,
             linkage: Linkage::Aion,
+            section: None,
             is_script: true,
             throws: false,
         });
@@ -308,6 +309,12 @@ impl<'a> Parser<'a> {
                 program.functions.push(function);
             }
             TokenKind::Extern => self.external(program)?,
+            TokenKind::Let | TokenKind::Var => {
+                self.low_only(token.span, "variables outside functions exist")?;
+                let variable = self.declaration(token.kind == TokenKind::Var)?;
+                self.end_of_line()?;
+                program.variables.push(variable);
+            }
             _ if self.at_level() => return Err(misplaced_level(token.span)),
             _ => return Err(self.unexpected("a function, struct or enum")),
         }
@@ -516,8 +523,14 @@ impl<'a> Parser<'a> {
             }
             _ => return Err(self.unexpected("`\"C\"`")),
         };
-        if matches!(self.peek().kind, TokenKind::Fn | TokenKind::Unsafe) {
+        let mut section = None;
+        if self.at_word("section") {
+            self.bump();
+            section = Some(self.link("the name of a section, as a string")?);
+        }
+        if section.is_some() || matches!(self.peek().kind, TokenKind::Fn | TokenKind::Unsafe) {
             let mut function = self.function_with(Linkage::C)?;
+            function.section = section;
             function.is_public = is_public;
             program.functions.push(function);
             return Ok(());
@@ -527,18 +540,11 @@ impl<'a> Parser<'a> {
             return Err(Diagnostic::error(self.tokens[start].span, message)
                 .with_help("write `public` before the functions inside it"));
         }
-        if matches!(&self.peek().kind, TokenKind::Ident(word) if word == "from") {
+        if self.at_word("from") {
             self.bump();
             loop {
-                let token = self.peek();
-                let TokenKind::Str(name) = &token.kind else {
-                    return Err(self.unexpected("the name of a file or library, as a string"));
-                };
-                self.bump();
-                program.links.push(Link {
-                    name: name.clone(),
-                    span: token.span,
-                });
+                let link = self.link("the name of a file or library, as a string")?;
+                program.links.push(link);
                 if !self.eat(&TokenKind::Comma) {
                     break;
                 }
@@ -555,6 +561,23 @@ impl<'a> Parser<'a> {
             program.functions.push(function);
             self.end_of_line()?;
         }
+    }
+
+    /// Whether a name comes next that is a keyword only here.
+    fn at_word(&self, word: &str) -> bool {
+        matches!(&self.peek().kind, TokenKind::Ident(name) if name == word)
+    }
+
+    fn link(&mut self, expected: &str) -> Parse<Link> {
+        let token = self.peek();
+        let TokenKind::Str(name) = &token.kind else {
+            return Err(self.unexpected(expected));
+        };
+        self.bump();
+        Ok(Link {
+            name: name.clone(),
+            span: token.span,
+        })
     }
 
     fn array_length(&mut self) -> Parse<u64> {
@@ -851,6 +874,7 @@ impl<'a> Parser<'a> {
             body,
             is_native,
             linkage,
+            section: None,
             is_script: false,
         })
     }
@@ -1459,6 +1483,7 @@ impl<'a> Parser<'a> {
                 | TokenKind::Enum
                 | TokenKind::Public
                 | TokenKind::Private
+                | TokenKind::Extern
                     if braces == 0 && self.pos > start && self.pos >= error =>
                 {
                     return;

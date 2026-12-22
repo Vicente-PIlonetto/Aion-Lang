@@ -1,9 +1,11 @@
 mod arrays;
+mod asm;
 mod complete;
 mod enums;
 mod errors;
 mod foreign;
 mod generics;
+mod globals;
 mod items;
 mod lists;
 mod maps;
@@ -81,6 +83,7 @@ fn check_items(modules: &[Module]) -> (hir::Program, Vec<(usize, Diagnostic)>) {
     let mut checker = Checker::new(modules);
     let main = checker.items();
 
+    let globals = checker.check_globals();
     let mut functions = checker.check_functions();
     checker.check_failures(&mut functions);
 
@@ -108,6 +111,7 @@ fn check_items(modules: &[Module]) -> (hir::Program, Vec<(usize, Diagnostic)>) {
         arrays: checker.arrays,
         views: checker.views,
         callables: checker.callables,
+        globals,
         functions,
         main,
     };
@@ -124,6 +128,10 @@ enum LocalKind {
     Pattern,
     /// The error in the handler of a `try`.
     Error,
+    /// Outside functions. The local is a pointer to it.
+    Global {
+        is_mutable: bool,
+    },
 }
 
 /// What a name means inside the current function.
@@ -153,6 +161,15 @@ impl<'a> Branches<'a> {
             None => variables,
         });
     }
+}
+
+/// A variable outside functions.
+struct GlobalInfo<'a> {
+    module: usize,
+    name: &'a ast::Name,
+    is_mutable: bool,
+    /// `None` if it is wrong and already reported.
+    ty: Option<Type>,
 }
 
 /// A function that C knows by name.
@@ -185,6 +202,7 @@ struct Checker<'a> {
     arrays: Vec<(Type, u64)>,
     views: Vec<Type>,
     callables: Vec<(Vec<Type>, Type)>,
+    globals: Vec<GlobalInfo<'a>>,
     /// The functions that C knows by name.
     in_c: HashMap<&'a str, InC>,
     /// Whether the types of all fields are known.
@@ -262,6 +280,7 @@ impl<'a> Checker<'a> {
             arrays: Vec::new(),
             views: Vec::new(),
             callables: Vec::new(),
+            globals: Vec::new(),
             in_c: HashMap::new(),
             has_fields: false,
             unchecked_pointers: Vec::new(),
@@ -392,6 +411,7 @@ impl<'a> Checker<'a> {
         self.known.clear();
         self.locals.clear();
         self.errors.clear();
+        self.function = &function.name.text;
         for (param, ty) in function.params.iter().zip(&signature.params) {
             // Like in Python, parameters are variables in high-level files.
             let kind = if self.is_high() {
@@ -401,6 +421,7 @@ impl<'a> Checker<'a> {
             };
             self.declare(&param.name, kind, *ty);
         }
+        self.add_globals();
 
         self.function = &function.name.text;
         self.result = signature.result;
@@ -436,6 +457,10 @@ impl<'a> Checker<'a> {
             throws: function.throws,
             is_native: function.is_native,
             linkage: function.linkage,
+            section: function
+                .section
+                .as_ref()
+                .map(|section| section.name.clone()),
             is_exported: function.is_public && function.linkage == ast::Linkage::C,
             body: statements,
         }
@@ -881,6 +906,7 @@ impl<'a> Checker<'a> {
                 self.locals.push(Local {
                     name: name.text.clone(),
                     ty,
+                    global: None,
                 });
                 (id, ty)
             })
@@ -964,8 +990,8 @@ impl<'a> Checker<'a> {
             "copy it into a `var` first"
         };
         let (message, help) = match binding.kind {
-            LocalKind::Var => return binding.local,
-            LocalKind::Let => (
+            LocalKind::Var | LocalKind::Global { is_mutable: true } => return binding.local,
+            LocalKind::Let | LocalKind::Global { is_mutable: false } => (
                 format!("`{name}` is declared with `let` and cannot change"),
                 "declare it with `var` instead",
             ),
@@ -1074,6 +1100,9 @@ impl<'a> Checker<'a> {
                         self.settle(name, wanted);
                     }
                     let (id, ty) = binding.local?;
+                    if let LocalKind::Global { is_mutable } = binding.kind {
+                        return self.read_global(name, id, ty, is_mutable, expr.span);
+                    }
                     (hir::ExprKind::Local(id), ty)
                 } else {
                     let message = if self.known.contains_key(name.as_str()) {
@@ -1097,6 +1126,12 @@ impl<'a> Checker<'a> {
             ast::ExprKind::Binary { op, lhs, rhs } => {
                 self.binary(*op, lhs, rhs, wanted, expr.span)?
             }
+            ast::ExprKind::Call {
+                path,
+                callee,
+                types,
+                args,
+            } if self.is_asm(path, callee) => self.asm(types.first(), args, expr.span)?,
             ast::ExprKind::Call {
                 path,
                 callee,
@@ -1286,6 +1321,15 @@ impl<'a> Checker<'a> {
 
         let operand = self.expr(operand, wanted)?;
         match (op, operand.ty) {
+            // Variables outside functions need a literal, and this is one to the reader.
+            (UnaryOp::Neg, ty @ Type::Float(_))
+                if matches!(operand.kind, hir::ExprKind::Float(_)) =>
+            {
+                let hir::ExprKind::Float(value) = operand.kind else {
+                    unreachable!("the guard tells that it is a literal");
+                };
+                Some((hir::ExprKind::Float(-value), ty))
+            }
             (UnaryOp::Neg, ty @ (Type::Int(IntType { signed: true, .. }) | Type::Float(_))) => {
                 Some((hir::ExprKind::Neg(Box::new(operand)), ty))
             }

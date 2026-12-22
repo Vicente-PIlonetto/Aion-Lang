@@ -75,7 +75,8 @@ Recorded as ADRs, linked from `ARCHITECTURE.md`. In addition:
 
 ## Environment
 
-- Developed with Rust 1.85.0 and clang 23.1.7. QEMU is not installed; 0.5 needs it.
+- Developed with Rust 1.85.0 and clang 23.1.7. QEMU is not installed;
+  `scripts/test-kernel.sh` needs it, and takes other paths in `QEMU_X86_64` and `QEMU_AARCH64`.
 - Codex CLI 0.179.0 is installed and logged in. `codex exec -s read-only "<task>"`
   works for reviews.
 
@@ -89,4 +90,4 @@ Recorded as ADRs, linked from `ARCHITECTURE.md`. In addition:
 ## Next
 
 The owner wants everything up to 0.6 finished, with one pull request for each finished version.
-0.4 is finished. 0.5 comes next: programs without an operating system. Fuzzing is left from 0.1. See `ROADMAP.md` and `TASKS.md`.
+0.4 and 0.5 are finished; 0.6 is next. Harpia Linux will use AION later. Fuzzing is left from 0.1. See `ROADMAP.md` and `TASKS.md`.

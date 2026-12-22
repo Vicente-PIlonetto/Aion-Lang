@@ -2,4 +2,4 @@
 
 mod llvm;
 
-pub use llvm::generate;
+pub use llvm::{Target, generate};

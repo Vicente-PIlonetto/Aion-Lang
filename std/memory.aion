@@ -23,3 +23,9 @@ public unsafe fn void copy<T>(from: *T, to: *T, count: i64);
 
 // How many bytes a value takes.
 public fn i64 size_of<T>();
+
+// Reads a register of a device. Every call reads it once, in the order written.
+public unsafe fn T read_volatile<T>(from: *T);
+
+// Writes one the same way.
+public unsafe fn void write_volatile<T>(to: *T, value: T);

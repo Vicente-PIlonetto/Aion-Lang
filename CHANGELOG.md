@@ -4,6 +4,14 @@
 
 ### Added
 
+- Programs without an operating system: `aion build --target x86_64-none` and `aarch64-none`, with
+  assembly files and linker scripts in `from`. `examples/kernel` has a kernel for each, which
+  start in QEMU.
+- Variables outside functions in low-level files, as in `var ticks: u64 = 0`. A `var` needs
+  `unsafe`, and a `let` does not, unless it has a view.
+- `asm` in low-level files runs instructions of the processor, with values in registers.
+- `memory.read_volatile` and `memory.write_volatile`, for the registers of devices.
+- `extern "C" section ".text.boot" fn` puts a function in a section.
 - `aion update` gets the newest version and installs it, on Linux, macOS and Windows. `aion update
   --check` only looks for one.
 - Low-level files call functions of C, declared in a block `extern "C"`, and pass them pointers to

@@ -5,6 +5,7 @@ use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use aion_codegen::Target;
 use aion_diagnostics::{Diagnostic, SourceFile};
 use aion_sema::Module;
 
@@ -12,6 +13,7 @@ use crate::Error;
 use crate::load::program_error;
 
 const RUNTIME: &str = include_str!("../../../runtime/aion_rt.c");
+const BARE_RUNTIME: &str = include_str!("../../../runtime/aion_rt_bare.c");
 
 /// What to make.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -19,6 +21,17 @@ pub enum Kind {
     Program,
     /// A shared library, with the functions that C can call.
     Library,
+    /// A program for a processor without an operating system, never `Target::Host`.
+    Bare(Target),
+}
+
+impl Kind {
+    pub(crate) fn target(self) -> Target {
+        match self {
+            Kind::Bare(target) => target,
+            Kind::Program | Kind::Library => Target::Host,
+        }
+    }
 }
 
 /// The files and libraries that the `from` of the blocks `extern "C"` name, as clang takes
@@ -55,7 +68,7 @@ fn argument(name: &str, folder: &Path) -> Result<OsString, String> {
     let is_file = name.contains(['/', '\\'])
         || matches!(
             extension,
-            Some("c" | "o" | "obj" | "a" | "lib" | "so" | "dylib" | "dll")
+            Some("c" | "s" | "S" | "ld" | "o" | "obj" | "a" | "lib" | "so" | "dylib" | "dll")
         );
     if !is_file {
         let is_name = |c: char| c.is_ascii_alphanumeric() || "_-+.".contains(c);
@@ -91,10 +104,21 @@ pub fn link(
     temp: &TempDir,
 ) -> Result<(), Error> {
     let program = temp.write("program.ll", ir)?;
-    let runtime = temp.write("aion_rt.c", RUNTIME)?;
+    let target = kind.target();
+    let runtime = temp.write(
+        "aion_rt.c",
+        if target == Target::Host {
+            RUNTIME
+        } else {
+            BARE_RUNTIME
+        },
+    )?;
 
     let clang = std::env::var_os("AION_CLANG").unwrap_or_else(|| OsString::from("clang"));
     let mut command = Command::new(&clang);
+    if target != Target::Host {
+        command.args(bare_options(target));
+    }
     command
         // The module names no target, so clang fills in the host's.
         .arg("-Wno-override-module")
@@ -105,7 +129,16 @@ pub fn link(
             Error::Environment(format!("invalid output path `{}`: {e}", output.display()))
         })?);
     // After what uses them, as linkers look for names in that order.
-    command.args(links);
+    for link in links {
+        // Says where in memory each part goes.
+        if Path::new(link).extension().is_some_and(|e| e == "ld") {
+            command.arg("-T");
+        }
+        command.arg(link);
+    }
+    if target != Target::Host {
+        return finish(command, &clang, output);
+    }
     if kind == Kind::Library {
         command.arg("-shared");
         if !cfg!(windows) {
@@ -126,6 +159,37 @@ pub fn link(
     if !cfg!(windows) {
         command.arg("-lm");
     }
+    finish(command, &clang, output)
+}
+
+/// How clang compiles and links without an operating system. The rules of Linux are those that
+/// loaders expect, but nothing of it is used.
+fn bare_options(target: Target) -> Vec<&'static str> {
+    let triple = match target {
+        Target::BareAarch64 => "--target=aarch64-unknown-linux-gnu",
+        _ => "--target=x86_64-unknown-linux-gnu",
+    };
+    let mut options = vec![
+        triple,
+        "-ffreestanding",
+        "-nostdlib",
+        "-static",
+        "-fno-pic",
+        "-fuse-ld=lld",
+        "-fno-stack-protector",
+        "-fno-asynchronous-unwind-tables",
+        "-mgeneral-regs-only",
+        "-Wl,-z,max-page-size=4096",
+        "-Wl,--build-id=none",
+    ];
+    match target {
+        Target::BareAarch64 => options.extend(["-mstrict-align", "-mno-outline-atomics"]),
+        _ => options.push("-mno-red-zone"),
+    }
+    options
+}
+
+fn finish(mut command: Command, clang: &OsString, output: &Path) -> Result<(), Error> {
     let result = command.output().map_err(|e| {
         Error::Environment(format!(
             "cannot run `{}`: {e}\nAION needs clang 15 or newer to produce executables. \

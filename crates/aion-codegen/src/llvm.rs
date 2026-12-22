@@ -4,9 +4,9 @@ use std::fmt::Write;
 
 use aion_diagnostics::{SourceFile, Span};
 use aion_sema::hir::{
-    ArithOp, ArrayId, CallableId, CompareOp, Expr, ExprKind, Function, FunctionId, Index, IntType,
-    Linkage, ListChange, ListId, LocalId, MapId, MapPart, Memory, PointerId, Program, Step, Stmt,
-    StructId, Type, ViewId,
+    ArithOp, ArrayId, Asm, CallableId, CompareOp, Expr, ExprKind, Function, FunctionId, Index,
+    IntType, Linkage, ListChange, ListId, LocalId, MapId, MapPart, Memory, PointerId, Program,
+    Step, Stmt, StructId, Type, ViewId,
 };
 
 /// Declarations of `runtime/aion_rt.c`.
@@ -88,8 +88,10 @@ declare i32 @aion_rt_finish()
 /// functions defined in `runtime/aion_rt.c`.
 ///
 /// `sources` must hold the file of each module; panic messages cite them.
-pub fn generate(program: &Program, sources: &[SourceFile]) -> String {
+pub fn generate(program: &Program, sources: &[SourceFile], target: Target) -> String {
     let mut module = Module {
+        target,
+        attributes: if target == Target::Host { "" } else { " #0" },
         program,
         sources,
         constants: String::new(),
@@ -113,18 +115,41 @@ pub fn generate(program: &Program, sources: &[SourceFile]) -> String {
     }
     let mut functions = String::new();
     for index in 0..program.structs.len() {
-        functions.push_str(&define_equality(&mut module, StructId(index)));
-        functions.push_str(&define_text(&mut module, StructId(index)));
+        // Without an operating system, nothing can compare these, or even make some of them.
+        if target == Target::Host || !needs_runtime(program, Type::Struct(StructId(index))) {
+            functions.push_str(&define_equality(&mut module, StructId(index)));
+        }
     }
-    for index in 0..program.lists.len() {
-        functions.push_str(&define_element(&mut module, ListId(index)));
-    }
-    for index in 0..program.maps.len() {
-        functions.push_str(&define_entry(&mut module, MapId(index)));
+    if target == Target::Host {
+        for index in 0..program.structs.len() {
+            functions.push_str(&define_text(&mut module, StructId(index)));
+        }
+        for index in 0..program.lists.len() {
+            functions.push_str(&define_element(&mut module, ListId(index)));
+        }
+        for index in 0..program.maps.len() {
+            functions.push_str(&define_entry(&mut module, MapId(index)));
+        }
     }
     // Several files may declare the same function of C, but LLVM takes a name only once.
     let is_exported = |function: &&Function| function.is_exported;
     let exported = program.functions.iter().filter(is_exported);
+    for (index, global) in program.globals.iter().enumerate() {
+        let value = known_value(&mut module, &global.value);
+        let kind = if global.is_mutable {
+            "global"
+        } else {
+            "constant"
+        };
+        let name = global_name(program, index);
+        // Functions find the address of a variable where they would have one of their own.
+        let _ = writeln!(
+            functions,
+            "@\"{name}\" = internal {kind} {} {value}\n\
+             @\"{name}.at\" = internal constant ptr @\"{name}\"",
+            llvm_type(global.value.ty)
+        );
+    }
     let mut names: BTreeSet<_> = exported.map(|function| &function.name).collect();
     for (index, function) in program.functions.iter().enumerate() {
         if is_foreign(function) && !names.insert(&function.name) {
@@ -136,8 +161,9 @@ pub fn generate(program: &Program, sources: &[SourceFile]) -> String {
     let main = main.unwrap_or_default();
     let intrinsics: String = module.intrinsics.into_iter().collect();
     format!(
-        "{PRELUDE}{structs}{intrinsics}\n{}{functions}\n{main}",
-        module.constants
+        "{PRELUDE}{structs}{intrinsics}\n{}{functions}\n{main}{}",
+        module.constants,
+        target.attributes()
     )
 }
 
@@ -204,7 +230,13 @@ fn define(module: &mut Module, index: usize) -> String {
     // Variables live in stack slots, which LLVM turns into registers when it
     // optimizes. All are reserved on entry, so none is reserved repeatedly.
     for (index, local) in function.locals.iter().enumerate() {
-        body.line(&format!("%v{index} = alloca {}", llvm_type(local.ty)));
+        body.line(&match local.global {
+            Some(global) => format!(
+                "%v{index} = getelementptr i8, ptr @\"{}.at\", i64 0",
+                global_name(body.module.program, global)
+            ),
+            None => format!("%v{index} = alloca {}", llvm_type(local.ty)),
+        });
     }
     body.check_stack(function);
     let mut params = Vec::new();
@@ -233,16 +265,24 @@ fn define(module: &mut Module, index: usize) -> String {
         // Type checking guarantees that only `void` functions end this way.
         body.leave(None);
     }
+    let section = match &function.section {
+        Some(name) => format!(" section \"{}\"", escape(name.as_bytes())),
+        None => String::new(),
+    };
     let result = if function.linkage == Linkage::Aion {
         returned_type(body.module.program, function)
     } else {
         c_result(function.result)
     };
     format!(
-        "\ndefine {}{result} {}({}) {{\nentry:\n{}{}}}\n",
-        if function.is_exported && program_is_library(body.module.program) {
-            // Windows only shows what is marked, and the rest of a library is hidden elsewhere.
-            if cfg!(windows) { "dllexport " } else { "" }
+        "\ndefine {}{result} {}({}){}{section} {{\nentry:\n{}{}}}\n",
+        // Windows only shows what is marked, and the rest of a library is hidden elsewhere.
+        if function.is_exported
+            && cfg!(windows)
+            && body.module.target == Target::Host
+            && body.module.program.main.is_none()
+        {
+            "dllexport "
         } else if function.is_exported {
             ""
         } else {
@@ -250,6 +290,7 @@ fn define(module: &mut Module, index: usize) -> String {
         },
         symbol(body.module.program, function),
         params.join(", "),
+        body.module.attributes,
         body.slots,
         body.code
     )
@@ -282,8 +323,8 @@ fn define_equality(module: &mut Module, id: StructId) -> String {
     body.line("ret i32 0");
     let ty = operand_type(body.module.program, ty);
     format!(
-        "\ndefine internal i32 @aion.equal.{}({ty} %left, {ty} %right) {{\nentry:\n{}{}}}\n",
-        id.0, body.slots, body.code
+        "\ndefine internal i32 @aion.equal.{}({ty} %left, {ty} %right){} {{\nentry:\n{}{}}}\n",
+        id.0, body.module.attributes, body.slots, body.code
     )
 }
 
@@ -555,7 +596,46 @@ fn escape(bytes: &[u8]) -> String {
     out
 }
 
+/// What the program runs on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Target {
+    /// The system the compiler runs on.
+    Host,
+    /// A processor without an operating system.
+    BareX86_64,
+    BareAarch64,
+}
+
+impl Target {
+    fn is_x86(self) -> bool {
+        match self {
+            Target::Host => cfg!(target_arch = "x86_64"),
+            Target::BareX86_64 => true,
+            Target::BareAarch64 => false,
+        }
+    }
+
+    /// The attributes of all functions. Without an operating system, an interrupt may use
+    /// the stack at any time, and nobody saves the registers of vectors.
+    fn attributes(self) -> &'static str {
+        match self {
+            Target::Host => "",
+            Target::BareX86_64 => {
+                "\nattributes #0 = { noredzone nounwind \
+                 \"target-features\"=\"-mmx,-sse,-sse2,-avx,+soft-float\" }\n"
+            }
+            Target::BareAarch64 => {
+                "\nattributes #0 = { noredzone nounwind \
+                 \"target-features\"=\"-neon,-fp-armv8,+strict-align\" }\n"
+            }
+        }
+    }
+}
+
 struct Module<'a> {
+    target: Target,
+    /// What comes after the parameters of each function.
+    attributes: &'static str,
     program: &'a Program,
     sources: &'a [SourceFile],
     constants: String,
@@ -1510,6 +1590,21 @@ impl<'m, 'a> Body<'m, 'a> {
         }
         match action {
             Memory::SizeOf => return Some(size),
+            Memory::ReadVolatile => {
+                self.needs_target(&values[0], span);
+                let load = format!("load volatile {}, ptr {}", llvm_type(ty), values[0]);
+                return Some(self.assign(&load));
+            }
+            Memory::WriteVolatile => {
+                self.needs_target(&values[0], span);
+                self.line(&format!(
+                    "store volatile {} {}, ptr {}",
+                    llvm_type(ty),
+                    values[1],
+                    values[0]
+                ));
+                return None;
+            }
             Memory::Free => {
                 self.line(&format!(
                     "call void @aion_rt_memory_free(ptr {})",
@@ -2206,6 +2301,7 @@ impl<'m, 'a> Body<'m, 'a> {
                 let program = self.module.program;
                 return self.call_c(&pointer, &program.callables[id].0, false, &values, expr.ty);
             }
+            ExprKind::Asm(asm) => return self.asm(asm, expr.ty),
             ExprKind::Memory(action, ty, args) => {
                 return self.memory(*action, *ty, args, expr.span);
             }
@@ -2529,6 +2625,62 @@ impl<'m, 'a> Body<'m, 'a> {
                 return None;
             }
         })
+    }
+
+    fn asm(&mut self, asm: &Asm, result: Type) -> Option<String> {
+        let mut constraints = Vec::new();
+        let mut results = Vec::new();
+        if let Some(register) = &asm.output {
+            constraints.push(format!("={{{register}}}"));
+            results.push(llvm_type(result).to_string());
+        }
+        let mut values = Vec::new();
+        let mut last = Vec::new();
+        for (register, value) in &asm.inputs {
+            let ty = llvm_type(value.ty);
+            // LLVM trusts that a register it filled stays the same, unless it is a result.
+            if asm.changes.contains(register) {
+                constraints.push(format!("={{{register}}}"));
+                results.push(ty.to_string());
+            }
+            last.push(format!("{{{register}}}"));
+            values.push(format!("{ty} {}", self.value(value)));
+        }
+        let is_input = |name: &String| asm.inputs.iter().any(|(register, _)| register == name);
+        for register in asm.changes.iter().filter(|name| !is_input(name)) {
+            last.push(format!("~{{{register}}}"));
+        }
+        last.push("~{memory}".to_string());
+        let dialect = if self.module.target.is_x86() {
+            last.extend(["~{dirflag}", "~{fpsr}", "~{flags}"].map(String::from));
+            " inteldialect"
+        } else {
+            last.push("~{cc}".to_string());
+            ""
+        };
+        constraints.extend(last);
+        let ty = match &results[..] {
+            [] => "void".to_string(),
+            [ty] => ty.clone(),
+            _ => format!("{{ {} }}", results.join(", ")),
+        };
+        // A `$` stands for a value there.
+        let text = escape(asm.text.replace('$', "$$").as_bytes());
+        let call = format!(
+            "call {ty} asm sideeffect{dialect} \"{text}\", \"{}\"({})",
+            constraints.join(","),
+            values.join(", ")
+        );
+        if results.is_empty() {
+            self.line(&call);
+            return None;
+        }
+        let value = self.assign(&call);
+        asm.output.as_ref()?;
+        if results.len() == 1 {
+            return Some(value);
+        }
+        Some(self.assign(&format!("extractvalue {ty} {value}, 0")))
     }
 
     /// Calls a function the way C does. It has parameters of the types in `fixed`, and takes
@@ -3179,9 +3331,86 @@ fn operand_type(program: &Program, ty: Type) -> Cow<'static, str> {
     }
 }
 
-/// Whether this is for programs in other languages, which start by themselves.
-fn program_is_library(program: &Program) -> bool {
-    program.main.is_none()
+fn global_name(program: &Program, index: usize) -> String {
+    let global = &program.globals[index];
+    let module = escape(program.modules[global.module].as_bytes());
+    // No function has a name with a `$`.
+    format!("aion.{module}.{}$", escape(global.name.as_bytes()))
+}
+
+/// Writes a value that is known while compiling.
+fn known_value(module: &mut Module, value: &Expr) -> String {
+    match &value.kind {
+        ExprKind::Int(number) => int_constant(*number, value.ty),
+        ExprKind::Float(number) => float_constant(*number),
+        ExprKind::Bool(value) => value.to_string(),
+        ExprKind::Null => "null".to_string(),
+        ExprKind::Bytes(bytes) => module.bytes(bytes),
+        ExprKind::FunctionAddress(id) => symbol(module.program, &module.program.functions[id.0]),
+        ExprKind::Convert(inner) => {
+            let from = known_value(module, inner);
+            match inner.ty {
+                Type::Int(_) => format!("inttoptr ({} {from} to ptr)", llvm_type(inner.ty)),
+                _ => from,
+            }
+        }
+        ExprKind::Array(values) => {
+            let values: Vec<_> = values
+                .iter()
+                .map(|value| {
+                    let known = known_value(module, value);
+                    format!("{} {known}", llvm_type(value.ty))
+                })
+                .collect();
+            format!("[{}]", values.join(", "))
+        }
+        ExprKind::Repeat(element) => {
+            let known = known_value(module, element);
+            if matches!(known.as_str(), "0" | "false" | "null" | "zeroinitializer") {
+                return "zeroinitializer".to_string();
+            }
+            let count = array_length(module.program, value.ty);
+            let count = count.parse().expect("it is the number of elements");
+            let one = format!("{} {known}", llvm_type(element.ty));
+            format!("[{}]", vec![one; count].join(", "))
+        }
+        ExprKind::Struct(fields) => {
+            let Type::Struct(id) = value.ty else {
+                unreachable!("only structs have fields");
+            };
+            let types = &module.program.structs[id.0].fields;
+            let mut values = vec!["zeroinitializer".to_string(); types.len()];
+            for (index, field) in fields {
+                values[*index] = known_value(module, field);
+            }
+            let values: Vec<_> = types
+                .iter()
+                .zip(values)
+                .map(|(ty, value)| format!("{} {value}", llvm_type(*ty)))
+                .collect();
+            format!("{{ {} }}", values.join(", "))
+        }
+        _ => unreachable!("the checker only lets known values through"),
+    }
+}
+
+/// Whether comparing two values calls the runtime, or the library that adds fractions on
+/// processors without registers for them.
+fn needs_runtime(program: &Program, ty: Type) -> bool {
+    match ty {
+        Type::Array(_)
+        | Type::View(_)
+        | Type::String
+        | Type::List(_)
+        | Type::Map(_)
+        | Type::Error
+        | Type::Float(_) => true,
+        Type::Struct(id) => {
+            let fields = &program.structs[id.0].fields;
+            fields.iter().any(|ty| needs_runtime(program, *ty))
+        }
+        _ => false,
+    }
 }
 
 /// Whether a function is defined in another language.
