@@ -4,6 +4,7 @@
 
 ### Added
 
+- In high-level files, `/` gives a `float`, and `//` and `%` round down, as in Python.
 - High-level functions can leave out the types of parameters, to take values of any type.
 - One page with the syntax of each level, and a hint for `println`.
 - A VS Code extension that colors the code, shows errors while typing and runs files.

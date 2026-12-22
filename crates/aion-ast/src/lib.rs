@@ -320,6 +320,8 @@ pub enum BinaryOp {
     Sub,
     Mul,
     Div,
+    /// Only in high-level files.
+    FloorDiv,
     Rem,
     Eq,
     Ne,
@@ -338,6 +340,7 @@ impl BinaryOp {
             BinaryOp::Sub => "-",
             BinaryOp::Mul => "*",
             BinaryOp::Div => "/",
+            BinaryOp::FloorDiv => "//",
             BinaryOp::Rem => "%",
             BinaryOp::Eq => "==",
             BinaryOp::Ne => "!=",

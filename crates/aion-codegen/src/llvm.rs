@@ -22,6 +22,8 @@ declare ptr @aion_rt_string_from_int(i64)
 declare ptr @aion_rt_string_from_uint(i64)
 declare ptr @aion_rt_string_from_float(double)
 declare ptr @aion_rt_string_from_bool(i32)
+declare double @aion_rt_floor_div(double, double)
+declare double @aion_rt_floor_rem(double, double)
 declare void @aion_rt_panic(ptr, i64) noreturn
 declare void @aion_rt_start()
 declare i32 @aion_rt_finish()
@@ -600,6 +602,17 @@ impl<'m, 'a> Body<'m, 'a> {
                 let operand = self.value(operand);
                 self.assign(&format!("xor i1 {operand}, true"))
             }
+            ExprKind::Quotient(lhs, rhs) => {
+                let left = self.value(lhs);
+                let right = self.value(rhs);
+                if matches!(rhs.ty, Type::Int(_)) {
+                    let is_zero = self.compare(CompareOp::Eq, rhs.ty, &right, "0");
+                    self.panic_if(&is_zero, "division by zero", expr.span);
+                }
+                let left = self.convert(&left, lhs.ty, Type::Float, expr.span);
+                let right = self.convert(&right, rhs.ty, Type::Float, expr.span);
+                self.assign(&format!("fdiv double {left}, {right}"))
+            }
             ExprKind::Arith(op, lhs, rhs) => {
                 let lhs = self.value(lhs);
                 let rhs = self.value(rhs);
@@ -607,13 +620,19 @@ impl<'m, 'a> Body<'m, 'a> {
                     Type::Int(int) => self.int_arith(*op, int, &lhs, &rhs, expr.span),
                     _ => {
                         let instruction = match op {
+                            ArithOp::FloorDiv => "call double @aion_rt_floor_div(",
+                            ArithOp::FloorRem => "call double @aion_rt_floor_rem(",
                             ArithOp::Add => "fadd",
                             ArithOp::Sub => "fsub",
                             ArithOp::Mul => "fmul",
                             ArithOp::Div => "fdiv",
                             ArithOp::Rem => "frem",
                         };
-                        self.assign(&format!("{instruction} double {lhs}, {rhs}"))
+                        if instruction.ends_with('(') {
+                            self.assign(&format!("{instruction}double {lhs}, double {rhs})"))
+                        } else {
+                            self.assign(&format!("{instruction} double {lhs}, {rhs}"))
+                        }
                     }
                 }
             }
@@ -757,6 +776,47 @@ impl<'m, 'a> Body<'m, 'a> {
             ArithOp::Mul => self.checked("mul", ty, lhs, rhs, span),
             ArithOp::Div => self.divide("div", ty, lhs, rhs, span),
             ArithOp::Rem => self.divide("rem", ty, lhs, rhs, span),
+            ArithOp::FloorDiv | ArithOp::FloorRem => {
+                let ty_name = llvm_type(Type::Int(ty));
+                if !ty.signed {
+                    let name = if op == ArithOp::FloorDiv {
+                        "div"
+                    } else {
+                        "rem"
+                    };
+                    return self.divide(name, ty, lhs, rhs, span);
+                }
+                let quotient = if op == ArithOp::FloorDiv {
+                    self.divide("div", ty, lhs, rhs, span)
+                } else {
+                    let is_zero = self.assign(&format!("icmp eq {ty_name} {rhs}, 0"));
+                    self.panic_if(&is_zero, "division by zero", span);
+                    String::new()
+                };
+                // The remainder of -1 is always zero, but LLVM leaves it undefined for
+                // the smallest value. That of 1 is the same.
+                let is_minus_one = self.assign(&format!("icmp eq {ty_name} {rhs}, -1"));
+                let divisor = self.assign(&format!(
+                    "select i1 {is_minus_one}, {ty_name} 1, {ty_name} {rhs}"
+                ));
+                let rest = self.assign(&format!("srem {ty_name} {lhs}, {divisor}"));
+                // Where the remainder has the other sign than the right side, the
+                // result was cut off upwards.
+                let signs = self.assign(&format!("xor {ty_name} {rest}, {rhs}"));
+                let differs = self.assign(&format!("icmp slt {ty_name} {signs}, 0"));
+                let has_rest = self.assign(&format!("icmp ne {ty_name} {rest}, 0"));
+                let is_above = self.assign(&format!("and i1 {differs}, {has_rest}"));
+                let (value, moved) = if op == ArithOp::FloorDiv {
+                    let moved = self.assign(&format!("sub {ty_name} {quotient}, 1"));
+                    (quotient, moved)
+                } else {
+                    let moved = self.assign(&format!("add {ty_name} {rest}, {rhs}"));
+                    (rest, moved)
+                };
+                self.assign(&format!(
+                    "select i1 {is_above}, {ty_name} {moved}, {ty_name} {value}"
+                ))
+            }
         }
     }
 

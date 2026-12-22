@@ -349,6 +349,15 @@ impl<'a> Lexer<'a> {
     }
 
     /// Skips a comment. Unless `any_level`, it must be one of this level.
+    /// Whether a statement can start here.
+    fn is_at_line_start(&self) -> bool {
+        let line = self.text[..self.pos].rfind('\n').map_or(0, |at| at + 1);
+        self.brackets == 0
+            && self.text[line..self.pos]
+                .chars()
+                .all(|c| is_blank(c) || c == '\u{feff}')
+    }
+
     fn skip_comment(&mut self, any_level: bool) -> bool {
         let start = self.pos;
         let is_high = self.level == Level::High;
@@ -357,6 +366,13 @@ impl<'a> Lexer<'a> {
             if !is_high && !any_level {
                 self.misspelled(start, "comments start with `//`");
             }
+        } else if is_high
+            && !any_level
+            && !self.is_at_line_start()
+            && self.text[start..].starts_with("//")
+        {
+            // It divides.
+            return false;
         } else if self.eat("//") || is_high && !any_level && self.eat("/*") {
             self.take_while(|c| c != '\n');
             if is_high && !any_level {
@@ -401,6 +417,9 @@ impl<'a> Lexer<'a> {
             ("+=", TokenKind::PlusEq),
             ("-=", TokenKind::MinusEq),
             ("*=", TokenKind::StarEq),
+            // Elsewhere, these were already read as a comment.
+            ("//=", TokenKind::SlashSlashEq),
+            ("//", TokenKind::SlashSlash),
             ("/=", TokenKind::SlashEq),
             ("%=", TokenKind::PercentEq),
             ("==", TokenKind::EqEq),

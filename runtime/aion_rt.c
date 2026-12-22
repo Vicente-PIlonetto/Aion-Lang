@@ -109,6 +109,35 @@ void aion_rt_print_bool(int32_t value) {
     puts(value ? "true" : "false");
 }
 
+/* The remainder that goes with rounding down, with the sign of `right`. */
+double aion_rt_floor_rem(double left, double right) {
+    double rest = fmod(left, right);
+    if (rest == 0) {
+        return copysign(0, right);
+    }
+    return (rest < 0) != (right < 0) ? rest + right : rest;
+}
+
+/* The quotient rounded down. Dividing first could round it up: 1.0 / 0.1 is 10.0,
+ * though ten times the `float` 0.1 is slightly more than one. This gives the same
+ * results as Python. */
+double aion_rt_floor_div(double left, double right) {
+    if (right == 0) {
+        return left / right;
+    }
+    double rest = fmod(left, right);
+    double quotient = (left - rest) / right;
+    if (rest != 0 && (rest < 0) != (right < 0)) {
+        quotient -= 1;
+    }
+    if (quotient == 0) {
+        return copysign(0, left / right);
+    }
+    /* A whole number, but for the rounding of the division. */
+    double whole = floor(quotient);
+    return quotient - whole > 0.5 ? whole + 1 : whole;
+}
+
 _Noreturn void aion_rt_panic(const char *message, int64_t length) {
     fflush(stdout);
     fputs("panic: ", stderr);

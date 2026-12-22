@@ -63,6 +63,9 @@ pub enum TokenKind {
     MinusEq,
     StarEq,
     SlashEq,
+    /// Only in high-level files, where it is not a comment.
+    SlashSlash,
+    SlashSlashEq,
     PercentEq,
 
     Plus,
@@ -258,6 +261,8 @@ impl TokenKind {
             TokenKind::MinusEq => "-=",
             TokenKind::StarEq => "*=",
             TokenKind::SlashEq => "/=",
+            TokenKind::SlashSlash => "//",
+            TokenKind::SlashSlashEq => "//=",
             TokenKind::PercentEq => "%=",
             TokenKind::Plus => "+",
             TokenKind::Minus => "-",

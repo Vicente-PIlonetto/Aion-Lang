@@ -104,14 +104,14 @@ From the one that binds tightest to the loosest:
 | --- | --- |
 | `a.b`, `f(x)` | Field, call |
 | `-a` | Negative |
-| `*`, `/`, `%` | Multiply, divide, remainder |
+| `*`, `/`, `//`, `%` | Multiply, divide, divide and round down, remainder |
 | `+`, `-` | Add or join strings, subtract |
 | `==`, `!=`, `<`, `<=`, `>`, `>=` | Compare. They cannot be chained |
 | `not` | Not |
 | `and` | And |
 | `or` | Or |
 
-`=`, `+=`, `-=`, `*=`, `/=` and `%=` are statements, so they cannot be used inside an expression.
+`=`, `+=`, `-=`, `*=`, `/=`, `//=` and `%=` are statements, so they cannot be used inside an expression.
 
 ## Lines and blocks
 

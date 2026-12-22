@@ -1275,6 +1275,7 @@ fn assignment_operator(token: &Token) -> Option<Option<BinaryOp>> {
         TokenKind::MinusEq => Some(BinaryOp::Sub),
         TokenKind::StarEq => Some(BinaryOp::Mul),
         TokenKind::SlashEq => Some(BinaryOp::Div),
+        TokenKind::SlashSlashEq => Some(BinaryOp::FloorDiv),
         TokenKind::PercentEq => Some(BinaryOp::Rem),
         _ => return None,
     })
@@ -1296,6 +1297,7 @@ fn binary_op(kind: &TokenKind) -> Option<(BinaryOp, u8)> {
         TokenKind::Minus => (BinaryOp::Sub, 4),
         TokenKind::Star => (BinaryOp::Mul, 5),
         TokenKind::Slash => (BinaryOp::Div, 5),
+        TokenKind::SlashSlash => (BinaryOp::FloorDiv, 5),
         TokenKind::Percent => (BinaryOp::Rem, 5),
         _ => return None,
     })

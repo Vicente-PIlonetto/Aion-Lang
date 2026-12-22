@@ -92,6 +92,8 @@ struct         = [ "public" ], "struct", identifier, ":", indent,
 enum           = [ "public" ], "enum", identifier, ":", indent,
                  { variant, field end, { ";" } }, dedent ;
 parameter      = identifier, [ ":", type ] ;
+assignment     = identifier, { ".", identifier },
+                 ( "=" | "+=" | "-=" | "*=" | "/=" | "//=" | "%=" ), expression ;
 block          = ":", indent, { statement, { ";" } }, dedent
                | ":", simple statement, { ";", simple statement } ;
 statement      = ( simple statement | if | while | loop | for | match ), terminator ;
@@ -106,6 +108,7 @@ terminator     = ";" | ? line break, dedent or end of file ? ;
 or             = and, { "or", and } ;
 and            = not, { "and", not } ;
 not            = "not", not | comparison ;
+product        = unary, { ( "*" | "/" | "//" | "%" ), unary } ;
 unary          = { "-" }, postfix ;
 
 (* ---- Tokens ------------------------------------------------------------ *)
@@ -116,7 +119,8 @@ unary          = { "-" }, postfix ;
    CRLF; a carriage return anywhere else is an error. *)
 
 line comment   = "//", { ? any character except line feed ? } ;
-                                     (* "#" instead of "//" in high-level files *)
+                                     (* "#" instead of "//" in high-level files,
+                                        where "//" divides *)
 block comment  = "/*", { block comment | ? any character ? }, "*/" ;
                                      (* not in high-level files *)
 

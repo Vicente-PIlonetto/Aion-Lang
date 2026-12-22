@@ -396,7 +396,7 @@ impl<'a> Checker<'a> {
                 inclusive,
                 body,
             } => {
-                let start_is_literal = literal_type(start).is_some();
+                let start_is_literal = literal_type(start, self.is_high()).is_some();
                 let (mut start, end) = self.operands(start, end, None);
                 if start_is_literal && end.as_ref().is_some_and(|end| end.ty == Type::Float) {
                     // The literal only followed the type of the end, which is
@@ -531,16 +531,18 @@ impl<'a> Checker<'a> {
             ast::Stmt::Assign { target, op, value } => {
                 let place = self.place(target);
                 let wanted = place.as_ref().map(|place| place.ty());
-                let value = self.expr(value, wanted);
+                let divides = *op == Some(BinaryOp::Div) && self.is_high();
+                let value = self.expr(value, wanted.filter(|_| !divides));
                 let place = place?;
                 let value = if let Some(op) = op {
                     let value = value?;
                     let span = place.span.to(value.span);
                     let (kind, ty) = self.operation(*op, place.read(), value, span)?;
-                    hir::Expr { kind, ty, span }
+                    Some(hir::Expr { kind, ty, span })
                 } else {
-                    self.expect(value, wanted)?
+                    value
                 };
+                let value = self.expect(value, wanted)?;
                 Some(place.store(value))
             }
             ast::Stmt::Return { span, value: None } => match self.result_of_bare_return()? {
@@ -735,7 +737,10 @@ impl<'a> Checker<'a> {
             let shown = self.show(wanted);
             let message = format!("expected `{shown}`, found `{}`", self.show(found));
             let mut diagnostic = Diagnostic::error(value.span, message);
-            if wanted.is_number() && found.is_number() {
+            if matches!(value.kind, hir::ExprKind::Quotient(..)) && wanted.is_number() {
+                diagnostic =
+                    diagnostic.with_help("`/` gives a `float`; for a whole number, use `//`");
+            } else if wanted.is_number() && found.is_number() {
                 diagnostic = diagnostic.with_help(format!("convert it with `{shown}(...)`"));
             } else if wanted == Type::String && has_text(found) {
                 diagnostic = diagnostic.with_help("convert it with `string(...)`");
@@ -863,7 +868,8 @@ impl<'a> Checker<'a> {
         rhs: &ast::Expr,
         wanted: Option<Type>,
     ) -> (Option<hir::Expr>, Option<hir::Expr>) {
-        match (literal_type(lhs), literal_type(rhs)) {
+        let is_high = self.is_high();
+        match (literal_type(lhs, is_high), literal_type(rhs, is_high)) {
             (Some(_), None) => {
                 let rhs = self.expr(rhs, wanted);
                 let ty = rhs.as_ref().map(|rhs| rhs.ty);
@@ -926,8 +932,18 @@ impl<'a> Checker<'a> {
         // Check both sides before giving up, to report errors in each.
         let is_arithmetic = matches!(
             op,
-            BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div | BinaryOp::Rem
+            BinaryOp::Add
+                | BinaryOp::Sub
+                | BinaryOp::Mul
+                | BinaryOp::Div
+                | BinaryOp::FloorDiv
+                | BinaryOp::Rem
         );
+        if op == BinaryOp::Div && self.is_high() {
+            // Any two numbers divide, so neither side adapts to the other.
+            let (lhs, rhs) = (self.expr(lhs, None), self.expr(rhs, None));
+            return self.operation(op, lhs?, rhs?, span);
+        }
         // The operands of a comparison are unrelated to its `bool` result.
         let wanted = wanted.filter(|_| is_arithmetic);
         let (lhs, rhs) = self.operands(lhs, rhs, wanted);
@@ -943,6 +959,7 @@ impl<'a> Checker<'a> {
         span: Span,
     ) -> Option<(hir::ExprKind, Type)> {
         let (lhs, rhs) = (Box::new(lhs), Box::new(rhs));
+        let is_high = self.is_high();
         let types = (lhs.ty, rhs.ty);
         let ty = lhs.ty;
         let is_same = lhs.ty == rhs.ty;
@@ -958,6 +975,11 @@ impl<'a> Checker<'a> {
             }
             (BinaryOp::Sub, _) if numbers => arith(ArithOp::Sub, lhs, rhs),
             (BinaryOp::Mul, _) if numbers => arith(ArithOp::Mul, lhs, rhs),
+            (BinaryOp::Div, (left, right)) if is_high && left.is_number() && right.is_number() => {
+                (hir::ExprKind::Quotient(lhs, rhs), Type::Float)
+            }
+            (BinaryOp::FloorDiv, _) if numbers => arith(ArithOp::FloorDiv, lhs, rhs),
+            (BinaryOp::Rem, _) if numbers && is_high => arith(ArithOp::FloorRem, lhs, rhs),
             (BinaryOp::Div, _) if numbers => arith(ArithOp::Div, lhs, rhs),
             (BinaryOp::Rem, _) if numbers => arith(ArithOp::Rem, lhs, rhs),
             (BinaryOp::Eq, _) if comparable => compare(CompareOp::Eq, lhs, rhs),
@@ -1234,19 +1256,26 @@ fn fits(value: i128, ty: Type) -> bool {
 
 /// The type an expression made only of number literals has by itself, or `None`
 /// for any other expression.
-fn literal_type(expr: &ast::Expr) -> Option<Type> {
+fn literal_type(expr: &ast::Expr, is_high: bool) -> Option<Type> {
     match &expr.kind {
         ast::ExprKind::Int(_) => Some(Type::INT),
         ast::ExprKind::Float(_) => Some(Type::Float),
         ast::ExprKind::Unary {
             op: UnaryOp::Neg,
             operand,
-        } => literal_type(operand),
+        } => literal_type(operand, is_high),
         ast::ExprKind::Binary {
-            op: BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div | BinaryOp::Rem,
+            op:
+                op @ (BinaryOp::Add
+                | BinaryOp::Sub
+                | BinaryOp::Mul
+                | BinaryOp::Div
+                | BinaryOp::FloorDiv
+                | BinaryOp::Rem),
             lhs,
             rhs,
-        } => match (literal_type(lhs)?, literal_type(rhs)?) {
+        } => match (literal_type(lhs, is_high)?, literal_type(rhs, is_high)?) {
+            _ if is_high && *op == BinaryOp::Div => Some(Type::Float),
             (Type::INT, Type::INT) => Some(Type::INT),
             _ => Some(Type::Float),
         },

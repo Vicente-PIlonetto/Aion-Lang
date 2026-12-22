@@ -206,6 +206,9 @@ pub enum ExprKind {
     /// Arithmetic on two numbers of the same type. For integers it panics on
     /// overflow and on division by zero; `float` follows IEEE 754.
     Arith(ArithOp, Box<Expr>, Box<Expr>),
+    /// Divides two numbers, whose types may differ, as `float`. Panics if the right
+    /// one is an integer and zero.
+    Quotient(Box<Expr>, Box<Expr>),
     /// Both operands have the same type: a number, or for `Eq` and `Ne` also `bool`
     /// or `string`.
     Compare(CompareOp, Box<Expr>, Box<Expr>),
@@ -238,8 +241,14 @@ pub enum ArithOp {
     Add,
     Sub,
     Mul,
+    /// Cuts off the fraction of an integer.
     Div,
+    /// The remainder of `Div`, with the sign of the left side.
     Rem,
+    /// Rounds down, also for `float`.
+    FloorDiv,
+    /// The remainder of `FloorDiv`, with the sign of the right side.
+    FloorRem,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

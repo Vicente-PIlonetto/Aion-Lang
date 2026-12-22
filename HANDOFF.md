@@ -34,6 +34,8 @@ Recorded as ADRs, linked from `ARCHITECTURE.md`. In addition:
 - A function without parameter types has one version for each combination of types it is
   called with (ADR 0015). They are found together with the result types, in
   `check/results.rs` and `check/generics.rs`.
+- High-level files divide as Python does (ADR 0016). There `//` is an operator, and only a
+  line that starts with it is reported as a wrong comment.
 - All planned keywords are already reserved.
 - `aion-driver/src/load.rs` finds and parses the files of a program (ADR 0010).
   Diagnostics carry the index of their file.

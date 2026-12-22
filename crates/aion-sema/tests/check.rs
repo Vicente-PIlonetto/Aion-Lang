@@ -1329,3 +1329,39 @@ fn a_function_cannot_have_endless_versions() {
         "`f` is called with too many combinations of types"
     );
 }
+
+#[test]
+fn high_level_division_gives_a_float() {
+    let help = "`/` gives a `float`; for a whole number, use `//`";
+    for text in [
+        "n = 4\nn /= 2",
+        "n = 4\nn = n / 2",
+        "n: u8 = 4 / 2",
+        "f(4 / 2)\nfn f(n: int): pass",
+    ] {
+        let found = check(&format!("levelDefine: high\n{text}")).unwrap_err();
+        assert_eq!(found.len(), 1, "{text}");
+        assert!(
+            found[0].message.ends_with("found `float`"),
+            "{text}: {}",
+            found[0].message
+        );
+        assert_eq!(found[0].help.as_deref(), Some(help), "{text}");
+    }
+    // Literals next to it adapt.
+    for text in [
+        "10 / 5 == 2",
+        "2 == 10 / 5",
+        "1 + 1 / 2 > 1",
+        "-(1 / 2) < 0",
+        "1 / 2 // 1 == 0",
+    ] {
+        check(&format!("levelDefine: high\nprint({text})"))
+            .unwrap_or_else(|e| panic!("{text}: {e:?}"));
+    }
+    let found = check("levelDefine: high\nprint(\"a\" / 2)").unwrap_err();
+    assert_eq!(
+        found[0].message,
+        "operator `/` cannot be applied to `string` and `int`"
+    );
+}
