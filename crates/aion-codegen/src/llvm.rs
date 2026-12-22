@@ -5,7 +5,7 @@ use std::fmt::Write;
 use aion_diagnostics::{SourceFile, Span};
 use aion_sema::hir::{
     ArithOp, CompareOp, Expr, ExprKind, Function, Index, IntType, ListChange, ListId, LocalId,
-    MapId, MapPart, PointerId, Program, Step, Stmt, StructId, Type,
+    MapId, MapPart, Memory, PointerId, Program, Step, Stmt, StructId, Type,
 };
 
 /// Declarations of `runtime/aion_rt.c`.
@@ -18,6 +18,10 @@ declare void @aion_rt_print_i128(i64, i64)
 declare void @aion_rt_print_u128(i64, i64)
 declare void @aion_rt_print_bool(i32)
 declare void @aion_rt_print_pointer(ptr)
+declare ptr @aion_rt_memory_alloc(i64, i64)
+declare void @aion_rt_memory_free(ptr)
+declare ptr @aion_rt_memory_resize(ptr, i64, i64)
+declare void @aion_rt_memory_copy(ptr, ptr, i64)
 declare void @aion_rt_print_string(ptr)
 declare void @aion_rt_end_line()
 declare void @aion_rt_show()
@@ -652,6 +656,11 @@ impl<'e> Part<'e> {
                 }
                 // The list has to be read before such an index changes it.
                 ExprKind::Element(_, index) if index.value.has_change() => return None,
+                ExprKind::Element(base, index)
+                    if matches!(base.ty, Type::Pointer(_)) && index.value.has_call() =>
+                {
+                    return None;
+                }
                 ExprKind::Element(base, index) => {
                     path.push(StepRef::Index(index));
                     expr = base;
@@ -1329,6 +1338,60 @@ impl<'m, 'a> Body<'m, 'a> {
         slot
     }
 
+    /// Calls a function of `std.memory`.
+    fn memory(&mut self, action: Memory, ty: Type, args: &[Expr], span: Span) -> Option<String> {
+        let size = format!(
+            "ptrtoint (ptr getelementptr ({}, ptr null, i32 1) to i64)",
+            llvm_type(ty)
+        );
+        let values: Vec<_> = args.iter().map(|arg| self.value(arg)).collect();
+        if matches!(
+            action,
+            Memory::Alloc | Memory::TryAlloc | Memory::Resize | Memory::Copy
+        ) {
+            let count = values.last().expect("the last argument is the count");
+            let is_negative = self.assign(&format!("icmp slt i64 {count}, 0"));
+            self.panic_if(&is_negative, "the number of values is negative", span);
+        }
+        match action {
+            Memory::SizeOf => return Some(size),
+            Memory::Free => {
+                self.line(&format!(
+                    "call void @aion_rt_memory_free(ptr {})",
+                    values[0]
+                ));
+                return None;
+            }
+            Memory::Copy => {
+                let [from, to, count] = &values[..] else {
+                    unreachable!("`copy` takes three arguments");
+                };
+                for pointer in [from, to] {
+                    self.needs_target(pointer, span);
+                }
+                let bytes = self.assign(&format!("mul i64 {count}, {size}"));
+                self.line(&format!(
+                    "call void @aion_rt_memory_copy(ptr {to}, ptr {from}, i64 {bytes})"
+                ));
+                return None;
+            }
+            Memory::Alloc | Memory::TryAlloc | Memory::Resize => {}
+        }
+        let given = match action {
+            Memory::Resize => format!(
+                "@aion_rt_memory_resize(ptr {}, i64 {}, i64 {size})",
+                values[0], values[1]
+            ),
+            _ => format!("@aion_rt_memory_alloc(i64 {}, i64 {size})", values[0]),
+        };
+        let pointer = self.assign(&format!("call ptr {given}"));
+        if action != Memory::TryAlloc {
+            let is_null = self.assign(&format!("icmp eq ptr {pointer}, null"));
+            self.panic_if(&is_null, "out of memory", span);
+        }
+        Some(pointer)
+    }
+
     /// Loads a pointer that is about to be used, which panics if it is null.
     fn follow(&mut self, slot: &str, span: Span) -> String {
         let pointer = self.assign(&format!("load ptr, ptr {slot}"));
@@ -1834,6 +1897,9 @@ impl<'m, 'a> Body<'m, 'a> {
                 list
             }
             ExprKind::Null => "null".to_string(),
+            ExprKind::Memory(action, ty, args) => {
+                return self.memory(*action, *ty, args, expr.span);
+            }
             ExprKind::Address(local, path) => self.locate(&Part::new(*local, path), false),
             ExprKind::Deref(base) => {
                 let pointer = self.value(base);

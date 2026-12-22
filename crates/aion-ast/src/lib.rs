@@ -89,7 +89,11 @@ pub enum ImportKind {
 pub struct Function {
     /// Whether other files may use it.
     pub is_public: bool,
+    /// Whether calls need an `unsafe` block, which its own body then is.
+    pub is_unsafe: bool,
     pub name: Name,
+    /// The names of the types it takes, as in `fn alloc<T>`. Only in the library.
+    pub types: Vec<Name>,
     pub params: Vec<Param>,
     /// The type after `->`, if written.
     pub result: Option<TypeRef>,
@@ -343,6 +347,8 @@ pub enum ExprKind {
         /// are at most two.
         path: Vec<Name>,
         callee: Name,
+        /// The types given to it, as in `alloc::<u8>(4)`.
+        types: Vec<TypeRef>,
         args: Vec<Arg>,
     },
     Field {

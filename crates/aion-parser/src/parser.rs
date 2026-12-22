@@ -230,6 +230,8 @@ impl<'a> Parser<'a> {
         }
         program.functions.push(Function {
             is_public: false,
+            is_unsafe: false,
+            types: Vec::new(),
             name: Name {
                 text: "main".to_string(),
                 span: start,
@@ -250,6 +252,7 @@ impl<'a> Parser<'a> {
         let token = self.peek();
         // What is declared comes after `public` or `private`.
         let kind = match token.kind {
+            TokenKind::Unsafe if !self.is_high() => TokenKind::Fn,
             TokenKind::Public | TokenKind::Private => match self.tokens[self.pos + 1].kind {
                 TokenKind::Struct => TokenKind::Struct,
                 TokenKind::Enum => TokenKind::Enum,
@@ -594,6 +597,11 @@ impl<'a> Parser<'a> {
 
     fn function(&mut self) -> Parse<Function> {
         let is_public = self.visibility()?;
+        let is_unsafe = self.at(&TokenKind::Unsafe);
+        if is_unsafe {
+            let span = self.bump().span;
+            self.low_only(span, "`unsafe` exists")?;
+        }
         self.expect(&TokenKind::Fn)?;
         let start = self.peek().span;
         let mut result = if self.at_result() {
@@ -608,6 +616,11 @@ impl<'a> Parser<'a> {
                 Diagnostic::error(start, message)
                     .with_help(format!("write `fn {}(...) -> {ty}`", name.text)),
             );
+        }
+        let mut types = Vec::new();
+        if self.is_library && self.eat(&TokenKind::Lt) {
+            types.push(self.name("the name of a type")?);
+            self.expect(&TokenKind::Gt)?;
         }
         self.expect(&TokenKind::LParen)?;
         let params = self.list_after(Vec::new(), Self::param)?;
@@ -643,7 +656,9 @@ impl<'a> Parser<'a> {
         };
         Ok(Function {
             is_public,
+            is_unsafe,
             name,
+            types,
             params,
             result,
             throws,
@@ -1511,7 +1526,7 @@ impl<'a> Parser<'a> {
 
     fn name_or_call(&mut self) -> Parse<Expr> {
         let name = self.name("a name")?;
-        if self.continues_with(&TokenKind::LParen) {
+        if self.continues_with(&TokenKind::LParen) || self.at_type_arguments() {
             return self.call(Vec::new(), name);
         }
         Ok(Expr {
@@ -1539,7 +1554,7 @@ impl<'a> Parser<'a> {
                 expr = self.parse_call(expr)?;
                 continue;
             }
-            if self.continues_with(&TokenKind::LParen) {
+            if self.continues_with(&TokenKind::LParen) || self.at_type_arguments() {
                 if let Some(path) = short_path(&expr) {
                     expr = self.call(path, name)?;
                     continue;
@@ -1602,13 +1617,36 @@ impl<'a> Parser<'a> {
         self.at(&TokenKind::DotDot) || self.is_high() && self.at(&TokenKind::Colon)
     }
 
-    /// Parses the arguments of a call, from its `(`.
+    /// Whether the types given to a function come next, as in `alloc::<u8>(4)`.
+    fn at_type_arguments(&self) -> bool {
+        let mut next = self.tokens[self.pos..].iter().map(|token| &token.kind);
+        self.level == Level::Low
+            && [TokenKind::Colon, TokenKind::Colon, TokenKind::Lt]
+                .iter()
+                .all(|kind| next.next() == Some(kind))
+    }
+
+    /// Parses the types and arguments of a call, from its `::` or `(`.
     fn call(&mut self, path: Vec<Name>, callee: Name) -> Parse<Expr> {
         let start = path.first().map_or(callee.span, |first| first.span);
+        let mut types = Vec::new();
+        if self.at_type_arguments() {
+            self.pos += 3;
+            types.push(self.type_ref()?);
+            self.expect(&TokenKind::Gt)?;
+            if !self.at(&TokenKind::LParen) {
+                return Err(self.unexpected("`(`"));
+            }
+        }
         let (args, end) = self.arguments()?;
         Ok(Expr {
             span: start.to(end),
-            kind: ExprKind::Call { path, callee, args },
+            kind: ExprKind::Call {
+                path,
+                callee,
+                types,
+                args,
+            },
         })
     }
 
@@ -1666,7 +1704,9 @@ impl<'a> Parser<'a> {
         let mut args = Vec::new();
         while !self.at(&TokenKind::RParen) {
             let is_named = matches!(self.peek().kind, TokenKind::Ident(_))
-                && self.tokens[self.pos + 1].kind == TokenKind::Colon;
+                && self.tokens[self.pos + 1].kind == TokenKind::Colon
+                // Not `size_of::<u8>()`.
+                && self.tokens[self.pos + 2].kind != TokenKind::Colon;
             let name = if is_named {
                 let name = self.name("a field name")?;
                 self.bump();

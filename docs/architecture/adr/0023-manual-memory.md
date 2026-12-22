@@ -1,6 +1,6 @@
 # ADR 0023: Manual memory at the low level
 
-Status: accepted, 2026-12-22. Pointers and `defer` are implemented; the rest is not yet.
+Status: accepted, 2026-12-22. Arrays and views are not implemented yet.
 
 ## Decision
 
@@ -30,7 +30,8 @@ println(count);        // 2
   need a block `unsafe { }`. Making a pointer and comparing it do not.
 - Reading through `null` stops the program with its line, as other mistakes do. Nothing
   detects a pointer to memory that is already gone.
-- A function that contains `unsafe` can be called normally. It answers for being safe.
+- A function that contains `unsafe` can be called normally. It answers for being safe. One that
+  cannot is declared as `unsafe fn`, and its calls need `unsafe` too.
 
 ### Taking and giving back memory
 

@@ -3302,3 +3302,166 @@ fn only_an_installed_aion_is_updated() {
     assert_eq!(out.status.code(), Some(2));
     assert!(stderr(&out).starts_with("error: unexpected argument `now`\n"));
 }
+
+#[test]
+fn memory_is_taken_and_given_back() {
+    let text = r#"levelDefine: low
+import std.memory
+import std.memory.{alloc, size_of}
+struct Node { value: i32, big: i128, next: *Node }
+struct Stack { values: *i32, count: i64, room: i64 }
+unsafe fn void push(s: *Stack, value: i32) {
+    if s.count == s.room {
+        s.room = s.room * 2 + 1
+        s.values = memory.resize(s.values, s.room)
+    }
+    s.values[s.count] = value
+    s.count += 1
+}
+fn main() {
+    let p: *i32 = memory.alloc::<i32>(4)
+    defer unsafe { memory.free(p) }
+    unsafe {
+        println(p[3])
+        p[0] = 7
+        p[1] = 8
+        memory.copy(p, p + 1, 3)
+        println(p[0]); println(p[1]); println(p[2]); println(p[3])
+    }
+    println(size_of::<Node>())
+    println(memory.size_of::<bool>())
+    println(size_of::<*Node>())
+    var s: Stack = Stack(values: null, count: 0, room: 0)
+    unsafe {
+        for i in 0..1000 { push(&s, i as i32) }
+        var sum: i32 = 0
+        for i in 0..s.count { sum += s.values[i] }
+        println(sum)
+        memory.free(s.values)
+    }
+    var first: *Node = null
+    for i in 0..5 {
+        let n: *Node = alloc::<Node>(1)
+        unsafe { n.value = i as i32; n.next = first }
+        first = n
+    }
+    while first != null {
+        unsafe {
+            println(first.value)
+            let next: *Node = first.next
+            memory.free(first)
+            first = next
+        }
+    }
+    println(memory.try_alloc::<Node>(9000000000000000000) == null)
+    let z: *u8 = alloc::<u8>(0)
+    unsafe { memory.free(z) }
+}
+"#;
+    assert_eq!(
+        output_without_leaks("memory", text),
+        "0\n7\n7\n8\n0\n48\n1\n8\n499500\n4\n3\n2\n1\n0\ntrue\n"
+    );
+    let start =
+        "levelDefine: low\nimport std.memory\nfn main() {\nlet none: *u8 = null\nunsafe {\n";
+    for (name, body, message) in [
+        (
+            "memory_out",
+            "memory.alloc::<u8>(9000000000000000000)",
+            "out of memory",
+        ),
+        (
+            "memory_less",
+            "memory.alloc::<u8>(-1)",
+            "the number of values is negative",
+        ),
+        (
+            "memory_null",
+            "memory.copy(none, none, 1)",
+            "the pointer is `null`",
+        ),
+    ] {
+        assert_program_panics(
+            name,
+            &format!("{start}{body}\n}}\n}}"),
+            "",
+            &format!("{message} at t.aion:6:1"),
+        );
+    }
+}
+
+#[test]
+fn calls_that_change_variables_keep_the_order() {
+    let text = r#"levelDefine: low
+struct S { p: *i32, n: i32 }
+fn i32 swap(q: **i32, y: *i32) {
+    unsafe { *q = y }
+    return 0
+}
+fn i32 set(x: *i32, value: i32) {
+    unsafe { *x = value }
+    return value
+}
+fn main() {
+    var x: i32 = 1
+    var y: i32 = 2
+    var p: *i32 = &x
+    unsafe { println(p[swap(&p, &y)]) }
+    println(p == &y)
+    var s: S = S(p: &x, n: 5)
+    unsafe { println(s.p[swap(&s.p, &y)]) }
+    println(s.p == &y)
+    println(s.n + set(&s.n, 10) + s.n)
+    let l: list[i32] = [x, set(&x, 7), x]
+    println(l[0]); println(l[1]); println(l[2])
+    x += set(&x, 100)
+    println(x)
+}
+"#;
+    assert_eq!(
+        output_without_leaks("pointer_order", text),
+        "1\ntrue\n1\ntrue\n25\n1\n7\n7\n107\n"
+    );
+}
+
+#[test]
+fn memory_functions_check_their_types() {
+    let start = "levelDefine: low\nimport std.memory\nimport std.string\n\
+                 unsafe fn void f() { }\nfn main() {\nlet a: *i32 = null\n";
+    for (body, message) in [
+        ("f()", "calling `f` needs `unsafe`"),
+        ("memory.free(a)", "calling `free` needs `unsafe`"),
+        ("memory.alloc(3)", "nothing tells the type for `alloc`"),
+        (
+            "let b: *i32 = memory.alloc::<u8>(3)",
+            "expected `*i32`, found `*u8`",
+        ),
+        (
+            "memory.alloc::<string>(3)",
+            "a pointer cannot lead to `string`",
+        ),
+        ("memory.alloc::<u8>(true)", "expected `i64`, found `bool`"),
+        (
+            "unsafe { memory.free(3) }",
+            "expected a pointer, found `i32`",
+        ),
+        (
+            "unsafe { memory.copy(a, a as *u8, 1) }",
+            "expected `*i32`, found `*u8`",
+        ),
+        (
+            "unsafe { memory.copy(a, a) }",
+            "`copy` takes 3 arguments, but 2 were given",
+        ),
+        ("unsafe { f::<u8>() }", "`f` does not take a type"),
+    ] {
+        let dir = workdir("memory_types");
+        fs::write(dir.join("t.aion"), format!("{start}{body}\n}}")).unwrap();
+        let out = aion(&dir, &["check", "t.aion"]);
+        assert_eq!(
+            stderr(&out).lines().next(),
+            Some(&*format!("error: {message}")),
+            "{body}"
+        );
+    }
+}

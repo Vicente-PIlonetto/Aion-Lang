@@ -5,6 +5,7 @@ mod generics;
 mod items;
 mod lists;
 mod maps;
+mod memory;
 mod pointers;
 mod results;
 mod structs;
@@ -175,6 +176,8 @@ struct Checker<'a> {
     unchecked_pointers: Vec<(usize, Span, Type)>,
     /// Whether the current statement is in an `unsafe` block.
     in_unsafe: bool,
+    /// What the name of a type means in the function of the library that takes it.
+    type_argument: Option<(&'a str, Type)>,
     /// The errors of modules already visited.
     reported: Vec<(usize, Diagnostic)>,
     /// The errors of the current module.
@@ -241,6 +244,7 @@ impl<'a> Checker<'a> {
             has_fields: false,
             unchecked_pointers: Vec::new(),
             in_unsafe: false,
+            type_argument: None,
             empty_lists: EmptyLists::default(),
             errors: Vec::new(),
             reported: Vec::new(),
@@ -320,7 +324,7 @@ impl<'a> Checker<'a> {
         is_print(name)
             || matches!(
                 self.item_named(name),
-                Some(Item::Function(_) | Item::Generic(_))
+                Some(Item::Function(_) | Item::Generic(_) | Item::Memory(..))
             )
     }
 
@@ -383,6 +387,7 @@ impl<'a> Checker<'a> {
         self.returns_value = false;
         self.skipped_return = false;
         self.has_finally = false;
+        self.in_unsafe = function.is_unsafe;
 
         let (statements, completes) = self.block(&function.body);
         self.finish_result(function);
@@ -1067,12 +1072,27 @@ impl<'a> Checker<'a> {
             ast::ExprKind::Binary { op, lhs, rhs } => {
                 self.binary(*op, lhs, rhs, wanted, expr.span)?
             }
-            ast::ExprKind::Call { path, callee, args } if path.is_empty() => {
-                self.call(callee, args, expr.span)?
+            ast::ExprKind::Call {
+                path,
+                callee,
+                types,
+                args,
+            } if !types.is_empty() => {
+                let item = self.takes_type(path, callee);
+                let Some(Item::Memory(module, position)) = item else {
+                    let name = &callee.text;
+                    self.error(types[0].name.span, format!("`{name}` does not take a type"));
+                    self.unused_arguments(args);
+                    return None;
+                };
+                self.call_memory(module, position, types.first(), args, expr.span)?
             }
-            ast::ExprKind::Call { path, callee, args } => {
-                self.call_by_path(path, callee, args, expr.span)?
-            }
+            ast::ExprKind::Call {
+                path, callee, args, ..
+            } if path.is_empty() => self.call(callee, args, expr.span)?,
+            ast::ExprKind::Call {
+                path, callee, args, ..
+            } => self.call_by_path(path, callee, args, expr.span)?,
             ast::ExprKind::Field { base, name } => self.field(base, name, expr.span)?,
             ast::ExprKind::List(elements) => self.list(elements, wanted, expr.span)?,
             ast::ExprKind::Map { keys, values } => self.map(keys, values, wanted, expr.span)?,
@@ -1426,6 +1446,7 @@ impl<'a> Checker<'a> {
         match item {
             Item::Function(id) => self.call_function(id, name, args, span),
             Item::Generic(id) => self.call_generic(id, name, args, span),
+            Item::Memory(module, position) => self.call_memory(module, position, None, args, span),
             Item::Struct(id) => self.construct(id, args, span),
         }
     }
@@ -1560,6 +1581,9 @@ impl<'a> Checker<'a> {
         span: Span,
     ) -> Option<(hir::ExprKind, Type)> {
         let signature = self.signatures[id.0].clone();
+        if self.bodies[id.0].function.is_unsafe {
+            self.needs_unsafe(span, &format!("calling `{name}`"));
+        }
         let args = &self.with_defaults(self.bodies[id.0].function, name, args, span)?;
         let args = self.typed_arguments(name, args, &signature.params, span)?;
         Some((

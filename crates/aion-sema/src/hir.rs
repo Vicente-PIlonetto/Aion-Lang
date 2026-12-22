@@ -124,6 +124,17 @@ pub struct ListId(pub usize);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct MapId(pub usize);
 
+/// What the functions of `std.memory` do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Memory {
+    Alloc,
+    TryAlloc,
+    Free,
+    Resize,
+    Copy,
+    SizeOf,
+}
+
 /// An index into `Program::pointers`. Each type pointed to has a single one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct PointerId(pub usize);
@@ -361,6 +372,8 @@ pub enum ExprKind {
     Deref(Box<Expr>),
     /// A pointer to a variable or to the part of it that `path` leads to.
     Address(LocalId, Vec<Step>),
+    /// A function of `std.memory`, for values of this type.
+    Memory(Memory, Type, Vec<Expr>),
     /// A pointer moved by so many values, backwards if the last part is true.
     Offset(Box<Expr>, Index, bool),
     /// Whether the error in a variable is the element of a list of this type.
@@ -484,9 +497,10 @@ impl Expr {
                 children
             }
             ExprKind::Struct(fields) => fields.iter().map(|(_, value)| value).collect(),
-            ExprKind::Call(_, values) | ExprKind::List(values) | ExprKind::Concat(values) => {
-                values.iter().collect()
-            }
+            ExprKind::Call(_, values)
+            | ExprKind::Memory(_, _, values)
+            | ExprKind::List(values)
+            | ExprKind::Concat(values) => values.iter().collect(),
             ExprKind::Change { path, change, .. } => {
                 let mut children: Vec<_> = path.iter().filter_map(Step::expr).collect();
                 match &**change {
@@ -509,6 +523,12 @@ impl Expr {
     pub fn has_change(&self) -> bool {
         matches!(self.kind, ExprKind::Change { .. })
             || self.children().into_iter().any(Expr::has_change)
+    }
+
+    /// Whether evaluating this calls a function, which can change what a pointer leads to
+    /// and variables whose address was taken.
+    pub fn has_call(&self) -> bool {
+        matches!(self.kind, ExprKind::Call(..)) || self.children().into_iter().any(Expr::has_call)
     }
 }
 

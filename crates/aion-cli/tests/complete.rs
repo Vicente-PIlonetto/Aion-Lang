@@ -204,7 +204,7 @@ fn offers_modules_and_what_they_share() {
     assert_eq!(own(&dir, "import |"), ["shapes", "std", "tools"]);
     assert_eq!(
         own(&dir, "import std.|\nprint(1)\n"),
-        ["env", "io", "string"]
+        ["env", "io", "memory", "string"]
     );
     assert_eq!(own(&dir, "import shapes.|"), ["round"]);
     assert_eq!(own(&dir, "import shapes.round.|"), ["circle"]);

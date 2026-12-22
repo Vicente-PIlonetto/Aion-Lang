@@ -21,7 +21,7 @@ import         = "import", path,
 path           = identifier, { ".", identifier } ;
 
 (* A function without a type gives nothing. *)
-function       = [ visibility ], "fn", [ type ], identifier, "(", [ parameters ], ")", [ "throws" ], block ;
+function       = [ visibility ], [ "unsafe" ], "fn", [ type ], identifier, "(", [ parameters ], ")", [ "throws" ], block ;
 
 (* What is private, as everything is by default, can only be used in its own file. *)
 visibility     = "public" | "private" ;
@@ -88,7 +88,8 @@ map            = "{", [ entry, { ",", entry }, [ "," ] ], "}" ;
                                      (* not directly after "if", "while", "match" or "in",
                                         except in high-level files *)
 entry          = expression, ":", expression ;
-call           = [ identifier, ".", [ identifier, "." ] ], identifier, arguments ;
+call           = [ identifier, ".", [ identifier, "." ] ], identifier,
+                 [ ":", ":", "<", type, ">" ], arguments ;       (* types only at the low level *)
 arguments      = "(", [ argument, { ",", argument }, [ "," ] ], ")" ;
 argument       = [ identifier, ":" ], expression ;
 

@@ -321,12 +321,26 @@ impl Checker<'_> {
     }
 
     fn describe(&self, name: &str, item: Item) -> Completion {
+        if let Item::Memory(module, position) = item {
+            let function = &self.modules[module].program.functions[position];
+            let params = function.params.iter().map(|param| {
+                let ty = param.ty.as_ref().map(ToString::to_string);
+                format!("{}: {}", param.name.text, ty.unwrap_or_default())
+            });
+            let params: Vec<_> = params.collect();
+            let result = function.result.as_ref().map(ToString::to_string);
+            let result = result.filter(|ty| ty != "void");
+            let params = format!("<{}>({})", function.types[0].text, params.join(", "));
+            let detail = format!("fn {}", self.declared(name, &params, result.as_deref()));
+            return Completion::new(name, "function", detail).called(!function.params.is_empty());
+        }
         let (function, signature) = match item {
             Item::Function(id) => (self.bodies[id.0].function, &self.signatures[id.0]),
             Item::Generic(id) => {
                 let generic = &self.generics[id.0];
                 (generic.body.function, &generic.signature)
             }
+            Item::Memory(..) => unreachable!("described above"),
             Item::Struct(id) => {
                 let noun = self.structs[id.0].noun();
                 let item = Completion::new(name, noun, format!("{noun} {name}"));

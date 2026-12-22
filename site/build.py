@@ -51,6 +51,7 @@ BY_LEVEL = [*LESSONS, "libraries"]
 # Lessons about what the other levels do not have.
 ONLY_LOW = ["pointers"]
 LIBRARIES = ["std-env", "std-io", "std-string"]
+ONLY_LOW_LIBRARIES = ["std-memory"]
 # The tabs at the top. Each has its own list of pages at the side.
 TABS = {
     "docs": DOCS,
@@ -61,7 +62,8 @@ TABS = {
         ("In short", [f"syntax-{level}"]))],
     "libraries": [section for level in LEVELS for section in (
         ("Start here", [f"libraries-{level}"]),
-        ("Standard library", [f"{name}-{level}" for name in LIBRARIES]))],
+        ("Standard library", [f"{name}-{level}" for name in sorted(
+            LIBRARIES + (ONLY_LOW_LIBRARIES if level == "low" else []))]))],
 }
 
 
@@ -238,7 +240,7 @@ def slug(text):
 def level_of(name):
     """The level that a page is about, or `None`."""
     subject, _, level = name.rpartition("-")
-    return level if subject in {*BY_LEVEL, *ONLY_LOW, *LIBRARIES, "syntax"} else None
+    return level if subject in {*BY_LEVEL, *ONLY_LOW, *LIBRARIES, *ONLY_LOW_LIBRARIES, "syntax"} else None
 
 
 def link_target(target):
@@ -480,7 +482,8 @@ def level_switch(name):
         state = ' aria-current="page"' if other == level else ""
         # What only one level has leads to the first page of the others.
         page = f"{subject}-{other}"
-        page = page if page in PAGES else f"{LESSONS[0]}-{other}"
+        first = "libraries" if subject.startswith("std-") else LESSONS[0]
+        page = page if page in PAGES else f"{first}-{other}"
         links.append(f'<a href="{page}.html"{state}>{other.capitalize()}</a>')
     return f'<nav class="levels" aria-label="Level of this page">{"".join(links)}</nav>'
 

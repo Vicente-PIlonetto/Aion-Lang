@@ -8,6 +8,10 @@ A library is a set of functions that a program can import. The standard library 
 | [`std.io`](std-io.md) | The keyboard and files |
 | [`std.string`](std-string.md) | Text |
 
+<!-- low -->
+
+Only this level has [`std.memory`](std-memory-low.md), to take memory and give it back.
+
 <!-- medium low -->
 
 At this level, strings need `import std.string`.

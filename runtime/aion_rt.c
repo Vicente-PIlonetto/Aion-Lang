@@ -500,6 +500,42 @@ AionString *aion_rt_string_from_bool(int32_t value) {
     return new_string(value ? "true" : "false", length, length);
 }
 
+/* Comes before what `memory.alloc` gives, and keeps it aligned for any type. */
+typedef struct {
+    _Alignas(16) size_t size;
+} MemoryBlock;
+
+/* Resizes a block, or makes a new one if there is none. What is new is zero. */
+void *aion_rt_memory_resize(void *pointer, int64_t count, int64_t size) {
+    MemoryBlock *block = pointer ? (MemoryBlock *)pointer - 1 : NULL;
+    size_t old_size = block ? block->size : 0;
+    if (size > 0 && count > (PTRDIFF_MAX - (int64_t)sizeof(MemoryBlock)) / size) return NULL;
+    size_t new_size = (size_t)count * (size_t)size;
+    size_t whole = sizeof(MemoryBlock) + new_size;
+    MemoryBlock *result = block ? realloc(block, whole) : calloc(1, whole);
+    if (!result) return NULL;
+    if (!block) COUNT_OBJECT(1);
+    result->size = new_size;
+    if (block && new_size > old_size) {
+        memset((char *)(result + 1) + old_size, 0, new_size - old_size);
+    }
+    return result + 1;
+}
+
+void *aion_rt_memory_alloc(int64_t count, int64_t size) {
+    return aion_rt_memory_resize(NULL, count, size);
+}
+
+void aion_rt_memory_free(void *pointer) {
+    if (!pointer) return;
+    COUNT_OBJECT(-1);
+    free((MemoryBlock *)pointer - 1);
+}
+
+void aion_rt_memory_copy(void *to, const void *from, int64_t size) {
+    memmove(to, from, (size_t)size);
+}
+
 /* `null`, or the address as in `0x7ffe`. */
 static int format_pointer(void *pointer, char *text, size_t size) {
     if (!pointer) return snprintf(text, size, "null");

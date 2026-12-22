@@ -37,7 +37,9 @@ fn show(e: &Expr) -> String {
         ExprKind::Binary { op, lhs, rhs } => {
             format!("({} {} {})", op.symbol(), show(lhs), show(rhs))
         }
-        ExprKind::Call { path, callee, args } => {
+        ExprKind::Call {
+            path, callee, args, ..
+        } => {
             let args: Vec<String> = args
                 .iter()
                 .map(|arg| match &arg.name {
@@ -1179,4 +1181,30 @@ fn pointers_are_only_for_the_low_level() {
             "{text}"
         );
     }
+}
+
+#[test]
+fn functions_can_be_unsafe_and_take_types() {
+    let program = parse("levelDefine: low\npublic unsafe fn i32 f() { }\nunsafe fn g() { }\nfn main() { h(m.a::<*u8>(1), b::<u8>()) }").unwrap();
+    let is_unsafe: Vec<_> = program.functions.iter().map(|f| f.is_unsafe).collect();
+    assert_eq!(is_unsafe, [true, true, false]);
+    let Stmt::Expr(Expr {
+        kind: ExprKind::Call { args, .. },
+        ..
+    }) = &program.functions[2].body.statements[0]
+    else {
+        panic!("a call was expected");
+    };
+    let types: Vec<_> = args
+        .iter()
+        .map(|arg| match &arg.value.kind {
+            ExprKind::Call { types, .. } => types[0].to_string(),
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    assert_eq!(types, ["*u8", "u8"]);
+    assert_eq!(
+        errors("unsafe fn f() { }"),
+        ["`unsafe` exists only in low-level files"]
+    );
 }

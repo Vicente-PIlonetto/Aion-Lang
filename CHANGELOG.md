@@ -8,6 +8,9 @@
   --check` only looks for one.
 - Pointers in low-level files: `*T`, `&x`, `*p`, `p[i]` and `null`. Using what they lead to needs an
   `unsafe` block, and doing so through `null` stops the program with its line.
+- `std.memory` for low-level files, to take memory and give it back: `alloc::<T>(count)`,
+  `try_alloc`, `free`, `resize`, `copy` and `size_of::<T>()`.
+- `unsafe fn` for functions that only an `unsafe` block can call.
 - `defer` in low-level files, which runs a statement when its block ends, however it ends.
 - The site has one tab to learn the language and one for the libraries. Both only list the pages of
   the level chosen at the top.

@@ -89,7 +89,7 @@ fn i32 sum(limit: i32) {
 7
 ```
 
-The low level also has [pointers](pointers.md). Memory that the program takes and gives back itself is planned, and does not exist yet.
+The low level also has [pointers](pointers.md). With [`std.memory`](std-memory-low.md), a program takes memory and gives it back itself.
 
 ## Use them together
 

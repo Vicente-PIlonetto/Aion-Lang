@@ -18,10 +18,13 @@ impl Checker<'_> {
     /// Reports what only an `unsafe` block can do, unless this is one.
     pub(super) fn needs_unsafe(&mut self, span: Span, what: &str) {
         if !self.in_unsafe {
-            self.diagnostics.push(
-                Diagnostic::error(span, format!("{what} needs `unsafe`"))
-                    .with_help("put it in a block, as in `unsafe { ... }`"),
-            );
+            let help = if self.is_low() {
+                "put it in a block, as in `unsafe { ... }`"
+            } else {
+                "only low-level files have it, so do this in a function of one"
+            };
+            self.diagnostics
+                .push(Diagnostic::error(span, format!("{what} needs `unsafe`")).with_help(help));
         }
     }
 

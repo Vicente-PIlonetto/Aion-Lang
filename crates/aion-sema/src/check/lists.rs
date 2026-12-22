@@ -198,7 +198,9 @@ impl<'a> Checker<'a> {
     /// expression is something else.
     pub(super) fn append(&mut self, expr: &ast::Expr) -> Option<Option<hir::Stmt>> {
         let (variable, steps, args) = match &expr.kind {
-            ast::ExprKind::Call { path, callee, args } if callee.text == APPEND => {
+            ast::ExprKind::Call {
+                path, callee, args, ..
+            } if callee.text == APPEND => {
                 let (variable, fields) = path.split_first()?;
                 let steps = fields.iter().map(StepRef::Field).collect();
                 (variable.clone(), steps, args)

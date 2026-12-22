@@ -28,6 +28,8 @@ pub(super) enum Item {
     Function(FunctionId),
     /// A function that leaves out the type of a parameter.
     Generic(GenericId),
+    /// A function of the library that takes a type, by its place there.
+    Memory(usize, usize),
     Struct(StructId),
 }
 
@@ -174,7 +176,9 @@ impl<'a> Checker<'a> {
                 function,
                 version: None,
             };
-            let item = if is_generic(function) {
+            let item = if !function.types.is_empty() {
+                Item::Memory(self.module, position)
+            } else if is_generic(function) {
                 self.generics.push(Generic::new(body));
                 Item::Generic(GenericId(self.generics.len() - 1))
             } else {
@@ -327,6 +331,7 @@ impl<'a> Checker<'a> {
         match item {
             Item::Function(id) => self.bodies[id.0].function.is_public,
             Item::Generic(id) => self.generics[id.0].body.function.is_public,
+            Item::Memory(..) => true,
             Item::Struct(id) => self.structs[id.0].is_public,
         }
     }
@@ -597,6 +602,11 @@ impl<'a> Checker<'a> {
 
     /// Resolves a type without looking at the `*` before it.
     fn resolve_direct(&mut self, ty: &ast::TypeRef) -> Option<Type> {
+        if let Some((name, given)) = self.type_argument {
+            if ty.name.text == name {
+                return Some(given);
+            }
+        }
         let name = &ty.name;
         if name.text == MARKER {
             self.complete_types(ty.module.as_ref());
@@ -665,7 +675,7 @@ impl<'a> Checker<'a> {
         };
         match item {
             Item::Struct(id) => Some(Type::Struct(id)),
-            Item::Function(_) | Item::Generic(_) => {
+            Item::Function(_) | Item::Generic(_) | Item::Memory(..) => {
                 self.error(
                     name.span,
                     format!("`{}` is a function, not a type", name.text),
