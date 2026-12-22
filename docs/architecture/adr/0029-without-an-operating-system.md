@@ -48,7 +48,7 @@ var ticks: u64 = 0;
   runs before the program.
 - Only the functions of the same file see them. Others go through a function.
 - Reading or changing a `var` needs `unsafe`, since an interrupt or a thread may do so at the same
-  time. A `let` never changes, so it does not.
+  time. A `let` never changes, so it does not, unless it has a view, whose elements can change.
 - A variable that an interrupt changes is read with `memory.read_volatile(&ticks)`.
 
 ### Panics

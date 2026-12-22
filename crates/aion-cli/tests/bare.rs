@@ -411,6 +411,18 @@ fn main() {
 fn wrong_variables_outside_functions_are_errors() {
     let cases = [
         (
+            "let x: []u8 = b\"hi\";\nfn main() { x[0] = 65; }",
+            "using `x`, which all functions share, needs `unsafe`",
+        ),
+        (
+            "let x: []u8 = b\"hi\";\nfn main() { let y: []u8 = x; }",
+            "using `x`, which all functions share, needs `unsafe`",
+        ),
+        (
+            "struct S { v: []u8 }\nlet x: [S; 1] = [S(v: b\"hi\")];\nfn main() { x[0].v[0] = 65; }",
+            "using `x`, which all functions share, needs `unsafe`",
+        ),
+        (
             "var x: i32 = 1;\nfn main() { println(x); }",
             "using `x`, which all functions share, needs `unsafe`",
         ),

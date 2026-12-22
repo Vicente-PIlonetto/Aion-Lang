@@ -291,10 +291,10 @@ impl Checker<'_> {
             span: variable.span,
         };
         if let Some(LocalKind::Global { is_mutable }) = binding.map(|binding| binding.kind) {
-            if is_mutable {
+            let ty = self.innermost_pointee(local_type);
+            if is_mutable || self.has_view(ty) {
                 self.needs_unsafe_for_global(&variable.text, variable.span);
             }
-            let ty = self.innermost_pointee(local_type);
             place.steps.push((Step::Deref(variable.span), ty));
         }
         for step in steps {

@@ -150,6 +150,20 @@ impl<'a> Checker<'a> {
         }
     }
 
+    /// Whether a value has a view in it, through which even a `let` leads to shared values that
+    /// can change.
+    pub(super) fn has_view(&self, ty: Type) -> bool {
+        match ty {
+            Type::View(_) => true,
+            Type::Array(id) => self.has_view(self.arrays[id.0].0),
+            Type::Struct(id) => {
+                let mut fields = self.structs[id.0].fields.iter();
+                fields.any(|field| field.ty.is_some_and(|ty| self.has_view(ty)))
+            }
+            _ => false,
+        }
+    }
+
     pub(super) fn needs_unsafe_for_global(&mut self, name: &str, span: Span) {
         self.needs_unsafe(span, &format!("using `{name}`, which all functions share,"));
     }
@@ -162,7 +176,7 @@ impl<'a> Checker<'a> {
         is_mutable: bool,
         span: Span,
     ) -> Option<hir::Expr> {
-        if is_mutable {
+        if is_mutable || self.has_view(self.innermost_pointee(pointer)) {
             self.needs_unsafe_for_global(name, span);
         }
         let address = hir::Expr {
