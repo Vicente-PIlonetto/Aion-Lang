@@ -1,0 +1,62 @@
+levelDefine: low
+
+import std.memory
+
+// A list where each node leads to the next one.
+struct Node {
+    value: i32
+    next: *Node
+}
+
+fn *Node add(first: *Node, value: i32) {
+    unsafe {
+        let node: *Node = memory.alloc::<Node>(1);
+        *node = Node(value: value, next: first);
+        return node;
+    }
+}
+
+fn *Node reversed(first: *Node) {
+    var result: *Node = null;
+    var node: *Node = first;
+    while node != null {
+        unsafe {
+            let next: *Node = node.next;
+            node.next = result;
+            result = node;
+            node = next;
+        }
+    }
+    return result;
+}
+
+fn show(first: *Node) {
+    var node: *Node = first;
+    while node != null {
+        unsafe {
+            print("{node.value} -> ");
+            node = node.next;
+        }
+    }
+    println("null");
+}
+
+fn free_all(first: *Node) {
+    var node: *Node = first;
+    while node != null {
+        unsafe {
+            let next: *Node = node.next;
+            memory.free(node);
+            node = next;
+        }
+    }
+}
+
+fn main() {
+    var list_start: *Node = null;
+    for n in 1..=4 { list_start = add(list_start, n * 10); }
+    show(list_start);
+    list_start = reversed(list_start);
+    show(list_start);
+    free_all(list_start);
+}

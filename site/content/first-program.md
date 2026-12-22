@@ -192,3 +192,5 @@ aion build hello.aion
 ```
 
 The file in `build` is a native executable. It runs without AION installed.
+
+After the first pages about the language, try the [activities](practice-basics.md), or read some [whole programs](examples.md).

@@ -1,0 +1,47 @@
+# The Game of Life: a cell lives on with 2 or 3 neighbors, and is born with 3.
+size = 6
+cells: list[list[bool]] = []
+for y in 0..size:
+    row: list[bool] = []
+    for x in 0..size: row.append(false)
+    cells.append(row)
+
+# A glider, which moves down and to the right.
+cells[0][1] = true
+cells[1][2] = true
+cells[2][0] = true
+cells[2][1] = true
+cells[2][2] = true
+
+for turn in 0..3:
+    println("Turn {turn}")
+    show(cells)
+    cells = step(cells)
+
+fn show(cells: list[list[bool]]):
+    for row in cells:
+        for cell in row:
+            if cell: print("# ")
+            else: print(". ")
+        println("")
+
+fn neighbors(cells: list[list[bool]], x: int, y: int) -> int:
+    count = 0
+    for down in -1..=1:
+        for right in -1..=1:
+            row = y + down
+            column = x + right
+            is_self = down == 0 and right == 0
+            is_inside = row >= 0 and row < len(cells) and column >= 0 and column < len(cells)
+            if is_inside and not is_self and cells[row][column]:
+                count += 1
+    return count
+
+fn step(cells: list[list[bool]]) -> list[list[bool]]:
+    # Lists are copied, so `cells` stays as it was while `next` changes.
+    next = cells
+    for y in 0..len(cells):
+        for x in 0..len(cells):
+            count = neighbors(cells, x, y)
+            next[y][x] = count == 3 or cells[y][x] and count == 2
+    return next

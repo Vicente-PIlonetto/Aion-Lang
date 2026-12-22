@@ -1,0 +1,365 @@
+# Examples
+
+Whole programs, from the folder [`examples`](https://github.com/Vicente-PIlonetto/Aion-Lang/tree/main/examples) of the repository. Download it, start one with `aion run examples/primes.aion`, and change it to see what happens.
+
+<!-- high -->
+
+## Fibonacci
+
+A sequence, joined into one line of text.
+
+```aion from=examples/fibonacci.aion
+```
+
+```output
+0 1 1 2 3 5 8 13 21 34
+```
+
+## Values of any type
+
+A struct, an enum and functions that take types in brackets.
+
+```aion from=examples/generics.aion
+```
+
+```output
+Pair(left: 30, right: "age")
+ages: 41
+prices: 2.5
+empty: nothing
+```
+
+## Guess the number
+
+A game that reads from the keyboard and survives answers that are no numbers.
+
+```aion from=examples/guess.aion
+```
+
+```input
+50
+abc
+25
+37
+```
+
+```output
+I am thinking of a number from 1 to 100.
+Your guess: Lower.
+Your guess: `abc` is not a number.
+Your guess: Higher.
+Your guess: Yes! It took 3 guesses.
+```
+
+## Things to do
+
+A list of structs that commands change.
+
+```aion from=examples/tasks.aion
+```
+
+```input
+add buy bread
+add call Bia
+done 1
+done 9
+list
+quit
+```
+
+```output
+> > > > Sorry: there is no task 9
+> 1. [x] buy bread
+2. [ ] call Bia
+> 
+```
+
+## Count words
+
+A map from each word to how often it is there.
+
+```aion from=examples/word_count.aion
+```
+
+```output
+the: 4
+saw: 2
+dog: 2
+```
+
+## Bank account
+
+Errors that say why something is refused.
+
+```aion from=examples/bank.aion
+```
+
+```output
+Took 30, 70 left
+Refused 90: Ana has only 70
+Refused -5: the amount must be positive
+Took 70, 0 left
+```
+
+## Game of Life
+
+Lists inside a list, and functions that work on them.
+
+```aion from=examples/life.aion
+```
+
+```output
+Turn 0
+. # . . . . 
+. . # . . . 
+# # # . . . 
+. . . . . . 
+. . . . . . 
+. . . . . . 
+Turn 1
+. . . . . . 
+# . # . . . 
+. # # . . . 
+. # . . . . 
+. . . . . . 
+. . . . . . 
+Turn 2
+. . . . . . 
+. . # . . . 
+# . # . . . 
+. # # . . . 
+. . . . . . 
+. . . . . . 
+```
+
+## Primes
+
+A function called in a loop.
+
+```aion from=examples/primes.aion
+```
+
+```output
+2
+3
+5
+7
+11
+13
+17
+19
+23
+29
+10
+```
+
+## Grades
+
+Reads numbers until an empty line, and adds their average to a file.
+
+```aion from=examples/input.aion
+```
+
+```input
+Ana
+8
+9.5
+ten
+7
+
+```
+
+```output
+Your name: Grades of Ana, one on each line. An empty line ends them.
+cannot convert "ten" to `float`
+Average: 8.166666666666666
+```
+
+## In short: hello
+
+The smallest program.
+
+```aion from=examples/hello.aion
+```
+
+```output
+Hello, AION!
+```
+
+## In short: expressions
+
+Calculations and what comes first in them.
+
+```aion from=examples/expressions.aion
+```
+
+```output
+7
+9
+3.5
+-4
+1
+1280
+true
+false
+Olá, {mundo} 🦅
+```
+
+## In short: numbers
+
+Sizes of numbers and how they convert.
+
+```aion from=examples/numbers.aion
+```
+
+```output
+160
+97.7
+97
+```
+
+## In short: strings
+
+Values inside texts.
+
+```aion from=examples/strings.aion
+```
+
+```output
+Hello, AION! 6 * 7 = 42
+================
+3... 2... 1... go!
+```
+
+## In short: functions
+
+Parameters, results and functions that call themselves.
+
+```aion from=examples/functions.aion
+```
+
+```output
+43
+false
+```
+
+## In short: lists
+
+Lists, and going through them.
+
+```aion from=examples/lists.aion
+```
+
+```output
+Ana: 8.25 from [9.0, 7.5]
+Bia: 9.0 from [8.0, 10.0]
+```
+
+## In short: structs
+
+Values with named parts.
+
+```aion from=examples/structs.aion
+```
+
+```output
+small: radius 0.5 at (1.0, 2.0)
+large: radius 2.0 at (11.0, 2.0)
+```
+
+## In short: enums
+
+Values that are one of several things.
+
+```aion from=examples/enums.aion
+```
+
+```output
+a circle, 3.0 wide
+a rectangle of 2.0 by 3.0
+nothing
+```
+
+## In short: errors
+
+Errors that a program handles.
+
+```aion from=examples/errors.aion
+```
+
+```output
+10 for 2: 5.0 each
+10 for 0: nobody to share with
+7 for 2: 3.5 each
+7 for 0: nobody to share with
+```
+
+The folder also has a program in [several files](https://github.com/Vicente-PIlonetto/Aion-Lang/tree/main/examples/modules).
+
+<!-- medium -->
+
+## Sort numbers
+
+Insertion sort, written out.
+
+```aion from=examples/medium/sort.aion
+```
+
+```output
+[42, 7, 19, 3, 25]
+[3, 7, 19, 25, 42]
+```
+
+## Calculator
+
+Works out expressions, does `*` before `+`, and says what is wrong with the bad ones.
+
+```aion from=examples/medium/calculator.aion
+```
+
+```output
+2 + 3 * 4 = 14.0
+10 / 4 - 1 = 1.5
+8 / 0: cannot divide by zero
+2 +: a number is missing
+```
+
+<!-- low -->
+
+## Stack
+
+Memory that grows with `memory.resize`, and `defer` to give it back.
+
+```aion from=examples/low/stack.aion
+```
+
+```output
+6 items in room for 12
+36 25 16 9 4 1 
+```
+
+## Linked list
+
+Structs that lead to each other through pointers.
+
+```aion from=examples/low/linked_list.aion
+```
+
+```output
+40 -> 30 -> 20 -> 10 -> null
+10 -> 20 -> 30 -> 40 -> null
+```
+
+## Checksum
+
+Goes through bytes with a view.
+
+```aion from=examples/low/checksum.aion
+```
+
+```output
+300286872
+300417945
+```
+
+The folder also has [small kernels](https://github.com/Vicente-PIlonetto/Aion-Lang/tree/main/examples/kernel) that run [without a system](kernels.md).

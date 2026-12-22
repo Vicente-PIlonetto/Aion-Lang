@@ -13,6 +13,11 @@ The words after "```aion" say what an example is:
   error         a program the compiler must reject
   panic         a program that must panic
   file=NAME     one file of a program; the first is the main one. A block "```c" can be one too
+  from=PATH     the program in a file of the repository. The block itself is empty
+  predict       a program whose result the reader has to guess
+  solution      the answer to an exercise, hidden until the reader asks for it
+
+A block "```hint" is hidden too.
 
 A lesson is one file that makes a page for each level. A line such as `<!-- medium low -->`
 says which levels the text after it is for, and `<!-- all -->` ends that.
@@ -47,9 +52,13 @@ DOCS = [
     ("The project", ["name", "branding", "roadmap", "changelog", "decisions"]),
 ]
 # Files that hold a page for each level, with markers for what is not in all.
-BY_LEVEL = [*LESSONS, "libraries"]
+BY_LEVEL = [*LESSONS, "libraries", "practice-basics", "practice-data", "examples"]
 # Lessons about what the other levels do not have.
-ONLY_LOW = ["pointers", "arrays", "c-and-rust"]
+LOW_LESSONS = ["pointers", "arrays", "c-and-rust", "kernels"]
+# Activities, and programs to read.
+PRACTICE = ["practice-basics", "practice-data"]
+LOW_PRACTICE = ["practice-memory"]
+ONLY_LOW = LOW_LESSONS + LOW_PRACTICE
 LIBRARIES = ["std-env", "std-io", "std-string"]
 ONLY_LOW_LIBRARIES = ["std-memory"]
 # The tabs at the top. Each has its own list of pages at the side.
@@ -58,7 +67,9 @@ TABS = {
     "learn": [section for level in LEVELS for section in (
         ("Start here", [f"first-program-{level}"]),
         ("The language", [f"{name}-{level}" for name in
-                          LESSONS[1:] + (ONLY_LOW if level == "low" else [])]),
+                          LESSONS[1:] + (LOW_LESSONS if level == "low" else [])]),
+        ("Practice", [f"{name}-{level}" for name in
+                      PRACTICE + (LOW_PRACTICE if level == "low" else []) + ["examples"]]),
         ("In short", [f"syntax-{level}"]))],
     "libraries": [section for level in LEVELS for section in (
         ("Start here", [f"libraries-{level}"]),
@@ -129,7 +140,10 @@ def check_examples(path, bless):
                 continue
             if is_c:
                 code = files[0][1]
-        elif kind in ("", "error", "panic"):
+        elif kind.startswith("from="):
+            code = (ROOT / kind.removeprefix("from=")).read_text(encoding="utf-8")
+            files = [("main.aion", code)]
+        elif kind in ("", "error", "panic", "predict", "solution"):
             files = [("main.aion", code)]
         else:
             raise Failure(f"{path.name}: unknown kind of example `{kind}`")
@@ -228,8 +242,30 @@ def code_block(info, code):
         return ('<div class="typed"><div class="file">Typed</div>'
                 f'<pre tabindex="0">{html.escape(code)}</pre></div>')
     name = f'<div class="file">{html.escape(kind[5:])}</div>' if kind.startswith("file=") else ""
+    if kind.startswith("from="):
+        path = kind.removeprefix("from=")
+        code = (ROOT / path).read_text(encoding="utf-8").rstrip("\n")
+        name = f'<div class="file"><a href="{REPOSITORY}/blob/main/{path}">{html.escape(path)}</a></div>'
+    if language == "hint":
+        return f'<details class="hint"><summary>Hint</summary><p>{inline(code)}</p></details>'
     return (f'<div class="code vytra-surface">{name}<pre tabindex="0"><code>{highlight(code, language)}'
             "</code></pre></div>")
+
+
+def activity(kind, program, following):
+    """An exercise: what it prints and a solution, or a program and a question about it."""
+    given = "".join(code_block(info, code) for info, code in following if info != "output")
+    output = next((code for info, code in following if info == "output"), "").rstrip("\n")
+    shown = code_block("output", output)
+    if kind == "solution":
+        return (f'{given}<p class="wanted">It should print:</p>{shown}<details class="solution">'
+                f'<summary>Show a solution</summary>{code_block("aion", program)}</details>')
+    rows = output.count("\n") + 1
+    return (f'{code_block("aion", program)}{given}<form class="predict" hidden>'
+            f'<label>What does it print?<textarea class="vytra-input" rows="{rows}" spellcheck="false" '
+            'autocapitalize="off" autocomplete="off"></textarea></label>'
+            '<button class="vytra-btn">Check</button><p role="status"></p></form>'
+            f'<details class="answer"><summary>Show the answer</summary>{shown}</details>')
 
 
 # ---- Markdown ----
@@ -313,8 +349,18 @@ def markdown(text, headings):
             i += 1
         elif line.startswith("```"):
             end = lines.index("```", i + 1)
-            out.append(code_block(line[3:], "\n".join(lines[i + 1:end])))
+            info, code = line[3:], "\n".join(lines[i + 1:end])
             i = end + 1
+            kind = info.removeprefix("aion ")
+            if kind not in ("predict", "solution"):
+                out.append(code_block(info, code))
+                continue
+            following = []
+            while i + 1 < len(lines) and lines[i + 1] in ("```input", "```output"):
+                end = lines.index("```", i + 2)
+                following.append((lines[i + 1][3:], "\n".join(lines[i + 2:end])))
+                i = end + 1
+            out.append(activity(kind, code, following))
         elif line.startswith("    "):
             start = i
             while i < len(lines) and (lines[i].startswith("    ") or not lines[i].strip()):
@@ -442,7 +488,8 @@ def nearby(name):
 
 def short_title(name):
     """The title of a page where its level is known."""
-    return TITLES[name].removesuffix(f" at the {level_of(name)} level")
+    title = TITLES[name].removesuffix(f" at the {level_of(name)} level").removeprefix("Practice: ")
+    return title[0].upper() + title[1:]
 
 
 def tab_of(name):
@@ -583,10 +630,20 @@ def home():
                   "applications down to kernels.", text, "home")
 
 
+def check_all_shown():
+    """Every example of the repository is on the page about them, which also runs it."""
+    shown = set(re.findall(r"^```aion from=(\S+)$", (CONTENT / "examples.md").read_text(encoding="utf-8"), re.M))
+    for folder in ("examples", "examples/medium", "examples/low"):
+        for path in (ROOT / folder).glob("*.aion"):
+            if f"{folder}/{path.name}" not in shown:
+                raise Failure(f"{folder}/{path.name} is not in site/content/examples.md")
+
+
 def main():
     bless = "--bless" in sys.argv[1:]
     if not AION.exists():
         raise Failure("build the compiler first, with `cargo build`")
+    check_all_shown()
     with ThreadPoolExecutor() as pool:
         list(pool.map(lambda path: check_examples(path, bless), sorted(CONTENT.glob("*.md"))))
 
