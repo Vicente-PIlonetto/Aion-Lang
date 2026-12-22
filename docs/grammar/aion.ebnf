@@ -5,7 +5,7 @@
 (* ---- Syntax ------------------------------------------------------------ *)
 
 program        = { ";" }, [ namespace, { ";" } ], { import, { ";" } },
-                 { ( function | struct ), { ";" } }, end of file ;
+                 { ( function | struct | enum ), { ";" } }, end of file ;
 
 namespace      = "namespace", path, terminator ;
 import         = "import", path,
@@ -21,9 +21,12 @@ struct         = [ "public" ], "struct", identifier, "{", { ";" },
                  { field, field end, { ";" } }, "}" ;
 field          = [ "public" ], identifier, ":", type ;
 field end      = "," | terminator ;
+enum           = [ "public" ], "enum", identifier, "{", { ";" },
+                 { variant, field end, { ";" } }, "}" ;
+variant        = identifier, [ "(", parameters, ")" ] ;
 block          = "{", { ";" }, { statement, { ";" } }, "}" ;
 statement      = ( declaration | assignment | return | if | while | loop
-                 | for | "break" | "continue" | expression ), terminator ;
+                 | for | match | "break" | "continue" | expression ), terminator ;
 declaration    = ( "let" | "var" ), identifier, [ ":", type ], "=", expression ;
 assignment     = identifier, { ".", identifier }, ( "=" | "+=" | "-=" | "*=" | "/=" | "%=" ), expression ;
 return         = "return", [ expression ] ;
@@ -32,6 +35,13 @@ if             = "if", expression, block, { "else", "if", expression, block },
 while          = "while", expression, block ;
 loop           = "loop", block ;
 for            = "for", identifier, "in", expression, ( ".." | "..=" ), expression, block ;
+
+match          = "match", expression, "{", { ";" }, { case, field end, { ";" } },
+                 [ "else", case body, field end, { ";" } ], "}" ;
+case           = pattern, { ",", pattern }, case body ;
+case body      = "=>", ( block | statement without its terminator ) ;
+pattern        = identifier, [ "(", [ identifier, { ",", identifier }, [ "," ] ], ")" ]
+               | expression ;      (* only literals pass type checking *)
 
 (* A terminator is a ";", or a line break before the next token. It may be
    omitted before "}" and at the end of the file. *)
@@ -48,7 +58,7 @@ unary          = { "-" | "!" }, postfix ;
 postfix        = primary, { ".", identifier } ;
 primary        = integer | float | string | "true" | "false" | identifier | call
                | "(", expression, ")" ;
-call           = [ identifier, "." ], identifier,
+call           = [ identifier, ".", [ identifier, "." ] ], identifier,
                  "(", [ argument, { ",", argument }, [ "," ] ], ")" ;
 argument       = [ identifier, ":" ], expression ;
 
@@ -76,7 +86,7 @@ word           = word start, { word part } ;
 word start     = "_" | ? Unicode Alphabetic character ? ;
 word part      = "_" | ? Unicode Alphabetic or Numeric character ? ;
 
-keyword        = "namespace" | "import" | "as" | "public" | "fn" | "struct" | "let" | "var" | "return"
+keyword        = "namespace" | "import" | "as" | "public" | "fn" | "struct" | "enum" | "match" | "let" | "var" | "return"
                | "if" | "else" | "while" | "loop" | "for" | "in"
                | "break" | "continue"
                | "true" | "false" ;
@@ -84,9 +94,9 @@ keyword        = "namespace" | "import" | "as" | "public" | "fn" | "struct" | "l
 (* Reserved for later versions; using one is an error today. *)
 reserved word  = "abstract" | "any" | "async" | "await" | "borrow"
                | "catch" | "class" | "comptime" | "const" | "constructor"
-               | "defer" | "destructor" | "enum" | "export" | "extern" | "file"
+               | "defer" | "destructor" | "export" | "extern" | "file"
                | "finally" | "include" | "interface" | "internal" | "macro"
-               | "match" | "move" | "never" | "null" | "private" | "protected"
+               | "move" | "never" | "null" | "private" | "protected"
                | "self" | "static" | "super" | "throw"
                | "trait" | "try" | "type" | "union" | "unsafe" ;
 
@@ -121,6 +131,7 @@ escape         = "\", ( "n" | "r" | "t" | "0" | "\" | '"' | "{" | "}" )
      (or "uint"), "float" (or "f64"), "bool", "string" and, for results only, "void".
    - Structs are types too. They follow 0011-structs.md in the directory below. Only
      their fields are given by name in a call.
+   - Enums and "match" follow 0012-enums-and-match.md in the directory below.
    - Calling a number type converts to it. See 0007-numeric-types.md in the directory
      below.
    - Variables follow docs/architecture/adr/0004-variables-and-functions.md and

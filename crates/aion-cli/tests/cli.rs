@@ -128,6 +128,16 @@ fn the_numbers_example_works() {
 }
 
 #[test]
+fn runs_the_enums_example() {
+    let out = aion(&repo_root(), &["run", "examples/enums.aion"]);
+    assert_eq!(stderr(&out), "");
+    assert_eq!(
+        stdout(&out),
+        "a circle, 3.0 wide\na rectangle of 2.0 by 3.0\nnothing\n"
+    );
+}
+
+#[test]
 fn runs_the_structs_example() {
     let out = aion(&repo_root(), &["run", "examples/structs.aion"]);
     assert_eq!(stderr(&out), "");
@@ -1170,4 +1180,139 @@ fn structs_can_be_used_across_modules() {
     let out = with_files("struct_modules", &files, &["run", "main.aion"]);
     assert_eq!(stderr(&out), "");
     assert_eq!(stdout(&out), "2 4 1 u\n");
+}
+
+#[test]
+fn match_runs_the_case_of_the_variant() {
+    let text = "enum Shape {
+        Circle(radius: float)
+        Rect(width: float, height: float), Empty
+    }
+    enum Tree { Leaf(shape: Shape); Pair(left: Shape, right: Shape) }
+    fn main() {
+        let shapes = Tree.Pair(Shape.Rect(2, 3), Shape.Circle(1.5))
+        show(shapes)
+        show(Tree.Leaf(Shape.Empty))
+        var s = Shape.Empty
+        for i in 0..3 {
+            match s {
+                Empty => s = Shape.Circle(float(i) + 1)
+                Circle(r) => {
+                    s = Shape.Rect(r, r)
+                    print(\"was {r}\")
+                }
+                Rect(_, h) => { print(h); break }
+            }
+        }
+    }
+    fn show(t: Tree) {
+        match t {
+            Leaf(s) => print(\"leaf {area(s)}\")
+            Pair(a, b) => print(\"pair {area(a)} {area(b)}\")
+        }
+    }
+    fn area(s: Shape) -> float {
+        match s {
+            Circle(r) => return r * r * 3
+            Rect(w, h) => return w * h
+            else => return 0
+        }
+    }";
+    assert_eq!(
+        output_of_program("enums", text),
+        "pair 6.0 6.75\nleaf 0.0\nwas 1.0\n1.0\n"
+    );
+}
+
+#[test]
+fn match_compares_numbers_strings_and_bools() {
+    let text = "fn main() {
+        for n in -2..=4 { print(name(i8(n))) }
+        print(code(\"get\") + code(\"p\" + \"ut\") + code(\"\") + code(\"x\"))
+        match next(\"once\") == 1 { true => print(\"yes\"), false => print(\"no\") }
+        match 7 { else => print(\"always\") }
+    }
+    fn name(n: i8) -> string {
+        match n {
+            -2 => return \"minus two\"
+            0, 1 => return \"small\"
+            2 => {}
+            else => return \"other\"
+        }
+        return \"two\"
+    }
+    fn code(s: string) -> int {
+        match s { \"get\", \"put\" => return 1; \"\" => return 10; else => return 100 }
+    }
+    fn next(s: string) -> int { print(s); return 1 }";
+    assert_eq!(
+        output_of_program("match_values", text),
+        "minus two\nother\nsmall\nsmall\ntwo\nother\nother\n112\nonce\nyes\nalways\n"
+    );
+}
+
+#[test]
+fn enums_can_be_used_across_modules() {
+    let files = [
+        (
+            "main.aion",
+            "import state
+            import state.{Light, next}
+            struct Lamp { light: Light, last: state.Light }
+            fn main() {
+                var lamp = Lamp(light: Light.Off, last: state.Light.On(3))
+                lamp.light = next(lamp.light)
+                match lamp.light { On(n) => print(n), Off => print(\"off\") }
+                match state.next(lamp.last) { On(n) => print(n), Off => print(\"off\") }
+            }",
+        ),
+        (
+            "state.aion",
+            "public enum Light { Off, On(level: int) }
+            public fn next(l: Light) -> Light {
+                match l { Off => return Light.On(1), On(_) => return Light.Off }
+            }",
+        ),
+    ];
+    let out = with_files("enum_modules", &files, &["run", "main.aion"]);
+    assert_eq!(stderr(&out), "");
+    assert_eq!(stdout(&out), "1\noff\n");
+}
+
+#[test]
+fn strings_in_enums_are_freed_exactly_once() {
+    let text = r#"struct Tag { text: string, n: int }
+    enum Token { Word(text: string), Pair(a: string, tag: Tag), End }
+    fn main() {
+        var t = Token.Word("w{1}")
+        for i in 0..5 {
+            let copy = t
+            match copy {
+                Word(s) => t = Token.Pair(s + "{i}", Tag(text: s, n: i))
+                Pair(a, tag) => {
+                    if tag.n == 2 { continue }
+                    t = Token.Word(a + tag.text)
+                }
+                End => {}
+            }
+            if i == 3 { break }
+        }
+        print(text(t))
+        print(text(Token.End) + text(Token.Pair("p{2}", Tag(text: "q{3}", n: 0))))
+        text(Token.Word("dropped{4}"))
+        Token.Word("dropped{5}")
+        match "a{1}" + "b" { "a1b" => print("same"); else => print("other") }
+        t = Token.End
+    }
+    fn text(t: Token) -> string {
+        match t {
+            Word(s) => return s
+            Pair(a, _) => return a + "!"
+            End => return "end"
+        }
+    }"#;
+    assert_eq!(
+        output_without_leaks("enum_leaks", text),
+        "w10w12!\nendp2!\nsame\n"
+    );
 }

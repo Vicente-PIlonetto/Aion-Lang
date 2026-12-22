@@ -7,6 +7,7 @@ pub struct Program {
     pub namespace: Option<Path>,
     pub imports: Vec<Import>,
     pub structs: Vec<Struct>,
+    pub enums: Vec<Enum>,
     pub functions: Vec<Function>,
 }
 
@@ -84,6 +85,21 @@ pub struct Field {
     pub ty: TypeRef,
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct Enum {
+    /// Whether other files may use it.
+    pub is_public: bool,
+    pub name: Name,
+    pub variants: Vec<Variant>,
+}
+
+/// A variant such as `Circle(radius: float)`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Variant {
+    pub name: Name,
+    pub values: Vec<Param>,
+}
+
 /// The name of a type, such as `int` or `geometry.Point`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TypeRef {
@@ -103,7 +119,7 @@ impl std::fmt::Display for TypeRef {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Block {
     pub statements: Vec<Stmt>,
-    /// The closing brace.
+    /// The closing brace, or the end of a single statement without braces.
     pub close: Span,
 }
 
@@ -147,9 +163,33 @@ pub enum Stmt {
         inclusive: bool,
         body: Block,
     },
+    Match {
+        subject: Expr,
+        cases: Vec<Case>,
+        otherwise: Option<Block>,
+    },
     Break(Span),
     Continue(Span),
     Expr(Expr),
+}
+
+/// One or more patterns and what to do for them.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Case {
+    /// Never empty.
+    pub patterns: Vec<Pattern>,
+    pub body: Block,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Pattern {
+    /// `Circle(r)`, or `Empty` without `values`.
+    Variant {
+        name: Name,
+        values: Option<Vec<Name>>,
+    },
+    /// Any expression that is not just a name. Type checking accepts literals.
+    Literal(Expr),
 }
 
 /// What an assignment changes: a variable, or a field such as `line.start.x`.
@@ -192,8 +232,9 @@ pub enum ExprKind {
         rhs: Box<Expr>,
     },
     Call {
-        /// The name before the dot in `math.square(2)`.
-        module: Option<Name>,
+        /// The names before `callee`, such as `math` in `math.square(2)`. There
+        /// are at most two.
+        path: Vec<Name>,
         callee: Name,
         args: Vec<Arg>,
     },
