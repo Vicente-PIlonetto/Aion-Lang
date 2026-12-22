@@ -86,10 +86,12 @@ ADR 0029 describes it.
       (ADR 0032)
 - [x] `any`, with a `match` that tells the types apart (ADR 0033)
 - [x] Methods of structs and enums (ADR 0034)
-- [ ] Pages about generics, `any`, methods and interfaces on the site
+- [ ] Pages about generics, `any`, methods, interfaces and classes on the site
 - [x] Interfaces (ADR 0035)
 - [ ] Interfaces that take types, and bounds on the types that functions take
-- [ ] Classes and inheritance
+- [x] Classes and inheritance (ADR 0036)
+- [ ] Classes that take types and extend others, and objects as errors
+- [ ] Free objects that lead back to themselves
 - [ ] Destructors, and ownership that the compiler checks
 
 ## Tools

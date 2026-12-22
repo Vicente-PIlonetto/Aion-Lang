@@ -15,6 +15,9 @@ pub enum Type {
     Struct(StructId),
     /// Copied as a whole too, which happens only once one of the copies changes.
     List(ListId),
+    /// An object, which the variables that have it share. Kept as a list with the struct of
+    /// its fields alone, whose element tells the class it was made of.
+    Class(StructId),
     /// Copied like a list.
     Map(MapId),
     /// The address of a value, or null. Only leads to numbers, `Bool`, pointers and structs
@@ -187,6 +190,8 @@ pub struct Struct {
     /// in the order of the numbers in the first field.
     pub shapes: Vec<Shape>,
     pub is_enum: bool,
+    /// Whether it holds the fields of objects, each of which only equals itself.
+    pub is_class: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -364,7 +369,8 @@ pub enum Step {
     Field(usize),
     /// An element of a list, or the value so many places after a pointer.
     Index(Index),
-    /// To what a pointer leads to. Panics at this place if it is null.
+    /// To what a pointer leads to, which panics at this place if it is null, or to the
+    /// fields of an object.
     Deref(Span),
     /// The value of a map for this key. Panics if there is none, except in the last step
     /// of a `Store`, which then adds the key.
@@ -458,7 +464,7 @@ pub enum ExprKind {
     Element(Box<Expr>, Index),
     /// The pointer that leads to nothing.
     Null,
-    /// What a pointer leads to. Panics if it is null.
+    /// What a pointer leads to, or the fields of an object. Panics if a pointer is null.
     Deref(Box<Expr>),
     /// A pointer to a variable or to the part of it that `path` leads to.
     Address(LocalId, Vec<Step>),
@@ -468,7 +474,8 @@ pub enum ExprKind {
     Asm(Asm),
     /// A pointer moved by so many values, backwards if the last part is true.
     Offset(Box<Expr>, Index, bool),
-    /// A value put in an `any`, given as a list with it alone.
+    /// A value put in an `any`, given as a list with it alone. Also an object as one of a
+    /// class that its own extends, or as a value of an interface.
     ToAny(Box<Expr>),
     /// Whether the error or `any` in a variable is the element of a list of this type.
     IsError(LocalId, ListId),

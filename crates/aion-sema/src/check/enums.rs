@@ -41,6 +41,11 @@ struct Subject {
     ty: Type,
 }
 
+/// Whether a `match` on a value of this type finds out the one it was made with.
+fn tells_types(ty: Type) -> bool {
+    ty.is_boxed() || matches!(ty, Type::Class(_))
+}
+
 impl<'a> Checker<'a> {
     /// Checks `Shape.Empty` or `Shape.Circle(1.0)`, where `path` is what comes
     /// before the last dot. The outer `None` means that it names no type.
@@ -265,7 +270,7 @@ impl<'a> Checker<'a> {
             for pattern in &case.patterns {
                 let is_only = case.patterns.len() == 1;
                 let before = self.diagnostics.len();
-                let is_any = kept.is_some_and(|kept| kept.ty.is_boxed());
+                let is_any = kept.is_some_and(|kept| tells_types(kept.ty));
                 let alone;
                 let written = match pattern {
                     ast::Pattern::Type { ty, name } => Some((ty, name.as_ref())),
@@ -350,7 +355,12 @@ impl<'a> Checker<'a> {
     fn matchable(&mut self, value: Option<hir::Expr>) -> Option<hir::Expr> {
         let value = value?;
         let is_allowed = match value.ty {
-            Type::Int(_) | Type::Bool | Type::String | Type::Any | Type::Interface(_) => true,
+            Type::Int(_)
+            | Type::Bool
+            | Type::String
+            | Type::Any
+            | Type::Interface(_)
+            | Type::Class(_) => true,
             Type::Struct(id) => self.structs[id.0].variants.is_some(),
             Type::Float(_)
             | Type::List(_)
@@ -463,8 +473,11 @@ impl<'a> Checker<'a> {
         let ty = self.value_type(written);
         let span = written.name.span;
         let kept = kept?;
-        if !kept.ty.is_boxed() {
-            let shown = self.show(kept.ty);
+        let is_object = matches!(kept.ty, Type::Class(_));
+        let is_always =
+            is_object && ty.is_some_and(|ty| ty == kept.ty || self.fits_in(kept.ty, ty));
+        if !tells_types(kept.ty) || is_always {
+            let shown = self.show(ty.filter(|_| is_always).unwrap_or(kept.ty));
             let message = format!("this value is always `{shown}`, so its type is no pattern");
             self.error(span, message);
             return None;
@@ -489,6 +502,21 @@ impl<'a> Checker<'a> {
 
     /// Whether the value in an `any` has this type.
     fn has_type(&mut self, kept: Subject, ty: Type) -> hir::Expr {
+        if let Type::Class(id) = ty {
+            let mut found = None;
+            for class in self.descendants(id) {
+                let condition = self.is_exactly(kept.local, class);
+                found = Some(match found {
+                    Some(before) => hir::Expr {
+                        kind: hir::ExprKind::Or(Box::new(before), Box::new(condition)),
+                        ty: Type::Bool,
+                        span: Span::new(0, 0),
+                    },
+                    None => condition,
+                });
+            }
+            return found.expect("a class is one of its own");
+        }
         let Type::List(list) = self.list_of(ty) else {
             unreachable!("it makes lists");
         };
@@ -517,11 +545,7 @@ impl<'a> Checker<'a> {
         Some(hir::Stmt::Store {
             local,
             path: Vec::new(),
-            value: hir::Expr {
-                kind: hir::ExprKind::ErrorValue(kept.local),
-                ty,
-                span: name.span,
-            },
+            value: self.unboxed(kept.local, kept.ty, ty, name.span),
         })
     }
 
@@ -539,7 +563,7 @@ impl<'a> Checker<'a> {
         covered: &mut HashSet<Covered>,
     ) -> Option<hir::Expr> {
         let kept = kept?;
-        if kept.ty.is_boxed() {
+        if tells_types(kept.ty) {
             let shown = self.show(kept.ty);
             let message = format!("a `match` on `{shown}` tells types apart");
             self.diagnostics.push(

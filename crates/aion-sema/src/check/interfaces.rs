@@ -74,8 +74,17 @@ impl<'a> Checker<'a> {
     pub(super) fn resolve_interfaces(&mut self, module: &'a Module) {
         for (name, written) in declarations(module) {
             let mut found = Vec::new();
+            let mut has_base = false;
             for ty in written {
                 match self.resolve_type(ty) {
+                    Some(Type::Class(base)) => {
+                        if has_base {
+                            self.error(ty.name.span, "a class can extend only one other");
+                        } else {
+                            self.extend(name, base, ty);
+                        }
+                        has_base = true;
+                    }
                     Some(Type::Interface(id)) if found.contains(&id) => {
                         let message = format!("`{}` is named twice", ty.name.text);
                         self.error(ty.name.span, message);
@@ -97,10 +106,14 @@ impl<'a> Checker<'a> {
         for (name, written) in declarations(module) {
             let owner = (self.module, name.text.as_str());
             let found = self.has_interfaces.get(&owner).cloned().unwrap_or_default();
-            if found.len() < written.len() {
-                continue;
-            }
-            for (id, written) in found.into_iter().zip(written) {
+            let own_type = match self.names[self.module].items.get(name.text.as_str()) {
+                Some(Item::Struct(id)) => Some(self.struct_type(*id)),
+                _ => None,
+            };
+            for id in found {
+                let span = self.interfaces[id.0].declaration.name.text.as_str();
+                let written = written.iter().find(|ty| ty.name.text == span);
+                let written = written.map_or(name, |ty| &ty.name);
                 let interface = self.interfaces[id.0].declaration;
                 for wanted in &interface.methods {
                     let ty = Type::Interface(id);
@@ -108,16 +121,21 @@ impl<'a> Checker<'a> {
                     else {
                         continue;
                     };
-                    let method = self.methods.get(&owner);
-                    let method = method.and_then(|all| all.get(wanted.name.text.as_str()));
-                    if let Some(&method) = method {
+                    let method = match own_type {
+                        Some(ty) => self.method_of(ty, &wanted.name.text),
+                        None => {
+                            let methods = self.methods.get(&owner);
+                            methods.and_then(|all| all.get(wanted.name.text.as_str()).copied())
+                        }
+                    };
+                    if let Some(method) = method {
                         self.compare_methods(method, function, &interface.name.text);
                     } else {
                         let (own, method) = (&name.text, &wanted.name.text);
-                        let interface = &written.name.text;
+                        let interface = &written.text;
                         let message =
                             format!("`{own}` has no method `{method}`, which `{interface}` needs");
-                        self.error(written.name.span, message);
+                        self.error(written.span, message);
                     }
                 }
             }
@@ -125,7 +143,7 @@ impl<'a> Checker<'a> {
     }
 
     /// Checks that a method can stand for the one of an interface.
-    fn compare_methods(&mut self, method: Item, wanted: FunctionId, interface: &str) {
+    pub(super) fn compare_methods(&mut self, method: Item, wanted: FunctionId, interface: &str) {
         let (body, signature) = match method {
             Item::Function(id) => (self.bodies[id.0], self.signatures[id.0].clone()),
             Item::Generic(id) => {
@@ -204,10 +222,15 @@ impl<'a> Checker<'a> {
 
     /// Whether a value can become one of an `any` or interface.
     pub(super) fn fits_in(&self, ty: Type, wanted: Type) -> bool {
+        if let (Type::Class(_), Some(base)) = (ty, self.base_of(ty)) {
+            if base == wanted || self.fits_in(base, wanted) {
+                return true;
+            }
+        }
         match wanted {
             Type::Any => !matches!(ty, Type::Any | Type::Void),
             Type::Interface(id) => match (ty, self.owner_of(ty)) {
-                (Type::Struct(_), Some(owner)) => {
+                (Type::Struct(_) | Type::Class(_), Some(owner)) => {
                     let found = self.has_interfaces.get(&owner);
                     found.is_some_and(|found| found.contains(&id))
                 }
@@ -220,7 +243,7 @@ impl<'a> Checker<'a> {
     /// How to give a struct or enum an interface.
     pub(super) fn lacks_interface(&self, interface: InterfaceId, ty: Type) -> String {
         let interface = &self.interfaces[interface.0].declaration.name.text;
-        let Type::Struct(id) = ty else {
+        let (Type::Struct(id) | Type::Class(id)) = ty else {
             unreachable!("only structs and enums have interfaces");
         };
         let found = &self.structs[id.0];
@@ -255,24 +278,11 @@ impl<'a> Checker<'a> {
             .collect();
         let mut branches = Vec::new();
         for id in boxed {
-            let ty = Type::Struct(id);
+            let ty = self.struct_type(id);
             let Some(call) = self.call_own(ty, function, &params, result) else {
                 continue;
             };
-            let Type::List(list) = self.list_of(ty) else {
-                unreachable!("it makes lists");
-            };
-            let condition = hir::Expr {
-                kind: ExprKind::IsError(LocalId(0), list),
-                ty: Type::Bool,
-                span,
-            };
-            let body = if result == Type::Void {
-                vec![Stmt::Expr(call), Stmt::Return(None)]
-            } else {
-                vec![Stmt::Return(Some(call))]
-            };
-            branches.push((condition, body));
+            branches.push((self.is_exactly(LocalId(0), id), answer(call)));
         }
         // There are no values of other types.
         let otherwise = branches.pop().map_or_else(
@@ -284,14 +294,7 @@ impl<'a> Checker<'a> {
             },
             |(_, body)| body,
         );
-        let body = if branches.is_empty() {
-            otherwise
-        } else {
-            vec![Stmt::If {
-                branches,
-                otherwise,
-            }]
-        };
+        let body = choose(branches, otherwise);
         let owner = &self.interfaces[interface.0].declaration.name.text;
         hir::Function {
             module: self.module,
@@ -313,7 +316,7 @@ impl<'a> Checker<'a> {
 
     /// Calls the method that a type has for one of an interface, with the parameters of
     /// that one.
-    fn call_own(
+    pub(super) fn call_own(
         &mut self,
         ty: Type,
         wanted: &ast::Function,
@@ -332,7 +335,7 @@ impl<'a> Checker<'a> {
                 let left_out = function.params.iter().zip(params);
                 let left_out = left_out.filter(|(param, _)| param.ty.is_none());
                 let left_out = left_out.map(|(_, ty)| *ty).collect();
-                let Type::Struct(owner) = ty else {
+                let (Type::Struct(owner) | Type::Class(owner)) = ty else {
                     return None;
                 };
                 let arguments = self.structs[owner.0].arguments.clone();
@@ -358,20 +361,45 @@ impl<'a> Checker<'a> {
             self.report_once(module, Diagnostic::error(place, message));
             return None;
         }
-        let args = params.iter().enumerate().map(|(index, param)| hir::Expr {
-            kind: if index == 0 {
-                ExprKind::ErrorValue(LocalId(0))
+        // The one it inherits takes an object of the class it is from.
+        let own = self.signatures[id.0].params.first().copied().flatten()?;
+        let args = params.iter().enumerate().map(|(index, param)| {
+            if index == 0 {
+                self.unboxed(LocalId(0), params[0], own, span)
             } else {
-                ExprKind::Local(LocalId(index))
-            },
-            ty: if index == 0 { ty } else { *param },
-            span,
+                hir::Expr {
+                    kind: ExprKind::Local(LocalId(index)),
+                    ty: *param,
+                    span,
+                }
+            }
         });
         Some(hir::Expr {
             kind: ExprKind::Call(id, args.collect()),
             ty: result,
             span,
         })
+    }
+}
+
+/// Runs the first of the branches whose condition is true.
+pub(super) fn choose(branches: Vec<(hir::Expr, Vec<Stmt>)>, otherwise: Vec<Stmt>) -> Vec<Stmt> {
+    if branches.is_empty() {
+        otherwise
+    } else {
+        vec![Stmt::If {
+            branches,
+            otherwise,
+        }]
+    }
+}
+
+/// Ends a function with the result of a call.
+pub(super) fn answer(call: hir::Expr) -> Vec<Stmt> {
+    if call.ty == Type::Void {
+        vec![Stmt::Expr(call), Stmt::Return(None)]
+    } else {
+        vec![Stmt::Return(Some(call))]
     }
 }
 

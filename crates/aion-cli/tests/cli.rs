@@ -4783,3 +4783,444 @@ struct B(Shape):
         assert_eq!(shown.matches("error:").count(), 1, "{text}\n{shown}");
     }
 }
+
+#[test]
+fn objects_of_classes_are_shared() {
+    let high = "levelDefine: high
+class Counter:
+    n: int
+    names: list[string]
+    fn add(self, by = 1):
+        self.n += by
+        return self.n
+    fn note(self, name: string):
+        self.names.append(name)
+        self.names[0] = 'first ' + self.names[0]
+    fn label(self): return 'n'
+    fn joined(self):
+        text = 'x'
+        self.names[0] = self.names[0] + self.change()
+        return self.names[0] + text
+    fn change(self):
+        self.names[0] = 'new'
+        return ' end'
+
+a = Counter(n: 1, names: [])
+b = a
+b.add()
+b.n = b.n * 10
+println(a.n)
+println(a.add(5))
+a.note('x')
+println(b)
+println(a == b)
+println(a == Counter(n: 25, names: ['first x']))
+println(b.joined())
+all = [a, b, Counter(n: 0, names: [])]
+for c in all: c.n += 1
+println(all[0].n + all[2].n)
+println(all.contains(b))
+copy = all
+copy[0].n = 7
+println(all[1].n)
+d = {'a': a}
+d['a'].n = 8
+println(a.n)
+fn change(c: Counter): c.n = 100
+change(a)
+println(b.n)
+x: any = a
+println(x == b)
+match x:
+    Counter as c: c.n = 3
+    else: pass
+println(a.n)
+
+struct Pair:
+    left: Counter
+    right: Counter
+p = Pair(left: a, right: a)
+q = p
+q.left.n = 55
+println(p.right.n)
+
+enum Maybe[T]:
+    Some(value: T)
+    None
+class Node:
+    value: int
+    next: Maybe[Node]
+fn total(node: Node) -> int:
+    match node.next:
+        Some(next): return node.value + total(next)
+        None: return node.value
+first = Node(value: 1, next: Maybe.None)
+first = Node(value: 2, next: Maybe.Some(first))
+println(total(first))
+class Stack[T]:
+    items: list[T]
+    fn push(self, item: T): self.items.append(item)
+    fn pop(self) -> T: return self.items.pop()
+s = Stack(items: ['a'])
+s.push('b')
+s.push('c')
+println(s.pop() + s.pop())
+";
+    assert_eq!(
+        output_without_leaks("classes_shared", high),
+        "20\n25\nCounter(n: 25, names: [\"first x\"])\ntrue\nfalse\nfirst x endx\n28\ntrue\n\
+         7\n8\n100\ntrue\n3\n55\n3\ncb\n"
+    );
+}
+
+#[test]
+fn classes_extend_others() {
+    let high = "levelDefine: high
+interface Named:
+    fn name(self) -> string
+
+class Animal(Named):
+    age: int
+    fn name(self) -> string: return 'animal'
+    fn sound(self) -> string: return '...'
+    fn talk(self): return '{self.name()} says {self.sound()} at {self.age}'
+
+class Dog(Animal):
+    fn name(self): return 'dog'
+    fn sound(self): return 'woof'
+
+class Puppy(Dog):
+    toy: string
+    fn sound(self): return super.sound() + ' ' + self.toy
+    fn talk(self): return 'puppy: ' + super.talk()
+
+fn hear(a: Animal): return a.talk()
+fn kind(a: Animal):
+    match a:
+        Puppy as p: return 'puppy with {p.toy}'
+        Dog: return 'dog'
+        else: return 'animal'
+
+all: list[Animal] = [Animal(age: 1), Dog(age: 2), Puppy(age: 3, toy: 'ball')]
+for a in all: println('{hear(a)}, {kind(a)}')
+println(all)
+all[2].age += 1
+names: list[Named] = [all[1], Puppy(age: 4, toy: 'rope'), all[2]]
+for n in names: println(n.name())
+dog: Dog = Puppy(age: 9, toy: 'x')
+animal: Animal = dog
+println(animal == dog)
+x: any = dog
+match x:
+    Dog as d: println(d.talk())
+    else: println('?')
+";
+    assert_eq!(
+        output_without_leaks("classes_extend", high),
+        "animal says ... at 1, animal\ndog says woof at 2, dog\n\
+         puppy: dog says woof ball at 3, puppy with ball\n\
+         [Animal(age: 1), Dog(age: 2), Puppy(age: 3, toy: \"ball\")]\n\
+         dog\ndog\ndog\ntrue\npuppy: dog says woof x at 9\n"
+    );
+    let medium = "levelDefine: medium
+import shapes
+class Square(shapes.Shape) {
+    side: float
+    fn float area(self) { return self.side * self.side }
+    fn void grow(self) throws { self.side += 1.0; if self.side > 3.0 { throw \"big\" } }
+}
+fn main() {
+    let s = Square(name: 5, side: 2.0)
+    let shape: shapes.Shape = s
+    try { shape.grow(); println(shape.area()); shape.grow() } catch e { println(e) }
+    println(shapes.twice(s))
+    println(s.name)
+}
+";
+    let shapes = "levelDefine: medium
+public class Shape {
+    public name: int
+    public fn float area(self) { return 0.0 }
+    public fn void grow(self) throws { }
+}
+public fn float twice(s: Shape) { s.name = 6; return s.area() * 2.0 }
+";
+    let files = [("t.aion", medium), ("shapes.aion", shapes)];
+    let out = with_files("classes_medium", &files, &["run", "t.aion"]);
+    assert_eq!(stderr(&out), "");
+    assert_eq!(stdout(&out), "9.0\nbig\n32.0\n6\n");
+    let low = "levelDefine: low
+class Device {
+    base: u32
+    data: [u8; 4]
+    fn u32 read(self, at: u32) { return self.base + at }
+    fn void set(self, v: u8) { self.data[1] = v }
+}
+class Fast(Device) { fn u32 read(self, at: u32) { return super.read(at) * 2 } }
+fn main() {
+    let d: Device = Fast(base: 4, data: [0; 4])
+    d.set(9)
+    d.base += 1
+    println(d.read(1)); println(d.data[1]); println(d.data)
+}
+";
+    assert_eq!(
+        output_without_leaks("classes_low", low),
+        "12\n9\n[0, 9, 0, 0]\n"
+    );
+}
+
+#[test]
+fn mistakes_with_classes_are_explained() {
+    let start = "levelDefine: high
+class A:
+    x: int
+    fn f(self) -> int: return self.x
+    fn g(self, n): return n
+    fn h(self): return super.f()
+class B(A):
+    y: int
+struct S:
+    x: int
+b = B(x: 1, y: 2)
+"
+    .replace("    fn h(self): return super.f()\n", "");
+    let cases = [
+        ("B(y: 1)", "field `x` of `B` has no value"),
+        ("a: B = A(x: 1)", "expected `B`, found `A`"),
+        ("class C(A):\n    x: int", "`A` already has a field `x`"),
+        ("class C(A):\n    f: int", "`A` already has a method `f`"),
+        (
+            "class C(A):\n    fn x(self): return 1",
+            "`A` already has a field `x`",
+        ),
+        (
+            "class C(A):\n    fn f(self) -> string: return 'a'",
+            "`f` is `string` here, but `int` in `A`",
+        ),
+        (
+            "class C(A):\n    fn f(self): return 'a'",
+            "`f` gives `string`, but `int` in `A`",
+        ),
+        (
+            "class C(A):\n    fn f(self, n: int) -> int: return 1",
+            "`f` takes 1, but 0 parameters",
+        ),
+        (
+            "class C(A):\n    fn g(self, n): return n",
+            "`g` of `A` cannot be replaced",
+        ),
+        (
+            "class C(A, B):\n    z: int",
+            "a class can extend only one other",
+        ),
+        ("class C(C):\n    z: int", "class `C` extends itself"),
+        (
+            "class C(D):\n    z: int\nclass D(C):\n    w: int",
+            "extends itself",
+        ),
+        (
+            "struct T(A):\n    z: int",
+            "a struct cannot extend the class `A`",
+        ),
+        ("class C(S):\n    z: int", "`S` is not an interface"),
+        (
+            "class C[T](A):\n    z: T",
+            "a class that takes types cannot extend",
+        ),
+        ("b.z = 1", "class `B` has no field `z`"),
+        ("b.x = 'a'", "expected `int`, found `string`"),
+        (
+            "class C:\n    z: int\n    fn f(self): return super.f()",
+            "`super` is only for methods of a class that extends another",
+        ),
+        ("println(b < b)", "cannot be applied"),
+        ("println(b == S(x: 1))", "cannot be applied to `B` and `S`"),
+        ("match b:\n    A: pass\n    else: pass", "is always"),
+        (
+            "match b:\n    S: pass\n    else: pass",
+            "a `B` is never `S`",
+        ),
+    ];
+    for (index, (text, message)) in cases.iter().enumerate() {
+        let text = format!("{start}{text}\npass\n");
+        let test = format!("classes_{index}");
+        let shown = errors_with_files(&test, &[("t.aion", &text)], "t.aion");
+        assert!(shown.contains(message), "{text}\n{shown}");
+        assert_eq!(shown.matches("error:").count(), 1, "{text}\n{shown}");
+    }
+}
+
+#[test]
+fn methods_can_change_an_object_while_it_is_read() {
+    let text = r#"levelDefine: high
+class Bag:
+    items: list[string]
+    name: string
+    fn grow(self) -> int:
+        self.items = ['new' + self.name, 'other' + self.name]
+        self.name = self.name + '!'
+        return 1
+    fn all(self):
+        println(self.items[self.grow()])
+        self.items[self.grow()] = self.name + '?'
+        self.name += str(self.grow())
+        println(self.name)
+        self.name, self.items = self.items[0], [self.name]
+        println('{self.name} {self.items}')
+        for x in self.items: self.items.append(x + 'z')
+        println(self.items)
+        println(self.items.contains(self.items[self.grow()]))
+        println(len(self.items[0:self.grow()]))
+        self.items.insert(self.grow(), str(self.grow()))
+        println(self.items)
+        self.items.remove('1')
+        x = self.items.pop() + str(self.grow()) + self.items.pop()
+        println(x)
+b = Bag(items: ['a', 'b'], name: 'n')
+b.all()
+enum Maybe[T]:
+    Some(value: T)
+    None
+class Node:
+    n: int
+    text: string
+    next: Maybe[Node]
+head = Node(n: 0, text: 'x{1}', next: Maybe.None)
+for i in range(200000): head = Node(n: i, text: 'x{i}', next: Maybe.Some(head))
+count = 0
+node = head
+while true:
+    count += 1
+    match node.next:
+        Some(next): node = next
+        None: break
+println(count)
+head.next = Maybe.None
+class Tree[T]:
+    value: T
+    kids: list[Tree[T]]
+    fn add(self, value: T) -> Tree[T]:
+        kid = Tree(value: value, kids: [])
+        self.kids.append(kid)
+        return kid
+    fn count(self) -> int:
+        n = 1
+        for kid in self.kids: n += kid.count()
+        return n
+t = Tree(value: 'r', kids: [])
+c = t.add('a').add('b').add('c')
+c.value = 'changed'
+t.kids[0].kids[0].value += '!'
+println(t)
+println(t.count())
+"#;
+    let expected = r#"b
+n!!1
+newn!! ["n!!1"]
+["n!!1", "n!!1z"]
+true
+1
+["newnewn!!!!!", "1", "othernewn!!!!!"]
+othernewn!!!!!1othernewn!!!!!!
+200001
+Tree(value: "r", kids: [Tree(value: "a", kids: [Tree(value: "b!", kids: [Tree(value: "changed", kids: [])])])])
+4
+"#;
+    assert_eq!(output_without_leaks("classes_order", text), expected);
+}
+
+#[test]
+fn replaced_methods_are_found_at_every_depth() {
+    let text = r#"levelDefine: high
+class Base:
+    n: int
+    fn step(self, by: int) -> int:
+        if by == 9: raise 'nine'
+        return self.n + by
+    fn run(self): return self.step(1) + self.step(2)
+class Mid(Base):
+    fn step(self, by): return super.step(by) * 10
+class Leaf(Mid):
+    tag: string
+    fn step(self, by): 
+        if by == 5: raise self.tag
+        return super.step(by) + 1
+class Other(Base): pass
+class Empty: pass
+class Loud(Empty):
+    fn hi(self): return 'hi'
+things: list[Base] = [Base(n: 1), Mid(n: 1), Leaf(n: 1, tag: 't'), Other(n: 2)]
+for t in things: println(t.run())
+for t in things:
+    try: println(t.step(5))
+    except e: println(e)
+    try: println(t.step(9))
+    except e: println(e)
+println(Empty())
+println([Loud()])
+println(Loud().hi())
+println(Loud() == Loud())
+l = [1, 2]
+println({'k': things[2]}['k'].run())
+a: any = [things[2]]
+println(a)
+interface Runs:
+    fn run(self) -> int
+class R(Base, Runs):
+    z: int
+r: Runs = R(n: 1, z: 2)
+println(r.run())
+println(r)
+r2 = r
+println(r == r2)
+println(r == R(n: 1, z: 2))
+"#;
+    let expected = r#"5
+50
+52
+7
+6
+nine
+60
+nine
+t
+nine
+7
+nine
+Empty
+[Loud]
+hi
+false
+52
+[Leaf(n: 1, tag: "t")]
+5
+R(n: 1, z: 2)
+true
+false
+"#;
+    assert_eq!(output_without_leaks("classes_depth", text), expected);
+}
+
+#[test]
+fn an_object_in_itself_cannot_be_written() {
+    let text = r#"levelDefine: high
+class Node:
+    n: int
+    others: list[Node]
+a = Node(n: 1, others: [])
+a.others.append(a)
+println(a.others[0].others[0].n)
+println(a == a.others[0])
+println(a)
+"#;
+    let message = "stack overflow while writing a value";
+    assert_program_panics("classes_cycle", text, "1\ntrue\n", message);
+}
+
+#[test]
+fn runs_the_shapes_example() {
+    let out = aion(&repo_root(), &["run", "examples/shapes.aion"]);
+    let expected = "point of 0.0\nwall of 12.0\ndoor of 8.0, open\n";
+    assert_eq!(stdout(&out), expected, "{}", stderr(&out));
+}

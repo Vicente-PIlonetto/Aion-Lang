@@ -29,11 +29,11 @@ fn ident(name: &str) -> T {
 #[test]
 fn keywords_names_and_reserved_words() {
     assert_eq!(
-        kinds("fn main class fnord ação _x1"),
+        kinds("fn main static fnord ação _x1"),
         [
             T::Fn,
             ident("main"),
-            T::Reserved("class"),
+            T::Reserved("static"),
             ident("fnord"),
             ident("ação"),
             ident("_x1")

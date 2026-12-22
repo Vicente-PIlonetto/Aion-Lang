@@ -388,7 +388,7 @@ fn define_element(module: &mut Module, id: ListId) -> String {
     // As in `AionKind` of the runtime.
     let kind = match ty {
         Type::Int(IntType { signed: true, .. }) => 1,
-        Type::Int(_) | Type::Bool | Type::Pointer(_) | Type::Function(_) => 2,
+        Type::Int(_) | Type::Bool | Type::Pointer(_) | Type::Function(_) | Type::Class(_) => 2,
         Type::Float(_) => 3,
         Type::String => 4,
         Type::List(_) => 5,
@@ -405,6 +405,11 @@ fn define_entry(module: &mut Module, id: MapId) -> String {
     let entry = entry_type(module.program, id);
     let name = format!("@aion.map.{}", id.0);
     describe(module, &name, &entry, &[key, value], 0, Some(value))
+}
+
+/// Whether a struct has the fields of the objects of a class.
+fn is_object(program: &Program, ty: Type) -> bool {
+    matches!(ty, Type::Struct(id) if program.structs[id.0].is_class)
 }
 
 /// Emits an `AionElement` called `name`. `whole` is the LLVM type of the element, which
@@ -459,7 +464,9 @@ fn describe(
         ];
     }
     // Unlike other types, `any` does not limit how deep a value is.
-    let is_endless = types.iter().any(|ty| ty.is_boxed());
+    let is_endless = types
+        .iter()
+        .any(|ty| ty.is_boxed() || matches!(ty, Type::Class(_)));
     let text = function(module, "text", &|body, values| {
         if is_endless {
             body.check_depth("writing a value");
@@ -487,7 +494,12 @@ fn describe(
         }
         let left = body.load("%left", ty);
         let right = body.load("%right", ty);
-        let equal = body.equals(&left, &right, ty);
+        let equal = if is_object(body.module.program, ty) {
+            // Two objects are the same if their fields are at the same place.
+            body.assign("icmp eq ptr %left, %right")
+        } else {
+            body.equals(&left, &right, ty)
+        };
         let wide = body.assign(&format!("zext i1 {equal} to i32"));
         body.line(&format!("ret i32 {wide}"));
         let _ = write!(
@@ -755,6 +767,20 @@ struct Place {
     path: Vec<usize>,
 }
 
+/// Whether the way to a part leads through an object, which any call can change.
+fn has_object(mut expr: &Expr) -> bool {
+    loop {
+        expr = match &expr.kind {
+            ExprKind::Deref(base) if matches!(base.ty, Type::Class(_)) => return true,
+            ExprKind::Deref(base)
+            | ExprKind::Field(base, _)
+            | ExprKind::Element(base, _)
+            | ExprKind::AtKey(base, _) => base,
+            _ => return false,
+        };
+    }
+}
+
 /// A part of a variable, which may be inside lists.
 struct Part<'e> {
     local: LocalId,
@@ -822,7 +848,8 @@ impl<'e> Part<'e> {
                 // The list has to be read before such an index changes it.
                 ExprKind::Element(_, index) if index.value.has_change() => return None,
                 ExprKind::Element(base, index)
-                    if matches!(base.ty, Type::Pointer(_) | Type::View(_))
+                    if (matches!(base.ty, Type::Pointer(_) | Type::View(_))
+                        || has_object(base))
                         && index.value.has_call() =>
                 {
                     return None;
@@ -832,6 +859,7 @@ impl<'e> Part<'e> {
                     expr = base;
                 }
                 ExprKind::AtKey(_, key) if key.has_change() => return None,
+                ExprKind::AtKey(base, key) if has_object(base) && key.has_call() => return None,
                 ExprKind::AtKey(base, key) => {
                     path.push(StepRef::Key(key));
                     expr = base;
@@ -1533,6 +1561,10 @@ impl<'m, 'a> Body<'m, 'a> {
                         "getelementptr inbounds {whole}, ptr {slot}, i32 0, i32 {index}"
                     ));
                 }
+                StepRef::Deref(_) if matches!(ty, Type::Class(_)) => {
+                    let object = self.assign(&format!("load ptr, ptr {slot}"));
+                    slot = self.element(&object, self.step_type(ty, step), "0");
+                }
                 StepRef::Deref(span) => slot = self.follow(&slot, *span),
                 StepRef::Index(index) if matches!(ty, Type::Pointer(_)) => {
                     let value = indexes.next().expect("each index was evaluated");
@@ -2123,7 +2155,7 @@ impl<'m, 'a> Body<'m, 'a> {
                     .iter()
                     .any(|step| !matches!(step, StepRef::Field(_)));
                 // `rest` could move the first string elsewhere before it is read.
-                if is_same && !(has_index && rest.has_change()) {
+                if is_same && !(has_index && (rest.has_change() || rest.has_call())) {
                     // Appending to a variable hands over its own reference. If
                     // there is no other, the runtime can grow the string in place.
                     let rest = self.value(rest);
@@ -2327,6 +2359,14 @@ impl<'m, 'a> Body<'m, 'a> {
                 return self.memory(*action, *ty, args, expr.span);
             }
             ExprKind::Address(local, path) => self.locate(&Part::new(*local, path), false),
+            ExprKind::Deref(base) if matches!(base.ty, Type::Class(_)) => {
+                let object = self.value(base);
+                let slot = self.element(&object, expr.ty, "0");
+                let fields = self.load(&slot, expr.ty);
+                self.retain_all(&fields, expr.ty);
+                self.release(&object, Reference::List);
+                fields
+            }
             ExprKind::Deref(base) => {
                 let pointer = self.value(base);
                 self.needs_target(&pointer, expr.span);
@@ -2536,6 +2576,7 @@ impl<'m, 'a> Body<'m, 'a> {
                         | Type::View(_)
                         | Type::Any
                         | Type::Interface(_)
+                        | Type::Class(_)
                 ) {
                     let equal = self.equals(&lhs, &rhs, ty);
                     self.release_all(&lhs, ty, None);
@@ -2781,6 +2822,7 @@ impl<'m, 'a> Body<'m, 'a> {
                             | Type::Error
                             | Type::Any
                             | Type::Interface(_)
+                            | Type::Class(_)
                     ) =>
                 {
                     operand
@@ -2812,13 +2854,15 @@ impl<'m, 'a> Body<'m, 'a> {
             ));
         }
         let (kind, argument) = self.typed_argument(value, ty);
-        self.assign(&if ty.is_boxed() && is_inside {
-            format!("call ptr @aion_rt_string_from_any({argument})")
-        } else if ty == Type::String && is_inside {
-            format!("call ptr @aion_rt_string_quote({argument})")
-        } else {
-            format!("call ptr @aion_rt_string_from_{kind}({argument})")
-        })
+        self.assign(
+            &if ty.is_boxed() && is_inside || matches!(ty, Type::Class(_)) {
+                format!("call ptr @aion_rt_string_from_any({argument})")
+            } else if ty == Type::String && is_inside {
+                format!("call ptr @aion_rt_string_quote({argument})")
+            } else {
+                format!("call ptr @aion_rt_string_from_{kind}({argument})")
+            },
+        )
     }
 
     fn typed_argument(&mut self, value: &str, ty: Type) -> (&'static str, String) {
@@ -2850,7 +2894,9 @@ impl<'m, 'a> Body<'m, 'a> {
             Type::String => ("string", format!("ptr {value}")),
             Type::List(_) => ("list", format!("ptr {value}")),
             Type::Map(_) => ("map", format!("ptr {value}")),
-            Type::Error | Type::Any | Type::Interface(_) => ("error", format!("ptr {value}")),
+            Type::Error | Type::Any | Type::Interface(_) | Type::Class(_) => {
+                ("error", format!("ptr {value}"))
+            }
             Type::Pointer(_) | Type::Function(_) => ("pointer", format!("ptr {value}")),
             Type::Struct(_) | Type::Array(_) | Type::View(_) | Type::Void => {
                 unreachable!("these are turned into text first, and `void` has no values")
@@ -3314,9 +3360,12 @@ fn references(program: &Program, ty: Type) -> Vec<(Vec<usize>, Reference)> {
     ) {
         match ty {
             Type::String => found.push((path.clone(), Reference::String)),
-            Type::List(_) | Type::Map(_) | Type::Error | Type::Any | Type::Interface(_) => {
-                found.push((path.clone(), Reference::List))
-            }
+            Type::List(_)
+            | Type::Map(_)
+            | Type::Error
+            | Type::Any
+            | Type::Interface(_)
+            | Type::Class(_) => found.push((path.clone(), Reference::List)),
             Type::Struct(StructId(id)) => {
                 for (index, field) in program.structs[id].fields.iter().enumerate() {
                     path.push(index);
@@ -3338,6 +3387,7 @@ fn element_type(program: &Program, ty: Type) -> Type {
         Type::Pointer(PointerId(id)) => program.pointers[id],
         Type::Array(ArrayId(id)) => program.arrays[id].0,
         Type::View(ViewId(id)) => program.views[id],
+        Type::Class(id) => Type::Struct(id),
         _ => unreachable!("only these have elements"),
     }
 }
@@ -3445,6 +3495,7 @@ fn needs_runtime(program: &Program, ty: Type) -> bool {
         | Type::Error
         | Type::Any
         | Type::Interface(_)
+        | Type::Class(_)
         | Type::Float(_) => true,
         Type::Struct(id) => {
             let fields = &program.structs[id.0].fields;
@@ -3508,7 +3559,8 @@ fn llvm_type(ty: Type) -> Cow<'static, str> {
         | Type::Function(_)
         | Type::Error
         | Type::Any
-        | Type::Interface(_) => "ptr",
+        | Type::Interface(_)
+        | Type::Class(_) => "ptr",
         Type::Struct(StructId(id)) => return Cow::Owned(format!("%struct.{id}")),
         Type::View(_) => "%aion.view",
         Type::Array(ArrayId(id)) => return Cow::Owned(format!("%array.{id}")),

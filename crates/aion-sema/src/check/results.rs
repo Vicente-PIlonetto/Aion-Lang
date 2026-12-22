@@ -79,7 +79,7 @@ impl Checker<'_> {
         // Only now are all types known whose values became values of an interface.
         for (index, function) in result.iter_mut().enumerate() {
             let id = FunctionId(index);
-            if self.dispatchers.contains_key(&id) {
+            if self.is_made(id) {
                 *function = self.check_work(Work::Function(id));
             }
         }
@@ -169,10 +169,15 @@ impl Checker<'_> {
         }
     }
 
+    /// Whether the compiler makes this function up, to find out which method to call.
+    fn is_made(&self, id: FunctionId) -> bool {
+        self.dispatchers.contains_key(&id) || self.choosers.contains_key(&id)
+    }
+
     fn try_dispatchers(&mut self) {
         for index in 0..self.bodies.len() {
             let id = FunctionId(index);
-            if self.dispatchers.contains_key(&id) {
+            if self.is_made(id) {
                 self.try_work(Work::Function(id));
             }
         }
@@ -284,7 +289,7 @@ impl Checker<'_> {
         let Some(result) = self.result.filter(|_| self.is_inferred) else {
             return;
         };
-        let Type::Struct(id) = self.innermost(result) else {
+        let (Type::Struct(id) | Type::Class(id)) = self.innermost(result) else {
             return;
         };
         let found = &self.structs[id.0];

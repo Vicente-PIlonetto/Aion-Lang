@@ -367,9 +367,9 @@ fn reports_every_bad_statement_and_function() {
 #[test]
 fn unimplemented_features_say_so_once() {
     assert_eq!(
-        errors("class A {\n fn x() {}\n}\nfn main() {\n const a = 1\n defer {\n b()\n }\n}"),
+        errors("macro A {\n fn x() {}\n}\nfn main() {\n const a = 1\n defer {\n b()\n }\n}"),
         [
-            "`class` is not supported yet",
+            "`macro` is not supported yet",
             "`const` is not supported yet",
             "`defer` exists only in low-level files",
         ]

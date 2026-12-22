@@ -41,7 +41,7 @@ type           = { "*" }, plain type ;                     (* "*" only at the lo
 plain type     = [ identifier, "." ], identifier, [ types ]
                | "[", type, ";", integer, "]" | "[", "]", type    (* only at the low level *)
                | "fn", [ type ], "(", [ type, { ",", type }, [ "," ] ], ")" ;    (* same *)
-struct         = [ visibility ], "struct", identifier, [ type names ], [ interfaces ], "{", { ";" },
+struct         = [ visibility ], ( "struct" | "class" ), identifier, [ type names ], [ interfaces ], "{", { ";" },
                  { ( field, field end | method ), { ";" } }, "}" ;
 type names     = "[", identifier, { ",", identifier }, "]" ;    (* of the types it takes *)
 types          = "[", type, { ",", type }, "]" ;
@@ -133,7 +133,7 @@ program        = { ";" }, [ namespace, { ";" } ], { import, { ";" } },
                  { ( function | struct | enum | statement ), { ";" } }, end of file ;
 function       = [ visibility ], "fn", identifier, [ type names ], "(", [ parameters ], ")",
                  [ "->", type ], block ;
-struct         = [ visibility ], "struct", identifier, [ type names ], [ interfaces ], ":", indent,
+struct         = [ visibility ], ( "struct" | "class" ), identifier, [ type names ], [ interfaces ], ":", indent,
                  { ( field, field end | method ), { ";" } }, dedent ;
 enum           = [ visibility ], "enum", identifier, [ type names ], [ interfaces ], ":", indent,
                  { ( variant, field end | method ), { ";" } }, dedent ;

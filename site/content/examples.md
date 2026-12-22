@@ -29,6 +29,19 @@ prices: 2.5
 empty: nothing
 ```
 
+## Shapes
+
+Classes that extend each other, behind an interface.
+
+```aion from=examples/shapes.aion
+```
+
+```output
+point of 0.0
+wall of 12.0
+door of 8.0, open
+```
+
 ## Guess the number
 
 A game that reads from the keyboard and survives answers that are no numbers.

@@ -34,6 +34,7 @@ pub enum TokenKind {
     Struct,
     Enum,
     Interface,
+    Class,
     Match,
     Fn,
     Let,
@@ -122,7 +123,6 @@ const RESERVED: &[&str] = &[
     "async",
     "await",
     "borrow",
-    "class",
     "comptime",
     "const",
     "constructor",
@@ -136,7 +136,6 @@ const RESERVED: &[&str] = &[
     "never",
     "protected",
     "static",
-    "super",
     "trait",
     "type",
     "union",
@@ -166,6 +165,7 @@ impl TokenKind {
             "struct" => TokenKind::Struct,
             "enum" => TokenKind::Enum,
             "interface" => TokenKind::Interface,
+            "class" => TokenKind::Class,
             "match" => TokenKind::Match,
             "fn" => TokenKind::Fn,
             "let" => TokenKind::Let,
@@ -216,6 +216,7 @@ impl TokenKind {
                 | TokenKind::Struct
                 | TokenKind::Enum
                 | TokenKind::Interface
+                | TokenKind::Class
                 | TokenKind::Fn
                 | TokenKind::Let
                 | TokenKind::Var
@@ -263,6 +264,7 @@ impl TokenKind {
             TokenKind::Struct => "struct",
             TokenKind::Enum => "enum",
             TokenKind::Interface => "interface",
+            TokenKind::Class => "class",
             TokenKind::Match => "match",
             TokenKind::Fn => "fn",
             TokenKind::Let => "let",

@@ -70,6 +70,9 @@ pub(super) struct Struct<'a> {
     /// Only for enums.
     pub variants: Option<Vec<Variant<'a>>>,
     pub size: Size,
+    pub is_class: bool,
+    /// The class that this one extends, whose fields come first.
+    pub base: Option<StructId>,
     /// Set for a version of a struct that takes types, with those types.
     pub template: Option<TemplateId>,
     pub arguments: Vec<Type>,
@@ -87,6 +90,8 @@ impl Struct<'_> {
     pub fn noun(&self) -> &'static str {
         if self.variants.is_some() {
             "enum"
+        } else if self.is_class {
+            "class"
         } else {
             "struct"
         }
@@ -104,8 +109,13 @@ impl Struct<'_> {
                 })
                 .collect(),
         };
+        let mut fields: Vec<_> = tag.into_iter().chain(fields).collect();
+        if fields.is_empty() {
+            // A class can have none, but a struct has to.
+            fields.push(Type::Bool);
+        }
         hir::Struct {
-            fields: tag.into_iter().chain(fields).collect(),
+            fields,
             shapes: match &self.variants {
                 Some(variants) => variants
                     .iter()
@@ -114,6 +124,7 @@ impl Struct<'_> {
                 None => vec![shape(self.name, 0..self.fields.len())],
             },
             is_enum: tag.is_some(),
+            is_class: self.is_class,
         }
     }
 }
@@ -121,6 +132,8 @@ impl Struct<'_> {
 #[derive(Clone, Copy)]
 pub(super) struct Field<'a> {
     pub is_public: bool,
+    /// Where it is declared, which for one of a class can be elsewhere.
+    pub module: usize,
     pub name: &'a ast::Name,
     /// `None` if the type is wrong and already reported.
     pub ty: Option<Type>,
@@ -165,6 +178,7 @@ impl<'a> Checker<'a> {
                 next += 1;
             }
         });
+        self.inherit_fields();
         self.finish_structs();
         for index in 0..self.bodies.len() {
             self.signatures[index] = self.resolve_signature(self.bodies[index]);
@@ -173,6 +187,7 @@ impl<'a> Checker<'a> {
             self.generics[index].signature = self.resolve_signature(self.generics[index].body);
         }
         self.for_each_module(Self::check_interfaces);
+        self.find_replaced();
         main
     }
 
@@ -214,7 +229,11 @@ impl<'a> Checker<'a> {
         }
         for declaration in &module.program.structs {
             let item = if declaration.types.is_empty() {
-                self.declare_type(declaration.is_public, &declaration.name, None)
+                let item = self.declare_type(declaration.is_public, &declaration.name, None);
+                if let Some(found) = self.structs.last_mut() {
+                    found.is_class = declaration.is_class;
+                }
+                item
             } else {
                 self.declare_template(Declaration::Struct(declaration))
             };
@@ -264,6 +283,8 @@ impl<'a> Checker<'a> {
             fields: Vec::new(),
             variants,
             size: Size::Unknown,
+            is_class: false,
+            base: None,
             template: None,
             arguments: Vec::new(),
             weight: 1,
@@ -401,7 +422,7 @@ impl<'a> Checker<'a> {
     // Types
 
     pub(super) fn fields(&mut self, declaration: &'a ast::Struct) -> Vec<Field<'a>> {
-        if declaration.fields.is_empty() {
+        if declaration.fields.is_empty() && !declaration.is_class {
             self.error(declaration.name.span, "a struct needs at least one field");
         }
         let mut fields: Vec<Field> = Vec::new();
@@ -430,6 +451,7 @@ impl<'a> Checker<'a> {
             }
             fields.push(Field {
                 is_public: field.is_public,
+                module: self.module,
                 name: &field.name,
                 ty,
             });
@@ -472,6 +494,7 @@ impl<'a> Checker<'a> {
                 }
                 fields.push(Field {
                     is_public: true,
+                    module: self.module,
                     name: &value.name,
                     ty,
                 });
@@ -627,7 +650,7 @@ impl<'a> Checker<'a> {
             self.reject_private(ty, part, user);
         }
         let (found, is_public, noun) = match ty.map(|ty| self.innermost(ty)) {
-            Some(Type::Struct(id)) => {
+            Some(Type::Struct(id) | Type::Class(id)) => {
                 let found = &self.structs[id.0];
                 (found.name, found.is_public, found.noun())
             }
@@ -768,7 +791,7 @@ impl<'a> Checker<'a> {
                 self.error(name.span, format!("`{}` takes no types", name.text));
                 None
             }
-            Item::Struct(id) => Some(Type::Struct(id)),
+            Item::Struct(id) => Some(self.struct_type(id)),
             Item::Interface(id) => Some(Type::Interface(id)),
             Item::Template(id) => {
                 let names = self.templates[id.0].declaration.types();
@@ -845,7 +868,7 @@ impl<'a> Checker<'a> {
                 let params: Vec<_> = params.iter().map(|ty| self.show(*ty)).collect();
                 format!("fn{result}({})", params.join(", "))
             }
-            Type::Struct(id) => {
+            Type::Struct(id) | Type::Class(id) => {
                 let found = &self.structs[id.0];
                 let mut shown = found.name.text.clone();
                 if found.module != self.module {

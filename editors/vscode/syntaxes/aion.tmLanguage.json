@@ -86,7 +86,7 @@
           }
         },
         {
-          "match": "\\b(struct|enum|interface)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)",
+          "match": "\\b(struct|class|enum|interface)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)",
           "captures": {
             "1": {
               "name": "storage.type.aion"
@@ -102,7 +102,7 @@
         },
         {
           "name": "storage.type.aion",
-          "match": "\\b(let|var|fn|struct|enum|interface)\\b"
+          "match": "\\b(let|var|fn|struct|class|enum|interface)\\b"
         },
         {
           "name": "keyword.other.aion",

@@ -196,6 +196,7 @@ impl<'a> Parser<'a> {
                         | TokenKind::Struct
                         | TokenKind::Enum
                         | TokenKind::Interface
+                        | TokenKind::Class
                         | TokenKind::Fn
                         | TokenKind::Public
                         | TokenKind::Private
@@ -280,6 +281,7 @@ impl<'a> Parser<'a> {
                 TokenKind::Struct => TokenKind::Struct,
                 TokenKind::Enum => TokenKind::Enum,
                 TokenKind::Interface => TokenKind::Interface,
+                TokenKind::Class => TokenKind::Class,
                 TokenKind::Extern => TokenKind::Extern,
                 _ => TokenKind::Fn,
             },
@@ -316,7 +318,7 @@ impl<'a> Parser<'a> {
                 }
                 program.imports.push(import);
             }
-            TokenKind::Struct => {
+            TokenKind::Struct | TokenKind::Class => {
                 let declaration = self.structure()?;
                 program.structs.push(declaration);
             }
@@ -611,14 +613,32 @@ impl<'a> Parser<'a> {
 
     fn structure(&mut self) -> Parse<Struct> {
         let is_public = self.visibility()?;
-        self.expect(&TokenKind::Struct)?;
-        let name = self.name("a struct name")?;
+        let is_class = self.eat(&TokenKind::Class);
+        if !is_class {
+            self.expect(&TokenKind::Struct)?;
+        }
+        let name = self.name(if is_class {
+            "a class name"
+        } else {
+            "a struct name"
+        })?;
         let types = self.type_names()?;
         let interfaces = self.interfaces()?;
         let owner = owner_type(&name, &types);
-        let fields = self.in_block(|parser, _| parser.fields(&owner))?;
+        let has_only_pass = is_class
+            && self.is_high()
+            && self.at(&TokenKind::Colon)
+            && self.tokens[self.pos + 1].kind == TokenKind::Pass;
+        let fields = if has_only_pass {
+            self.pos += 2;
+            self.end_of_line()?;
+            Vec::new()
+        } else {
+            self.in_block(|parser, _| parser.fields(&owner, is_class))?
+        };
         Ok(Struct {
             is_public,
+            is_class,
             name,
             types,
             interfaces,
@@ -731,13 +751,18 @@ impl<'a> Parser<'a> {
         Ok(true)
     }
 
-    fn fields(&mut self, owner: &TypeRef) -> Parse<Vec<Field>> {
+    fn fields(&mut self, owner: &TypeRef, is_class: bool) -> Parse<Vec<Field>> {
         let mut fields = Vec::new();
         loop {
             while self.eat(&TokenKind::Semicolon) {}
             if self.at_close() {
                 self.bump();
                 return Ok(fields);
+            }
+            // A class can have only what the one it extends has.
+            if is_class && self.is_high() && self.eat(&TokenKind::Pass) {
+                self.end_of_line()?;
+                continue;
             }
             if self.method(owner)? {
                 continue;
@@ -1724,6 +1749,7 @@ impl<'a> Parser<'a> {
                 | TokenKind::Struct
                 | TokenKind::Enum
                 | TokenKind::Interface
+                | TokenKind::Class
                 | TokenKind::Public
                 | TokenKind::Private
                 | TokenKind::Extern

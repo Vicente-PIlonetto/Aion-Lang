@@ -8,6 +8,9 @@ use crate::hir;
 use aion_ast as ast;
 use aion_diagnostics::Span;
 
+/// The object of a method, as one of the class that its own extends.
+pub(super) const SUPER: &str = "super";
+
 /// The name that stands for the value before the `.` in the arguments of a call. No name in
 /// a program has a space.
 pub(super) const RECEIVER: &str = "the receiver";
@@ -27,7 +30,7 @@ impl<'a> Checker<'a> {
     /// The module and name of a type that can have methods.
     pub(super) fn owner_of(&self, ty: Type) -> Option<(usize, &'a str)> {
         match ty {
-            Type::Struct(id) => {
+            Type::Struct(id) | Type::Class(id) => {
                 let found = &self.structs[id.0];
                 Some((found.module, &found.name.text))
             }
@@ -40,8 +43,9 @@ impl<'a> Checker<'a> {
     }
 
     pub(super) fn method_of(&self, ty: Type, name: &str) -> Option<Item> {
-        let methods = self.methods.get(&self.owner_of(ty)?)?;
-        methods.get(name).copied()
+        let methods = self.methods.get(&self.owner_of(ty)?);
+        let own = methods.and_then(|methods| methods.get(name).copied());
+        own.or_else(|| self.method_of(self.base_of(ty)?, name))
     }
 
     /// Checks a call of a method that the program declares. The outer `None` means that
@@ -55,11 +59,18 @@ impl<'a> Checker<'a> {
         wanted: Option<Type>,
     ) -> Option<Option<(hir::ExprKind, Type)>> {
         let text = name.text.as_str();
-        if !self.methods.values().any(|found| found.contains_key(text)) {
+        let is_super = matches!(&base.kind, ast::ExprKind::Name(name) if name == SUPER)
+            && !self.scope.contains_key(SUPER);
+        if !is_super && !self.methods.values().any(|found| found.contains_key(text)) {
             return None;
         }
         let (errors, locals) = (self.diagnostics.len(), self.locals.len());
-        let Some(mut value) = self.expr(base, None) else {
+        let value = if is_super {
+            self.super_value(base.span)
+        } else {
+            self.expr(base, None)
+        };
+        let Some(mut value) = value else {
             self.unused_arguments(args);
             return Some(None);
         };
@@ -71,7 +82,7 @@ impl<'a> Checker<'a> {
         };
         let waiting = self.receivers.len();
         let Some(item) = self.method_of(owner, text) else {
-            if parts(base).is_some() {
+            if parts(base).is_some() && !is_super {
                 // It may be a list that changes, for which the variable matters.
                 self.diagnostics.truncate(errors);
                 self.locals.truncate(locals);
@@ -82,9 +93,7 @@ impl<'a> Checker<'a> {
             self.receivers.truncate(waiting);
             return Some(called);
         };
-        if !self.is_public(item)
-            && self.owner_of(owner).map(|(module, _)| module) != Some(self.module)
-        {
+        if !self.is_public(item) && self.module_of(item) != self.module {
             let shown = self.show(owner);
             self.error(
                 name.span,
@@ -130,7 +139,13 @@ impl<'a> Checker<'a> {
         }];
         all.extend_from_slice(args);
         self.receivers.push(value);
-        let called = self.call_item(item, text, &all, span, wanted);
+        let mut called = self.call_item(item, text, &all, span, wanted);
+        if let (Some((hir::ExprKind::Call(id, _), _)), false) = (&mut called, is_super) {
+            // The object can be of a class that has its own.
+            if let Some(chooser) = self.replaced.get(id) {
+                *id = *chooser;
+            }
+        }
         self.receivers.truncate(waiting);
         Some(called)
     }

@@ -49,6 +49,7 @@ impl Checker<'_> {
             | Type::Error
             | Type::Any
             | Type::Interface(_)
+            | Type::Class(_)
             | Type::Void => false,
         }
     }
@@ -106,7 +107,9 @@ impl Checker<'_> {
     pub(super) fn goes_through_pointer(&self, mut ty: Type, steps: &[StepRef]) -> bool {
         for step in steps {
             ty = match (step, ty) {
-                (_, Type::Pointer(_)) | (StepRef::Index(_), Type::View(_)) => return true,
+                (_, Type::Pointer(_) | Type::Class(_)) | (StepRef::Index(_), Type::View(_)) => {
+                    return true;
+                }
                 (StepRef::Index(_), Type::Array(id)) => self.arrays[id.0].0,
                 (StepRef::Field(name), Type::Struct(id)) => {
                     let mut fields = self.structs[id.0].fields.iter();

@@ -1,6 +1,6 @@
 //! Creating structs and using their fields.
 
-use super::{Checker, LocalKind, MARKER};
+use super::{Checker, LocalKind, MARKER, SELF};
 use crate::hir::{self, LocalId, Step, StructId, Type};
 use aion_ast as ast;
 use aion_diagnostics::{Diagnostic, Span};
@@ -85,7 +85,7 @@ impl Checker<'_> {
         mut checked: Option<Vec<Option<hir::Expr>>>,
         span: Span,
     ) -> Option<(hir::ExprKind, Type)> {
-        let ty = Type::Struct(id);
+        let ty = self.struct_type(id);
         let shown = self.show(ty);
         if let Some(variants) = &self.structs[id.0].variants {
             let example = variants.first().map(|variant| variant.name.text.as_str());
@@ -131,18 +131,17 @@ impl Checker<'_> {
         }
 
         let info = &self.structs[id.0];
-        if info.module != self.module {
-            if let Some(private) = info.fields.iter().find(|field| !field.is_public) {
-                let name = &private.name.text;
-                let message = format!(
-                    "`{shown}` cannot be created here, as its field `{name}` is not public"
-                );
-                self.diagnostics.push(
-                    Diagnostic::error(span, message)
-                        .with_help("use a function of its module that creates it"),
-                );
-                return None;
-            }
+        let mut fields = info.fields.iter();
+        if let Some(private) = fields.find(|field| !field.is_public && field.module != self.module)
+        {
+            let name = &private.name.text;
+            let message =
+                format!("`{shown}` cannot be created here, as its field `{name}` is not public");
+            self.diagnostics.push(
+                Diagnostic::error(span, message)
+                    .with_help("use a function of its module that creates it"),
+            );
+            return None;
         }
         let missing: Vec<&str> = info
             .fields
@@ -156,7 +155,11 @@ impl Checker<'_> {
             return None;
         }
         let values = values.into_iter().collect::<Option<Vec<_>>>()?;
-        Some((hir::ExprKind::Struct(values), ty))
+        let mut made = hir::ExprKind::Struct(values);
+        if matches!(ty, Type::Class(_)) {
+            made = self.object(id, made, span);
+        }
+        Some((made, ty))
     }
 
     pub(super) fn needs_variant(
@@ -191,8 +194,8 @@ impl Checker<'_> {
         self.error(span, message);
     }
 
-    pub(super) fn no_field(&mut self, shown: &str, name: &ast::Name) {
-        let message = format!("struct `{shown}` has no field `{}`", name.text);
+    pub(super) fn no_field(&mut self, noun: &str, shown: &str, name: &ast::Name) {
+        let message = format!("{noun} `{shown}` has no field `{}`", name.text);
         self.error(name.span, message);
     }
 
@@ -242,6 +245,13 @@ impl Checker<'_> {
                 ty: pointee,
             };
         }
+        if let Type::Class(id) = base.ty {
+            base = hir::Expr {
+                span: base.span,
+                kind: hir::ExprKind::Deref(Box::new(base)),
+                ty: Type::Struct(id),
+            };
+        }
         let (index, ty) = self.field_of(base.ty, name)?;
         Some((hir::ExprKind::Field(Box::new(base), index), ty))
     }
@@ -255,7 +265,7 @@ impl Checker<'_> {
                     .fields
                     .iter()
                     .any(|field| field.name.text == name.text);
-            if !is_field && self.method_of(ty, &name.text).is_some() {
+            if !is_field && self.method_of(self.struct_type(id), &name.text).is_some() {
                 let text = &name.text;
                 self.diagnostics.push(
                     Diagnostic::error(name.span, format!("`{text}` is a method of `{shown}`"))
@@ -279,7 +289,7 @@ impl Checker<'_> {
         let index = self.field_index(id, name)?;
         let info = &self.structs[id.0];
         let field = info.fields[index];
-        if !field.is_public && info.module != self.module {
+        if !field.is_public && field.module != self.module {
             let name_text = &name.text;
             self.error(
                 name.span,
@@ -294,8 +304,9 @@ impl Checker<'_> {
         let mut fields = self.structs[id.0].fields.iter();
         let index = fields.position(|field| field.name.text == name.text);
         if index.is_none() {
-            let shown = self.show(Type::Struct(id));
-            self.no_field(&shown, name);
+            let shown = self.show(self.struct_type(id));
+            let noun = self.structs[id.0].noun();
+            self.no_field(noun, &shown, name);
         }
         index
     }
@@ -319,6 +330,10 @@ impl Checker<'_> {
             self.goes_through_pointer(ty, &steps)
         };
         let found = binding.and_then(|binding| binding.local);
+        if variable.text == SELF && binding.is_some() && found.is_none() {
+            // The versions for each type know what it is.
+            return None;
+        }
         let (local, local_type) = match found.filter(|(_, ty)| is_elsewhere(*ty)) {
             Some(found) => found,
             None => self.assignable(variable)?,
@@ -350,6 +365,10 @@ impl Checker<'_> {
                     if let Some(pointee) = self.pointed_struct(place.ty()) {
                         self.needs_unsafe(name.span, "using what a pointer points to");
                         place.steps.push((Step::Deref(place.span), pointee));
+                    } else if let Type::Class(id) = place.ty() {
+                        place
+                            .steps
+                            .push((Step::Deref(place.span), Type::Struct(id)));
                     }
                     let (index, ty) = self.field_of(place.ty(), name)?;
                     ((Step::Field(index), ty), name.span)

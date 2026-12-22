@@ -142,6 +142,7 @@ impl<'a> Place<'a> {
             | TokenKind::Struct
             | TokenKind::Enum
             | TokenKind::Interface
+            | TokenKind::Class
             | TokenKind::For
             | TokenKind::Namespace => true,
             _ => false,
@@ -216,6 +217,7 @@ impl<'a> Place<'a> {
             }
             if *self.block == TokenKind::Eof {
                 words.extend([
+                    "class",
                     "enum",
                     "interface",
                     "fn",
@@ -254,7 +256,7 @@ impl<'a> Place<'a> {
         }
         match previous {
             TokenKind::Public | TokenKind::Private => {
-                words.extend(["enum", "fn", "interface", "struct"]);
+                words.extend(["class", "enum", "fn", "interface", "struct"]);
                 words.extend((self.level == Level::Low).then_some("extern"));
             }
             TokenKind::Else => words.extend((!is_high).then_some("if")),
@@ -322,6 +324,7 @@ fn block_around(tokens: &[Token]) -> &TokenKind {
             TokenKind::Struct
             | TokenKind::Enum
             | TokenKind::Interface
+            | TokenKind::Class
             | TokenKind::Match
             | TokenKind::Import
             | TokenKind::Fn => return &token.kind,

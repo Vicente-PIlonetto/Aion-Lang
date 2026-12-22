@@ -6,6 +6,9 @@
 
 - `a, b = b, a + b` in high-level files gives values to several variables at once. All values are
   evaluated before any variable changes.
+- Classes, at all levels. Variables share an object instead of copying it, and methods can change it:
+  `self.count += 1`. A class can extend another one, replace its methods and call them with `super`,
+  and have interfaces: `class Dog(Animal, Named)`.
 - Interfaces: methods that several types have. A struct or enum names its interfaces, as in
   `struct Circle(Shape)`, and a `list[Shape]` holds values of all of them.
 - Methods: functions inside a struct or enum that take `self`, at all levels, as in

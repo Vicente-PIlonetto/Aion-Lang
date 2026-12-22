@@ -16,7 +16,7 @@ pub const MARKER: &str = "aion__completes__this";
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Completion {
     pub label: String,
-    /// One of `variable`, `function`, `method`, `struct`, `enum`, `interface`, `variant`, `field`,
+    /// One of `variable`, `function`, `method`, `struct`, `class`, `enum`, `interface`, `variant`, `field`,
     /// `module`, `type` and `keyword`.
     pub kind: &'static str,
     /// Its type or how it is declared. May be empty.
@@ -132,7 +132,7 @@ impl Checker<'_> {
         if let Some(module) = module {
             if let Some(target) = self.module_named(&module.text) {
                 let mut found = self.public_items(target);
-                found.retain(|item| matches!(item.kind, "struct" | "enum" | "interface"));
+                found.retain(|item| matches!(item.kind, "struct" | "class" | "enum" | "interface"));
                 self.offer(found);
             }
             return;
@@ -224,7 +224,7 @@ impl Checker<'_> {
             return self.complete_template(id);
         }
         if let Some(ty) = self.type_before(base) {
-            if let Some(Type::Struct(id)) = ty {
+            if let Some(Type::Struct(id) | Type::Class(id)) = ty {
                 self.complete_variants(id);
             }
             return;
@@ -249,6 +249,7 @@ impl Checker<'_> {
     pub(super) fn complete_value(&mut self, ty: Type, can_change: bool) {
         match ty {
             Type::Struct(id) if self.structs[id.0].variants.is_none() => self.complete_fields(id),
+            Type::Class(id) => self.complete_fields(id),
             Type::Struct(_) | Type::Interface(_) => self.complete_methods(ty),
             Type::List(id) => {
                 let element = self.lists[id.0];
@@ -345,11 +346,14 @@ impl Checker<'_> {
         });
         let fields = fields.collect();
         self.offer(fields);
-        self.complete_methods(Type::Struct(id));
+        self.complete_methods(self.struct_type(id));
     }
 
     /// Offers the methods of a struct or enum that the current module can use.
     fn complete_methods(&mut self, ty: Type) {
+        if let Some(base) = self.base_of(ty) {
+            self.complete_methods(base);
+        }
         let Some(owner) = self.owner_of(ty) else {
             return;
         };
@@ -439,7 +443,7 @@ impl Checker<'_> {
                 let types: Vec<_> = types.collect();
                 let detail = format!("{noun} {name}[{}]", types.join(", "));
                 let item = Completion::new(name, noun, detail);
-                return if noun == "struct" {
+                return if noun != "enum" {
                     item.called(true)
                 } else {
                     item
@@ -452,7 +456,7 @@ impl Checker<'_> {
                 let noun = self.structs[id.0].noun();
                 let item = Completion::new(name, noun, format!("{noun} {name}"));
                 // An enum is not called itself, but its variants are.
-                return if noun == "struct" {
+                return if noun != "enum" {
                     item.called(true)
                 } else {
                     item

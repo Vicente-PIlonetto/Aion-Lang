@@ -160,10 +160,12 @@ pub struct Interface {
 pub struct Struct {
     /// Whether other files may use it.
     pub is_public: bool,
+    /// Whether it is a `class`, whose values are objects that variables share.
+    pub is_class: bool,
     pub name: Name,
     /// The names of the types it takes, as in `struct Box[T]`.
     pub types: Vec<Name>,
-    /// The interfaces whose methods it says it has.
+    /// The interfaces whose methods it says it has. For a class, also the one it extends.
     pub interfaces: Vec<TypeRef>,
     pub fields: Vec<Field>,
 }

@@ -1,5 +1,6 @@
 mod arrays;
 mod asm;
+mod classes;
 mod complete;
 mod enums;
 mod errors;
@@ -236,6 +237,10 @@ struct Checker<'a> {
     dispatchers: HashMap<FunctionId, InterfaceId>,
     /// The types whose values became values of an interface.
     boxed_types: BTreeSet<(InterfaceId, usize)>,
+    /// For each method that another class replaces, the function that finds out which to call.
+    replaced: HashMap<FunctionId, FunctionId>,
+    /// For each of those functions, the class and its own method.
+    choosers: HashMap<FunctionId, (StructId, FunctionId)>,
     /// Structs and enums that take types.
     templates: Vec<Template<'a>>,
     /// The versions of those whose fields are not known yet.
@@ -319,6 +324,8 @@ impl<'a> Checker<'a> {
             interfaces: Vec::new(),
             dispatchers: HashMap::new(),
             boxed_types: BTreeSet::new(),
+            replaced: HashMap::new(),
+            choosers: HashMap::new(),
             templates: Vec::new(),
             unresolved: Vec::new(),
             type_arguments: Vec::new(),
@@ -450,6 +457,9 @@ impl<'a> Checker<'a> {
         self.module = body.module;
         if let Some(interface) = id.and_then(|id| self.dispatchers.get(&id)) {
             return self.dispatcher(function, *interface, signature);
+        }
+        if let Some(&(class, own)) = id.and_then(|id| self.choosers.get(&id)) {
+            return self.chooser(function, class, own);
         }
         self.scope.clear();
         self.declared.clear();
@@ -1154,7 +1164,7 @@ impl<'a> Checker<'a> {
             let shown = self.show(wanted);
             let message = format!("expected `{shown}`, found `{}`", self.show(found));
             let mut diagnostic = Diagnostic::error(value.span, message);
-            if let (Type::Interface(id), Type::Struct(_)) = (wanted, found) {
+            if let (Type::Interface(id), Type::Struct(_) | Type::Class(_)) = (wanted, found) {
                 diagnostic = diagnostic.with_help(self.lacks_interface(id, found));
             } else if found == Type::Any {
                 diagnostic = diagnostic.with_help(FIND_TYPE);
@@ -1198,10 +1208,26 @@ impl<'a> Checker<'a> {
 
     /// Puts a value in an `any` or a value of an interface, with its type.
     fn boxed(&mut self, value: hir::Expr, wanted: Type) -> hir::Expr {
-        if let (Type::Interface(interface), Type::Struct(id)) = (wanted, value.ty) {
-            self.boxed_types.insert((interface, id.0));
-        }
         let span = value.span;
+        match (wanted, value.ty) {
+            (Type::Interface(interface), Type::Struct(id)) => {
+                self.boxed_types.insert((interface, id.0));
+            }
+            (_, Type::Class(id)) => {
+                // Objects know their class already.
+                if let Type::Interface(interface) = wanted {
+                    for found in self.descendants(id) {
+                        self.boxed_types.insert((interface, found.0));
+                    }
+                }
+                return hir::Expr {
+                    kind: hir::ExprKind::ToAny(Box::new(value)),
+                    ty: wanted,
+                    span,
+                };
+            }
+            _ => {}
+        }
         let list = hir::Expr {
             ty: self.list_of(value.ty),
             kind: hir::ExprKind::List(vec![value]),
@@ -1558,6 +1584,13 @@ impl<'a> Checker<'a> {
             (ty @ Type::Interface(_), other) if is_equality && other != Type::Any => {
                 (lhs, self.expect(Some(rhs), Some(ty))?)
             }
+            (left @ Type::Class(_), right @ Type::Class(_)) if is_equality => {
+                if self.fits_in(left, right) {
+                    (self.expect(Some(lhs), Some(right))?, rhs)
+                } else {
+                    (lhs, self.expect(Some(rhs), Some(left))?)
+                }
+            }
             (_, ty) if is_equality && ty.is_boxed() => (self.expect(Some(lhs), Some(ty))?, rhs),
             _ => (lhs, rhs),
         };
@@ -1652,7 +1685,8 @@ impl<'a> Checker<'a> {
         }
         let module = &path[0];
         let name = module.text.as_str();
-        if path.len() > 1 || self.scope.contains_key(name) {
+        let is_super = name == methods::SUPER && self.scope.contains_key(SELF);
+        if path.len() > 1 || is_super || self.scope.contains_key(name) {
             if path.len() == 1 && self.module_named(name).is_some() {
                 self.error(module.span, format!("`{name}` is a variable, not a module"));
                 self.unused_arguments(args);
@@ -1732,7 +1766,7 @@ impl<'a> Checker<'a> {
                 None
             }
         };
-        let Some(Type::Struct(id)) = given else {
+        let Some(Type::Struct(id) | Type::Class(id)) = given else {
             self.unused_arguments(args);
             return None;
         };
@@ -1832,6 +1866,7 @@ impl<'a> Checker<'a> {
             Type::List(_)
                 | Type::Map(_)
                 | Type::Struct(_)
+                | Type::Class(_)
                 | Type::Array(_)
                 | Type::View(_)
                 | Type::Any
