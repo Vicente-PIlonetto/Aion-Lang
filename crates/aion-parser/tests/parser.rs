@@ -793,7 +793,7 @@ fn layout_mistakes_are_explained() {
         "statements outside functions already are the `main` of this file"
     );
     assert_eq!(
-        first("a()\nlevel medium"),
+        first("a()\nlevelDefine: medium"),
         "the level must be the first line of the file"
     );
     let def = parse_high("def f():\n  pass").unwrap_err();
@@ -825,7 +825,7 @@ fn braces_without_a_level_are_reported_once() {
     );
     assert_eq!(
         errors[0].help.as_deref(),
-        Some("to use braces, make `level medium` the first line")
+        Some("to use braces, make `levelDefine: medium` the first line")
     );
 }
 
@@ -861,4 +861,14 @@ fn deep_high_level_blocks_are_an_error() {
     text += &" ".repeat(300);
     text += "b()\n";
     assert_eq!(high_errors(&text)[0], "blocks are nested too deeply");
+}
+
+#[test]
+fn names_can_follow_any_convention() {
+    let text =
+        "snake_case = 1\ncamelCase = 2\nPascalCase = 3\nSCREAMING_CASE = snake_case + camelCase";
+    assert_eq!(script(text).len(), 4);
+    let program =
+        parse_high("struct my_point:\n  XPos: int\nfn DoThis(some_value: my_point): pass").unwrap();
+    assert_eq!(program.functions[0].name.text, "DoThis");
 }

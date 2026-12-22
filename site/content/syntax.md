@@ -85,4 +85,4 @@ A comment goes from `#` to the end of the line.
 
 ## Names
 
-Names use letters of any alphabet, digits and `_`, and cannot start with a digit. Some words are reserved for features to come, such as `class`, `trait` and `async`. Using one is an error today.
+Names use letters of any alphabet, digits and `_`, and cannot start with a digit. `snake_case`, `camelCase` and `PascalCase` all work for every name. These pages use `snake_case` for variables and functions, and `PascalCase` for types. Some words are reserved for features to come, such as `class`, `trait` and `async`. Using one is an error today.

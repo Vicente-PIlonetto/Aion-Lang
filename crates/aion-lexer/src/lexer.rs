@@ -71,7 +71,7 @@ struct Interpolation {
 }
 
 impl<'a> Lexer<'a> {
-    /// Reads a line such as `level medium` at the start of the file. Returns
+    /// Reads a line such as `levelDefine: medium` at the start of the file. Returns
     /// whether the code after it begins on a line of its own.
     fn level_declaration(&mut self) -> bool {
         let start = self.pos;
@@ -81,15 +81,34 @@ impl<'a> Lexer<'a> {
         while self.skip_whitespace() || self.skip_comment(true) {}
         self.diagnostics.truncate(errors);
         let word = self.pos;
-        let is_level = self.eat("level") && !self.take_while(is_blank).is_empty();
-        let name_start = self.pos;
-        if !is_level || !self.peek().is_some_and(is_word_start) {
+        let keyword = self.take_while(is_word_part);
+        self.take_while(is_blank);
+        if keyword == "level" {
+            let name = self.take_while(is_word_part);
+            if Level::from_name(name).is_some() {
+                self.report(
+                    Diagnostic::error(Span::new(word, self.pos), "this is not how a level is set")
+                        .with_help(format!("write `levelDefine: {name}`")),
+                );
+                self.pos = self.text.len();
+                return true;
+            }
+        }
+        if !TokenKind::is_level_keyword(keyword) || !self.eat(":") {
             self.pos = start;
             return true;
         }
+        self.take_while(is_blank);
+        let is_bracketed = self.eat("<");
+        self.take_while(is_blank);
+        let name_start = self.pos;
         let name = self.take_while(is_word_part);
         let Some(level) = Level::from_name(name) else {
-            let message = format!("unknown level `{name}`");
+            let message = if name.is_empty() {
+                format!("expected a level after `{keyword}:`")
+            } else {
+                format!("unknown level `{name}`")
+            };
             self.report(
                 Diagnostic::error(Span::new(name_start, self.pos), message)
                     .with_help("the levels are `high`, `medium` and `low`"),
@@ -99,6 +118,12 @@ impl<'a> Lexer<'a> {
         };
         self.level = level;
         self.is_level_declared = true;
+        self.take_while(is_blank);
+        if is_bracketed && !self.eat(">") {
+            self.error(name_start, "expected `>`");
+            self.pos = self.text.len();
+            return true;
+        }
         self.take_while(is_blank);
         if self.eat(";") {
             return false;
@@ -183,8 +208,9 @@ impl<'a> Lexer<'a> {
             format!("{message} in {level}-level files"),
         );
         if !self.is_level_declared && self.level == Level::High {
-            diagnostic = diagnostic
-                .with_help("to use braces, `//` and `&&`, make `level medium` the first line");
+            diagnostic = diagnostic.with_help(
+                "to use braces, `//` and `&&`, make `levelDefine: medium` the first line",
+            );
         }
         self.report(diagnostic);
     }

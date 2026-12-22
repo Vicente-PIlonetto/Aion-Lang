@@ -1,4 +1,4 @@
-level low
+levelDefine: low
 
 namespace examples.modules.math
 

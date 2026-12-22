@@ -4,7 +4,9 @@
 
 (* A file may begin with its level. Without one it is "high". The rules under
    "Syntax" are for "medium" and "low". Those of "high" follow them. *)
-level line     = "level", ( "high" | "medium" | "low" ), ( ";" | ? line break ? ) ;
+level line     = ( "levelDefine" | "level_define" | "LevelDefine" ), ":",
+                 ( level | "<", level, ">" ), ( ";" | ? line break ? ) ;
+level          = "high" | "medium" | "low" ;
 
 (* ---- Syntax ------------------------------------------------------------ *)
 

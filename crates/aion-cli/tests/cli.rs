@@ -36,10 +36,10 @@ fn stderr(out: &Output) -> String {
 /// Gives a text that declares no level the medium one, on the same line so that
 /// line numbers stay.
 fn medium(text: &str) -> String {
-    if text.starts_with("level ") {
+    if text.starts_with("levelDefine") {
         text.to_string()
     } else {
-        format!("level medium; {text}")
+        format!("levelDefine: medium; {text}")
     }
 }
 
@@ -48,7 +48,7 @@ fn run_main(test: &str, body: &str) -> Output {
     let dir = workdir(test);
     fs::write(
         dir.join("t.aion"),
-        format!("level medium; fn main() {{\n{body}\n}}\n"),
+        format!("levelDefine: medium; fn main() {{\n{body}\n}}\n"),
     )
     .unwrap();
     aion(&dir, &["run", "t.aion"])
@@ -184,7 +184,11 @@ fn the_modules_example_works() {
 #[test]
 fn build_honours_the_output_path() {
     let dir = workdir("output_path");
-    fs::write(dir.join("a.aion"), "level medium\nfn main() { print(1) }").unwrap();
+    fs::write(
+        dir.join("a.aion"),
+        "levelDefine: medium\nfn main() { print(1) }",
+    )
+    .unwrap();
     let out = aion(&dir, &["build", "a.aion", "-o", "out/program"]);
     assert!(out.status.success(), "{}", stderr(&out));
     let run = Command::new(dir.join("out/program")).output().unwrap();
@@ -194,13 +198,13 @@ fn build_honours_the_output_path() {
 #[test]
 fn build_never_overwrites_the_source() {
     let dir = workdir("overwrite");
-    fs::write(dir.join("a.aion"), "level medium\nfn main() {}").unwrap();
+    fs::write(dir.join("a.aion"), "levelDefine: medium\nfn main() {}").unwrap();
     let out = aion(&dir, &["build", "a.aion", "-o", "./a.aion"]);
     assert_eq!(out.status.code(), Some(1));
     assert!(stderr(&out).contains("would overwrite a source file"));
     assert_eq!(
         fs::read_to_string(dir.join("a.aion")).unwrap(),
-        "level medium\nfn main() {}"
+        "levelDefine: medium\nfn main() {}"
     );
 }
 
@@ -208,12 +212,12 @@ fn build_never_overwrites_the_source() {
 #[test]
 fn building_over_a_hard_link_to_the_source_keeps_the_source() {
     let dir = workdir("hard_link");
-    fs::write(dir.join("a.aion"), "level medium\nfn main() {}").unwrap();
+    fs::write(dir.join("a.aion"), "levelDefine: medium\nfn main() {}").unwrap();
     fs::hard_link(dir.join("a.aion"), dir.join("out")).unwrap();
     aion(&dir, &["build", "a.aion", "-o", "out"]);
     assert_eq!(
         fs::read_to_string(dir.join("a.aion")).unwrap(),
-        "level medium\nfn main() {}"
+        "levelDefine: medium\nfn main() {}"
     );
 }
 
@@ -625,10 +629,10 @@ fn output_before_a_panic_is_kept() {
 #[test]
 fn check_accepts_and_rejects_without_writing_files() {
     let dir = workdir("check");
-    fs::write(dir.join("good.aion"), "level medium\nfn main() {}").unwrap();
+    fs::write(dir.join("good.aion"), "levelDefine: medium\nfn main() {}").unwrap();
     fs::write(
         dir.join("bad.aion"),
-        "level medium; fn main() {\n  prnt(1)\n}",
+        "levelDefine: medium; fn main() {\n  prnt(1)\n}",
     )
     .unwrap();
     assert!(aion(&dir, &["check", "good.aion"]).status.success());
@@ -647,7 +651,7 @@ fn check_accepts_and_rejects_without_writing_files() {
 #[test]
 fn a_failed_build_leaves_no_executable() {
     let dir = workdir("failed_build");
-    fs::write(dir.join("a.aion"), "level medium; fn main() { x }").unwrap();
+    fs::write(dir.join("a.aion"), "levelDefine: medium; fn main() { x }").unwrap();
     assert_eq!(aion(&dir, &["build", "a.aion"]).status.code(), Some(1));
     assert!(!dir.join("build").exists());
 }
@@ -655,7 +659,7 @@ fn a_failed_build_leaves_no_executable() {
 #[test]
 fn a_missing_clang_is_explained() {
     let dir = workdir("no_clang");
-    fs::write(dir.join("a.aion"), "level medium\nfn main() {}").unwrap();
+    fs::write(dir.join("a.aion"), "levelDefine: medium\nfn main() {}").unwrap();
     let out = Command::new(env!("CARGO_BIN_EXE_aion"))
         .current_dir(&dir)
         .env("AION_CLANG", "no-such-clang")
@@ -673,7 +677,7 @@ fn a_missing_clang_is_explained() {
 #[test]
 fn emit_llvm_prints_the_ir() {
     let dir = workdir("emit");
-    fs::write(dir.join("a.aion"), "level medium\nfn main() {}").unwrap();
+    fs::write(dir.join("a.aion"), "levelDefine: medium\nfn main() {}").unwrap();
     let out = aion(&dir, &["build", "a.aion", "--emit-llvm"]);
     assert!(stdout(&out).contains("define i32 @main()"));
     assert!(!dir.join("build").exists());
@@ -889,7 +893,7 @@ fn endless_recursion_panics_and_names_the_function() {
         "endless_main",
         "fn main() { main() }",
         "",
-        "stack overflow in `main` at t.aion:1:18",
+        "stack overflow in `main` at t.aion:1:25",
     );
 }
 
@@ -1039,7 +1043,7 @@ fn errors_from_every_file_are_reported() {
     for expected in [
         "error: cannot find module `gone.away`\n --> main.aion:3:8\n",
         "= help: expected it at `gone/away.aion`\n",
-        "error: expected a parameter name, found `{`\n --> a.aion:1:21\n",
+        "error: expected a parameter name, found `{`\n --> a.aion:1:28\n",
         "--> b/c.aion:2:1\n",
     ] {
         assert!(errors.contains(expected), "{expected}\n{errors}");
@@ -1047,7 +1051,7 @@ fn errors_from_every_file_are_reported() {
 
     let errors = errors_with_files("module_type_errors", &files, "t.aion");
     let x = errors.find("unknown name `x`\n --> t.aion:2:13\n").unwrap();
-    let y = errors.find("unknown name `y`\n --> u.aion:1:31\n").unwrap();
+    let y = errors.find("unknown name `y`\n --> u.aion:1:38\n").unwrap();
     assert!(x < y);
 }
 
@@ -1066,7 +1070,7 @@ fn a_namespace_must_match_the_path_when_it_matters() {
     assert!(
         errors.starts_with(
             "error: this file is imported as `math`, but its namespace is `other.math`\n \
-             --> math.aion:1:25\n"
+             --> math.aion:1:32\n"
         ),
         "{errors}"
     );
@@ -1074,7 +1078,7 @@ fn a_namespace_must_match_the_path_when_it_matters() {
     assert!(
         errors.starts_with(
             "error: namespace `app.wrong` does not match the path of this file\n \
-             --> wrong.aion:1:25\n"
+             --> wrong.aion:1:32\n"
         ),
         "{errors}"
     );
@@ -1337,7 +1341,7 @@ fn strings_in_enums_are_freed_exactly_once() {
 
 #[test]
 fn high_level_programs_run() {
-    let text = r#"level high
+    let text = r#"levelDefine: high
 # Statements outside functions run from top to bottom.
 struct Point:
     x: float
@@ -1403,15 +1407,15 @@ fn files_of_different_levels_work_together() {
         ),
         (
             "middle.aion",
-            "level medium\nimport top\npublic fn twice(n: int) -> int { let r = top.add(n, n); return r }\n",
+            "levelDefine: medium\nimport top\npublic fn twice(n: int) -> int { let r = top.add(n, n); return r }\n",
         ),
         (
             "top.aion",
-            "level high\npublic fn add(a: int, b: int): return a + b\n",
+            "levelDefine: high\npublic fn add(a: int, b: int): return a + b\n",
         ),
         (
             "low.aion",
-            "level low\npublic struct Pair { public a: int, public b: int }
+            "levelDefine: low\npublic struct Pair { public a: int, public b: int }
             public fn sum(p: Pair) -> int { let s: int = p.a + p.b; return s }\n",
         ),
     ];
@@ -1427,7 +1431,7 @@ fn files_of_different_levels_work_together() {
 
 #[test]
 fn strings_in_high_level_programs_are_freed_exactly_once() {
-    let text = r#"level high
+    let text = r#"levelDefine: high
 struct Tag:
     text: string
 fn grow(text: string, tag: Tag):

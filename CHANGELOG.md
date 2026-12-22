@@ -5,8 +5,8 @@
 ### Added
 
 - Installers for Linux, macOS and Windows that add `aion` to `PATH` and can remove it.
-- Levels: a file is written with indentation like Python (`level high`, the default), with
-  braces (`level medium`), or with braces and every type written (`level low`).
+- Levels: a file is written with indentation like Python (`levelDefine: high`, the default), with
+  braces (`levelDefine: medium`), or with braces and every type written (`levelDefine: low`).
 - Result types of high-level functions are found from their first `return`.
 - Enums whose variants hold values, and `match`, which must cover every case.
 - A documentation site, whose examples are compiled and run when it is built.

@@ -4,9 +4,11 @@ AION can be written in three ways. The first line of a file chooses one:
 
 | First line | Blocks | Variables |
 | --- | --- | --- |
-| `level high`, or nothing | Indentation, as in Python | Created by assigning to them |
-| `level medium` | Braces | Declared with `let` or `var` |
-| `level low` | Braces | Declared, always with their type |
+| `levelDefine: high`, or nothing | Indentation, as in Python | Created by assigning to them |
+| `levelDefine: medium` | Braces | Declared with `let` or `var` |
+| `levelDefine: low` | Braces | Declared, always with their type |
+
+`level_define: low` and `LevelDefine: low` mean the same. Only comments can come before this line.
 
 The level only changes how a file is written. Types, checks and the executable are the same, so choosing one costs no speed and no safety.
 
@@ -32,7 +34,7 @@ fn sum(limit: int):
 Medium, for when you want to say what can change:
 
 ```aion
-level medium
+levelDefine: medium
 
 fn main() {
     print(sum(4))
@@ -56,7 +58,7 @@ fn sum(limit: int) -> int {
 Low, for code where the size of every value matters:
 
 ```aion
-level low
+levelDefine: low
 
 fn main() {
     print(sum(4))
@@ -90,7 +92,7 @@ print(colors.mix(200, 100))
 ```
 
 ```aion file=colors.aion
-level low
+levelDefine: low
 
 public fn mix(a: u8, b: u8) -> u8 {
     let total: u16 = u16(a) + u16(b)

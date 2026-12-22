@@ -1051,7 +1051,7 @@ fn a_module_and_an_enum_cannot_share_a_name() {
 #[test]
 fn low_level_variables_need_a_type() {
     let found = check(
-        "level low\nfn main() { let a = 1u }"
+        "levelDefine: low\nfn main() { let a = 1u }"
             .replace("1u", "u8(1)")
             .as_str(),
     )
@@ -1059,16 +1059,16 @@ fn low_level_variables_need_a_type() {
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].message, "variables need a type in low-level files");
     assert_eq!(found[0].help.as_deref(), Some("write it, as in `a: u8`"));
-    check("level low\nfn main() { let a: u8 = 1\nvar b: string = \"\" }").unwrap();
+    check("levelDefine: low\nfn main() { let a: u8 = 1\nvar b: string = \"\" }").unwrap();
 }
 
 /// The messages of a high-level program.
 fn high(text: &str) -> Vec<String> {
-    errors(&format!("level high\n{text}"))
+    errors(&format!("levelDefine: high\n{text}"))
 }
 
 fn accepts_high(text: &str) {
-    if let Err(errors) = check(&format!("level high\n{text}")) {
+    if let Err(errors) = check(&format!("levelDefine: high\n{text}")) {
         panic!("{errors:?}");
     }
 }
@@ -1221,8 +1221,8 @@ fn statements_outside_functions_are_checked() {
         ["unknown name `total`", "loop variable `i` cannot change"]
     );
     let errors = check_modules(&[
-        ("main", "level high\nimport a\na.f()"),
-        ("a", "level high\npublic fn f(): pass\nf()"),
+        ("main", "levelDefine: high\nimport a\na.f()"),
+        ("a", "levelDefine: high\npublic fn f(): pass\nf()"),
     ])
     .unwrap_err();
     let errors: Vec<_> = errors
@@ -1253,6 +1253,6 @@ fn an_inferred_result_cannot_be_private() {
 
 #[test]
 fn capitalized_bools_are_explained() {
-    let found = check("level high\nprint(True)").unwrap_err();
+    let found = check("levelDefine: high\nprint(True)").unwrap_err();
     assert_eq!(found[0].help.as_deref(), Some("it is written `true`"));
 }

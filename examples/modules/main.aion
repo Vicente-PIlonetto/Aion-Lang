@@ -1,4 +1,4 @@
-level high
+levelDefine: high
 
 namespace examples.modules.main
 

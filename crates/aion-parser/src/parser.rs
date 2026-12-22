@@ -270,14 +270,10 @@ impl<'a> Parser<'a> {
         Ok(())
     }
 
-    /// Whether a line such as `level medium` comes next.
+    /// Whether a line such as `levelDefine: medium` comes next.
     fn at_level(&self) -> bool {
-        matches!(&self.peek().kind, TokenKind::Ident(name) if name == "level")
-            && matches!(&self.tokens[self.pos + 1], Token {
-                kind: TokenKind::Ident(name),
-                newline_before: false,
-                ..
-            } if Level::from_name(name).is_some())
+        matches!(&self.peek().kind, TokenKind::Ident(name) if TokenKind::is_level_keyword(name))
+            && self.tokens[self.pos + 1].kind == TokenKind::Colon
     }
 
     fn import_after_keyword(&mut self) -> Parse<Import> {
@@ -532,7 +528,7 @@ impl<'a> Parser<'a> {
                     self.peek().span,
                     "blocks are written with `:` and indentation in high-level files",
                 )
-                .with_help("to use braces, make `level medium` the first line"));
+                .with_help("to use braces, make `levelDefine: medium` the first line"));
             }
             let colon = self.expect(&TokenKind::Colon)?.span;
             if !self.at(&TokenKind::Indent) {

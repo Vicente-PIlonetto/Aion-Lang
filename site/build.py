@@ -112,7 +112,7 @@ def check_examples(path, bless):
 # ---- Highlighting ----
 
 KEYWORDS = ("namespace import as public fn struct enum match let var return if else while loop for in "
-            "break continue true false and or not elif pass level").split()
+            "break continue true false and or not elif pass levelDefine").split()
 TYPES = "int uint i8 i16 i32 i64 u8 u16 u32 u64 float f64 bool string void".split()
 AION_TOKEN = re.compile(
     r"(?P<comment>(?://|#)[^\n]*|/\*.*?\*/)"

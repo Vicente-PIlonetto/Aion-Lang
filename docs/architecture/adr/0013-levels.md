@@ -4,8 +4,10 @@ Status: accepted, 2026-12-22
 
 ## Decision
 
-- A file is written at one of three levels, chosen by its first line: `level high`,
-  `level medium` or `level low`. Without that line it is high. Only comments may come before.
+- A file is written at one of three levels, chosen by its first line: `levelDefine: high`,
+  `levelDefine: medium` or `levelDefine: low`. Without that line it is high. Only comments may come before.
+  `level_define` and `LevelDefine` are accepted too, and so are angle brackets around the
+  level.
 - **High** resembles Python: blocks by indentation, `and`, `or`, `not`, `elif`, `pass`, `#`
   comments, variables created by assigning to them, and statements outside functions, which
   form the `main` of the program.
@@ -48,6 +50,6 @@ error that asks for the type.
 
 ## Consequences
 
-- Files written before this decision need `level medium` as their first line. The error for
+- Files written before this decision need `levelDefine: medium` as their first line. The error for
   a brace in a high-level file says so.
 - Messages and documentation have to name the right spelling for each level.

@@ -270,23 +270,44 @@ fn a_file_declares_its_level() {
     let level = |text| lex(text).level;
     assert_eq!(level(""), Level::High);
     assert_eq!(level("print(1)"), Level::High);
-    assert_eq!(level("level high\nprint(1)"), Level::High);
+    assert_eq!(level("levelDefine: high\nprint(1)"), Level::High);
     assert_eq!(
-        level("\u{feff}\n// a\n# b\n level medium // c\nfn"),
+        level("\u{feff}\n// a\n# b\n levelDefine: medium // c\nfn"),
         Level::Medium
     );
-    assert_eq!(level("level low; fn"), Level::Low);
-    assert_eq!(level("level low"), Level::Low);
-    // Here `level` is a variable.
+    assert_eq!(level("levelDefine: low; fn"), Level::Low);
+    assert_eq!(level("levelDefine: low"), Level::Low);
+    for text in [
+        "level_define: low",
+        "LevelDefine : low",
+        "levelDefine:<low>\nx",
+        "levelDefine: < low > # a",
+    ] {
+        assert_eq!(level(text), Level::Low, "{text}");
+    }
+    // Here these are variables.
+    assert_eq!(level("levelDefine = 3"), Level::High);
     assert_eq!(level("level = 3"), Level::High);
     assert_eq!(
         kinds_high("level = 3"),
         [ident("level"), T::Assign, T::Int(3)]
     );
 
-    let out = lex("level middle\nx");
+    let out = lex("levelDefine: middle\nx");
     assert_eq!(out.diagnostics[0].message, "unknown level `middle`");
-    let out = lex("level low fn main() {}");
+    let out = lex("levelDefine:\nx");
+    assert_eq!(
+        out.diagnostics[0].message,
+        "expected a level after `levelDefine:`"
+    );
+    let out = lex("levelDefine: <low\nx");
+    assert_eq!(out.diagnostics[0].message, "expected `>`");
+    let out = lex("level low\nx");
+    assert_eq!(
+        out.diagnostics[0].help.as_deref(),
+        Some("write `levelDefine: low`")
+    );
+    let out = lex("levelDefine: low fn main() {}");
     assert_eq!(
         out.diagnostics[0].message,
         "expected a line break after the level"
@@ -392,7 +413,7 @@ fn each_level_spells_operators_and_comments_its_way() {
             .collect()
     };
     assert_eq!(
-        messages("level high\na && b || !c // d", Level::High),
+        messages("levelDefine: high\na && b || !c // d", Level::High),
         [
             "`&&` is written `and` in high-level files",
             "`||` is written `or` in high-level files",
@@ -401,7 +422,7 @@ fn each_level_spells_operators_and_comments_its_way() {
         ]
     );
     assert_eq!(
-        messages("level low\na and b or not c # d", Level::Low),
+        messages("levelDefine: low\na and b or not c # d", Level::Low),
         [
             "`and` is written `&&` in low-level files",
             "`or` is written `||` in low-level files",

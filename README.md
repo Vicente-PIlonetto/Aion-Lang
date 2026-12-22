@@ -45,7 +45,7 @@ fn is_prime(n: int) -> bool:
     return n > 1
 ```
 
-Files can also start with `level medium`, for braces and `let` or `var`, or `level low`, where
+Files can also start with `levelDefine: medium`, for braces and `let` or `var`, or `levelDefine: low`, where
 every variable has its type written. Files of [different levels](https://vicente-pilonetto.github.io/Aion-Lang/levels.html)
 work together in one program.
 

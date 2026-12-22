@@ -1,4 +1,4 @@
-level medium
+levelDefine: medium
 
 namespace examples.modules.shapes
 
