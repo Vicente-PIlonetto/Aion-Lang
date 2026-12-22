@@ -46,19 +46,18 @@ DOCS = [
     ("Reference", ["command-line", "grammar"]),
     ("The project", ["name", "branding", "roadmap", "changelog", "decisions"]),
 ]
-LIBRARIES = [
-    ("Start here", ["libraries"]),
-    ("High level", ["std-env-high", "std-io-high", "std-string-high"]),
-    ("Medium level", ["std-env-medium", "std-io-medium", "std-string-medium"]),
-    ("Low level", ["std-env-low", "std-io-low", "std-string-low"]),
-]
+# Files that hold a page for each level, with markers for what is not in all.
+BY_LEVEL = [*LESSONS, "libraries"]
+LIBRARIES = ["std-env", "std-io", "std-string"]
 # The tabs at the top. Each has its own list of pages at the side.
 TABS = {
     "docs": DOCS,
     **{level: [("Start here", [f"first-program-{level}"]),
                ("The language", [f"{name}-{level}" for name in LESSONS[1:]]),
                ("In short", [f"syntax-{level}"])] for level in LEVELS},
-    "libraries": LIBRARIES,
+    "libraries": [section for level in LEVELS for section in (
+        ("Start here", [f"libraries-{level}"]),
+        ("Standard library", [f"{name}-{level}" for name in LIBRARIES]))],
 }
 
 
@@ -126,7 +125,7 @@ def check_examples(path, bless):
         else:
             raise Failure(f"{path.name}: unknown kind of example `{kind}`")
         level = path.stem.rpartition("-")[2] if path.stem.startswith("std-") else None
-        if path.stem in LESSONS:
+        if path.stem in BY_LEVEL:
             markers = MARKER.findall(text, 0, block.start())
             level = markers[-1] if markers else "all"
             if level not in LEVELS:
@@ -392,7 +391,7 @@ def sources():
     for name in (name for tab in TABS for name in names_of(tab)):
         path = CONTENT / f"{name}.md"
         lesson, _, level = name.rpartition("-")
-        if lesson in LESSONS:
+        if lesson in BY_LEVEL:
             text = (CONTENT / f"{lesson}.md").read_text(encoding="utf-8")
             pages[name] = (text_for(level, text), f"site/content/{lesson}.md")
         elif name == "grammar":
@@ -423,6 +422,18 @@ def names_of(tab):
     return [name for _, names in TABS[tab] for name in names]
 
 
+def nearby(name):
+    """The sections of the tab of a page, only with the pages of its level."""
+    level = level_of(name)
+    return [(section, names) for section, names in TABS[tab_of(name)]
+            if all(level_of(other) in (None, level) for other in names)]
+
+
+def short_title(name):
+    """The title of a page where its level is known."""
+    return TITLES[name].removesuffix(f" at the {level_of(name)} level")
+
+
 def tab_of(name):
     """The tab a page is in. Decisions are not listed and belong to the docs."""
     return next((tab for tab in TABS if name in names_of(tab)), "docs")
@@ -448,7 +459,7 @@ def tabs(current):
 def full_title(name):
     """The title of a page where nothing around it tells its level."""
     title = TITLES[name]
-    if name.rpartition("-")[0] in LESSONS:
+    if name.rpartition("-")[0] in BY_LEVEL:
         return f"{title} at the {level_of(name)} level"
     return title
 
@@ -468,13 +479,13 @@ def level_switch(name):
 
 def navigation(current):
     out = []
-    for section, names in TABS[tab_of(current)]:
+    for section, names in nearby(current):
         links = []
         for name in names:
             here = name == current or (name == "decisions" and current[:4].isdigit())
             state = ' aria-current="page"' if here else ""
             links.append(f'<li><a class="vytra-sidebar__item" href="{name}.html"{state}>'
-                         f"{html.escape(TITLES[name])}</a></li>")
+                         f"{html.escape(short_title(name))}</a></li>")
         out.append(f'<h2 class="vytra-sidebar__label">{section}</h2><ul>{"".join(links)}</ul>')
     return "".join(out)
 
@@ -483,7 +494,7 @@ def page(name, text, source):
     headings = []
     CURRENT.append(name)
     content = markdown(text, headings)
-    order = names_of(tab_of(name))
+    order = [other for _, names in nearby(name) for other in names]
     if name not in order:
         order = [path.stem for path in ADRS]
     at = order.index(name)
@@ -492,7 +503,7 @@ def page(name, text, source):
         if 0 <= index < len(order):
             other = order[index]
             turns.append(f'<a class="{label.lower()} vytra-surface vytra-card vytra-card--interactive" '
-                         f'href="{other}.html"><span>{label}</span>{html.escape(TITLES[other])}</a>')
+                         f'href="{other}.html"><span>{label}</span>{html.escape(short_title(other))}</a>')
     edit = (f'<p class="edit"><a href="{REPOSITORY}/blob/main/{source}">View the source of this '
             "page</a></p>" if source else "")
     contents = [h for h in headings if h[0] == 2]
@@ -587,8 +598,8 @@ def main():
         "inner").replace('<head>', '<head><base href="/Aion-Lang/">'), encoding="utf-8")
     (OUT / "search.json").write_text(json.dumps(search, ensure_ascii=False), encoding="utf-8")
 
-    # The lessons had these addresses before there was one for each level.
-    for name in LESSONS:
+    # These pages had these addresses before there was one for each level.
+    for name in BY_LEVEL:
         target = f"{name}-high.html"
         (OUT / f"{name}.html").write_text(
             f'<!doctype html><html lang="en"><meta charset="utf-8"><title>{TITLES[f"{name}-high"]} | AION</title>'

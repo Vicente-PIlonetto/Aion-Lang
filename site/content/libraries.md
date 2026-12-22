@@ -2,17 +2,23 @@
 
 A library is a set of functions that a program can import. The standard library comes with the compiler, so there is nothing to install. Its modules start with `std`:
 
-| Module | For | How to use it |
-| --- | --- | --- |
-| `std.env` | What the program was started with | [High](std-env-high.md), [medium](std-env-medium.md), [low](std-env-low.md) |
-| `std.io` | The keyboard and files | [High](std-io-high.md), [medium](std-io-medium.md), [low](std-io-low.md) |
-| `std.string` | Text. At the medium and low levels, strings need it | [High](std-string-high.md), [medium](std-string-medium.md), [low](std-string-low.md) |
+| Module | For |
+| --- | --- |
+| [`std.env`](std-env.md) | What the program was started with |
+| [`std.io`](std-io.md) | The keyboard and files |
+| [`std.string`](std-string.md) | Text |
 
-Each library has one page for each [level](levels.md), with the examples written in the syntax of that level.
+<!-- medium low -->
+
+At this level, strings need `import std.string`.
+
+<!-- all -->
 
 More modules will come. Libraries written by others need a package manager, which does not exist yet. Until then, a program can be split into [modules](modules.md) of its own.
 
 ## Use a library
+
+<!-- high -->
 
 `import` makes a module available under the last part of its name:
 
@@ -39,6 +45,84 @@ println(read_file("greeting.txt"))
 ```output
 Hello!
 ```
+
+<!-- medium -->
+
+`import` makes a module available under the last part of its name:
+
+```aion
+levelDefine: medium
+
+import std.string
+import std.io
+
+fn main() throws {
+    io.write_file("greeting.txt", "Hello, AION!")
+    println(io.read_file("greeting.txt"))
+}
+```
+
+```output
+Hello, AION!
+```
+
+Name the functions to use them without the module:
+
+```aion
+levelDefine: medium
+
+import std.string
+import std.io.{write_file, read_file}
+
+fn main() throws {
+    write_file("greeting.txt", "Hello!")
+    println(read_file("greeting.txt"))
+}
+```
+
+```output
+Hello!
+```
+
+<!-- low -->
+
+`import` makes a module available under the last part of its name:
+
+```aion
+levelDefine: low
+
+import std.string
+import std.io
+
+fn main() throws {
+    io.write_file("greeting.txt", "Hello, AION!")
+    println(io.read_file("greeting.txt"))
+}
+```
+
+```output
+Hello, AION!
+```
+
+Name the functions to use them without the module:
+
+```aion
+levelDefine: low
+
+import std.string
+import std.io.{write_file, read_file}
+
+fn main() throws {
+    write_file("greeting.txt", "Hello!")
+    println(read_file("greeting.txt"))
+}
+```
+
+```output
+Hello!
+```
+
+<!-- all -->
 
 A file can use a library at any level, whatever the level of the library itself.
 
