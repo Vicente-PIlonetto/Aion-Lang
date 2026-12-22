@@ -1,21 +1,92 @@
 # Roadmap
 
-A direction, not a promise. ADRs may refine it.
+A direction, not a promise. ADRs may refine it. [Tasks](TASKS.md) has the details, and the
+[changelog](CHANGELOG.md) what each change brought.
 
-| Version | Theme | Contents |
+## Where it stands
+
+No version has been released yet: 0.1.0-dev has all of what is marked as done below.
+
+| Version | Theme | State |
 | --- | --- | --- |
-| **0.1** (in development) | Foundation | Workspace, CLI, lexer, parser, diagnostics, expressions, native Hello World |
-| 0.2 | Basic language | Variables, types, function parameters and results, operators, control flow |
-| 0.3 | Modules | Namespaces, imports, structs, enums, collections |
-| 0.4 | Objects | Classes, interfaces, traits, inheritance, generics |
-| 0.5 | Memory | Ownership, borrowing, RAII, `unsafe`, C ABI, linking native libraries |
-| 0.6 | Systems | Freestanding, bare metal, inline assembly, experimental kernel in QEMU, first Harpia integration |
-| 0.7 | Runtime | Managed memory, threads, async/await |
-| 0.8 | Expansion | Metaprogramming, reflection, standard library |
-| 0.9 | Ecosystem | Package manager, build system with C and Rust code, tools, LSP, more platforms |
+| 0.1 | Foundation | Done, except for continuous fuzzing |
+| 0.2 | Basic language | Done, except for `f32` and 128-bit integers |
+| 0.3 | Modules, data and levels | Almost done |
+| **0.4** | Memory and C | **Next**. The [proposal](docs/architecture/adr/0023-manual-memory.md) waits for approval |
+| 0.5 | Systems | Planned |
+| 0.6 | Objects | Planned |
+| 0.7 | Runtime | Planned |
+| 0.8 | Library | Planned |
+| 0.9 | Ecosystem | Planned |
 | **First stable** | Stable | Named after its year, as in 27.0 |
-| After it | Other languages | Generated bindings, more languages, graphical frameworks |
-| Later | Self-hosting | The compiler written in AION |
+
+Memory and systems used to come after objects. They moved ahead because calling C, and the
+first parts of Harpia, depend on them and not on classes. In older documents, 0.4 stands for
+objects, 0.5 for memory and 0.6 for systems.
+
+## What works
+
+- **Language**: variables, functions, `if`, loops, `match`, structs, enums, lists, strings,
+  numbers of every size with checked arithmetic, and errors that a program can handle.
+- **Levels**: `high`, close to Python; `medium`, with braces; `low`, close to Rust and C.
+- **Library**: `std.io` for the keyboard and files, and `std.string` for text.
+- **Tools**: `aion build`, `run` and `check`, installers, a VS Code extension, and this
+  documentation, whose examples are tested.
+
+## What comes, in order
+
+### Left from 0.3
+
+- `==` for structs and enums.
+- Maps, and joining lists with `+`.
+- Types of errors, and `finally`.
+- Arguments of the program.
+
+### 0.4 Memory and C
+
+Each step works on its own and ends in a pull request:
+
+1. Pointers and `unsafe` at the low level.
+2. `defer`, and `std.memory` to take and give back memory.
+3. Arrays of a fixed size, and views of bytes with a length.
+4. Calling C functions, linking C libraries, and structs with the layout of C.
+5. Exporting AION functions to C.
+6. Calling Rust built as a static library.
+
+### 0.5 Systems
+
+1. Programs without an operating system or the C library.
+2. Reading and writing the registers of devices, and inline assembly.
+3. Control over sections and the entry point of a program.
+4. A small kernel written in AION that starts in QEMU.
+5. The first part of Harpia.
+
+### 0.6 Objects
+
+- Generics, then traits and interfaces, then classes and inheritance.
+- Destructors, and ownership that the compiler checks.
+
+### 0.7 Runtime
+
+- Threads, and values that can be shared between them.
+- `async` and `await`.
+
+### 0.8 Library
+
+- Time, mathematics, random numbers, directories, processes and networks.
+- Reflection, and code that runs while compiling.
+
+### 0.9 Ecosystem
+
+- Packaged releases, so that installing needs no Rust.
+- Packages, and a build system that also builds the C and Rust code of a project.
+- A language server, a formatter and a test runner.
+- Optimized builds, and information for debuggers.
+
+### After the first stable version
+
+- Generated bindings, more languages and graphical frameworks.
+- Later, the compiler written in AION.
 
 ## Version numbers
 

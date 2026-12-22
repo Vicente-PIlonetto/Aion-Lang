@@ -55,7 +55,7 @@ Recorded as ADRs, linked from `ARCHITECTURE.md`. In addition:
 
 ## Environment
 
-- Developed with Rust 1.85.0 and clang 23.1.7. QEMU is not installed; 0.6 needs it.
+- Developed with Rust 1.85.0 and clang 23.1.7. QEMU is not installed; 0.5 needs it.
 - Codex CLI 0.179.0 is installed and logged in. `codex exec -s read-only "<task>"`
   works for reviews.
 
@@ -68,4 +68,6 @@ Recorded as ADRs, linked from `ARCHITECTURE.md`. In addition:
 
 ## Next
 
-Comparing structs and enums. See `TASKS.md`.
+ADR 0023 proposes pointers and manual memory for the low level. It needs the approval of the
+owner before any code. Comparing structs and enums is a smaller task that does not. See
+`ROADMAP.md` and `TASKS.md`.
