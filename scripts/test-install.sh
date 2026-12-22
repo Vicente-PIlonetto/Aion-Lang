@@ -48,7 +48,7 @@ SHELL=/usr/bin/fish ./install.sh --uninstall >/dev/null
 [ ! -e "$HOME/.config/fish/conf.d/aion.fish" ] || fail "uninstalling must undo the fish setup"
 [ -d "$AION_HOME/mine" ] || fail "uninstalling must keep files it did not create"
 
-if PATH="" /bin/sh ./install.sh >"$HOME/out" 2>&1; then fail "it must stop without cargo"; fi
+if CARGO_HOME="$HOME/none" PATH="" /bin/sh ./install.sh >"$HOME/out" 2>&1; then fail "it must stop without cargo"; fi
 grep -q "rustup.rs" "$HOME/out" || fail "it must say how to get Rust"
 if ./install.sh --nope >/dev/null 2>&1; then fail "it must reject unknown options"; fi
 echo "The installer works."
