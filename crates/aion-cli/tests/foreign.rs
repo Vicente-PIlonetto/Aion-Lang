@@ -454,6 +454,21 @@ fn files_must_agree_about_the_functions_of_c() {
         shown.contains("`abs` of C has other types in another file"),
         "{shown}"
     );
+    let declared = format!("levelDefine: low\nimport a\nimport b\n{abs}\nfn main() {{}}\n");
+    let defined = module("public extern \"C\" fn i32 abs(x: i32) { return x; }");
+    let files = [
+        ("main.aion", &*declared),
+        ("a.aion", &*defined),
+        ("b.aion", &*defined),
+    ];
+    let shown = stderr(&aion(
+        &folder("twice_declared", &files),
+        &["check", "main.aion"],
+    ));
+    assert!(
+        shown.contains("two files define a function `abs` for C"),
+        "{shown}"
+    );
     let mine = "public extern \"C\" fn mine() {}";
     let shown = stderr(&check("twice", mine, mine));
     assert!(

@@ -118,6 +118,10 @@ impl<'a> Checker<'a> {
         let message = if both_define {
             format!("two files define a function `{}` for C", name.text)
         } else if agree {
+            // A later definition must find this one, not only what was declared before.
+            if new.linkage == ast::Linkage::C {
+                self.in_c.insert(&name.text, new);
+            }
             return;
         } else {
             format!("`{}` of C has other types in another file", name.text)
