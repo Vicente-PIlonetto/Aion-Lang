@@ -4,6 +4,8 @@
 
 ### Added
 
+- Programs of several files: `import` with `as` and with a list of functions, and `public`
+  functions.
 - Windows support, tested in CI.
 - Endless recursion panics and names the function instead of crashing.
 - Strings built at run time: `+`, `+=`, `==`, `!=`, `string(x)` and interpolation, as in

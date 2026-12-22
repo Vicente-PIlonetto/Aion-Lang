@@ -6,8 +6,13 @@ use aion_diagnostics::SourceFile;
 fn generate(text: &str) -> String {
     let source = SourceFile::new("dir/a \"b\".aion", text);
     let tokens = aion_lexer::lex(text).tokens;
-    let program = aion_sema::check(&aion_parser::parse(&tokens).unwrap()).unwrap();
-    aion_codegen::generate(&program, &source)
+    let module = aion_sema::Module {
+        name: "main".to_string(),
+        program: aion_parser::parse(&tokens).unwrap(),
+        imports: Vec::new(),
+    };
+    let program = aion_sema::check(&[module]).unwrap();
+    aion_codegen::generate(&program, &[source])
 }
 
 #[test]

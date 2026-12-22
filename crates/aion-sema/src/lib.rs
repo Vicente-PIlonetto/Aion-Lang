@@ -3,4 +3,4 @@
 mod check;
 pub mod hir;
 
-pub use check::check;
+pub use check::{Module, check};

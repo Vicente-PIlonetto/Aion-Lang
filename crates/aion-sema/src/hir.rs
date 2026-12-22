@@ -100,12 +100,16 @@ pub struct FunctionId(pub usize);
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Program {
+    /// The name of each module. The first is the one with `main`.
+    pub modules: Vec<String>,
     pub functions: Vec<Function>,
     pub main: FunctionId,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Function {
+    /// The index of the module it is in. All its spans refer to that file.
+    pub module: usize,
     pub name: String,
     /// Where the name is declared.
     pub name_span: Span,

@@ -1,11 +1,12 @@
 //! Runs the compilation pipeline and links native executables.
 
 mod link;
+mod load;
 
 use std::fs;
 use std::path::Path;
 
-use aion_diagnostics::{Diagnostic, SourceFile};
+use aion_diagnostics::SourceFile;
 use aion_sema::hir;
 
 /// Why a command failed, ready to show to the user.
@@ -17,23 +18,27 @@ pub enum Error {
     Environment(String),
 }
 
-/// Reports whether a source file is a valid program.
+/// Reports whether a file and those it imports are a valid program.
 pub fn check(input: &Path) -> Result<(), Error> {
     front_end(input).map(|_| ())
 }
 
 /// Compiles a source file to textual LLVM IR.
 pub fn emit_llvm(input: &Path) -> Result<String, Error> {
-    let (source, program) = front_end(input)?;
-    Ok(aion_codegen::generate(&program, &source))
+    let (sources, program) = front_end(input)?;
+    Ok(aion_codegen::generate(&program, &sources))
 }
 
 /// Compiles a source file to a native executable at `output`.
 pub fn build(input: &Path, output: &Path) -> Result<(), Error> {
-    let ir = emit_llvm(input)?;
-    if is_same_file(input, output) {
+    let (sources, program) = front_end(input)?;
+    let ir = aion_codegen::generate(&program, &sources);
+    if sources
+        .iter()
+        .any(|source| is_same_file(Path::new(source.name()), output))
+    {
         return Err(Error::Environment(format!(
-            "output `{}` would overwrite the source file",
+            "output `{}` would overwrite a source file",
             output.display()
         )));
     }
@@ -60,29 +65,14 @@ pub fn run(input: &Path) -> Result<i32, Error> {
     Ok(exit_code(status))
 }
 
-fn front_end(input: &Path) -> Result<(SourceFile, hir::Program), Error> {
-    let name = input.display().to_string();
-    let bytes =
-        fs::read(input).map_err(|e| Error::Environment(format!("cannot read `{name}`: {e}")))?;
-    let text = String::from_utf8(bytes)
-        .map_err(|_| Error::Environment(format!("`{name}` is not valid UTF-8")))?;
-    let source = SourceFile::new(name, text);
-    match analyze(&source) {
-        Ok(program) => Ok((source, program)),
-        Err(diagnostics) => Err(Error::Program(
-            diagnostics.iter().map(|d| d.render(&source)).collect(),
-        )),
+/// Checking runs only if every file was parsed, so that one mistake does not
+/// cause a trail of unrelated errors.
+fn front_end(input: &Path) -> Result<(Vec<SourceFile>, hir::Program), Error> {
+    let load::Loaded { sources, modules } = load::load(input)?;
+    match aion_sema::check(&modules) {
+        Ok(program) => Ok((sources, program)),
+        Err(diagnostics) => Err(load::program_error(diagnostics, &sources)),
     }
-}
-
-/// Each stage runs only if the previous one succeeded, so that one mistake
-/// does not cause a trail of unrelated errors.
-fn analyze(source: &SourceFile) -> Result<hir::Program, Vec<Diagnostic>> {
-    let lexed = aion_lexer::lex(source.text());
-    if !lexed.diagnostics.is_empty() {
-        return Err(lexed.diagnostics);
-    }
-    aion_sema::check(&aion_parser::parse(&lexed.tokens)?)
 }
 
 fn is_same_file(a: &Path, b: &Path) -> bool {

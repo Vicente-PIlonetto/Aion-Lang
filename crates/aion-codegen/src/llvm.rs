@@ -30,11 +30,11 @@ declare i32 @aion_rt_finish()
 /// Generates an LLVM module for a checked program. The module calls the
 /// functions defined in `runtime/aion_rt.c`.
 ///
-/// `source` must be the file `program` came from; panic messages cite it.
-pub fn generate(program: &Program, source: &SourceFile) -> String {
+/// `sources` must hold the file of each module; panic messages cite them.
+pub fn generate(program: &Program, sources: &[SourceFile]) -> String {
     let mut module = Module {
         program,
-        source,
+        sources,
         constants: String::new(),
         constant_count: 0,
         intrinsics: BTreeSet::new(),
@@ -43,7 +43,7 @@ pub fn generate(program: &Program, source: &SourceFile) -> String {
     for function in &program.functions {
         functions.push_str(&define(&mut module, function));
     }
-    let main = symbol(&program.functions[program.main.0].name);
+    let main = symbol(program, &program.functions[program.main.0]);
     let intrinsics: String = module.intrinsics.into_iter().collect();
     format!(
         "{PRELUDE}{intrinsics}\n{}{functions}\n\
@@ -55,6 +55,7 @@ pub fn generate(program: &Program, source: &SourceFile) -> String {
 
 fn define(module: &mut Module, function: &Function) -> String {
     let mut body = Body::new(module);
+    body.file = function.module;
     body.strings = function
         .locals
         .iter()
@@ -89,16 +90,21 @@ fn define(module: &mut Module, function: &Function) -> String {
     format!(
         "\ndefine internal {} {}({}) {{\nentry:\n{}}}\n",
         llvm_type(function.result),
-        symbol(&function.name),
+        symbol(body.module.program, function),
         params.join(", "),
         body.code
     )
 }
 
 /// The LLVM name of an AION function. The `aion.` prefix keeps it apart from
-/// C symbols such as `printf`.
-fn symbol(name: &str) -> String {
-    format!("@\"aion.{}\"", escape(name.as_bytes()))
+/// C symbols such as `printf`, and the module's name from other modules.
+fn symbol(program: &Program, function: &Function) -> String {
+    let name = escape(function.name.as_bytes());
+    if function.module == 0 {
+        return format!("@\"aion.{name}\"");
+    }
+    let module = escape(program.modules[function.module].as_bytes());
+    format!("@\"aion.{module}.{name}\"")
 }
 
 /// Escapes bytes for use between quotes in LLVM IR.
@@ -120,7 +126,7 @@ fn escape(bytes: &[u8]) -> String {
 
 struct Module<'a> {
     program: &'a Program,
-    source: &'a SourceFile,
+    sources: &'a [SourceFile],
     constants: String,
     constant_count: usize,
     /// Declarations of the LLVM intrinsics in use.
@@ -174,6 +180,8 @@ struct Body<'m, 'a> {
     terminated: bool,
     /// The loops around the current statement, innermost last.
     loops: Vec<LoopLabels>,
+    /// The index of the file the function is in.
+    file: usize,
     /// The indices of the locals that hold strings.
     strings: Vec<usize>,
 }
@@ -194,6 +202,7 @@ impl<'m, 'a> Body<'m, 'a> {
             block: "entry".to_string(),
             terminated: false,
             loops: Vec::new(),
+            file: 0,
             strings: Vec::new(),
         }
     }
@@ -513,7 +522,8 @@ impl<'m, 'a> Body<'m, 'a> {
                     .iter()
                     .map(|arg| format!("{} {}", llvm_type(arg.ty), self.value(arg)))
                     .collect();
-                let symbol = symbol(&self.module.program.functions[id.0].name);
+                let program = self.module.program;
+                let symbol = symbol(program, &program.functions[id.0]);
                 let call = format!("call {} {symbol}({})", llvm_type(expr.ty), args.join(", "));
                 if expr.ty == Type::Void {
                     self.line(&call);
@@ -742,7 +752,7 @@ impl<'m, 'a> Body<'m, 'a> {
     }
 
     fn panic_if(&mut self, condition: &str, reason: &str, span: Span) {
-        let source = self.module.source;
+        let source = &self.module.sources[self.file];
         let at = source.location(span.start);
         let message = format!("{reason} at {}:{}:{}", source.name(), at.line, at.column);
         let constant = self.module.constant(&message);

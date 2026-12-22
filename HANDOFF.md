@@ -20,7 +20,8 @@ Recorded as ADRs, linked from `ARCHITECTURE.md`. In addition:
   expression must be stored, returned, passed on or released exactly once. The test
   `every_string_is_freed_exactly_once` counts them.
 - All planned keywords are already reserved.
-- `import` parses but is rejected, since nothing can be imported yet.
+- `aion-driver/src/load.rs` finds and parses the files of a program (ADR 0010).
+  Diagnostics carry the index of their file.
 
 ## Environment
 

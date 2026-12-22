@@ -1,10 +1,36 @@
 use aion_diagnostics::Diagnostic;
+use aion_sema::Module;
 use aion_sema::hir::{Expr, ExprKind, FunctionId, Program, Stmt, Type};
 
 fn check(text: &str) -> Result<Program, Vec<Diagnostic>> {
-    let out = aion_lexer::lex(text);
-    assert_eq!(out.diagnostics, []);
-    aion_sema::check(&aion_parser::parse(&out.tokens).unwrap())
+    check_modules(&[("main", text)])
+        .map_err(|errors| errors.into_iter().map(|(_, error)| error).collect())
+}
+
+/// Checks a program made of these modules. The first holds `main`.
+fn check_modules(modules: &[(&str, &str)]) -> Result<Program, Vec<(usize, Diagnostic)>> {
+    let modules: Vec<Module> = modules
+        .iter()
+        .map(|(name, text)| {
+            let out = aion_lexer::lex(text);
+            assert_eq!(out.diagnostics, []);
+            let program = aion_parser::parse(&out.tokens).unwrap();
+            let imports = program
+                .imports
+                .iter()
+                .map(|import| {
+                    let path = import.path.to_string();
+                    modules.iter().position(|(name, _)| *name == path).unwrap()
+                })
+                .collect();
+            Module {
+                name: name.to_string(),
+                program,
+                imports,
+            }
+        })
+        .collect();
+    aion_sema::check(&modules)
 }
 
 fn first_expr(program: &Program) -> &Expr {
@@ -114,14 +140,6 @@ fn integer_literals_must_fit() {
     let too_large = ["integer literal does not fit in `int`"];
     assert_eq!(errors_in_main("9223372036854775808"), too_large);
     assert_eq!(errors_in_main("-9223372036854775809"), too_large);
-}
-
-#[test]
-fn imports_are_rejected_until_modules_exist() {
-    assert_eq!(
-        errors("import std.io\nfn main() {}"),
-        ["imports are not supported yet"]
-    );
 }
 
 #[test]
@@ -575,6 +593,61 @@ fn strings_never_mix_with_other_types() {
         helped,
         [
             true, true, false, false, false, true, true, false, false, false
+        ]
+    );
+}
+
+#[test]
+fn imports_are_checked() {
+    let errors = check_modules(&[
+        (
+            "main",
+            "import a.math
+            import b.math
+            import a.math.{open, closed, none, open}
+            import b.math.{twice}
+            fn twice() {}
+            fn main() {
+                math.open(true)
+                math.closed()
+                math.none()
+                text.open()
+                open(1)
+                let math = 1
+                math.open(1)
+                closed()
+                math.print(1)
+            }",
+        ),
+        (
+            "a.math",
+            "public fn open(n: int) {}
+            fn closed() { twice(); main.main() }",
+        ),
+        ("b.math", "public fn twice() {}"),
+    ])
+    .unwrap_err();
+    let messages: Vec<_> = errors
+        .iter()
+        .map(|(module, error)| (*module, error.message.as_str()))
+        .collect();
+    assert_eq!(
+        messages,
+        [
+            (0, "a module named `math` is already imported"),
+            (0, "function `closed` of module `a.math` is not public"),
+            (0, "module `a.math` has no function `none`"),
+            (0, "`open` is already defined or imported"),
+            (0, "`twice` is already defined or imported"),
+            (0, "expected `int`, found `bool`"),
+            (0, "function `closed` of module `a.math` is not public"),
+            (0, "module `a.math` has no function `none`"),
+            (0, "unknown module `text`"),
+            (0, "`math` is a variable, not a module"),
+            (0, "unknown function `closed`"),
+            (0, "`math` is a variable, not a module"),
+            (1, "unknown function `twice`"),
+            (1, "unknown module `main`"),
         ]
     );
 }

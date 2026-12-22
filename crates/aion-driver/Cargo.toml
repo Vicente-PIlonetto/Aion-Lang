@@ -11,6 +11,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+aion-ast.workspace = true
 aion-codegen.workspace = true
 aion-diagnostics.workspace = true
 aion-lexer.workspace = true

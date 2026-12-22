@@ -90,6 +90,7 @@ stop the program with a location too, instead of giving a wrong result.
 | **Types** | `int`, `i8` to `u64`, `float`, `bool`, `string` | Structs, classes, generics |
 | **Operators** | `+ - * / %`, comparisons, `&& \|\| !`, joining and interpolating strings | Slicing, indexing and searching strings |
 | **Statements** | `let`, `var`, assignment, `return`, `if`, `while`, `loop`, `for` over ranges | `match`, `for` over collections |
+| **Modules** | One per file, `import`, `public` functions | Packages, standard library |
 | **Output** | `print` for one value | Files, input, formatting |
 | **Platforms** | x86_64 Linux; macOS and Windows in CI | Everything else is untested |
 
