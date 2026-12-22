@@ -198,7 +198,7 @@ fn parses_the_hello_world_example() {
     assert_eq!(program.functions[0].name.text, "main");
     assert_eq!(
         show_stmt(&program.functions[0].body.statements[0]),
-        "print[\"Hello, AION!\"]"
+        "println[\"Hello, AION!\"]"
     );
 }
 
@@ -523,7 +523,7 @@ fn interpolated_strings_hold_whole_expressions() {
 
 #[test]
 fn bad_interpolations_are_reported() {
-    let in_main = |text: &str| errors(&format!("fn main() {{ print({text}) }}"));
+    let in_main = |text: &str| errors(&format!("fn main() {{ println({text}) }}"));
     assert_eq!(in_main(r#""{}""#), ["expected an expression, found `}`"]);
     assert_eq!(in_main(r#""{a b}""#), ["expected `}`, found name `b`"]);
     assert_eq!(in_main(r#""{a:2}""#), ["expected `}`, found `:`"]);
@@ -850,7 +850,7 @@ fn layout_mistakes_are_explained() {
 
 #[test]
 fn braces_without_a_level_are_reported_once() {
-    let text = "fn main() {\n    let a = 1\n    print(a)\n}\nfn f() { let b = 2 }\n";
+    let text = "fn main() {\n    let a = 1\n    println(a)\n}\nfn f() { let b = 2 }\n";
     let errors = parse_high(text).unwrap_err();
     assert_eq!(errors.len(), 1);
     assert_eq!(
@@ -958,8 +958,8 @@ fn parses_error_handling() {
         ["expected `catch` after the block of `try`, found `}`"]
     );
     assert_eq!(
-        high_errors("try: f()\nprint(1)"),
-        ["expected `except` after the block of `try`, found name `print`"]
+        high_errors("try: f()\nprintln(1)"),
+        ["expected `except` after the block of `try`, found name `println`"]
     );
     assert_eq!(
         high_errors("try: f()\nexcept Error as e: pass"),

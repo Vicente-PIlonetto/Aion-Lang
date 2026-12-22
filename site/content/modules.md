@@ -6,7 +6,7 @@ Each file is a module, found by its path. `import shapes` reads `shapes.aion` in
 import shapes
 
 garden = shapes.square(4)
-print("{garden.name}: {shapes.area(garden)}")
+println("{garden.name}: {shapes.area(garden)}")
 ```
 
 ```aion file=shapes.aion
@@ -49,7 +49,7 @@ namespace app.main
 
 import app.math.{square}
 
-print(square(5))
+println(square(5))
 ```
 
 ```aion file=src/app/math.aion

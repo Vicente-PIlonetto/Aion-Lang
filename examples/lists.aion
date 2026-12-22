@@ -10,7 +10,7 @@ students.append(Student(name: "Bia", grades: [8]))
 students[-1].grades.append(10)
 
 for student in students:
-    print("{student.name}: {average(student.grades)} from {student.grades}")
+    println("{student.name}: {average(student.grades)} from {student.grades}")
 
 fn average(numbers):
     total = 0.0

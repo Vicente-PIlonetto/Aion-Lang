@@ -4,8 +4,9 @@
 
 ### Added
 
-- `std.io`, the first module of the standard library: `write`, `read_line`, `read_file`,
-  `read_lines`, `write_file` and `append_file`.
+- `println` writes a value and ends the line. `print` no longer ends it.
+- `std.io`, the first module of the standard library: `read_line`, `read_file`, `read_lines`,
+  `write_file` and `append_file`.
 - `int("42")`, `float("1.5")` and the other number types convert text, which can fail.
 - A part of the documentation for libraries.
 - Errors that a program can handle: `try`, `except` and `raise` in high-level files, and `try`,
@@ -13,7 +14,7 @@
 - Lists, as in `[1, 2]`: elements, `append`, `len`, `for item in items`, and copies by value.
 - In high-level files, `/` gives a `float`, and `//` and `%` round down, as in Python.
 - High-level functions can leave out the types of parameters, to take values of any type.
-- One page with the syntax of each level, and a hint for `println`.
+- One page with the syntax of each level.
 - A VS Code extension that colors the code, shows errors while typing and runs files.
 - `aion check` can print errors as JSON (`--json`), read the text from standard input
   (`--stdin`) and accept files without `main` (`--module`).

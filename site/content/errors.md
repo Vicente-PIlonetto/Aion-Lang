@@ -14,7 +14,7 @@ struct Player:
 player = Player(name: "Ana")
 lives = 3
 lives = "three"
-print(live)
+println(live)
 ```
 
 ```output
@@ -31,10 +31,10 @@ error: expected `int`, found `string`
   |         ^^^^^^^
 
 error: unknown name `live`
- --> main.aion:8:7
+ --> main.aion:8:9
   |
-8 | print(live)
-  |       ^^^^
+8 | println(live)
+  |         ^^^^
 ```
 
 `aion check` reports the errors of a program without building it, which is quicker.
@@ -46,9 +46,9 @@ error: unknown name `live`
 ```aion
 for text in ["ana", ""]:
     try:
-        print(greeting(text))
+        println(greeting(text))
     except error:
-        print("Sorry: {error}")
+        println("Sorry: {error}")
 
 fn greeting(name: string):
     if name == "": raise "the name is empty"
@@ -68,7 +68,7 @@ Sorry: the name is empty
 An error that nothing handles stops the program, with exit code 101:
 
 ```aion panic
-print("start")
+println("start")
 open_door(3)
 
 fn open_door(number: int):
@@ -89,10 +89,10 @@ levelDefine: medium
 
 fn main() {
     try {
-        print(half(10))
-        print(half(7))
+        println(half(10))
+        println(half(7))
     } catch error {
-        print("Sorry: {error}")
+        println("Sorry: {error}")
     }
 }
 
@@ -113,7 +113,7 @@ The compiler points at each error that could be forgotten:
 levelDefine: medium
 
 fn main() {
-    print(half(7))
+    println(half(7))
 }
 
 fn half(n: int) -> int throws {
@@ -124,10 +124,10 @@ fn half(n: int) -> int throws {
 
 ```output
 error: `half` can fail, but nothing handles its error
- --> main.aion:4:11
+ --> main.aion:4:13
   |
-4 |     print(half(7))
-  |           ^^^^^^^
+4 |     println(half(7))
+  |             ^^^^^^^
   = help: put it inside a `try`, or write `throws` before the `{` of this function
 ```
 
@@ -138,7 +138,7 @@ A function that writes `throws` can call others that fail without a `try`, and p
 A panic stops the program when going on would mean a wrong result:
 
 ```aion panic
-print(average(10, 0))
+println(average(10, 0))
 
 fn average(total: int, count: int):
     return total / count

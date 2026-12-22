@@ -1,38 +1,16 @@
 # std.io at the medium level
 
-Reads what is typed, writes to the screen, and reads and writes files. Import it with `import std.io`.
+Reads what is typed, and reads and writes files. Import it with `import std.io`. Writing to the screen needs no import: use [`print` and `println`](libraries.md#always-there).
 
-| Function | Gives | Can fail |
-| --- | --- | --- |
-| [`io.write(text)`](std-io-medium.md#write) | | |
-| [`io.read_line()`](std-io-medium.md#read-line) | `string` | Yes |
-| [`io.read_file(path)`](std-io-medium.md#read-file) | `string` | Yes |
-| [`io.read_lines(path)`](std-io-medium.md#read-lines) | `list[string]` | Yes |
-| [`io.write_file(path, text)`](std-io-medium.md#write-file) | | Yes |
-| [`io.append_file(path, text)`](std-io-medium.md#append-file) | | Yes |
+| Function | Gives |
+| --- | --- |
+| [`io.read_line()`](std-io-medium.md#read-line) | `string` |
+| [`io.read_file(path)`](std-io-medium.md#read-file) | `string` |
+| [`io.read_lines(path)`](std-io-medium.md#read-lines) | `list[string]` |
+| [`io.write_file(path, text)`](std-io-medium.md#write-file) | |
+| [`io.append_file(path, text)`](std-io-medium.md#append-file) | |
 
-A function that can fail throws an [error](errors.md). Handle it with `try` and `catch`, or write `throws` in the function that calls it, as some examples here do in `main`. The functions are the same at the [high](std-io-high.md) and [low](std-io-low.md) levels.
-
-## write
-
-`io.write(text: string)` writes a text without ending the line. `print` ends it.
-
-```aion
-levelDefine: medium
-
-import std.io
-
-fn main() {
-    for i in 1..=3 {
-        io.write("{i} ")
-    }
-    print("go")
-}
-```
-
-```output
-1 2 3 go
-```
+All of them can fail, which throws an [error](errors.md). Handle it with `try` and `catch`, or write `throws` in the function that calls it, as some examples here do in `main`. The functions are the same at the [high](std-io-high.md) and [low](std-io-low.md) levels.
 
 ## read_line
 
@@ -44,14 +22,14 @@ levelDefine: medium
 import std.io
 
 fn main() throws {
-    io.write("Your name: ")
+    print("Your name: ")
     let name = io.read_line()
-    io.write("Your age: ")
+    print("Your age: ")
     try {
         let age = int(io.read_line())
-        print("{name} turns {age + 1} next year")
+        println("{name} turns {age + 1} next year")
     } catch error {
-        print(error)
+        println(error)
     }
 }
 ```
@@ -80,9 +58,9 @@ import std.io
 
 fn main() {
     try {
-        print(io.read_file("settings.txt"))
+        println(io.read_file("settings.txt"))
     } catch error {
-        print("Using the defaults: {error}")
+        println("Using the defaults: {error}")
     }
 }
 ```
@@ -105,7 +83,7 @@ import std.io
 fn main() throws {
     io.write_file("shopping.txt", "bread\nmilk\n")
     for item in io.read_lines("shopping.txt") {
-        print("- {item}")
+        println("- {item}")
     }
 }
 ```
@@ -127,9 +105,9 @@ import std.io
 fn main() {
     try {
         io.write_file("missing/notes.txt", "Buy bread")
-        print("Saved")
+        println("Saved")
     } catch error {
-        print(error)
+        println(error)
     }
 }
 ```
@@ -150,7 +128,7 @@ import std.io
 fn main() throws {
     io.append_file("log.txt", "started\n")
     io.append_file("log.txt", "done\n")
-    io.write(io.read_file("log.txt"))
+    print(io.read_file("log.txt"))
 }
 ```
 

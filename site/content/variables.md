@@ -7,7 +7,7 @@ name = "Ana"
 score = 10
 score = score + 5
 score *= 2
-print("{name} has {score} points")
+println("{name} has {score} points")
 ```
 
 ```output
@@ -40,7 +40,7 @@ age: u8 = 42
 height: float = 1.7
 is_member: bool = true
 city = "Curitiba"
-print("{age}, {height}, {is_member}, {city}")
+println("{age}, {height}, {is_member}, {city}")
 ```
 
 ```output
@@ -67,7 +67,7 @@ if temperature < 20:
     advice = "take a coat"
 else:
     advice = "enjoy the sun"
-print(advice)
+println(advice)
 ```
 
 ```output
@@ -80,15 +80,15 @@ Without the `else`, there is a path with no value, and the compiler says so:
 temperature = 18
 if temperature < 20:
     advice = "take a coat"
-print(advice)
+println(advice)
 ```
 
 ```output
 error: `advice` may have no value here
- --> main.aion:4:7
+ --> main.aion:4:9
   |
-4 | print(advice)
-  |       ^^^^^^
+4 | println(advice)
+  |         ^^^^^^
   = help: give it a value before, so that every path to this line sets it
 ```
 

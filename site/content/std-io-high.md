@@ -1,35 +1,16 @@
 # std.io at the high level
 
-Reads what is typed, writes to the screen, and reads and writes files. Import it with `import std.io`.
+Reads what is typed, and reads and writes files. Import it with `import std.io`. Writing to the screen needs no import: use [`print` and `println`](libraries.md#always-there).
 
-| Function | Gives | Can fail |
-| --- | --- | --- |
-| [`io.write(text)`](std-io-high.md#write) | | |
-| [`io.read_line()`](std-io-high.md#read-line) | `string` | Yes |
-| [`io.read_file(path)`](std-io-high.md#read-file) | `string` | Yes |
-| [`io.read_lines(path)`](std-io-high.md#read-lines) | `list[string]` | Yes |
-| [`io.write_file(path, text)`](std-io-high.md#write-file) | | Yes |
-| [`io.append_file(path, text)`](std-io-high.md#append-file) | | Yes |
+| Function | Gives |
+| --- | --- |
+| [`io.read_line()`](std-io-high.md#read-line) | `string` |
+| [`io.read_file(path)`](std-io-high.md#read-file) | `string` |
+| [`io.read_lines(path)`](std-io-high.md#read-lines) | `list[string]` |
+| [`io.write_file(path, text)`](std-io-high.md#write-file) | |
+| [`io.append_file(path, text)`](std-io-high.md#append-file) | |
 
-A function that can fail raises an [error](errors.md). Handle it with `try`, or the program stops and says what happened. The functions are the same at the [medium](std-io-medium.md) and [low](std-io-low.md) levels.
-
-## write
-
-`io.write(text: string)` writes a text without ending the line. `print` ends it.
-
-```aion
-levelDefine: high
-
-import std.io
-
-for i in 1..=3:
-    io.write("{i} ")
-print("go")
-```
-
-```output
-1 2 3 go
-```
+All of them can fail, which raises an [error](errors.md). Handle it with `try`, or the program stops and says what happened. The functions are the same at the [medium](std-io-medium.md) and [low](std-io-low.md) levels.
 
 ## read_line
 
@@ -40,14 +21,14 @@ levelDefine: high
 
 import std.io
 
-io.write("Your name: ")
+print("Your name: ")
 name = io.read_line()
-io.write("Your age: ")
+print("Your age: ")
 try:
     age = int(io.read_line())
-    print("{name} turns {age + 1} next year")
+    println("{name} turns {age + 1} next year")
 except error:
-    print(error)
+    println(error)
 ```
 
 ```input
@@ -73,9 +54,9 @@ levelDefine: high
 import std.io
 
 try:
-    print(io.read_file("settings.txt"))
+    println(io.read_file("settings.txt"))
 except error:
-    print("Using the defaults: {error}")
+    println("Using the defaults: {error}")
 ```
 
 ```output
@@ -95,7 +76,7 @@ import std.io
 
 io.write_file("shopping.txt", "bread\nmilk\n")
 for item in io.read_lines("shopping.txt"):
-    print("- {item}")
+    println("- {item}")
 ```
 
 ```output
@@ -114,9 +95,9 @@ import std.io
 
 try:
     io.write_file("missing/notes.txt", "Buy bread")
-    print("Saved")
+    println("Saved")
 except error:
-    print(error)
+    println(error)
 ```
 
 ```output
@@ -134,7 +115,7 @@ import std.io
 
 io.append_file("log.txt", "started\n")
 io.append_file("log.txt", "done\n")
-io.write(io.read_file("log.txt"))
+print(io.read_file("log.txt"))
 ```
 
 ```output

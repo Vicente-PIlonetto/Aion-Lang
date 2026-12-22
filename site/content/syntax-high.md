@@ -11,7 +11,7 @@ fn average(a: float, b: float, c: float):
     return (a + b + c) / 3
 
 final_grade = average(10, 8, 6)
-print("The final grade is {final_grade}")
+println("The final grade is {final_grade}")
 ```
 
 ```output
@@ -21,7 +21,7 @@ The final grade is 8.0
 - Statements outside functions run from top to bottom. No `main` is needed.
 - Variables are created by assigning to them, and the type of a result is found from its `return`.
 - A parameter with a type takes only that type. [Without one](functions.md), it takes any that works.
-- `print` ends the line. `{ }` inside a string shows a value.
+- `println` writes a value and ends the line, and `print` leaves it open. `{ }` inside a string shows a value.
 
 ## Variables
 
@@ -29,7 +29,7 @@ The final grade is 8.0
 count = 1
 count += 1
 small: u8 = 200
-print("{count} {small}")
+println("{count} {small}")
 ```
 
 ```output
@@ -43,11 +43,11 @@ A variable keeps its first type. Write the type after `:` to choose another one.
 ```aion
 for n in 1..=4:
     if n == 1:
-        print("one")
+        println("one")
     elif n == 2 or n == 3:
-        print("some")
+        println("some")
     else:
-        print("many")
+        println("many")
 
 left = 2
 while left > 0:
@@ -56,7 +56,7 @@ while left > 0:
 loop:
     left += 1
     if not left < 3: break
-print(left)
+println(left)
 ```
 
 ```output
@@ -89,7 +89,7 @@ fn add(a: Point, b: Point) -> Point:
     return Point(x: a.x + b.x, y: a.y + b.y)
 
 p = apply(Point(x: 1, y: 2), Move.By(Point(x: 3, y: 4)))
-print("{p.x} {p.y}")
+println("{p.x} {p.y}")
 ```
 
 ```output
@@ -102,9 +102,9 @@ print("{p.x} {p.y}")
 items = [1, 2]
 items.append(3)
 items[0] = 10
-for item in items: print(item)
+for item in items: println(item)
 empty: list[int] = []
-print(len(empty))
+println(len(empty))
 ```
 
 ```output
@@ -118,10 +118,10 @@ print(len(empty))
 
 ```aion
 try:
-    print(half(10))
-    print(half(7))
+    println(half(10))
+    println(half(7))
 except error:
-    print("Sorry: {error}")
+    println("Sorry: {error}")
 
 fn half(n: int):
     if n % 2 != 0: raise "{n} is odd"
@@ -159,7 +159,7 @@ A block follows a `:`. Its lines have more indentation than the line that starts
 ```aion
 for i in 0..3:
     if i == 1: continue
-    print(i)
+    println(i)
 ```
 
 ```output
@@ -172,7 +172,7 @@ A line break ends a statement. To continue on the next line, stay inside parenth
 ```aion
 total = (1 +
     2)
-print(total); print("done")
+println(total); println("done")
 ```
 
 ```output

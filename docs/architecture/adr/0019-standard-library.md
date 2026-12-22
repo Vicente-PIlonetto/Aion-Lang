@@ -7,10 +7,13 @@ Status: accepted, 2026-12-22
 - Modules whose name starts with `std` belong to the standard library. They are part of the
   compiler and imported like any other: `import std.io`. A program cannot use that name for
   its own.
-- `print`, `len` and conversions such as `int(x)` stay built in. Everything that touches
+- `print`, `println`, `len` and conversions such as `int(x)` stay built in. Everything that touches
   files or the keyboard needs the import.
-- `std.io` has `write`, `read_line`, `read_file`, `read_lines`, `write_file` and
-  `append_file`. All but `write` can fail, and report it as an error (ADR 0018).
+- `std.io` has `read_line`, `read_file`, `read_lines`, `write_file` and `append_file`. All
+  can fail, and report it as an error (ADR 0018).
+- `println` writes a value and ends the line, and `print` leaves it open, as in Rust. At the
+  high level this differs from Python, where `print` ends the line, so that each word means
+  the same at every level. On a terminal, `print` shows its text at once.
 - A library works at every level that it makes sense for, and the documentation has one page
   for each of those levels, with the examples in its syntax.
 - Text is UTF-8. Input that is not is an error, so that every string stays valid.

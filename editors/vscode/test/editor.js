@@ -46,7 +46,7 @@ async function run() {
   assert.strictEqual(range.end.character, 'x = "🦀" + lib.one()'.length);
 
   // Text that is not saved is checked too.
-  await replace(editor, "import lib\nprint(lib.one())\n");
+  await replace(editor, "import lib\nprintln(lib.one())\n");
   await until("the error to go away", () => errorsOf(main).length === 0);
 
   // An error in a file that is not open shows there.
@@ -54,12 +54,12 @@ async function run() {
   await editor.document.save();
   await until("the error of the import", () => errorsOf(lib).length === 1);
   file("lib.aion", "public fn one(): return 1\n");
-  await replace(editor, "import lib\nprint(lib.one() + 1)\n");
+  await replace(editor, "import lib\nprintln(lib.one() + 1)\n");
   await editor.document.save();
   await until("the import to be fixed", () => errorsOf(lib).length === 0);
 
   // Errors that can no longer be checked do not stay.
-  await replace(editor, "print(missing)\n");
+  await replace(editor, "println(missing)\n");
   await until("the new error", () => errorsOf(main).length === 1);
   const settings = vscode.workspace.getConfiguration("aion");
   await settings.update("path", path.join(directory, "none"), true);
@@ -76,10 +76,10 @@ async function run() {
     return editor.document.lineAt(1).text;
   };
   assert.strictEqual(await comment("levelDefine: low\nfn main() { }\n"), "// fn main() { }");
-  assert.strictEqual(await comment("levelDefine: high\nprint(1)\n"), "# print(1)");
+  assert.strictEqual(await comment("levelDefine: high\nprintln(1)\n"), "# println(1)");
 
   // Running a file.
-  await replace(editor, "print(1)\n");
+  await replace(editor, "println(1)\n");
   const ended = new Promise((resolve) => {
     vscode.tasks.onDidEndTaskProcess(({ exitCode }) => resolve(exitCode));
   });

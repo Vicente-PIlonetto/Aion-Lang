@@ -4,9 +4,6 @@ levelDefine: low
 // defines them, with the prefix `aion_rt_io_`. Document each change in
 // `site/content/std-io-*.md`, one page for each level.
 
-// Writes text to the screen without ending the line.
-public fn write(text: string);
-
 // Waits for a line from the keyboard and returns it without its line break.
 public fn read_line() -> string throws;
 

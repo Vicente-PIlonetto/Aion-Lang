@@ -3,7 +3,7 @@
 Create a file called `hello.aion`:
 
 ```aion
-print("Hello, AION!")
+println("Hello, AION!")
 ```
 
 ```output
@@ -16,7 +16,7 @@ Run it:
 aion run hello.aion
 ```
 
-The statements of a file run from top to bottom. `print` writes one value and ends the line.
+The statements of a file run from top to bottom. `println` writes one value and ends the line. `print` does the same without ending it.
 
 ## Something with more to it
 
@@ -27,7 +27,7 @@ count = 0
 for n in 2..=30:
     if is_prime(n):
         count += 1
-print("Found {count} primes")
+println("Found {count} primes")
 
 fn is_prime(n: int) -> bool:
     divisor = 2

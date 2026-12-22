@@ -8,9 +8,9 @@ enum Shape:
     Rect(width: float, height: float)
     Empty
 
-print(area(Shape.Circle(2)))
-print(area(Shape.Rect(3, 4)))
-print(area(Shape.Empty))
+println(area(Shape.Circle(2)))
+println(area(Shape.Rect(3, 4)))
+println(area(Shape.Empty))
 
 fn area(shape: Shape) -> float:
     match shape:
@@ -41,8 +41,8 @@ enum Light:
 
 light = Light.Red
 match light:
-    Red: print("stop")
-    Green: print("go")
+    Red: println("stop")
+    Green: println("go")
 ```
 
 ```output
@@ -62,7 +62,7 @@ Use `else` to handle all the others at once.
 
 ```aion
 for day in 5..=8:
-    print("{day}: {kind(day)}")
+    println("{day}: {kind(day)}")
 
 fn kind(day: int) -> string:
     match day:
@@ -90,4 +90,4 @@ Put `public` before an enum to use it in other files. All its variants come alon
 
 ## Not there yet
 
-`==` and `print` do not accept enums, and `match` cannot look inside a variant within a variant or give a value.
+`==`, `print` and `println` do not accept enums, and `match` cannot look inside a variant within a variant or give a value.

@@ -190,7 +190,7 @@ fn build_honours_the_output_path() {
     let dir = workdir("output_path");
     fs::write(
         dir.join("a.aion"),
-        "levelDefine: medium\nfn main() { print(1) }",
+        "levelDefine: medium\nfn main() { println(1) }",
     )
     .unwrap();
     let out = aion(&dir, &["build", "a.aion", "-o", "out/program"]);
@@ -230,7 +230,7 @@ fn integers_cover_their_whole_range() {
     assert_eq!(
         output_of(
             "range",
-            "print(-9223372036854775808)\nprint(9223372036854775807)"
+            "println(-9223372036854775808)\nprintln(9223372036854775807)"
         ),
         "-9223372036854775808\n9223372036854775807\n"
     );
@@ -238,8 +238,8 @@ fn integers_cover_their_whole_range() {
 
 #[test]
 fn comparisons_and_logic() {
-    let body = "print(1 < 1)\nprint(1 <= 1)\nprint(-1 > 1)\nprint(1 >= 2)\n\
-                print(1 != 2)\nprint(true == false)\nprint(true || false)\nprint(!true)";
+    let body = "println(1 < 1)\nprintln(1 <= 1)\nprintln(-1 > 1)\nprintln(1 >= 2)\n\
+                println(1 != 2)\nprintln(true == false)\nprintln(true || false)\nprintln(!true)";
     assert_eq!(
         output_of("logic", body),
         "false\ntrue\nfalse\nfalse\ntrue\nfalse\ntrue\nfalse\n"
@@ -257,18 +257,18 @@ fn output_of_program(test: &str, text: &str) -> String {
 
 #[test]
 fn variables_hold_and_change_values_of_every_type() {
-    let body = "let a = 2\nvar b = a * 10\nb = b + a\nprint(b)\n\
-                var s = \"one\"\nprint(s)\ns = \"three\"\nprint(s)\n\
-                var t = a == 2\nt = !t\nprint(t)";
+    let body = "let a = 2\nvar b = a * 10\nb = b + a\nprintln(b)\n\
+                var s = \"one\"\nprintln(s)\ns = \"three\"\nprintln(s)\n\
+                var t = a == 2\nt = !t\nprintln(t)";
     assert_eq!(output_of("variables", body), "22\none\nthree\nfalse\n");
 }
 
 #[test]
 fn functions_take_and_return_values_of_every_type() {
     let text = "fn main() {
-        print(sub(10, 4))
-        print(second(true, \"no\", \"yes\"))
-        print(flip(false))
+        println(sub(10, 4))
+        println(second(true, \"no\", \"yes\"))
+        println(flip(false))
     }
     fn sub(a: int, b: int) -> int { return a - b }
     fn second(flag: bool, a: string, b: string) -> string {
@@ -281,32 +281,32 @@ fn functions_take_and_return_values_of_every_type() {
 
 #[test]
 fn recursion_stops_through_short_circuit() {
-    let text = "fn main() { print(even(10)); print(even(7)) }
+    let text = "fn main() { println(even(10)); println(even(7)) }
     fn even(n: int) -> bool { return n == 0 || n > 1 && even(n - 2) }";
     assert_eq!(output_of_program("recursion", text), "true\nfalse\n");
 }
 
 #[test]
 fn operands_and_arguments_run_from_left_to_right() {
-    let text = "fn main() { print(add(say(1), say(2)) + say(3)) }
-    fn say(n: int) -> int { print(n); return n }
+    let text = "fn main() { println(add(say(1), say(2)) + say(3)) }
+    fn say(n: int) -> int { println(n); return n }
     fn add(a: int, b: int) -> int { return a + b }";
     assert_eq!(output_of_program("order", text), "1\n2\n3\n6\n");
 }
 
 #[test]
 fn nothing_after_a_return_runs() {
-    let text = "fn main() { print(1); return; print(2); return }";
+    let text = "fn main() { println(1); return; println(2); return }";
     assert_eq!(output_of_program("after_return", text), "1\n");
 }
 
 #[test]
 fn if_runs_the_first_true_branch() {
-    let text = "fn main() { grade(95); grade(75); grade(10); if false { print(1) }; print(2) }
+    let text = "fn main() { grade(95); grade(75); grade(10); if false { println(1) }; println(2) }
     fn grade(n: int) {
-        if n >= 90 { print(\"A\") }
-        else if n >= 70 { print(\"B\") }
-        else { print(\"C\") }
+        if n >= 90 { println(\"A\") }
+        else if n >= 70 { println(\"B\") }
+        else { println(\"C\") }
     }";
     assert_eq!(output_of_program("if", text), "A\nB\nC\n2\n");
 }
@@ -318,13 +318,13 @@ fn loops_repeat_break_and_continue() {
         i = i + 1
         if i == 2 { continue }
         if i == 4 { break }
-        print(i)
+        println(i)
     }
     loop {
         i = i + 10
         if i > 30 && i % 2 == 0 { break }
     }
-    print(i)";
+    println(i)";
     assert_eq!(output_of("loops", body), "1\n3\n34\n");
 }
 
@@ -339,18 +339,19 @@ fn break_and_continue_act_on_the_innermost_loop() {
             if b < 2 { continue }
             break
         }
-        print(a * 10 + b)
+        println(a * 10 + b)
     }";
     assert_eq!(output_of("nested_loops", body), "12\n22\n32\n");
 }
 
 #[test]
 fn a_block_that_only_leaves_is_valid_everywhere() {
-    let text = "fn main() { print(f(true)); print(f(false)); loop { return; break }; print(9) }
+    let text =
+        "fn main() { println(f(true)); println(f(false)); loop { return; break }; println(9) }
     fn f(b: bool) -> int {
         loop {
             if b { return 1 } else { break }
-            print(8)
+            println(8)
         }
         return 2
         while true { return 3 }
@@ -365,10 +366,10 @@ fn every_integer_type_holds_its_whole_range() {
     for bits in [8u32, 16, 32, 64] {
         let (min, max) = (-(1i128 << (bits - 1)), (1i128 << (bits - 1)) - 1);
         let unsigned_max = (1i128 << bits) - 1;
-        body += &format!("let min{bits}: i{bits} = {min}\nprint(min{bits})\n");
-        body += &format!("let max{bits}: i{bits} = {max}\nprint(max{bits})\n");
-        body += &format!("let u{bits}x: u{bits} = {unsigned_max}\nprint(u{bits}x)\n");
-        body += &format!("print(u{bits}x > 1)\nprint(u{bits}x / 2)\nprint(u{bits}x % 10)\n");
+        body += &format!("let min{bits}: i{bits} = {min}\nprintln(min{bits})\n");
+        body += &format!("let max{bits}: i{bits} = {max}\nprintln(max{bits})\n");
+        body += &format!("let u{bits}x: u{bits} = {unsigned_max}\nprintln(u{bits}x)\n");
+        body += &format!("println(u{bits}x > 1)\nprintln(u{bits}x / 2)\nprintln(u{bits}x % 10)\n");
         expected += &format!("{min}\n{max}\n{unsigned_max}\ntrue\n");
         expected += &format!("{}\n{}\n", unsigned_max / 2, unsigned_max % 10);
     }
@@ -392,25 +393,25 @@ fn every_integer_type_detects_overflow() {
     {
         assert_panics(
             &format!("overflow{index}"),
-            &format!("let a: {ty} = {value}\nprint({operation})"),
-            "integer overflow at t.aion:3:7",
+            &format!("let a: {ty} = {value}\nprintln({operation})"),
+            "integer overflow at t.aion:3:9",
         );
     }
     assert_panics(
         "unsigned_zero",
-        "let a: u8 = 0\nprint(1 / a)",
-        "division by zero at t.aion:3:7",
+        "let a: u8 = 0\nprintln(1 / a)",
+        "division by zero at t.aion:3:9",
     );
 }
 
 #[test]
 fn floats_follow_ieee_754_and_print_round_trip() {
     let body = "let z = 0.0
-    print(0.1 + 0.2); print(1.0); print(-z); print(1.0 / z); print(-1.0 / z)
-    print(z / z); print(z / z == z / z); print(z / z != z / z)
-    print(7.5 % 2.0); print(-7.5 % 2.0)
-    print(1e15); print(1e16); print(0.00001); print(0.000001); print(1.5e300); print(5e-324)
-    print(1.5 < 2); print(123456.789)";
+    println(0.1 + 0.2); println(1.0); println(-z); println(1.0 / z); println(-1.0 / z)
+    println(z / z); println(z / z == z / z); println(z / z != z / z)
+    println(7.5 % 2.0); println(-7.5 % 2.0)
+    println(1e15); println(1e16); println(0.00001); println(0.000001); println(1.5e300); println(5e-324)
+    println(1.5 < 2); println(123456.789)";
     assert_eq!(
         output_of("floats", body),
         "0.30000000000000004\n1.0\n-0.0\ninf\n-inf\nnan\nfalse\ntrue\n1.5\n-1.5\n\
@@ -421,13 +422,13 @@ fn floats_follow_ieee_754_and_print_round_trip() {
 #[test]
 fn conversions_keep_the_value() {
     let body = "let a = 200
-    print(u8(a)); print(i64(u8(a)) - 201); print(float(a) / 3)
-    print(int(3.99)); print(int(-3.99)); print(u8(-0.9)); print(u8(255.9))
-    print(u64(a) + 18446744073709551000); print(i8(-a + 100))
+    println(u8(a)); println(i64(u8(a)) - 201); println(float(a) / 3)
+    println(int(3.99)); println(int(-3.99)); println(u8(-0.9)); println(u8(255.9))
+    println(u64(a) + 18446744073709551000); println(i8(-a + 100))
     let big: u64 = 18446744073709551615
-    print(float(big)); print(int(-9223372036854775808.0))
-    print(float(9007199254740993)); print(float(7 / 2))
-    print(u64(18446744073709549568.0))";
+    println(float(big)); println(int(-9223372036854775808.0))
+    println(float(9007199254740993)); println(float(7 / 2))
+    println(u64(18446744073709549568.0))";
     assert_eq!(
         output_of("conversions", body),
         "200\n-1\n66.66666666666667\n3\n-3\n0\n255\n18446744073709551200\n-100\n\
@@ -455,8 +456,8 @@ fn conversions_that_would_change_the_value_panic() {
     {
         assert_panics(
             &format!("conversion{index}"),
-            &format!("{setup}\nprint({conversion})"),
-            &format!("value does not fit in `{ty}` at t.aion:3:7"),
+            &format!("{setup}\nprintln({conversion})"),
+            &format!("value does not fit in `{ty}` at t.aion:3:9"),
         );
     }
 }
@@ -465,8 +466,8 @@ fn conversions_that_would_change_the_value_panic() {
 fn small_and_unsigned_types_pass_through_functions_and_loops() {
     let text = "fn main() {
         let n: u8 = 250
-        for i in n..=255 { print(half(i)) }
-        for i in i8(-128)..-126 { print(i) }
+        for i in n..=255 { println(half(i)) }
+        for i in i8(-128)..-126 { println(i) }
     }
     fn half(n: u8) -> float { return float(n) / 2 }";
     assert_eq!(
@@ -477,8 +478,8 @@ fn small_and_unsigned_types_pass_through_functions_and_loops() {
 
 #[test]
 fn compound_assignment_updates_the_variable() {
-    let body = "var a = 7\na += 3\nprint(a)\na -= 1\nprint(a)\na *= 4\nprint(a)\n\
-                a /= 5\nprint(a)\na %= 4\nprint(a)\na -= 1 - 2\nprint(a)";
+    let body = "var a = 7\na += 3\nprintln(a)\na -= 1\nprintln(a)\na *= 4\nprintln(a)\n\
+                a /= 5\nprintln(a)\na %= 4\nprintln(a)\na -= 1 - 2\nprintln(a)";
     assert_eq!(output_of("compound", body), "10\n9\n36\n7\n3\n4\n");
     assert_panics(
         "compound_panic",
@@ -489,11 +490,11 @@ fn compound_assignment_updates_the_variable() {
 
 #[test]
 fn for_counts_through_exclusive_and_inclusive_ranges() {
-    let body = "for i in 0..3 { print(i) }
-    for i in -1..=1 { print(i) }
-    for i in 5..5 { print(100) }
-    for i in 5..=4 { print(200) }
-    for i in 7..=7 { print(i) }";
+    let body = "for i in 0..3 { println(i) }
+    for i in -1..=1 { println(i) }
+    for i in 5..5 { println(100) }
+    for i in 5..=4 { println(200) }
+    for i in 7..=7 { println(i) }";
     assert_eq!(output_of("for", body), "0\n1\n2\n-1\n0\n1\n7\n");
 }
 
@@ -503,7 +504,7 @@ fn for_supports_break_continue_and_nesting() {
         for j in 1..10 {
             if j == 2 { continue }
             if j == 4 { break }
-            print(i * 10 + j)
+            println(i * 10 + j)
         }
         if i == 2 { break }
     }";
@@ -514,17 +515,17 @@ fn for_supports_break_continue_and_nesting() {
 fn for_evaluates_its_bounds_once_in_order() {
     let text = "fn main() {
         var end = 2
-        for i in say(0)..say(end) { end += 1; print(end) }
+        for i in say(0)..say(end) { end += 1; println(end) }
     }
-    fn say(n: int) -> int { print(n); return n }";
+    fn say(n: int) -> int { println(n); return n }";
     assert_eq!(output_of_program("for_bounds", text), "0\n2\n3\n4\n");
 }
 
 #[test]
 fn a_range_may_reach_the_limits_of_int() {
-    let body = "for i in 9223372036854775806..=9223372036854775807 { print(i); continue }
-    for i in 9223372036854775806..9223372036854775807 { print(i) }
-    for i in 9223372036854775807..=-9223372036854775808 { print(1) }";
+    let body = "for i in 9223372036854775806..=9223372036854775807 { println(i); continue }
+    for i in 9223372036854775806..9223372036854775807 { println(i) }
+    for i in 9223372036854775807..=-9223372036854775808 { println(1) }";
     assert_eq!(
         output_of("for_limits", body),
         "9223372036854775806\n9223372036854775807\n9223372036854775806\n"
@@ -533,7 +534,7 @@ fn a_range_may_reach_the_limits_of_int() {
 
 #[test]
 fn a_for_body_that_always_leaves_is_valid() {
-    let body = "for i in 0..3 { print(i); break }\nfor i in 0..3 { return }";
+    let body = "for i in 0..3 { println(i); break }\nfor i in 0..3 { return }";
     assert_eq!(output_of("for_leaves", body), "0\n");
 }
 
@@ -546,13 +547,13 @@ fn a_long_loop_does_not_grow_the_stack() {
         last = now
         i = i + 1
     }
-    print(i)";
+    println(i)";
     assert_eq!(output_of("long_loop", body), "3000000\n");
 }
 
 #[test]
 fn deeply_nested_blocks_compile_or_are_rejected() {
-    let nested = |n: usize| format!("{}print(1){}", "if true { ".repeat(n), " }".repeat(n));
+    let nested = |n: usize| format!("{}println(1){}", "if true { ".repeat(n), " }".repeat(n));
     assert_eq!(output_of("nested_blocks", &nested(100)), "1\n");
     let out = run_main("too_nested", &nested(100_000));
     assert_eq!(out.status.code(), Some(1));
@@ -560,7 +561,7 @@ fn deeply_nested_blocks_compile_or_are_rejected() {
     assert!(stderr(&out).starts_with("error: blocks are nested too deeply"));
 
     let chain = format!(
-        "if false {{}}{} else {{ print(2) }}",
+        "if false {{}}{} else {{ println(2) }}",
         " else if false {}".repeat(20_000)
     );
     assert_eq!(output_of("long_else_if", &chain), "2\n");
@@ -568,8 +569,8 @@ fn deeply_nested_blocks_compile_or_are_rejected() {
 
 #[test]
 fn logic_operators_skip_the_right_side_when_they_can() {
-    let body = "print(false && 1 / 0 == 1)\nprint(true || 1 / 0 == 1)\n\
-                print(true && (false || true))";
+    let body = "println(false && 1 / 0 == 1)\nprintln(true || 1 / 0 == 1)\n\
+                println(true && (false || true))";
     assert_eq!(output_of("short_circuit", body), "false\ntrue\ntrue\n");
     assert_panics(
         "no_short_circuit",
@@ -581,7 +582,7 @@ fn logic_operators_skip_the_right_side_when_they_can() {
 #[test]
 fn strings_may_contain_nul_and_be_empty() {
     assert_eq!(
-        output_of("nul_bytes", "print(\"a\\0b\")\nprint(\"\")"),
+        output_of("nul_bytes", "println(\"a\\0b\")\nprintln(\"\")"),
         "a\0b\n\n"
     );
 }
@@ -620,13 +621,13 @@ fn arithmetic_errors_panic_with_a_location() {
         &format!("{min} % -1"),
         "integer overflow at t.aion:2:1",
     );
-    assert_panics("div0", "print(1 / 0)", "division by zero at t.aion:2:7");
-    assert_panics("rem0", "print(1 % 0)", "division by zero at t.aion:2:7");
+    assert_panics("div0", "println(1 / 0)", "division by zero at t.aion:2:9");
+    assert_panics("rem0", "println(1 % 0)", "division by zero at t.aion:2:9");
 }
 
 #[test]
 fn output_before_a_panic_is_kept() {
-    let out = run_main("flush", "print(\"before\")\n1 / 0\nprint(\"after\")");
+    let out = run_main("flush", "println(\"before\")\n1 / 0\nprintln(\"after\")");
     assert_eq!(stdout(&out), "before\n");
 }
 
@@ -737,12 +738,12 @@ fn help_and_version() {
 fn strings_can_be_built_at_run_time() {
     let body = r#"let name = "Ana"
     var s = "Olá, " + name + "!"
-    print(s); print("{name} tem {20 + 1} anos, {1.5}m, {true}, {u8(7)}, {-3}")
-    print("{"<{name}>"}{name == "A" + "na"}{name != "Ana"}{"" == ""}{"a" == "a\0"}")
+    println(s); println("{name} tem {20 + 1} anos, {1.5}m, {true}, {u8(7)}, {-3}")
+    println("{"<{name}>"}{name == "A" + "na"}{name != "Ana"}{"" == ""}{"a" == "a\0"}")
     let before = s
     s += s; s += "{s == before}"
-    print(s); print(before)
-    print("\{{string(-0.5) + string(18446744073709551615 / u64(1))}}")"#;
+    println(s); println(before)
+    println("\{{string(-0.5) + string(18446744073709551615 / u64(1))}}")"#;
     assert_eq!(
         output_of("strings", body),
         "Olá, Ana!\nAna tem 21 anos, 1.5m, true, 7, -3\n<Ana>truefalsetruefalse\n\
@@ -790,12 +791,12 @@ fn every_string_is_freed_exactly_once() {
         s += s
         "unused {s}"
         pick(true, "a{1}", s)
-        print(pick(false, s, "b" + pick(true, "c{2}", s)))
-        print(early("x{1}") + early(""))
-        if s == "{s}" && s == s + "" { print(repeat("ab", 3)) }
+        println(pick(false, s, "b" + pick(true, "c{2}", s)))
+        println(early("x{1}") + early(""))
+        if s == "{s}" && s == s + "" { println(repeat("ab", 3)) }
         let last = s
         s = "literal"
-        print(s)
+        println(s)
     }
     fn pick(first: bool, a: string, b: string) -> string {
         if first { return a }
@@ -843,9 +844,9 @@ fn strings_in_structs_are_freed_exactly_once() {
         make(3)
         make(4).inner
         make(5).inner.text
-        print(o.inner.text)
-        print(make(6).inner.text == make(6).inner.text)
-        print(make(7).plain.n + early(o, make(8).inner))
+        println(o.inner.text)
+        println(make(6).inner.text == make(6).inner.text)
+        println(make(7).plain.n + early(o, make(8).inner))
         if false { let unused = make(9) }
     }
     fn make(n: int) -> Outer {
@@ -868,7 +869,7 @@ fn strings_in_structs_are_freed_exactly_once() {
 fn appending_in_a_loop_takes_linear_time() {
     let body = "var s = \"\"
     for i in 0..3000000 { s += \"x\" }
-    print(s == s + \"\")";
+    println(s == s + \"\")";
     let start = std::time::Instant::now();
     assert_eq!(output_of("append", body), "true\n");
     // Copying the whole string each time would take minutes.
@@ -889,7 +890,7 @@ fn assert_program_panics(test: &str, text: &str, output: &str, message: &str) {
 fn endless_recursion_panics_and_names_the_function() {
     assert_program_panics(
         "endless",
-        "fn main() {\n    print(\"before\")\n    print(down(1))\n}\nfn down(n: int) -> int { return down(n) + 1 }",
+        "fn main() {\n    println(\"before\")\n    println(down(1))\n}\nfn down(n: int) -> int { return down(n) + 1 }",
         "before\n",
         "stack overflow in `down` at t.aion:5:4",
     );
@@ -914,7 +915,7 @@ fn endless_recursion_through_large_frames_and_strings_panics() {
     );
     assert_program_panics(
         "endless_strings",
-        "fn main() { print(grow(\"a\")) }\nfn grow(s: string) -> string { return grow(\"{s == s}{1.5}\") + s }",
+        "fn main() { println(grow(\"a\")) }\nfn grow(s: string) -> string { return grow(\"{s == s}{1.5}\") + s }",
         "",
         "stack overflow in `grow` at t.aion:2:4",
     );
@@ -922,7 +923,7 @@ fn endless_recursion_through_large_frames_and_strings_panics() {
 
 #[test]
 fn deep_recursion_that_ends_still_works() {
-    let text = "fn main() { print(depth(5000)) }
+    let text = "fn main() { println(depth(5000)) }
     fn depth(n: int) -> int { if n == 0 { return 0 }; return depth(n - 1) + 1 }";
     assert_eq!(output_of_program("deep", text), "5000\n");
 }
@@ -955,19 +956,19 @@ fn a_program_can_span_several_files() {
             import app.text.format as fmt
             import app.math.{square, half}
             fn main() {
-                print(math.square(3) + square(4))
-                print(fmt.label(\"half\", half(5.0)))
+                println(math.square(3) + square(4))
+                println(fmt.label(\"half\", half(5.0)))
                 helper()
-                print(\"{math.square(math.square(2))}\")
+                println(\"{math.square(math.square(2))}\")
             }
-            fn helper() { print(\"main\") }",
+            fn helper() { println(\"main\") }",
         ),
         (
             "app/math.aion",
             "namespace app.math
             public fn square(n: int) -> int { helper(); return n * n }
             public fn half(x: float) -> float { return x / 2 }
-            fn helper() { print(\"math\") }",
+            fn helper() { println(\"math\") }",
         ),
         (
             "app/text/format.aion",
@@ -997,7 +998,7 @@ fn modules_may_import_each_other() {
         (
             "even.aion",
             "import odd
-            fn main() { print(is_even(10)); print(odd.is_odd(10)) }
+            fn main() { println(is_even(10)); println(odd.is_odd(10)) }
             public fn is_even(n: int) -> bool { return n == 0 || odd.is_odd(n - 1) }",
         ),
         (
@@ -1017,7 +1018,7 @@ fn panics_name_the_file_they_happen_in() {
     let files = [
         (
             "main.aion",
-            "import lib.math\nfn main() { print(math.div(1, 0)) }",
+            "import lib.math\nfn main() { println(math.div(1, 0)) }",
         ),
         (
             "lib/math.aion",
@@ -1137,21 +1138,21 @@ fn structs_are_copied_by_value() {
         var b = a
         b.x = 10
         b.y += 5
-        print(\"{a.x} {a.y} {b.x} {b.y}\")
+        println(\"{a.x} {a.y} {b.x} {b.y}\")
         var line = Line(from: a, to: b, name: \"l\")
         let old = line
         line.to.x -= 3
         line.from = Point(x: 0, y: line.to.x)
         line.name += \"{line.from.y}\"
         show(line); show(old); show(flip(line))
-        print(flip(line).to.y + (flip(old)).from.x)
+        println(flip(line).to.y + (flip(old)).from.x)
         a = b
-        print(a.x == b.x && a.y == b.y)
+        println(a.x == b.x && a.y == b.y)
         for i in 0..3 { let p = Point(x: i, y: i * i); a.x += p.y }
-        print(a.x)
+        println(a.x)
     }
     fn flip(l: Line) -> Line { return Line(from: l.to, to: l.from, name: \"-\" + l.name) }
-    fn show(l: Line) { print(\"{l.name}: {l.from.x},{l.from.y} {l.to.x},{l.to.y}\") }";
+    fn show(l: Line) { println(\"{l.name}: {l.from.x},{l.from.y} {l.to.x},{l.to.y}\") }";
     assert_eq!(
         output_of_program("structs", text),
         "1 2 10 7\nl7: 0,7 7,7\nl: 1,2 10,7\n-l7: 7,7 0,7\n17\ntrue\n15\n"
@@ -1163,11 +1164,11 @@ fn struct_fields_hold_every_type_and_run_in_written_order() {
     let text = "struct All { a: i8, b: u64, c: float, d: bool, e: string }
     fn main() {
         let all = All(e: say(\"e\"), a: -128, d: say(\"d\") == \"d\", c: 1, b: 18446744073709551615)
-        print(\"{all.a} {all.b} {all.c} {all.d} {all.e}\")
+        println(\"{all.a} {all.b} {all.c} {all.d} {all.e}\")
         var small = all
         small.a -= 1
     }
-    fn say(s: string) -> string { print(s); return s }";
+    fn say(s: string) -> string { println(s); return s }";
     assert_program_panics(
         "all_fields",
         text,
@@ -1188,7 +1189,7 @@ fn structs_can_be_used_across_modules() {
                 let p = Pair(first: geo.Point(x: 1, y: 2), size: unit())
                 var size: geo.Size = p.size
                 size = geo.doubled(size)
-                print(\"{p.first.y} {geo.area(size)} {geo.area(p.size)} {geo.unit().label}\")
+                println(\"{p.first.y} {geo.area(size)} {geo.area(p.size)} {geo.unit().label}\")
             }",
         ),
         (
@@ -1225,16 +1226,16 @@ fn match_runs_the_case_of_the_variant() {
                 Empty => s = Shape.Circle(float(i) + 1)
                 Circle(r) => {
                     s = Shape.Rect(r, r)
-                    print(\"was {r}\")
+                    println(\"was {r}\")
                 }
-                Rect(_, h) => { print(h); break }
+                Rect(_, h) => { println(h); break }
             }
         }
     }
     fn show(t: Tree) {
         match t {
-            Leaf(s) => print(\"leaf {area(s)}\")
-            Pair(a, b) => print(\"pair {area(a)} {area(b)}\")
+            Leaf(s) => println(\"leaf {area(s)}\")
+            Pair(a, b) => println(\"pair {area(a)} {area(b)}\")
         }
     }
     fn area(s: Shape) -> float {
@@ -1253,10 +1254,10 @@ fn match_runs_the_case_of_the_variant() {
 #[test]
 fn match_compares_numbers_strings_and_bools() {
     let text = "fn main() {
-        for n in -2..=4 { print(name(i8(n))) }
-        print(code(\"get\") + code(\"p\" + \"ut\") + code(\"\") + code(\"x\"))
-        match next(\"once\") == 1 { true => print(\"yes\"), false => print(\"no\") }
-        match 7 { else => print(\"always\") }
+        for n in -2..=4 { println(name(i8(n))) }
+        println(code(\"get\") + code(\"p\" + \"ut\") + code(\"\") + code(\"x\"))
+        match next(\"once\") == 1 { true => println(\"yes\"), false => println(\"no\") }
+        match 7 { else => println(\"always\") }
     }
     fn name(n: i8) -> string {
         match n {
@@ -1270,7 +1271,7 @@ fn match_compares_numbers_strings_and_bools() {
     fn code(s: string) -> int {
         match s { \"get\", \"put\" => return 1; \"\" => return 10; else => return 100 }
     }
-    fn next(s: string) -> int { print(s); return 1 }";
+    fn next(s: string) -> int { println(s); return 1 }";
     assert_eq!(
         output_of_program("match_values", text),
         "minus two\nother\nsmall\nsmall\ntwo\nother\nother\n112\nonce\nyes\nalways\n"
@@ -1288,8 +1289,8 @@ fn enums_can_be_used_across_modules() {
             fn main() {
                 var lamp = Lamp(light: Light.Off, last: state.Light.On(3))
                 lamp.light = next(lamp.light)
-                match lamp.light { On(n) => print(n), Off => print(\"off\") }
-                match state.next(lamp.last) { On(n) => print(n), Off => print(\"off\") }
+                match lamp.light { On(n) => println(n), Off => println(\"off\") }
+                match state.next(lamp.last) { On(n) => println(n), Off => println(\"off\") }
             }",
         ),
         (
@@ -1323,11 +1324,11 @@ fn strings_in_enums_are_freed_exactly_once() {
             }
             if i == 3 { break }
         }
-        print(text(t))
-        print(text(Token.End) + text(Token.Pair("p{2}", Tag(text: "q{3}", n: 0))))
+        println(text(t))
+        println(text(Token.End) + text(Token.Pair("p{2}", Tag(text: "q{3}", n: 0))))
         text(Token.Word("dropped{4}"))
         Token.Word("dropped{5}")
-        match "a{1}" + "b" { "a1b" => print("same"); else => print("other") }
+        match "a{1}" + "b" { "a1b" => println("same"); else => println("other") }
         t = Token.End
     }
     fn text(t: Token) -> string {
@@ -1371,22 +1372,22 @@ for i in 0..3:
     else:
         s = Shape.Empty
     total += area(s)
-    print("{i}: {area(s)}")
-print(total)
+    println("{i}: {area(s)}")
+println(total)
 
 name = "a"
 while not (name == "aaaa"):
     name += "a"
     if name == "aaa" and total > 1: continue
-    print(name)
+    println(name)
 
 p = Point(x: 1, y: 1)
 q = p
 q.x = 5
-print(p.x + q.x)
+println(p.x + q.x)
 small: u8 = 200
-print(small)
-print(countdown(3))
+println(small)
+println(countdown(3))
 
 fn countdown(n: int):
     text = ""
@@ -1407,7 +1408,7 @@ fn files_of_different_levels_work_together() {
     let files = [
         (
             "main.aion",
-            "import middle\nimport low.{Pair, sum}\nprint(middle.twice(sum(Pair(a: 1, b: 2))))\n",
+            "import middle\nimport low.{Pair, sum}\nprintln(middle.twice(sum(Pair(a: 1, b: 2))))\n",
         ),
         (
             "middle.aion",
@@ -1449,10 +1450,10 @@ for i in 0..4:
     else:
         word = "odd{i}"
         if i == 3: break
-    print(grow(word, Tag(text: "t{i}")))
-print(grow("a", Tag(text: "b")))
+    println(grow(word, Tag(text: "t{i}")))
+println(grow("a", Tag(text: "b")))
 word = "after"
-print(word)
+println(word)
 "#;
     assert_eq!(
         output_without_leaks("high_leaks", text),
@@ -1465,17 +1466,17 @@ fn errors_in_high_level_programs_point_at_the_code() {
     let dir = workdir("high_errors");
     fs::write(
         dir.join("a.aion"),
-        "x = 1\nif x > 0:\n    y = 2\nprint(y)\n",
+        "x = 1\nif x > 0:\n    y = 2\nprintln(y)\n",
     )
     .unwrap();
     let out = aion(&dir, &["check", "a.aion"]);
     assert_eq!(
         stderr(&out),
         "error: `y` may have no value here
- --> a.aion:4:7
+ --> a.aion:4:9
   |
-4 | print(y)
-  |       ^
+4 | println(y)
+  |         ^
   = help: give it a value before, so that every path to this line sets it
 "
     );
@@ -1485,9 +1486,9 @@ fn errors_in_high_level_programs_point_at_the_code() {
 fn a_function_can_call_itself_before_its_first_return() {
     let text = "\
 levelDefine: high
-print(f(1))
-print(even(7))
-print(first(3))
+println(f(1))
+println(even(7))
+println(first(3))
 
 fn first(n: int):
     return second(n)
@@ -1541,7 +1542,11 @@ fn aion_with_input(dir: &Path, args: &[&str], input: &str) -> Output {
 #[test]
 fn check_can_report_errors_as_json() {
     let dir = workdir("json");
-    fs::write(dir.join("a.aion"), "x = \"é\\u{1F980}\" + 1\nprint(\"\"\n").unwrap();
+    fs::write(
+        dir.join("a.aion"),
+        "x = \"é\\u{1F980}\" + 1\nprintln(\"\"\n",
+    )
+    .unwrap();
     let out = aion(&dir, &["check", "--json", "a.aion"]);
     assert_eq!(out.status.code(), Some(1));
     assert_eq!(stderr(&out), "");
@@ -1564,7 +1569,7 @@ fn check_can_report_errors_as_json() {
         ),
         "{text}"
     );
-    fs::write(dir.join("a.aion"), "print(1)\n").unwrap();
+    fs::write(dir.join("a.aion"), "println(1)\n").unwrap();
     let out = aion(&dir, &["check", "a.aion", "--json"]);
     assert!(out.status.success());
     assert_eq!(stdout(&out), "");
@@ -1575,7 +1580,7 @@ fn check_can_read_the_text_from_standard_input() {
     let files = [
         (
             "main.aion",
-            "levelDefine: high\nimport lib\nprint(lib.old())\n",
+            "levelDefine: high\nimport lib\nprintln(lib.old())\n",
         ),
         ("lib.aion", "levelDefine: high\npublic fn new(): return 1\n"),
     ];
@@ -1583,7 +1588,7 @@ fn check_can_read_the_text_from_standard_input() {
     assert_eq!(out.status.code(), Some(1));
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("stdin");
     let args = ["check", "main.aion", "--stdin"];
-    let out = aion_with_input(&dir, &args, "import lib\nprint(lib.new())\n");
+    let out = aion_with_input(&dir, &args, "import lib\nprintln(lib.new())\n");
     assert_eq!(stderr(&out), "");
     assert!(out.status.success());
     let out = aion_with_input(&dir, &["check", "none.aion", "--stdin"], "\n  x = 1\n");
@@ -1614,21 +1619,21 @@ levelDefine: high
 import lib
 struct Point:
     x: int
-print(add(1, 2))
-print(add(1.5, 2.0))
-print(add(\"a\", \"b\"))
-print(add(add(1, 2), 3))
-print(size(4, \"four\"))
-print(size(\"four\", 4))
-print(power(2.0, 10))
-print(power(3, 4))
-print(same(Point(x: 7)).x)
-print(lib.twice(21))
-print(lib.twice(\"ab\"))
-print(even(10))
+println(add(1, 2))
+println(add(1.5, 2.0))
+println(add(\"a\", \"b\"))
+println(add(add(1, 2), 3))
+println(size(4, \"four\"))
+println(size(\"four\", 4))
+println(power(2.0, 10))
+println(power(3, 4))
+println(same(Point(x: 7)).x)
+println(lib.twice(21))
+println(lib.twice(\"ab\"))
+println(even(10))
 shout(\"hi\")
 shout(true)
-print(scaled(3, 0.5))
+println(scaled(3, 0.5))
 
 fn add(a, b): return a + b
 fn size(a, b): return \"{a} is {b}\"
@@ -1644,7 +1649,7 @@ fn odd(n):
     return even(n - 1)
 fn shout(what):
     what = same(what)
-    print(\"{what}!\")
+    println(\"{what}!\")
 fn scaled(n: float, by) -> float: return n * by
 ";
     let files = [
@@ -1665,51 +1670,52 @@ fn scaled(n: float, by) -> float: return n * by
 fn high_level_division_is_that_of_python() {
     let text = "\
 levelDefine: high
-print(7 / 2)
-print(6 / 2)
-print(7 // 2)
-print(-7 // 2)
-print(7 // -2)
-print(-7 % 3)
-print(7 % -3)
-print(-6 % 3)
-print((-9223372036854775807 - 1) % -1)
-print(5 % -1)
-print(u8(200) / u8(100))
-print(3 / 1.5)
-print(7.5 // 2.0)
-print(-7.5 // 2.0)
-print(-7.5 % 2.0)
-print(-5.0 // (1.0 / 0.0))
-print(1.0 // 0.1)
-print(1.0 / 0.0)
+println(7 / 2)
+println(6 / 2)
+println(7 // 2)
+println(-7 // 2)
+println(7 // -2)
+println(-7 % 3)
+println(7 % -3)
+println(-6 % 3)
+println((-9223372036854775807 - 1) % -1)
+println(5 % -1)
+println(u8(200) / u8(100))
+println(3 / 1.5)
+println(7.5 // 2.0)
+println(-7.5 // 2.0)
+println(-7.5 % 2.0)
+println(-5.0 // (1.0 / 0.0))
+println(1.0 // 0.1)
+println(1.0 / 0.0)
 x = 7.0
 x /= 2
-print(x)
+println(x)
 n = 9
 n //= 2
-print(n)
-print(average(10, 8, 7))
-print((1 +
+println(n)
+println(average(10, 8, 7))
+println((1 +
     2) // 2)
 half: float = 1 / 2
-print(half)
+println(half)
 fn average(a, b, c): return (a + b + c) / 3
 ";
     let out = with_files("pydiv", &[("a.aion", text)], &["run", "a.aion"]);
     assert_eq!(stderr(&out), "");
     let expected = "3.5\n3.0\n3\n-4\n-4\n2\n-2\n0\n0\n0\n2.0\n2.0\n3.0\n-4.0\n0.5\n-1.0\n9.0\ninf\n3.5\n4\n8.333333333333334\n1\n0.5\n";
     assert_eq!(stdout(&out), expected);
-    let low = "levelDefine: low\nfn main() {\n    print(-7 / 2) // cut off\n    print(-7 % 3)\n}\n";
+    let low =
+        "levelDefine: low\nfn main() {\n    println(-7 / 2) // cut off\n    println(-7 % 3)\n}\n";
     let out = with_files("lowdiv", &[("a.aion", low)], &["run", "a.aion"]);
     assert_eq!(stdout(&out), "-3\n-1\n");
     for (line, reason) in [
-        ("print(1 / n)", "division by zero"),
-        ("print(1.5 / n)", "division by zero"),
-        ("print(1 // n)", "division by zero"),
-        ("print(1 % n)", "division by zero"),
+        ("println(1 / n)", "division by zero"),
+        ("println(1.5 / n)", "division by zero"),
+        ("println(1 // n)", "division by zero"),
+        ("println(1 % n)", "division by zero"),
         (
-            "print((-9223372036854775807 - 1) // (n - 1))",
+            "println((-9223372036854775807 - 1) // (n - 1))",
             "integer overflow",
         ),
     ] {
@@ -1730,41 +1736,41 @@ items = [3, 1, 2]
 items.append(4)
 items[0] = 10
 items[-1] += 5
-print(items)
-print(len(items))
-print(items[1] + items[-2])
+println(items)
+println(len(items))
+println(items[1] + items[-2])
 
 copy = items
 copy.append(99)
-print("{len(items)} {len(copy)}")
+println("{len(items)} {len(copy)}")
 
 names = []
 for item in items:
     if item == 1: continue
     names.append("n{item}")
-print(names)
+println(names)
 names[0] += "!"
-print(names[0])
+println(names[0])
 
 grid = [[1, 2], [3]]
 row = grid[1]
 grid[1].append(4)
 grid[0][1] *= 7
-print(grid)
-print(row)
+println(grid)
+println(row)
 
 ana = Player(name: "Ana", scores: [])
 team = [ana]
 team[0].scores.append(8)
 team[0].name += " B"
-print("{ana.name} {len(ana.scores)} {team[0].name} {team[0].scores}")
+println("{ana.name} {len(ana.scores)} {team[0].name} {team[0].scores}")
 
-print(total([1.5, 2, 3]))
-print(total([1, 2, 3]))
-print(doubled(items))
-print(items)
-print([])
-print([[], [1]])
+println(total([1.5, 2, 3]))
+println(total([1, 2, 3]))
+println(doubled(items))
+println(items)
+println([])
+println([[], [1]])
 
 fn total(numbers):
     sum = numbers[0]
@@ -1778,8 +1784,8 @@ fn doubled(numbers):
     return result
 "#;
     let text = text.replace(
-        "print([])\nprint([[], [1]])\n",
-        "print([\"a\\\"\\{\\n\", \"é\"])\nprint([true, false])\n",
+        "println([])\nprintln([[], [1]])\n",
+        "println([\"a\\\"\\{\\n\", \"é\"])\nprintln([true, false])\n",
     );
     let out = with_files("lists", &[("a.aion", &text)], &["run", "a.aion"]);
     assert_eq!(stderr(&out), "");
@@ -1805,13 +1811,13 @@ Ana 0 Ana B [8]
 #[test]
 fn an_index_outside_a_list_panics() {
     for (line, panics) in [
-        ("print(a[2])", true),
-        ("print(a[-3])", true),
+        ("println(a[2])", true),
+        ("println(a[-3])", true),
         ("a[2] = 1", true),
         ("a[-3] += 1", true),
-        ("print([1][1])", true),
-        ("print(a[-2])", false),
-        ("print(a[u8(1)])", false),
+        ("println([1][1])", true),
+        ("println(a[-2])", false),
+        ("println(a[u8(1)])", false),
     ] {
         let text = format!("levelDefine: high\na = [1, 2]\n{line}\n");
         let out = with_files("index", &[("a.aion", &text)], &["run", "a.aion"]);
@@ -1825,15 +1831,15 @@ fn an_index_outside_a_list_panics() {
         assert_eq!(out.status.success(), !panics, "{line}");
     }
     // Counting from the end is only for the high level.
-    let body = "let a: list[int] = [1, 2]\nlet i = -1\nprint(a[i])";
-    assert_panics("negative", body, "index out of range at t.aion:4:9");
+    let body = "let a: list[int] = [1, 2]\nlet i = -1\nprintln(a[i])";
+    assert_panics("negative", body, "index out of range at t.aion:4:11");
 }
 
 #[test]
 fn an_index_with_effects_runs_once() {
-    let body = "var a = [1, 2]\na[next()] += 10\na[next()] = value()\nprint(a)\n}\n\
-                fn next() -> int { print(\"next\") return 0 }\n\
-                fn value() -> int { print(\"value\") return 5";
+    let body = "var a = [1, 2]\na[next()] += 10\na[next()] = value()\nprintln(a)\n}\n\
+                fn next() -> int { println(\"next\") return 0 }\n\
+                fn value() -> int { println(\"value\") return 5";
     let body = body.replace(") return", "); return");
     assert_eq!(output_of("once", &body), "next\nvalue\nnext\n[5, 2]\n");
 }
@@ -1855,17 +1861,17 @@ fn lists_are_freed_exactly_once() {
             bag.names[0] = bag.names[len(bag.names) - 1]
         }
         for name in bag.names { for other in bag.names { if name == other { break } } }
-        for name in bag.names { if len(name_list(name)) == 2 { print("two") } }
+        for name in bag.names { if len(name_list(name)) == 2 { println("two") } }
         make(3)
         make(2)[1]
-        print(make(4)[3][0])
-        print(len(make(5)))
-        print(first(["p", "q{1}"]))
-        print("{make(2)}")
+        println(make(4)[3][0])
+        println(len(make(5)))
+        println(first(["p", "q{1}"]))
+        println("{make(2)}")
         var tree = Tree.Leaf("t{0}")
         for i in 0..200000 { tree = Tree.Node([tree]) }
         tree = Tree.Leaf("done{1}")
-        print(len(bag.other))
+        println(len(bag.other))
     }
     fn first(names: list[string]) -> string {
         for name in names { return name }
@@ -1896,23 +1902,23 @@ fn the_lists_example_works() {
 fn errors_can_be_handled_at_the_high_level() {
     let text = r#"levelDefine: high
 try:
-    print(divide(6, 2))
-    print(divide(1, 0))
-    print("never")
+    println(divide(6, 2))
+    println(divide(1, 0))
+    println("never")
 except error:
-    print("failed: {error}")
+    println("failed: {error}")
 
 try: check([1, 2, -3])
-except: print("bad list")
+except: println("bad list")
 
-print(first_good(["x", "", "y"]))
+println(first_good(["x", "", "y"]))
 again()
 a = 0.0
 try:
     a = divide(1, 1)
 except error:
     a = 5.0
-print(a)
+println(a)
 
 fn divide(a, b):
     if b == 0: raise "cannot divide {a} by zero"
@@ -1938,7 +1944,7 @@ fn again():
     try:
         try: need("")
         except inner: raise "outer of {inner}"
-    except error: print(error)
+    except error: println(error)
 "#;
     let out = with_files("errors", &[("a.aion", text)], &["run", "a.aion"]);
     assert_eq!(stderr(&out), "");
@@ -1951,16 +1957,16 @@ fn again():
 fn an_unhandled_error_ends_the_program_and_names_its_place() {
     for (text, error) in [
         (
-            "levelDefine: high\nprint(1)\nf(3)\nfn f(n):\n    if n == 0: raise \"no {n}\"\n    f(n - 1)\n",
+            "levelDefine: high\nprintln(1)\nf(3)\nfn f(n):\n    if n == 0: raise \"no {n}\"\n    f(n - 1)\n",
             "unhandled error: no 0 at a.aion:5:16\n",
         ),
         (
-            "levelDefine: low\nfn main() throws {\n    print(1);\n    throw \"stop\";\n}\n",
+            "levelDefine: low\nfn main() throws {\n    println(1);\n    throw \"stop\";\n}\n",
             "unhandled error: stop at a.aion:4:5\n",
         ),
         // The last one raised is not always the last one written.
         (
-            "levelDefine: high\nprint(1)\ntry: raise \"a\"\nexcept e: f(e)\nfn f(e):\n    try: raise \"b\"\n    except: pass\n    raise e\n",
+            "levelDefine: high\nprintln(1)\ntry: raise \"a\"\nexcept e: f(e)\nfn f(e):\n    try: raise \"b\"\n    except: pass\n    raise e\n",
             "unhandled error: a at a.aion:8:5\n",
         ),
     ] {
@@ -1980,32 +1986,32 @@ fn values_are_freed_when_an_error_leaves_an_expression() {
         for i in 0..24 {
             let kept = "kept{i}"
             try {
-                if i == 0 { print("x{i}" + fail("0")) }
-                if i == 1 { print(both("x{i}", fail("1"))) }
+                if i == 0 { println("x{i}" + fail("0")) }
+                if i == 1 { println(both("x{i}", fail("1"))) }
                 if i == 2 { pair = Pair(a: "y{i}", b: [fail("2")]) }
                 if i == 3 { names = ["y{i}", "z{i}", fail("3")] }
-                if i == 4 { print("y{i}" == fail("4")) }
+                if i == 4 { println("y{i}" == fail("4")) }
                 if i == 5 { names.append("y{i}" + fail("5")) }
                 if i == 6 { names[number()] = "y{i}" }
                 if i == 7 { names[number()] += "y{i}" }
                 if i == 8 { pair.b.append(fail("8")) }
-                if i == 9 { print(["y{i}"][number()]) }
-                if i == 10 { for name in [["a{i}"], [fail("10")]] { print(name) } }
+                if i == 9 { println(["y{i}"][number()]) }
+                if i == 10 { for name in [["a{i}"], [fail("10")]] { println(name) } }
                 if i == 11 { for name in ["a{i}"] { let t = name + "!"; throw t + fail("11") } }
-                if i == 12 { print("{kept} {fail("12")} {i}") }
+                if i == 12 { println("{kept} {fail("12")} {i}") }
                 if i == 13 { Pair(b: ["q{i}"], a: "w{i}" + fail("13")) }
-                if i == 14 { print(true && "a{i}" == fail("14")) }
+                if i == 14 { println(true && "a{i}" == fail("14")) }
                 if i == 15 { throw "own{i}" }
                 if i == 16 { let deep = [["a{i}", "b{i}"], ["c{i}", both(kept, fail("16"))]] }
-                if i == 17 { print(len([fail("17")])) }
+                if i == 17 { println(len([fail("17")])) }
                 if i == 18 { pair.b[len(pair.b) - 1] = both(names[0], fail("18")) }
                 if i == 19 { fail("19") }
-                if i == 20 { print(pass_on("20")) }
+                if i == 20 { println(pass_on("20")) }
                 if i > 20 { continue }
-                print("no error in {i}")
+                println("no error in {i}")
             } catch error {
-                if i == 15 || i == 20 { print(error) }
-                if i == 19 { print(names); print(pair.a) }
+                if i == 15 || i == 20 { println(error) }
+                if i == 19 { println(names); println(pair.a) }
             }
         }
     }
@@ -2028,7 +2034,7 @@ fn values_are_freed_when_an_error_leaves_an_expression() {
 
 #[test]
 fn an_append_evaluates_from_left_to_right() {
-    let text = "levelDefine: high\na = [[1], [2]]\na[f(1)].append(f(3))\nprint(a)\ntry: a[g(\"index\")].append(g(\"value\"))\nexcept error: print(error)\nfn f(n):\n    print(n)\n    return n\nfn g(text):\n    raise text\n    return 0\n";
+    let text = "levelDefine: high\na = [[1], [2]]\na[f(1)].append(f(3))\nprintln(a)\ntry: a[g(\"index\")].append(g(\"value\"))\nexcept error: println(error)\nfn f(n):\n    println(n)\n    return n\nfn g(text):\n    raise text\n    return 0\n";
     let out = with_files("appendorder", &[("a.aion", text)], &["run", "a.aion"]);
     assert_eq!(
         stdout(&out),
@@ -2076,9 +2082,9 @@ fn run_with_input(test: &str, text: &str, input: &[u8]) -> Output {
 
 #[test]
 fn lines_are_read_from_the_keyboard() {
-    let text = "levelDefine: high\nimport std.io\nio.write(\"Name: \")\nname = io.read_line()\n\
-                print(\"<{name}>\")\ncount = 0\ntry:\n    loop:\n        print(io.read_line())\n        \
-                count += 1\nexcept error:\n    print(\"{count} {error}\")\n";
+    let text = "levelDefine: high\nimport std.io\nprint(\"Name: \")\nname = io.read_line()\n\
+                println(\"<{name}>\")\ncount = 0\ntry:\n    loop:\n        println(io.read_line())\n        \
+                count += 1\nexcept error:\n    println(\"{count} {error}\")\n";
     let input = "José\r\n\nlong ".to_string() + &"x".repeat(5000);
     let out = run_with_input("readline", text, input.as_bytes());
     let expected = format!(
@@ -2098,16 +2104,16 @@ fn main() throws {
     write_file("ação.txt", "one\r\n\ntwo\0{1}");
     append_file("ação.txt", "\nthree\n");
     append_file("new.txt", "x");
-    print(read_file("new.txt"));
+    println(read_file("new.txt"));
     let lines: list[string] = read_lines("ação.txt");
-    print(lines);
-    print(read_file("ação.txt") == "one\r\n\ntwo\0{1}\nthree\n");
+    println(lines);
+    println(read_file("ação.txt") == "one\r\n\ntwo\0{1}\nthree\n");
     write_file("ação.txt", "");
-    print(read_lines("ação.txt"));
-    print(read_file("ação.txt") == "");
+    println(read_lines("ação.txt"));
+    println(read_file("ação.txt") == "");
     var more: list[string] = read_lines("new.txt");
     more.append("y");
-    print(more);
+    println(more);
 }
 "#;
     let out = with_files("files", &[("a.aion", text)], &["run", "a.aion"]);
@@ -2122,9 +2128,9 @@ fn main() throws {
 #[test]
 fn problems_with_files_are_errors() {
     let text = "levelDefine: high\nimport std.io\nfor path in [\"none.txt\", \"bad.txt\", \"a\\0b\"]:\n    \
-                try: print(io.read_file(path))\n    except error: print(error)\n\
-                try: io.write_file(\"none/a.txt\", \"\")\nexcept error: print(error)\n\
-                try: io.read_file(\".\")\nexcept: print(\"a directory\")\n\
+                try: println(io.read_file(path))\n    except error: println(error)\n\
+                try: io.write_file(\"none/a.txt\", \"\")\nexcept error: println(error)\n\
+                try: io.read_file(\".\")\nexcept: println(\"a directory\")\n\
                 io.read_lines(\"none.txt\")\n";
     let dir = workdir("fileerrors");
     fs::write(dir.join("a.aion"), text).unwrap();
@@ -2148,18 +2154,18 @@ fn problems_with_files_are_errors() {
 fn text_is_converted_to_numbers() {
     let text = r#"levelDefine: high
 for text in ["42", " -7\n", "+3", "", "-", "4 2", "1.5", "9223372036854775807", "-9223372036854775808", "9223372036854775808", "99999999999999999999", "x\0", "7\0"]:
-    try: print(int(text))
-    except error: print(error)
+    try: println(int(text))
+    except error: println(error)
 for text in ["0", "255", "256", "-1", "-0"]:
-    try: print(u8(text))
-    except error: print(error)
-try: print(u64("18446744073709551615"))
+    try: println(u8(text))
+    except error: println(error)
+try: println(u64("18446744073709551615"))
 except: pass
-try: print(i8("-129"))
-except error: print(error)
+try: println(i8("-129"))
+except error: println(error)
 for text in ["1.5", " 2 ", "-1e3", ".5", "5.", "1e999", "inf", "-inf", "nan", "0x10", "e5", "", "1,5", "infinity", "1e", "1.2.3"]:
-    try: print(float(text))
-    except error: print(error)
+    try: println(float(text))
+    except error: println(error)
 "#;
     let out = with_files("parse", &[("a.aion", text)], &["run", "a.aion"]);
     let bad = |text: &str, ty: &str| format!("cannot convert \"{text}\" to `{ty}`");
@@ -2192,12 +2198,12 @@ for text in ["1.5", " 2 ", "-1e3", ".5", "5.", "1e999", "inf", "-inf", "nan", "0
     assert_eq!(stdout(&out), expected.join("\n") + "\n");
     let out = with_files(
         "parseplace",
-        &[("a.aion", "levelDefine: high\nprint(1 + int(\"a\"))\n")],
+        &[("a.aion", "levelDefine: high\nprintln(1 + int(\"a\"))\n")],
         &["run", "a.aion"],
     );
     assert_eq!(
         stderr(&out),
-        "unhandled error: cannot convert \"a\" to `int` at a.aion:2:11\n"
+        "unhandled error: cannot convert \"a\" to `int` at a.aion:2:13\n"
     );
 }
 
@@ -2211,13 +2217,13 @@ fn the_library_frees_what_it_uses() {
         for i in 0..5 {
             io.write_file(path, "a{i}\nb{i}")
             io.append_file(path, "c{i}")
-            io.write(io.read_file(path) + "\n")
-            print(io.read_lines(path))
-            try { print("x{i}" + io.read_file("none{i}")) } catch { }
-            try { io.write_file("none/{i}", "a{i}") } catch error { io.write("") }
-            try { print(["y{i}", string(int("z{i}"))]) } catch { }
-            try { print(float("{i}.5") + float("q{i}")) } catch { }
-            try { print(int("{i}") + int("-{i}")) } catch { }
+            print(io.read_file(path) + "\n")
+            println(io.read_lines(path))
+            try { println("x{i}" + io.read_file("none{i}")) } catch { }
+            try { io.write_file("none/{i}", "a{i}") } catch error { print("") }
+            try { println(["y{i}", string(int("z{i}"))]) } catch { }
+            try { println(float("{i}.5") + float("q{i}")) } catch { }
+            try { println(int("{i}") + int("-{i}")) } catch { }
             try { io.read_line() } catch { }
         }
     }"#
@@ -2247,12 +2253,15 @@ fn the_name_std_belongs_to_the_library() {
     assert_eq!(
         error(&[(
             "std/io.aion",
-            "levelDefine: high\nnamespace std.io\nprint(1)\n"
+            "levelDefine: high\nnamespace std.io\nprintln(1)\n"
         )]),
         "error: the namespace `std` belongs to the standard library"
     );
     assert_eq!(
-        error(&[("a.aion", "levelDefine: high\nimport std.io\nio.write(1)\n")]),
+        error(&[(
+            "a.aion",
+            "levelDefine: high\nimport std.io\nio.read_file(1)\n"
+        )]),
         "error: expected `string`, found `int`"
     );
     assert_eq!(
@@ -2273,15 +2282,24 @@ fn the_name_std_belongs_to_the_library() {
     assert_eq!(
         error(&[(
             "a.aion",
-            "levelDefine: medium\nimport std.io\nfn main() { print(io.read_line()) }\n"
+            "levelDefine: medium\nimport std.io\nfn main() { println(io.read_line()) }\n"
         )]),
         "error: `read_line` can fail, but nothing handles its error"
     );
     assert_eq!(
         error(&[(
             "a.aion",
-            "levelDefine: medium\nfn main() { print(int(\"1\")) }\n"
+            "levelDefine: medium\nfn main() { println(int(\"1\")) }\n"
         )]),
         "error: a string may not hold a number, and nothing handles that error"
     );
+}
+
+#[test]
+fn print_leaves_the_line_open_and_println_ends_it() {
+    let text = "levelDefine: high\nprint(\"a\")\nprint(1)\nprint(u8(2))\nprint(1.5)\nprint(true)\n\
+                print([1, 2])\nprintln()\nprintln(\"b\")\nprintln([1])\nprint(\"c\\n\")\nprint(\"end\")\n";
+    let out = with_files("println", &[("a.aion", text)], &["run", "a.aion"]);
+    assert_eq!(stderr(&out), "");
+    assert_eq!(stdout(&out), "a121.5true[1, 2]\nb\n[1]\nc\nend");
 }

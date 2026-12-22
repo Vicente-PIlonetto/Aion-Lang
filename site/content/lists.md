@@ -5,11 +5,11 @@ A list holds any number of values of one type, in order:
 ```aion
 primes = [2, 3, 5]
 primes.append(7)
-print(primes)
-print(len(primes))
+println(primes)
+println(len(primes))
 
 for prime in primes:
-    print(prime * 10)
+    println(prime * 10)
 ```
 
 ```output
@@ -29,11 +29,11 @@ The first element has the index 0. A negative index counts from the end:
 
 ```aion
 names = ["Ana", "Bia", "Caio"]
-print(names[0])
-print(names[-1])
+println(names[0])
+println(names[-1])
 names[1] = "Bruna"
 names[2] += "!"
-print(names)
+println(names)
 ```
 
 ```output
@@ -46,11 +46,11 @@ An index that is not in the list stops the program:
 
 ```aion panic
 names = ["Ana", "Bia"]
-print(names[2])
+println(names[2])
 ```
 
 ```output
-panic: index out of range at main.aion:2:13
+panic: index out of range at main.aion:2:15
 ```
 
 In [medium and low files](levels.md), a negative index stops the program too.
@@ -63,7 +63,7 @@ An empty list takes its type from what the function does with it:
 squares = []
 for i in 1..=4:
     squares.append(i * i)
-print(squares)
+println(squares)
 ```
 
 ```output
@@ -74,7 +74,7 @@ Where nothing tells, write the type: `list[int]` is a list of `int`. Medium and 
 
 ```aion
 scores: list[float] = []
-print(len(scores))
+println(len(scores))
 ```
 
 ```output
@@ -89,7 +89,7 @@ Like [structs](structs.md), lists are values. Changing a copy leaves the origina
 a = [1, 2]
 b = a
 b.append(3)
-print("{a} {b}")
+println("{a} {b}")
 ```
 
 ```output
@@ -100,7 +100,7 @@ The same goes for functions. One that changes a list has to return it:
 
 ```aion
 items = with_total([10, 20])
-print(items)
+println(items)
 
 fn with_total(items):
     total = 0
@@ -134,11 +134,11 @@ fn sum(tree: Tree) -> int:
             for part in parts: total += sum(part)
             return total
 
-print(sum(Tree.Branch([Tree.Leaf(1), Tree.Branch([Tree.Leaf(2), Tree.Leaf(3)])])))
+println(sum(Tree.Branch([Tree.Leaf(1), Tree.Branch([Tree.Leaf(2), Tree.Leaf(3)])])))
 
 grid = [[0, 0], [0, 0]]
 grid[1][0] = 5
-print(grid)
+println(grid)
 ```
 
 ```output

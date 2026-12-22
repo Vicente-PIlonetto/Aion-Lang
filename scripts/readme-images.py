@@ -33,7 +33,7 @@ levelDefine: medium
 fn main() {
     let total = 6 * 7
     total = total + 1
-    print(total + true)
+    println(total + true)
 }
 """
 

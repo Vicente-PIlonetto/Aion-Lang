@@ -3,11 +3,11 @@
 `int` is the usual type for whole numbers and `float` for numbers with a fraction. An `int` has 64 bits on every system.
 
 ```aion
-print(7 + 3 * 2)
-print(7 / 2)
-print(7 // 2)
-print(7 % 2)
-print((7 + 3) * 2)
+println(7 + 3 * 2)
+println(7 / 2)
+println(7 // 2)
+println(7 % 2)
+println((7 + 3) * 2)
 ```
 
 ```output
@@ -29,9 +29,9 @@ A result that does not fit its type never wraps around. The program stops and na
 ```aion panic
 level: u8 = 254
 level += 1
-print(level)
+println(level)
 level += 1
-print(level)
+println(level)
 ```
 
 ```output
@@ -48,15 +48,15 @@ Both sides of an operator must have the same type. Only `/` takes any two number
 ```aion error
 items = 3
 price = 2.5
-print(items * price)
+println(items * price)
 ```
 
 ```output
 error: operator `*` cannot be applied to `int` and `float`
- --> main.aion:3:7
+ --> main.aion:3:9
   |
-3 | print(items * price)
-  |       ^^^^^^^^^^^^^
+3 | println(items * price)
+  |         ^^^^^^^^^^^^^
   = help: convert one side, as in `int(...)`
 ```
 
@@ -65,9 +65,9 @@ Convert one side by using the type like a function:
 ```aion
 items = 3
 price = 2.5
-print(float(items) * price)
-print(int(7.9))
-print(u8(200))
+println(float(items) * price)
+println(int(7.9))
+println(u8(200))
 ```
 
 ```output
@@ -83,9 +83,9 @@ A text that holds a number can be converted too, such as what [someone types](st
 ```aion
 for text in ["42", "forty-two"]:
     try:
-        print(int(text) + 1)
+        println(int(text) + 1)
     except error:
-        print(error)
+        println(error)
 ```
 
 ```output
@@ -98,11 +98,11 @@ Numbers written in the code adapt to what is around them, so `half: float = 1 / 
 ## Ways to write them
 
 ```aion
-print(1_000_000)
-print(0xff)
-print(0b1010)
-print(0o755)
-print(1.5e3)
+println(1_000_000)
+println(0xff)
+println(0b1010)
+println(0o755)
+println(1.5e3)
 ```
 
 ```output

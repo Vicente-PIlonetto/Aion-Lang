@@ -19,7 +19,7 @@ For everything you can write at a level, see the syntax of [high](syntax-high.md
 High, for programs that are quick to write and read:
 
 ```aion
-print(sum(4))
+println(sum(4))
 
 fn sum(limit: int):
     total = 0
@@ -39,7 +39,7 @@ Medium, for when you want to say what can change:
 levelDefine: medium
 
 fn main() {
-    print(sum(4))
+    println(sum(4))
 }
 
 fn sum(limit: int) -> int {
@@ -63,7 +63,7 @@ Low, for code where the size of every value matters:
 levelDefine: low
 
 fn main() {
-    print(sum(4))
+    println(sum(4))
 }
 
 fn sum(limit: i32) -> i32 {
@@ -90,7 +90,7 @@ Files of different levels can [import](modules.md) each other. Write most of a p
 ```aion file=main.aion
 import colors
 
-print(colors.mix(200, 100))
+println(colors.mix(200, 100))
 ```
 
 ```aion file=colors.aion

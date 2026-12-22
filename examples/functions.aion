@@ -3,8 +3,8 @@ namespace examples.functions
 width = 6
 total = area(width, 7)
 total = total + 1
-print(total)
-print(is_even(total))
+println(total)
+println(is_even(total))
 
 fn area(width: int, height: int) -> int:
     return width * height

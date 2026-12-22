@@ -17,7 +17,7 @@ fn generate(text: &str) -> String {
 
 #[test]
 fn text_is_escaped_so_it_cannot_break_out_of_a_constant() {
-    let ir = generate(r#"fn main() { print("é\"\\\n") }"#);
+    let ir = generate(r#"fn main() { println("é\"\\\n") }"#);
     assert!(ir.contains(r#"[5 x i8] c"\C3\A9\22\5C\0A""#), "{ir}");
 }
 
@@ -33,6 +33,6 @@ fn user_functions_cannot_collide_with_c_symbols() {
 
 #[test]
 fn output_is_deterministic() {
-    let text = "fn main() { print(1 + 2)\n print(\"a\") }";
+    let text = "fn main() { println(1 + 2)\n println(\"a\") }";
     assert_eq!(generate(text), generate(text));
 }

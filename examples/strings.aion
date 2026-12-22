@@ -1,13 +1,13 @@
 namespace examples.strings
 
 name = "AION"
-print("Hello, {name}! 6 * 7 = {6 * 7}")
-print(repeat("=", 16))
+println("Hello, {name}! 6 * 7 = {6 * 7}")
+println(repeat("=", 16))
 
 countdown = ""
 for i in 0..3:
     countdown += "{3 - i}... "
-print(countdown + "go!")
+println(countdown + "go!")
 
 fn repeat(text: string, times: int) -> string:
     result = ""
