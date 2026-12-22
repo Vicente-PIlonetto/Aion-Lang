@@ -33,6 +33,7 @@
 - [x] Enums and `match` (ADR 0012)
 - [x] Levels: `high`, `medium` and `low` (ADR 0013)
 - [x] Parameters without types in high-level files (ADR 0015)
+- [x] Division as in Python in high-level files (ADR 0016)
 - [ ] Compare structs and enums with `==`
 - [ ] Collections
 
