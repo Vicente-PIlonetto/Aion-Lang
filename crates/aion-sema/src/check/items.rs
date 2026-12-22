@@ -5,6 +5,8 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
 use super::enums::TAG;
+use super::generics::{Generic, GenericId, is_generic};
+use super::results::Body;
 use super::{Checker, MAIN, Module, PRINT};
 use crate::hir::{self, FunctionId, StructId, Type};
 use aion_ast as ast;
@@ -17,6 +19,8 @@ const MAX_STRUCT_SIZE: usize = 1000;
 #[derive(Clone, Copy)]
 pub(super) enum Item {
     Function(FunctionId),
+    /// A function that leaves out the type of a parameter.
+    Generic(GenericId),
     Struct(StructId),
 }
 
@@ -33,9 +37,8 @@ pub(super) struct Names<'a> {
 
 /// A function's types. `None` stands for a type that is wrong and already
 /// reported.
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub(super) struct Signature {
-    pub is_public: bool,
     pub params: Vec<Option<Type>>,
     pub result: Option<Type>,
     /// Whether the result type was left out and is not known yet.
@@ -101,6 +104,8 @@ impl<'a> Checker<'a> {
         self.for_each_module(Self::declare_items);
         let main = match self.names[0].items.get(MAIN) {
             Some(Item::Function(id)) => Some(*id),
+            // The error about its parameters is enough.
+            Some(Item::Generic(_)) => Some(FunctionId(0)),
             _ => None,
         };
         self.for_each_module(Self::resolve_imports);
@@ -120,29 +125,33 @@ impl<'a> Checker<'a> {
         for index in 0..self.structs.len() {
             self.size_of(StructId(index), 0);
         }
-        let mut next = 0;
-        self.for_each_module(|checker, module| {
-            for function in &module.program.functions {
-                checker.resolve_signature(FunctionId(next), function);
-                next += 1;
-            }
-        });
+        for index in 0..self.bodies.len() {
+            self.signatures[index] = self.resolve_signature(self.bodies[index]);
+        }
+        for index in 0..self.generics.len() {
+            self.generics[index].signature = self.resolve_signature(self.generics[index].body);
+        }
         main
     }
 
     fn declare_items(&mut self, module: &'a Module) {
         let mut items = Vec::new();
-        for function in &module.program.functions {
-            items.push((
-                &function.name,
-                Item::Function(FunctionId(self.signatures.len())),
-            ));
-            self.signatures.push(Signature {
-                is_public: function.is_public,
-                params: Vec::new(),
-                result: None,
-                is_pending: false,
-            });
+        for (position, function) in module.program.functions.iter().enumerate() {
+            let body = Body {
+                module: self.module,
+                position,
+                function,
+                version: None,
+            };
+            let item = if is_generic(function) {
+                self.generics.push(Generic::new(body));
+                Item::Generic(GenericId(self.generics.len() - 1))
+            } else {
+                self.bodies.push(body);
+                self.signatures.push(Signature::default());
+                Item::Function(FunctionId(self.bodies.len() - 1))
+            };
+            items.push((&function.name, item));
             if function.is_script && self.module != 0 {
                 self.diagnostics.push(
                     Diagnostic::error(
@@ -267,7 +276,8 @@ impl<'a> Checker<'a> {
             return None;
         };
         let (is_public, keyword) = match item {
-            Item::Function(id) => (self.signatures[id.0].is_public, "fn"),
+            Item::Function(id) => (self.bodies[id.0].function.is_public, "fn"),
+            Item::Generic(id) => (self.generics[id.0].body.function.is_public, "fn"),
             Item::Struct(id) => (self.structs[id.0].is_public, self.structs[id.0].noun()),
         };
         if !is_public && module != self.module {
@@ -429,11 +439,13 @@ impl<'a> Checker<'a> {
         self.reported.push((module, diagnostic));
     }
 
-    fn resolve_signature(&mut self, id: FunctionId, function: &ast::Function) {
+    fn resolve_signature(&mut self, body: Body<'a>) -> Signature {
+        let function = body.function;
+        self.module = body.module;
         let params: Vec<_> = function
             .params
             .iter()
-            .map(|param| self.value_type(&param.ty))
+            .map(|param| self.value_type(param.ty.as_ref()?))
             .collect();
         let result = match &function.result {
             Some(ty) => self.resolve_type(ty),
@@ -445,7 +457,9 @@ impl<'a> Checker<'a> {
         if function.is_public {
             let user = format!("function `{}`", function.name.text);
             for (param, ty) in function.params.iter().zip(&params) {
-                self.reject_private(*ty, &param.ty, &user);
+                if let Some(written) = &param.ty {
+                    self.reject_private(*ty, written, &user);
+                }
             }
             if let Some(written) = &function.result {
                 self.reject_private(result, written, &user);
@@ -458,10 +472,14 @@ impl<'a> Checker<'a> {
                 "`main` cannot take parameters or return a value",
             );
         }
-        let signature = &mut self.signatures[id.0];
-        signature.params = params;
-        signature.result = result.filter(|_| !is_pending);
-        signature.is_pending = is_pending;
+        let errors = self.diagnostics.drain(..);
+        self.reported
+            .extend(errors.map(|error| (body.module, error)));
+        Signature {
+            params,
+            result: result.filter(|_| !is_pending),
+            is_pending,
+        }
     }
 
     /// Reports a struct that `user`, which is public, would give to files that
@@ -501,7 +519,7 @@ impl<'a> Checker<'a> {
         };
         match item {
             Item::Struct(id) => Some(Type::Struct(id)),
-            Item::Function(_) => {
+            Item::Function(_) | Item::Generic(_) => {
                 self.error(
                     name.span,
                     format!("`{}` is a function, not a type", name.text),

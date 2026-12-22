@@ -114,7 +114,11 @@ fn define(module: &mut Module, index: usize) -> String {
 /// The LLVM name of an AION function. The `aion.` prefix keeps it apart from
 /// C symbols such as `printf`, and the module's name from other modules.
 fn symbol(program: &Program, function: &Function) -> String {
-    let name = escape(function.name.as_bytes());
+    let mut name = escape(function.name.as_bytes());
+    if let Some(version) = function.version {
+        // No name in AION has a `#`.
+        name += &format!("#{version}");
+    }
     if function.module == 0 {
         return format!("@\"aion.{name}\"");
     }

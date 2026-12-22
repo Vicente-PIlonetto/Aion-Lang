@@ -1602,3 +1602,57 @@ fn check_can_accept_a_file_without_main() {
     let out = with_files("library", &files, &["check", "--module", "lib.aion"]);
     assert!(stderr(&out).contains("unknown name `x`"));
 }
+
+#[test]
+fn parameters_can_leave_out_their_types() {
+    let main = "\
+levelDefine: high
+import lib
+struct Point:
+    x: int
+print(add(1, 2))
+print(add(1.5, 2.0))
+print(add(\"a\", \"b\"))
+print(add(add(1, 2), 3))
+print(size(4, \"four\"))
+print(size(\"four\", 4))
+print(power(2.0, 10))
+print(power(3, 4))
+print(same(Point(x: 7)).x)
+print(lib.twice(21))
+print(lib.twice(\"ab\"))
+print(even(10))
+shout(\"hi\")
+shout(true)
+print(scaled(3, 0.5))
+
+fn add(a, b): return a + b
+fn size(a, b): return \"{a} is {b}\"
+fn power(base, times: int):
+    if times == 0: return base / base
+    return base * power(base, times - 1)
+fn same(p): return p
+fn even(n):
+    if n == 0: return true
+    return odd(n - 1)
+fn odd(n):
+    if n == 0: return false
+    return even(n - 1)
+fn shout(what):
+    what = same(what)
+    print(\"{what}!\")
+fn scaled(n: float, by) -> float: return n * by
+";
+    let files = [
+        ("main.aion", main),
+        (
+            "lib.aion",
+            "levelDefine: high\npublic fn twice(x): return x + x\n",
+        ),
+    ];
+    let out = with_files("untyped", &files, &["run", "main.aion"]);
+    assert_eq!(stderr(&out), "");
+    let expected =
+        "3\n3.5\nab\n6\n4 is four\nfour is 4\n1024.0\n81\n7\n42\nabab\ntrue\nhi!\ntrue!\n1.5\n";
+    assert_eq!(stdout(&out), expected);
+}

@@ -1,4 +1,5 @@
 mod enums;
+mod generics;
 mod items;
 mod results;
 mod structs;
@@ -8,7 +9,9 @@ use std::collections::{HashMap, HashSet};
 use crate::hir::{self, ArithOp, CompareOp, FunctionId, IntType, Local, LocalId, Type};
 use aion_ast::{self as ast, BinaryOp, UnaryOp};
 use aion_diagnostics::{Diagnostic, Span};
+use generics::{Generic, GenericId};
 use items::{Item, Names, Signature, Struct};
+use results::Body;
 
 const PRINT: &str = "print";
 const MAIN: &str = "main";
@@ -62,7 +65,10 @@ fn check_items(modules: &[Module]) -> (Option<hir::Program>, Vec<(usize, Diagnos
         modules,
         module: 0,
         names: modules.iter().map(|_| Names::default()).collect(),
+        bodies: Vec::new(),
         signatures: Vec::new(),
+        generics: Vec::new(),
+        has_too_many_versions: HashSet::new(),
         structs: Vec::new(),
         reported: Vec::new(),
         diagnostics: Vec::new(),
@@ -72,7 +78,7 @@ fn check_items(modules: &[Module]) -> (Option<hir::Program>, Vec<(usize, Diagnos
         locals: Vec::new(),
         function: "",
         result: None,
-        current: FunctionId(0),
+        current: None,
         is_inferred: false,
         returns_value: false,
         waits_for: Vec::new(),
@@ -144,7 +150,12 @@ struct Checker<'a> {
     /// Indexed like `modules`.
     names: Vec<Names<'a>>,
     /// Indexed by `FunctionId`.
+    bodies: Vec<Body<'a>>,
+    /// Indexed like `bodies`.
     signatures: Vec<Signature>,
+    /// Indexed by `GenericId`.
+    generics: Vec<Generic<'a>>,
+    has_too_many_versions: HashSet<GenericId>,
     /// Indexed by `StructId`.
     structs: Vec<Struct<'a>>,
     /// The errors of modules already visited.
@@ -164,7 +175,8 @@ struct Checker<'a> {
     locals: Vec<Local>,
     function: &'a str,
     result: Option<Type>,
-    current: FunctionId,
+    /// `None` for a function whose parameters have no types yet.
+    current: Option<FunctionId>,
     /// Whether the current function leaves out its result type.
     is_inferred: bool,
     /// Whether the current function has a `return` with a value.
@@ -203,19 +215,30 @@ impl<'a> Checker<'a> {
     }
 
     fn is_function(&self, name: &str) -> bool {
-        name == PRINT || matches!(self.item_named(name), Some(Item::Function(_)))
+        name == PRINT
+            || matches!(
+                self.item_named(name),
+                Some(Item::Function(_) | Item::Generic(_))
+            )
     }
 
     fn is_type(&self, name: &str) -> bool {
         Type::from_name(name).is_some() || matches!(self.item_named(name), Some(Item::Struct(_)))
     }
 
-    fn function(&mut self, function: &'a ast::Function, index: usize) -> hir::Function {
+    /// Checks a body. `id` is `None` for one whose parameters have no types yet.
+    fn function(
+        &mut self,
+        body: Body<'a>,
+        id: Option<FunctionId>,
+        signature: &Signature,
+    ) -> hir::Function {
+        let function = body.function;
+        self.module = body.module;
         self.scope.clear();
         self.declared.clear();
         self.known.clear();
         self.locals.clear();
-        let signature = self.signatures[index].clone();
         for (param, ty) in function.params.iter().zip(&signature.params) {
             // Like in Python, parameters are variables in high-level files.
             let kind = if self.is_high() {
@@ -228,12 +251,12 @@ impl<'a> Checker<'a> {
 
         self.function = &function.name.text;
         self.result = signature.result;
-        self.current = FunctionId(index);
+        self.current = id;
         self.is_inferred = self.is_high() && function.result.is_none() && !function.is_script;
         self.returns_value = false;
         self.skipped_return = false;
 
-        let (body, completes) = self.block(&function.body);
+        let (statements, completes) = self.block(&function.body);
         self.finish_result(function);
         let result = self.result.unwrap_or(Type::Void);
         if result != Type::Void && completes {
@@ -247,11 +270,12 @@ impl<'a> Checker<'a> {
         hir::Function {
             module: self.module,
             name: function.name.text.clone(),
+            version: body.version.map(|(_, number)| number),
             name_span: function.name.span,
             locals: std::mem::take(&mut self.locals),
             param_count: function.params.len(),
             result,
-            body,
+            body: statements,
         }
     }
 
@@ -1006,6 +1030,7 @@ impl<'a> Checker<'a> {
     ) -> Option<(hir::ExprKind, Type)> {
         match item {
             Item::Function(id) => self.call_function(id, name, args, span),
+            Item::Generic(id) => self.call_generic(id, name, args, span),
             Item::Struct(id) => self.construct(id, args, span),
         }
     }

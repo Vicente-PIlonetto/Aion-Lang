@@ -4,6 +4,7 @@
 
 ### Added
 
+- High-level functions can leave out the types of parameters, to take values of any type.
 - One page with the syntax of each level, and a hint for `println`.
 - A VS Code extension that colors the code, shows errors while typing and runs files.
 - `aion check` can print errors as JSON (`--json`), read the text from standard input

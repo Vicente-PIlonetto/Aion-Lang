@@ -1267,3 +1267,65 @@ fn println_is_explained() {
         assert_eq!(found[0].help.as_deref(), Some(help));
     }
 }
+
+#[test]
+fn errors_in_functions_without_parameter_types_name_the_types() {
+    let found = |text: &str| -> Vec<(String, Option<String>)> {
+        let errors = check(&format!("levelDefine: high\n{text}")).unwrap_err();
+        errors.into_iter().map(|e| (e.message, e.help)).collect()
+    };
+    // Once, though two calls cause it.
+    assert_eq!(
+        found("f(true, 1)\nf(\"a\", 2)\nfn f(a, b: int): print(a + b)"),
+        [(
+            "operator `+` cannot be applied to `bool` and `int`".to_string(),
+            Some("here `a` is `bool`".to_string())
+        )]
+    );
+    let errors = found("f(1, \"a\")\nfn f(a, b): print(a + b)");
+    let help = errors[0].1.as_deref().unwrap();
+    assert!(
+        help.ends_with("(here `a` is `int` and `b` is `string`)"),
+        "{help}"
+    );
+    // A function that is never called is checked as far as possible.
+    assert_eq!(
+        found("fn f(a): return a + missing")[0].0,
+        "unknown name `missing`"
+    );
+    assert_eq!(found("fn f(a): return a + missing\nf(1)").len(), 1);
+    assert_eq!(found("fn f(a): return a\nf(1, 2)").len(), 1);
+    assert_eq!(found("fn f(a): return a\nf(print(1))").len(), 1);
+    assert_eq!(found("fn f(a): return f(a)\nx = f(1)").len(), 1);
+    assert_eq!(found("fn g(a: missing, b): return b\ng(1, 2)").len(), 1);
+    // An error that all versions share does not hide those of one.
+    let errors = found("fn f(a):\n  print(missing)\n  print(a + true)\nf(1)\nf(1.5)");
+    let messages: Vec<_> = errors.iter().map(|(message, _)| message.as_str()).collect();
+    let expected = "operator `+` cannot be applied to `int` and `bool`";
+    assert_eq!(messages, ["unknown name `missing`", expected]);
+    let errors = found("fn main(a): pass");
+    assert_eq!(
+        errors[0].0,
+        "`main` cannot take parameters or return a value"
+    );
+    assert_eq!(errors.len(), 1);
+}
+
+#[test]
+fn a_function_cannot_have_endless_versions() {
+    let params: Vec<String> = (0..12).map(|i| format!("p{i}")).collect();
+    let turned = format!("{}, p0", params[1..].join(", "));
+    let swapped = format!("p1, p0, {}", params[2..].join(", "));
+    let values =
+        "1, 1.5, true, \"\", u8(1), i8(1), u16(1), i16(1), u32(1), i32(1), u64(1), uint(1)";
+    let text = format!(
+        "levelDefine: high\nf({values})\nfn f({}):\n    f({turned})\n    f({swapped})\n",
+        params.join(", ")
+    );
+    let errors = check(&text).unwrap_err();
+    assert_eq!(errors.len(), 1);
+    assert_eq!(
+        errors[0].message,
+        "`f` is called with too many combinations of types"
+    );
+}

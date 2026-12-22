@@ -31,6 +31,9 @@ Recorded as ADRs, linked from `ARCHITECTURE.md`. In addition:
   `Checker::is_high` is used.
 - `editors/vscode` holds the VS Code extension. It has no dependencies and calls
   `aion check --json --stdin --module`. Its README tells how to test it.
+- A function without parameter types has one version for each combination of types it is
+  called with (ADR 0015). They are found together with the result types, in
+  `check/results.rs` and `check/generics.rs`.
 - All planned keywords are already reserved.
 - `aion-driver/src/load.rs` finds and parses the files of a program (ADR 0010).
   Diagnostics carry the index of their file.

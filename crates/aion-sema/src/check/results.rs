@@ -5,94 +5,180 @@
 //! some functions needs a type that only they could give, as in recursion, their
 //! later ones decide. The order of the functions never matters.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use super::Checker;
+use super::generics::GenericId;
 use crate::hir::{self, FunctionId, Type};
 use aion_ast as ast;
 use aion_diagnostics::{Diagnostic, Span};
 
-impl<'a> Checker<'a> {
+/// A function to check.
+#[derive(Clone, Copy)]
+pub(super) struct Body<'a> {
+    pub module: usize,
+    /// Its place among the functions of its module.
+    pub position: usize,
+    pub function: &'a ast::Function,
+    /// Set for a version of a function that leaves out types of parameters: that
+    /// function and the number of the version.
+    pub version: Option<(GenericId, usize)>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Work {
+    Function(FunctionId),
+    Generic(GenericId),
+}
+
+impl Checker<'_> {
     /// Checks the bodies of all functions.
     pub(super) fn check_functions(&mut self) -> Vec<hir::Function> {
-        let mut functions: Vec<(usize, &'a ast::Function)> = Vec::new();
-        for (module, found) in self.modules.iter().enumerate() {
-            functions.extend(found.program.functions.iter().map(|f| (module, f)));
+        self.infer_results();
+        let mut errors: Vec<((usize, usize), Vec<Diagnostic>)> = Vec::new();
+        // Without the types of its parameters, a function that is never called
+        // still shows most of its errors.
+        let mut shared: Vec<HashSet<(usize, usize)>> = Vec::new();
+        for index in 0..self.generics.len() {
+            let body = self.generics[index].body;
+            self.check_work(Work::Generic(GenericId(index)));
+            let found = std::mem::take(&mut self.diagnostics);
+            let places = found.iter().map(|error| (error.span.start, error.span.end));
+            shared.push(places.collect());
+            errors.push(((body.module, body.position), found));
         }
-        self.infer_results(&functions);
+        let mut has_errors = vec![false; self.generics.len()];
         let mut result = Vec::new();
-        for (index, &(module, function)) in functions.iter().enumerate() {
-            self.module = module;
+        // `infer_results` has found all versions, so none is added here.
+        for index in 0..self.bodies.len() {
+            let id = FunctionId(index);
+            let body = self.bodies[index];
             self.reports_cycles = self.signatures[index].is_pending;
-            result.push(self.function(function, index));
-            let errors = std::mem::take(&mut self.diagnostics);
+            result.push(self.check_work(Work::Function(id)));
+            self.reports_cycles = false;
+            let mut found = std::mem::take(&mut self.diagnostics);
+            if let Some((generic, _)) = body.version {
+                // One version is enough to show what is wrong.
+                if has_errors[generic.0] {
+                    continue;
+                }
+                let shared = &shared[generic.0];
+                found.retain(|error| !shared.contains(&(error.span.start, error.span.end)));
+                has_errors[generic.0] = !found.is_empty();
+                for error in &mut found {
+                    self.name_types(id, error);
+                }
+            }
+            errors.push(((body.module, body.position), found));
+        }
+        errors.sort_by_key(|(place, _)| *place);
+        for ((module, _), found) in errors {
             self.reported
-                .extend(errors.into_iter().map(|error| (module, error)));
+                .extend(found.into_iter().map(|error| (module, error)));
         }
         result
     }
 
-    /// Finds the result types that are not written. Those that depend on
-    /// themselves stay pending.
-    fn infer_results(&mut self, functions: &[(usize, &'a ast::Function)]) {
+    /// Finds the result types that are not written, and all versions of functions
+    /// that leave out types of parameters. Results that depend on themselves stay
+    /// pending.
+    fn infer_results(&mut self) {
+        // Any body can need a new version of a function.
+        let has_versions = !self.generics.is_empty();
         // By function: those that need its result type.
-        let mut waiting: Vec<BTreeSet<usize>> = vec![BTreeSet::new(); functions.len()];
-        let mut stack: Vec<usize> = (0..functions.len()).rev().collect();
+        let mut waiting: HashMap<FunctionId, BTreeSet<Work>> = HashMap::new();
+        let mut stack: Vec<Work> = (0..self.generics.len())
+            .map(|index| Work::Generic(GenericId(index)))
+            .collect();
+        let mut added = 0;
         loop {
-            while let Some(index) = stack.pop() {
-                if !self.signatures[index].is_pending {
-                    continue;
-                }
-                let needed = self.try_function(functions[index], index);
-                if needed.is_empty() {
-                    // Without a type here, the body has an error.
-                    self.signatures[index].is_pending = false;
-                }
-                if !self.signatures[index].is_pending {
-                    stack.extend(std::mem::take(&mut waiting[index]));
-                    continue;
+            // The versions found since the last round.
+            let new = added..self.bodies.len();
+            added = new.end;
+            stack.extend(new.rev().map(|index| Work::Function(FunctionId(index))));
+            while let Some(work) = stack.pop() {
+                let pending = match work {
+                    Work::Function(id) if self.signatures[id.0].is_pending => Some(id),
+                    _ if has_versions => None,
+                    _ => continue,
+                };
+                let needed = self.try_work(work);
+                if let Some(id) = pending {
+                    if needed.is_empty() {
+                        // Without a type here, the body has an error.
+                        self.signatures[id.0].is_pending = false;
+                    }
+                    if !self.signatures[id.0].is_pending {
+                        stack.extend(waiting.remove(&id).unwrap_or_default());
+                    }
                 }
                 for id in needed {
-                    waiting[id.0].insert(index);
+                    if self.signatures[id.0].is_pending {
+                        waiting.entry(id).or_default().insert(work);
+                    } else if has_versions && stack.last() != Some(&work) {
+                        // It found its own result after it needed it.
+                        stack.push(work);
+                    }
                 }
+                let new = added..self.bodies.len();
+                added = new.end;
+                stack.extend(new.rev().map(|index| Work::Function(FunctionId(index))));
             }
             // All at once, so that none depends on what another just decided.
             self.decides_late = true;
             let mut decided = Vec::new();
-            for (index, &function) in functions.iter().enumerate() {
+            for index in 0..self.bodies.len() {
                 if self.signatures[index].is_pending {
-                    self.try_function(function, index);
+                    let id = FunctionId(index);
+                    self.try_work(Work::Function(id));
                     let signature = &mut self.signatures[index];
                     if !signature.is_pending {
-                        decided.push((index, signature.result.take()));
+                        decided.push((id, signature.result.take()));
                         signature.is_pending = true;
                     }
                 }
             }
             self.decides_late = false;
-            if decided.is_empty() {
+            if decided.is_empty() && added == self.bodies.len() {
                 return;
             }
-            for (index, result) in decided {
-                self.signatures[index].result = result;
-                self.signatures[index].is_pending = false;
-                stack.extend(std::mem::take(&mut waiting[index]));
+            for (id, result) in decided {
+                self.signatures[id.0].result = result;
+                self.signatures[id.0].is_pending = false;
+                stack.extend(waiting.remove(&id).unwrap_or_default());
+                if has_versions {
+                    stack.push(Work::Function(id));
+                }
             }
         }
     }
 
-    /// Checks a body only for its result type. Returns the functions whose type
-    /// was missing.
-    fn try_function(
-        &mut self,
-        (module, function): (usize, &'a ast::Function),
-        index: usize,
-    ) -> Vec<FunctionId> {
-        self.module = module;
+    /// Checks a body only for what it tells about types. Returns the functions
+    /// whose result type was missing.
+    fn try_work(&mut self, work: Work) -> Vec<FunctionId> {
         self.waits_for.clear();
-        self.function(function, index);
+        self.check_work(work);
         self.diagnostics.clear();
         std::mem::take(&mut self.waits_for)
+    }
+
+    fn check_work(&mut self, work: Work) -> hir::Function {
+        let (body, id, signature) = match work {
+            Work::Function(id) => (self.bodies[id.0], Some(id), &self.signatures[id.0]),
+            Work::Generic(id) => (
+                self.generics[id.0].body,
+                None,
+                &self.generics[id.0].signature,
+            ),
+        };
+        let signature = signature.clone();
+        self.function(body, id, &signature)
+    }
+
+    /// Whether the result type of the current function is left out and not found.
+    fn is_pending(&self) -> bool {
+        self.current
+            .is_some_and(|id| self.signatures[id.0].is_pending)
     }
 
     /// The result type of a function that is called, if known.
@@ -122,7 +208,7 @@ impl<'a> Checker<'a> {
             self.error(value.span, "cannot return a value of type `void`");
             return None;
         }
-        if !self.signatures[self.current.0].is_pending {
+        if !self.is_pending() {
             return value;
         }
         let Some(value) = value else {
@@ -137,7 +223,7 @@ impl<'a> Checker<'a> {
     }
 
     pub(super) fn result_of_bare_return(&mut self) -> Option<Type> {
-        if self.signatures[self.current.0].is_pending {
+        if self.is_pending() {
             self.set_result(Type::Void);
         }
         self.result
@@ -145,14 +231,16 @@ impl<'a> Checker<'a> {
 
     fn set_result(&mut self, ty: Type) {
         self.result = Some(ty);
-        let signature = &mut self.signatures[self.current.0];
-        signature.result = Some(ty);
-        signature.is_pending = false;
+        if let Some(id) = self.current {
+            let signature = &mut self.signatures[id.0];
+            signature.result = Some(ty);
+            signature.is_pending = false;
+        }
     }
 
     /// Settles the result type at the end of a function.
     pub(super) fn finish_result(&mut self, function: &ast::Function) {
-        if self.signatures[self.current.0].is_pending && !self.returns_value {
+        if self.is_pending() && !self.returns_value {
             self.set_result(Type::Void);
         }
         let Some(Type::Struct(id)) = self.result.filter(|_| self.is_inferred) else {

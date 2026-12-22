@@ -118,7 +118,7 @@ public fn mix(a: u8, b: u8) -> u8 {
 | Comment | `#` | `//` and `/* */` |
 | New variable | `x = 1`, `x: u8 = 1` | `var x = 1`, `let x = 1` |
 | Start of the program | Statements outside functions, or `main` | `main` |
-| Parameters | Can change | Cannot change |
+| Parameters | Can change, and can leave out their type | Cannot change, and need a type |
 | Type of a result | Found from the first `return` | Written after `->` |
 
 `!` binds tighter than a comparison, and `not` does not: `not a == b` means `not (a == b)`.

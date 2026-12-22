@@ -20,7 +20,7 @@ The final grade is 8.0
 
 - Statements outside functions run from top to bottom. No `main` is needed.
 - Variables are created by assigning to them, and the type of a result is found from its `return`.
-- Parameters need a type.
+- A parameter with a type takes only that type. [Without one](functions.md), it takes any that works.
 - `print` ends the line. `{ }` inside a string shows a value.
 
 ## Variables

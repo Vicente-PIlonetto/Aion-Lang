@@ -101,7 +101,8 @@ pub struct Function {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Param {
     pub name: Name,
-    pub ty: TypeRef,
+    /// High-level functions may leave it out, to take values of any type.
+    pub ty: Option<TypeRef>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -132,7 +133,13 @@ pub struct Enum {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Variant {
     pub name: Name,
-    pub values: Vec<Param>,
+    pub values: Vec<VariantValue>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct VariantValue {
+    pub name: Name,
+    pub ty: TypeRef,
 }
 
 /// The name of a type, such as `int` or `geometry.Point`.

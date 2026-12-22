@@ -1,6 +1,6 @@
 # Functions
 
-A function lists its parameters with their types. `return` gives its result:
+A function lists its parameters, here with their types. `return` gives its result:
 
 ```aion
 print(area(6, 7))
@@ -80,6 +80,47 @@ fn digits(n: int) -> int:
 ```output
 4
 ```
+
+## Parameters without a type
+
+Leave out the type of a parameter, and the function takes values of any type that its body can work with:
+
+```aion
+fn add(a, b):
+    return a + b
+
+print(add(1, 2))
+print(add(0.5, 0.25))
+print(add("ship", "yard"))
+```
+
+```output
+3
+0.75
+shipyard
+```
+
+The types are still checked before the program runs. When a call does not fit, the error says what each parameter was:
+
+```aion error
+fn add(a, b):
+    return a + b
+
+print(add(1, "yard"))
+```
+
+```output
+error: operator `+` cannot be applied to `int` and `string`
+ --> main.aion:2:12
+  |
+2 |     return a + b
+  |            ^^^^^
+  = help: write the value inside a string, as in `"total: {value}"` (here `a` is `int` and `b` is `string`)
+```
+
+The compiler makes one version of the function for each combination of types it is called with, so leaving types out does not make a program slower.
+
+Whole numbers stay whole: a function that divides its parameters cuts off the fraction when it is called with `10` and not with `10.0`. Write `float` as the type if the result needs a fraction.
 
 ## Recursion
 
