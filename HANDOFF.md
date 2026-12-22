@@ -40,6 +40,8 @@ Recorded as ADRs, linked from `ARCHITECTURE.md`. In addition:
   generator `Part` is a place inside variables, and `locate` finds its address.
 - Errors are returned next to the result (ADR 0018). In the code generator, a value that
   waits while another expression is evaluated goes through `hold`, or an error leaks it.
+- Every way out of a `Finally` stores the number of its `Exit` and jumps to the only copy of
+  the last block, which then goes on with it (ADR 0018). `defer` can use the same.
 - `std/io.aion` declares `std.io` and the runtime defines it (ADR 0019). A new module also
   goes in `LIBRARY` in `aion-driver/src/load.rs` and in `LIBRARIES` in `site/build.py`, with
   one page for each level, as the owner asked.
@@ -68,6 +70,6 @@ Recorded as ADRs, linked from `ARCHITECTURE.md`. In addition:
 
 ## Next
 
-ADR 0023 proposes pointers and manual memory for the low level. It needs the approval of the
-owner before any code. Comparing structs and enums is a smaller task that does not. See
+The owner asked to finish what is left of 0.2 and 0.3 first: `f32` and 128-bit integers, maps,
+types of errors and fuzzing. Then come the pointers of ADR 0023, which is approved. See
 `ROADMAP.md` and `TASKS.md`.

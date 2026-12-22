@@ -2,7 +2,7 @@
 //! fail.
 
 use super::{Branches, Checker, LocalKind};
-use crate::hir::{Expr, ExprKind, Function, Local, LocalId, Step, Stmt, Type};
+use crate::hir::{Expr, ExprKind, Function, Step, Stmt, Type};
 use aion_ast as ast;
 use aion_diagnostics::{Diagnostic, Span};
 
@@ -29,31 +29,64 @@ impl<'a> Checker<'a> {
         &mut self,
         body: &'a ast::Block,
         error: Option<&'a ast::Name>,
-        handler: &'a ast::Block,
+        handler: Option<&'a ast::Block>,
+        last: Option<&'a ast::Block>,
     ) -> (Option<Stmt>, bool) {
         let mut paths = Branches::default();
         let body = self.branch(body, &mut paths);
+        let statement = match handler {
+            Some(handler) => self.handler(body, error, handler, &mut paths),
+            None => Some(Stmt::Block(body)),
+        };
+        let Some(last) = last else {
+            return (statement, self.join(paths));
+        };
 
+        // Leaving the block would forget the error or result that waits for its end.
+        let loops = std::mem::take(&mut self.loops);
+        let is_outside = !std::mem::replace(&mut self.in_finally, true);
+        let (last, completes, variables) = self.block_and_variables(last);
+        self.in_finally = !is_outside;
+        self.loops = loops;
+
+        self.has_finally = true;
+        let error = self.hidden(Type::String);
+        let statement = statement.map(|body| Stmt::Finally {
+            body: vec![body],
+            error,
+            last,
+        });
+        let joins = self.join(paths);
+        // These get their value whichever way the other blocks end.
+        let mut always = Branches::default();
+        always.add(variables);
+        self.join(always);
+        (statement, joins && completes)
+    }
+
+    /// Checks the handler of a `try` with this body.
+    fn handler(
+        &mut self,
+        body: Vec<Stmt>,
+        error: Option<&'a ast::Name>,
+        handler: &'a ast::Block,
+        paths: &mut Branches<'a>,
+    ) -> Option<Stmt> {
         let is_new = error.is_some_and(|name| !self.scope.contains_key(name.text.as_str()));
         let local = if let Some(name) = error {
             self.declare(name, LocalKind::Error, Some(Type::String))
         } else {
-            self.locals.push(Local {
-                name: String::new(),
-                ty: Type::String,
-            });
-            Some(LocalId(self.locals.len() - 1))
+            Some(self.hidden(Type::String))
         };
-        let handler = self.branch(handler, &mut paths);
+        let handler = self.branch(handler, paths);
         if let Some(name) = error.filter(|_| is_new) {
             self.scope.remove(name.text.as_str());
         }
-        let statement = local.map(|error| Stmt::Try {
+        local.map(|error| Stmt::Try {
             body,
             error,
             handler,
-        });
-        (statement, self.join(paths))
+        })
     }
 
     /// Finds which high-level functions can fail, and reports errors that no other
@@ -177,6 +210,10 @@ impl Failures {
             }
             // Nothing in the body gets past the handler.
             Stmt::Try { handler, .. } => self.statements(handler),
+            Stmt::Finally { body, last, .. } => {
+                self.statements(body);
+                self.statements(last);
+            }
             Stmt::Block(statements) => self.statements(statements),
             Stmt::Break | Stmt::Continue => {}
             Stmt::Expr(expr) => self.expr(expr),

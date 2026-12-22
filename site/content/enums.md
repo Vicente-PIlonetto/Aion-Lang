@@ -88,6 +88,27 @@ An enum is copied when you assign or pass it, and the names in a pattern are cop
 
 Put `public` before an enum to use it in other files. All its variants come along. From another file, a variant is written `shapes.Shape.Empty`.
 
+## Compare
+
+`==` tells whether two values are of the same variant and hold equal values:
+
+```aion
+enum Shape:
+    Empty
+    Circle(radius: float)
+
+shape = Shape.Circle(1.5)
+println(shape == Shape.Circle(1.5))
+println(shape == Shape.Circle(2.0))
+println(shape != Shape.Empty)
+```
+
+```output
+true
+false
+true
+```
+
 ## Not there yet
 
-`==`, `print` and `println` do not accept enums, and `match` cannot look inside a variant within a variant or give a value.
+`print` and `println` do not accept enums, and `match` cannot look inside a variant within a variant or give a value.

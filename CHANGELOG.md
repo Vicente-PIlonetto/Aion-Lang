@@ -4,6 +4,11 @@
 
 ### Added
 
+- `==` and `!=` for structs and enums, also inside lists, where `contains`, `find` and `remove`
+  now accept them.
+- `+` and `+=` join lists.
+- `finally`, whose block runs however a `try` ends.
+- `std.env` with `args`. `aion run` gives the program what follows its file.
 - Low-level files name the size of numbers (`i32`, not `int`) and convert as in Rust, with
   `x as u8` and `text.parse::<i32>()`.
 - Lists: `insert`, `pop`, `remove`, `sort`, `reverse`, `clear`, `contains`, `find`, slices as in

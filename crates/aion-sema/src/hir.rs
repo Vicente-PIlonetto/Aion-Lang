@@ -139,6 +139,9 @@ pub struct Function {
     /// The number of this version, if the function takes values of any type and
     /// so has one version for each combination of types it is called with.
     pub version: Option<usize>,
+    /// The variable that keeps a result while the `last` of a `Finally` runs. Only in
+    /// functions that have both.
+    pub kept_result: Option<LocalId>,
     /// Where the name is declared.
     pub name_span: Span,
     /// Every variable of the function. The parameters come first, in order.
@@ -211,6 +214,15 @@ pub enum Stmt {
         error: LocalId,
         handler: Vec<Stmt>,
     },
+    /// Runs the body and then `last`, also if the body is left by an error, `return`,
+    /// `break` or `continue`, which goes on afterwards. Nothing but an error leaves
+    /// `last` early, and it replaces what was going on. An error that waits for `last`
+    /// is kept in the variable, a string.
+    Finally {
+        body: Vec<Stmt>,
+        error: LocalId,
+        last: Vec<Stmt>,
+    },
     /// Runs statements in order.
     Block(Vec<Stmt>),
     /// Leaves the innermost loop.
@@ -262,8 +274,8 @@ pub enum ExprKind {
     /// Divides two numbers, whose types may differ, as `float`. Panics if the right
     /// one is an integer and zero.
     Quotient(Box<Expr>, Box<Expr>),
-    /// Both operands have the same type: a number, or for `Eq` and `Ne` also `bool`,
-    /// `string` or a list of what can be compared.
+    /// Both operands have the same type: a number, or any type for `Eq` and
+    /// `Ne`. Structs are equal if all their fields are.
     Compare(CompareOp, Box<Expr>, Box<Expr>),
     /// Evaluates the right side only when the left side is true.
     And(Box<Expr>, Box<Expr>),
@@ -305,7 +317,7 @@ pub enum ExprKind {
     Convert(Box<Expr>),
     /// The text of a number, `bool` or list, as `print` writes it.
     ToString(Box<Expr>),
-    /// Joins two or more strings.
+    /// Joins two or more strings, or two lists of the same type.
     Concat(Vec<Expr>),
     /// The built-in functions `print` and `println`: writes a number, `bool` or
     /// `string` if there is one, and ends the line if the second part is true.

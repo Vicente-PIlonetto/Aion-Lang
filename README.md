@@ -88,10 +88,10 @@ stop the program with a location too, instead of giving a wrong result.
 | --- | --- | --- |
 | **Functions** | Parameters, results, recursion | Closures, functions as values |
 | **Types** | `int`, `i8` to `u64`, `float`, `bool`, `string`, structs, enums, lists | Classes, generics, other collections |
-| **Operators** | `+ - * / %`, comparisons, `&& \|\| !`, joining and interpolating strings, slices of lists | Comparing structs and enums |
-| **Statements** | `let`, `var`, assignment, `return`, `if`, `while`, `loop`, `for` over ranges and lists, `match`, `try` | `finally`, types of errors |
+| **Operators** | `+ - * / %`, comparisons, `&& \|\| !`, joining and interpolating strings, slices of lists, `==` on any type | |
+| **Statements** | `let`, `var`, assignment, `return`, `if`, `while`, `loop`, `for` over ranges and lists, `match`, `try` with `finally` | Types of errors |
 | **Modules** | One per file, `import`, `public` functions and types | Packages |
-| **Library** | `print`, `println`, `std.io` for the keyboard and files, `std.string` for text | Everything else, such as time, math and networks |
+| **Library** | `print`, `println`, `std.io` for the keyboard and files, `std.string` for text, `std.env` for arguments | Everything else, such as time, math and networks |
 | **Platforms** | x86_64 Linux; macOS and Windows in CI | Everything else is untested |
 
 The compiler rejects what is missing with an error. Executables are still built without

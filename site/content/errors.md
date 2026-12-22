@@ -80,6 +80,41 @@ start
 unhandled error: door 3 is locked at main.aion:5:5
 ```
 
+## Finish in any case
+
+The block of `finally` runs however the `try` ends: without an error, with one, or by `return`, `break` or `continue`. Use it to undo or report something in any case:
+
+```aion
+println(share(10, 2))
+println(share(10, 0))
+
+fn share(total: int, people: int):
+    println("sharing {total}")
+    try:
+        if people == 0: raise "there is nobody"
+        return "{total / people} each"
+    except error:
+        return "not possible: {error}"
+    finally:
+        println("done")
+```
+
+```output
+sharing 10
+done
+5.0 each
+sharing 10
+done
+not possible: there is nobody
+```
+
+- `except` can be left out. The error then goes on after `finally`.
+- `return`, `break` and `continue` cannot leave a `finally`, since the error or result that waits would get lost.
+- An error in the `finally` replaces the one that waits.
+- A panic ends the program at once, without running it.
+
+The medium and low levels write `finally { }`.
+
 ## Errors at the medium and low levels
 
 There the words are `throw` and `catch`, and a function that can fail says so with `throws`:
@@ -164,4 +199,4 @@ Everything printed before the panic is still written. The message goes to standa
 
 ## Not there yet
 
-Errors have no types of their own, only a text, and there is no `finally`.
+Errors have no types of their own, only a text.

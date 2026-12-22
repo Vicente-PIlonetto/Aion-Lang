@@ -98,6 +98,8 @@ fn check_items(modules: &[Module]) -> (Option<hir::Program>, Vec<(usize, Diagnos
         decides_late: false,
         skipped_return: false,
         loops: Vec::new(),
+        in_finally: false,
+        has_finally: false,
         reachable: true,
     };
     let main = checker.items();
@@ -224,6 +226,10 @@ struct Checker<'a> {
     /// For each loop around the current statement, whether a `break` that can
     /// run leaves it.
     loops: Vec<bool>,
+    /// Whether the current statement is in the block of a `finally`.
+    in_finally: bool,
+    /// Whether the current function has a `finally`.
+    has_finally: bool,
     /// Whether any path leads to the current statement.
     reachable: bool,
     empty_lists: EmptyLists,
@@ -344,6 +350,7 @@ impl<'a> Checker<'a> {
         self.is_inferred = self.is_high() && function.result.is_none() && !function.is_script;
         self.returns_value = false;
         self.skipped_return = false;
+        self.has_finally = false;
 
         let (statements, completes) = self.block(&function.body);
         self.finish_result(function);
@@ -356,10 +363,12 @@ impl<'a> Checker<'a> {
                 format!("function `{name}` can end without returning `{result}`"),
             );
         }
+        let kept_result = (self.has_finally && result != Type::Void).then(|| self.hidden(result));
         hir::Function {
             module: self.module,
             name: function.name.text.clone(),
             version: body.version.map(|(_, number)| number),
+            kept_result,
             name_span: function.name.span,
             locals: std::mem::take(&mut self.locals),
             param_count: function.params.len(),
@@ -438,7 +447,12 @@ impl<'a> Checker<'a> {
     /// the statement after it, which is known even if the check fails.
     fn statement(&mut self, statement: &'a ast::Stmt) -> (Option<hir::Stmt>, bool) {
         match statement {
-            ast::Stmt::Return { .. } => (self.simple_statement(statement), false),
+            ast::Stmt::Return { span, .. } => {
+                if self.in_finally {
+                    self.error(*span, "`return` cannot leave a `finally`");
+                }
+                (self.simple_statement(statement), false)
+            }
             ast::Stmt::If {
                 branches,
                 otherwise,
@@ -532,17 +546,26 @@ impl<'a> Checker<'a> {
                 body,
                 error,
                 handler,
-            } => self.try_statement(body, error.as_ref(), handler),
+                last,
+            } => self.try_statement(body, error.as_ref(), handler.as_ref(), last.as_ref()),
             ast::Stmt::Break(span) => {
                 match self.loops.last_mut() {
                     Some(has_break) => *has_break |= self.reachable,
+                    None if self.in_finally => {
+                        self.error(*span, "`break` cannot leave a `finally`")
+                    }
                     None => self.error(*span, "`break` outside of a loop"),
                 }
                 (Some(hir::Stmt::Break), false)
             }
             ast::Stmt::Continue(span) => {
                 if self.loops.is_empty() {
-                    self.error(*span, "`continue` outside of a loop");
+                    let problem = if self.in_finally {
+                        "cannot leave a `finally`"
+                    } else {
+                        "outside of a loop"
+                    };
+                    self.error(*span, format!("`continue` {problem}"));
                 }
                 (Some(hir::Stmt::Continue), false)
             }
@@ -1044,7 +1067,15 @@ impl<'a> Checker<'a> {
         wanted: Option<Type>,
     ) -> (Option<hir::Expr>, Option<hir::Expr>) {
         let is_high = self.is_high();
+        let is_empty =
+            |side: &ast::Expr| matches!(&side.kind, ast::ExprKind::List(list) if list.is_empty());
         match (literal_type(lhs, is_high), literal_type(rhs, is_high)) {
+            // The other side tells the type.
+            _ if wanted.is_none() && is_empty(lhs) && !is_empty(rhs) => {
+                let rhs = self.expr(rhs, None);
+                let ty = rhs.as_ref().map(|rhs| rhs.ty);
+                (self.expr(lhs, ty), rhs)
+            }
             (Some(_), None) => {
                 let rhs = self.expr(rhs, wanted);
                 let ty = rhs.as_ref().map(|rhs| rhs.ty);
@@ -1139,7 +1170,7 @@ impl<'a> Checker<'a> {
         let ty = lhs.ty;
         let is_same = lhs.ty == rhs.ty;
         let numbers = is_same && ty.is_number();
-        let comparable = is_same && self.is_comparable(ty);
+        let comparable = is_same && ty != Type::Void;
 
         if is_same
             && self.innermost(ty) == Type::String
@@ -1155,6 +1186,9 @@ impl<'a> Checker<'a> {
             (BinaryOp::Add, (Type::String, Type::String)) => {
                 self.uses_string(span);
                 (hir::ExprKind::Concat(vec![*lhs, *rhs]), Type::String)
+            }
+            (BinaryOp::Add, (Type::List(_), Type::List(_))) if is_same => {
+                (hir::ExprKind::Concat(vec![*lhs, *rhs]), ty)
             }
             (BinaryOp::Sub, _) if numbers => arith(ArithOp::Sub, lhs, rhs),
             (BinaryOp::Mul, _) if numbers => arith(ArithOp::Mul, lhs, rhs),
@@ -1186,6 +1220,10 @@ impl<'a> Checker<'a> {
                     } else {
                         format!("convert one side, as in `{shown}(...)`")
                     });
+                } else if op == BinaryOp::Add && self.list_of(right) == left {
+                    diagnostic = diagnostic.with_help(
+                        "add one value with `append`, or put it in a list, as in `[value]`",
+                    );
                 } else if op == BinaryOp::Add && self.is_text_with_value(left, right) {
                     diagnostic = diagnostic
                         .with_help("write the value inside a string, as in `\"total: {value}\"`");

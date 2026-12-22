@@ -21,6 +21,7 @@
 #ifndef _WIN32_WINNT
 #define _WIN32_WINNT 0x0602
 #endif
+#include <corecrt_startup.h>
 #include <fcntl.h>
 #include <io.h>
 #include <windows.h>
@@ -263,12 +264,13 @@ AionString *aion_rt_string_append(AionString *left, AionString *right) {
     return result;
 }
 
-int32_t aion_rt_string_equals(AionString *left, AionString *right) {
-    int32_t equal = left->length == right->length &&
-                    memcmp(left->bytes, right->bytes, (size_t)left->length) == 0;
-    aion_rt_string_release(left);
-    aion_rt_string_release(right);
-    return equal;
+/* Borrows both, which are NULL in the variants of an enum that have no such string. */
+int32_t aion_rt_string_equals(const AionString *left, const AionString *right) {
+    if (left == NULL || right == NULL) {
+        return left == right;
+    }
+    return left->length == right->length &&
+           memcmp(left->bytes, right->bytes, (size_t)left->length) == 0;
 }
 
 AionString *aion_rt_string_from_int(int64_t value) {
@@ -307,6 +309,12 @@ static int64_t raised_at_length = 0;
 void aion_rt_raised(const char *place, int64_t length) {
     raised_at = place;
     raised_at_length = length;
+}
+
+/* Tells it, for an error that waits while other code runs. */
+void aion_rt_last_raised(const char **place, int64_t *length) {
+    *place = raised_at;
+    *length = raised_at_length;
 }
 
 /* Ends the program if its `main` returned an error. NULL means there is none. */
@@ -358,6 +366,8 @@ typedef struct {
     void (*release)(const char *slot);
     AionString *(*text)(const char *slot);
     int64_t kind;
+    /* Whether two are equal. Only for `KIND_OTHER`. */
+    int32_t (*equal)(const char *left, const char *right);
 } AionElement;
 
 /* How elements are compared. The compiler knows these numbers. */
@@ -381,7 +391,7 @@ _Static_assert(sizeof(AionList) % 8 == 0, "elements must be aligned");
 /* All lists without elements begin as this one, which never changes. */
 AionList aion_rt_empty_list = {-1, 0, {0}, NULL};
 
-static char *element_at(AionList *list, int64_t index) {
+static char *element_at(const AionList *list, int64_t index) {
     return (char *)(list + 1) + index * list->element->size;
 }
 
@@ -476,6 +486,28 @@ AionList *aion_rt_list_reserve(AionList *list, const AionElement *element, int64
     return list;
 }
 
+/* Takes both lists, so it can grow the left one in place. */
+AionList *aion_rt_list_join(AionList *left, AionList *right) {
+    if (left->length == 0) {
+        aion_rt_list_release(left);
+        return right;
+    }
+    if (right->length > 0) {
+        const AionElement *element = right->element;
+        left = aion_rt_list_reserve(left, element, right->length);
+        memcpy(element_at(left, left->length), right + 1,
+               (size_t)(right->length * element->size));
+        left->length += right->length;
+        if (element->retain != NULL) {
+            for (int64_t i = 0; i < right->length; i++) {
+                element->retain(element_at(right, i));
+            }
+        }
+    }
+    aion_rt_list_release(right);
+    return left;
+}
+
 /* The functions from here to `aion_rt_list_find` keep the references of the program.
  * The ones that change a list need one that nothing else shares. */
 
@@ -495,26 +527,29 @@ void aion_rt_list_close(AionList *list, int64_t index) {
     memmove(slot, slot + size, (size_t)((list->length - index) * size));
 }
 
-static _Bool same_lists(AionList *left, AionList *right);
+int32_t aion_rt_list_equals(const AionList *left, const AionList *right);
 
 static _Bool same_elements(const AionElement *element, const char *left, const char *right) {
     switch (element->kind) {
     case KIND_FLOAT:
         return *(const double *)left == *(const double *)right;
-    case KIND_STRING: {
-        const AionString *a = *(AionString *const *)left;
-        const AionString *b = *(AionString *const *)right;
-        return a->length == b->length && memcmp(a->bytes, b->bytes, (size_t)a->length) == 0;
-    }
+    case KIND_STRING:
+        return aion_rt_string_equals(*(AionString *const *)left, *(AionString *const *)right);
     case KIND_LIST:
         /* As deep as the type, which is written in the program. */
-        return same_lists(*(AionList *const *)left, *(AionList *const *)right);
+        return aion_rt_list_equals(*(AionList *const *)left, *(AionList *const *)right);
+    case KIND_OTHER:
+        return element->equal(left, right) != 0;
     default:
         return memcmp(left, right, (size_t)element->size) == 0;
     }
 }
 
-static _Bool same_lists(AionList *left, AionList *right) {
+/* Borrows both, which are NULL in the variants of an enum that have no such list. */
+int32_t aion_rt_list_equals(const AionList *left, const AionList *right) {
+    if (left == NULL || right == NULL) {
+        return left == right;
+    }
     if (left->length != right->length) {
         return 0;
     }
@@ -628,13 +663,6 @@ int64_t aion_rt_list_find(AionList *list, AionList *wanted) {
         }
     }
     return -1;
-}
-
-int32_t aion_rt_list_equals(AionList *left, AionList *right) {
-    int32_t equal = same_lists(left, right);
-    aion_rt_list_release(left);
-    aion_rt_list_release(right);
-    return equal;
 }
 
 /* The elements from `start` up to `end`, which are inside the list. */
@@ -931,7 +959,7 @@ static AionString *quote_element(const char *slot) {
 }
 
 static const AionElement STRING_ELEMENT = {sizeof(AionString *), retain_element, release_element,
-                                           quote_element, KIND_STRING};
+                                           quote_element, KIND_STRING, NULL};
 
 /* Adds a new string with these bytes to a list. */
 static AionList *add_text(AionList *list, const char *start, const char *end) {
@@ -1383,8 +1411,59 @@ static size_t available_stack(const char *here) {
 #endif
 }
 
+/* What the program was started with. */
+static int argument_count = 0;
+#ifdef _WIN32
+static wchar_t **arguments = NULL;
+#else
+static char **arguments = NULL;
+#endif
+
+/* The arguments of the program, without its own name. */
+AionList *aion_rt_env_args(void) {
+    AionList *list = &aion_rt_empty_list;
+    for (int i = 1; i < argument_count; i++) {
+#ifdef _WIN32
+        int size = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, arguments[i], -1, NULL, 0,
+                                       NULL, NULL);
+        char *text = size > 0 ? malloc((size_t)size) : NULL;
+        if (size > 0 && text == NULL) {
+            static const char message[] = "out of memory";
+            aion_rt_panic(message, sizeof message - 1);
+        }
+        _Bool is_text = size > 0 && WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, arguments[i],
+                                                        -1, text, size, NULL, NULL) == size;
+#else
+        char *text = arguments[i];
+        _Bool is_text = is_utf8(text, (int64_t)strlen(text));
+#endif
+        if (!is_text) {
+            char message[64];
+            int length = snprintf(message, sizeof message, "argument %d is not UTF-8 text", i);
+            aion_rt_panic(message, length);
+        }
+        list = add_text(list, text, text + strlen(text));
+#ifdef _WIN32
+        free(text);
+#endif
+    }
+    return list;
+}
+
 /* Runs before the program's `main`. */
-void aion_rt_start(void) {
+void aion_rt_start(int32_t count, char **values) {
+#ifdef _WIN32
+    /* Those in `values` went through the code page of the system. */
+    (void)count;
+    (void)values;
+    if (_configure_wide_argv(_crt_argv_unexpanded_arguments) == 0) {
+        argument_count = __argc;
+        arguments = __wargv;
+    }
+#else
+    argument_count = count;
+    arguments = values;
+#endif
 #ifdef _WIN32
     /* Programs write the same bytes everywhere, so "\n" must stay as it is. */
     _setmode(_fileno(stdout), _O_BINARY);

@@ -1,8 +1,8 @@
 # ADR 0023: Manual memory at the low level
 
-Status: **proposed**, 2026-12-22. Nothing described here is implemented.
+Status: accepted, 2026-12-22. Not implemented yet.
 
-## Proposal
+## Decision
 
 Low-level files get pointers and memory that the program takes and gives back itself. The
 medium and high levels do not have them. They call functions of low-level files that wrap

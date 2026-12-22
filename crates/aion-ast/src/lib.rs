@@ -236,7 +236,10 @@ pub enum Stmt {
         body: Block,
         /// The variable for the error, if it has a name.
         error: Option<Name>,
-        handler: Block,
+        /// Only left out if there is a `finally`.
+        handler: Option<Block>,
+        /// The block of `finally`.
+        last: Option<Block>,
     },
     Break(Span),
     Continue(Span),
