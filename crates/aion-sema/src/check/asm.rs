@@ -76,8 +76,14 @@ impl Checker<'_> {
                 }
                 register => {
                     self.is_register(register, name.span);
-                    if inputs.iter().any(|(known, _)| known == register) {
-                        self.error(name.span, format!("`{register}` already has a value"));
+                    let same = |known: &str| whole_register(known) == whole_register(register);
+                    if let Some((known, _)) = inputs.iter().find(|(known, _)| same(known)) {
+                        let message = if known == register {
+                            format!("`{register}` already has a value")
+                        } else {
+                            format!("`{register}` is in the same register as `{known}`")
+                        };
+                        self.error(name.span, message);
                     }
                     let Some(value) = self.expr(&arg.value, None) else {
                         continue;
@@ -102,7 +108,13 @@ impl Checker<'_> {
             return None;
         }
         if let Some(output) = &output {
-            changes.retain(|register| register != output);
+            changes.retain(|register| whole_register(register) != whole_register(output));
+        }
+        // The rest of the compiler compares names, so a register has only one.
+        for change in &mut changes {
+            let mut names = inputs.iter().map(|(name, _)| name);
+            let known = names.find(|name| whole_register(name) == whole_register(change));
+            *change = known.map_or_else(|| whole_register(change), Clone::clone);
         }
         changes.sort();
         changes.dedup();
@@ -141,6 +153,50 @@ impl Checker<'_> {
             Diagnostic::error(span, format!("`{shown}` does not go in a register"))
                 .with_help("integers of up to 64 bits and pointers do"),
         );
+    }
+}
+
+/// The name of the whole register that this one is a part of, such as `rax` for `al` and `x0`
+/// for `w0`.
+fn whole_register(name: &str) -> String {
+    let is_number = |text: &str| !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit());
+    if let Some(number) = name.strip_prefix('w').filter(|rest| is_number(rest)) {
+        return format!("x{number}");
+    }
+    if let Some(rest) = name.strip_prefix('r') {
+        let number = rest.trim_end_matches(['d', 'w', 'b']);
+        if is_number(number) {
+            return format!("r{number}");
+        }
+    }
+    let letters = match name {
+        "al" | "ah" | "ax" | "eax" => "ax",
+        "bl" | "bh" | "bx" | "ebx" => "bx",
+        "cl" | "ch" | "cx" | "ecx" => "cx",
+        "dl" | "dh" | "dx" | "edx" => "dx",
+        "sil" | "si" | "esi" => "si",
+        "dil" | "di" | "edi" => "di",
+        "bpl" | "bp" | "ebp" => "bp",
+        "spl" | "sp" | "esp" if name != "sp" => "sp",
+        _ => return name.to_string(),
+    };
+    format!("r{letters}")
+}
+
+#[cfg(test)]
+#[test]
+fn parts_of_a_register_have_one_name() {
+    for (name, whole) in [
+        ("al", "rax"),
+        ("rax", "rax"),
+        ("dil", "rdi"),
+        ("r8d", "r8"),
+        ("r10", "r10"),
+        ("w9", "x9"),
+        ("x9", "x9"),
+        ("xmm1", "xmm1"),
+    ] {
+        assert_eq!(whole_register(name), whole);
     }
 }
 

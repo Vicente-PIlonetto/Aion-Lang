@@ -110,6 +110,10 @@ fn wrong_asm_is_an_error() {
             "`rax` already has a value",
         ),
         (
+            "unsafe { asm(\"nop\", rax: 1, al: 2 as u8); }",
+            "`al` is in the same register as `rax`",
+        ),
+        (
             "unsafe { asm(\"nop\", RAX: 1); }",
             "`RAX` is not the name of a register",
         ),
@@ -249,6 +253,25 @@ fn targets_have_names() {
     let dir = folder("targets_empty", "fn main() {}\n");
     let out = aion(&dir, &["build", "t.aion", "--target", "x86_64-none"]);
     assert!(text_of(&out.stderr).contains("nothing could start or call it"));
+}
+
+#[test]
+fn what_no_function_uses_needs_no_runtime() {
+    let text = "import std.string\nstruct S { x: string }\nstruct T { s: S, y: f64 }\npublic extern \"C\" fn start() {}\n";
+    let dir = folder("unused", text);
+    let args = ["build", "t.aion", "--emit-llvm", "--target", "x86_64-none"];
+    let ir = text_of(&aion(&dir, &args).stdout);
+    assert!(
+        ir.contains("@\"start\"") && !ir.contains("@aion.equal."),
+        "{ir}"
+    );
+    let text =
+        "import std.io\npublic extern \"C\" fn start() {\n    let f: fn i64() = &io.stdout;\n}\n";
+    let shown = errors("runtime_address", text, &["--target", "x86_64-none"]);
+    assert!(
+        shown.contains("`stdout` has no address that C can call"),
+        "{shown}"
+    );
 }
 
 /// All that a program without an operating system can use.

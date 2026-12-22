@@ -115,8 +115,8 @@ pub fn generate(program: &Program, sources: &[SourceFile], target: Target) -> St
     }
     let mut functions = String::new();
     for index in 0..program.structs.len() {
-        // The runtime compares arrays, but not without an operating system.
-        if target == Target::Host || !has_items(program, Type::Struct(StructId(index))) {
+        // Without an operating system, nothing can compare these, or even make some of them.
+        if target == Target::Host || !needs_runtime(program, Type::Struct(StructId(index))) {
             functions.push_str(&define_equality(&mut module, StructId(index)));
         }
     }
@@ -3394,13 +3394,20 @@ fn known_value(module: &mut Module, value: &Expr) -> String {
     }
 }
 
-/// Whether a value has an array or a view in it.
-fn has_items(program: &Program, ty: Type) -> bool {
+/// Whether comparing two values calls the runtime, or the library that adds fractions on
+/// processors without registers for them.
+fn needs_runtime(program: &Program, ty: Type) -> bool {
     match ty {
-        Type::Array(_) | Type::View(_) => true,
+        Type::Array(_)
+        | Type::View(_)
+        | Type::String
+        | Type::List(_)
+        | Type::Map(_)
+        | Type::Error
+        | Type::Float(_) => true,
         Type::Struct(id) => {
             let fields = &program.structs[id.0].fields;
-            fields.iter().any(|ty| has_items(program, *ty))
+            fields.iter().any(|ty| needs_runtime(program, *ty))
         }
         _ => false,
     }
