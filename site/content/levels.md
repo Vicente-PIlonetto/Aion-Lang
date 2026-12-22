@@ -10,7 +10,7 @@ AION can be written in three ways. The first line of a file chooses one:
 
 `levelDefine: <low>`, `level_define: low`, `LevelDefine: low` and `defineLevel: low` mean the same. Only comments can come before this line.
 
-The level changes how a file is written and how it divides and counts from the end of a list. Types and checks are the same, so choosing one costs no safety.
+The level changes how a file is written and how it divides and counts from the end of a list. Checks are the same, so choosing one costs no safety.
 
 For everything you can write at a level, see the syntax of [high](syntax-high.md), [medium](syntax-medium.md) and [low](syntax-low.md).
 
@@ -97,8 +97,8 @@ println(colors.mix(200, 100))
 levelDefine: low
 
 public fn mix(a: u8, b: u8) -> u8 {
-    let total: u16 = u16(a) + u16(b)
-    return u8(total / 2)
+    let total: u16 = a as u16 + b as u16
+    return (total / 2) as u8
 }
 ```
 
@@ -124,6 +124,9 @@ public fn mix(a: u8, b: u8) -> u8 {
 | `-7 // 2` | `-4`, rounded down | `//` starts a comment |
 | `-7 % 2` | `1` | `-1` |
 | `items[-1]` | The last element | Stops the program |
+| Usual types of numbers | `int`, `float` | The same at medium. Low has only names with a size, such as `i32` and `f64` |
+| Convert a number | `u8(x)` | The same at medium, `x as u8` at low |
+| Number in a text | `int(text)` | The same at medium, `text.parse::<i32>()` at low |
 | New variable | `x = 1`, `x: u8 = 1` | `var x = 1`, `let x = 1` |
 | Start of the program | Statements outside functions, or `main` | `main` |
 | Parameters | Can change, and can leave out their type | Cannot change, and need a type |

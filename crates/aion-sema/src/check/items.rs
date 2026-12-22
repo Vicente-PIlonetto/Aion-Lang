@@ -509,7 +509,7 @@ impl<'a> Checker<'a> {
         }
     }
 
-    fn resolve_type(&mut self, ty: &ast::TypeRef) -> Option<Type> {
+    pub(super) fn resolve_type(&mut self, ty: &ast::TypeRef) -> Option<Type> {
         let name = &ty.name;
         let is_list = name.text == LIST && ty.module.is_none() && self.item_named(LIST).is_none();
         if let Some(element) = &ty.element {
@@ -521,9 +521,10 @@ impl<'a> Checker<'a> {
             return Some(self.list_of(element));
         }
         if is_list {
+            let example = self.show(self.default_int());
             self.diagnostics.push(
                 Diagnostic::error(name.span, "a `list` needs the type of its elements")
-                    .with_help("write it in brackets, as in `list[int]`"),
+                    .with_help(format!("write it in brackets, as in `list[{example}]`")),
             );
             return None;
         }
@@ -536,6 +537,16 @@ impl<'a> Checker<'a> {
         } else if let Some(ty) = Type::from_name(&name.text) {
             if ty == Type::String {
                 self.uses_string(name.span);
+            }
+            if self.is_low() && matches!(name.text.as_str(), "int" | "uint" | "float") {
+                let (text, sized) = (&name.text, self.show(ty));
+                self.diagnostics.push(
+                    Diagnostic::error(name.span, format!("there is no `{text}` at the low level"))
+                        .with_help(format!(
+                            "name the size, as in `{sized}`, which is the same type"
+                        )),
+                );
+                return None;
             }
             return Some(ty);
         } else if let Some(item) = self.item_named(&name.text) {
@@ -577,7 +588,9 @@ impl<'a> Checker<'a> {
     /// modules may use the same name.
     pub(super) fn show(&self, ty: Type) -> String {
         match ty {
+            Type::Int(int) if self.is_low() => int.sized_name(),
             Type::Int(int) => int.to_string(),
+            Type::Float if self.is_low() => "f64".to_string(),
             Type::Float => "float".to_string(),
             Type::Bool => "bool".to_string(),
             Type::String => "string".to_string(),

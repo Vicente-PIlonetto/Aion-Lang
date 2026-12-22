@@ -454,8 +454,13 @@ impl<'a> Parser<'a> {
         }
         if let Err(diagnostic) = self.expect(&TokenKind::Colon) {
             return Err(if is_last {
+                let example = if self.level == Level::Low {
+                    "i32"
+                } else {
+                    "int"
+                };
                 diagnostic.with_help(format!(
-                    "parameters need a type, as in `{}: int`; only high-level files can leave it out",
+                    "parameters need a type, as in `{}: {example}`; only high-level files can leave it out",
                     name.text
                 ))
             } else {
@@ -1121,7 +1126,7 @@ impl<'a> Parser<'a> {
         let mut lhs = if self.at(&TokenKind::Not) && min <= COMPARISON {
             self.negation()?
         } else {
-            self.unary()?
+            self.converted()?
         };
         let mut after_comparison = false;
         loop {
@@ -1162,6 +1167,54 @@ impl<'a> Parser<'a> {
                 },
             };
         }
+    }
+
+    /// Parses an operand with the `as` conversions after it, which bind tighter than
+    /// binary operators.
+    fn converted(&mut self) -> Parse<Expr> {
+        let mut expr = self.unary()?;
+        while self.continues_with(&TokenKind::As) {
+            let span = self.bump().span;
+            if self.level != Level::Low {
+                return Err(
+                    Diagnostic::error(span, "`as` converts numbers only at the low level")
+                        .with_help("call the type instead, as in `u8(x)`"),
+                );
+            }
+            self.operators += 1;
+            if self.operators > MAX_OPERATORS {
+                return Err(too_complex(span));
+            }
+            let ty = self.type_ref()?;
+            expr = Expr {
+                span: expr.span.to(self.tokens[self.pos - 1].span),
+                kind: ExprKind::Convert {
+                    value: Box::new(expr),
+                    ty,
+                    is_parse: false,
+                },
+            };
+        }
+        Ok(expr)
+    }
+
+    /// Parses the rest of `text.parse::<i32>()`, from its `::`.
+    fn parse_call(&mut self, value: Expr) -> Parse<Expr> {
+        self.bump();
+        self.expect(&TokenKind::Colon)?;
+        self.expect(&TokenKind::Lt)?;
+        let ty = self.type_ref()?;
+        self.expect(&TokenKind::Gt)?;
+        self.expect(&TokenKind::LParen)?;
+        let close = self.expect(&TokenKind::RParen)?;
+        Ok(Expr {
+            span: value.span.to(close.span),
+            kind: ExprKind::Convert {
+                value: Box::new(value),
+                ty,
+                is_parse: true,
+            },
+        })
     }
 
     fn unary(&mut self) -> Parse<Expr> {
@@ -1296,6 +1349,10 @@ impl<'a> Parser<'a> {
                 continue;
             }
             let name = self.name("a name")?;
+            if self.level == Level::Low && name.text == "parse" && self.at(&TokenKind::Colon) {
+                expr = self.parse_call(expr)?;
+                continue;
+            }
             if self.continues_with(&TokenKind::LParen) {
                 if let Some(path) = short_path(&expr) {
                     expr = self.call(path, name)?;

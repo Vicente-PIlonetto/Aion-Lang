@@ -47,7 +47,7 @@ impl Type {
     /// The type of integers when nothing else decides: 64 bits, signed.
     pub const INT: Type = Type::signed(64);
 
-    const fn signed(bits: u32) -> Type {
+    pub(crate) const fn signed(bits: u32) -> Type {
         Type::Int(IntType { bits, signed: true })
     }
 
@@ -78,6 +78,13 @@ impl Type {
 
     pub fn is_number(self) -> bool {
         matches!(self, Type::Int(_) | Type::Float)
+    }
+}
+
+impl IntType {
+    /// The name that tells the size, as in `i64` for `int`.
+    pub fn sized_name(self) -> String {
+        format!("{}{}", if self.signed { 'i' } else { 'u' }, self.bits)
     }
 }
 
@@ -115,6 +122,8 @@ pub struct FunctionId(pub usize);
 pub struct Program {
     /// The name of each module. The first is the one with `main`.
     pub modules: Vec<String>,
+    /// Which modules name numbers by their size, as in `i64` for `int`.
+    pub names_sizes: Vec<bool>,
     pub structs: Vec<Struct>,
     /// The type of the elements of each type of list. Never `Void`.
     pub lists: Vec<Type>,

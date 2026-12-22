@@ -64,10 +64,12 @@ and            = comparison, { "&&", comparison } ;
 comparison     = sum, [ comparison operator, sum ] ;      (* does not chain *)
 comparison operator = "==" | "!=" | "<" | "<=" | ">" | ">=" ;
 sum            = product, { ( "+" | "-" ), product } ;
-product        = unary, { ( "*" | "/" | "%" ), unary } ;
+product        = converted, { ( "*" | "/" | "%" ), converted } ;
+converted      = unary, { "as", type } ;                  (* "as" only at the low level *)
 unary          = { "-" | "!" }, postfix ;
-postfix        = primary, { ".", identifier, [ arguments ] | "[", ( expression | slice ), "]" } ;
+postfix        = primary, { ".", identifier, [ arguments ] | parse | "[", ( expression | slice ), "]" } ;
 slice          = [ expression ], "..", [ expression ] ;
+parse          = ".", "parse", ":", ":", "<", type, ">", "(", ")" ;   (* only at the low level *)
 primary        = integer | float | string | "true" | "false" | identifier | call
                | "(", expression, ")" | list ;
 list           = "[", [ expression, { ",", expression }, [ "," ] ], "]" ;

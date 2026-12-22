@@ -27,7 +27,7 @@ fn main() throws {
     let name: string = io.read_line();
     print("Your age: ");
     try {
-        let age: int = int(io.read_line());
+        let age: i32 = io.read_line().parse::<i32>();
         println("{name} turns {age + 1} next year");
     } catch error {
         println(error);

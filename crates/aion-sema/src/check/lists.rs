@@ -80,7 +80,7 @@ impl<'a> Checker<'a> {
             let literals = if types.contains(&Some(Type::Float)) {
                 Type::Float
             } else {
-                Type::INT
+                self.default_int()
             };
             if let Some(index) = types.iter().position(Option::is_none) {
                 let value = self.expr(&elements[index], None);
@@ -111,7 +111,9 @@ impl<'a> Checker<'a> {
     }
 
     fn unknown_elements(&mut self, span: Span, what: &str) {
-        self.diagnostics.push(unknown_elements(span, what));
+        let example = self.show(self.default_int());
+        self.diagnostics
+            .push(unknown_elements(span, what, &example));
     }
 
     /// Checks an expression such as `items[0]`.
@@ -286,6 +288,10 @@ impl<'a> Checker<'a> {
                     .with_help("it changes the list, so write it as a statement of its own"),
             ),
             APPEND => self.needs_variable(name),
+            "parse" if self.is_low() => self.diagnostics.push(
+                Diagnostic::error(name.span, "`parse` needs the type to convert to")
+                    .with_help("write it, as in `text.parse::<i32>()`"),
+            ),
             _ => self.error(name.span, "methods are not supported yet"),
         }
         self.unused_arguments(args);
@@ -601,7 +607,7 @@ impl<'a> Checker<'a> {
             return true;
         }
         for (name, span, is_missed) in untyped {
-            let error = unknown_elements(span, &format!("`{name}`"));
+            let error = unknown_elements(span, &format!("`{name}`"), "int");
             if is_missed {
                 self.diagnostics.push(error);
             } else if self.current.is_some()
@@ -614,9 +620,10 @@ impl<'a> Checker<'a> {
     }
 }
 
-fn unknown_elements(span: Span, what: &str) -> Diagnostic {
+fn unknown_elements(span: Span, what: &str, example: &str) -> Diagnostic {
     let message = format!("nothing tells the type of the elements of {what}");
-    Diagnostic::error(span, message).with_help("write it, as in `items: list[int] = []`")
+    Diagnostic::error(span, message)
+        .with_help(format!("write it, as in `items: list[{example}] = []`"))
 }
 
 /// The variable an expression is a part of and the way there.

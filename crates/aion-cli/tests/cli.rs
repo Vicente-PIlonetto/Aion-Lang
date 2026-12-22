@@ -1425,8 +1425,8 @@ fn files_of_different_levels_work_together() {
         ),
         (
             "low.aion",
-            "levelDefine: low\npublic struct Pair { public a: int, public b: int }
-            public fn sum(p: Pair) -> int { let s: int = p.a + p.b; return s }\n",
+            "levelDefine: low\npublic struct Pair { public a: i64, public b: i64 }
+            public fn sum(p: Pair) -> i64 { let s: i64 = p.a + p.b; return s }\n",
         ),
     ];
     // Without a level, as `with_files` would add one.
@@ -2338,9 +2338,9 @@ println("{string.upper("coração, straße ÿ ñ 😀 ελλάς жук ż")} {s
 
 #[test]
 fn printing_builds_no_string_and_waits_for_every_part() {
-    let text = "levelDefine: low\nfn main() {\n    println(\"a{1} {u8(2)} {true} {1.5}!\")\n    \
+    let text = "levelDefine: low\nfn main() {\n    println(\"a{1} {2 as u8} {true} {1.5}!\")\n    \
                 try { println(\"never {1} {f()}\") } catch error { println(\"b {error}\") }\n}\n\
-                fn f() -> int throws { throw \"failed\" }\n";
+                fn f() -> i32 throws { throw \"failed\" }\n";
     let out = with_files("printparts", &[("a.aion", text)], &["run", "a.aion"]);
     assert_eq!(stderr(&out), "");
     assert_eq!(stdout(&out), "a1 2 true 1.5!\nb failed\n");
@@ -2494,4 +2494,58 @@ fn list_operations_check_their_positions() {
     assert_panics("insertorder", body, "index out of range at t.aion:3:14");
     let body = "    var a = [1, 2, 3]\n    a.insert(3, 4)\n    println(\"{a[1..]} {a[..2]} {a[4..4]} {a.pop(1)}\")";
     assert_eq!(output_of("goodpositions", body), "[2, 3, 4] [1, 2] [] 2\n");
+}
+
+#[test]
+fn low_files_convert_like_rust() {
+    let text = "levelDefine: low\nfn main() throws {\n    let a: i32 = 200;\n    println(a as u8);\n    \
+                println(-7.9 as i64);\n    println(a as f64 / 3.0);\n    println(\" 42 \".parse::<i32>() + 1);\n    \
+                println(\"2.5\".parse::<f64>());\n    \
+                for text in [\"x\", \"300\"] { try { println(text.parse::<u8>()); } catch error { println(error); } }\n    \
+                try { println(\"y\".parse::<i64>()); } catch error { println(error); }\n    \
+                try { println(\"z\".parse::<f64>()); } catch error { println(error); }\n    \
+                println((a + 100) as u8);\n}\n";
+    let text = text.replacen('\n', "\nimport std.string\n", 1);
+    let out = with_files("lowconvert", &[("a.aion", &text)], &["run", "a.aion"]);
+    let expected = "200\n-7\n66.66666666666667\n43\n2.5\ncannot convert \"x\" to `u8`\n\
+                    cannot convert \"300\" to `u8`\ncannot convert \"y\" to `i64`\ncannot convert \"z\" to `f64`\n";
+    assert_eq!(stdout(&out), expected);
+    assert_eq!(
+        stderr(&out),
+        "panic: value does not fit in `u8` at a.aion:13:13\n"
+    );
+}
+
+#[test]
+fn hints_for_low_files_work_in_low_files() {
+    for (text, help) in [
+        (
+            "fn main() { let x: i64 = 1; let y: i32 = x; }",
+            "convert it with `x as i32`",
+        ),
+        (
+            "fn main() { let x: list[i32] = [1]; println(x[1.0]); }",
+            "convert it with `x as i32`",
+        ),
+        (
+            "fn main() { let x: list = [1]; }",
+            "write it in brackets, as in `list[i32]`",
+        ),
+        (
+            "fn main() { println([]); }",
+            "write it, as in `items: list[i32] = []`",
+        ),
+        (
+            "fn main() { println(1 as i64 + 1.5 as f64); }",
+            "convert one side, as in `x as i64`",
+        ),
+        (
+            "fn main() { }\nfn f(x) { }",
+            "parameters need a type, as in `x: i32`; only high-level files can leave it out",
+        ),
+    ] {
+        let text = format!("levelDefine: low\n{text}\n");
+        let found = errors_with_files("lowhints", &[("a.aion", &text)], "a.aion");
+        assert!(found.contains(&format!("= help: {help}\n")), "{found}");
+    }
 }

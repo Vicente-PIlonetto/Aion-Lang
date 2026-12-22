@@ -1,6 +1,6 @@
 # Syntax of the low level
 
-For code where the type of every value matters, such as systems code. It is close to Rust and C, and the same as the [medium](syntax-medium.md) level except that every variable has its type written. Pointers and manual memory are planned for it and do not exist yet.
+For code where the type of every value matters, such as systems code. It is close to Rust and C, and the same as the [medium](syntax-medium.md) level except that every variable has its type written, and that numbers name their size and convert as in Rust. Pointers and manual memory are planned for it and do not exist yet.
 
 ## A whole program
 
@@ -8,11 +8,11 @@ For code where the type of every value matters, such as systems code. It is clos
 levelDefine: low
 
 fn main() {
-    let final_grade: float = average(10, 8, 6);
+    let final_grade: f64 = average(10, 8, 6);
     println("The final grade is {final_grade}");
 }
 
-fn average(a: float, b: float, c: float) -> float {
+fn average(a: f64, b: f64, c: f64) -> f64 {
     return (a + b + c) / 3;
 }
 ```
@@ -63,8 +63,39 @@ error: variables need a type in low-level files
   |
 4 |     var count = 1
   |         ^^^^^
-  = help: write it, as in `count: int`
+  = help: write it, as in `count: i32`
 ```
+
+## Numbers
+
+The types are `i8`, `i16`, `i32` and `i64`, the same with `u` for numbers without a sign, and `f64` for numbers with a fraction. There is no `int` or `float` here. A whole number that nothing else decides is an `i32`.
+
+`as` converts one number to another type, and `parse` reads a number from a text:
+
+```aion
+levelDefine: low
+
+fn main() {
+    let total: i32 = 200;
+    let small: u8 = total as u8;
+    let half: f64 = total as f64 / 3.0;
+    println("{small} {half}");
+    try {
+        println("42".parse::<i32>() + 1);
+        println("abc".parse::<f64>());
+    } catch error {
+        println(error);
+    }
+}
+```
+
+```output
+200 66.66666666666667
+43
+cannot convert "abc" to `f64`
+```
+
+Unlike in Rust, `as` stops the program if the value does not fit the new type, instead of changing it. A text that holds no number is an [error](errors.md) to handle.
 
 ## Conditions and loops
 
@@ -149,7 +180,7 @@ Fields can also go on one line, with commas between them: `struct Point { x: i32
 levelDefine: low
 
 fn main() {
-    var items: list[int] = [1, 2];
+    var items: list[i32] = [1, 2];
     items.append(3);
     items[0] = 10;
     println(items.pop());
@@ -157,7 +188,7 @@ fn main() {
     items.sort();
     println("{items[1..]} {items.contains(7)}");
     for item in items { println(item); }
-    let empty: list[int] = [];
+    let empty: list[i32] = [];
     println(len(empty));
 }
 ```
@@ -185,7 +216,7 @@ fn main() {
     }
 }
 
-fn half(n: int) -> int throws {
+fn half(n: i32) -> i32 throws {
     if n % 2 != 0 { throw "the number is odd"; }
     return n / 2;
 }
@@ -206,6 +237,7 @@ From the one that binds tightest to the loosest:
 | --- | --- |
 | `a.b`, `a[i]`, `f(x)` | Field, element, call |
 | `-a`, `!a` | Negative, not |
+| `a as i32` | Convert a number |
 | `*`, `/`, `%` | Multiply, divide, remainder. Between whole numbers, `/` cuts off the fraction |
 | `+`, `-` | Add, or join strings with `std.string`, subtract |
 | `==`, `!=`, `<`, `<=`, `>`, `>=` | Compare. They cannot be chained |

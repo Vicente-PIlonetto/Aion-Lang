@@ -44,7 +44,7 @@ declare void @aion_rt_panic(ptr, i64) noreturn
 declare void @aion_rt_raised(ptr, i64)
 declare ptr @aion_rt_take_error()
 declare i64 @aion_rt_int_from_string(ptr, i64, i64, ptr, i64)
-declare double @aion_rt_float_from_string(ptr)
+declare double @aion_rt_float_from_string(ptr, ptr, i64)
 declare void @aion_rt_unhandled(ptr)
 declare void @aion_rt_start()
 declare i32 @aion_rt_finish()
@@ -1633,12 +1633,23 @@ impl<'m, 'a> Body<'m, 'a> {
 
     /// Emits a conversion between two number types, with a panic if the value
     /// does not fit.
+    /// The name of a type of number as the current file writes it.
+    fn number_name(&self, ty: Type) -> String {
+        let program = self.module.program;
+        let is_sized = program.names_sizes[program.functions[self.function].module];
+        match ty {
+            Type::Int(int) if is_sized => int.sized_name(),
+            Type::Int(int) => int.to_string(),
+            _ => if is_sized { "f64" } else { "float" }.to_string(),
+        }
+    }
+
     fn convert(&mut self, value: &str, from: Type, to: Type, span: Span) -> String {
         let (from_llvm, to_llvm) = (llvm_type(from), llvm_type(to));
         match (from, to) {
             (Type::String, Type::Int(target)) => {
                 // The limits are passed as 64 bits, whatever their sign.
-                let name = target.to_string();
+                let name = self.number_name(to);
                 let constant = self.module.constant(&name);
                 let number = self.assign(&format!(
                     "call i64 @aion_rt_int_from_string(ptr {value}, i64 {}, i64 {}, ptr {constant}, \
@@ -1654,13 +1665,17 @@ impl<'m, 'a> Body<'m, 'a> {
                 self.assign(&format!("trunc i64 {number} to {to_llvm}"))
             }
             (Type::String, _) => {
+                let name = self.number_name(to);
+                let constant = self.module.constant(&name);
                 let number = self.assign(&format!(
-                    "call double @aion_rt_float_from_string(ptr {value})"
+                    "call double @aion_rt_float_from_string(ptr {value}, ptr {constant}, i64 {})",
+                    name.len()
                 ));
                 self.check_runtime_error(span);
                 number
             }
             (Type::Int(source), Type::Int(target)) => {
+                let name = self.number_name(to);
                 let mut limits = Vec::new();
                 if source.min() < target.min() {
                     limits.push((CompareOp::Lt, target.min()));
@@ -1671,7 +1686,7 @@ impl<'m, 'a> Body<'m, 'a> {
                 for (op, limit) in limits {
                     let limit = int_constant(limit, from);
                     let outside = self.compare(op, from, value, &limit);
-                    self.panic_if(&outside, &format!("value does not fit in `{target}`"), span);
+                    self.panic_if(&outside, &format!("value does not fit in `{name}`"), span);
                 }
                 let instruction = match source.bits.cmp(&target.bits) {
                     std::cmp::Ordering::Equal => return value.to_string(),
@@ -1695,7 +1710,8 @@ impl<'m, 'a> Body<'m, 'a> {
                 let below = self.compare(CompareOp::Lt, Type::Float, &whole, &end);
                 let fits = self.assign(&format!("and i1 {above}, {below}"));
                 let outside = self.assign(&format!("xor i1 {fits}, true"));
-                self.panic_if(&outside, &format!("value does not fit in `{target}`"), span);
+                let name = self.number_name(to);
+                self.panic_if(&outside, &format!("value does not fit in `{name}`"), span);
                 let sign = sign_letter(target);
                 self.assign(&format!("fpto{sign}i double {whole} to {to_llvm}"))
             }

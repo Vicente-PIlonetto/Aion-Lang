@@ -114,3 +114,7 @@ println(1.5e3)
 ```
 
 `_` separates digits and has no effect on the value.
+
+## At the low level
+
+Low-level files name the size of every number: `i32`, `i64` or `f64`, but not `int` or `float`. They convert with `x as u8` and `text.parse::<i32>()`. See the [syntax of the low level](syntax-low.md#numbers).

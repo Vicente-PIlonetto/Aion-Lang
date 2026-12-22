@@ -45,7 +45,7 @@
 - [ ] Letters outside ASCII typed in the Windows console (needs `ReadConsoleW`)
 - [ ] Arguments of the program, and listing and deleting files
 - [x] Remove, sort, search and slice lists (ADR 0021)
-- [ ] Conversions in the style of Rust at the low level, next to `int(text)`; needs an ADR
+- [x] Sizes in the names of low-level numbers, `as` and `parse` (ADR 0022)
 - [ ] Other collections, such as maps
 
 ## Tools
