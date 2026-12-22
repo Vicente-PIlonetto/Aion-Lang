@@ -16,7 +16,7 @@ pub const MARKER: &str = "aion__completes__this";
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Completion {
     pub label: String,
-    /// One of `variable`, `function`, `method`, `struct`, `enum`, `variant`, `field`,
+    /// One of `variable`, `function`, `method`, `struct`, `enum`, `interface`, `variant`, `field`,
     /// `module`, `type` and `keyword`.
     pub kind: &'static str,
     /// Its type or how it is declared. May be empty.
@@ -132,7 +132,7 @@ impl Checker<'_> {
         if let Some(module) = module {
             if let Some(target) = self.module_named(&module.text) {
                 let mut found = self.public_items(target);
-                found.retain(|item| matches!(item.kind, "struct" | "enum"));
+                found.retain(|item| matches!(item.kind, "struct" | "enum" | "interface"));
                 self.offer(found);
             }
             return;
@@ -161,7 +161,12 @@ impl Checker<'_> {
             .items
             .iter()
             .chain(&names.imported)
-            .filter(|(_, item)| matches!(item, Item::Struct(_) | Item::Template(_)))
+            .filter(|(_, item)| {
+                matches!(
+                    item,
+                    Item::Struct(_) | Item::Template(_) | Item::Interface(_)
+                )
+            })
             .map(|(name, item)| self.describe(name, *item))
             .collect();
         for item in &mut found {
@@ -244,7 +249,7 @@ impl Checker<'_> {
     pub(super) fn complete_value(&mut self, ty: Type, can_change: bool) {
         match ty {
             Type::Struct(id) if self.structs[id.0].variants.is_none() => self.complete_fields(id),
-            Type::Struct(id) => self.complete_methods(id),
+            Type::Struct(_) | Type::Interface(_) => self.complete_methods(ty),
             Type::List(id) => {
                 let element = self.lists[id.0];
                 let shown = self.show(element);
@@ -340,14 +345,16 @@ impl Checker<'_> {
         });
         let fields = fields.collect();
         self.offer(fields);
-        self.complete_methods(id);
+        self.complete_methods(Type::Struct(id));
     }
 
     /// Offers the methods of a struct or enum that the current module can use.
-    fn complete_methods(&mut self, id: StructId) {
-        let found = &self.structs[id.0];
-        let is_own = found.module == self.module;
-        let Some(methods) = self.methods.get(&(found.module, found.name.text.as_str())) else {
+    fn complete_methods(&mut self, ty: Type) {
+        let Some(owner) = self.owner_of(ty) else {
+            return;
+        };
+        let is_own = owner.0 == self.module;
+        let Some(methods) = self.methods.get(&owner) else {
             return;
         };
         let methods = methods
@@ -437,6 +444,9 @@ impl Checker<'_> {
                 } else {
                     item
                 };
+            }
+            Item::Interface(_) => {
+                return Completion::new(name, "interface", format!("interface {name}"));
             }
             Item::Struct(id) => {
                 let noun = self.structs[id.0].noun();

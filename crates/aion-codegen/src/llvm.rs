@@ -382,7 +382,7 @@ fn define_element(module: &mut Module, id: ListId) -> String {
     let ty = module.program.lists[id.0];
     let equal = matches!(
         ty,
-        Type::Struct(_) | Type::Array(_) | Type::View(_) | Type::Any
+        Type::Struct(_) | Type::Array(_) | Type::View(_) | Type::Any | Type::Interface(_)
     )
     .then_some(ty);
     // As in `AionKind` of the runtime.
@@ -459,7 +459,7 @@ fn describe(
         ];
     }
     // Unlike other types, `any` does not limit how deep a value is.
-    let is_endless = types.contains(&Type::Any);
+    let is_endless = types.iter().any(|ty| ty.is_boxed());
     let text = function(module, "text", &|body, values| {
         if is_endless {
             body.check_depth("writing a value");
@@ -2535,6 +2535,7 @@ impl<'m, 'a> Body<'m, 'a> {
                         | Type::Array(_)
                         | Type::View(_)
                         | Type::Any
+                        | Type::Interface(_)
                 ) {
                     let equal = self.equals(&lhs, &rhs, ty);
                     self.release_all(&lhs, ty, None);
@@ -2779,6 +2780,7 @@ impl<'m, 'a> Body<'m, 'a> {
                             | Type::View(_)
                             | Type::Error
                             | Type::Any
+                            | Type::Interface(_)
                     ) =>
                 {
                     operand
@@ -2810,7 +2812,7 @@ impl<'m, 'a> Body<'m, 'a> {
             ));
         }
         let (kind, argument) = self.typed_argument(value, ty);
-        self.assign(&if ty == Type::Any && is_inside {
+        self.assign(&if ty.is_boxed() && is_inside {
             format!("call ptr @aion_rt_string_from_any({argument})")
         } else if ty == Type::String && is_inside {
             format!("call ptr @aion_rt_string_quote({argument})")
@@ -2848,7 +2850,7 @@ impl<'m, 'a> Body<'m, 'a> {
             Type::String => ("string", format!("ptr {value}")),
             Type::List(_) => ("list", format!("ptr {value}")),
             Type::Map(_) => ("map", format!("ptr {value}")),
-            Type::Error | Type::Any => ("error", format!("ptr {value}")),
+            Type::Error | Type::Any | Type::Interface(_) => ("error", format!("ptr {value}")),
             Type::Pointer(_) | Type::Function(_) => ("pointer", format!("ptr {value}")),
             Type::Struct(_) | Type::Array(_) | Type::View(_) | Type::Void => {
                 unreachable!("these are turned into text first, and `void` has no values")
@@ -2932,7 +2934,7 @@ impl<'m, 'a> Body<'m, 'a> {
             Type::String => "aion_rt_string_equals".to_string(),
             Type::List(_) => "aion_rt_list_equals".to_string(),
             Type::Map(_) => "aion_rt_map_equals".to_string(),
-            Type::Any => "aion_rt_any_equals".to_string(),
+            Type::Any | Type::Interface(_) => "aion_rt_any_equals".to_string(),
             Type::Struct(StructId(id)) => format!("aion.equal.{id}"),
             _ => return self.compare(CompareOp::Eq, ty, left, right),
         };
@@ -3312,7 +3314,7 @@ fn references(program: &Program, ty: Type) -> Vec<(Vec<usize>, Reference)> {
     ) {
         match ty {
             Type::String => found.push((path.clone(), Reference::String)),
-            Type::List(_) | Type::Map(_) | Type::Error | Type::Any => {
+            Type::List(_) | Type::Map(_) | Type::Error | Type::Any | Type::Interface(_) => {
                 found.push((path.clone(), Reference::List))
             }
             Type::Struct(StructId(id)) => {
@@ -3442,6 +3444,7 @@ fn needs_runtime(program: &Program, ty: Type) -> bool {
         | Type::Map(_)
         | Type::Error
         | Type::Any
+        | Type::Interface(_)
         | Type::Float(_) => true,
         Type::Struct(id) => {
             let fields = &program.structs[id.0].fields;
@@ -3504,7 +3507,8 @@ fn llvm_type(ty: Type) -> Cow<'static, str> {
         | Type::Pointer(_)
         | Type::Function(_)
         | Type::Error
-        | Type::Any => "ptr",
+        | Type::Any
+        | Type::Interface(_) => "ptr",
         Type::Struct(StructId(id)) => return Cow::Owned(format!("%struct.{id}")),
         Type::View(_) => "%aion.view",
         Type::Array(ArrayId(id)) => return Cow::Owned(format!("%array.{id}")),

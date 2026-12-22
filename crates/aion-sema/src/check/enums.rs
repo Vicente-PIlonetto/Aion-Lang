@@ -265,7 +265,7 @@ impl<'a> Checker<'a> {
             for pattern in &case.patterns {
                 let is_only = case.patterns.len() == 1;
                 let before = self.diagnostics.len();
-                let is_any = kept.is_some_and(|kept| kept.ty == Type::Any);
+                let is_any = kept.is_some_and(|kept| kept.ty.is_boxed());
                 let alone;
                 let written = match pattern {
                     ast::Pattern::Type { ty, name } => Some((ty, name.as_ref())),
@@ -350,7 +350,7 @@ impl<'a> Checker<'a> {
     fn matchable(&mut self, value: Option<hir::Expr>) -> Option<hir::Expr> {
         let value = value?;
         let is_allowed = match value.ty {
-            Type::Int(_) | Type::Bool | Type::String | Type::Any => true,
+            Type::Int(_) | Type::Bool | Type::String | Type::Any | Type::Interface(_) => true,
             Type::Struct(id) => self.structs[id.0].variants.is_some(),
             Type::Float(_)
             | Type::List(_)
@@ -463,13 +463,18 @@ impl<'a> Checker<'a> {
         let ty = self.value_type(written);
         let span = written.name.span;
         let kept = kept?;
-        if kept.ty != Type::Any {
+        if !kept.ty.is_boxed() {
             let shown = self.show(kept.ty);
             let message = format!("this value is always `{shown}`, so its type is no pattern");
             self.error(span, message);
             return None;
         }
         let ty = ty?;
+        if kept.ty != Type::Any && !self.fits_in(ty, kept.ty) {
+            let (shown, interface) = (self.show(ty), self.show(kept.ty));
+            self.error(span, format!("a `{interface}` is never `{shown}`"));
+            return None;
+        }
         if ty == Type::Any {
             self.diagnostics.push(
                 Diagnostic::error(span, "the value in an `any` has a type of its own")
@@ -534,9 +539,11 @@ impl<'a> Checker<'a> {
         covered: &mut HashSet<Covered>,
     ) -> Option<hir::Expr> {
         let kept = kept?;
-        if kept.ty == Type::Any {
+        if kept.ty.is_boxed() {
+            let shown = self.show(kept.ty);
+            let message = format!("a `match` on `{shown}` tells types apart");
             self.diagnostics.push(
-                Diagnostic::error(literal.span, "a `match` on `any` tells types apart")
+                Diagnostic::error(literal.span, message)
                     .with_help("write a type, as in `int as n`, and look at the value inside"),
             );
             return None;

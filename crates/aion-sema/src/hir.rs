@@ -31,6 +31,8 @@ pub enum Type {
     /// A value of any type but `Void`, together with its type. Kept like an error, as a list
     /// with that value alone.
     Any,
+    /// A value of any type that has an interface, kept as in `Any`.
+    Interface(InterfaceId),
     Void,
 }
 
@@ -60,7 +62,17 @@ impl IntType {
     }
 }
 
+/// One of the interfaces of the program. What is left of them are functions that find out
+/// the type of the value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct InterfaceId(pub usize);
+
 impl Type {
+    /// Whether its values are kept together with a type of their own.
+    pub fn is_boxed(self) -> bool {
+        matches!(self, Type::Any | Type::Interface(_))
+    }
+
     /// The type of integers when nothing else decides: 64 bits, signed.
     pub const INT: Type = Type::signed(64);
 

@@ -33,6 +33,7 @@ pub enum TokenKind {
     Private,
     Struct,
     Enum,
+    Interface,
     Match,
     Fn,
     Let,
@@ -129,7 +130,6 @@ const RESERVED: &[&str] = &[
     "export",
     "file",
     "include",
-    "interface",
     "internal",
     "macro",
     "move",
@@ -165,6 +165,7 @@ impl TokenKind {
             "private" => TokenKind::Private,
             "struct" => TokenKind::Struct,
             "enum" => TokenKind::Enum,
+            "interface" => TokenKind::Interface,
             "match" => TokenKind::Match,
             "fn" => TokenKind::Fn,
             "let" => TokenKind::Let,
@@ -214,6 +215,7 @@ impl TokenKind {
                 | TokenKind::Private
                 | TokenKind::Struct
                 | TokenKind::Enum
+                | TokenKind::Interface
                 | TokenKind::Fn
                 | TokenKind::Let
                 | TokenKind::Var
@@ -260,6 +262,7 @@ impl TokenKind {
             TokenKind::Private => "private",
             TokenKind::Struct => "struct",
             TokenKind::Enum => "enum",
+            TokenKind::Interface => "interface",
             TokenKind::Match => "match",
             TokenKind::Fn => "fn",
             TokenKind::Let => "let",

@@ -6,6 +6,7 @@ mod errors;
 mod foreign;
 mod generics;
 mod globals;
+mod interfaces;
 mod items;
 mod lists;
 mod maps;
@@ -17,9 +18,11 @@ mod structs;
 mod templates;
 mod text;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
-use crate::hir::{self, ArithOp, CompareOp, FunctionId, IntType, Local, LocalId, StructId, Type};
+use crate::hir::{
+    self, ArithOp, CompareOp, FunctionId, IntType, InterfaceId, Local, LocalId, StructId, Type,
+};
 use aion_ast::{self as ast, BinaryOp, UnaryOp};
 use aion_diagnostics::{Diagnostic, Span};
 use generics::{Generic, GenericId};
@@ -225,6 +228,14 @@ struct Checker<'a> {
     methods: HashMap<(usize, &'a str), HashMap<&'a str, Item>>,
     /// The values before the `.` of calls of methods, already checked, innermost last.
     receivers: Vec<hir::Expr>,
+    /// The interfaces of each struct and enum, by its module and name.
+    has_interfaces: HashMap<(usize, &'a str), Vec<InterfaceId>>,
+    /// Indexed by `InterfaceId`.
+    interfaces: Vec<interfaces::Interface<'a>>,
+    /// The functions that stand for the methods of interfaces.
+    dispatchers: HashMap<FunctionId, InterfaceId>,
+    /// The types whose values became values of an interface.
+    boxed_types: BTreeSet<(InterfaceId, usize)>,
     /// Structs and enums that take types.
     templates: Vec<Template<'a>>,
     /// The versions of those whose fields are not known yet.
@@ -304,6 +315,10 @@ impl<'a> Checker<'a> {
             in_unsafe: false,
             methods: HashMap::new(),
             receivers: Vec::new(),
+            has_interfaces: HashMap::new(),
+            interfaces: Vec::new(),
+            dispatchers: HashMap::new(),
+            boxed_types: BTreeSet::new(),
             templates: Vec::new(),
             unresolved: Vec::new(),
             type_arguments: Vec::new(),
@@ -396,7 +411,7 @@ impl<'a> Checker<'a> {
         Type::from_name(name).is_some()
             || matches!(
                 self.item_named(name),
-                Some(Item::Struct(_) | Item::Template(_))
+                Some(Item::Struct(_) | Item::Template(_) | Item::Interface(_))
             )
     }
 
@@ -433,6 +448,9 @@ impl<'a> Checker<'a> {
     ) -> hir::Function {
         let function = body.function;
         self.module = body.module;
+        if let Some(interface) = id.and_then(|id| self.dispatchers.get(&id)) {
+            return self.dispatcher(function, *interface, signature);
+        }
         self.scope.clear();
         self.declared.clear();
         self.known.clear();
@@ -986,7 +1004,7 @@ impl<'a> Checker<'a> {
             && !self.is_function(name)
             && !matches!(
                 self.item_named(name),
-                Some(Item::Struct(_) | Item::Template(_))
+                Some(Item::Struct(_) | Item::Template(_) | Item::Interface(_))
             )
     }
 
@@ -1128,15 +1146,17 @@ impl<'a> Checker<'a> {
     /// Checks that a value has the wanted type, if both are known.
     fn expect(&mut self, value: Option<hir::Expr>, wanted: Option<Type>) -> Option<hir::Expr> {
         let (value, wanted) = (value?, wanted?);
-        if wanted == Type::Any && !matches!(value.ty, Type::Any | Type::Void) {
-            return Some(self.in_any(value));
+        if self.fits_in(value.ty, wanted) {
+            return Some(self.boxed(value, wanted));
         }
         if value.ty != wanted {
             let found = value.ty;
             let shown = self.show(wanted);
             let message = format!("expected `{shown}`, found `{}`", self.show(found));
             let mut diagnostic = Diagnostic::error(value.span, message);
-            if found == Type::Any {
+            if let (Type::Interface(id), Type::Struct(_)) = (wanted, found) {
+                diagnostic = diagnostic.with_help(self.lacks_interface(id, found));
+            } else if found == Type::Any {
                 diagnostic = diagnostic.with_help(FIND_TYPE);
             } else if matches!(value.kind, hir::ExprKind::Quotient(..)) && wanted.is_number() {
                 diagnostic =
@@ -1176,8 +1196,11 @@ impl<'a> Checker<'a> {
         Some(value)
     }
 
-    /// Puts a value in an `any`, with its type.
-    fn in_any(&mut self, value: hir::Expr) -> hir::Expr {
+    /// Puts a value in an `any` or a value of an interface, with its type.
+    fn boxed(&mut self, value: hir::Expr, wanted: Type) -> hir::Expr {
+        if let (Type::Interface(interface), Type::Struct(id)) = (wanted, value.ty) {
+            self.boxed_types.insert((interface, id.0));
+        }
         let span = value.span;
         let list = hir::Expr {
             ty: self.list_of(value.ty),
@@ -1186,7 +1209,7 @@ impl<'a> Checker<'a> {
         };
         hir::Expr {
             kind: hir::ExprKind::ToAny(Box::new(list)),
-            ty: Type::Any,
+            ty: wanted,
             span,
         }
     }
@@ -1532,7 +1555,10 @@ impl<'a> Checker<'a> {
         let is_equality = matches!(op, BinaryOp::Eq | BinaryOp::Ne);
         let (lhs, rhs) = match (lhs.ty, rhs.ty) {
             (Type::Any, _) if is_equality => (lhs, self.expect(Some(rhs), Some(Type::Any))?),
-            (_, Type::Any) if is_equality => (self.expect(Some(lhs), Some(Type::Any))?, rhs),
+            (ty @ Type::Interface(_), other) if is_equality && other != Type::Any => {
+                (lhs, self.expect(Some(rhs), Some(ty))?)
+            }
+            (_, ty) if is_equality && ty.is_boxed() => (self.expect(Some(lhs), Some(ty))?, rhs),
             _ => (lhs, rhs),
         };
         let (lhs, rhs) = (Box::new(lhs), Box::new(rhs));
@@ -1661,6 +1687,14 @@ impl<'a> Checker<'a> {
             Item::Generic(id) => self.call_generic(id, name, None, args, span, wanted),
             Item::Memory(module, position) => self.call_memory(module, position, None, args, span),
             Item::Struct(id) => self.construct(id, args, None, span),
+            Item::Interface(_) => {
+                self.unused_arguments(args);
+                self.diagnostics.push(
+                    Diagnostic::error(span, format!("`{name}` is an interface, not a value"))
+                        .with_help("make a value of a type that has it"),
+                );
+                None
+            }
             Item::Template(id) => self.construct_template(id, args, span, wanted),
         }
     }
@@ -1801,6 +1835,7 @@ impl<'a> Checker<'a> {
                 | Type::Array(_)
                 | Type::View(_)
                 | Type::Any
+                | Type::Interface(_)
         ) {
             self.text_of(arg)?
         } else {

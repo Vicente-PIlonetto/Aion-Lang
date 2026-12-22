@@ -1,7 +1,7 @@
 use aion_ast::{
     Arg, BinaryOp, Block, Branch, Case, Enum, Expr, ExprKind, Field, Function, Handler, Import,
-    ImportKind, Level, Link, Linkage, Name, Param, Path, Pattern, Place, Program, Shape, Step,
-    Stmt, Struct, TemplatePart, TypeRef, UnaryOp, Variant, VariantValue,
+    ImportKind, Interface, Level, Link, Linkage, Name, Param, Path, Pattern, Place, Program, Shape,
+    Step, Stmt, Struct, TemplatePart, TypeRef, UnaryOp, Variant, VariantValue,
 };
 use aion_diagnostics::{Diagnostic, Span};
 use aion_lexer::{Token, TokenKind};
@@ -69,6 +69,7 @@ fn parse_with_errors(
         unclosed_block: false,
         stopped: false,
         owner: None,
+        in_interface: false,
         methods: Vec::new(),
     };
     let program = parser.program();
@@ -99,6 +100,8 @@ struct Parser<'a> {
     stopped: bool,
     /// The type of `self` in the method being parsed.
     owner: Option<TypeRef>,
+    /// Whether that is an interface, whose methods have no body.
+    in_interface: bool,
     /// The methods of the struct or enum being parsed.
     methods: Vec<Function>,
 }
@@ -192,6 +195,7 @@ impl<'a> Parser<'a> {
                         | TokenKind::Import
                         | TokenKind::Struct
                         | TokenKind::Enum
+                        | TokenKind::Interface
                         | TokenKind::Fn
                         | TokenKind::Public
                         | TokenKind::Private
@@ -275,6 +279,7 @@ impl<'a> Parser<'a> {
             TokenKind::Public | TokenKind::Private => match self.tokens[self.pos + 1].kind {
                 TokenKind::Struct => TokenKind::Struct,
                 TokenKind::Enum => TokenKind::Enum,
+                TokenKind::Interface => TokenKind::Interface,
                 TokenKind::Extern => TokenKind::Extern,
                 _ => TokenKind::Fn,
             },
@@ -301,7 +306,8 @@ impl<'a> Parser<'a> {
                 let span = token.span.to(import.path.span);
                 let is_after_items = !(program.functions.is_empty()
                     && program.structs.is_empty()
-                    && program.enums.is_empty());
+                    && program.enums.is_empty()
+                    && program.interfaces.is_empty());
                 if is_after_items {
                     return Err(Diagnostic::error(
                         span,
@@ -318,6 +324,10 @@ impl<'a> Parser<'a> {
                 let declaration = self.enumeration()?;
                 program.enums.push(declaration);
             }
+            TokenKind::Interface => {
+                let declaration = self.interface()?;
+                program.interfaces.push(declaration);
+            }
             TokenKind::Fn => {
                 let function = self.function()?;
                 program.functions.push(function);
@@ -330,7 +340,7 @@ impl<'a> Parser<'a> {
                 program.variables.push(variable);
             }
             _ if self.at_level() => return Err(misplaced_level(token.span)),
-            _ => return Err(self.unexpected("a function, struct or enum")),
+            _ => return Err(self.unexpected("a function or type")),
         }
         Ok(())
     }
@@ -604,12 +614,14 @@ impl<'a> Parser<'a> {
         self.expect(&TokenKind::Struct)?;
         let name = self.name("a struct name")?;
         let types = self.type_names()?;
+        let interfaces = self.interfaces()?;
         let owner = owner_type(&name, &types);
         let fields = self.in_block(|parser, _| parser.fields(&owner))?;
         Ok(Struct {
             is_public,
             name,
             types,
+            interfaces,
             fields,
         })
     }
@@ -626,6 +638,62 @@ impl<'a> Parser<'a> {
             self.expect(&TokenKind::RBracket)?;
         }
         Ok(names)
+    }
+
+    /// Parses the interfaces in parentheses after the name of a type, if there are any.
+    fn interfaces(&mut self) -> Parse<Vec<TypeRef>> {
+        if !self.eat(&TokenKind::LParen) {
+            return Ok(Vec::new());
+        }
+        self.list_after(Vec::new(), Self::type_ref)
+    }
+
+    fn interface(&mut self) -> Parse<Interface> {
+        let is_public = self.visibility()?;
+        self.expect(&TokenKind::Interface)?;
+        let name = self.name("an interface name")?;
+        if self.at(&TokenKind::LBracket) {
+            let message = "interfaces that take types are not supported yet";
+            return Err(Diagnostic::error(self.peek().span, message));
+        }
+        let owner = owner_type(&name, &[]);
+        self.in_interface = true;
+        let methods = self.in_block(|parser, _| parser.interface_methods(&owner));
+        self.in_interface = false;
+        let mut methods = methods?;
+        for method in &mut methods {
+            method.is_public = is_public;
+        }
+        Ok(Interface {
+            is_public,
+            name,
+            methods,
+        })
+    }
+
+    fn interface_methods(&mut self, owner: &TypeRef) -> Parse<Vec<Function>> {
+        loop {
+            while self.eat(&TokenKind::Semicolon) {}
+            if self.at_close() {
+                self.bump();
+                return Ok(std::mem::take(&mut self.methods));
+            }
+            if self.at(&TokenKind::Private) {
+                let message = "the methods of an interface are for all that can use it";
+                return Err(
+                    Diagnostic::error(self.peek().span, message).with_help("remove `private`")
+                );
+            }
+            if !self.method(owner)? {
+                return Err(self.unexpected("a method, as in `fn name(self)`"));
+            }
+            if matches!(self.peek().kind, TokenKind::Colon | TokenKind::LBrace) {
+                let message = "the methods of an interface have no body";
+                return Err(Diagnostic::error(self.peek().span, message)
+                    .with_help("each type that has the interface writes its own"));
+            }
+            self.end_of_line()?;
+        }
     }
 
     /// Parses a method if there is one here.
@@ -708,12 +776,14 @@ impl<'a> Parser<'a> {
         self.expect(&TokenKind::Enum)?;
         let name = self.name("an enum name")?;
         let types = self.type_names()?;
+        let interfaces = self.interfaces()?;
         let owner = owner_type(&name, &types);
         let variants = self.in_block(|parser, _| parser.variants(&owner))?;
         Ok(Enum {
             is_public,
             name,
             types,
+            interfaces,
             variants,
         })
     }
@@ -951,13 +1021,14 @@ impl<'a> Parser<'a> {
             }
         }
         let is_native = self.is_library && self.at(&TokenKind::Semicolon);
+        let has_body = !(is_native || is_foreign || self.in_interface);
         if is_foreign && self.at(&TokenKind::LBrace) {
             let message = "this function is defined in another language";
             return Err(Diagnostic::error(self.peek().span, message).with_help(
                 "to write one that C can call, put `extern \"C\"` before its `fn`, outside the block",
             ));
         }
-        let body = if is_native || is_foreign {
+        let body = if !has_body {
             Block {
                 statements: Vec::new(),
                 close: self.peek().span,
@@ -1652,6 +1723,7 @@ impl<'a> Parser<'a> {
                 TokenKind::Fn
                 | TokenKind::Struct
                 | TokenKind::Enum
+                | TokenKind::Interface
                 | TokenKind::Public
                 | TokenKind::Private
                 | TokenKind::Extern

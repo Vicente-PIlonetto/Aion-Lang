@@ -122,7 +122,7 @@ impl Checker<'_> {
     }
 
     /// The version of a function for these types, which may be new.
-    fn version(
+    pub(super) fn version(
         &mut self,
         id: GenericId,
         arguments: Vec<Type>,

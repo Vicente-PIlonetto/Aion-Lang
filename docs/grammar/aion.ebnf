@@ -41,14 +41,17 @@ type           = { "*" }, plain type ;                     (* "*" only at the lo
 plain type     = [ identifier, "." ], identifier, [ types ]
                | "[", type, ";", integer, "]" | "[", "]", type    (* only at the low level *)
                | "fn", [ type ], "(", [ type, { ",", type }, [ "," ] ], ")" ;    (* same *)
-struct         = [ visibility ], "struct", identifier, [ type names ], "{", { ";" },
+struct         = [ visibility ], "struct", identifier, [ type names ], [ interfaces ], "{", { ";" },
                  { ( field, field end | method ), { ";" } }, "}" ;
 type names     = "[", identifier, { ",", identifier }, "]" ;    (* of the types it takes *)
 types          = "[", type, { ",", type }, "]" ;
 field          = [ visibility ], identifier, ":", type ;
 field end      = "," | terminator ;
+interfaces     = "(", type, { ",", type }, [ "," ], ")" ;
+interface      = [ visibility ], "interface", identifier, "{", { ";" },
+                 { method without its block, terminator, { ";" } }, "}" ;
 method         = function ;    (* its first parameter is only "self", with no type *)
-enum           = [ visibility ], "enum", identifier, [ type names ], "{", { ";" },
+enum           = [ visibility ], "enum", identifier, [ type names ], [ interfaces ], "{", { ";" },
                  { ( variant, field end | method ), { ";" } }, "}" ;
 variant        = identifier, [ "(", value, { ",", value }, [ "," ], ")" ] ;
 value          = identifier, ":", type ;
@@ -130,9 +133,9 @@ program        = { ";" }, [ namespace, { ";" } ], { import, { ";" } },
                  { ( function | struct | enum | statement ), { ";" } }, end of file ;
 function       = [ visibility ], "fn", identifier, [ type names ], "(", [ parameters ], ")",
                  [ "->", type ], block ;
-struct         = [ visibility ], "struct", identifier, [ type names ], ":", indent,
+struct         = [ visibility ], "struct", identifier, [ type names ], [ interfaces ], ":", indent,
                  { ( field, field end | method ), { ";" } }, dedent ;
-enum           = [ visibility ], "enum", identifier, [ type names ], ":", indent,
+enum           = [ visibility ], "enum", identifier, [ type names ], [ interfaces ], ":", indent,
                  { ( variant, field end | method ), { ";" } }, dedent ;
 parameter      = identifier, [ ":", type ], [ default ] ;
 assignment     = place, ( "=" | "+=" | "-=" | "*=" | "/=" | "//=" | "%=" ), expression

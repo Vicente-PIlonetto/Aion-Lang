@@ -255,7 +255,7 @@ impl Checker<'_> {
                     .fields
                     .iter()
                     .any(|field| field.name.text == name.text);
-            if !is_field && self.method_of(id, &name.text).is_some() {
+            if !is_field && self.method_of(ty, &name.text).is_some() {
                 let text = &name.text;
                 self.diagnostics.push(
                     Diagnostic::error(name.span, format!("`{text}` is a method of `{shown}`"))

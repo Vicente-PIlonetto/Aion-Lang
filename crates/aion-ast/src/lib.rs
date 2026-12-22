@@ -41,6 +41,7 @@ pub struct Program {
     pub imports: Vec<Import>,
     pub structs: Vec<Struct>,
     pub enums: Vec<Enum>,
+    pub interfaces: Vec<Interface>,
     pub links: Vec<Link>,
     /// The `let` and `var` outside functions, which only low-level files have.
     pub variables: Vec<Stmt>,
@@ -144,6 +145,17 @@ pub struct Param {
     pub default: Option<Expr>,
 }
 
+/// Methods that several types have.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Interface {
+    /// Whether other files may use it.
+    pub is_public: bool,
+    pub name: Name,
+    /// Their bodies are empty and mean nothing. Each takes `self`, as a value of the
+    /// interface.
+    pub methods: Vec<Function>,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Struct {
     /// Whether other files may use it.
@@ -151,6 +163,8 @@ pub struct Struct {
     pub name: Name,
     /// The names of the types it takes, as in `struct Box[T]`.
     pub types: Vec<Name>,
+    /// The interfaces whose methods it says it has.
+    pub interfaces: Vec<TypeRef>,
     pub fields: Vec<Field>,
 }
 
@@ -169,6 +183,8 @@ pub struct Enum {
     pub name: Name,
     /// The names of the types it takes, as in `enum Maybe[T]`.
     pub types: Vec<Name>,
+    /// The interfaces whose methods it says it has.
+    pub interfaces: Vec<TypeRef>,
     pub variants: Vec<Variant>,
 }
 

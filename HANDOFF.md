@@ -45,6 +45,8 @@ Recorded as ADRs, linked from `ARCHITECTURE.md`. In addition:
   called with (ADR 0015). They are found together with the result types, in
   `check/results.rs` and `check/generics.rs`. Methods are functions with an
   `owner` (`check/methods.rs`), and an `any` is kept like an error.
+- So is a value of an interface. Its methods are functions made in `check/interfaces.rs`, which compare
+  that type with those in `boxed_types` and call the right method.
 - Structs and enums that take types are a `Template`, which has a version, an ordinary struct,
   for each combination (ADR 0032). `check/templates.rs` makes them and finds the types that calls
   leave out. While a version is checked, `type_arguments` tells what `T` is.

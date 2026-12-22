@@ -4,7 +4,7 @@
 use super::items::Item;
 use super::lists::parts;
 use super::{Checker, Type};
-use crate::hir::{self, StructId};
+use crate::hir;
 use aion_ast as ast;
 use aion_diagnostics::Span;
 
@@ -24,11 +24,23 @@ impl<'a> Checker<'a> {
         }
     }
 
-    pub(super) fn method_of(&self, id: StructId, name: &str) -> Option<Item> {
-        let found = &self.structs[id.0];
-        let methods = self
-            .methods
-            .get(&(found.module, found.name.text.as_str()))?;
+    /// The module and name of a type that can have methods.
+    pub(super) fn owner_of(&self, ty: Type) -> Option<(usize, &'a str)> {
+        match ty {
+            Type::Struct(id) => {
+                let found = &self.structs[id.0];
+                Some((found.module, &found.name.text))
+            }
+            Type::Interface(id) => {
+                let found = &self.interfaces[id.0];
+                Some((found.module, &found.declaration.name.text))
+            }
+            _ => None,
+        }
+    }
+
+    pub(super) fn method_of(&self, ty: Type, name: &str) -> Option<Item> {
+        let methods = self.methods.get(&self.owner_of(ty)?)?;
         methods.get(name).copied()
     }
 
@@ -52,16 +64,13 @@ impl<'a> Checker<'a> {
             return Some(None);
         };
         let pointee = self.pointed_struct(value.ty);
-        let method = match pointee.unwrap_or(value.ty) {
-            Type::Struct(id) => self.method_of(id, text).map(|item| (id, item)),
-            _ => None,
-        };
+        let owner = pointee.unwrap_or(value.ty);
         let receiver = ast::Expr {
             kind: ast::ExprKind::Name(RECEIVER.to_string()),
             span: base.span,
         };
         let waiting = self.receivers.len();
-        let Some((id, item)) = method else {
+        let Some(item) = self.method_of(owner, text) else {
             if parts(base).is_some() {
                 // It may be a list that changes, for which the variable matters.
                 self.diagnostics.truncate(errors);
@@ -73,8 +82,10 @@ impl<'a> Checker<'a> {
             self.receivers.truncate(waiting);
             return Some(called);
         };
-        if !self.is_public(item) && self.structs[id.0].module != self.module {
-            let shown = self.show(Type::Struct(id));
+        if !self.is_public(item)
+            && self.owner_of(owner).map(|(module, _)| module) != Some(self.module)
+        {
+            let shown = self.show(owner);
             self.error(
                 name.span,
                 format!("method `{text}` of `{shown}` is not public"),

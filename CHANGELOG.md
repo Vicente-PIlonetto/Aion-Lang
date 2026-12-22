@@ -6,6 +6,8 @@
 
 - `a, b = b, a + b` in high-level files gives values to several variables at once. All values are
   evaluated before any variable changes.
+- Interfaces: methods that several types have. A struct or enum names its interfaces, as in
+  `struct Circle(Shape)`, and a `list[Shape]` holds values of all of them.
 - Methods: functions inside a struct or enum that take `self`, at all levels, as in
   `fn area(self) -> float` and `fn float area(self)`. They are called with `circle.area()`.
 - `any`, a type that holds a value of any other type, at all levels: `fn any pick(n: int)`,

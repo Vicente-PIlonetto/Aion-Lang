@@ -76,6 +76,13 @@ impl Checker<'_> {
             }
             errors.push(((body.module, body.position), found));
         }
+        // Only now are all types known whose values became values of an interface.
+        for (index, function) in result.iter_mut().enumerate() {
+            let id = FunctionId(index);
+            if self.dispatchers.contains_key(&id) {
+                *function = self.check_work(Work::Function(id));
+            }
+        }
         errors.sort_by_key(|(place, _)| *place);
         for ((module, _), found) in errors {
             self.reported
@@ -145,7 +152,11 @@ impl Checker<'_> {
             }
             self.decides_late = false;
             if decided.is_empty() && added == self.bodies.len() {
-                return;
+                // They may need versions of the methods they call.
+                self.try_dispatchers();
+                if added == self.bodies.len() {
+                    return;
+                }
             }
             for (id, result) in decided {
                 self.signatures[id.0].result = result;
@@ -154,6 +165,15 @@ impl Checker<'_> {
                 if has_versions {
                     stack.push(Work::Function(id));
                 }
+            }
+        }
+    }
+
+    fn try_dispatchers(&mut self) {
+        for index in 0..self.bodies.len() {
+            let id = FunctionId(index);
+            if self.dispatchers.contains_key(&id) {
+                self.try_work(Work::Function(id));
             }
         }
     }

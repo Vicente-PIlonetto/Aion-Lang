@@ -10,7 +10,7 @@ use super::results::Body;
 use super::templates::{Declaration, TemplateId};
 use super::{Checker, MAIN, MARKER, Module, SELF, is_print};
 
-use crate::hir::{self, FunctionId, StructId, Type};
+use crate::hir::{self, FunctionId, InterfaceId, StructId, Type};
 use aion_ast as ast;
 use aion_diagnostics::{Diagnostic, Span};
 
@@ -34,6 +34,7 @@ pub(super) enum Item {
     Struct(StructId),
     /// A struct or enum that takes types.
     Template(TemplateId),
+    Interface(InterfaceId),
 }
 
 /// What names mean in a module, outside its functions.
@@ -145,6 +146,7 @@ impl<'a> Checker<'a> {
             _ => None,
         };
         self.for_each_module(Self::resolve_imports);
+        self.for_each_module(Self::resolve_interfaces);
         self.check_templates();
 
         // Ids follow the order of declaration.
@@ -170,6 +172,7 @@ impl<'a> Checker<'a> {
         for index in 0..self.generics.len() {
             self.generics[index].signature = self.resolve_signature(self.generics[index].body);
         }
+        self.for_each_module(Self::check_interfaces);
         main
     }
 
@@ -225,6 +228,9 @@ impl<'a> Checker<'a> {
                 self.declare_template(Declaration::Enum(declaration))
             };
             items.push((&declaration.name, item));
+        }
+        for declaration in &module.program.interfaces {
+            items.push((&declaration.name, self.declare_interface(declaration)));
         }
         // Of two items with one name, the second is the mistake.
         items.sort_by_key(|(name, _)| name.span.start);
@@ -343,6 +349,7 @@ impl<'a> Checker<'a> {
             let keyword = match item {
                 Item::Struct(id) => self.structs[id.0].noun(),
                 Item::Template(id) => self.templates[id.0].declaration.noun(),
+                Item::Interface(_) => "interface",
                 _ => "fn",
             };
             self.diagnostics.push(
@@ -364,6 +371,7 @@ impl<'a> Checker<'a> {
             Item::Memory(..) => true,
             Item::Struct(id) => self.structs[id.0].is_public,
             Item::Template(id) => self.templates[id.0].declaration.is_public(),
+            Item::Interface(id) => self.interfaces[id.0].declaration.is_public,
         }
     }
 
@@ -538,7 +546,10 @@ impl<'a> Checker<'a> {
         self.check_linkage(function, &params, result);
         let is_main = self.module == 0 && function.name.text == MAIN && function.owner.is_none();
         // High-level functions may leave the type for `check_functions` to find.
-        let is_pending = self.is_high() && function.result.is_none() && !is_main;
+        let is_pending = self.is_high()
+            && function.result.is_none()
+            && !is_main
+            && !self.is_dispatcher(function);
         if function.is_public {
             let user = format!("function `{}`", function.name.text);
             for (param, ty) in function.params.iter().zip(&params) {
@@ -615,15 +626,19 @@ impl<'a> Checker<'a> {
             self.diagnostics.truncate(errors);
             self.reject_private(ty, part, user);
         }
-        let Some(Type::Struct(id)) = ty.map(|ty| self.innermost(ty)) else {
-            return;
+        let (found, is_public, noun) = match ty.map(|ty| self.innermost(ty)) {
+            Some(Type::Struct(id)) => {
+                let found = &self.structs[id.0];
+                (found.name, found.is_public, found.noun())
+            }
+            Some(Type::Interface(id)) => {
+                let found = self.interfaces[id.0].declaration;
+                (&found.name, found.is_public, "interface")
+            }
+            _ => return,
         };
-        if self.structs[id.0].name.text != written.name.text {
-            return;
-        }
-        if !self.structs[id.0].is_public {
-            let name = &written.name.text;
-            let noun = self.structs[id.0].noun();
+        let name = &written.name.text;
+        if found.text == *name && !is_public {
             self.diagnostics.push(
                 Diagnostic::error(
                     written.name.span,
@@ -749,11 +764,12 @@ impl<'a> Checker<'a> {
             return None;
         };
         match item {
-            Item::Struct(_) if !ty.args.is_empty() => {
+            Item::Struct(_) | Item::Interface(_) if !ty.args.is_empty() => {
                 self.error(name.span, format!("`{}` takes no types", name.text));
                 None
             }
             Item::Struct(id) => Some(Type::Struct(id)),
+            Item::Interface(id) => Some(Type::Interface(id)),
             Item::Template(id) => {
                 let names = self.templates[id.0].declaration.types();
                 let types = self.given_types(name, names, &ty.args)?;
@@ -799,6 +815,15 @@ impl<'a> Checker<'a> {
             Type::String => "string".to_string(),
             Type::Error => "error".to_string(),
             Type::Any => "any".to_string(),
+            Type::Interface(id) => {
+                let found = &self.interfaces[id.0];
+                let name = &found.declaration.name.text;
+                if found.module == self.module {
+                    name.clone()
+                } else {
+                    format!("{}.{name}", self.modules[found.module].name)
+                }
+            }
             Type::Void => "void".to_string(),
             Type::List(id) => format!("{LIST}[{}]", self.show(self.lists[id.0])),
             Type::Map(id) => {

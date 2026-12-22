@@ -279,9 +279,7 @@ fn a_line_break_ends_a_path() {
     ] {
         assert_eq!(
             errors(&format!("{text}\nfn main() {{}}")),
-            [format!(
-                "expected a function, struct or enum, found {found}"
-            )],
+            [format!("expected a function or type, found {found}")],
             "{text}"
         );
     }
