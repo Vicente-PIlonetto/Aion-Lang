@@ -11,11 +11,14 @@ ROOT = HERE.parent.parent
 FILES = [
     "package.json", "README.md", "extension.js", "compiler.js",
     "language-configuration.json", "syntaxes/aion.tmLanguage.json",
+    "icons/aion.png", "icons/file-dark.svg", "icons/file-light.svg",
 ]
 TYPES = """<?xml version="1.0" encoding="utf-8"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
 <Default Extension="json" ContentType="application/json"/>
 <Default Extension="js" ContentType="application/javascript"/>
+<Default Extension="png" ContentType="image/png"/>
+<Default Extension="svg" ContentType="image/svg+xml"/>
 <Default Extension="md" ContentType="text/markdown"/>
 <Default Extension="txt" ContentType="text/plain"/>
 <Default Extension="vsixmanifest" ContentType="text/xml"/>
@@ -31,6 +34,7 @@ def manifest(package):
 <DisplayName>{escape(package["displayName"])}</DisplayName>
 <Description xml:space="preserve">{escape(package["description"])}</Description>
 <Categories>{escape(",".join(package["categories"]))}</Categories>
+<Icon>extension/icons/aion.png</Icon>
 <Properties>
 <Property Id="Microsoft.VisualStudio.Code.Engine" Value={quoteattr(package["engines"]["vscode"])}/>
 </Properties>
@@ -39,6 +43,7 @@ def manifest(package):
 <Dependencies/>
 <Assets>
 <Asset Type="Microsoft.VisualStudio.Code.Manifest" Path="extension/package.json" Addressable="true"/>
+<Asset Type="Microsoft.VisualStudio.Services.Icons.Default" Path="extension/icons/aion.png" Addressable="true"/>
 <Asset Type="Microsoft.VisualStudio.Services.Content.Details" Path="extension/README.md" Addressable="true"/>
 </Assets>
 </PackageManifest>

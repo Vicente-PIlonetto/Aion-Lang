@@ -41,7 +41,7 @@ DOCS = [
                       "lists", "structs", "enums", "modules", "errors"]),
     ("Syntax", ["levels", "syntax-high", "syntax-medium", "syntax-low"]),
     ("Reference", ["command-line", "grammar"]),
-    ("The project", ["name", "roadmap", "changelog", "decisions"]),
+    ("The project", ["name", "branding", "roadmap", "changelog", "decisions"]),
 ]
 LIBRARIES = [
     ("Start here", ["libraries"]),
@@ -352,7 +352,7 @@ def sources():
             pages[name] = (grammar_page(), "docs/grammar/aion.ebnf")
         elif name == "decisions":
             pages[name] = (decisions_page(), None)
-        elif name in ("roadmap", "changelog"):
+        elif name in ("roadmap", "changelog", "branding"):
             file = f"{name.upper()}.md"
             pages[name] = ((ROOT / file).read_text(encoding="utf-8"), file)
         else:
@@ -362,13 +362,14 @@ def sources():
     return pages
 
 
-LOGO = ('<svg viewBox="0 0 168 112" width="30" height="20" aria-hidden="true">'
-        '<g fill="currentColor"><rect x="70" width="28" height="28" rx="2"/>'
-        '<rect x="35" y="42" width="28" height="28" rx="2" opacity=".6"/>'
-        '<rect x="105" y="42" width="28" height="28" rx="2" opacity=".6"/>'
-        '<rect y="84" width="28" height="28" rx="2"/>'
-        '<rect x="70" y="84" width="28" height="28" rx="2" opacity=".6"/>'
-        '<rect x="140" y="84" width="28" height="28" rx="2"/></g></svg>')
+def logo():
+    """The emblem without its color, which follows the theme."""
+    text = (ROOT / "assets/branding/svg/aion-symbol-minimal.svg").read_text(encoding="utf-8")
+    text = text.replace('fill="#8BBCEA"', 'fill="currentColor"')
+    return text.replace('role="img" aria-label="AION"', 'width="28" height="28" aria-hidden="true"')
+
+
+LOGO = logo()
 
 
 def names_of(tab):

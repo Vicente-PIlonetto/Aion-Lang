@@ -4,6 +4,7 @@
 
 ### Added
 
+- The official logo, with icons for Windows, macOS, Linux and VS Code, and `BRANDING.md`.
 - `==` and `!=` for structs and enums, also inside lists, where `contains`, `find` and `remove`
   now accept them.
 - `+` and `+=` join lists.

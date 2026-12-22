@@ -3,6 +3,7 @@
 - Colors for AION code at the high, medium and low levels.
 - The errors of the compiler, shown as you type.
 - A button that runs the open file.
+- An icon for `.aion` files, in icon themes that have none for them.
 
 The extension needs the `aion` compiler, which has its own
 [installer](https://vicente-pilonetto.github.io/Aion-Lang/install.html). It looks for it in
