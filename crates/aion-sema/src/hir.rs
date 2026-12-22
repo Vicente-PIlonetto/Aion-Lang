@@ -320,6 +320,8 @@ pub enum Stmt {
     Loop {
         condition: Option<Expr>,
         body: Vec<Stmt>,
+        /// Runs after each round, also after one that `continue` ended.
+        step: Vec<Stmt>,
     },
     /// Runs the body with the variable set to each integer from `start` up to
     /// `end`, which is left out unless `inclusive`. Both are evaluated once
@@ -355,6 +357,9 @@ pub enum Stmt {
         error: LocalId,
         last: Vec<Stmt>,
     },
+    /// A variable that has no value yet. Nothing reads it before it gets one, except
+    /// through its address, where it is zero.
+    Declare(LocalId),
     /// Runs statements in order.
     Block(Vec<Stmt>),
     /// Releases what variables of a block have, as it ended. Some may never have had a
@@ -683,6 +688,14 @@ pub enum ArithOp {
     FloorDiv,
     /// The remainder of `FloorDiv`, with the sign of the right side.
     FloorRem,
+    BitAnd,
+    BitOr,
+    BitXor,
+    /// Drops the bits that leave the number. Shifts panic if the right side is negative or
+    /// not smaller than the number of bits.
+    ShiftLeft,
+    /// Keeps the sign of a signed integer.
+    ShiftRight,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

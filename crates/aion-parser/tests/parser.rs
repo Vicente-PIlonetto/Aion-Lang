@@ -116,6 +116,7 @@ fn show_block(block: &Block) -> String {
 
 fn show_stmt(s: &Stmt) -> String {
     match s {
+        Stmt::Declare { .. } | Stmt::ForSteps { .. } => unreachable!("no test shows these"),
         Stmt::Let {
             name,
             mutable,
@@ -149,7 +150,9 @@ fn show_stmt(s: &Stmt) -> String {
             let range = format!("{}{dots}{}", show(start), show(end));
             format!("for {} in {range} {}", name.text, show_block(body))
         }
-        Stmt::ForEach { name, list, body } => {
+        Stmt::ForEach {
+            name, list, body, ..
+        } => {
             format!("for {} in {} {}", name.text, show(list), show_block(body))
         }
         Stmt::Return { value: None, .. } => "return".to_string(),

@@ -90,7 +90,7 @@ impl<'a> Checker<'a> {
                 return None;
             }
             self.receivers.push(value);
-            let called = self.known_method(&receiver, name, args, span);
+            let called = self.known_method(&receiver, name, args, span, wanted);
             self.receivers.truncate(waiting);
             return Some(called);
         };

@@ -6,6 +6,18 @@
 
 - `a, b = b, a + b` in high-level files gives values to several variables at once. All values are
   evaluated before any variable changes.
+- `for i: i32 = 0; i < 10; i += 1 { }` below high level, also with `var`, several variables or parentheses.
+- `i++` and `i--` as statements below high level.
+- The operators `&`, `|`, `^`, `~`, `<<` and `>>` on integers, and `&=` and the like, at all levels.
+- `var x: i32` without a value. The compiler makes sure that it has one before it is read.
+- `fn i32 f(n: i32);` declares a function that the file defines later, as in C.
+- `var n: i32 = io.input("? ").parse()`: `parse` finds the type, also at medium level.
+- `for key, value in map`, and `for index, item in items`, which high-level files write as
+  `for index, item in enumerate(items)`.
+- Objects as errors: `raise NotFound(what: "x")`.
+- `x in items` and `x not in items` in high-level files, for lists, maps and strings.
+- High-level files pass their integers to other levels without converting them. A number that does not
+  fit is a panic.
 - `fn drop(self)` in a class runs by itself once nothing leads to an object, as to close what it has open.
 - Classes, at all levels. Variables share an object instead of copying it, and methods can change it:
   `self.count += 1`. A class can extend another one, replace its methods and call them with `super`,

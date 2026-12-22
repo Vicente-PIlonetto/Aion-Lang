@@ -190,6 +190,7 @@ impl<'a> Checker<'a> {
             self.generics[index].signature = self.resolve_signature(self.generics[index].body);
         }
         self.for_each_module(Self::check_interfaces);
+        self.for_each_module(Self::check_prototypes);
         self.find_replaced();
         self.check_drops();
         main
@@ -352,6 +353,43 @@ impl<'a> Checker<'a> {
             return;
         }
         self.names[self.module].imported.insert(&name.text, item);
+    }
+
+    /// Compares the functions declared without a body with those that have one.
+    fn check_prototypes(&mut self, module: &'a Module) {
+        for wanted in &module.program.prototypes {
+            let name = &wanted.name.text;
+            let item = self.names[self.module].items.get(name.as_str()).copied();
+            let Some(item @ (Item::Function(_) | Item::Generic(_))) = item else {
+                let message = format!("`{name}` is declared here, but nothing defines it");
+                self.diagnostics.push(
+                    Diagnostic::error(wanted.name.span, message)
+                        .with_help("write the function with its body in this file"),
+                );
+                continue;
+            };
+            let found = self.function_of(item);
+            let shown = |function: &ast::Function| {
+                let types = function.params.iter().map(|param| {
+                    let ty = param.ty.as_ref();
+                    ty.map_or("any".to_string(), |ty| ty.to_string())
+                });
+                let types: Vec<_> = types.collect();
+                let result = function.result.as_ref();
+                let result = result.map_or("void".to_string(), |ty| ty.to_string());
+                let end = if function.throws { " throws" } else { "" };
+                format!("fn {result} {name}({}){end}", types.join(", "))
+            };
+            let (wanted_text, found_text) = (shown(wanted), shown(found));
+            if wanted_text != found_text {
+                let message =
+                    format!("`{name}` is defined in another way than it is declared here");
+                self.diagnostics.push(
+                    Diagnostic::error(wanted.name.span, message)
+                        .with_help(format!("it is `{found_text}`, but this is `{wanted_text}`")),
+                );
+            }
+        }
     }
 
     fn already_defined(&mut self, name: &ast::Name) {

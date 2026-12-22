@@ -1556,7 +1556,7 @@ fn functions_that_can_fail_are_declared_below_the_high_level() {
         ("fn main() { try { throw \"b\" } catch { } }", vec![]),
         (
             "fn main() throws { throw 1 }",
-            vec!["an error is a `string`, struct or enum, but this is `int`"],
+            vec!["an error is a `string`, struct, enum or object, but this is `int`"],
         ),
         (
             "fn int g() throws { try { return 1 } catch { } }\nfn main() { }",
@@ -1720,7 +1720,7 @@ fn low_files_name_the_size_of_numbers() {
         ("println(1 as bool);", "cannot convert to `bool`"),
         (
             "println(\"1\".parse());",
-            "`parse` needs the type to convert to",
+            "nothing tells the type to convert to",
         ),
     ] {
         let found = errors(&format!("levelDefine: low\nfn main() throws {{ {body} }}"));
@@ -1951,7 +1951,7 @@ fn handlers_are_checked() {
         ("try { f() } catch Nope { }", vec!["unknown type `Nope`"]),
         (
             "try { f() } catch int as e { }",
-            vec!["`int` is not a struct or enum"],
+            vec!["`int` is not a struct, enum or class"],
         ),
         (
             "try { f() } catch A as e { e = A(x: 2) } catch { }",

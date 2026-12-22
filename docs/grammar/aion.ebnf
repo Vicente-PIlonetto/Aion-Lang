@@ -64,7 +64,8 @@ throw          = "throw", expression ;
 try            = "try", block,
                  ( catch, { catch }, [ "finally", block ] | "finally", block ) ;
 catch          = "catch", [ identifier | type, [ "as", identifier ] ], block ;
-declaration    = ( "let" | "var" ), identifier, [ ":", type ], "=", expression ;
+declaration    = ( "let" | "var" ), identifier, [ ":", type ], "=", expression
+               | "var", identifier, ":", type ;            (* gets its value later *)
 assignment     = place, ( "=" | "+=" | "-=" | "*=" | "/=" | "%=" ), expression ;
 place          = identifier, { ".", identifier | "[", expression, "]" } ;
                                      (* and at the low level also "*" and "(" *p ")" *)
@@ -73,7 +74,12 @@ if             = "if", expression, block, { "else", "if", expression, block },
                  [ "else", block ] ;
 while          = "while", expression, block ;
 loop           = "loop", block ;
-for            = "for", identifier, "in", expression, [ ( ".." | "..=" ), expression ], block ;
+for            = "for", identifier, "in", expression, [ ( ".." | "..=" ), expression ], block
+               | "for", identifier, ",", identifier, "in", expression, block
+               | "for", steps, block | "for", "(", steps, ")", block ;   (* not at the high level *)
+steps          = [ first, { ",", first } ], ";", [ expression ], ";", [ step, { ",", step } ] ;
+first          = [ "var" ], identifier, [ ":", type ], "=", expression ;
+step           = assignment | expression ;                 (* `i++` and `i--` are assignments *)
 
 match          = "match", expression, "{", { ";" }, { case, field end, { ";" } },
                  [ "else", case body, field end, { ";" } ], "}" ;
@@ -90,12 +96,16 @@ terminator     = ";" | ? line break ? | ? next token is "}" or end of file ? ;
 expression     = or ;
 or             = and, { "||", and } ;
 and            = comparison, { "&&", comparison } ;
-comparison     = sum, [ comparison operator, sum ] ;      (* does not chain *)
-comparison operator = "==" | "!=" | "<" | "<=" | ">" | ">=" ;
+comparison     = bits, [ comparison operator, bits ] ;    (* does not chain *)
+comparison operator = "==" | "!=" | "<" | "<=" | ">" | ">=" | [ "not" ], "in" ;   (* "in" only at the high level *)
+bits           = differing, { "|", differing } ;
+differing      = shared, { "^", shared } ;
+shared         = shift, { "&", shift } ;
+shift          = sum, { ( "<<" | ">>" ), sum } ;
 sum            = product, { ( "+" | "-" ), product } ;
 product        = converted, { ( "*" | "/" | "%" ), converted } ;
 converted      = unary, { "as", type } ;                  (* "as" only at the low level *)
-unary          = { "-" | "!" | "*" | "&" }, postfix ;      (* "*" and "&" only at the low level *)
+unary          = { "-" | "!" | "~" | "*" | "&" }, postfix ;      (* "*" and "&" only at the low level *)
 postfix        = primary, { ".", identifier, [ arguments ] | parse | "[", ( expression | slice ), "]"
                  | types, [ arguments ] } ;    (* as in "Maybe[int].None"; types only after the name of
                                                   what takes them, where "[" is no index *)

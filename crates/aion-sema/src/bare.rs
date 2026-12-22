@@ -128,11 +128,16 @@ impl Finder<'_> {
                 }
                 self.block(otherwise);
             }
-            Stmt::Loop { condition, body } => {
+            Stmt::Loop {
+                condition,
+                body,
+                step,
+            } => {
                 if let Some(condition) = condition {
                     self.expr(condition);
                 }
                 self.block(body);
+                self.block(step);
             }
             Stmt::For {
                 start, end, body, ..
@@ -148,7 +153,11 @@ impl Finder<'_> {
                     "return a number that says what happened",
                 );
             }
-            Stmt::PassOn(_) | Stmt::Release(_) | Stmt::Break | Stmt::Continue => {}
+            Stmt::PassOn(_)
+            | Stmt::Declare(_)
+            | Stmt::Release(_)
+            | Stmt::Break
+            | Stmt::Continue => {}
             Stmt::Try { body, handler, .. } => {
                 self.block(body);
                 self.block(handler);

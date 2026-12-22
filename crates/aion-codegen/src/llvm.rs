@@ -1029,8 +1029,13 @@ impl<'m, 'a> Body<'m, 'a> {
         }
     }
 
-    fn loop_statement(&mut self, condition: Option<&Expr>, body: &[Stmt]) {
+    fn loop_statement(&mut self, condition: Option<&Expr>, body: &[Stmt], step: &[Stmt]) {
         let next = self.label("loop");
+        let again = if step.is_empty() {
+            next.clone()
+        } else {
+            self.label("step")
+        };
         let end = self.label("endloop");
         self.jump(&next);
         self.start_block(next.clone());
@@ -1043,13 +1048,18 @@ impl<'m, 'a> Body<'m, 'a> {
 
         self.loops.push(LoopLabels {
             cleanups: self.cleanups.len(),
-            next: next.clone(),
+            next: again.clone(),
             end: end.clone(),
             has_break: false,
         });
         self.statements(body);
-        self.jump(&next);
+        self.jump(&again);
         let has_break = self.loops.pop().is_some_and(|labels| labels.has_break);
+        if !step.is_empty() {
+            self.start_block(again);
+            self.statements(step);
+            self.jump(&next);
+        }
         if condition.is_some() || has_break {
             self.start_block(end);
         }
@@ -1126,7 +1136,16 @@ impl<'m, 'a> Body<'m, 'a> {
                 branches,
                 otherwise,
             } => self.if_statement(branches, otherwise),
-            Stmt::Loop { condition, body } => self.loop_statement(condition.as_ref(), body),
+            Stmt::Loop {
+                condition,
+                body,
+                step,
+            } => self.loop_statement(condition.as_ref(), body, step),
+            Stmt::Declare(local) => {
+                self.release_places(&(local.0..local.0 + 1));
+                let ty = self.module.program.functions[self.function].locals[local.0].ty;
+                self.clear(&format!("%v{}", local.0), ty);
+            }
             Stmt::For {
                 variable,
                 start,
@@ -1318,6 +1337,10 @@ impl<'m, 'a> Body<'m, 'a> {
         if program.structs.iter().all(|found| found.drops.is_empty()) {
             return;
         }
+        self.release_places(locals);
+    }
+
+    fn release_places(&mut self, locals: &Range<usize>) {
         for (place, kind) in self.references.clone().into_iter().rev() {
             if locals.contains(&place.local) {
                 let slot = self.address(&place);
@@ -2581,6 +2604,11 @@ impl<'m, 'a> Body<'m, 'a> {
                             ArithOp::Mul => "fmul",
                             ArithOp::Div => "fdiv",
                             ArithOp::Rem => "frem",
+                            ArithOp::BitAnd
+                            | ArithOp::BitOr
+                            | ArithOp::BitXor
+                            | ArithOp::ShiftLeft
+                            | ArithOp::ShiftRight => unreachable!("only integers have bits"),
                         };
                         if instruction.ends_with('(') {
                             // For `f32` too: rounding the more exact result once more
@@ -3058,6 +3086,27 @@ impl<'m, 'a> Body<'m, 'a> {
             ArithOp::Mul => self.checked("mul", ty, lhs, rhs, span),
             ArithOp::Div => self.divide("div", ty, lhs, rhs, span),
             ArithOp::Rem => self.divide("rem", ty, lhs, rhs, span),
+            ArithOp::BitAnd | ArithOp::BitOr | ArithOp::BitXor => {
+                let name = match op {
+                    ArithOp::BitAnd => "and",
+                    ArithOp::BitOr => "or",
+                    _ => "xor",
+                };
+                let ty = llvm_type(Type::Int(ty));
+                self.assign(&format!("{name} {ty} {lhs}, {rhs}"))
+            }
+            ArithOp::ShiftLeft | ArithOp::ShiftRight => {
+                let name = match op {
+                    ArithOp::ShiftLeft => "shl",
+                    _ if ty.signed => "ashr",
+                    _ => "lshr",
+                };
+                let bits = ty.bits;
+                let ty = llvm_type(Type::Int(ty));
+                let is_wrong = self.assign(&format!("icmp uge {ty} {rhs}, {bits}"));
+                self.panic_if(&is_wrong, "shift by more bits than the number has", span);
+                self.assign(&format!("{name} {ty} {lhs}, {rhs}"))
+            }
             ArithOp::FloorDiv | ArithOp::FloorRem => {
                 let ty_name = llvm_type(Type::Int(ty));
                 if !ty.signed {

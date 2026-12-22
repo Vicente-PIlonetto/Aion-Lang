@@ -158,7 +158,7 @@ fn unknown_characters_are_reported() {
         error("a € b"),
         ("unexpected character `€`".into(), Span::new(2, 5))
     );
-    assert_eq!(error("a ~ b").0, "unexpected character `~`");
+    assert_eq!(error("a ? b").0, "unexpected character `?`");
 }
 
 #[test]

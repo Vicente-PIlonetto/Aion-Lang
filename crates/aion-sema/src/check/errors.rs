@@ -27,9 +27,16 @@ impl<'a> Checker<'a> {
                 kind: ExprKind::List(vec![error]),
                 span,
             },
+            // An object is kept like an error already.
+            (_, Type::Class(id)) => Expr {
+                ty: self.list_of(Type::Struct(id)),
+                kind: ExprKind::ToAny(Box::new(error)),
+                span,
+            },
             (_, ty) => {
                 let ty = self.show(ty);
-                let message = format!("an error is a `string`, struct or enum, but this is `{ty}`");
+                let message =
+                    format!("an error is a `string`, struct, enum or object, but this is `{ty}`");
                 let mut diagnostic = Diagnostic::error(error.span, message);
                 if self.has_text(error.ty) {
                     diagnostic = diagnostic.with_help("convert it with `string(...)`");
@@ -135,33 +142,47 @@ impl<'a> Checker<'a> {
                 otherwise.get_or_insert(statements);
                 continue;
             };
-            let list = ty.map(|ty| self.list_of(ty));
+            // How the values it is for are kept. Its own type is the first.
+            let lists = match ty {
+                None => Vec::new(),
+                Some(Type::Class(id)) => {
+                    let mut classes = self.descendants(id);
+                    classes.sort_by_key(|class| *class != id);
+                    let lists = classes.into_iter();
+                    lists.map(|id| self.list_of(Type::Struct(id))).collect()
+                }
+                Some(ty) => vec![self.list_of(ty)],
+            };
+            let lists = lists.into_iter().filter_map(|list| match list {
+                Type::List(id) => Some(id),
+                _ => None,
+            });
+            let lists: Vec<ListId> = lists.collect();
             let mut statements = Vec::new();
             let block = self.handler(name, ty, &handler.body, paths, |local| {
                 if let Some(ty) = ty {
                     statements.push(Stmt::Store {
                         local,
                         path: Vec::new(),
-                        value: Expr {
-                            kind: ExprKind::ErrorValue(whole),
-                            ty,
-                            span,
-                        },
+                        value: value_of(whole, ty, span),
                     });
                 }
                 None
             });
             statements.extend(block);
-            is_wrong |= list.is_none();
-            if let Some(Type::List(id)) = list {
-                if handled.contains(&id) {
+            is_wrong |= ty.is_none();
+            if let (Some(ty), Some(first)) = (ty, lists.first()) {
+                if handled.contains(first) {
                     self.error(span, "the errors of this type are already handled above");
                 }
-                handled.push(id);
-                let condition = Expr {
-                    kind: ExprKind::IsError(whole, id),
-                    ty: Type::Bool,
-                    span,
+                handled.extend(&lists);
+                let condition = match ty {
+                    Type::Class(id) => self.is_instance(whole, id),
+                    _ => Expr {
+                        kind: ExprKind::IsError(whole, *first),
+                        ty: Type::Bool,
+                        span,
+                    },
                 };
                 branches.push((condition, statements));
             }
@@ -217,13 +238,13 @@ impl<'a> Checker<'a> {
 
     fn handled_type(&mut self, ty: Option<Type>, span: Span) -> Option<Type> {
         let ty = ty?;
-        if matches!(ty, Type::Struct(_)) {
+        if matches!(ty, Type::Struct(_) | Type::Class(_)) {
             return Some(ty);
         }
         let shown = self.show(ty);
         let keyword = if self.is_high() { "except" } else { "catch" };
         self.diagnostics.push(
-            Diagnostic::error(span, format!("`{shown}` is not a struct or enum"))
+            Diagnostic::error(span, format!("`{shown}` is not a struct, enum or class"))
                 .with_help(format!("`{keyword} error` handles every error, as a text")),
         );
         None
@@ -332,6 +353,22 @@ fn read(local: LocalId, ty: Type, span: Span) -> Expr {
     }
 }
 
+/// What an error is, once its type is known.
+fn value_of(whole: LocalId, ty: Type, span: Span) -> Expr {
+    if matches!(ty, Type::Class(_)) {
+        return Expr {
+            kind: ExprKind::ToAny(Box::new(read(whole, Type::Error, span))),
+            ty,
+            span,
+        };
+    }
+    Expr {
+        kind: ExprKind::ErrorValue(whole),
+        ty,
+        span,
+    }
+}
+
 impl Failures {
     fn of(function: &Function) -> Self {
         let mut found = Self::default();
@@ -376,11 +413,16 @@ impl Failures {
                 }
                 self.statements(otherwise);
             }
-            Stmt::Loop { condition, body } => {
+            Stmt::Loop {
+                condition,
+                body,
+                step,
+            } => {
                 if let Some(condition) = condition {
                     self.expr(condition);
                 }
                 self.statements(body);
+                self.statements(step);
             }
             Stmt::For {
                 start, end, body, ..
@@ -416,7 +458,11 @@ impl Failures {
                 self.statements(last);
             }
             Stmt::Block(statements) => self.statements(statements),
-            Stmt::PassOn(_) | Stmt::Release(_) | Stmt::Break | Stmt::Continue => {}
+            Stmt::PassOn(_)
+            | Stmt::Declare(_)
+            | Stmt::Release(_)
+            | Stmt::Break
+            | Stmt::Continue => {}
             Stmt::Expr(expr) => self.expr(expr),
         }
     }

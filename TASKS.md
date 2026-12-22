@@ -90,11 +90,22 @@ ADR 0029 describes it.
 - [x] Interfaces (ADR 0035)
 - [ ] Interfaces that take types, and bounds on the types that functions take
 - [x] Classes and inheritance (ADR 0036)
-- [ ] Classes that take types and extend others, and objects as errors
+- [x] Objects as errors, and `in` and `not in` in high-level files
+- [x] `for` as in C, `++` and `--`, operators on bits, variables that get their value later, functions
+      declared before they are defined, `text.parse()`, and `for` with two variables (ADR 0038)
+- [x] High-level files pass their integers to functions of the other levels
+- [ ] Classes that take types and extend others
+- [ ] Algorithms at every level as tests and examples: sorting, graphs, text, numbers, dynamic
+      programming, and trees up to B-trees. What they need and high-level files do not have yet:
+      `[f(x) for x in items if ...]`, `a if c else b`, `**`, `a < b < c`, `T?` with `null`, `min`, `max`,
+      `abs`, `sum`, `sorted`, `round`, `ord`, `chr` and `zip`, the letters of a string, lists as conditions,
+      defaults for fields, and `println` with several values
+- [ ] Variables outside functions at all levels, apart from those of a function
+- [ ] The rest of classes: constructors, `private` and `protected`, `abstract`, functions of a class without
+      `self` (for factories), and constants of a class
 - [ ] Free objects that lead back to themselves
 - [x] Destructors: `fn drop(self)` of a class (ADR 0037)
 - [x] Release the variables of a block when it ends, below high level
-- [ ] Ownership that the compiler checks
 
 ## Tools
 

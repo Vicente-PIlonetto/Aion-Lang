@@ -70,6 +70,7 @@ fn parse_with_errors(
         stopped: false,
         owner: None,
         in_interface: false,
+        is_prototype: false,
         methods: Vec::new(),
     };
     let program = parser.program();
@@ -101,6 +102,8 @@ struct Parser<'a> {
     /// The type of `self` in the method being parsed.
     owner: Option<TypeRef>,
     /// Whether that is an interface, whose methods have no body.
+    /// Whether the function just parsed had no body, as the real one comes later.
+    is_prototype: bool,
     in_interface: bool,
     /// The methods of the struct or enum being parsed.
     methods: Vec<Function>,
@@ -332,7 +335,12 @@ impl<'a> Parser<'a> {
             }
             TokenKind::Fn => {
                 let function = self.function()?;
-                program.functions.push(function);
+                if std::mem::take(&mut self.is_prototype) {
+                    self.end_of_line()?;
+                    program.prototypes.push(function);
+                } else {
+                    program.functions.push(function);
+                }
             }
             TokenKind::Extern => self.external(program)?,
             TokenKind::Let | TokenKind::Var => {
@@ -1046,7 +1054,17 @@ impl<'a> Parser<'a> {
             }
         }
         let is_native = self.is_library && self.at(&TokenKind::Semicolon);
-        let has_body = !(is_native || is_foreign || self.in_interface);
+        let is_alone = {
+            let token = self.peek();
+            token.newline_before || matches!(token.kind, TokenKind::Semicolon | TokenKind::Eof)
+        };
+        // A `{` on the next line still starts the body.
+        self.is_prototype = is_alone
+            && !(is_native || is_foreign || self.in_interface || self.is_high())
+            && !self.at(&TokenKind::LBrace)
+            && self.owner.is_none()
+            && linkage == Linkage::Aion;
+        let has_body = !(is_native || is_foreign || self.in_interface || self.is_prototype);
         if is_foreign && self.at(&TokenKind::LBrace) {
             let message = "this function is defined in another language";
             return Err(Diagnostic::error(self.peek().span, message).with_help(
@@ -1546,6 +1564,20 @@ impl<'a> Parser<'a> {
         } else {
             None
         };
+        if let (Some(written), false) = (&ty, self.at(&TokenKind::Assign)) {
+            let token = self.peek();
+            let ends = token.newline_before
+                || matches!(token.kind, TokenKind::Semicolon | TokenKind::RBrace);
+            if ends && !mutable {
+                let message = format!("`{}` never gets a value", name.text);
+                return Err(Diagnostic::error(name.span, message)
+                    .with_help("give it one here, or declare it with `var` to do so later"));
+            }
+            if ends {
+                let ty = written.clone();
+                return Ok(Stmt::Declare { name, ty });
+            }
+        }
         self.expect(&TokenKind::Assign)?;
         Ok(Stmt::Let {
             name,
@@ -1553,6 +1585,133 @@ impl<'a> Parser<'a> {
             ty,
             value: self.expression()?,
         })
+    }
+
+    /// Whether `for` is followed by what it does first, as in C, and not by `in`.
+    fn at_steps(&self) -> bool {
+        let next = |after: usize| self.tokens.get(self.pos + after).map(|token| &token.kind);
+        match next(0) {
+            Some(TokenKind::Var | TokenKind::Let | TokenKind::Semicolon | TokenKind::LParen) => {
+                true
+            }
+            Some(TokenKind::Ident(_)) => matches!(
+                next(1),
+                Some(TokenKind::Assign | TokenKind::Colon | TokenKind::Semicolon)
+            ),
+            _ => false,
+        }
+    }
+
+    /// Parses `for i = 0; i < 10; i += 1 { }`, after `for`.
+    fn for_steps(&mut self) -> Parse<Stmt> {
+        let has_parens = self.eat(&TokenKind::LParen);
+        let mut first = Vec::new();
+        let is_declared = matches!(self.peek().kind, TokenKind::Var | TokenKind::Let);
+        if self.at(&TokenKind::Let) {
+            let message = "the variable of this `for` has to change";
+            let error = Diagnostic::error(self.peek().span, message);
+            self.diagnostics.push(error.with_help("use `var`"));
+        }
+        if is_declared {
+            first.push(self.declaration(true)?);
+        }
+        while !self.at(&TokenKind::Semicolon) {
+            if !first.is_empty() {
+                self.expect(&TokenKind::Comma)?;
+            }
+            let has_type = self.tokens[self.pos + 1].kind == TokenKind::Colon;
+            first.push(if is_declared || has_type {
+                self.pos -= 1;
+                self.declaration(true)?
+            } else {
+                self.assignment_or_expression()?
+            });
+        }
+        self.expect(&TokenKind::Semicolon)?;
+        let condition = if self.at(&TokenKind::Semicolon) {
+            None
+        } else {
+            Some(self.expression()?)
+        };
+        self.expect(&TokenKind::Semicolon)?;
+        let mut step = Vec::new();
+        while !matches!(self.peek().kind, TokenKind::LBrace | TokenKind::RParen) {
+            if !step.is_empty() {
+                self.expect(&TokenKind::Comma)?;
+            }
+            step.push(self.assignment_or_expression()?);
+        }
+        if has_parens {
+            self.expect(&TokenKind::RParen)?;
+        }
+        Ok(Stmt::ForSteps {
+            first,
+            condition,
+            step,
+            body: self.block()?,
+        })
+    }
+
+    /// Whether `++` or `--` comes next, and nothing after it that it could be a part of.
+    fn at_increment(&self) -> bool {
+        let [first, second, after, ..] = &self.tokens[self.pos..] else {
+            return false;
+        };
+        let is_pair = matches!(
+            (&first.kind, &second.kind),
+            (TokenKind::Plus, TokenKind::Plus) | (TokenKind::Minus, TokenKind::Minus)
+        );
+        let ends = matches!(
+            after.kind,
+            TokenKind::Semicolon
+                | TokenKind::Comma
+                | TokenKind::LBrace
+                | TokenKind::RBrace
+                | TokenKind::RParen
+                | TokenKind::Eof
+        );
+        !self.is_high()
+            && is_pair
+            && !first.newline_before
+            && first.span.end == second.span.start
+            && (after.newline_before || ends)
+    }
+
+    /// The operator of an assignment that comes next, and how many tokens it has.
+    fn assignment(&self) -> Option<(Option<BinaryOp>, usize)> {
+        let token = self.peek();
+        if token.newline_before {
+            return None;
+        }
+        if let Some(next) = self.tokens.get(self.pos + 1) {
+            let shift = match (&token.kind, &next.kind) {
+                (TokenKind::Lt, TokenKind::LtEq) => Some(BinaryOp::ShiftLeft),
+                (TokenKind::Gt, TokenKind::GtEq) => Some(BinaryOp::ShiftRight),
+                _ => None,
+            };
+            if shift.is_some() && token.span.end == next.span.start {
+                return Some((shift, 2));
+            }
+        }
+        assignment_operator(token).map(|op| (op, 1))
+    }
+
+    /// The binary operator that comes next, how tight it binds, and how many tokens it has.
+    fn binary_operator(&self) -> Option<(BinaryOp, u8, usize)> {
+        let token = self.peek();
+        if let Some(next) = self.tokens.get(self.pos + 1) {
+            if token.span.end == next.span.start {
+                match (&token.kind, &next.kind) {
+                    (TokenKind::Lt, TokenKind::Lt) => return Some((BinaryOp::ShiftLeft, 7, 2)),
+                    (TokenKind::Gt, TokenKind::Gt) => return Some((BinaryOp::ShiftRight, 7, 2)),
+                    (TokenKind::Lt, TokenKind::LtEq) | (TokenKind::Gt, TokenKind::GtEq) => {
+                        return None;
+                    }
+                    _ => {}
+                }
+            }
+        }
+        binary_op(&token.kind).map(|(op, power)| (op, power, 1))
     }
 
     /// Parses the rest of `a, b = b, a`, after the first variable.
@@ -1602,6 +1761,22 @@ impl<'a> Parser<'a> {
     fn assignment_or_expression(&mut self) -> Parse<Stmt> {
         let starts_with_name = matches!(self.peek().kind, TokenKind::Ident(_));
         let expr = self.expression()?;
+        if self.at_increment() {
+            let sign = self.bump();
+            let (op, span) = match sign.kind {
+                TokenKind::Plus => (BinaryOp::Add, sign.span),
+                _ => (BinaryOp::Sub, sign.span),
+            };
+            let end = self.bump().span;
+            return Ok(Stmt::Assign {
+                target: assigned(expr, starts_with_name)?,
+                op: Some(op),
+                value: Expr {
+                    kind: ExprKind::Int(1),
+                    span: span.to(end),
+                },
+            });
+        }
         let is_typed = self.is_high() && self.at(&TokenKind::Colon) && !self.peek().newline_before;
         if let (true, ExprKind::Name(text)) = (is_typed, &expr.kind) {
             let name = Name {
@@ -1609,7 +1784,11 @@ impl<'a> Parser<'a> {
                 span: expr.span,
             };
             self.bump();
-            let ty = Some(self.type_ref()?);
+            let ty = self.type_ref()?;
+            if self.peek().newline_before {
+                return Ok(Stmt::Declare { name, ty });
+            }
+            let ty = Some(ty);
             self.expect(&TokenKind::Assign)?;
             return Ok(Stmt::Let {
                 name,
@@ -1633,11 +1812,11 @@ impl<'a> Parser<'a> {
             let first = assigned(expr, starts_with_name)?;
             return self.together(first);
         }
-        let Some(op) = assignment_operator(self.peek()) else {
+        let Some((op, length)) = self.assignment() else {
             return Ok(Stmt::Expr(expr));
         };
         let target = assigned(expr, starts_with_name)?;
-        self.bump();
+        self.pos += length;
         Ok(Stmt::Assign {
             target,
             op,
@@ -1648,13 +1827,27 @@ impl<'a> Parser<'a> {
     /// Parses a `for` statement.
     fn for_statement(&mut self) -> Parse<Stmt> {
         self.bump();
+        if !self.is_high() && self.at_steps() {
+            return self.for_steps();
+        }
         let name = self.name("a variable name")?;
+        let second = if self.eat(&TokenKind::Comma) {
+            Some(self.name("a variable name")?)
+        } else {
+            None
+        };
+        if self.is_high() && self.at(&TokenKind::Assign) {
+            return Err(self
+                .unexpected("`in`")
+                .with_help(format!("to count, write `for {} in range(10)`", name.text)));
+        }
         self.expect(&TokenKind::In)?;
         let start = self.head()?;
         let inclusive = self.at(&TokenKind::DotDotEq);
-        if !inclusive && !self.at(&TokenKind::DotDot) {
+        if second.is_some() || !inclusive && !self.at(&TokenKind::DotDot) {
             return Ok(Stmt::ForEach {
                 name,
+                second,
                 list: start,
                 body: self.block()?,
             });
@@ -1806,7 +1999,14 @@ impl<'a> Parser<'a> {
             if token.newline_before && self.parens == 0 {
                 return Ok(lhs);
             }
-            let Some((op, power)) = binary_op(&token.kind) else {
+            let is_not_in =
+                token.kind == TokenKind::Not && self.tokens[self.pos + 1].kind == TokenKind::In;
+            let is_in = self.is_high() && (is_not_in || token.kind == TokenKind::In);
+            if self.at_increment() {
+                return Ok(lhs);
+            }
+            let operator = self.binary_operator();
+            let Some((op, power, length)) = operator.or(is_in.then_some(IS_IN)) else {
                 return Ok(lhs);
             };
             if power < min {
@@ -1828,8 +2028,22 @@ impl<'a> Parser<'a> {
             if self.operators > MAX_OPERATORS {
                 return Err(too_complex(token.span));
             }
-            self.bump();
+            let operator = token.span;
+            self.pos += if is_not_in { 2 } else { length };
             let rhs = self.expr(power + 1)?;
+            if is_in {
+                lhs = contains(lhs, rhs, operator);
+                if is_not_in {
+                    lhs = Expr {
+                        span: lhs.span,
+                        kind: ExprKind::Unary {
+                            op: UnaryOp::Not,
+                            operand: Box::new(lhs),
+                        },
+                    };
+                }
+                continue;
+            }
             lhs = Expr {
                 span: lhs.span.to(rhs.span),
                 kind: ExprKind::Binary {
@@ -1901,6 +2115,7 @@ impl<'a> Parser<'a> {
             TokenKind::Bang => Some(UnaryOp::Not),
             TokenKind::Star => Some(UnaryOp::Deref),
             TokenKind::Amp => Some(UnaryOp::Address),
+            TokenKind::Tilde => Some(UnaryOp::Flip),
             _ => None,
         };
         if matches!(op, Some(UnaryOp::Deref | UnaryOp::Address)) {
@@ -2040,7 +2255,7 @@ impl<'a> Parser<'a> {
                 continue;
             }
             let name = self.name("a name")?;
-            if self.level == Level::Low && name.text == "parse" && self.at(&TokenKind::Colon) {
+            if !self.is_high() && name.text == "parse" && self.at(&TokenKind::Colon) {
                 expr = self.parse_call(expr)?;
                 continue;
             }
@@ -2372,6 +2587,9 @@ fn assignment_operator(token: &Token) -> Option<Option<BinaryOp>> {
         TokenKind::SlashEq => Some(BinaryOp::Div),
         TokenKind::SlashSlashEq => Some(BinaryOp::FloorDiv),
         TokenKind::PercentEq => Some(BinaryOp::Rem),
+        TokenKind::AmpEq => Some(BinaryOp::BitAnd),
+        TokenKind::PipeEq => Some(BinaryOp::BitOr),
+        TokenKind::CaretEq => Some(BinaryOp::BitXor),
         _ => return None,
     })
 }
@@ -2388,14 +2606,48 @@ fn binary_op(kind: &TokenKind) -> Option<(BinaryOp, u8)> {
         TokenKind::LtEq => (BinaryOp::Le, COMPARISON),
         TokenKind::Gt => (BinaryOp::Gt, COMPARISON),
         TokenKind::GtEq => (BinaryOp::Ge, COMPARISON),
-        TokenKind::Plus => (BinaryOp::Add, 4),
-        TokenKind::Minus => (BinaryOp::Sub, 4),
-        TokenKind::Star => (BinaryOp::Mul, 5),
-        TokenKind::Slash => (BinaryOp::Div, 5),
-        TokenKind::SlashSlash => (BinaryOp::FloorDiv, 5),
-        TokenKind::Percent => (BinaryOp::Rem, 5),
+        // Unlike in C, comparisons bind less tight than these, as in Python and Rust.
+        TokenKind::Pipe => (BinaryOp::BitOr, 4),
+        TokenKind::Caret => (BinaryOp::BitXor, 5),
+        TokenKind::Amp => (BinaryOp::BitAnd, 6),
+        TokenKind::Plus => (BinaryOp::Add, 8),
+        TokenKind::Minus => (BinaryOp::Sub, 8),
+        TokenKind::Star => (BinaryOp::Mul, 9),
+        TokenKind::Slash => (BinaryOp::Div, 9),
+        TokenKind::SlashSlash => (BinaryOp::FloorDiv, 9),
+        TokenKind::Percent => (BinaryOp::Rem, 9),
         _ => return None,
     })
+}
+
+/// `in`, which stands for a call. Only how tight it binds matters.
+const IS_IN: (BinaryOp, u8, usize) = (BinaryOp::Eq, COMPARISON, 1);
+
+/// `items.contains(item)`, for `item in items`.
+fn contains(item: Expr, items: Expr, operator: Span) -> Expr {
+    let span = item.span.to(items.span);
+    let name = Name {
+        text: "contains".to_string(),
+        span: operator,
+    };
+    let args = vec![Arg {
+        name: None,
+        value: item,
+    }];
+    let kind = match short_path(&items) {
+        Some(path) => ExprKind::Call {
+            path,
+            callee: name,
+            types: Vec::new(),
+            args,
+        },
+        None => ExprKind::Method {
+            base: Box::new(items),
+            name,
+            args,
+        },
+    };
+    Expr { span, kind }
 }
 
 fn misplaced_level(span: Span) -> Diagnostic {

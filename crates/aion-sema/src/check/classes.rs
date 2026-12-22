@@ -425,6 +425,22 @@ impl<'a> Checker<'a> {
         }
     }
 
+    /// Whether what a variable holds is an object of this class or of one that extends it.
+    pub(super) fn is_instance(&mut self, local: LocalId, id: StructId) -> hir::Expr {
+        let mut found = self.is_exactly(local, id);
+        for class in self.descendants(id) {
+            if class != id {
+                let other = self.is_exactly(local, class);
+                found = hir::Expr {
+                    kind: ExprKind::Or(Box::new(found), Box::new(other)),
+                    ty: Type::Bool,
+                    span: Span::new(0, 0),
+                };
+            }
+        }
+        found
+    }
+
     /// Reads what a variable of type `from` holds as a value of `ty`, once it is known to
     /// be one.
     pub(super) fn unboxed(&self, local: LocalId, from: Type, ty: Type, span: Span) -> hir::Expr {

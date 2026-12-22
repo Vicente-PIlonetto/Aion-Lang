@@ -47,7 +47,10 @@ objects, 0.5 for memory and 0.6 for systems.
 ### 0.6 Objects
 
 - Generics, `any`, methods, interfaces and classes are done.
-- Destructors, and ownership that the compiler checks.
+- Destructors, objects as errors, the `for` of C and operators on bits are done.
+- Constructors, private and protected members, abstract classes, and functions of a class.
+- Variables outside functions at all levels.
+- What common algorithms need, each tested at the levels where people write it.
 
 ### 0.7 Runtime
 
@@ -70,6 +73,8 @@ objects, 0.5 for memory and 0.6 for systems.
 ### After the first stable version
 
 - Generated bindings and more languages.
+- Ownership that the compiler checks, for pointers at the low level. References are counted, so programs
+  do not need it to free memory.
 - [Vytra UI](https://github.com/Vicente-PIlonetto/VytraUI) as a module that comes with AION, for
   programs with windows on Windows, Linux and macOS.
 - `aionWeb`, a library that brings AION and Vytra UI to the web.

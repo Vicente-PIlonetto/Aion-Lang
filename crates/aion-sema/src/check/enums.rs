@@ -503,19 +503,7 @@ impl<'a> Checker<'a> {
     /// Whether the value in an `any` has this type.
     fn has_type(&mut self, kept: Subject, ty: Type) -> hir::Expr {
         if let Type::Class(id) = ty {
-            let mut found = None;
-            for class in self.descendants(id) {
-                let condition = self.is_exactly(kept.local, class);
-                found = Some(match found {
-                    Some(before) => hir::Expr {
-                        kind: hir::ExprKind::Or(Box::new(before), Box::new(condition)),
-                        ty: Type::Bool,
-                        span: Span::new(0, 0),
-                    },
-                    None => condition,
-                });
-            }
-            return found.expect("a class is one of its own");
+            return self.is_instance(kept.local, id);
         }
         let Type::List(list) = self.list_of(ty) else {
             unreachable!("it makes lists");

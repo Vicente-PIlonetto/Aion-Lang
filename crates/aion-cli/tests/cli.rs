@@ -2462,7 +2462,7 @@ fn the_name_std_belongs_to_the_library() {
             "a.aion",
             "levelDefine: medium\npublic fn string f(a: string) throws;\n"
         )]),
-        "error: expected `{`, found `;`"
+        "error: `f` is declared here, but nothing defines it"
     );
     // What the library reads can fail.
     assert_eq!(
@@ -5560,4 +5560,229 @@ close y
 close x
 "#;
     assert_eq!(output_without_leaks("drop_blocks", text), expected);
+}
+
+#[test]
+fn loops_as_in_c_and_bits_work() {
+    let dir = workdir("for_as_in_c");
+    std::fs::write(
+        dir.join("t.aion"),
+        r#"levelDefine: low
+import std.string
+import std.io
+fn i32 twice(n: i32)
+fn main() throws {
+    var x: i32
+    if twice(2) > 3 { x = 1 } else { x = 2 }
+    println(x)
+    for var i: i32 = 0; i < 10; i++ {
+        if i % 2 == 0 { continue }
+        if i > 6 { break }
+        print(i); print(" ")
+    }
+    println("")
+    for (var a: i32 = 0, b: i32 = 10; a < b; a++, b--) { print(a * b); print(" ") }
+    println("")
+    var k: u8
+    for k = 1; k != 0 && k < 128; k <<= 1 { print(k); print(",") }
+    println("")
+    println(0xF0 & 0x3C | 1); println(5 ^ 1); println(~5); println(-16 >> 2); println(1 + 2 << 3)
+    var bits: u8 = ~0
+    bits &= 0x0F; bits |= 0x80; bits ^= 1; bits >>= 1
+    println(bits)
+    for ;; { break }
+    var n: i32 = io.input("? ").parse()
+    println(n)
+    let m: [i32; 3] = [5, 6, 7]
+    for i, v in m { print(i); print("="); print(v); print(" ") }
+    println("")
+    let a: i32 = 1; let b: i32 = 3
+    println(a - -b); println(a<<b); println(a--b)
+}
+fn i32 twice(n: i32) { return n * 2 }
+"#,
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("fib.aion"),
+        r#"DefineLevel: low
+import std.string
+import std.io
+
+fn i128 fibonacci(n: i32);
+
+fn void main()throws{
+    var entrada: string = io.input("escolha a posição: ")
+    var posicao: i32 = entrada.parse::<i32>()
+    println("posição {posicao} da sequencia de fibonnaci: {fibonacci(posicao)}")
+}
+
+fn i128 fibonacci(n: i32){
+    var cout: i32
+    var x: i128 = 0
+    var z: i128 = 1
+
+    if (n % 2) == 0{
+        for cout = 2; cout != n; cout = cout + 2 {
+            x = x + z
+            z = x + z
+        }
+        return z;
+    }
+    else
+    {
+        for cout = 1; cout != n; cout = cout + 2 {
+            x = x + z
+            z = x + z
+        }
+            return x;
+    }
+}
+"#,
+    )
+    .unwrap();
+    let out = aion_with_input(&dir, &["run", "t.aion"], "42\n");
+    let expected = r#"1
+1 3 5 
+0 9 16 21 24 
+1,2,4,8,16,32,64,
+49
+4
+-6
+-4
+24
+71
+? 42
+0=5 1=6 2=7 
+4
+8
+4
+"#;
+    assert_eq!(stdout(&out), expected, "{}", stderr(&out));
+    let out = aion_with_input(&dir, &["run", "fib.aion"], "100\n");
+    let shown = stdout(&out);
+    assert!(
+        shown.ends_with(": 218922995834555169026\n"),
+        "{shown}{}",
+        stderr(&out)
+    );
+}
+
+#[test]
+fn high_level_files_use_other_levels_and_objects_as_errors() {
+    let lo = "levelDefine: low\npublic fn i32 half(x: i32) { return x / 2 }\n";
+    let text = r#"levelDefine: high
+import lo
+ages = {'ana': 3, 'bia': 5}
+for name, age in ages: println('{name} {age}')
+for name, age in ages.items(): println('{name} {age}')
+for i, name in enumerate(['x', 'y']): println('{i} {name}')
+x = 9
+y = lo.half(x)
+println(y + x)
+total: int
+total = y
+println(total | 16)
+if 'ana' in ages and 'z' not in ages: println('in')
+if 3 in [1, 2]: println('no')
+class NotFound:
+    what: string
+class Deep(NotFound):
+    n: int
+fn look(n: int):
+    if n == 1: raise Deep(what: 'one', n: 1)
+    if n == 2: raise NotFound(what: 'two')
+    raise 'other'
+for n in range(1, 4):
+    try: look(n)
+    except Deep as d: println('deep {d.n}')
+    except NotFound as e: println(e.what)
+    except e: println(e)
+text = 'hello'
+if 'ell' in text: println('text')
+raise Deep(what: 'end', n: 2)
+"#;
+    let out = with_files(
+        "levels_mixed",
+        &[("t.aion", text), ("lo.aion", lo)],
+        &["run", "t.aion"],
+    );
+    let expected = r#"ana 3
+bia 5
+ana 3
+bia 5
+0 x
+1 y
+13
+20
+in
+deep 1
+two
+other
+text
+"#;
+    assert_eq!(stdout(&out), expected, "{}", stderr(&out));
+    let error = "unhandled error: Deep(what: \"end\", n: 2) at t.aion:30:1\n";
+    assert_eq!(stderr(&out), error);
+    let text = "levelDefine: high\nimport lo\nx = 3000000000\nprintln(lo.half(x))\n";
+    let out = with_files(
+        "levels_fit",
+        &[("t.aion", text), ("lo.aion", lo)],
+        &["run", "t.aion"],
+    );
+    assert!(stderr(&out).contains("panic"), "{}", stderr(&out));
+}
+
+#[test]
+fn variables_need_a_value_before_they_are_read() {
+    let fine = "var x: i32; if 1 < 2 { x = 1 } else { return }; println(x)
+    var y: i32; loop { y = 4; break }; println(y)
+    var z: i32; let p: *i32 = &z; unsafe { println(*p) }; println(z)
+    for i in 0..2 { var s: string; s = \"a\"; println(s) }";
+    let text = format!("levelDefine: low\nimport std.string\nfn main() {{ {fine} }}\n");
+    assert_eq!(output_without_leaks("declare", &text), "1\n4\n0\n0\na\na\n");
+    let cases = [
+        ("var x: i32; println(x)", "`x` may not have a value yet"),
+        (
+            "var x: i32; if 1 < 2 { x = 1 }; println(x)",
+            "`x` may not have a value yet",
+        ),
+        (
+            "var x: i32; while 1 < 2 { x = 2 }; println(x)",
+            "`x` may not have a value yet",
+        ),
+        (
+            "var x: i32; for ;; { if 1 < 2 { break }; x = 1 }; println(x)",
+            "`x` may not have a value yet",
+        ),
+        (
+            "var x: i32; try { f(); x = 1 } catch { }; println(x)",
+            "`x` may not have a value yet",
+        ),
+        (
+            "for i in 0..2 { var x: i32; if i == 1 { println(x) }; x = 1 }",
+            "`x` may not have a value yet",
+        ),
+        ("var m: [i32; 2]; m[0] = 1", "`m` may not have a value yet"),
+        ("let x: i32", "`x` never gets a value"),
+        ("for i = 0; i < 3; i++ { }", "unknown name `i`"),
+        ("for let i: i32 = 0; i < 3; i++ { }", "has to change"),
+        (
+            "println(\"5\".parse())",
+            "nothing tells the type to convert to",
+        ),
+        ("let x: f64 = 1.0 & 2.0", "cannot be applied"),
+    ];
+    for (index, (body, message)) in cases.iter().enumerate() {
+        let text = format!(
+            "levelDefine: low\nimport std.string\nfn void f() throws {{ }}\nfn main() {{ {body} }}\n"
+        );
+        let shown = errors_with_files(&format!("declare_{index}"), &[("t.aion", &text)], "t.aion");
+        assert!(shown.contains(message), "{text}\n{shown}");
+        assert_eq!(shown.matches("error:").count(), 1, "{text}\n{shown}");
+    }
+    let text = "levelDefine: low\nfn i32 f(a: i32);\nfn void g();\nfn i32 f(a: u8) { return 1 }\nfn main() { }\n";
+    let shown = errors_with_files("prototypes", &[("t.aion", text)], "t.aion");
+    assert!(shown.contains("`f` is defined in another way"), "{shown}");
+    assert!(shown.contains("nothing defines it"), "{shown}");
 }

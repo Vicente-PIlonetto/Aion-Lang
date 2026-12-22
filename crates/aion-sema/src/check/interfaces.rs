@@ -294,6 +294,7 @@ impl<'a> Checker<'a> {
             || {
                 vec![Stmt::Loop {
                     condition: None,
+                    step: Vec::new(),
                     body: Vec::new(),
                 }]
             },

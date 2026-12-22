@@ -317,7 +317,7 @@ impl<'a> Checker<'a> {
         if let Some(called) = self.own_method(base, name, args, span, wanted) {
             return called;
         }
-        self.known_method(base, name, args, span)
+        self.known_method(base, name, args, span, wanted)
     }
 
     /// Checks a call of a method that the language has.
@@ -327,6 +327,7 @@ impl<'a> Checker<'a> {
         name: &ast::Name,
         args: &[ast::Arg],
         span: Span,
+        wanted: Option<Type>,
     ) -> Option<(hir::ExprKind, Type)> {
         let text = name.text.as_str();
         match text {
@@ -353,10 +354,24 @@ impl<'a> Checker<'a> {
                     .with_help("it changes the list, so write it as a statement of its own"),
             ),
             APPEND => self.needs_variable(name),
-            "parse" if self.is_low() => self.diagnostics.push(
-                Diagnostic::error(name.span, "`parse` needs the type to convert to")
-                    .with_help("write it, as in `text.parse::<i32>()`"),
-            ),
+            "parse" if !self.is_high() && args.is_empty() => {
+                let value = self.expr(base, None)?;
+                if value.ty != Type::String {
+                    let found = self.show(value.ty);
+                    let message = format!("`parse` converts a string, found `{found}`");
+                    self.error(value.span, message);
+                    return None;
+                }
+                let Some(ty) = wanted.filter(|ty| ty.is_number()) else {
+                    let ty = if self.is_low() { "i32" } else { "int" };
+                    self.diagnostics.push(
+                        Diagnostic::error(name.span, "nothing tells the type to convert to")
+                            .with_help(format!("write it, as in `text.parse::<{ty}>()`")),
+                    );
+                    return None;
+                };
+                return self.converted(value, ty);
+            }
             _ => {
                 if let Some(function) = self.callable_field(base, name) {
                     return self.call_pointer(function, args, span);
@@ -393,6 +408,121 @@ impl<'a> Checker<'a> {
         let ty = self.show(ty);
         self.error(name.span, format!("`{ty}` has no `{}`", name.text));
         None
+    }
+
+    /// Checks `for key, value in map` and `for index, item in items`. High-level files write
+    /// the second as in Python, with `enumerate(items)`.
+    pub(super) fn for_pairs(
+        &mut self,
+        (first, second): (&'a ast::Name, &'a ast::Name),
+        list: &ast::Expr,
+        body: &'a ast::Block,
+    ) -> Option<hir::Stmt> {
+        let span = list.span;
+        let mut is_counted = !self.is_high();
+        let mut whole = list;
+        let items;
+        if let ast::ExprKind::Call {
+            path, callee, args, ..
+        } = &list.kind
+        {
+            match (path.as_slice(), callee.text.as_str(), args.as_slice()) {
+                ([], "enumerate", [items]) if self.is_high() && !self.is_item("enumerate") => {
+                    is_counted = true;
+                    whole = &items.value;
+                }
+                ([_, ..], "items", []) => {
+                    items = expression(path);
+                    whole = &items;
+                }
+                _ => {}
+            }
+        }
+        let list = self.expr(whole, None);
+        let ty = list.as_ref().map(|list| list.ty);
+        let types = match ty {
+            Some(Type::Map(id)) => Some(self.maps[id.0]),
+            Some(ty) => match self.elements_of(ty) {
+                Some(element) if is_counted => Some((Type::INT, element)),
+                Some(_) => {
+                    self.diagnostics.push(
+                        Diagnostic::error(span, "a list gives one value at a time")
+                            .with_help("to count them too, write `enumerate(...)` around it"),
+                    );
+                    None
+                }
+                None => {
+                    let shown = self.show(ty);
+                    self.error(span, format!("cannot go through `{shown}` in pairs"));
+                    None
+                }
+            },
+            None => None,
+        };
+        let outer: Vec<_> = [first, second]
+            .iter()
+            .filter(|name| !self.scope.contains_key(name.text.as_str()))
+            .map(|name| name.text.as_str())
+            .collect();
+        let key = self.declare(first, LocalKind::Loop, types.map(|(key, _)| key));
+        let value = self.declare(second, LocalKind::Loop, types.map(|(_, value)| value));
+        let (body, _) = self.loop_body(body);
+        for name in outer {
+            self.scope.remove(name);
+        }
+        let (list, (key_type, value_type), key, value) = (list?, types?, key?, value?);
+
+        let expr = |kind, ty| hir::Expr { kind, ty, span };
+        let set = |local, value| hir::Stmt::Store {
+            local,
+            path: Vec::new(),
+            value,
+        };
+        let position = self.hidden(Type::INT);
+        let place = || Index {
+            value: Box::new(expr(hir::ExprKind::Local(position), Type::INT)),
+            from_end: false,
+        };
+        let mut statements = Vec::new();
+        let (values, mut rounds);
+        if let Type::Map(_) = list.ty {
+            let map = self.hidden(list.ty);
+            let read = || Box::new(expr(hir::ExprKind::Local(map), list.ty));
+            let (keys_type, values_type) = (self.list_of(key_type), self.list_of(value_type));
+            let keys = self.hidden(keys_type);
+            values = (self.hidden(values_type), values_type);
+            let part = |part, ty| expr(hir::ExprKind::Entries(read(), part), ty);
+            let (all_keys, all_values) = (
+                part(hir::MapPart::Keys, keys_type),
+                part(hir::MapPart::Values, values_type),
+            );
+            statements.push(set(map, list));
+            statements.push(set(keys, all_keys));
+            statements.push(set(values.0, all_values));
+            let next = Box::new(expr(hir::ExprKind::Local(keys), keys_type));
+            let next = expr(hir::ExprKind::Element(next, place()), key_type);
+            rounds = vec![set(key, next)];
+        } else {
+            values = (self.hidden(list.ty), list.ty);
+            statements.push(set(values.0, list));
+            rounds = vec![set(key, expr(hir::ExprKind::Local(position), Type::INT))];
+        }
+        let read = || Box::new(expr(hir::ExprKind::Local(values.0), values.1));
+        let next = expr(hir::ExprKind::Element(read(), place()), value_type);
+        rounds.push(set(value, next));
+        rounds.extend(body);
+        statements.push(hir::Stmt::For {
+            variable: position,
+            start: expr(hir::ExprKind::Int(0), Type::INT),
+            end: expr(hir::ExprKind::Length(read()), Type::INT),
+            inclusive: false,
+            body: rounds,
+        });
+        Some(hir::Stmt::Block(statements))
+    }
+
+    fn is_item(&self, name: &str) -> bool {
+        self.item_named(name).is_some() || self.scope.contains_key(name)
     }
 
     /// Checks `items.contains(x)` and `items.find(x)`.

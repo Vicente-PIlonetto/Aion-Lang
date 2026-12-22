@@ -46,6 +46,8 @@ pub struct Program {
     /// The `let` and `var` outside functions, which only low-level files have.
     pub variables: Vec<Stmt>,
     pub functions: Vec<Function>,
+    /// Functions without a body, which say what one that comes later looks like.
+    pub prototypes: Vec<Function>,
 }
 
 /// A name together with where it was written.
@@ -337,6 +339,18 @@ pub enum Stmt {
         ty: Option<TypeRef>,
         value: Expr,
     },
+    /// `var x: i32`, which gets its value later.
+    Declare {
+        name: Name,
+        ty: TypeRef,
+    },
+    /// `for i = 0; i < 10; i += 1 { }`
+    ForSteps {
+        first: Vec<Stmt>,
+        condition: Option<Expr>,
+        step: Vec<Stmt>,
+        body: Block,
+    },
     Assign {
         target: Place,
         /// The operator of a compound assignment such as `+=`.
@@ -374,6 +388,9 @@ pub enum Stmt {
     /// `for name in list`.
     ForEach {
         name: Name,
+        /// The variable for the values of a map, or for the elements of a list, whose
+        /// position `name` then has.
+        second: Option<Name>,
         list: Expr,
         body: Block,
     },
@@ -566,6 +583,8 @@ pub enum UnaryOp {
     Deref,
     /// `&x`, a pointer to a variable or to a part of one.
     Address,
+    /// `~x`, which changes every bit.
+    Flip,
 }
 
 impl UnaryOp {
@@ -575,6 +594,7 @@ impl UnaryOp {
             UnaryOp::Not => "!",
             UnaryOp::Deref => "*",
             UnaryOp::Address => "&",
+            UnaryOp::Flip => "~",
         }
     }
 }
@@ -596,12 +616,22 @@ pub enum BinaryOp {
     Ge,
     And,
     Or,
+    BitAnd,
+    BitOr,
+    BitXor,
+    ShiftLeft,
+    ShiftRight,
 }
 
 impl BinaryOp {
     pub fn symbol(self) -> &'static str {
         match self {
             BinaryOp::Add => "+",
+            BinaryOp::BitAnd => "&",
+            BinaryOp::BitOr => "|",
+            BinaryOp::BitXor => "^",
+            BinaryOp::ShiftLeft => "<<",
+            BinaryOp::ShiftRight => ">>",
             BinaryOp::Sub => "-",
             BinaryOp::Mul => "*",
             BinaryOp::Div => "/",

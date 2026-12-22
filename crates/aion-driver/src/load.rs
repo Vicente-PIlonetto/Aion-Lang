@@ -281,16 +281,20 @@ impl Loader {
     }
 }
 
-/// Whether a file is at the high level and has something like `text.upper()`.
+/// Whether a file is at the high level and has something like `text.upper()` or
+/// `part in text`.
 fn calls_methods(text: &str) -> bool {
     let lexed = aion_lexer::lex(text);
     lexed.level == Level::High
         && lexed.tokens.windows(3).any(|tokens| {
-            matches!(
-                [&tokens[0].kind, &tokens[1].kind, &tokens[2].kind],
-                [TokenKind::Dot, TokenKind::Ident(name), TokenKind::LParen]
-                    if aion_sema::STRING_METHODS.contains(&name.as_str())
-            )
+            let is_for = matches!(tokens[0].kind, TokenKind::For | TokenKind::Comma)
+                && matches!(tokens[1].kind, TokenKind::Ident(_));
+            tokens[2].kind == TokenKind::In && !is_for
+                || matches!(
+                    [&tokens[0].kind, &tokens[1].kind, &tokens[2].kind],
+                    [TokenKind::Dot, TokenKind::Ident(name), TokenKind::LParen]
+                        if aion_sema::STRING_METHODS.contains(&name.as_str())
+                )
         })
 }
 

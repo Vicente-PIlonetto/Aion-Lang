@@ -6,6 +6,7 @@ mod enums;
 mod errors;
 mod foreign;
 mod generics;
+mod given;
 mod globals;
 mod interfaces;
 mod items;
@@ -488,6 +489,7 @@ impl<'a> Checker<'a> {
         self.has_finally = false;
         self.in_unsafe = function.is_unsafe;
 
+        let errors = self.diagnostics.len();
         let (statements, completes) = self.block(&function.body);
         self.finish_result(function);
         let result = self.result.unwrap_or(Type::Void);
@@ -499,6 +501,16 @@ impl<'a> Checker<'a> {
                 function.body.close,
                 format!("function `{name}` can end without returning `{result}`"),
             );
+        }
+        if self.diagnostics.len() == errors {
+            for (local, span) in given::uses_without_value(&statements) {
+                let name = &self.locals[local.0].name;
+                let message = format!("`{name}` may not have a value yet");
+                self.diagnostics
+                    .push(Diagnostic::error(span, message).with_help(
+                        "give it one where it is declared, or on every way that leads here",
+                    ));
+            }
         }
         let kept_result = (self.has_finally && result != Type::Void).then(|| self.hidden(result));
         hir::Function {
@@ -612,6 +624,7 @@ impl<'a> Checker<'a> {
                 | ast::Stmt::Loop { .. }
                 | ast::Stmt::For { .. }
                 | ast::Stmt::ForEach { .. }
+                | ast::Stmt::ForSteps { .. }
                 | ast::Stmt::Match { .. }
                 | ast::Stmt::Try { .. }
                 | ast::Stmt::Unsafe(_)
@@ -671,6 +684,7 @@ impl<'a> Checker<'a> {
                 let statement = condition.map(|condition| hir::Stmt::Loop {
                     condition: Some(condition),
                     body,
+                    step: Vec::new(),
                 });
                 (statement, true)
             }
@@ -679,6 +693,7 @@ impl<'a> Checker<'a> {
                 let statement = hir::Stmt::Loop {
                     condition: None,
                     body,
+                    step: Vec::new(),
                 };
                 (Some(statement), has_break)
             }
@@ -693,7 +708,21 @@ impl<'a> Checker<'a> {
                 // The range may be empty.
                 (statement, true)
             }
-            ast::Stmt::ForEach { name, list, body } => (self.for_each(name, list, body), true),
+            ast::Stmt::ForEach {
+                name,
+                second: Some(second),
+                list,
+                body,
+            } => (self.for_pairs((name, second), list, body), true),
+            ast::Stmt::ForEach {
+                name, list, body, ..
+            } => (self.for_each(name, list, body), true),
+            ast::Stmt::ForSteps {
+                first,
+                condition,
+                step,
+                body,
+            } => self.for_as_in_c(first, condition.as_ref(), step, body),
             ast::Stmt::Match {
                 subject,
                 cases,
@@ -734,10 +763,61 @@ impl<'a> Checker<'a> {
             // Only the block around it knows what comes before.
             ast::Stmt::Defer(_) => unreachable!("handled with the block it is in"),
             ast::Stmt::Let { .. }
+            | ast::Stmt::Declare { .. }
             | ast::Stmt::Assign { .. }
             | ast::Stmt::Together(_)
             | ast::Stmt::Expr(_) => (self.simple_statement(statement), true),
         }
+    }
+
+    /// Checks `for i = 0; i < 10; i += 1`. Also returns whether it can end.
+    fn for_as_in_c(
+        &mut self,
+        first: &'a [ast::Stmt],
+        condition: Option<&'a ast::Expr>,
+        step: &'a [ast::Stmt],
+        body: &'a ast::Block,
+    ) -> (Option<hir::Stmt>, bool) {
+        let outer = self.declared.len();
+        let mut statements = Vec::new();
+        for statement in first {
+            if let ast::Stmt::Assign { target, .. } = statement {
+                let name = &target.variable;
+                if !self.scope.contains_key(name.text.as_str()) {
+                    let text = &name.text;
+                    let ty = if self.is_low() { "i32" } else { "int" };
+                    self.diagnostics.push(
+                        Diagnostic::error(name.span, format!("unknown name `{text}`")).with_help(
+                            format!("declare it here, as in `for {text}: {ty} = 0; ...`"),
+                        ),
+                    );
+                    self.declare(name, LocalKind::Var, None);
+                    continue;
+                }
+            }
+            statements.extend(self.simple_statement(statement));
+        }
+        let is_endless = condition.is_none();
+        let condition = condition.map(|condition| self.condition(condition));
+        let (body, has_break) = self.loop_body(body);
+        let step = step.iter();
+        let step = step.filter_map(|statement| self.simple_statement(statement));
+        let step = step.collect();
+        for name in self.declared.drain(outer..) {
+            self.scope.remove(name);
+        }
+        let completes = !is_endless || has_break;
+        let condition = match condition {
+            Some(None) => return (None, completes),
+            Some(condition) => condition,
+            None => None,
+        };
+        statements.push(hir::Stmt::Loop {
+            condition,
+            body,
+            step,
+        });
+        (Some(hir::Stmt::Block(statements)), completes)
     }
 
     /// Checks a `for` over the numbers from one to another.
@@ -867,6 +947,11 @@ impl<'a> Checker<'a> {
                     path: Vec::new(),
                     value: value?,
                 })
+            }
+            ast::Stmt::Declare { name, ty } => {
+                let ty = self.value_type(ty);
+                self.declare(name, LocalKind::Var, ty)
+                    .map(hir::Stmt::Declare)
             }
             ast::Stmt::Assign {
                 target,
@@ -1193,6 +1278,10 @@ impl<'a> Checker<'a> {
         let (value, wanted) = (value?, wanted?);
         if self.fits_in(value.ty, wanted) {
             return Some(self.boxed(value, wanted));
+        }
+        if self.is_high() && matches!((value.ty, wanted), (Type::Int(_), Type::Int(_))) {
+            // It panics if the number does not fit.
+            return Some(as_integer(value, wanted));
         }
         if value.ty != wanted {
             let found = value.ty;
@@ -1545,6 +1634,20 @@ impl<'a> Checker<'a> {
             (UnaryOp::Neg, ty @ (Type::Int(IntType { signed: true, .. }) | Type::Float(_))) => {
                 Some((hir::ExprKind::Neg(Box::new(operand)), ty))
             }
+            (UnaryOp::Flip, ty @ Type::Int(int)) => {
+                let all = if int.signed || int.bits == 128 {
+                    -1
+                } else {
+                    (1i128 << int.bits) - 1
+                };
+                let all = hir::Expr {
+                    kind: hir::ExprKind::Int(all),
+                    ty,
+                    span,
+                };
+                let (operand, all) = (Box::new(operand), Box::new(all));
+                Some((hir::ExprKind::Arith(ArithOp::BitXor, operand, all), ty))
+            }
             (UnaryOp::Not, Type::Bool) => Some((hir::ExprKind::Not(Box::new(operand)), Type::Bool)),
             (_, ty) => {
                 let symbol = op.symbol();
@@ -1575,6 +1678,11 @@ impl<'a> Checker<'a> {
                 | BinaryOp::Div
                 | BinaryOp::FloorDiv
                 | BinaryOp::Rem
+                | BinaryOp::BitAnd
+                | BinaryOp::BitOr
+                | BinaryOp::BitXor
+                | BinaryOp::ShiftLeft
+                | BinaryOp::ShiftRight
         );
         if op == BinaryOp::Div && self.is_high() {
             // Any two numbers divide, so neither side adapts to the other, except to keep
@@ -1627,6 +1735,10 @@ impl<'a> Checker<'a> {
                 }
             }
             (_, ty) if is_equality && ty.is_boxed() => (self.expect(Some(lhs), Some(ty))?, rhs),
+            // At the high level there is one kind of integer, whatever other files use.
+            (left @ Type::Int(_), right @ Type::Int(_)) if left != right && self.is_high() => {
+                (as_integer(lhs, Type::INT), as_integer(rhs, Type::INT))
+            }
             _ => (lhs, rhs),
         };
         let (lhs, rhs) = (Box::new(lhs), Box::new(rhs));
@@ -1635,6 +1747,7 @@ impl<'a> Checker<'a> {
         let ty = lhs.ty;
         let is_same = lhs.ty == rhs.ty;
         let numbers = is_same && ty.is_number();
+        let integers = is_same && matches!(ty, Type::Int(_));
         let comparable = is_same && ty != Type::Void;
 
         if is_same && self.has_strings(ty) && matches!(op, BinaryOp::Eq | BinaryOp::Ne) {
@@ -1665,6 +1778,11 @@ impl<'a> Checker<'a> {
             (BinaryOp::Rem, _) if numbers && is_high => arith(ArithOp::FloorRem, lhs, rhs),
             (BinaryOp::Div, _) if numbers => arith(ArithOp::Div, lhs, rhs),
             (BinaryOp::Rem, _) if numbers => arith(ArithOp::Rem, lhs, rhs),
+            (BinaryOp::BitAnd, _) if integers => arith(ArithOp::BitAnd, lhs, rhs),
+            (BinaryOp::BitOr, _) if integers => arith(ArithOp::BitOr, lhs, rhs),
+            (BinaryOp::BitXor, _) if integers => arith(ArithOp::BitXor, lhs, rhs),
+            (BinaryOp::ShiftLeft, _) if integers => arith(ArithOp::ShiftLeft, lhs, rhs),
+            (BinaryOp::ShiftRight, _) if integers => arith(ArithOp::ShiftRight, lhs, rhs),
             (BinaryOp::Eq, _) if comparable => compare(CompareOp::Eq, lhs, rhs),
             (BinaryOp::Ne, _) if comparable => compare(CompareOp::Ne, lhs, rhs),
             (BinaryOp::Lt, _) if numbers => compare(CompareOp::Lt, lhs, rhs),
@@ -2203,10 +2321,22 @@ fn fits(magnitude: u128, negative: bool, ty: Type) -> bool {
     magnitude <= limit
 }
 
+/// The same integer as another type of integer.
+fn as_integer(value: hir::Expr, ty: Type) -> hir::Expr {
+    if value.ty == ty {
+        return value;
+    }
+    hir::Expr {
+        span: value.span,
+        kind: hir::ExprKind::Convert(Box::new(value)),
+        ty,
+    }
+}
+
 /// The variable that a declaration or assignment is about.
 fn variable_of(statement: &ast::Stmt) -> &ast::Name {
     match statement {
-        ast::Stmt::Let { name, .. } => name,
+        ast::Stmt::Let { name, .. } | ast::Stmt::Declare { name, .. } => name,
         ast::Stmt::Assign { target, .. } => &target.variable,
         _ => unreachable!("only these have a variable"),
     }
@@ -2219,7 +2349,7 @@ fn literal_type(expr: &ast::Expr, is_high: bool) -> Option<Type> {
         ast::ExprKind::Int(_) => Some(Type::INT),
         ast::ExprKind::Float(_) => Some(Type::FLOAT),
         ast::ExprKind::Unary {
-            op: UnaryOp::Neg,
+            op: UnaryOp::Neg | UnaryOp::Flip,
             operand,
         } => literal_type(operand, is_high),
         ast::ExprKind::Binary {
@@ -2229,7 +2359,12 @@ fn literal_type(expr: &ast::Expr, is_high: bool) -> Option<Type> {
                 | BinaryOp::Mul
                 | BinaryOp::Div
                 | BinaryOp::FloorDiv
-                | BinaryOp::Rem),
+                | BinaryOp::Rem
+                | BinaryOp::BitAnd
+                | BinaryOp::BitOr
+                | BinaryOp::BitXor
+                | BinaryOp::ShiftLeft
+                | BinaryOp::ShiftRight),
             lhs,
             rhs,
         } => match (literal_type(lhs, is_high)?, literal_type(rhs, is_high)?) {
