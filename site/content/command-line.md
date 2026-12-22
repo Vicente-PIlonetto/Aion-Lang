@@ -8,7 +8,9 @@
 | `aion build main.aion -o app` | Writes the executable to `app` |
 | `aion build main.aion --emit-llvm` | Prints the LLVM IR instead of building |
 | `aion check main.aion` | Reports errors without building |
-| `aion --version` | Shows the version |
+| `aion` | Shows the version, your system and the commands |
+| `aion about` | Shows the version, your system, the license and links |
+| `aion --version` | Shows only the version, for scripts |
 | `aion --help` | Shows the commands |
 
 Give the main file only. The compiler finds the files it [imports](modules.md).
@@ -27,6 +29,9 @@ Give the main file only. The compiler finds the files it [imports](modules.md).
 ## Environment
 
 `AION_CLANG` names the clang to use. Without it, the compiler looks for `clang` in your `PATH`.
+
+`NO_COLOR`, with any value, turns off the colors of `aion` and `aion about`. They also stay off
+when the output goes to a file or another program.
 
 ## Options of `check`
 

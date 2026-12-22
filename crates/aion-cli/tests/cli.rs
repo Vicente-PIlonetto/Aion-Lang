@@ -742,6 +742,28 @@ fn help_and_version() {
 }
 
 #[test]
+fn welcome_and_about() {
+    let dir = workdir("welcome");
+    let system = format!("{} {}", std::env::consts::OS, std::env::consts::ARCH);
+    for args in [&[][..], &["about"]] {
+        let out = aion(&dir, args);
+        assert!(out.status.success());
+        assert_eq!(stderr(&out), "");
+        let text = stdout(&out);
+        for part in [
+            "One language. Every level.",
+            env!("CARGO_PKG_VERSION"),
+            &system,
+        ] {
+            assert!(text.contains(part), "{text}");
+        }
+        // The output of the tests is not a terminal.
+        assert!(text.is_ascii() && !text.contains('\x1b'), "{text}");
+    }
+    assert_eq!(aion(&dir, &["about", "it"]).status.code(), Some(2));
+}
+
+#[test]
 fn strings_can_be_built_at_run_time() {
     let body = r#"let name = "Ana"
     var s = "Olá, " + name + "!"

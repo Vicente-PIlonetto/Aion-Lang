@@ -1,5 +1,7 @@
 //! The `aion` command line tool.
 
+mod welcome;
+
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -12,6 +14,7 @@ Usage:
   aion build <file> --emit-llvm   Print the generated LLVM IR instead
   aion run <file> [arguments]     Compile and run with these arguments
   aion check <file> [options]     Report errors without compiling
+  aion about                      Show the version, system and links
 
 Options:
   -o <path>       Where to write the executable (default: build/<name>)
@@ -23,6 +26,7 @@ Options:
 
 Environment:
   AION_CLANG      The clang to use (default: clang)
+  NO_COLOR        Turns off the colors of `aion` and `aion about`
 ";
 
 /// Commands of the planned tool. Naming them gives a better error than
@@ -33,6 +37,8 @@ const PLANNED: &[&str] = &[
 ];
 
 enum Command {
+    Welcome,
+    About,
     Help,
     Version,
     Build {
@@ -96,7 +102,7 @@ fn usage_error(message: &str) -> ExitCode {
 
 fn parse_args(args: &[String]) -> Result<Command, String> {
     let Some((command, rest)) = args.split_first() else {
-        return Ok(Command::Help);
+        return Ok(Command::Welcome);
     };
     match command.as_str() {
         "-h" | "--help" | "help" => Ok(Command::Help),
@@ -111,6 +117,10 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
             })
         }
         "check" => parse_check(rest),
+        "about" => match rest.first() {
+            None => Ok(Command::About),
+            Some(extra) => Err(format!("unexpected argument `{extra}`")),
+        },
         name if PLANNED.contains(&name) => {
             Err(format!("`aion {name}` is planned but not implemented yet"))
         }
@@ -182,6 +192,8 @@ fn default_output(input: &Path) -> PathBuf {
 
 fn execute(command: Command) -> ExitCode {
     let result = match command {
+        Command::Welcome => Ok(write_stdout(&welcome::welcome(welcome::Look::of_stdout()))),
+        Command::About => Ok(write_stdout(&welcome::about(welcome::Look::of_stdout()))),
         Command::Help => Ok(write_stdout(HELP)),
         Command::Version => Ok(write_stdout(concat!(
             "aion ",

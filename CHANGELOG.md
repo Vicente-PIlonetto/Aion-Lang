@@ -4,6 +4,9 @@
 
 ### Added
 
+- `aion` without arguments shows the emblem, the version, the system and the commands, and
+  `aion about` shows the license and links. Both adapt to the width, the colors and the encoding
+  of the terminal, and respect `NO_COLOR`.
 - The documentation site uses Vytra UI, with a choice of dark, light and OLED themes.
 - The official logo, with icons for Windows, macOS, Linux and VS Code, and `BRANDING.md`.
 - `==` and `!=` for structs and enums, also inside lists, where `contains`, `find` and `remove`

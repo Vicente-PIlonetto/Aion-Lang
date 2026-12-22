@@ -23,6 +23,7 @@ are in [`assets/branding`](assets/branding).
 | `icons/windows/*.ico` | Windows, from 16 to 256 pixels |
 | `icons/macos/*.icns` | macOS, from 16 to 1024 pixels |
 | `icons/linux/hicolor` | Linux, in the folders of an icon theme |
+| `terminal/*.txt` | The emblem as text, for `aion` and `aion about` |
 | `editors/vscode/icons` | The VS Code extension and its `.aion` files |
 | `source/` | The approved images as they were delivered. Do not edit them |
 
@@ -70,5 +71,7 @@ Checked at 16, 24, 32, 48, 64, 128 and 256 pixels on `#10141C` and on white:
   [SIL Open Font License](https://github.com/google/fonts/blob/main/ofl/poppins/OFL.txt).
 - The glass images only lost the specks of background around the art. Its own pixels are
   untouched.
-- `scripts/build-icons.py` makes all the icons from the SVG files. `scripts/test-branding.py`
+- The text versions are the same SVG files, sampled at 40 columns, or at 24 for the minimal
+  emblem. `blocks` uses the half blocks of Unicode and `ascii` only ASCII.
+- `scripts/build-icons.py` makes the icons and the text versions from the SVG files. `scripts/test-branding.py`
   checks the files, and runs in CI.

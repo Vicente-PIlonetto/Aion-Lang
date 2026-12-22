@@ -68,6 +68,15 @@ def check_icns(path):
                     "ic11": 32, "ic12": 64, "ic13": 256, "ic14": 512}, f"{path}: has {found}")
 
 
+def check_text_art(path):
+    size, kind = path.stem.split("-")
+    rows = path.read_text(encoding="utf-8").splitlines()
+    width, height = {"full": (40, 18), "compact": (24, 12)}[size]
+    check(len(rows) == height and max(map(len, rows)) <= width, f"{path}: wrong size")
+    allowed = set(" ▄▀█") if kind == "blocks" else set(" 8\"'.odbYP")
+    check(set("".join(rows)) <= allowed, f"{path}: unexpected characters")
+
+
 def main():
     vectors = [*BRANDING.rglob("*.svg"), *(ROOT / "editors/vscode/icons").glob("*.svg"),
                ROOT / "site/assets/icon.svg"]
@@ -82,10 +91,14 @@ def main():
     for path in linux:
         size = int(path.parent.parent.name.split("x")[0])
         check(png_size(path.read_bytes()) == (size, size), f"{path}: wrong size")
+    art = list((BRANDING / "terminal").glob("*.txt"))
+    for path in art:
+        check_text_art(path)
     for name in ["aion", "aion-file"]:
         check_ico(BRANDING / f"icons/windows/{name}.ico")
         check_icns(BRANDING / f"icons/macos/{name}.icns")
-    check(len(vectors) == 13 and len(glass) == 2 and len(linux) == 16, "files are missing")
+    check(len(vectors) == 13 and len(glass) == 2 and len(linux) == 16 and len(art) == 4,
+          "files are missing")
     print("The brand files are fine")
 
 

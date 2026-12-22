@@ -46,6 +46,9 @@ Recorded as ADRs, linked from `ARCHITECTURE.md`. In addition:
   the last block, which then goes on with it (ADR 0018). `defer` can use the same.
 - The brand files are in `assets/branding` (`BRANDING.md`). `scripts/build-icons.py` makes the
   icons, also those of the site and the extension; the banners in `docs/images` hold a copy.
+- `aion-cli/src/welcome.rs` draws what `aion` shows. It has no dependency and no `unsafe`, so it
+  asks `stty` or `mode con` for the width, and runs `cmd` once to turn on colors on Windows.
+  `scripts/test-welcome.py` and `.ps1` run it in real terminals.
 - `std/io.aion` declares `std.io` and the runtime defines it (ADR 0019). A new module also
   goes in `LIBRARY` in `aion-driver/src/load.rs` and in `LIBRARIES` in `site/build.py`, with
   one page for each level, as the owner asked.
