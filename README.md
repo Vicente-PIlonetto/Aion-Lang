@@ -27,22 +27,28 @@
 </p>
 
 ```rust
-namespace examples.functions
+namespace examples.primes
 
+// Prints the primes up to 30.
 fn main() {
-    let width = 6
-    var total = area(width, 7)
-    total = total + 1
-    print(total)
-    print(is_even(total))
+    var n = 2
+    while n <= 30 {
+        if is_prime(n) {
+            print(n)
+        }
+        n = n + 1
+    }
 }
 
-fn area(width: int, height: int) -> int {
-    return width * height
-}
-
-fn is_even(n: int) -> bool {
-    return n % 2 == 0
+fn is_prime(n: int) -> bool {
+    var divisor = 2
+    while divisor * divisor <= n {
+        if n % divisor == 0 {
+            return false
+        }
+        divisor = divisor + 1
+    }
+    return n > 1
 }
 ```
 
@@ -55,7 +61,7 @@ git clone https://github.com/Vicente-PIlonetto/Aion-Lang.git
 cd Aion-Lang
 cargo build --release
 
-target/release/aion run examples/hello.aion      # compile and run
+target/release/aion run examples/primes.aion     # compile and run
 target/release/aion build examples/hello.aion    # write build/hello
 target/release/aion check examples/hello.aion    # only report errors
 ```
@@ -82,9 +88,9 @@ giving a wrong result.
 | **Functions** | Parameters, results, recursion | Closures, functions as values |
 | **Types** | `int` (64-bit), `bool`, string literals | Floating point, structs, classes, generics |
 | **Operators** | `+ - * / %`, comparisons, `&& \|\| !` | Anything on strings |
-| **Statements** | `let`, `var`, assignment, `return` | `if`, loops |
+| **Statements** | `let`, `var`, assignment, `return`, `if`, `while`, `loop` | `for`, `match` |
 | **Output** | `print` for one value | Files, input, formatting |
-| **Platforms** | x86_64 Linux | Everything else is untested |
+| **Platforms** | x86_64 Linux, macOS in CI | Windows and everything else is untested |
 
 The compiler rejects what is missing with an error. Two more limits to know about:
 endless recursion crashes the program, and executables are built without optimization

@@ -19,7 +19,7 @@ were none.
 
 ## Rules worth knowing
 
-- **Limits protect the stack.** The parser caps nesting and operator count, so
+- **Limits protect the stack.** The parser caps nested blocks, nesting and operators, so
   later stages may recurse over the tree freely.
 - **The HIR is valid by construction.** `aion_sema::check` returns a program only
   if it found no error, so code generation has no user errors to report.
@@ -29,7 +29,7 @@ were none.
 
 ## Planned but absent
 
-- **MIR and ownership analysis** arrive when control flow and ownership need them.
+- **MIR and ownership analysis** arrive together; see ADR 0005.
 - **`aion-source`, `aion-hir`, `aion-mir`, `aion-target`** become crates when there
   is enough to put in them. Source files live in `aion-diagnostics` and the HIR in
   `aion-sema` for now.
@@ -42,3 +42,4 @@ were none.
 - [ADR 0002: a line break ends a statement](docs/architecture/adr/0002-statement-termination.md)
 - [ADR 0003: integer semantics](docs/architecture/adr/0003-integer-semantics.md)
 - [ADR 0004: variables and functions](docs/architecture/adr/0004-variables-and-functions.md)
+- [ADR 0005: control flow](docs/architecture/adr/0005-control-flow.md)

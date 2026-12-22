@@ -1,5 +1,6 @@
 use aion_ast::{
-    BinaryOp, Block, Expr, ExprKind, Function, Import, Name, Param, Path, Program, Stmt, UnaryOp,
+    BinaryOp, Block, Branch, Expr, ExprKind, Function, Import, Name, Param, Path, Program, Stmt,
+    UnaryOp,
 };
 use aion_diagnostics::{Diagnostic, Span};
 use aion_lexer::{Token, TokenKind};
@@ -8,6 +9,7 @@ use aion_lexer::{Token, TokenKind};
 /// within the stack.
 const MAX_NESTING: usize = 256;
 const MAX_OPERATORS: usize = 1000;
+const MAX_BLOCKS: usize = 128;
 
 const COMPARISON: u8 = 3;
 
@@ -21,6 +23,8 @@ pub fn parse(tokens: &[Token]) -> Result<Program, Vec<Diagnostic>> {
         nesting: 0,
         operators: 0,
         parens: 0,
+        blocks: 0,
+        unclosed_block: false,
     };
     let program = parser.program();
     if parser.diagnostics.is_empty() {
@@ -43,6 +47,10 @@ struct Parser<'a> {
     /// Open parentheses in the current statement. Line breaks inside them do
     /// not end anything.
     parens: usize,
+    /// Blocks around the current position.
+    blocks: usize,
+    /// Whether a block that is never closed was reported.
+    unclosed_block: bool,
 }
 
 impl<'a> Parser<'a> {
@@ -216,7 +224,21 @@ impl<'a> Parser<'a> {
     // Statements
 
     fn block(&mut self) -> Parse<Block> {
+        if self.at(&TokenKind::LBrace) && self.blocks == MAX_BLOCKS {
+            return Err(
+                Diagnostic::error(self.peek().span, "blocks are nested too deeply")
+                    .with_help("move the inner blocks to a function"),
+            );
+        }
         let open = self.expect(&TokenKind::LBrace)?.span;
+        self.blocks += 1;
+        let block = self.block_after(open);
+        self.blocks -= 1;
+        block
+    }
+
+    /// Parses a block whose opening brace was just consumed.
+    fn block_after(&mut self, open: Span) -> Parse<Block> {
         let mut statements = Vec::new();
         loop {
             while self.eat(&TokenKind::Semicolon) {}
@@ -225,6 +247,12 @@ impl<'a> Parser<'a> {
                 return Ok(Block { statements, close });
             }
             if self.at(&TokenKind::Eof) {
+                if self.unclosed_block {
+                    // An inner block was reported; this is a consequence.
+                    let close = self.peek().span;
+                    return Ok(Block { statements, close });
+                }
+                self.unclosed_block = true;
                 return Err(Diagnostic::error(open, "this block is never closed"));
             }
             let start = self.pos;
@@ -259,10 +287,51 @@ impl<'a> Parser<'a> {
                     value: if is_bare { None } else { Some(self.expr(0)?) },
                 }
             }
+            TokenKind::If => self.if_statement()?,
+            TokenKind::While => {
+                self.bump();
+                Stmt::While {
+                    condition: self.expr(0)?,
+                    body: self.block()?,
+                }
+            }
+            TokenKind::Loop => {
+                self.bump();
+                Stmt::Loop {
+                    body: self.block()?,
+                }
+            }
+            TokenKind::Break => Stmt::Break(self.bump().span),
+            TokenKind::Continue => Stmt::Continue(self.bump().span),
             _ => self.assignment_or_expression()?,
         };
         self.end_of_line()?;
         Ok(statement)
+    }
+
+    fn if_statement(&mut self) -> Parse<Stmt> {
+        let mut branches = Vec::new();
+        let mut otherwise = None;
+        while self.eat(&TokenKind::If) {
+            // Each condition is limited on its own, as chains can be long.
+            self.nesting = 0;
+            self.operators = 0;
+            branches.push(Branch {
+                condition: self.expr(0)?,
+                body: self.block()?,
+            });
+            if !self.eat(&TokenKind::Else) {
+                break;
+            }
+            if !self.at(&TokenKind::If) {
+                otherwise = Some(self.block()?);
+                break;
+            }
+        }
+        Ok(Stmt::If {
+            branches,
+            otherwise,
+        })
     }
 
     /// Parses the rest of a statement that starts with `let` or `var`.
@@ -334,7 +403,9 @@ impl<'a> Parser<'a> {
         loop {
             let token = self.peek();
             let past_error = self.pos > start && self.pos >= error;
-            if past_error && braces == 0 && parens == 0 && token.newline_before {
+            // An `else` belongs to the broken statement even on its own line.
+            let may_start = token.newline_before && token.kind != TokenKind::Else;
+            if past_error && braces == 0 && parens == 0 && may_start {
                 return;
             }
             match token.kind {

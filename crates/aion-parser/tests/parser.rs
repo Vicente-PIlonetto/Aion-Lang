@@ -1,4 +1,4 @@
-use aion_ast::{Expr, ExprKind, Name, Program, Stmt};
+use aion_ast::{Block, Expr, ExprKind, Name, Program, Stmt};
 use aion_diagnostics::Diagnostic;
 
 fn parse(text: &str) -> Result<Program, Vec<Diagnostic>> {
@@ -35,6 +35,11 @@ fn show_type(ty: &Option<Name>) -> String {
         .map_or(String::new(), |t| format!(": {}", t.text))
 }
 
+fn show_block(block: &Block) -> String {
+    let statements: Vec<String> = block.statements.iter().map(show_stmt).collect();
+    format!("{{{}}}", statements.join("; "))
+}
+
 fn show_stmt(s: &Stmt) -> String {
     match s {
         Stmt::Let {
@@ -50,6 +55,23 @@ fn show_stmt(s: &Stmt) -> String {
         Stmt::Return { value: None, .. } => "return".to_string(),
         Stmt::Return { value: Some(v), .. } => format!("return {}", show(v)),
         Stmt::Expr(e) => show(e),
+        Stmt::If {
+            branches,
+            otherwise,
+        } => {
+            let mut parts: Vec<String> = branches
+                .iter()
+                .map(|b| format!("if {} {}", show(&b.condition), show_block(&b.body)))
+                .collect();
+            parts.extend(otherwise.as_ref().map(show_block));
+            parts.join(" else ")
+        }
+        Stmt::While { condition, body } => {
+            format!("while {} {}", show(condition), show_block(body))
+        }
+        Stmt::Loop { body } => format!("loop {}", show_block(body)),
+        Stmt::Break(_) => "break".to_string(),
+        Stmt::Continue(_) => "continue".to_string(),
     }
 }
 
@@ -158,11 +180,11 @@ fn reports_every_bad_statement_and_function() {
 #[test]
 fn unimplemented_features_say_so_once() {
     assert_eq!(
-        errors("class A {\n fn x() {}\n}\nfn main() {\n const a = 1\n if a {\n b()\n }\n}"),
+        errors("class A {\n fn x() {}\n}\nfn main() {\n const a = 1\n match a {\n b()\n }\n}"),
         [
             "`class` is not supported yet",
             "`const` is not supported yet",
-            "`if` is not supported yet",
+            "`match` is not supported yet",
         ]
     );
 }
@@ -252,4 +274,40 @@ fn malformed_statements_and_signatures_are_explained() {
             "only a variable can be assigned to",
         ]
     );
+}
+
+#[test]
+fn parses_control_flow() {
+    assert_eq!(
+        body(
+            "if a { f() }\nelse if b\n{ }\nelse { g(); h() }\nwhile a < 1 { continue }\nloop { break }"
+        ),
+        [
+            "if a {f[]} else if b {} else {g[]; h[]}",
+            "while (< a 1) {continue}",
+            "loop {break}"
+        ]
+    );
+}
+
+#[test]
+fn an_error_in_control_flow_does_not_spread() {
+    assert_eq!(
+        errors(
+            "fn main() {\nif {\na()\n}\nelse {\nb()\n}\nwhile a { * }\nelse {}\nif a { b() } c()\n}"
+        ),
+        [
+            "expected an expression, found `{`",
+            "expected an expression, found `*`",
+            "expected an expression, found `else`",
+            "expected a line break or `;`, found name `c`",
+        ]
+    );
+}
+
+#[test]
+fn only_the_innermost_unclosed_block_is_reported() {
+    let errors = parse("fn main() {\nif a {\nloop {\nb()\n").unwrap_err();
+    assert_eq!(errors.len(), 1);
+    assert_eq!(errors[0].span.start, 24);
 }

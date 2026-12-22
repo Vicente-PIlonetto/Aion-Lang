@@ -40,8 +40,8 @@ pub struct Function {
     pub locals: Vec<Local>,
     pub param_count: usize,
     pub result: Type,
-    /// Ends with a `Return` unless `result` is `Void`. Nothing follows a
-    /// `Return`.
+    /// Every path returns, unless `result` is `Void`. May contain statements
+    /// that no path reaches.
     pub body: Vec<Stmt>,
 }
 
@@ -61,6 +61,20 @@ pub enum Stmt {
     /// Initializes or changes a variable. The types match.
     Store(LocalId, Expr),
     Return(Option<Expr>),
+    /// Runs the body of the first condition that is true, else `otherwise`.
+    If {
+        branches: Vec<(Expr, Vec<Stmt>)>,
+        otherwise: Vec<Stmt>,
+    },
+    /// Repeats while the condition, if there is one, is true.
+    Loop {
+        condition: Option<Expr>,
+        body: Vec<Stmt>,
+    },
+    /// Leaves the innermost loop.
+    Break,
+    /// Starts the next round of the innermost loop.
+    Continue,
     Expr(Expr),
 }
 

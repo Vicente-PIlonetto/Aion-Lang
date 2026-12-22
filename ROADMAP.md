@@ -20,7 +20,8 @@ A direction, not a promise. ADRs may refine it.
 
 | Target | Status |
 | --- | --- |
-| x86_64 Linux | Tested |
+| x86_64 Linux | Tested, required in CI |
+| macOS on Apple silicon | Tests run in CI, not required |
 | Everything else | Untested |
 
 ## Names
