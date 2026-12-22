@@ -359,3 +359,9 @@ fn parses_for_and_compound_assignment() {
         ]
     );
 }
+
+#[test]
+fn each_bound_of_a_range_has_its_own_operator_limit() {
+    let sum = format!("1{}", " + 1".repeat(600));
+    assert!(parse(&format!("fn main() {{ for i in {sum}..{sum} {{}} }}")).is_ok());
+}
