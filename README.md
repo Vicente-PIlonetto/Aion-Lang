@@ -27,10 +27,22 @@
 </p>
 
 ```rust
-namespace examples.hello
+namespace examples.functions
 
 fn main() {
-    print("Hello, AION!")
+    let width = 6
+    var total = area(width, 7)
+    total = total + 1
+    print(total)
+    print(is_even(total))
+}
+
+fn area(width: int, height: int) -> int {
+    return width * height
+}
+
+fn is_even(n: int) -> bool {
+    return n % 2 == 0
 }
 ```
 
@@ -51,12 +63,12 @@ target/release/aion check examples/hello.aion    # only report errors
 ## Errors that show the problem
 
 Every error names the file, line and column and underlines the code. The compiler
-reports several mistakes in one go.
+reports several mistakes in one go and suggests a fix when it knows one.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: light)" srcset="docs/images/errors-light.svg">
-    <img src="docs/images/errors-dark.svg" alt="Terminal running aion check: unknown function prnt at line 3, and operator + cannot be applied to int and bool at line 4" width="840">
+    <img src="docs/images/errors-dark.svg" alt="Terminal running aion check: total is declared with let and cannot change, with the suggestion to use var, and operator + cannot be applied to int and bool" width="840">
   </picture>
 </p>
 
@@ -67,10 +79,10 @@ giving a wrong result.
 
 | | Supported | Not yet |
 | --- | --- | --- |
-| **Functions** | Declaring and calling them | Parameters and results |
+| **Functions** | Parameters, results, recursion | Closures, functions as values |
 | **Types** | `int` (64-bit), `bool`, string literals | Floating point, structs, classes, generics |
 | **Operators** | `+ - * / %`, comparisons, `&& \|\| !` | Anything on strings |
-| **Statements** | Calls and expressions | Variables, `if`, loops |
+| **Statements** | `let`, `var`, assignment, `return` | `if`, loops |
 | **Output** | `print` for one value | Files, input, formatting |
 | **Platforms** | x86_64 Linux | Everything else is untested |
 
@@ -90,7 +102,7 @@ The compiler is a Cargo workspace with no external crates and no `unsafe` code.
 | Document | Contents |
 | --- | --- |
 | [Architecture](ARCHITECTURE.md) | The stages and the decisions behind them |
-| [Grammar](docs/grammar/aion-v0.1.ebnf) | The formal syntax |
+| [Grammar](docs/grammar/aion.ebnf) | The formal syntax |
 | [Roadmap](ROADMAP.md) | From 0.1 to self-hosting |
 | [Changelog](CHANGELOG.md) | What changed |
 

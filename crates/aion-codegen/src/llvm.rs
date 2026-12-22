@@ -1,7 +1,7 @@
 use std::fmt::Write;
 
 use aion_diagnostics::{SourceFile, Span};
-use aion_sema::hir::{ArithOp, CompareOp, Expr, ExprKind, Program, Type};
+use aion_sema::hir::{ArithOp, CompareOp, Expr, ExprKind, Function, LocalId, Program, Stmt, Type};
 
 /// Declarations of `runtime/aion_rt.c` and of the LLVM intrinsics in use.
 const PRELUDE: &str = "\
@@ -28,16 +28,7 @@ pub fn generate(program: &Program, source: &SourceFile) -> String {
     };
     let mut functions = String::new();
     for function in &program.functions {
-        let symbol = symbol(&function.name);
-        let mut body = Body::new(&mut module);
-        for expr in &function.body {
-            body.expr(expr);
-        }
-        let code = body.code;
-        let _ = write!(
-            functions,
-            "\ndefine internal void {symbol}() {{\nentry:\n{code}  ret void\n}}\n"
-        );
+        functions.push_str(&define(&mut module, function));
     }
     let main = symbol(&program.functions[program.main.0].name);
     format!(
@@ -45,6 +36,35 @@ pub fn generate(program: &Program, source: &SourceFile) -> String {
          define i32 @main() {{\nentry:\n  call void {main}()\n  \
          %status = call i32 @aion_rt_finish()\n  ret i32 %status\n}}\n",
         module.constants
+    )
+}
+
+fn define(module: &mut Module, function: &Function) -> String {
+    let mut body = Body::new(module);
+    // Variables live in stack slots, which LLVM turns into registers when it
+    // optimizes. All are reserved on entry, so none is reserved repeatedly.
+    for (index, local) in function.locals.iter().enumerate() {
+        body.line(&format!("%v{index} = alloca {}", llvm_type(local.ty)));
+    }
+    let mut params = Vec::new();
+    for (index, param) in function.locals[..function.param_count].iter().enumerate() {
+        let ty = llvm_type(param.ty);
+        params.push(format!("{ty} %p{index}"));
+        body.line(&format!("store {ty} %p{index}, ptr %v{index}"));
+    }
+
+    for statement in &function.body {
+        body.statement(statement);
+    }
+    if !matches!(function.body.last(), Some(Stmt::Return(_))) {
+        body.line("ret void");
+    }
+    format!(
+        "\ndefine internal {} {}({}) {{\nentry:\n{}}}\n",
+        llvm_type(function.result),
+        symbol(&function.name),
+        params.join(", "),
+        body.code
     )
 }
 
@@ -93,28 +113,6 @@ impl Module<'_> {
     }
 }
 
-/// The result of an expression, as LLVM operands.
-enum Value {
-    Void,
-    /// An `i64` for `int` or an `i1` for `bool`.
-    Scalar(String),
-    String {
-        ptr: String,
-        len: usize,
-    },
-}
-
-impl Value {
-    fn scalar(self) -> String {
-        match self {
-            Value::Scalar(operand) => operand,
-            Value::Void | Value::String { .. } => {
-                unreachable!("type checking guarantees a scalar here")
-            }
-        }
-    }
-}
-
 /// Emits the instructions of one function.
 struct Body<'m, 'a> {
     module: &'m mut Module<'a>,
@@ -158,37 +156,67 @@ impl<'m, 'a> Body<'m, 'a> {
         self.block = label;
     }
 
-    fn expr(&mut self, expr: &Expr) -> Value {
-        match &expr.kind {
-            ExprKind::Int(value) => Value::Scalar(value.to_string()),
-            ExprKind::Bool(value) => Value::Scalar(value.to_string()),
-            ExprKind::Str(text) => Value::String {
-                ptr: self.module.constant(text),
-                len: text.len(),
-            },
+    fn statement(&mut self, statement: &Stmt) {
+        match statement {
+            Stmt::Store(LocalId(id), value) => {
+                let ty = llvm_type(value.ty);
+                let value = self.value(value);
+                self.line(&format!("store {ty} {value}, ptr %v{id}"));
+            }
+            Stmt::Return(None) => self.line("ret void"),
+            Stmt::Return(Some(value)) => {
+                let ty = llvm_type(value.ty);
+                let value = self.value(value);
+                self.line(&format!("ret {ty} {value}"));
+            }
+            Stmt::Expr(expr) => {
+                self.expr(expr);
+            }
+        }
+    }
+
+    /// Emits an expression that is known not to be `void`.
+    fn value(&mut self, expr: &Expr) -> String {
+        self.expr(expr)
+            .expect("type checking rejects using `void` as a value")
+    }
+
+    /// Emits an expression and returns its value as an LLVM operand of type
+    /// `llvm_type(expr.ty)`, or `None` if it is `void`.
+    fn expr(&mut self, expr: &Expr) -> Option<String> {
+        Some(match &expr.kind {
+            ExprKind::Int(value) => value.to_string(),
+            ExprKind::Bool(value) => value.to_string(),
+            ExprKind::Str(text) => {
+                let constant = self.module.constant(text);
+                format!("{{ ptr {constant}, i64 {} }}", text.len())
+            }
+            ExprKind::Local(LocalId(id)) => {
+                self.assign(&format!("load {}, ptr %v{id}", llvm_type(expr.ty)))
+            }
             ExprKind::Neg(operand) => {
-                let operand = self.expr(operand).scalar();
-                Value::Scalar(self.checked("ssub", "0", &operand, expr.span))
+                let operand = self.value(operand);
+                self.checked("ssub", "0", &operand, expr.span)
             }
             ExprKind::Not(operand) => {
-                let operand = self.expr(operand).scalar();
-                Value::Scalar(self.assign(&format!("xor i1 {operand}, true")))
+                let operand = self.value(operand);
+                self.assign(&format!("xor i1 {operand}, true"))
             }
             ExprKind::Arith(op, lhs, rhs) => {
-                let lhs = self.expr(lhs).scalar();
-                let rhs = self.expr(rhs).scalar();
-                Value::Scalar(match op {
+                let lhs = self.value(lhs);
+                let rhs = self.value(rhs);
+                match op {
                     ArithOp::Add => self.checked("sadd", &lhs, &rhs, expr.span),
                     ArithOp::Sub => self.checked("ssub", &lhs, &rhs, expr.span),
                     ArithOp::Mul => self.checked("smul", &lhs, &rhs, expr.span),
                     ArithOp::Div => self.divide("sdiv", &lhs, &rhs, expr.span),
                     ArithOp::Rem => self.divide("srem", &lhs, &rhs, expr.span),
-                })
+                }
             }
             ExprKind::Compare(op, lhs, rhs) => {
-                let ty = scalar_type(lhs.ty);
-                let lhs = self.expr(lhs).scalar();
-                let rhs = self.expr(rhs).scalar();
+                let ty = llvm_type(lhs.ty);
+                let lhs = self.value(lhs);
+                let rhs = self.value(rhs);
                 let predicate = match op {
                     CompareOp::Eq => "eq",
                     CompareOp::Ne => "ne",
@@ -197,44 +225,53 @@ impl<'m, 'a> Body<'m, 'a> {
                     CompareOp::Gt => "sgt",
                     CompareOp::Ge => "sge",
                 };
-                Value::Scalar(self.assign(&format!("icmp {predicate} {ty} {lhs}, {rhs}")))
+                self.assign(&format!("icmp {predicate} {ty} {lhs}, {rhs}"))
             }
             ExprKind::And(lhs, rhs) => self.short_circuit(lhs, rhs, false),
             ExprKind::Or(lhs, rhs) => self.short_circuit(lhs, rhs, true),
-            ExprKind::Call(id) => {
+            ExprKind::Call(id, args) => {
+                let args: Vec<String> = args
+                    .iter()
+                    .map(|arg| format!("{} {}", llvm_type(arg.ty), self.value(arg)))
+                    .collect();
                 let symbol = symbol(&self.module.program.functions[id.0].name);
-                self.line(&format!("call void {symbol}()"));
-                Value::Void
+                let call = format!("call {} {symbol}({})", llvm_type(expr.ty), args.join(", "));
+                if expr.ty == Type::Void {
+                    self.line(&call);
+                    return None;
+                }
+                self.assign(&call)
             }
             ExprKind::Print(arg) => {
                 self.print(arg);
-                Value::Void
+                return None;
             }
-        }
+        })
     }
 
     fn print(&mut self, arg: &Expr) {
-        match self.expr(arg) {
-            Value::String { ptr, len } => {
+        let value = self.value(arg);
+        match arg.ty {
+            Type::Int => self.line(&format!("call void @aion_rt_print_int(i64 {value})")),
+            Type::Bool => {
+                let wide = self.assign(&format!("zext i1 {value} to i32"));
+                self.line(&format!("call void @aion_rt_print_bool(i32 {wide})"));
+            }
+            Type::String => {
+                let ptr = self.assign(&format!("extractvalue {{ ptr, i64 }} {value}, 0"));
+                let len = self.assign(&format!("extractvalue {{ ptr, i64 }} {value}, 1"));
                 self.line(&format!(
                     "call void @aion_rt_print_string(ptr {ptr}, i64 {len})"
                 ));
             }
-            Value::Scalar(value) if arg.ty == Type::Bool => {
-                let wide = self.assign(&format!("zext i1 {value} to i32"));
-                self.line(&format!("call void @aion_rt_print_bool(i32 {wide})"));
-            }
-            Value::Scalar(value) => {
-                self.line(&format!("call void @aion_rt_print_int(i64 {value})"));
-            }
-            Value::Void => unreachable!("type checking rejects printing `void`"),
+            Type::Void => unreachable!("type checking rejects printing `void`"),
         }
     }
 
     /// Emits `&&` or `||`. `decisive` is the left value that settles the
     /// result without evaluating the right side.
-    fn short_circuit(&mut self, lhs: &Expr, rhs: &Expr, decisive: bool) -> Value {
-        let lhs = self.expr(lhs).scalar();
+    fn short_circuit(&mut self, lhs: &Expr, rhs: &Expr, decisive: bool) -> String {
+        let lhs = self.value(lhs);
         let from_lhs = self.block.clone();
         let right = self.label("rhs");
         let done = self.label("done");
@@ -245,15 +282,15 @@ impl<'m, 'a> Body<'m, 'a> {
         }
 
         self.start_block(right);
-        let rhs = self.expr(rhs).scalar();
+        let rhs = self.value(rhs);
         // Evaluating the right side may itself have started new blocks.
         let from_rhs = self.block.clone();
         self.line(&format!("br label %{done}"));
 
         self.start_block(done);
-        Value::Scalar(self.assign(&format!(
+        self.assign(&format!(
             "phi i1 [ {decisive}, %{from_lhs} ], [ {rhs}, %{from_rhs} ]"
-        )))
+        ))
     }
 
     /// Emits an operation through an overflow-reporting intrinsic.
@@ -298,10 +335,13 @@ impl<'m, 'a> Body<'m, 'a> {
     }
 }
 
-fn scalar_type(ty: Type) -> &'static str {
+fn llvm_type(ty: Type) -> &'static str {
     match ty {
         Type::Int => "i64",
         Type::Bool => "i1",
-        Type::String | Type::Void => unreachable!("type checking guarantees a scalar here"),
+        // The bytes and their count. Only literals exist, so the bytes are
+        // constants and copies can share them.
+        Type::String => "{ ptr, i64 }",
+        Type::Void => "void",
     }
 }

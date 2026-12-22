@@ -1,18 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 380" width="840" height="380" role="img" aria-label="Error messages printed by aion check: error: unknown function `prnt` error: operator `+` cannot be applied to `int` and `bool`">
-<rect x=".5" y=".5" width="839" height="379" rx="8" fill="#eef2f7" stroke="#10141c" stroke-opacity=".12"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 404" width="840" height="404" role="img" aria-label="Error messages printed by aion check: error: `total` is declared with `let` and cannot change error: operator `+` cannot be applied to `int` and `bool`">
+<rect x=".5" y=".5" width="839" height="403" rx="8" fill="#eef2f7" stroke="#10141c" stroke-opacity=".12"/>
 <path d="M.5 44V8.5a8 8 0 0 1 8-8h823a8 8 0 0 1 8 8V44z" fill="#ffffff"/>
 <path d="M1 44.5h838" stroke="#10141c" stroke-opacity=".12"/>
 <g fill="#2f6ea8"><rect x="32" y="17" width="10" height="10" rx="2"/><rect x="47" y="17" width="10" height="10" rx="2" opacity=".6"/><rect x="62" y="17" width="10" height="10" rx="2" opacity=".3"/></g>
 <text x="32" y="84" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace" font-size="15" fill="#2f6ea8" xml:space="preserve" >$ aion check demo.aion</text>
-<text x="32" y="108" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace" font-size="15" fill="#b4382c" xml:space="preserve" font-weight="600">error: unknown function `prnt`</text>
+<text x="32" y="108" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace" font-size="15" fill="#b4382c" xml:space="preserve" font-weight="600">error: `total` is declared with `let` and cannot change</text>
 <text x="32" y="132" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace" font-size="15" fill="#4a5568" xml:space="preserve" > --&gt; demo.aion:3:5</text>
 <text x="32" y="156" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace" font-size="15" fill="#4a5568" xml:space="preserve" >  |</text>
-<text x="32" y="180" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace" font-size="15" fill="#10141c" xml:space="preserve" >3 |     prnt(6 * 7)</text>
-<text x="32" y="204" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace" font-size="15" fill="#2f6ea8" xml:space="preserve" >  |     ^^^^</text>
-<text x="32" y="228" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace" font-size="15" fill="#10141c" xml:space="preserve" ></text>
-<text x="32" y="252" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace" font-size="15" fill="#b4382c" xml:space="preserve" font-weight="600">error: operator `+` cannot be applied to `int` and `bool`</text>
-<text x="32" y="276" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace" font-size="15" fill="#4a5568" xml:space="preserve" > --&gt; demo.aion:4:11</text>
-<text x="32" y="300" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace" font-size="15" fill="#4a5568" xml:space="preserve" >  |</text>
-<text x="32" y="324" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace" font-size="15" fill="#10141c" xml:space="preserve" >4 |     print(1 + true)</text>
-<text x="32" y="348" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace" font-size="15" fill="#2f6ea8" xml:space="preserve" >  |           ^^^^^^^^</text>
+<text x="32" y="180" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace" font-size="15" fill="#10141c" xml:space="preserve" >3 |     total = total + 1</text>
+<text x="32" y="204" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace" font-size="15" fill="#2f6ea8" xml:space="preserve" >  |     ^^^^^</text>
+<text x="32" y="228" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace" font-size="15" fill="#2f6ea8" xml:space="preserve" >  = help: declare it with `var` instead</text>
+<text x="32" y="252" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace" font-size="15" fill="#10141c" xml:space="preserve" ></text>
+<text x="32" y="276" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace" font-size="15" fill="#b4382c" xml:space="preserve" font-weight="600">error: operator `+` cannot be applied to `int` and `bool`</text>
+<text x="32" y="300" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace" font-size="15" fill="#4a5568" xml:space="preserve" > --&gt; demo.aion:4:11</text>
+<text x="32" y="324" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace" font-size="15" fill="#4a5568" xml:space="preserve" >  |</text>
+<text x="32" y="348" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace" font-size="15" fill="#10141c" xml:space="preserve" >4 |     print(total + true)</text>
+<text x="32" y="372" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace" font-size="15" fill="#2f6ea8" xml:space="preserve" >  |           ^^^^^^^^^^^^</text>
 </svg>

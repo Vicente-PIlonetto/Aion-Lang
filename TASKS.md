@@ -15,8 +15,8 @@
 
 ## 0.2 Basic language (next)
 
-- [ ] `let`, `var` and assignment
-- [ ] Function parameters, results and `return`
+- [x] `let`, `var` and assignment
+- [x] Function parameters, results and `return`
 - [ ] `if`, `while`, `loop`, `break`, `continue`
 - [ ] `float` and sized integers
 - [ ] MIR with explicit control flow (write an ADR first)

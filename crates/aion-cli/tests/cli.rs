@@ -110,6 +110,12 @@ fn the_expressions_example_works() {
 }
 
 #[test]
+fn the_functions_example_works() {
+    let out = aion(&repo_root(), &["run", "examples/functions.aion"]);
+    assert_eq!(stdout(&out), "43\nfalse\n");
+}
+
+#[test]
 fn build_honours_the_output_path() {
     let dir = workdir("output_path");
     fs::write(dir.join("a.aion"), "fn main() { print(1) }").unwrap();
@@ -164,6 +170,60 @@ fn comparisons_and_logic() {
         output_of("logic", body),
         "false\ntrue\nfalse\nfalse\ntrue\nfalse\ntrue\nfalse\n"
     );
+}
+
+/// Runs a whole program that must succeed and returns what it printed.
+fn output_of_program(test: &str, text: &str) -> String {
+    let dir = workdir(test);
+    fs::write(dir.join("t.aion"), text).unwrap();
+    let out = aion(&dir, &["run", "t.aion"]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    stdout(&out)
+}
+
+#[test]
+fn variables_hold_and_change_values_of_every_type() {
+    let body = "let a = 2\nvar b = a * 10\nb = b + a\nprint(b)\n\
+                var s = \"one\"\nprint(s)\ns = \"three\"\nprint(s)\n\
+                var t = a == 2\nt = !t\nprint(t)";
+    assert_eq!(output_of("variables", body), "22\none\nthree\nfalse\n");
+}
+
+#[test]
+fn functions_take_and_return_values_of_every_type() {
+    let text = "fn main() {
+        print(sub(10, 4))
+        print(second(true, \"no\", \"yes\"))
+        print(not(false))
+    }
+    fn sub(a: int, b: int) -> int { return a - b }
+    fn second(flag: bool, a: string, b: string) -> string {
+        let kept = b
+        return kept
+    }
+    fn not(b: bool) -> bool { return !b }";
+    assert_eq!(output_of_program("functions", text), "6\nyes\ntrue\n");
+}
+
+#[test]
+fn recursion_stops_through_short_circuit() {
+    let text = "fn main() { print(even(10)); print(even(7)) }
+    fn even(n: int) -> bool { return n == 0 || n > 1 && even(n - 2) }";
+    assert_eq!(output_of_program("recursion", text), "true\nfalse\n");
+}
+
+#[test]
+fn operands_and_arguments_run_from_left_to_right() {
+    let text = "fn main() { print(add(say(1), say(2)) + say(3)) }
+    fn say(n: int) -> int { print(n); return n }
+    fn add(a: int, b: int) -> int { return a + b }";
+    assert_eq!(output_of_program("order", text), "1\n2\n3\n6\n");
+}
+
+#[test]
+fn nothing_after_a_return_runs() {
+    let text = "fn main() { print(1); return; print(2); return }";
+    assert_eq!(output_of_program("after_return", text), "1\n");
 }
 
 #[test]

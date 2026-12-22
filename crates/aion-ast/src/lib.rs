@@ -32,7 +32,44 @@ pub struct Import {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Function {
     pub name: Name,
-    pub body: Vec<Expr>,
+    pub params: Vec<Param>,
+    /// The type after `->`, if written.
+    pub result: Option<Name>,
+    pub body: Block,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Param {
+    pub name: Name,
+    pub ty: Name,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Block {
+    pub statements: Vec<Stmt>,
+    /// The closing brace.
+    pub close: Span,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Stmt {
+    /// `let` or, if `mutable`, `var`.
+    Let {
+        name: Name,
+        mutable: bool,
+        ty: Option<Name>,
+        value: Expr,
+    },
+    Assign {
+        target: Name,
+        value: Expr,
+    },
+    Return {
+        /// The `return` keyword.
+        span: Span,
+        value: Option<Expr>,
+    },
+    Expr(Expr),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
