@@ -44,6 +44,8 @@ Recorded as ADRs, linked from `ARCHITECTURE.md`. In addition:
   line that starts with it is reported as a wrong comment.
 - Lists are copied when they change (ADR 0017). `check/lists.rs` checks them. In the code
   generator `Part` is a place inside variables, and `locate` finds its address.
+- A map is a list of entries with a table after them (ADR 0024). The code generator releases
+  and retains it as a list, but `own` and what adds or removes keys have functions of their own.
 - Errors are returned next to the result (ADR 0018). In the code generator, a value that
   waits while another expression is evaluated goes through `hold`, or an error leaks it.
 - Every way out of a `Finally` stores the number of its `Exit` and jumps to the only copy of

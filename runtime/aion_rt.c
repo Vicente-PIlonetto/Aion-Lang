@@ -572,10 +572,14 @@ typedef struct {
     int64_t kind;
     /* Whether two are equal. Only for `KIND_OTHER`. */
     int32_t (*equal)(const char *left, const char *right);
+    /* Only for the entries of maps, which hold a key and then a value. `equal` compares
+     * their values. The size of the key is 0 if it is a string. */
+    int64_t key_size;
+    int64_t value_offset;
 } AionElement;
 
 /* How elements are compared. The compiler knows these numbers. */
-enum AionKind { KIND_OTHER, KIND_SIGNED, KIND_UNSIGNED, KIND_FLOAT, KIND_STRING, KIND_LIST };
+enum AionKind { KIND_OTHER, KIND_SIGNED, KIND_UNSIGNED, KIND_FLOAT, KIND_STRING, KIND_LIST, KIND_MAP };
 
 /* A list, shared by counted references like a string. The compiler knows this
  * layout. The elements follow, aligned to 16 bytes, which is enough for all. */
@@ -732,6 +736,7 @@ void aion_rt_list_close(AionList *list, int64_t index) {
 }
 
 int32_t aion_rt_list_equals(const AionList *left, const AionList *right);
+int32_t aion_rt_map_equals(const AionList *left, const AionList *right);
 
 static double float_at(const AionElement *element, const char *slot) {
     return element->size == sizeof(float) ? *(const float *)slot : *(const double *)slot;
@@ -746,6 +751,8 @@ static _Bool same_elements(const AionElement *element, const char *left, const c
     case KIND_LIST:
         /* As deep as the type, which is written in the program. */
         return aion_rt_list_equals(*(AionList *const *)left, *(AionList *const *)right);
+    case KIND_MAP:
+        return aion_rt_map_equals(*(AionList *const *)left, *(AionList *const *)right);
     case KIND_OTHER:
         return element->equal(left, right) != 0;
     default:
@@ -899,8 +906,227 @@ AionList *aion_rt_list_slice(AionList *list, int64_t start, int64_t end) {
     return part;
 }
 
-AionString *aion_rt_string_from_list(AionList *list) {
-    AionString *text = new_string("[", 1, 16);
+/* Maps are lists of entries in the order they were added, followed by a table to find
+ * them: for each place, the position of an entry plus one, or 0. An entry goes in the
+ * first free place from the one that its key chooses. The capacity is a power of 2, and
+ * the table has twice as many places, so that it is never full. The functions for lists
+ * that only release or count work for maps too. */
+
+enum { SMALLEST_MAP = 8 };
+
+static int64_t *table_of(const AionList *map) {
+    return (int64_t *)(void *)element_at(map, map->u.capacity);
+}
+
+static uint64_t mix(uint64_t bits) {
+    bits = (bits ^ bits >> 30) * 0xbf58476d1ce4e5b9u;
+    bits = (bits ^ bits >> 27) * 0x94d049bb133111ebu;
+    return bits ^ bits >> 31;
+}
+
+static uint64_t hash_of(const AionElement *element, const char *key) {
+    if (element->key_size > 0) {
+        uint64_t halves[2] = {0, 0};
+        memcpy(halves, key, (size_t)element->key_size);
+        return mix(halves[0] + mix(halves[1] + 0x9e3779b97f4a7c15u));
+    }
+    const AionString *text = *(AionString *const *)key;
+    uint64_t hash = (uint64_t)text->length;
+    int64_t at = 0;
+    for (; at + 8 <= text->length; at += 8) {
+        uint64_t part;
+        memcpy(&part, text->bytes + at, 8);
+        hash = mix(hash ^ part) + 0x9e3779b97f4a7c15u;
+    }
+    uint64_t rest = 0;
+    memcpy(&rest, text->bytes + at, (size_t)(text->length - at));
+    return mix(hash ^ rest);
+}
+
+static _Bool same_keys(const AionElement *element, const char *left, const char *right) {
+    if (element->key_size > 0) {
+        return memcmp(left, right, (size_t)element->key_size) == 0;
+    }
+    return aion_rt_string_equals(*(AionString *const *)left, *(AionString *const *)right) != 0;
+}
+
+/* The place in the table of a key, or the free one where it would go. */
+static uint64_t place_of(const AionList *map, const char *key) {
+    const int64_t *table = table_of(map);
+    uint64_t last = (uint64_t)map->u.capacity * 2 - 1;
+    uint64_t place = hash_of(map->element, key) & last;
+    while (table[place] != 0 &&
+           !same_keys(map->element, element_at(map, table[place] - 1), key)) {
+        place = (place + 1) & last;
+    }
+    return place;
+}
+
+/* The position of the entry with a key, which is borrowed, or -1. */
+int64_t aion_rt_map_find(const AionList *map, const char *key) {
+    return map->length == 0 ? -1 : table_of(map)[place_of(map, key)] - 1;
+}
+
+/* Copies a map, or moves it to a larger one if nothing else shares it. */
+static AionList *remake_map(AionList *map, const AionElement *element, int64_t capacity) {
+    int64_t entry = element->size + 2 * (int64_t)sizeof(int64_t);
+    if (capacity > MAX_STRING_LENGTH / entry) {
+        static const char message[] = "map is too long";
+        aion_rt_panic(message, sizeof message - 1);
+    }
+    _Bool is_moved = map->references == 1;
+    AionList *copy = malloc(sizeof(AionList) + (size_t)(capacity * entry));
+    if (copy == NULL) {
+        static const char message[] = "out of memory";
+        aion_rt_panic(message, sizeof message - 1);
+    }
+    copy->references = 1;
+    copy->length = map->length;
+    copy->u.capacity = capacity;
+    copy->element = element;
+    memcpy(copy + 1, map + 1, (size_t)(map->length * element->size));
+    size_t table_size = (size_t)capacity * 2 * sizeof(int64_t);
+    if (map->length > 0 && map->u.capacity == capacity) {
+        memcpy(table_of(copy), table_of(map), table_size);
+    } else {
+        memset(table_of(copy), 0, table_size);
+        for (int64_t i = 0; i < copy->length; i++) {
+            table_of(copy)[place_of(copy, element_at(copy, i))] = i + 1;
+        }
+    }
+    if (is_moved) {
+        free(map);
+        return copy;
+    }
+    COUNT_OBJECT(1);
+    if (element->retain != NULL) {
+        for (int64_t i = 0; i < copy->length; i++) {
+            element->retain(element_at(copy, i));
+        }
+    }
+    aion_rt_list_release(map);
+    return copy;
+}
+
+/* Returns a map with the same entries that nothing else shares. */
+AionList *aion_rt_map_own(AionList *map) {
+    if (map->references == 1 || map->length == 0) {
+        return map;
+    }
+    return remake_map(map, map->element, map->u.capacity);
+}
+
+/* Where `aion_rt_map_add` left the entry. */
+int64_t aion_rt_map_position = 0;
+
+/* Makes sure that a map has a key, whose reference it takes over. The value of a new
+ * entry is all zero. Returns a map that nothing else shares. */
+AionList *aion_rt_map_add(AionList *map, const AionElement *element, const char *key) {
+    int64_t position = aion_rt_map_find(map, key);
+    if (position >= 0) {
+        if (element->key_size == 0) {
+            aion_rt_string_release(*(AionString *const *)key);
+        }
+        aion_rt_map_position = position;
+        return aion_rt_map_own(map);
+    }
+    int64_t capacity = map->length == 0 && map->references != 1 ? 0 : map->u.capacity;
+    if (map->length == capacity) {
+        map = remake_map(map, element, capacity == 0 ? SMALLEST_MAP : capacity * 2);
+    } else {
+        map = map->references == 1 ? map : remake_map(map, element, capacity);
+    }
+    table_of(map)[place_of(map, key)] = map->length + 1;
+    char *entry = element_at(map, map->length);
+    memset(entry, 0, (size_t)element->size);
+    memcpy(entry, key, element->key_size == 0 ? sizeof(AionString *) : (size_t)element->key_size);
+    aion_rt_map_position = map->length++;
+    return map;
+}
+
+/* Removes the entry at a position from a map that nothing else shares. */
+void aion_rt_map_remove(AionList *map, int64_t position) {
+    const AionElement *element = map->element;
+    char *entry = element_at(map, position);
+    int64_t *table = table_of(map);
+    uint64_t last = (uint64_t)map->u.capacity * 2 - 1;
+    uint64_t gap = place_of(map, entry);
+    /* Entries after the gap move back to it, unless the place they want is after it. */
+    for (uint64_t next = (gap + 1) & last; table[next] != 0; next = (next + 1) & last) {
+        uint64_t wanted = hash_of(element, element_at(map, table[next] - 1)) & last;
+        if (((next - wanted) & last) >= ((next - gap) & last)) {
+            table[gap] = table[next];
+            gap = next;
+        }
+    }
+    table[gap] = 0;
+    map->length--;
+    if (position < map->length) {
+        for (uint64_t place = 0; place <= last; place++) {
+            table[place] -= table[place] > position + 1;
+        }
+    }
+    /* Releasing can free other objects, but none that leads back here. */
+    if (element->release != NULL) {
+        element->release(entry);
+    }
+    memmove(entry, entry + element->size, (size_t)((map->length - position) * element->size));
+}
+
+/* A list of the parts of the entries that start at `offset`. Takes over the map. */
+static AionList *parts_of(AionList *map, const AionElement *element, int64_t offset) {
+    AionList *list = &aion_rt_empty_list;
+    if (map->length > 0) {
+        list = aion_rt_list_reserve(list, element, map->length);
+        for (int64_t i = 0; i < map->length; i++) {
+            char *slot = element_at(list, i);
+            memcpy(slot, element_at(map, i) + offset, (size_t)element->size);
+            if (element->retain != NULL) {
+                element->retain(slot);
+            }
+        }
+        list->length = map->length;
+    }
+    aion_rt_list_release(map);
+    return list;
+}
+
+AionList *aion_rt_map_keys(AionList *map, const AionElement *element) {
+    return parts_of(map, element, 0);
+}
+
+AionList *aion_rt_map_values(AionList *map, const AionElement *element) {
+    return parts_of(map, element, map->length > 0 ? map->element->value_offset : 0);
+}
+
+/* Borrows both, like `aion_rt_list_equals`. The order does not matter. */
+int32_t aion_rt_map_equals(const AionList *left, const AionList *right) {
+    if (left == NULL || right == NULL) {
+        return left == right;
+    }
+    if (left->length != right->length) {
+        return 0;
+    }
+    for (int64_t i = 0; i < left->length; i++) {
+        const AionElement *element = left->element;
+        const char *entry = element_at(left, i);
+        int64_t position = aion_rt_map_find(right, entry);
+        if (position < 0 || !element->equal(entry + element->value_offset,
+                                            element_at(right, position) + element->value_offset)) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+/* Joins the texts of a key and a value. */
+AionString *aion_rt_string_from_entry(AionString *key, AionString *value) {
+    return aion_rt_string_append(aion_rt_string_append(key, new_string(": ", 2, 2)), value);
+}
+
+/* The text of a list or map between two characters. */
+static AionString *text_between(const char *open, AionList *list, const char *close) {
+    AionString *text = new_string(open, 1, 16);
     for (int64_t i = 0; i < list->length; i++) {
         if (i > 0) {
             text = aion_rt_string_append(text, new_string(", ", 2, 2));
@@ -908,7 +1134,15 @@ AionString *aion_rt_string_from_list(AionList *list) {
         text = aion_rt_string_append(text, list->element->text(element_at(list, i)));
     }
     aion_rt_list_release(list);
-    return aion_rt_string_append(text, new_string("]", 1, 1));
+    return aion_rt_string_append(text, new_string(close, 1, 1));
+}
+
+AionString *aion_rt_string_from_list(AionList *list) {
+    return text_between("[", list, "]");
+}
+
+AionString *aion_rt_string_from_map(AionList *map) {
+    return text_between("{", map, "}");
 }
 
 /* Errors of the runtime. A function that failed leaves its error here, and the
@@ -1278,7 +1512,7 @@ static AionString *quote_element(const char *slot) {
 }
 
 static const AionElement STRING_ELEMENT = {sizeof(AionString *), retain_element, release_element,
-                                           quote_element, KIND_STRING, NULL};
+                                           quote_element, KIND_STRING, NULL, 0, 0};
 
 /* Adds a new string with these bytes to a list. */
 static AionList *add_text(AionList *list, const char *start, const char *end) {

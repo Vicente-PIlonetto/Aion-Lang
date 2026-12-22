@@ -379,3 +379,20 @@ fn survives_every_place_of_the_examples() {
     }
     assert!(places > 100, "{places}");
 }
+
+#[test]
+fn offers_what_maps_have() {
+    let dir = workdir("maps");
+    let text = "ages = {\"ana\": 30}\nages.|";
+    assert_eq!(
+        own(&dir, text),
+        [
+            "clear: clear()",
+            "contains: contains(key: string) -> bool",
+            "get: get(key: string, otherwise: int) -> int",
+            "keys: keys() -> list[string]",
+            "remove: remove(key: string)",
+            "values: values() -> list[int]",
+        ]
+    );
+}

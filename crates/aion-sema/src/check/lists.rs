@@ -1,5 +1,6 @@
 //! Lists: creating them, their elements, and what changes them.
 
+use super::maps::unknown_types;
 use super::structs::{Place, StepRef};
 use super::{Checker, LocalKind, MARKER, literal_type};
 use crate::hir::{self, Index, ListId, Local, LocalId, Step, Type};
@@ -16,10 +17,17 @@ pub(super) struct EmptyLists {
     found: Vec<(String, Type)>,
     /// The variables without a type and where they are created. The type is not
     /// missed where another error, or a type not known yet, may have hidden it.
-    untyped: Vec<(String, Span, bool)>,
+    untyped: Vec<Untyped>,
     /// The errors not reported because of that, with their modules. They are
     /// needed if it turns out that there is no other error.
     pub hidden: Vec<(usize, Diagnostic)>,
+}
+
+struct Untyped {
+    name: String,
+    span: Span,
+    is_missed: bool,
+    is_map: bool,
 }
 
 impl EmptyLists {
@@ -45,12 +53,15 @@ impl<'a> Checker<'a> {
         })))
     }
 
-    /// The type inside any number of lists.
+    /// The type inside any number of lists and of values of maps.
     pub(super) fn innermost(&self, mut ty: Type) -> Type {
-        while let Type::List(id) = ty {
-            ty = self.lists[id.0];
+        loop {
+            ty = match ty {
+                Type::List(id) => self.lists[id.0],
+                Type::Map(id) => self.maps[id.0].1,
+                _ => return ty,
+            };
         }
-        ty
     }
 
     /// Checks a list between brackets.
@@ -123,6 +134,11 @@ impl<'a> Checker<'a> {
         index: &ast::Expr,
     ) -> Option<(hir::ExprKind, Type)> {
         let base = self.expr(base, None);
+        if let Some(Type::Map(id)) = base.as_ref().map(|base| base.ty) {
+            let (key, value) = self.maps[id.0];
+            let key = Box::new(self.key(index, key)?);
+            return Some((hir::ExprKind::AtKey(Box::new(base?), key), value));
+        }
         let index = self.index(index);
         let base = base?;
         let ty = self.element_of(base.ty, base.span)?;
@@ -136,7 +152,7 @@ impl<'a> Checker<'a> {
         let ty = self.show(ty);
         self.diagnostics.push(
             Diagnostic::error(span, format!("cannot take an element of `{ty}`"))
-                .with_help("only lists have elements"),
+                .with_help("only lists and maps have elements"),
         );
         None
     }
@@ -158,10 +174,12 @@ impl<'a> Checker<'a> {
         let mut args_checked = self.arguments(args, &[]);
         self.expect_args("len", 1, args.len(), span)?;
         let list = args_checked.remove(0)?;
-        if !matches!(list.ty, Type::List(_)) {
+        if !matches!(list.ty, Type::List(_) | Type::Map(_)) {
             let found = self.show(list.ty);
-            let mut error =
-                Diagnostic::error(list.span, format!("`len` takes a list, found `{found}`"));
+            let mut error = Diagnostic::error(
+                list.span,
+                format!("`len` takes a list or map, found `{found}`"),
+            );
             if list.ty == Type::String {
                 error = error.with_help("`string.length` of `std.string` counts characters");
             }
@@ -263,7 +281,7 @@ impl<'a> Checker<'a> {
         Some((hir::ExprKind::Slice { list, start, end }, ty))
     }
 
-    /// Checks a call after an expression. Only lists have any.
+    /// Checks a call after an expression. Only lists and maps have any.
     pub(super) fn method(
         &mut self,
         base: &ast::Expr,
@@ -277,6 +295,20 @@ impl<'a> Checker<'a> {
         }
         match text {
             "contains" | "find" => return self.search(base, name, args, span),
+            "get" | "keys" | "values" => {
+                match (name.text.as_str(), &base.kind, args) {
+                    ("get", ast::ExprKind::Name(map), [key, other]) if self.is_untyped_map(map) => {
+                        self.settle_map(map, &key.value, &other.value);
+                        return None;
+                    }
+                    _ => {}
+                }
+                let Some(map) = self.expr(base, None) else {
+                    self.unused_arguments(args);
+                    return None;
+                };
+                return self.read_map(map, name, args, span);
+            }
             "insert" | "pop" | "remove" | "sort" | "reverse" | "clear" => {
                 return self.change(base, name, args, span);
             }
@@ -321,6 +353,12 @@ impl<'a> Checker<'a> {
         span: Span,
     ) -> Option<(hir::ExprKind, Type)> {
         let list = self.expr(base, None);
+        if list
+            .as_ref()
+            .is_some_and(|list| matches!(list.ty, Type::Map(_)))
+        {
+            return self.read_map(list?, name, args, span);
+        }
         let element = list.as_ref().map(|list| self.elements_for(list.ty, name));
         let Some(Some(element)) = element else {
             self.unused_arguments(args);
@@ -352,7 +390,7 @@ impl<'a> Checker<'a> {
         span: Span,
     ) -> Option<hir::Expr> {
         let value = self.typed_arguments(&name.text, args, &[Some(element)], span)?;
-        if self.innermost(element) == Type::String {
+        if self.has_strings(element) {
             self.uses_string(span);
         }
         Some(hir::Expr {
@@ -386,6 +424,10 @@ impl<'a> Checker<'a> {
             return None;
         }
         let place = self.place(&variable, steps);
+        if let Some(Type::Map(id)) = place.as_ref().map(Place::ty) {
+            let key = self.maps[id.0].0;
+            return self.change_map(place?, key, name, args, span);
+        }
         let element = place
             .as_ref()
             .map(|place| self.elements_for(place.ty(), name));
@@ -451,8 +493,8 @@ impl<'a> Checker<'a> {
         Some((kind, ty))
     }
 
-    /// Checks `for name in list`. It goes through the list as it is before the
-    /// first round, whatever happens to the variable it came from.
+    /// Checks `for name in list`, or in a map, which gives its keys. It goes through them as
+    /// they are before the first round, whatever happens to the variable they came from.
     pub(super) fn for_each(
         &mut self,
         name: &'a ast::Name,
@@ -460,7 +502,15 @@ impl<'a> Checker<'a> {
         body: &'a ast::Block,
     ) -> Option<hir::Stmt> {
         let span = list.span;
-        let list = self.expr(list, None);
+        let mut list = self.expr(list, None);
+        if let Some(Type::Map(id)) = list.as_ref().map(|list| list.ty) {
+            let ty = self.list_of(self.maps[id.0].0);
+            list = list.map(|map| hir::Expr {
+                kind: hir::ExprKind::Entries(Box::new(map), hir::MapPart::Keys),
+                ty,
+                span,
+            });
+        }
         let mut element = None;
         if let Some(list) = &list {
             if let Type::List(id) = list.ty {
@@ -471,7 +521,7 @@ impl<'a> Checker<'a> {
                 error = error.with_help(if matches!(list.ty, Type::Int(_)) {
                     "write a range, as in `0..10`"
                 } else {
-                    "`for` takes a list or a range"
+                    "`for` takes a list, a map or a range"
                 });
                 self.diagnostics.push(error);
             }
@@ -529,19 +579,21 @@ impl<'a> Checker<'a> {
     pub(super) fn fix_indexes(&mut self, place: &mut Place) -> Vec<hir::Stmt> {
         let mut statements = Vec::new();
         for (step, _) in &mut place.steps {
-            let Step::Index(index) = step else {
-                continue;
+            let expr = match step {
+                Step::Field(_) => continue,
+                Step::Index(index) => &mut *index.value,
+                Step::Key(key) => key,
             };
             if matches!(
-                index.value.kind,
-                hir::ExprKind::Int(_) | hir::ExprKind::Local(_)
+                expr.kind,
+                hir::ExprKind::Int(_) | hir::ExprKind::Local(_) | hir::ExprKind::Str(_)
             ) {
                 continue;
             }
-            let (ty, span) = (index.value.ty, index.value.span);
+            let (ty, span) = (expr.ty, expr.span);
             let local = self.hidden(ty);
             let kind = hir::ExprKind::Local(local);
-            let value = std::mem::replace(&mut *index.value, hir::Expr { kind, ty, span });
+            let value = std::mem::replace(expr, hir::Expr { kind, ty, span });
             statements.push(hir::Stmt::Store {
                 local,
                 path: Vec::new(),
@@ -555,33 +607,48 @@ impl<'a> Checker<'a> {
 
     /// Whether a value is an empty list whose type its variable must find.
     pub(super) fn is_untyped_list(&self, value: &ast::Expr) -> bool {
-        self.is_high() && matches!(&value.kind, ast::ExprKind::List(list) if list.is_empty())
+        self.is_high() && is_empty(value)
     }
 
     /// The type a variable created as an empty list was found to have. Without
     /// one, uses of the variable are watched from here on.
-    pub(super) fn empty_list(&mut self, name: &str, span: Span) -> Option<Type> {
+    pub(super) fn empty_list(&mut self, name: &str, value: &ast::Expr) -> Option<Type> {
         let found = self.empty_lists.type_of(name);
         let untyped = &mut self.empty_lists.untyped;
-        if found.is_none() && !untyped.iter().any(|(known, ..)| known == name) {
-            untyped.push((name.to_string(), span, true));
+        if found.is_none() && !untyped.iter().any(|known| known.name == name) {
+            untyped.push(Untyped {
+                name: name.to_string(),
+                span: value.span,
+                is_missed: true,
+                is_map: matches!(value.kind, ast::ExprKind::Map { .. }),
+            });
         }
         found
+    }
+
+    /// Whether a variable without a type yet was created as `{}`.
+    pub(super) fn is_untyped_map(&self, name: &str) -> bool {
+        let untyped = &self.empty_lists.untyped;
+        untyped
+            .iter()
+            .any(|known| known.name == name && known.is_map)
     }
 
     /// Notes what a use of a variable tells about its type. `None` if the type
     /// there is itself unknown.
     pub(super) fn settle(&mut self, name: &str, ty: Option<Type>) {
         let lists = &mut self.empty_lists;
-        let Some(entry) = lists.untyped.iter_mut().find(|(known, ..)| known == name) else {
+        let Some(entry) = lists.untyped.iter_mut().find(|known| known.name == name) else {
             return;
         };
         match ty {
-            Some(ty @ Type::List(_)) if lists.found.iter().all(|(known, _)| known != name) => {
+            Some(ty @ (Type::List(_) | Type::Map(_)))
+                if lists.found.iter().all(|(known, _)| known != name) =>
+            {
                 lists.found.push((name.to_string(), ty));
             }
             Some(_) => {}
-            None => entry.2 = false,
+            None => entry.is_missed = false,
         }
     }
 
@@ -591,13 +658,18 @@ impl<'a> Checker<'a> {
         let untyped = std::mem::take(&mut self.empty_lists.untyped);
         if untyped
             .iter()
-            .any(|(name, ..)| self.empty_lists.type_of(name).is_some())
+            .any(|known| self.empty_lists.type_of(&known.name).is_some())
         {
             return true;
         }
-        for (name, span, is_missed) in untyped {
-            let error = unknown_elements(span, &format!("`{name}`"), "int");
-            if is_missed {
+        for known in untyped {
+            let what = format!("`{}`", known.name);
+            let error = if known.is_map {
+                unknown_types(known.span, &what)
+            } else {
+                unknown_elements(known.span, &what, "int")
+            };
+            if known.is_missed {
                 self.diagnostics.push(error);
             } else if self.current.is_some()
                 && !self.empty_lists.hidden.iter().any(|(_, e)| *e == error)
@@ -606,6 +678,15 @@ impl<'a> Checker<'a> {
             }
         }
         false
+    }
+}
+
+/// Whether an expression is `[]` or `{}`.
+pub(super) fn is_empty(expr: &ast::Expr) -> bool {
+    match &expr.kind {
+        ast::ExprKind::List(elements) => elements.is_empty(),
+        ast::ExprKind::Map { keys, .. } => keys.is_empty(),
+        _ => false,
     }
 }
 

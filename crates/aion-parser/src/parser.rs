@@ -359,9 +359,11 @@ impl<'a> Parser<'a> {
             return Ok(TypeRef {
                 module: Some(name),
                 name: self.name("a type")?,
+                key: None,
                 element: None,
             });
         }
+        let mut key = None;
         let mut element = None;
         if self.at(&TokenKind::LBracket) && !self.peek().newline_before {
             let open = self.bump().span;
@@ -370,12 +372,17 @@ impl<'a> Parser<'a> {
             }
             self.nesting += 1;
             element = Some(Box::new(self.type_ref()?));
+            if self.eat(&TokenKind::Comma) {
+                key = element;
+                element = Some(Box::new(self.type_ref()?));
+            }
             self.nesting -= 1;
             self.expect(&TokenKind::RBracket)?;
         }
         Ok(TypeRef {
             module: None,
             name,
+            key,
             element,
         })
     }
@@ -751,10 +758,19 @@ impl<'a> Parser<'a> {
     // Blocks nest through `unended_statement`, so what each statement needs on the
     // stack is kept out of it.
 
+    /// Parses the expression before the block of a statement. If it is missing, the `{` of
+    /// the block would look like a map, which only goes there in parentheses.
+    fn head(&mut self) -> Parse<Expr> {
+        if !self.is_high() && self.at(&TokenKind::LBrace) {
+            return Err(self.expected_expression());
+        }
+        self.expression()
+    }
+
     fn while_statement(&mut self) -> Parse<Stmt> {
         self.bump();
         Ok(Stmt::While {
-            condition: self.expression()?,
+            condition: self.head()?,
             body: self.block()?,
         })
     }
@@ -831,7 +847,7 @@ impl<'a> Parser<'a> {
 
     fn match_statement(&mut self) -> Parse<Stmt> {
         self.bump();
-        let subject = self.expression()?;
+        let subject = self.head()?;
         let (cases, otherwise) = self.in_block(Self::cases)?;
         Ok(Stmt::Match {
             subject,
@@ -926,7 +942,7 @@ impl<'a> Parser<'a> {
         let mut otherwise = None;
         while self.eat(&TokenKind::If) || self.eat(&TokenKind::Elif) {
             branches.push(Branch {
-                condition: self.expression()?,
+                condition: self.head()?,
                 body: self.branch_body()?,
             });
             if self.is_high() && self.at(&TokenKind::Elif) {
@@ -1012,7 +1028,7 @@ impl<'a> Parser<'a> {
         self.bump();
         let name = self.name("a variable name")?;
         self.expect(&TokenKind::In)?;
-        let start = self.expression()?;
+        let start = self.head()?;
         let inclusive = self.at(&TokenKind::DotDotEq);
         if !inclusive && !self.at(&TokenKind::DotDot) {
             return Ok(Stmt::ForEach {
@@ -1088,8 +1104,11 @@ impl<'a> Parser<'a> {
                 TokenKind::Semicolon if past_error && braces == 0 => return,
                 kind if *kind == open => braces += 1,
                 kind if *kind == close => braces -= 1,
-                TokenKind::LParen | TokenKind::LBracket => parens += 1,
-                TokenKind::RParen | TokenKind::RBracket => parens = parens.saturating_sub(1),
+                // At the other levels these are the braces above.
+                TokenKind::LParen | TokenKind::LBracket | TokenKind::LBrace => parens += 1,
+                TokenKind::RParen | TokenKind::RBracket | TokenKind::RBrace => {
+                    parens = parens.saturating_sub(1);
+                }
                 _ => {}
             }
             self.bump();
@@ -1318,6 +1337,7 @@ impl<'a> Parser<'a> {
                 });
             }
             TokenKind::LBracket => return self.list(),
+            TokenKind::LBrace => return self.map(),
             _ => return Err(self.expected_expression()),
         };
         self.bump();
@@ -1469,6 +1489,31 @@ impl<'a> Parser<'a> {
         Ok(Expr {
             span: open.to(close),
             kind: ExprKind::List(elements),
+        })
+    }
+
+    fn map(&mut self) -> Parse<Expr> {
+        let open = self.bump().span;
+        self.parens += 1;
+        let (mut keys, mut values) = (Vec::new(), Vec::new());
+        while !self.at(&TokenKind::RBrace) {
+            keys.push(self.expr(0)?);
+            if !self.eat(&TokenKind::Colon) {
+                return Err(self.unexpected("`:` and the value of this key"));
+            }
+            values.push(self.expr(0)?);
+            if !self.eat(&TokenKind::Comma) {
+                break;
+            }
+        }
+        if !self.at(&TokenKind::RBrace) {
+            return Err(self.unexpected("`,` or `}`"));
+        }
+        let close = self.bump().span;
+        self.parens -= 1;
+        Ok(Expr {
+            span: open.to(close),
+            kind: ExprKind::Map { keys, values },
         })
     }
 

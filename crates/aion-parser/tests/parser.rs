@@ -52,6 +52,14 @@ fn show(e: &Expr) -> String {
             let elements: Vec<_> = elements.iter().map(show).collect();
             format!("[{}]", elements.join(" "))
         }
+        ExprKind::Map { keys, values } => {
+            let pairs: Vec<_> = keys
+                .iter()
+                .zip(values)
+                .map(|(key, value)| format!("{}: {}", show(key), show(value)))
+                .collect();
+            format!("{{{}}}", pairs.join(" "))
+        }
         ExprKind::Index { base, index } => format!("({})[{}]", show(base), show(index)),
         ExprKind::Convert {
             value,

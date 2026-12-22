@@ -47,6 +47,7 @@ impl Place {
                 kind: match step {
                     Step::Field(index) => hir::ExprKind::Field(base, *index),
                     Step::Index(index) => hir::ExprKind::Element(base, index.clone()),
+                    Step::Key(key) => hir::ExprKind::AtKey(base, Box::new(key.clone())),
                 },
                 ty: *ty,
                 span: self.span,
@@ -267,6 +268,14 @@ impl Checker<'_> {
                 StepRef::Field(name) => {
                     let (index, ty) = self.field_of(place.ty(), name)?;
                     ((Step::Field(index), ty), name.span)
+                }
+                StepRef::Index(index) if matches!(place.ty(), Type::Map(_)) => {
+                    let Type::Map(id) = place.ty() else {
+                        unreachable!("the pattern tells that it is a map");
+                    };
+                    let (key, value) = self.maps[id.0];
+                    let found = self.key(index, key);
+                    ((Step::Key(found?), value), index.span)
                 }
                 StepRef::Index(index) => {
                     let ty = self.element_of(place.ty(), place.span);

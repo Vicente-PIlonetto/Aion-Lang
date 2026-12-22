@@ -151,7 +151,9 @@ pub struct VariantValue {
 pub struct TypeRef {
     pub module: Option<Name>,
     pub name: Name,
-    /// The type in brackets after the name.
+    /// The first of two types in brackets, as in `map[string, int]`.
+    pub key: Option<Box<TypeRef>>,
+    /// The only or last type in brackets after the name.
     pub element: Option<Box<TypeRef>>,
 }
 
@@ -161,9 +163,10 @@ impl std::fmt::Display for TypeRef {
             write!(f, "{}.", module.text)?;
         }
         f.write_str(&self.name.text)?;
-        match &self.element {
-            Some(element) => write!(f, "[{element}]"),
-            None => Ok(()),
+        match (&self.key, &self.element) {
+            (Some(key), Some(element)) => write!(f, "[{key}, {element}]"),
+            (_, Some(element)) => write!(f, "[{element}]"),
+            (_, None) => Ok(()),
         }
     }
 }
@@ -324,6 +327,11 @@ pub enum ExprKind {
     },
     /// `[1, 2]`
     List(Vec<Expr>),
+    /// `{"a": 1}`. There are as many keys as values.
+    Map {
+        keys: Vec<Expr>,
+        values: Vec<Expr>,
+    },
     /// `base[index]`
     Index {
         base: Box<Expr>,

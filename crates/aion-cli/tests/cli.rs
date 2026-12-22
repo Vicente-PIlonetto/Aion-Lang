@@ -2943,3 +2943,100 @@ fn lists_are_joined_with_a_plus() {
          [1, 2, 3, 255, 1, 2, 3]\nno1\n20\n"
     );
 }
+
+#[test]
+fn maps_work_as_in_python() {
+    let text = r#"levelDefine: high
+ages = {"ana": 30, "bia": 25, "ana": 31}
+println(ages)
+saved = ages
+ages["caio"] = 7
+ages["bia"] += 1
+ages.remove("ana")
+println("{ages} {saved} {len(ages)}")
+println(ages.contains("ana"))
+println(ages.get("ana", -1) + ages.get("caio", -1))
+for name in ages:
+    ages["x" + name] = 0
+println(ages.keys())
+println(ages.values())
+println({1: 2, 3: 4} == {3: 4, 1: 2})
+println({1: 2} != {1: 3})
+found = {}
+for word in ["um", "oi", "um"]: found[word] = found.get(word, 0) + 1
+println(found)
+println([{true: [1]}, {}])
+found.clear()
+println(found)
+"#;
+    let out = with_files("maps", &[("a.aion", text)], &["run", "a.aion"]);
+    assert_eq!(
+        stdout(&out),
+        "{\"ana\": 31, \"bia\": 25}\n\
+         {\"bia\": 26, \"caio\": 7} {\"ana\": 31, \"bia\": 25} 2\nfalse\n6\n\
+         [\"bia\", \"caio\", \"xbia\", \"xcaio\"]\n[26, 7, 0, 0]\ntrue\ntrue\n\
+         {\"um\": 2, \"oi\": 1}\n[{true: [1]}, {}]\n{}\n",
+        "{}",
+        stderr(&out)
+    );
+}
+
+#[test]
+fn a_missing_key_panics() {
+    for line in [
+        "println(m[\"b\"])",
+        "m.remove(\"b\")",
+        "m[\"b\"] += 1",
+        "println({\"a\": 1}[\"b\"])",
+    ] {
+        let text = format!("levelDefine: high\nm = {{\"a\": 1}}\n{line}\n");
+        let out = with_files("nokey", &[("a.aion", &text)], &["run", "a.aion"]);
+        let at = line.find("\"b\"").unwrap() + 1;
+        assert_eq!(
+            stderr(&out),
+            format!("panic: the map does not have this key at a.aion:3:{at}\n")
+        );
+        assert_eq!(out.status.code(), Some(101));
+    }
+}
+
+#[test]
+fn maps_are_freed_exactly_once() {
+    let text = r#"struct Person { name: string, friends: map[string, list[Person]] }
+    enum Tree { Leaf, Node(inner: map[string, Tree]) }
+    fn fail(text: string) -> string throws { throw "no {text}" }
+    fn make(i: int) -> map[string, string] { return {"a{i}": "b{i}", "c": "d{i}"} }
+    fn main() {
+        for i in 0..3 {
+            var all: map[string, map[string, string]] = {"x{i}": make(i)}
+            all["y{i}"] = make(i)
+            all["x{i}"]["new{i}"] = "value{i}"
+            all["x{i}"]["new{i}"] += "!"
+            println(make(i)["c"] + all["x{i}"]["new{i}"])
+            try { all[fail("1")]["a{i}"] = "z{i}" } catch error { println(error) }
+            try { all["x{i}"][fail("2")] = "z{i}" } catch error { println(error) }
+            try { all["x{i}"]["k{i}"] = fail("3") } catch error { println(error) }
+            try { println(make(i)[fail("4")]) } catch error { println(error) }
+            try { println(make(i).get("q{i}", fail("5"))) } catch error { println(error) }
+            try { let m = {"k{i}": "v{i}", "l{i}": fail("6")} } catch error { println(error) }
+            try { all.remove(fail("7")) } catch error { println(error) }
+            try { println(all["x{i}"][fail("8")]) } catch error { println(error) }
+            println(make(i).get("c", "e{i}") + make(i).get("no", "e{i}"))
+            let copy = all
+            all.remove("x{i}")
+            println("{len(copy)} {len(all)} {copy == all} {make(i) == make(i)}")
+            var ana = Person(name: "Ana{i}", friends: {})
+            ana.friends["school{i}"] = [ana, ana]
+            ana.friends["school{i}"].append(ana)
+            println(len(ana.friends["school{i}"]))
+        }
+    }"#;
+    let mut expected = String::new();
+    for i in 0..3 {
+        expected += &format!(
+            "d{i}value{i}!\nno 1\nno 2\nno 3\nno 4\nno 5\nno 6\nno 7\nno 8\n\
+             d{i}e{i}\n2 1 false true\n3\n"
+        );
+    }
+    assert_eq!(output_without_leaks("mapleaks", text), expected);
+}

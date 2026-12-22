@@ -1485,7 +1485,7 @@ fn lists_have_elements_of_one_type() {
             "operator `==` cannot be applied to `list[int]` and `list[bool]`",
         ),
         ("for i in 3: println(i)", "cannot go through `int`"),
-        ("println(len(3))", "`len` takes a list, found `int`"),
+        ("println(len(3))", "`len` takes a list or map, found `int`"),
         (
             "struct P:\n    x: int\nprintln([P(x: 1)])",
             "cannot print a value of type `list[P]`",
@@ -1819,4 +1819,80 @@ fn only_lists_of_the_same_type_are_joined() {
         Some("add one value with `append`, or put it in a list, as in `[value]`")
     );
     assert_eq!(found[1].message, "expected `int`, found `string`");
+}
+
+#[test]
+fn maps_are_checked() {
+    for (text, error) in [
+        (
+            "m = {}",
+            "nothing tells the types of the keys and values of `m`",
+        ),
+        (
+            "println({})",
+            "nothing tells the types of the keys and values of this map",
+        ),
+        ("m = {1.5: 1}", "the keys of a map cannot be `float`"),
+        (
+            "m: map[list[int], int] = {}",
+            "the keys of a map cannot be `list[int]`",
+        ),
+        (
+            "m = {\"a\": 1, \"b\": \"c\"}",
+            "expected `int`, found `string`",
+        ),
+        ("m = {\"a\": 1, 2: 3}", "expected `string`, found `int`"),
+        ("m = {\"a\": 1}\nm[1] = 2", "expected `string`, found `int`"),
+        (
+            "m = {\"a\": 1}\nm[\"b\"] = \"c\"",
+            "expected `int`, found `string`",
+        ),
+        (
+            "m = {\"a\": 1}\nm.insert(1, 2)",
+            "`map[string, int]` has no `insert`",
+        ),
+        (
+            "m = {\"a\": 1}\nm.append(2)",
+            "`map[string, int]` has no `append`",
+        ),
+        (
+            "m = {\"a\": 1}\nm.find(\"a\")",
+            "`map[string, int]` has no `find`",
+        ),
+        ("m = [1]\nm.keys()", "`list[int]` has no `keys`"),
+        (
+            "m = {\"a\": 1}\nm.get(\"a\")",
+            "`get` takes 2 arguments, but 1 was given",
+        ),
+        (
+            "m: map[int] = {}",
+            "a `map` needs the types of its keys and values",
+        ),
+        (
+            "m: map = {}",
+            "a `map` needs the types of its keys and values",
+        ),
+        (
+            "m: list[int, int] = []",
+            "a `list` has a single type of elements",
+        ),
+        (
+            "println({1: 2} + {3: 4})",
+            "operator `+` cannot be applied to `map[int, int]` and `map[int, int]`",
+        ),
+        (
+            "struct P:\n    x: int\nprintln({1: P(x: 1)})",
+            "cannot print a value of type `map[int, P]`",
+        ),
+    ] {
+        let text = format!("levelDefine: high\n{text}\n");
+        assert_eq!(errors(&text), [error], "{text}");
+    }
+    assert_eq!(
+        errors_in_main("let m = {1: 2}; m[3] = 4"),
+        ["`m` is declared with `let` and cannot change"]
+    );
+    // Below the high level, a map with strings needs their library, as a list does.
+    let text = "levelDefine: medium\nfn main() { let m = {\"a\": 1} }";
+    assert_eq!(check_exactly(&[("main", text)]).unwrap_err().len(), 1);
 }

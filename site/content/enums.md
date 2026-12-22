@@ -84,7 +84,7 @@ Numbers and strings always need an `else`, as nobody can list them all.
 
 ## Copied like structs
 
-An enum is copied when you assign or pass it, and the names in a pattern are copies too. An enum cannot contain itself, except in a [list](lists.md).
+An enum is copied when you assign or pass it, and the names in a pattern are copies too. An enum cannot contain itself, except in a [list](lists.md) or [map](maps.md).
 
 Put `public` before an enum to use it in other files. All its variants come along. From another file, a variant is written `shapes.Shape.Empty`.
 

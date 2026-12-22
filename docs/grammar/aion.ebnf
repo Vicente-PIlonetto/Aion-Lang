@@ -72,8 +72,12 @@ postfix        = primary, { ".", identifier, [ arguments ] | parse | "[", ( expr
 slice          = [ expression ], "..", [ expression ] ;
 parse          = ".", "parse", ":", ":", "<", type, ">", "(", ")" ;   (* only at the low level *)
 primary        = integer | float | string | "true" | "false" | identifier | call
-               | "(", expression, ")" | list ;
+               | "(", expression, ")" | list | map ;
 list           = "[", [ expression, { ",", expression }, [ "," ] ], "]" ;
+map            = "{", [ entry, { ",", entry }, [ "," ] ], "}" ;
+                                     (* not directly after "if", "while", "match" or "in",
+                                        except in high-level files *)
+entry          = expression, ":", expression ;
 call           = [ identifier, ".", [ identifier, "." ] ], identifier, arguments ;
 arguments      = "(", [ argument, { ",", argument }, [ "," ] ], ")" ;
 argument       = [ identifier, ":" ], expression ;
@@ -194,6 +198,7 @@ escape         = "\", ( "n" | "r" | "t" | "0" | "\" | '"' | "{" | "}" )
    - Lists follow 0017-lists.md and 0021-list-operations.md in the directory below. The only
      calls after an expression that is not a function, module or enum are those of lists.
      "append" is a statement.
+   - Maps follow 0024-maps.md in the directory below.
    - Calling a number type converts to it. See 0007-numeric-types.md in the directory
      below.
    - Variables follow docs/architecture/adr/0004-variables-and-functions.md and

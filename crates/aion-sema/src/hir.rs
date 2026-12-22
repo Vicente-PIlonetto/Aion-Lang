@@ -14,6 +14,8 @@ pub enum Type {
     Struct(StructId),
     /// Copied as a whole too, which happens only once one of the copies changes.
     List(ListId),
+    /// Copied like a list.
+    Map(MapId),
     Void,
 }
 
@@ -113,6 +115,10 @@ pub struct StructId(pub usize);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ListId(pub usize);
 
+/// An index into `Program::maps`. Each pair of types has a single one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct MapId(pub usize);
+
 /// A struct, or an enum in the form of one. It contains itself only through lists.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Struct {
@@ -133,6 +139,9 @@ pub struct Program {
     pub structs: Vec<Struct>,
     /// The type of the elements of each type of list. Never `Void`.
     pub lists: Vec<Type>,
+    /// The types of the keys and values of each type of map. Keys are integers, `Bool`
+    /// or `String`.
+    pub maps: Vec<(Type, Type)>,
     pub functions: Vec<Function>,
     pub main: FunctionId,
 }
@@ -244,6 +253,20 @@ pub enum Step {
     /// The field of a struct with this index.
     Field(usize),
     Index(Index),
+    /// The value of a map for this key. Panics if there is none, except in the last step
+    /// of a `Store`, which then adds the key.
+    Key(Expr),
+}
+
+impl Step {
+    /// The expression that has to be evaluated to take it.
+    pub fn expr(&self) -> Option<&Expr> {
+        match self {
+            Step::Field(_) => None,
+            Step::Index(index) => Some(&index.value),
+            Step::Key(key) => Some(key),
+        }
+    }
 }
 
 /// The place of an element in a list. Panics if there is none.
@@ -300,6 +323,20 @@ pub enum ExprKind {
     List(Vec<Expr>),
     /// An element of a list.
     Element(Box<Expr>, Index),
+    /// Creates a map from keys and values. Of two equal keys, the last value stays.
+    Map(Vec<(Expr, Expr)>),
+    /// The value of a map for a key. Panics if there is none.
+    AtKey(Box<Expr>, Box<Expr>),
+    /// Whether a map has a key.
+    HasKey(Box<Expr>, Box<Expr>),
+    /// The value of a map for a key, or else another one, which is always evaluated.
+    Get {
+        map: Box<Expr>,
+        key: Box<Expr>,
+        otherwise: Box<Expr>,
+    },
+    /// A list with the keys or the values of a map.
+    Entries(Box<Expr>, MapPart),
     /// A new list with the elements from one position up to another. At the high level
     /// positions outside the list stand for its ends, elsewhere they panic.
     Slice {
@@ -317,12 +354,12 @@ pub enum ExprKind {
         path: Vec<Step>,
         change: Box<ListChange>,
     },
-    /// How many elements a list has.
+    /// How many elements a list has, or keys a map.
     Length(Box<Expr>),
     /// Converts a string to the number it holds, which can fail, or a number to the expression's type. Fractions are cut off when
     /// converting to an integer. Panics if the result does not fit.
     Convert(Box<Expr>),
-    /// The text of a number, `bool` or list, as `print` writes it.
+    /// The text of a number, `bool`, list or map, as `print` writes it.
     ToString(Box<Expr>),
     /// Joins two or more strings, or two lists of the same type.
     Concat(Vec<Expr>),
@@ -331,6 +368,13 @@ pub enum ExprKind {
     Print(Option<Box<Expr>>, bool),
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MapPart {
+    Keys,
+    Values,
+}
+
+/// How to change a list or, with `RemoveKey` and `Clear`, a map.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ListChange {
     /// Puts a value before the element at a position, or at the end.
@@ -340,6 +384,8 @@ pub enum ListChange {
     /// Removes the first element that is equal to the only one of this list. Panics
     /// if there is none.
     Remove(Expr),
+    /// Removes a key of a map and its value. Panics if there is none.
+    RemoveKey(Expr),
     /// Sorts numbers or strings.
     Sort,
     Reverse,
@@ -360,6 +406,7 @@ impl Expr {
             | ExprKind::Not(operand)
             | ExprKind::Field(operand, _)
             | ExprKind::Length(operand)
+            | ExprKind::Entries(operand, _)
             | ExprKind::Convert(operand)
             | ExprKind::ToString(operand)
             | ExprKind::Print(Some(operand), _) => vec![operand],
@@ -368,7 +415,15 @@ impl Expr {
             | ExprKind::Compare(_, lhs, rhs)
             | ExprKind::And(lhs, rhs)
             | ExprKind::Or(lhs, rhs)
+            | ExprKind::AtKey(lhs, rhs)
+            | ExprKind::HasKey(lhs, rhs)
             | ExprKind::Find(lhs, rhs) => vec![lhs, rhs],
+            ExprKind::Get {
+                map,
+                key,
+                otherwise,
+            } => vec![map, key, otherwise],
+            ExprKind::Map(pairs) => pairs.iter().flat_map(|(key, value)| [key, value]).collect(),
             ExprKind::Element(base, index) => vec![base, &index.value],
             ExprKind::Slice { list, start, end } => {
                 let ends = [start, end].into_iter().flatten();
@@ -381,17 +436,13 @@ impl Expr {
                 values.iter().collect()
             }
             ExprKind::Change { path, change, .. } => {
-                let mut children: Vec<_> = path
-                    .iter()
-                    .filter_map(|step| match step {
-                        Step::Index(index) => Some(&*index.value),
-                        Step::Field(_) => None,
-                    })
-                    .collect();
+                let mut children: Vec<_> = path.iter().filter_map(Step::expr).collect();
                 match &**change {
                     ListChange::Insert(index, value) => children.extend([&*index.value, value]),
                     ListChange::Pop(Some(index)) => children.push(&index.value),
-                    ListChange::Remove(value) => children.push(value),
+                    ListChange::Remove(value) | ListChange::RemoveKey(value) => {
+                        children.push(value)
+                    }
                     ListChange::Pop(None)
                     | ListChange::Sort
                     | ListChange::Reverse

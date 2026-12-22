@@ -4,6 +4,7 @@ mod errors;
 mod generics;
 mod items;
 mod lists;
+mod maps;
 mod results;
 mod structs;
 
@@ -98,6 +99,7 @@ fn check_items(modules: &[Module]) -> (Option<hir::Program>, Vec<(usize, Diagnos
             .collect(),
         structs,
         lists: checker.lists,
+        maps: checker.maps,
         functions,
         main,
     });
@@ -162,6 +164,7 @@ struct Checker<'a> {
     structs: Vec<Struct<'a>>,
     /// Indexed by `ListId`.
     lists: Vec<Type>,
+    maps: Vec<(Type, Type)>,
     /// The errors of modules already visited.
     reported: Vec<(usize, Diagnostic)>,
     /// The errors of the current module.
@@ -221,6 +224,7 @@ impl<'a> Checker<'a> {
             has_too_many_versions: HashSet::new(),
             structs: Vec::new(),
             lists: Vec::new(),
+            maps: Vec::new(),
             empty_lists: EmptyLists::default(),
             reported: Vec::new(),
             diagnostics: Vec::new(),
@@ -615,8 +619,7 @@ impl<'a> Checker<'a> {
                 let annotation = ty.as_ref().map(|ty| self.value_type(ty));
                 // The value is checked first, so it cannot refer to the
                 // variable being declared.
-                let is_empty_list =
-                    matches!(&value.kind, ast::ExprKind::List(list) if list.is_empty());
+                let is_empty_list = lists::is_empty(value);
                 let value = if annotation == Some(None) && is_empty_list {
                     // Its type was to come from the one that is wrong.
                     None
@@ -661,7 +664,7 @@ impl<'a> Checker<'a> {
                 let known = self.known.get(name.text.as_str()).copied().flatten();
                 let mut wanted = known.map(|(_, ty)| ty);
                 if wanted.is_none() && self.is_untyped_list(value) {
-                    wanted = self.empty_list(&name.text, value.span);
+                    wanted = self.empty_list(&name.text, value);
                     if wanted.is_none() {
                         self.declare(name, LocalKind::Var, None);
                         return None;
@@ -689,6 +692,15 @@ impl<'a> Checker<'a> {
                         self.settle(name, value.map(|value| value.ty));
                     }
                     return None;
+                }
+                if is_untyped && op.is_none() {
+                    match target.steps.as_slice() {
+                        [ast::Step::Index(key)] if self.is_untyped_map(name) => {
+                            self.settle_map(name, key, value);
+                            return None;
+                        }
+                        _ => {}
+                    }
                 }
                 let place = self.place(&target.variable, target.steps.iter().map(StepRef::from));
                 let wanted = place.as_ref().map(|place| place.ty());
@@ -777,9 +789,7 @@ impl<'a> Checker<'a> {
             return None;
         }
         // The error of a `try` is there without asking for it.
-        if !matches!(kind, LocalKind::Error)
-            && ty.is_some_and(|ty| self.innermost(ty) == Type::String)
-        {
+        if !matches!(kind, LocalKind::Error) && ty.is_some_and(|ty| self.has_strings(ty)) {
             self.uses_string(name.span);
         }
         let known = self.known.get(name.text.as_str()).copied().flatten();
@@ -1022,6 +1032,7 @@ impl<'a> Checker<'a> {
             }
             ast::ExprKind::Field { base, name } => self.field(base, name, expr.span)?,
             ast::ExprKind::List(elements) => self.list(elements, wanted, expr.span)?,
+            ast::ExprKind::Map { keys, values } => self.map(keys, values, wanted, expr.span)?,
             ast::ExprKind::Index { base, index } => self.element(base, index)?,
             ast::ExprKind::Convert {
                 value,
@@ -1128,8 +1139,7 @@ impl<'a> Checker<'a> {
         wanted: Option<Type>,
     ) -> (Option<hir::Expr>, Option<hir::Expr>) {
         let is_high = self.is_high();
-        let is_empty =
-            |side: &ast::Expr| matches!(&side.kind, ast::ExprKind::List(list) if list.is_empty());
+        let is_empty = lists::is_empty;
         match (literal_type(lhs, is_high), literal_type(rhs, is_high)) {
             // The other side tells the type.
             _ if wanted.is_none() && is_empty(lhs) && !is_empty(rhs) => {
@@ -1251,10 +1261,7 @@ impl<'a> Checker<'a> {
         let numbers = is_same && ty.is_number();
         let comparable = is_same && ty != Type::Void;
 
-        if is_same
-            && self.innermost(ty) == Type::String
-            && matches!(op, BinaryOp::Eq | BinaryOp::Ne)
-        {
+        if is_same && self.has_strings(ty) && matches!(op, BinaryOp::Eq | BinaryOp::Ne) {
             self.uses_string(span);
         }
 
@@ -1434,7 +1441,7 @@ impl<'a> Checker<'a> {
             self.error(arg.span, format!("cannot print a value of type `{ty}`"));
             return None;
         }
-        let arg = if matches!(arg.ty, Type::List(_)) {
+        let arg = if matches!(arg.ty, Type::List(_) | Type::Map(_)) {
             self.text_of(arg)?
         } else {
             arg

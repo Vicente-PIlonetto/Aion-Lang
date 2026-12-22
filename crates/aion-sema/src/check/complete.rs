@@ -150,7 +150,7 @@ impl Checker<'_> {
         for name in NUMBERS.iter().chain(short) {
             found.push(Completion::new(*name, "type", ""));
         }
-        for name in ["bool", "string", "void", "list"] {
+        for name in ["bool", "string", "void", "list", "map"] {
             found.push(Completion::new(name, "type", ""));
         }
         self.offer(found);
@@ -231,6 +231,32 @@ impl Checker<'_> {
                 let methods = methods.into_iter().map(|(name, detail, takes_values)| {
                     Completion::new(name, "method", format!("{name}{detail}")).called(takes_values)
                 });
+                self.offer(methods.collect());
+            }
+            Type::Map(id) => {
+                let (key, value) = self.maps[id.0];
+                let keys = self.list_of(key);
+                let values = self.list_of(value);
+                let [key, value, keys, values] = [key, value, keys, values].map(|ty| self.show(ty));
+                let methods = [
+                    ("clear", "()".to_string(), false),
+                    ("contains", format!("(key: {key}) -> bool"), true),
+                    (
+                        "get",
+                        format!("(key: {key}, otherwise: {value}) -> {value}"),
+                        true,
+                    ),
+                    ("keys", format!("() -> {keys}"), false),
+                    ("remove", format!("(key: {key})"), true),
+                    ("values", format!("() -> {values}"), false),
+                ];
+                let methods = methods
+                    .into_iter()
+                    .filter(|(name, ..)| can_change || !matches!(*name, "clear" | "remove"))
+                    .map(|(name, detail, takes_values)| {
+                        Completion::new(name, "method", format!("{name}{detail}"))
+                            .called(takes_values)
+                    });
                 self.offer(methods.collect());
             }
             Type::String if self.is_low() => {

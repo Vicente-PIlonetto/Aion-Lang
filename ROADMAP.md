@@ -26,7 +26,7 @@ objects, 0.5 for memory and 0.6 for systems.
 
 ## What works
 
-- **Language**: variables, functions, `if`, loops, `match`, structs, enums, lists, strings,
+- **Language**: variables, functions, `if`, loops, `match`, structs, enums, lists, maps, strings,
   numbers of every size with checked arithmetic, and errors that a program can handle.
 - **Levels**: `high`, close to Python; `medium`, with braces; `low`, close to Rust and C.
 - **Library**: `std.io` for the keyboard and files, `std.string` for text, and `std.env` for the

@@ -170,10 +170,8 @@ impl Failures {
         match statement {
             Stmt::Store { path, value, .. } | Stmt::Append { path, value, .. } => {
                 self.expr(value);
-                for step in path {
-                    if let Step::Index(index) = step {
-                        self.expr(&index.value);
-                    }
+                for expr in path.iter().filter_map(Step::expr) {
+                    self.expr(expr);
                 }
             }
             Stmt::Return(value) => {

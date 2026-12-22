@@ -49,7 +49,7 @@
 - [x] Remove, sort, search and slice lists (ADR 0021)
 - [x] Sizes in the names of low-level numbers, `as` and `parse` (ADR 0022)
 - [x] Join lists with `+`
-- [ ] Other collections, such as maps
+- [x] Maps (ADR 0024)
 
 ## 0.4 Memory and C
 

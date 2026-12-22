@@ -5,7 +5,7 @@ use std::fmt::Write;
 use aion_diagnostics::{SourceFile, Span};
 use aion_sema::hir::{
     ArithOp, CompareOp, Expr, ExprKind, Function, Index, IntType, ListChange, ListId, LocalId,
-    Program, Step, Stmt, StructId, Type,
+    MapId, MapPart, Program, Step, Stmt, StructId, Type,
 };
 
 /// Declarations of `runtime/aion_rt.c`.
@@ -45,6 +45,15 @@ declare ptr @aion_rt_list_join(ptr, ptr)
 declare void @aion_rt_list_sort(ptr)
 declare void @aion_rt_list_reverse(ptr)
 declare ptr @aion_rt_list_reserve(ptr, ptr, i64)
+declare ptr @aion_rt_string_from_map(ptr)
+declare ptr @aion_rt_string_from_entry(ptr, ptr)
+declare i64 @aion_rt_map_find(ptr, ptr)
+declare ptr @aion_rt_map_own(ptr)
+declare ptr @aion_rt_map_add(ptr, ptr, ptr)
+declare void @aion_rt_map_remove(ptr, i64)
+declare ptr @aion_rt_map_keys(ptr, ptr)
+declare ptr @aion_rt_map_values(ptr, ptr)
+declare i32 @aion_rt_map_equals(ptr, ptr)
 declare double @aion_rt_floor_div(double, double)
 declare double @aion_rt_floor_rem(double, double)
 declare void @aion_rt_panic(ptr, i64) noreturn
@@ -59,6 +68,7 @@ declare void @aion_rt_start(i32, ptr)
 declare i32 @aion_rt_finish()
 @aion_rt_stack_limit = external global ptr
 @aion_rt_empty_list = external global %aion.list
+@aion_rt_map_position = external global i64
 %aion.list = type { i64, i64, i64, ptr }
 ";
 
@@ -89,6 +99,9 @@ pub fn generate(program: &Program, sources: &[SourceFile]) -> String {
     }
     for index in 0..program.lists.len() {
         functions.push_str(&define_element(&mut module, ListId(index)));
+    }
+    for index in 0..program.maps.len() {
+        functions.push_str(&define_entry(&mut module, MapId(index)));
     }
     for index in 0..program.functions.len() {
         functions.push_str(&define(&mut module, index));
@@ -174,8 +187,6 @@ fn define(module: &mut Module, index: usize) -> String {
     )
 }
 
-/// Emits what the runtime has to know about the elements of a type of list, as its
-/// `AionElement`: their size and how to retain, release and write one.
 /// Emits the function that compares two values of a struct. Like all that compare,
 /// it borrows them.
 fn define_equality(module: &mut Module, id: StructId) -> String {
@@ -208,16 +219,58 @@ fn define_equality(module: &mut Module, id: StructId) -> String {
     )
 }
 
+/// Emits what the runtime has to know about the elements of a type of list, as its
+/// `AionElement`: their size and how to retain, release, write and compare them.
 fn define_element(module: &mut Module, id: ListId) -> String {
     let ty = module.program.lists[id.0];
-    let element = llvm_type(ty);
+    let equal = matches!(ty, Type::Struct(_)).then_some(ty);
+    // As in `AionKind` of the runtime.
+    let kind = match ty {
+        Type::Int(IntType { signed: true, .. }) => 1,
+        Type::Int(_) | Type::Bool => 2,
+        Type::Float(_) => 3,
+        Type::String => 4,
+        Type::List(_) => 5,
+        Type::Map(_) => 6,
+        _ => 0,
+    };
     let name = format!("@aion.list.{}", id.0);
-    let has_references = !references(module.program, ty).is_empty();
+    describe(module, &name, &llvm_type(ty), &[ty], kind, equal)
+}
+
+/// The same for the entries of a type of map, whose values `equal` compares.
+fn define_entry(module: &mut Module, id: MapId) -> String {
+    let (key, value) = module.program.maps[id.0];
+    let entry = entry_type(module.program, id);
+    let name = format!("@aion.map.{}", id.0);
+    describe(module, &name, &entry, &[key, value], 0, Some(value))
+}
+
+/// Emits an `AionElement` called `name`. `whole` is the LLVM type of the element, which
+/// is either a value of the only one of `types`, or a struct with one of each.
+fn describe(
+    module: &mut Module,
+    name: &str,
+    whole: &str,
+    types: &[Type],
+    kind: usize,
+    equal: Option<Type>,
+) -> String {
     let mut code = String::new();
-    let mut function = |module: &mut Module, purpose, emit: &dyn Fn(&mut Body, &str)| {
+    let mut function = |module: &mut Module, purpose, emit: &dyn Fn(&mut Body, &[String])| {
         let mut body = Body::new(module);
-        let value = body.assign(&format!("load {element}, ptr %slot"));
-        emit(&mut body, &value);
+        let mut values = Vec::new();
+        for (index, ty) in types.iter().enumerate() {
+            let slot = if types.len() == 1 {
+                "%slot".to_string()
+            } else {
+                body.assign(&format!(
+                    "getelementptr {whole}, ptr %slot, i32 0, i32 {index}"
+                ))
+            };
+            values.push(body.assign(&format!("load {}, ptr {slot}", llvm_type(*ty))));
+        }
+        emit(&mut body, &values);
         let result = if purpose == "text" { "ptr" } else { "void" };
         let _ = write!(
             code,
@@ -227,64 +280,108 @@ fn define_element(module: &mut Module, id: ListId) -> String {
         format!("{name}.{purpose}")
     };
     let mut change = ["null".to_string(), "null".to_string()];
-    if has_references {
+    let has_references = |ty: &Type| !references(module.program, *ty).is_empty();
+    if types.iter().any(has_references) {
         change = [
-            function(module, "retain", &|body, value| {
-                body.retain_all(value, ty);
+            function(module, "retain", &|body, values| {
+                for (value, ty) in values.iter().zip(types) {
+                    body.retain_all(value, *ty);
+                }
                 body.line("ret void");
             }),
-            function(module, "release", &|body, value| {
-                body.release_all(value, ty, None);
+            function(module, "release", &|body, values| {
+                for (value, ty) in values.iter().zip(types) {
+                    body.release_all(value, *ty, None);
+                }
                 body.line("ret void");
             }),
         ];
     }
-    let mut innermost = ty;
-    while let Type::List(ListId(id)) = innermost {
-        innermost = module.program.lists[id];
-    }
-    let text = if matches!(innermost, Type::Struct(_)) {
-        "null".to_string()
-    } else {
-        function(module, "text", &|body, value| {
-            body.retain_all(value, ty);
-            let (kind, argument) = body.typed_argument(value, ty);
-            let text = if ty == Type::String {
-                body.assign(&format!("call ptr @aion_rt_string_quote({argument})"))
-            } else {
-                body.assign(&format!("call ptr @aion_rt_string_from_{kind}({argument})"))
+    let text = if types.iter().all(|ty| has_text(module.program, *ty)) {
+        function(module, "text", &|body, values| {
+            let texts: Vec<_> = values
+                .iter()
+                .zip(types)
+                .map(|(value, ty)| {
+                    body.retain_all(value, *ty);
+                    let (kind, argument) = body.typed_argument(value, *ty);
+                    body.assign(&if *ty == Type::String {
+                        format!("call ptr @aion_rt_string_quote({argument})")
+                    } else {
+                        format!("call ptr @aion_rt_string_from_{kind}({argument})")
+                    })
+                })
+                .collect();
+            let text = match texts.as_slice() {
+                [key, value] => body.assign(&format!(
+                    "call ptr @aion_rt_string_from_entry(ptr {key}, ptr {value})"
+                )),
+                _ => texts[0].clone(),
             };
             body.line(&format!("ret ptr {text}"));
         })
+    } else {
+        "null".to_string()
     };
-    let mut equal = "null".to_string();
-    if let Type::Struct(StructId(id)) = ty {
-        equal = format!("{name}.equal");
+    let equal = equal.map_or("null".to_string(), |ty| {
+        let mut body = Body::new(module);
+        let llvm = llvm_type(ty);
+        let left = body.assign(&format!("load {llvm}, ptr %left"));
+        let right = body.assign(&format!("load {llvm}, ptr %right"));
+        let equal = body.equals(&left, &right, ty);
+        let wide = body.assign(&format!("zext i1 {equal} to i32"));
+        body.line(&format!("ret i32 {wide}"));
         let _ = write!(
             code,
-            "\ndefine internal i32 {equal}(ptr %left, ptr %right) {{\nentry:\n  \
-             %a = load {element}, ptr %left\n  %b = load {element}, ptr %right\n  \
-             %equal = call i32 @aion.equal.{id}({element} %a, {element} %b)\n  \
-             ret i32 %equal\n}}\n"
+            "\ndefine internal i32 {name}.equal(ptr %left, ptr %right) {{\nentry:\n{}}}\n",
+            body.code
         );
-    }
+        format!("{name}.equal")
+    });
     let [retain, release] = change;
-    // As in `AionKind` of the runtime.
-    let kind = match ty {
-        Type::Int(IntType { signed: true, .. }) => 1,
-        Type::Int(_) | Type::Bool => 2,
-        Type::Float(_) => 3,
-        Type::String => 4,
-        Type::List(_) => 5,
-        _ => 0,
+    let offset =
+        |path: &str| format!("ptrtoint (ptr getelementptr ({whole}, ptr null, {path}) to i64)");
+    let (key_size, value_offset) = match types {
+        [Type::String, _] => ("0".to_string(), offset("i32 0, i32 1")),
+        [key, _] => (
+            format!(
+                "ptrtoint (ptr getelementptr ({}, ptr null, i64 1) to i64)",
+                llvm_type(*key)
+            ),
+            offset("i32 0, i32 1"),
+        ),
+        _ => ("0".to_string(), "0".to_string()),
     };
     let _ = writeln!(
         code,
-        "\n{name} = private constant {{ i64, ptr, ptr, ptr, i64, ptr }} {{ \
-         i64 ptrtoint (ptr getelementptr ({element}, ptr null, i64 1) to i64), \
-         ptr {retain}, ptr {release}, ptr {text}, i64 {kind}, ptr {equal} }}"
+        "\n{name} = private constant {{ i64, ptr, ptr, ptr, i64, ptr, i64, i64 }} {{ \
+         i64 {}, ptr {retain}, ptr {release}, ptr {text}, i64 {kind}, ptr {equal}, \
+         i64 {key_size}, i64 {value_offset} }}",
+        offset("i64 1")
     );
     code
+}
+
+/// Whether `print` can write values of a type.
+fn has_text(program: &Program, ty: Type) -> bool {
+    match ty {
+        Type::List(ListId(id)) => has_text(program, program.lists[id]),
+        Type::Map(MapId(id)) => has_text(program, program.maps[id].1),
+        _ => !matches!(ty, Type::Struct(_) | Type::Void),
+    }
+}
+
+/// The LLVM type of the entries of a type of map.
+fn entry_type(program: &Program, MapId(id): MapId) -> String {
+    let (key, value) = program.maps[id];
+    format!("{{ {}, {} }}", llvm_type(key), llvm_type(value))
+}
+
+fn map_id(ty: Type) -> MapId {
+    let Type::Map(id) = ty else {
+        unreachable!("only maps have keys");
+    };
+    id
 }
 
 /// The types of two numbers of 128 bits, as `halves` gives them.
@@ -420,7 +517,8 @@ struct Body<'m, 'a> {
     references: Vec<(Place, Reference)>,
 }
 
-/// The kinds of counted references, by their names in the runtime.
+/// The kinds of counted references, by their names in the runtime. A map is released and
+/// retained as the list that it is there.
 #[derive(Clone, Copy)]
 enum Reference {
     String,
@@ -456,6 +554,7 @@ struct Part<'e> {
 enum StepRef<'e> {
     Field(usize),
     Index(&'e Index),
+    Key(&'e Expr),
 }
 
 impl StepRef<'_> {
@@ -467,6 +566,13 @@ impl StepRef<'_> {
                 let is_simple = matches!(left.value.kind, ExprKind::Int(_) | ExprKind::Local(_));
                 is_simple && left.value.kind == right.value.kind && left.from_end == right.from_end
             }
+            (StepRef::Key(left), StepRef::Key(right)) => {
+                let is_simple = matches!(
+                    left.kind,
+                    ExprKind::Int(_) | ExprKind::Str(_) | ExprKind::Local(_)
+                );
+                is_simple && left.kind == right.kind
+            }
             _ => false,
         }
     }
@@ -477,6 +583,7 @@ impl<'e> Part<'e> {
         let path = path.iter().map(|step| match step {
             Step::Field(index) => StepRef::Field(*index),
             Step::Index(index) => StepRef::Index(index),
+            Step::Key(key) => StepRef::Key(key),
         });
         Self {
             local,
@@ -497,6 +604,11 @@ impl<'e> Part<'e> {
                 ExprKind::Element(_, index) if index.value.has_change() => return None,
                 ExprKind::Element(base, index) => {
                     path.push(StepRef::Index(index));
+                    expr = base;
+                }
+                ExprKind::AtKey(_, key) if key.has_change() => return None,
+                ExprKind::AtKey(base, key) => {
+                    path.push(StepRef::Key(key));
                     expr = base;
                 }
                 ExprKind::Local(local) => {
@@ -1074,12 +1186,19 @@ impl<'m, 'a> Body<'m, 'a> {
         self.locate_at(part, &indexes, is_changed)
     }
 
-    /// Evaluates the indexes of a part, from left to right.
+    /// Evaluates the indexes and keys of a part, from left to right. The keys wait until
+    /// `locate_at` uses them.
     fn indexes(&mut self, part: &Part) -> Vec<String> {
         let mut indexes = Vec::new();
         for step in &part.path {
-            if let StepRef::Index(index) = step {
-                indexes.push(self.index(index));
+            match step {
+                StepRef::Field(_) => {}
+                StepRef::Index(index) => indexes.push(self.index(index)),
+                StepRef::Key(key) => {
+                    let value = self.value(key);
+                    self.hold(&value, key.ty);
+                    indexes.push(value);
+                }
             }
         }
         indexes
@@ -1087,10 +1206,26 @@ impl<'m, 'a> Body<'m, 'a> {
 
     /// Like `locate`, with the indexes already evaluated.
     fn locate_at(&mut self, part: &Part, indexes: &[String], is_changed: bool) -> String {
+        self.locate_or_add(part, indexes, is_changed, false)
+    }
+
+    /// Like `locate_at`. With `adds`, a key in the last step is added if it is missing.
+    fn locate_or_add(
+        &mut self,
+        part: &Part,
+        indexes: &[String],
+        is_changed: bool,
+        adds: bool,
+    ) -> String {
+        for step in &part.path {
+            if matches!(step, StepRef::Key(_)) {
+                self.waiting.pop();
+            }
+        }
         let mut indexes = indexes.iter();
         let mut ty = self.module.program.functions[self.function].locals[part.local.0].ty;
         let mut slot = format!("%v{}", part.local.0);
-        for step in &part.path {
+        for (at, step) in part.path.iter().enumerate() {
             match step {
                 StepRef::Field(index) => {
                     let whole = llvm_type(ty);
@@ -1108,6 +1243,22 @@ impl<'m, 'a> Body<'m, 'a> {
                     }
                     slot = self.element(&list, self.step_type(ty, step), &position);
                 }
+                StepRef::Key(key) => {
+                    let mut map = self.assign(&format!("load ptr, ptr {slot}"));
+                    let value = indexes.next().expect("each key was evaluated");
+                    if adds && at + 1 == part.path.len() {
+                        slot = self.add_key(&slot, &map, ty, value);
+                    } else {
+                        let position = self.find_key(&map, key.ty, value);
+                        self.needs_key(&position, key.span);
+                        self.release_all(value, key.ty, None);
+                        if is_changed {
+                            map = self.assign(&format!("call ptr @aion_rt_map_own(ptr {map})"));
+                            self.line(&format!("store ptr {map}, ptr {slot}"));
+                        }
+                        slot = self.map_value(&map, ty, &position);
+                    }
+                }
             }
             ty = self.step_type(ty, step);
         }
@@ -1122,6 +1273,7 @@ impl<'m, 'a> Body<'m, 'a> {
             }
             (StepRef::Field(_), _) => unreachable!("only structs have fields"),
             (StepRef::Index(_), _) => element_type(self.module.program, ty),
+            (StepRef::Key(_), _) => self.module.program.maps[map_id(ty).0].1,
         }
     }
 
@@ -1130,6 +1282,103 @@ impl<'m, 'a> Body<'m, 'a> {
         part.path
             .iter()
             .fold(local, |ty, step| self.step_type(ty, step))
+    }
+
+    /// Puts a key in memory for the runtime.
+    fn key_slot(&mut self, ty: Type, key: &str) -> String {
+        let slot = format!("%{}", self.label("key"));
+        let ty = llvm_type(ty);
+        // Reserved on entry, since a loop would reserve it again each time. The runtime
+        // reads all bytes of a key.
+        let _ = writeln!(self.slots, "  {slot} = alloca {ty}");
+        self.line(&format!("store {ty} {key}, ptr {slot}"));
+        slot
+    }
+
+    /// The position of a key, which it borrows, in a map. Negative if there is none.
+    fn find_key(&mut self, map: &str, ty: Type, key: &str) -> String {
+        let slot = self.key_slot(ty, key);
+        self.assign(&format!(
+            "call i64 @aion_rt_map_find(ptr {map}, ptr {slot})"
+        ))
+    }
+
+    fn needs_key(&mut self, position: &str, span: Span) {
+        let is_absent = self.assign(&format!("icmp slt i64 {position}, 0"));
+        self.panic_if(&is_absent, "the map does not have this key", span);
+    }
+
+    /// The address of the value of the entry at a position.
+    fn map_value(&mut self, map: &str, ty: Type, position: &str) -> String {
+        let entry = entry_type(self.module.program, map_id(ty));
+        let first = self.assign(&format!("getelementptr %aion.list, ptr {map}, i64 1"));
+        self.assign(&format!(
+            "getelementptr {entry}, ptr {first}, i64 {position}, i32 1"
+        ))
+    }
+
+    /// Makes sure that the map at an address has a key, which it takes over. Returns the
+    /// address of its value.
+    fn add_key(&mut self, slot: &str, map: &str, ty: Type, key: &str) -> String {
+        let map = self.add_to_map(map, ty, key);
+        self.line(&format!("store ptr {map}, ptr {slot}"));
+        self.added_value(&map, ty)
+    }
+
+    fn add_to_map(&mut self, map: &str, ty: Type, key: &str) -> String {
+        let id = map_id(ty);
+        let key = self.key_slot(self.module.program.maps[id.0].0, key);
+        self.assign(&format!(
+            "call ptr @aion_rt_map_add(ptr {map}, ptr @aion.map.{}, ptr {key})",
+            id.0
+        ))
+    }
+
+    /// The address of the value of the key added last.
+    fn added_value(&mut self, map: &str, ty: Type) -> String {
+        let position = self.assign("load i64, ptr @aion_rt_map_position");
+        self.map_value(map, ty, &position)
+    }
+
+    /// Stores a value at an address and releases the one that was there.
+    fn replace(&mut self, slot: &str, value: &str, ty: Type) {
+        let llvm = llvm_type(ty);
+        let has_references = !references(self.module.program, ty).is_empty();
+        let held = has_references.then(|| self.assign(&format!("load {llvm}, ptr {slot}")));
+        self.line(&format!("store {llvm} {value}, ptr {slot}"));
+        if let Some(held) = held {
+            self.release_all(&held, ty, None);
+        }
+    }
+
+    /// Reads the value of a key, or gives another one if there is none.
+    fn get(&mut self, map: &Expr, key: &Expr, otherwise: &Expr) -> String {
+        let held = self.value(map);
+        self.hold(&held, map.ty);
+        let wanted = self.value(key);
+        self.hold(&wanted, key.ty);
+        let other = self.value(otherwise);
+        self.waiting.pop();
+        self.waiting.pop();
+        let ty = llvm_type(otherwise.ty);
+        let position = self.find_key(&held, key.ty, &wanted);
+        let is_absent = self.assign(&format!("icmp slt i64 {position}, 0"));
+        let from = self.block.clone();
+        let (found, done) = (self.label("found"), self.label("done"));
+        self.line(&format!("br i1 {is_absent}, label %{done}, label %{found}"));
+        self.start_block(found.clone());
+        let slot = self.map_value(&held, map.ty, &position);
+        let value = self.assign(&format!("load {ty}, ptr {slot}"));
+        self.retain_all(&value, otherwise.ty);
+        self.release_all(&other, otherwise.ty, None);
+        self.line(&format!("br label %{done}"));
+        self.start_block(done);
+        let result = self.assign(&format!(
+            "phi {ty} [ {other}, %{from} ], [ {value}, %{found} ]"
+        ));
+        self.release_all(&wanted, key.ty, None);
+        self.release(&held, Reference::List);
+        result
     }
 
     /// Evaluates an index and extends it to 64 bits.
@@ -1231,7 +1480,25 @@ impl<'m, 'a> Body<'m, 'a> {
     fn change(&mut self, part: &Part, change: &ListChange, span: Span) -> Option<String> {
         let indexes = self.indexes(part);
         let ty = self.type_of(part);
-        let element = element_type(self.module.program, ty);
+        if let ListChange::RemoveKey(key) = change {
+            let value = self.value(key);
+            let slot = self.locate_at(part, &indexes, true);
+            let map = self.assign(&format!("load ptr, ptr {slot}"));
+            let position = self.find_key(&map, key.ty, &value);
+            self.needs_key(&position, key.span);
+            self.release_all(&value, key.ty, None);
+            let own = self.assign(&format!("call ptr @aion_rt_map_own(ptr {map})"));
+            self.line(&format!("store ptr {own}, ptr {slot}"));
+            self.line(&format!(
+                "call void @aion_rt_map_remove(ptr {own}, i64 {position})"
+            ));
+            return None;
+        }
+        let element = match ty {
+            // Only `Clear` is left, which needs none.
+            Type::Map(_) => Type::Void,
+            _ => element_type(self.module.program, ty),
+        };
         match change {
             ListChange::Insert(index, value) => {
                 let at = self.index(index);
@@ -1275,6 +1542,7 @@ impl<'m, 'a> Body<'m, 'a> {
                 self.release_all(&removed, element, None);
                 None
             }
+            ListChange::RemoveKey(_) => unreachable!("handled above"),
             ListChange::Sort | ListChange::Reverse => {
                 let slot = self.locate_at(part, &indexes, true);
                 let list = self.own(&slot);
@@ -1378,7 +1646,7 @@ impl<'m, 'a> Body<'m, 'a> {
                 let has_index = part
                     .path
                     .iter()
-                    .any(|step| matches!(step, StepRef::Index(_)));
+                    .any(|step| !matches!(step, StepRef::Field(_)));
                 // `rest` could move the first string elsewhere before it is read.
                 if is_same && !(has_index && rest.has_change()) {
                     // Appending to a variable hands over its own reference. If
@@ -1394,17 +1662,12 @@ impl<'m, 'a> Body<'m, 'a> {
                 }
             }
         }
-        let ty = llvm_type(value.ty);
         let new = self.value(value);
         self.hold(&new, value.ty);
-        let slot = self.locate(part, true);
+        let indexes = self.indexes(part);
+        let slot = self.locate_or_add(part, &indexes, true, true);
         self.waiting.pop();
-        let has_references = !references(self.module.program, value.ty).is_empty();
-        let held = has_references.then(|| self.assign(&format!("load {ty}, ptr {slot}")));
-        self.line(&format!("store {ty} {new}, ptr {slot}"));
-        if let Some(held) = held {
-            self.release_all(&held, value.ty, None);
-        }
+        self.replace(&slot, &new, value.ty);
     }
 
     /// Reads a part of a variable, with a new reference for each in it.
@@ -1500,6 +1763,63 @@ impl<'m, 'a> Body<'m, 'a> {
                 self.release(&list, Reference::List);
                 value
             }
+            ExprKind::Map(pairs) => {
+                let mut map = "@aion_rt_empty_list".to_string();
+                for (key, value) in pairs {
+                    self.hold(&map, expr.ty);
+                    let new_key = self.value(key);
+                    self.hold(&new_key, key.ty);
+                    let new = self.value(value);
+                    self.waiting.pop();
+                    self.waiting.pop();
+                    map = self.add_to_map(&map, expr.ty, &new_key);
+                    let slot = self.added_value(&map, expr.ty);
+                    self.replace(&slot, &new, value.ty);
+                }
+                map
+            }
+            ExprKind::AtKey(base, key) => {
+                let map = self.value(base);
+                self.hold(&map, base.ty);
+                let wanted = self.value(key);
+                self.waiting.pop();
+                let position = self.find_key(&map, key.ty, &wanted);
+                self.needs_key(&position, key.span);
+                self.release_all(&wanted, key.ty, None);
+                let slot = self.map_value(&map, base.ty, &position);
+                let value = self.assign(&format!("load {}, ptr {slot}", llvm_type(expr.ty)));
+                self.retain_all(&value, expr.ty);
+                self.release(&map, Reference::List);
+                value
+            }
+            ExprKind::HasKey(map, key) => {
+                let held = self.value(map);
+                self.hold(&held, map.ty);
+                let wanted = self.value(key);
+                self.waiting.pop();
+                let position = self.find_key(&held, key.ty, &wanted);
+                self.release_all(&wanted, key.ty, None);
+                self.release(&held, Reference::List);
+                self.assign(&format!("icmp sge i64 {position}, 0"))
+            }
+            ExprKind::Get {
+                map,
+                key,
+                otherwise,
+            } => self.get(map, key, otherwise),
+            ExprKind::Entries(map, part) => {
+                let value = self.value(map);
+                let Type::List(ListId(id)) = expr.ty else {
+                    unreachable!("the parts of a map are in a list");
+                };
+                let name = match part {
+                    MapPart::Keys => "keys",
+                    MapPart::Values => "values",
+                };
+                self.assign(&format!(
+                    "call ptr @aion_rt_map_{name}(ptr {value}, ptr @aion.list.{id})"
+                ))
+            }
             ExprKind::Slice { list, start, end } => self.slice(list, start.as_ref(), end.as_ref()),
             ExprKind::Find(list, wanted) => {
                 let value = self.value(list);
@@ -1589,7 +1909,10 @@ impl<'m, 'a> Body<'m, 'a> {
                 self.hold(&lhs, ty);
                 let rhs = self.value(rhs);
                 self.waiting.pop();
-                if matches!(ty, Type::String | Type::List(_) | Type::Struct(_)) {
+                if matches!(
+                    ty,
+                    Type::String | Type::List(_) | Type::Map(_) | Type::Struct(_)
+                ) {
                     let equal = self.equals(&lhs, &rhs, ty);
                     self.release_all(&lhs, ty, None);
                     self.release_all(&rhs, ty, None);
@@ -1687,7 +2010,11 @@ impl<'m, 'a> Body<'m, 'a> {
         let mut values = Vec::new();
         for part in parts {
             let part = match &part.kind {
-                ExprKind::ToString(operand) if !matches!(operand.ty, Type::List(_)) => operand,
+                ExprKind::ToString(operand)
+                    if !matches!(operand.ty, Type::List(_) | Type::Map(_)) =>
+                {
+                    operand
+                }
                 _ => part,
             };
             let value = self.value(part);
@@ -1736,6 +2063,7 @@ impl<'m, 'a> Body<'m, 'a> {
             }
             Type::String => ("string", format!("ptr {value}")),
             Type::List(_) => ("list", format!("ptr {value}")),
+            Type::Map(_) => ("map", format!("ptr {value}")),
             Type::Struct(_) | Type::Void => {
                 unreachable!("type checking rejects printing structs and `void`")
             }
@@ -1808,6 +2136,7 @@ impl<'m, 'a> Body<'m, 'a> {
         let name = match ty {
             Type::String => "aion_rt_string_equals".to_string(),
             Type::List(_) => "aion_rt_list_equals".to_string(),
+            Type::Map(_) => "aion_rt_map_equals".to_string(),
             Type::Struct(StructId(id)) => format!("aion.equal.{id}"),
             _ => return self.compare(CompareOp::Eq, ty, left, right),
         };
@@ -2167,7 +2496,7 @@ fn references(program: &Program, ty: Type) -> Vec<(Vec<usize>, Reference)> {
     ) {
         match ty {
             Type::String => found.push((path.clone(), Reference::String)),
-            Type::List(_) => found.push((path.clone(), Reference::List)),
+            Type::List(_) | Type::Map(_) => found.push((path.clone(), Reference::List)),
             Type::Struct(StructId(id)) => {
                 for (index, field) in program.structs[id].fields.iter().enumerate() {
                     path.push(index);
@@ -2201,7 +2530,7 @@ fn llvm_type(ty: Type) -> Cow<'static, str> {
         Type::Float(_) => "double",
         Type::Bool => "i1",
         // An object of the runtime.
-        Type::String | Type::List(_) => "ptr",
+        Type::String | Type::List(_) | Type::Map(_) => "ptr",
         Type::Struct(StructId(id)) => return Cow::Owned(format!("%struct.{id}")),
         Type::Void => "void",
     })

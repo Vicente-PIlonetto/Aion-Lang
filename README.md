@@ -88,9 +88,9 @@ stop the program with a location too, instead of giving a wrong result.
 | | Supported | Not yet |
 | --- | --- | --- |
 | **Functions** | Parameters, results, recursion | Closures, functions as values |
-| **Types** | `int`, `i8` to `u128`, `float`, `f32`, `bool`, `string`, structs, enums, lists | Classes, generics, other collections |
+| **Types** | `int`, `i8` to `u128`, `float`, `f32`, `bool`, `string`, structs, enums, lists, maps | Classes, generics |
 | **Operators** | `+ - * / %`, comparisons, `&& \|\| !`, joining and interpolating strings, slices of lists, `==` on any type | |
-| **Statements** | `let`, `var`, assignment, `return`, `if`, `while`, `loop`, `for` over ranges and lists, `match`, `try` with `finally` | Types of errors |
+| **Statements** | `let`, `var`, assignment, `return`, `if`, `while`, `loop`, `for` over ranges, lists and maps, `match`, `try` with `finally` | Types of errors |
 | **Modules** | One per file, `import`, `public` functions and types | Packages |
 | **Library** | `print`, `println`, `std.io` for the keyboard and files, `std.string` for text, `std.env` for arguments | Everything else, such as time, math and networks |
 | **Platforms** | x86_64 Linux; macOS and Windows in CI | Everything else is untested |

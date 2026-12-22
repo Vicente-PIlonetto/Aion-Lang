@@ -16,6 +16,9 @@ use aion_diagnostics::Diagnostic;
 /// The name of the type of lists, unless a file gives it to something else.
 const LIST: &str = "list";
 
+/// The same for maps.
+const MAP: &str = "map";
+
 /// How many values a struct may hold, counting those inside its fields. Structs
 /// are copied whole, and nesting them multiplies their size.
 const MAX_STRUCT_SIZE: usize = 1000;
@@ -522,7 +525,25 @@ impl<'a> Checker<'a> {
             self.complete_types(ty.module.as_ref());
         }
         let is_list = name.text == LIST && ty.module.is_none() && self.item_named(LIST).is_none();
+        let is_map = name.text == MAP && ty.module.is_none() && self.item_named(MAP).is_none();
+        if is_map {
+            let (Some(key), Some(value)) = (&ty.key, &ty.element) else {
+                self.diagnostics.push(
+                    Diagnostic::error(name.span, "a `map` needs the types of its keys and values")
+                        .with_help("write them in brackets, as in `map[string, bool]`"),
+                );
+                return None;
+            };
+            let key_span = key.name.span;
+            let (key, value) = (self.value_type(key), self.value_type(value));
+            let key = self.valid_key(key?, key_span)?;
+            return Some(self.map_of(key, value?));
+        }
         if let Some(element) = &ty.element {
+            if is_list && ty.key.is_some() {
+                self.error(name.span, "a `list` has a single type of elements");
+                return None;
+            }
             if !is_list {
                 self.error(name.span, format!("`{}` has no elements", name.text));
                 return None;
@@ -607,6 +628,10 @@ impl<'a> Checker<'a> {
             Type::String => "string".to_string(),
             Type::Void => "void".to_string(),
             Type::List(id) => format!("{LIST}[{}]", self.show(self.lists[id.0])),
+            Type::Map(id) => {
+                let (key, value) = self.maps[id.0];
+                format!("{MAP}[{}, {}]", self.show(key), self.show(value))
+            }
             Type::Struct(id) => {
                 let found = &self.structs[id.0];
                 if found.module == self.module {
