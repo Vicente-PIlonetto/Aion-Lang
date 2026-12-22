@@ -1,10 +1,14 @@
 #![allow(clippy::approx_constant)]
 
 use aion_diagnostics::Span;
-use aion_lexer::{TokenKind as T, lex};
+use aion_lexer::{Level, LexOutput, TokenKind as T, lex, lex_at};
+
+fn lex_medium(text: &str) -> LexOutput {
+    lex_at(text, Level::Medium)
+}
 
 fn kinds(text: &str) -> Vec<T> {
-    let out = lex(text);
+    let out = lex_medium(text);
     assert_eq!(out.diagnostics, [], "unexpected errors in {text:?}");
     let mut kinds: Vec<T> = out.tokens.into_iter().map(|t| t.kind).collect();
     assert_eq!(kinds.pop(), Some(T::Eof));
@@ -12,7 +16,7 @@ fn kinds(text: &str) -> Vec<T> {
 }
 
 fn error(text: &str) -> (String, Span) {
-    let out = lex(text);
+    let out = lex_medium(text);
     assert_eq!(out.diagnostics.len(), 1, "{:?}", out.diagnostics);
     let d = &out.diagnostics[0];
     (d.message.clone(), d.span)
@@ -110,7 +114,7 @@ fn string_errors_point_at_the_problem() {
 
 #[test]
 fn a_bad_string_still_yields_a_token_so_later_errors_are_real() {
-    let out = lex(r#"("\q")"#);
+    let out = lex_medium(r#"("\q")"#);
     let kinds: Vec<T> = out.tokens.into_iter().map(|t| t.kind).collect();
     assert!(matches!(
         kinds[..],
@@ -132,7 +136,7 @@ fn skips_comments_and_nested_block_comments() {
 
 #[test]
 fn records_line_breaks_even_inside_comments() {
-    let breaks: Vec<bool> = lex("a b\nc /*\n*/ d // x\ne")
+    let breaks: Vec<bool> = lex_medium("a b\nc /*\n*/ d // x\ne")
         .tokens
         .iter()
         .map(|t| t.newline_before)
@@ -142,7 +146,7 @@ fn records_line_breaks_even_inside_comments() {
 
 #[test]
 fn spans_are_byte_ranges() {
-    let out = lex("é \"x\"");
+    let out = lex_medium("é \"x\"");
     assert_eq!(out.tokens[0].span, Span::new(0, 2));
     assert_eq!(out.tokens[1].span, Span::new(3, 6));
     assert_eq!(out.tokens[2].span, Span::new(6, 6));
@@ -247,7 +251,7 @@ fn an_interpolation_must_close_on_its_line() {
 
 #[test]
 fn an_unclosed_interpolation_hides_only_the_error_it_causes() {
-    let messages: Vec<_> = lex("\"a{x\n}\"\n\"b")
+    let messages: Vec<_> = lex_medium("\"a{x\n}\"\n\"b")
         .diagnostics
         .into_iter()
         .map(|d| d.message)
@@ -257,6 +261,152 @@ fn an_unclosed_interpolation_hides_only_the_error_it_causes() {
         [
             "string interpolation is never closed",
             "unterminated string"
+        ]
+    );
+}
+
+#[test]
+fn a_file_declares_its_level() {
+    let level = |text| lex(text).level;
+    assert_eq!(level(""), Level::High);
+    assert_eq!(level("print(1)"), Level::High);
+    assert_eq!(level("level high\nprint(1)"), Level::High);
+    assert_eq!(
+        level("\u{feff}\n// a\n# b\n level medium // c\nfn"),
+        Level::Medium
+    );
+    assert_eq!(level("level low; fn"), Level::Low);
+    assert_eq!(level("level low"), Level::Low);
+    // Here `level` is a variable.
+    assert_eq!(level("level = 3"), Level::High);
+    assert_eq!(
+        kinds_high("level = 3"),
+        [ident("level"), T::Assign, T::Int(3)]
+    );
+
+    let out = lex("level middle\nx");
+    assert_eq!(out.diagnostics[0].message, "unknown level `middle`");
+    let out = lex("level low fn main() {}");
+    assert_eq!(
+        out.diagnostics[0].message,
+        "expected a line break after the level"
+    );
+}
+
+fn kinds_high(text: &str) -> Vec<T> {
+    let out = lex(text);
+    assert_eq!(out.diagnostics, [], "unexpected errors in {text:?}");
+    let mut kinds: Vec<T> = out.tokens.into_iter().map(|t| t.kind).collect();
+    assert_eq!(kinds.pop(), Some(T::Eof));
+    kinds
+}
+
+#[test]
+fn indentation_becomes_tokens_in_high_level_files() {
+    assert_eq!(
+        kinds_high(
+            "a:\n  b:\n\n      # note\n\tc\n"
+                .replace('\t', "    ")
+                .as_str()
+        ),
+        [
+            ident("a"),
+            T::Colon,
+            T::Indent,
+            ident("b"),
+            T::Colon,
+            T::Indent,
+            ident("c"),
+            T::Dedent,
+            T::Dedent
+        ]
+    );
+    assert_eq!(
+        kinds_high("a:\r\n\tb\r\n\tc\r\nd"),
+        [
+            ident("a"),
+            T::Colon,
+            T::Indent,
+            ident("b"),
+            ident("c"),
+            T::Dedent,
+            ident("d")
+        ]
+    );
+    // Lines inside parentheses do not count.
+    assert_eq!(
+        kinds_high("f(\n    a,\n  b\n)\nc"),
+        [
+            ident("f"),
+            T::LParen,
+            ident("a"),
+            T::Comma,
+            ident("b"),
+            T::RParen,
+            ident("c")
+        ]
+    );
+    // A parenthesis that is never closed does not hide the rest of the file.
+    assert_eq!(
+        kinds_high("f(a\nif b:\n  c"),
+        [
+            ident("f"),
+            T::LParen,
+            ident("a"),
+            T::If,
+            ident("b"),
+            T::Colon,
+            T::Indent,
+            ident("c"),
+            T::Dedent
+        ]
+    );
+    let messages = |text| -> Vec<String> {
+        lex(text)
+            .diagnostics
+            .into_iter()
+            .map(|d| d.message)
+            .collect()
+    };
+    assert_eq!(
+        messages("a:\n    b\n  c\nd"),
+        ["the indentation of this line matches no line above"]
+    );
+    assert_eq!(
+        messages("a:\n    b\n\tc\nd"),
+        ["the indentation of this line matches no line above"]
+    );
+}
+
+#[test]
+fn each_level_spells_operators_and_comments_its_way() {
+    assert_eq!(
+        kinds_high("a and b or not c # d"),
+        [ident("a"), T::And, ident("b"), T::Or, T::Not, ident("c")]
+    );
+    let messages = |text: &str, level| -> Vec<String> {
+        lex_at(text, level)
+            .diagnostics
+            .into_iter()
+            .map(|d| d.message)
+            .collect()
+    };
+    assert_eq!(
+        messages("level high\na && b || !c // d", Level::High),
+        [
+            "`&&` is written `and` in high-level files",
+            "`||` is written `or` in high-level files",
+            "`!` is written `not` in high-level files",
+            "comments start with `#` in high-level files",
+        ]
+    );
+    assert_eq!(
+        messages("level low\na and b or not c # d", Level::Low),
+        [
+            "`and` is written `&&` in low-level files",
+            "`or` is written `||` in low-level files",
+            "`not` is written `!` in low-level files",
+            "comments start with `//` in low-level files",
         ]
     );
 }

@@ -1,3 +1,5 @@
+level medium
+
 namespace examples.modules.shapes
 
 public fn circle_area(radius: float) -> float {

@@ -186,7 +186,7 @@ fn parse(source: &SourceFile) -> Result<ast::Program, Vec<Diagnostic>> {
     if !lexed.diagnostics.is_empty() {
         return Err(lexed.diagnostics);
     }
-    aion_parser::parse(&lexed.tokens)
+    aion_parser::parse(&lexed.tokens, lexed.level)
 }
 
 enum Problem {

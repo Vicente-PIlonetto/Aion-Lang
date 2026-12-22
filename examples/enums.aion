@@ -1,19 +1,14 @@
-enum Shape {
+enum Shape:
     Circle(radius: float)
     Rect(width: float, height: float)
     Empty
-}
 
-fn main() {
-    print(describe(Shape.Circle(1.5)))
-    print(describe(Shape.Rect(2, 3)))
-    print(describe(Shape.Empty))
-}
+print(describe(Shape.Circle(1.5)))
+print(describe(Shape.Rect(2, 3)))
+print(describe(Shape.Empty))
 
-fn describe(shape: Shape) -> string {
-    match shape {
-        Circle(r) => return "a circle, {2 * r} wide"
-        Rect(w, h) => return "a rectangle of {w} by {h}"
-        Empty => return "nothing"
-    }
-}
+fn describe(shape: Shape) -> string:
+    match shape:
+        Circle(r): return "a circle, {2 * r} wide"
+        Rect(w, h): return "a rectangle of {w} by {h}"
+        Empty: return "nothing"

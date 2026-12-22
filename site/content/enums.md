@@ -3,25 +3,20 @@
 An enum is a type whose value is one of a few variants. Each variant can hold values of its own:
 
 ```aion
-enum Shape {
+enum Shape:
     Circle(radius: float)
     Rect(width: float, height: float)
     Empty
-}
 
-fn main() {
-    print(area(Shape.Circle(2)))
-    print(area(Shape.Rect(3, 4)))
-    print(area(Shape.Empty))
-}
+print(area(Shape.Circle(2)))
+print(area(Shape.Rect(3, 4)))
+print(area(Shape.Empty))
 
-fn area(shape: Shape) -> float {
-    match shape {
-        Circle(r) => return 3.14 * r * r
-        Rect(w, h) => return w * h
-        Empty => return 0
-    }
-}
+fn area(shape: Shape) -> float:
+    match shape:
+        Circle(r): return 3.14 * r * r
+        Rect(w, h): return w * h
+        Empty: return 0
 ```
 
 ```output
@@ -39,23 +34,23 @@ Create a variant with the name of the enum, a dot, and its values in order. A va
 A `match` has to handle every variant. When you add one to an enum, the compiler shows each place that must learn about it:
 
 ```aion error
-enum Light { Red, Yellow, Green }
+enum Light:
+    Red
+    Yellow
+    Green
 
-fn main() {
-    let light = Light.Red
-    match light {
-        Red => print("stop")
-        Green => print("go")
-    }
-}
+light = Light.Red
+match light:
+    Red: print("stop")
+    Green: print("go")
 ```
 
 ```output
 error: this `match` does not cover `Yellow`
- --> main.aion:5:11
+ --> main.aion:7:7
   |
-5 |     match light {
-  |           ^^^^^
+7 | match light:
+  |       ^^^^^
   = help: add what is missing, or an `else`
 ```
 
@@ -63,25 +58,19 @@ Use `else` to handle all the others at once.
 
 ## Match on other values
 
-`match` also works on whole numbers, strings and `bool`. One case can list several values, and a case with more than one statement uses braces:
+`match` also works on whole numbers, strings and `bool`. One case can list several values, and a case with more than one statement has them on lines of their own:
 
 ```aion
-fn main() {
-    for day in 5..=8 {
-        print("{day}: {kind(day)}")
-    }
-}
+for day in 5..=8:
+    print("{day}: {kind(day)}")
 
-fn kind(day: int) -> string {
-    match day {
-        1, 7 => return "weekend"
-        2, 3, 4, 5, 6 => return "weekday"
-        else => {
-            let message = "no such day"
+fn kind(day: int) -> string:
+    match day:
+        1, 7: return "weekend"
+        2, 3, 4, 5, 6: return "weekday"
+        else:
+            message = "no such day"
             return message
-        }
-    }
-}
 ```
 
 ```output

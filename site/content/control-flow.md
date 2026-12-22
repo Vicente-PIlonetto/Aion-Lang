@@ -2,36 +2,33 @@
 
 ## Choose with if
 
-Conditions need no parentheses, but the braces are required. A condition is always a `bool`; numbers do not count as true or false.
+A condition is always a `bool`; numbers do not count as true or false.
 
-```aion body
-let temperature = 18
-if temperature < 10 {
+```aion
+temperature = 18
+if temperature < 10:
     print("cold")
-} else if temperature < 25 {
+elif temperature < 25:
     print("mild")
-} else {
+else:
     print("hot")
-}
 ```
 
 ```output
 mild
 ```
 
-Combine conditions with `&&` (and), `||` (or) and `!` (not). `&&` and `||` skip the right side when the left one already decides.
+Combine conditions with `and`, `or` and `not`. `and` and `or` skip the right side when the left one already decides.
 
 ## Count with for
 
 `for` runs its block once for each whole number of a range:
 
-```aion body
-for i in 0..3 {
+```aion
+for i in 0..3:
     print(i)
-}
-for i in 1..=2 {
+for i in 1..=2:
     print("included: {i}")
-}
 ```
 
 ```output
@@ -46,17 +43,15 @@ included: 2
 
 ## Repeat with while
 
-```aion body
-var n = 27
-var steps = 0
-while n != 1 {
-    if n % 2 == 0 {
+```aion
+n = 27
+steps = 0
+while n != 1:
+    if n % 2 == 0:
         n /= 2
-    } else {
+    else:
         n = 3 * n + 1
-    }
     steps += 1
-}
 print("Reached 1 after {steps} steps")
 ```
 
@@ -68,18 +63,15 @@ Reached 1 after 111 steps
 
 `loop` runs until a `break`. `continue` skips to the next round. Both act on the innermost loop.
 
-```aion body
-var n = 0
-loop {
+```aion
+n = 0
+loop:
     n += 1
-    if n % 3 != 0 {
+    if n % 3 != 0:
         continue
-    }
     print(n)
-    if n >= 9 {
+    if n >= 9:
         break
-    }
-}
 ```
 
 ```output

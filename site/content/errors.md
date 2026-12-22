@@ -7,34 +7,34 @@ AION has two kinds of trouble. An error is found by the compiler, before the pro
 An error shows the place, the reason and, when the compiler knows one, a fix. The compiler reports several at once:
 
 ```aion error
-struct Player { name: string, lives: int }
+struct Player:
+    name: string
+    lives: int
 
-fn main() {
-    let player = Player(name: "Ana")
-    var lives = 3
-    lives = "three"
-    print(live)
-}
+player = Player(name: "Ana")
+lives = 3
+lives = "three"
+print(live)
 ```
 
 ```output
 error: field `lives` of `Player` has no value
- --> main.aion:4:18
+ --> main.aion:5:10
   |
-4 |     let player = Player(name: "Ana")
-  |                  ^^^^^^^^^^^^^^^^^^^
+5 | player = Player(name: "Ana")
+  |          ^^^^^^^^^^^^^^^^^^^
 
 error: expected `int`, found `string`
- --> main.aion:6:13
+ --> main.aion:7:9
   |
-6 |     lives = "three"
-  |             ^^^^^^^
+7 | lives = "three"
+  |         ^^^^^^^
 
 error: unknown name `live`
- --> main.aion:7:11
+ --> main.aion:8:7
   |
-7 |     print(live)
-  |           ^^^^
+8 | print(live)
+  |       ^^^^
 ```
 
 `aion check` reports the errors of a program without building it, which is quicker.
@@ -44,17 +44,14 @@ error: unknown name `live`
 A panic stops the program when going on would mean a wrong result:
 
 ```aion panic
-fn main() {
-    print(average(10, 0))
-}
+print(average(10, 0))
 
-fn average(total: int, count: int) -> int {
+fn average(total: int, count: int) -> int:
     return total / count
-}
 ```
 
 ```output
-panic: division by zero at main.aion:6:12
+panic: division by zero at main.aion:4:12
 ```
 
 These cause a panic:

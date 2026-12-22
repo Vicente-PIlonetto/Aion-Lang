@@ -1,10 +1,10 @@
 # Variables
 
-`let` declares a variable that cannot change. `var` declares one that can.
+The first assignment to a name creates a variable, and later ones change it:
 
-```aion body
-let name = "Ana"
-var score = 10
+```aion
+name = "Ana"
+score = 10
 score = score + 5
 score *= 2
 print("{name} has {score} points")
@@ -14,33 +14,32 @@ print("{name} has {score} points")
 Ana has 30 points
 ```
 
-Every variable needs a value from the start, so none is ever read before it has one. Changing a `let` is an error, and the message says what to do:
+## The type stays
+
+A variable keeps the type of its first value. AION is compiled, so a value of another type is an error before the program runs:
 
 ```aion error
-fn main() {
-    let score = 10
-    score = 20
-}
+score = 10
+score = "ten"
 ```
 
 ```output
-error: `score` is declared with `let` and cannot change
- --> main.aion:3:5
+error: expected `int`, found `string`
+ --> main.aion:2:9
   |
-3 |     score = 20
-  |     ^^^^^
-  = help: declare it with `var` instead
+2 | score = "ten"
+  |         ^^^^^
 ```
 
 ## Types
 
 The compiler works out the type from the value. You can also write it:
 
-```aion body
-let age: u8 = 42
-let height: float = 1.7
-let is_member: bool = true
-let city = "Curitiba"
+```aion
+age: u8 = 42
+height: float = 1.7
+is_member: bool = true
+city = "Curitiba"
 print("{age}, {height}, {is_member}, {city}")
 ```
 
@@ -58,26 +57,45 @@ print("{age}, {height}, {is_member}, {city}")
 
 You can add your own types with [structs](structs.md) and [enums](enums.md).
 
-## Where a name is visible
+## A value on every path
 
-A variable lives until the end of the block, between `{` and `}`, that declares it. A name that is visible cannot be declared again, which avoids mixing up two variables:
+A variable can be used once every path to that line has given it a value. After an `if` with an `else`, it does not matter which block ran:
 
-```aion error
-fn main() {
-    let total = 1
-    if total == 1 {
-        let total = 2
-        print(total)
-    }
-}
+```aion
+temperature = 18
+if temperature < 20:
+    advice = "take a coat"
+else:
+    advice = "enjoy the sun"
+print(advice)
 ```
 
 ```output
-error: `total` is already declared
- --> main.aion:4:13
-  |
-4 |         let total = 2
-  |             ^^^^^
+take a coat
 ```
 
-Blocks that are not inside each other can use the same name.
+Without the `else`, there is a path with no value, and the compiler says so:
+
+```aion error
+temperature = 18
+if temperature < 20:
+    advice = "take a coat"
+print(advice)
+```
+
+```output
+error: `advice` may have no value here
+ --> main.aion:4:7
+  |
+4 | print(advice)
+  |       ^^^^^^
+  = help: give it a value before, so that every path to this line sets it
+```
+
+The same goes for a variable created inside a loop, as the loop may not run at all.
+
+## Inside functions
+
+Functions do not see the variables outside them. Pass what they need as [parameters](functions.md).
+
+To declare variables that cannot change, use the [medium or low level](levels.md).

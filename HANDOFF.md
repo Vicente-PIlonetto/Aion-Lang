@@ -12,7 +12,7 @@ From 0.2: variables, assignment, function parameters, results, `return`,
 `if`, loops, `for` over ranges, compound assignment, block scopes,
 `float`, sized integers and conversions.
 
-From 0.3: modules, structs, enums and `match`.
+From 0.3: modules, structs, enums, `match` and levels.
 
 ## Decisions
 
@@ -26,6 +26,9 @@ Recorded as ADRs, linked from `ARCHITECTURE.md`. In addition:
   `.github/workflows/pages.yml` from `main`.
 - `install.sh` and `install.ps1` build from source and set up `PATH`. Their tests in
   `scripts/` run in CI; the Windows one changes the PATH of the user while it runs.
+- A file is high-level unless it declares another level (ADR 0013). `lex_at` gives tests
+  another default. The levels differ in the lexer, the parser, and where
+  `Checker::is_high` is used.
 - All planned keywords are already reserved.
 - `aion-driver/src/load.rs` finds and parses the files of a program (ADR 0010).
   Diagnostics carry the index of their file.

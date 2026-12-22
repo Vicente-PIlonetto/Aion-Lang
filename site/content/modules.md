@@ -5,26 +5,21 @@ Each file is a module, found by its path. `import shapes` reads `shapes.aion` in
 ```aion file=main.aion
 import shapes
 
-fn main() {
-    let garden = shapes.square(4)
-    print("{garden.name}: {shapes.area(garden)}")
-}
+garden = shapes.square(4)
+print("{garden.name}: {shapes.area(garden)}")
 ```
 
 ```aion file=shapes.aion
-public struct Shape {
+public struct Shape:
     public name: string
     width: int
     height: int
-}
 
-public fn square(side: int) -> Shape {
+public fn square(side: int) -> Shape:
     return Shape(name: "square", width: side, height: side)
-}
 
-public fn area(shape: Shape) -> int {
+public fn area(shape: Shape) -> int:
     return shape.width * shape.height
-}
 ```
 
 ```output
@@ -54,17 +49,14 @@ namespace app.main
 
 import app.math.{square}
 
-fn main() {
-    print(square(5))
-}
+print(square(5))
 ```
 
 ```aion file=src/app/math.aion
 namespace app.math
 
-public fn square(n: int) -> int {
+public fn square(n: int) -> int:
     return n * n
-}
 ```
 
 ```output

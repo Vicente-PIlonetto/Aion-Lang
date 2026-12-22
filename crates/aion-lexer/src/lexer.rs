@@ -1,27 +1,42 @@
 use crate::{Token, TokenKind};
+use aion_ast::Level;
 use aion_diagnostics::{Diagnostic, Span};
 
 #[derive(Debug)]
 pub struct LexOutput {
+    /// The level the file declares, or else the default.
+    pub level: Level,
     /// Always ends with an `Eof` token.
     pub tokens: Vec<Token>,
     pub diagnostics: Vec<Diagnostic>,
 }
 
+/// Lexes a file, which is high-level unless it declares another level.
 pub fn lex(text: &str) -> LexOutput {
+    lex_at(text, Level::High)
+}
+
+/// Lexes a file that has the level `default` unless it declares one.
+pub fn lex_at(text: &str, default: Level) -> LexOutput {
     let mut lexer = Lexer {
         text,
         pos: 0,
+        level: default,
+        is_level_declared: false,
         newline: false,
         interpolations: Vec::new(),
         stray_quote: false,
+        brackets: 0,
+        indentations: Vec::new(),
         tokens: Vec::new(),
         diagnostics: Vec::new(),
     };
     lexer.eat("\u{feff}");
     lexer.reject_lone_carriage_return();
+    lexer.newline = lexer.level_declaration() && lexer.level == Level::High;
     lexer.run();
     LexOutput {
+        level: lexer.level,
         tokens: lexer.tokens,
         diagnostics: lexer.diagnostics,
     }
@@ -30,6 +45,8 @@ pub fn lex(text: &str) -> LexOutput {
 struct Lexer<'a> {
     text: &'a str,
     pos: usize,
+    level: Level,
+    is_level_declared: bool,
     /// Whether a line break was seen since the last token.
     newline: bool,
     /// The interpolations around the current position, innermost last.
@@ -37,6 +54,11 @@ struct Lexer<'a> {
     /// Whether a line break cut an interpolation short. The quote that was meant
     /// to end its string then seems to open an unterminated one.
     stray_quote: bool,
+    /// Parentheses and braces that are open, outside interpolations. Lines inside
+    /// them have no indentation to follow.
+    brackets: usize,
+    /// The indentation of each open `Indent`, outermost first.
+    indentations: Vec<&'a str>,
     tokens: Vec<Token>,
     diagnostics: Vec<Diagnostic>,
 }
@@ -48,13 +70,154 @@ struct Interpolation {
     braces: usize,
 }
 
-impl Lexer<'_> {
+impl<'a> Lexer<'a> {
+    /// Reads a line such as `level medium` at the start of the file. Returns
+    /// whether the code after it begins on a line of its own.
+    fn level_declaration(&mut self) -> bool {
+        let start = self.pos;
+        // Comments of any level may come first. They are read again if there is
+        // no declaration.
+        let errors = self.diagnostics.len();
+        while self.skip_whitespace() || self.skip_comment(true) {}
+        self.diagnostics.truncate(errors);
+        let word = self.pos;
+        let is_level = self.eat("level") && !self.take_while(is_blank).is_empty();
+        let name_start = self.pos;
+        if !is_level || !self.peek().is_some_and(is_word_start) {
+            self.pos = start;
+            return true;
+        }
+        let name = self.take_while(is_word_part);
+        let Some(level) = Level::from_name(name) else {
+            let message = format!("unknown level `{name}`");
+            self.report(
+                Diagnostic::error(Span::new(name_start, self.pos), message)
+                    .with_help("the levels are `high`, `medium` and `low`"),
+            );
+            self.pos = self.text.len();
+            return true;
+        };
+        self.level = level;
+        self.is_level_declared = true;
+        self.take_while(is_blank);
+        if self.eat(";") {
+            return false;
+        }
+        let rest = &self.text[self.pos..];
+        if !rest.is_empty() && !rest.starts_with(['\r', '\n', '#']) && !rest.starts_with("/") {
+            self.error(word, "expected a line break after the level");
+            self.pos = self.text.len();
+        }
+        true
+    }
+
+    /// Before the first token of a line, adds the tokens for its indentation.
+    fn layout(&mut self) {
+        let is_end = self.pos == self.text.len();
+        if self.level != Level::High || !(self.newline || is_end) {
+            return;
+        }
+        if self.brackets > 0 && !is_end {
+            // A forgotten `)` should not hide the structure of what follows.
+            let rest = &self.text[self.pos..];
+            let word = rest.split(|c| !is_word_part(c)).next().unwrap_or_default();
+            if !TokenKind::from_word(word).starts_statement() {
+                return;
+            }
+        }
+        self.brackets = 0;
+
+        let line = self.text[..self.pos].rfind('\n').map_or(0, |at| at + 1);
+        let indentation = if is_end {
+            ""
+        } else {
+            self.text[line..self.pos].trim_start_matches('\u{feff}')
+        };
+        let mut current = self.indentations.last().copied().unwrap_or_default();
+        while current.len() > indentation.len() || !indentation.starts_with(current) {
+            self.indentations.pop();
+            let span = self
+                .tokens
+                .last()
+                .map_or(Span::new(self.pos, self.pos), |token| token.span);
+            self.push_layout(TokenKind::Dedent, span);
+            let outer = self.indentations.last().copied().unwrap_or_default();
+            // The line must return to where an earlier one began.
+            if indentation != outer && indentation.starts_with(outer) {
+                self.report(
+                    Diagnostic::error(
+                        Span::new(line, self.pos),
+                        "the indentation of this line matches no line above",
+                    )
+                    .with_help("use the same spaces or tabs for every line of a block"),
+                );
+                return;
+            }
+            current = outer;
+        }
+        if indentation.len() > current.len() {
+            self.indentations.push(indentation);
+            let end = self.pos + self.peek().map_or(0, char::len_utf8);
+            self.push_layout(TokenKind::Indent, Span::new(self.pos, end));
+        }
+    }
+
+    fn push_layout(&mut self, kind: TokenKind, span: Span) {
+        self.tokens.push(Token {
+            kind,
+            span,
+            newline_before: true,
+        });
+    }
+
+    /// Reports something written as another level does.
+    fn misspelled(&mut self, start: usize, message: &str) {
+        let level = self.level.name();
+        // A file without a level that breaks these rules was likely meant to
+        // have one, so reporting every case would not help.
+        if !self.is_level_declared && !self.diagnostics.is_empty() {
+            return;
+        }
+        let mut diagnostic = Diagnostic::error(
+            Span::new(start, self.pos),
+            format!("{message} in {level}-level files"),
+        );
+        if !self.is_level_declared && self.level == Level::High {
+            diagnostic = diagnostic
+                .with_help("to use braces, `//` and `&&`, make `level medium` the first line");
+        }
+        self.report(diagnostic);
+    }
+
+    /// Reports operators that belong to another level and corrects them.
+    fn respell(&mut self, start: usize, kind: TokenKind) -> TokenKind {
+        const PAIRS: [(TokenKind, TokenKind); 3] = [
+            (TokenKind::And, TokenKind::AndAnd),
+            (TokenKind::Or, TokenKind::OrOr),
+            (TokenKind::Not, TokenKind::Bang),
+        ];
+        for (word, symbol) in PAIRS {
+            let (right, wrong) = if self.level == Level::High {
+                (word, symbol)
+            } else {
+                (symbol, word)
+            };
+            if kind == wrong {
+                let message = format!("{} is written {}", wrong.describe(), right.describe());
+                self.misspelled(start, &message);
+                return right;
+            }
+        }
+        kind
+    }
+
     fn run(&mut self) {
         loop {
             self.skip_trivia();
             if (self.newline || self.peek().is_none()) && self.unclosed_interpolation() {
                 self.stray_quote = true;
             }
+            self.layout();
             let start = self.pos;
             let Some(c) = self.peek() else {
                 self.push(TokenKind::Eof, start);
@@ -75,6 +238,15 @@ impl Lexer<'_> {
                 self.error(start, format!("unexpected character `{c}`"));
                 continue;
             };
+            match kind {
+                _ if !self.interpolations.is_empty() => {}
+                TokenKind::LParen | TokenKind::LBrace => self.brackets += 1,
+                TokenKind::RParen | TokenKind::RBrace => {
+                    self.brackets = self.brackets.saturating_sub(1);
+                }
+                _ => {}
+            }
+            let kind = self.respell(start, kind);
             self.push(kind, start);
         }
     }
@@ -114,7 +286,7 @@ impl Lexer<'_> {
         found
     }
 
-    fn take_while(&mut self, accept: impl Fn(char) -> bool) -> &str {
+    fn take_while(&mut self, accept: impl Fn(char) -> bool) -> &'a str {
         let start = self.pos;
         while self.peek().is_some_and(&accept) {
             self.bump();
@@ -140,17 +312,36 @@ impl Lexer<'_> {
     }
 
     fn skip_trivia(&mut self) {
-        loop {
-            if self.eat("//") {
-                self.take_while(|c| c != '\n');
-            } else if self.eat("/*") {
-                self.block_comment();
-            } else if self.peek().is_some_and(char::is_whitespace) {
-                self.newline |= self.bump() == Some('\n');
-            } else {
-                return;
+        while self.skip_whitespace() || self.skip_comment(false) {}
+    }
+
+    fn skip_whitespace(&mut self) -> bool {
+        let start = self.pos;
+        let skipped = self.take_while(char::is_whitespace);
+        self.newline |= skipped.contains('\n');
+        self.pos > start
+    }
+
+    /// Skips a comment. Unless `any_level`, it must be one of this level.
+    fn skip_comment(&mut self, any_level: bool) -> bool {
+        let start = self.pos;
+        let is_high = self.level == Level::High;
+        if self.eat("#") {
+            self.take_while(|c| c != '\n');
+            if !is_high && !any_level {
+                self.misspelled(start, "comments start with `//`");
             }
+        } else if self.eat("//") || is_high && !any_level && self.eat("/*") {
+            self.take_while(|c| c != '\n');
+            if is_high && !any_level {
+                self.misspelled(start, "comments start with `#`");
+            }
+        } else if self.eat("/*") {
+            self.block_comment();
+        } else {
+            return false;
         }
+        true
     }
 
     /// Skips the rest of a block comment whose `/*` was just consumed.
@@ -418,6 +609,10 @@ impl Lexer<'_> {
         }
         char::from_u32(u32::from_str_radix(&digits, 16).ok()?)
     }
+}
+
+fn is_blank(c: char) -> bool {
+    matches!(c, ' ' | '\t')
 }
 
 fn is_word_start(c: char) -> bool {

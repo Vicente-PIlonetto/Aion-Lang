@@ -1,3 +1,4 @@
+use aion_ast::Level;
 use aion_diagnostics::Diagnostic;
 use aion_sema::Module;
 use aion_sema::hir::{Expr, ExprKind, FunctionId, Program, Stmt, Type};
@@ -12,9 +13,9 @@ fn check_modules(modules: &[(&str, &str)]) -> Result<Program, Vec<(usize, Diagno
     let modules: Vec<Module> = modules
         .iter()
         .map(|(name, text)| {
-            let out = aion_lexer::lex(text);
+            let out = aion_lexer::lex_at(text, Level::Medium);
             assert_eq!(out.diagnostics, []);
-            let program = aion_parser::parse(&out.tokens).unwrap();
+            let program = aion_parser::parse(&out.tokens, out.level).unwrap();
             let imports = program
                 .imports
                 .iter()
@@ -1045,4 +1046,213 @@ fn a_module_and_an_enum_cannot_share_a_name() {
             "enum `state.E` has no variant `B`",
         ]
     );
+}
+
+#[test]
+fn low_level_variables_need_a_type() {
+    let found = check(
+        "level low\nfn main() { let a = 1u }"
+            .replace("1u", "u8(1)")
+            .as_str(),
+    )
+    .unwrap_err();
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].message, "variables need a type in low-level files");
+    assert_eq!(found[0].help.as_deref(), Some("write it, as in `a: u8`"));
+    check("level low\nfn main() { let a: u8 = 1\nvar b: string = \"\" }").unwrap();
+}
+
+/// The messages of a high-level program.
+fn high(text: &str) -> Vec<String> {
+    errors(&format!("level high\n{text}"))
+}
+
+fn accepts_high(text: &str) {
+    if let Err(errors) = check(&format!("level high\n{text}")) {
+        panic!("{errors:?}");
+    }
+}
+
+#[test]
+fn high_level_variables_keep_their_type() {
+    assert_eq!(
+        high(
+            "x = 1\nx = 2.5\nx = \"a\"\ny: u8 = 1\ny = 300\ny: u8 = 2\nz += 1\nprint = 1\nint = 2\nw = print(1)"
+        ),
+        [
+            "expected `int`, found `float`",
+            "expected `int`, found `string`",
+            "integer literal does not fit in `u8`",
+            "`y` is already declared",
+            "unknown name `z`",
+            "function `print` cannot be assigned to",
+            "`int` is a built-in type and cannot be redefined",
+            "cannot store a value of type `void`",
+        ]
+    );
+}
+
+#[test]
+fn a_variable_can_be_used_once_every_path_sets_it() {
+    accepts_high(
+        "a = 1
+if a > 0:
+    b = 1
+    c = \"x\"
+elif a < 0:
+    b = 2
+    c = \"y\"
+else:
+    if a == 0: b = 3
+    else: b = 4
+    c = \"z\"
+print(b)
+print(c)
+match a:
+    1: d = 1.5
+    2: d = 2
+    else: d = 3
+print(d + 1)
+fn f(a: int):
+    if a > 1:
+        r = 1
+    else:
+        return 0
+    return r",
+    );
+    assert_eq!(
+        high(
+            "a = 1
+if a > 0: b = 1
+print(b)
+while a > 0:
+    c = 1
+    print(c)
+print(c)
+if a > 0: d = 1
+else: d = \"x\"
+if a > 0: b = \"x\"
+for i in 0..2:
+    pass
+print(i)"
+        ),
+        [
+            "`b` may have no value here",
+            "`c` may have no value here",
+            "expected `int`, found `string`",
+            "expected `int`, found `string`",
+            "unknown name `i`",
+        ]
+    );
+}
+
+#[test]
+fn results_of_high_level_functions_are_found_out() {
+    accepts_high(
+        "a = area(2)
+a = 1.5
+print(factorial(5) + 1)
+if is_even(4): print(late() + \"!\")
+nothing()
+fn area(r: float): return r * r
+fn factorial(n: int):
+    if n < 2: return 1
+    return n * factorial(n - 1)
+fn is_even(n: int):
+    if n == 0: return true
+    return is_odd(n - 1)
+fn is_odd(n: int):
+    if n == 0: return false
+    return is_even(n - 1)
+fn late(): return later()
+fn later(): return last()
+fn last(): return \"x\"
+fn nothing():
+    if is_even(2): return
+    nothing()",
+    );
+    assert_eq!(
+        high(
+            "a = f(1)
+b: string = g()
+fn f(n: int): return f(n - 1)
+fn g(): return h()
+fn h(): return g()
+fn first(n: int):
+    if n > 0: return 0
+    return 1.5
+fn some(n: int):
+    if n > 0: return 1
+fn none(): return print(1)
+fn broken(): return missing
+fn uses(): return broken() + 1
+fn mixed(n: int):
+    if n > 0: return
+    return 1"
+        ),
+        [
+            "the result type of `f` depends on itself",
+            "the result type of `g` depends on itself",
+            "expected `int`, found `float`",
+            "function `some` can end without returning `int`",
+            "cannot return a value of type `void`",
+            "unknown name `missing`",
+            "function `mixed` does not return a value",
+        ]
+    );
+}
+
+#[test]
+fn long_chains_of_results_are_found_out() {
+    let mut text = String::from("print(a0() + 1)\n");
+    for i in 0..20_000 {
+        text += &format!("fn a{i}(): return a{}()\n", i + 1);
+    }
+    text += "fn a20000(): return 1\n";
+    accepts_high(&text);
+}
+
+#[test]
+fn statements_outside_functions_are_checked() {
+    assert_eq!(
+        high(
+            "total = 1\nfn f(): return total\nfn g(a: int):\n    a += 1\n    for i in 0..2: i = 3\n"
+        ),
+        ["unknown name `total`", "loop variable `i` cannot change"]
+    );
+    let errors = check_modules(&[
+        ("main", "level high\nimport a\na.f()"),
+        ("a", "level high\npublic fn f(): pass\nf()"),
+    ])
+    .unwrap_err();
+    let errors: Vec<_> = errors
+        .iter()
+        .map(|(m, e)| (*m, e.message.as_str()))
+        .collect();
+    assert_eq!(
+        errors,
+        [(
+            1,
+            "only the main file can have statements outside functions"
+        )]
+    );
+    assert_eq!(high("fn f(): pass"), ["program has no `main` function"]);
+    assert_eq!(
+        high("fn main(): return 1"),
+        ["function `main` does not return a value"]
+    );
+}
+
+#[test]
+fn an_inferred_result_cannot_be_private() {
+    assert_eq!(
+        high("struct P:\n    x: int\npublic fn f(): return P(x: 1)\npass"),
+        ["`P` is not public, but function `f` is"]
+    );
+}
+
+#[test]
+fn capitalized_bools_are_explained() {
+    let found = check("level high\nprint(True)").unwrap_err();
+    assert_eq!(found[0].help.as_deref(), Some("it is written `true`"));
 }

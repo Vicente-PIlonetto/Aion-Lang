@@ -2,8 +2,41 @@
 
 use aion_diagnostics::Span;
 
+/// How a file is written. All levels share one tree, one set of types and one
+/// compiler, so files of different levels can be used together.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Level {
+    /// Blocks by indentation. Variables need no declaration.
+    #[default]
+    High,
+    /// Blocks in braces. Variables are declared, and their types may be left out.
+    Medium,
+    /// Like `Medium`, but every variable has its type written.
+    Low,
+}
+
+impl Level {
+    pub fn from_name(name: &str) -> Option<Level> {
+        match name {
+            "high" => Some(Level::High),
+            "medium" => Some(Level::Medium),
+            "low" => Some(Level::Low),
+            _ => None,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Level::High => "high",
+            Level::Medium => "medium",
+            Level::Low => "low",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Program {
+    pub level: Level,
     pub namespace: Option<Path>,
     pub imports: Vec<Import>,
     pub structs: Vec<Struct>,
@@ -61,6 +94,8 @@ pub struct Function {
     /// The type after `->`, if written.
     pub result: Option<TypeRef>,
     pub body: Block,
+    /// Whether this is the `main` made of the statements outside functions.
+    pub is_script: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]

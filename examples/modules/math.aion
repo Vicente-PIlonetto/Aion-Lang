@@ -1,3 +1,5 @@
+level low
+
 namespace examples.modules.math
 
 public fn square(n: int) -> int {

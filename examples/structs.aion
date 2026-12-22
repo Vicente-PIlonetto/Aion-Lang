@@ -1,27 +1,22 @@
-struct Point {
+struct Point:
     x: float
     y: float
-}
 
-struct Circle {
+struct Circle:
     name: string
     center: Point
     radius: float
-}
 
-fn main() {
-    let small = Circle(name: "small", center: Point(x: 1, y: 2), radius: 0.5)
+small = Circle(name: "small", center: Point(x: 1, y: 2), radius: 0.5)
 
-    // Structs are copied, so changing one leaves the other alone.
-    var large = small
-    large.name = "large"
-    large.radius *= 4.0
-    large.center.x += 10.0
+# Structs are copied, so changing one leaves the other alone.
+large = small
+large.name = "large"
+large.radius *= 4.0
+large.center.x += 10.0
 
-    print(describe(small))
-    print(describe(large))
-}
+print(describe(small))
+print(describe(large))
 
-fn describe(c: Circle) -> string {
+fn describe(c: Circle) -> string:
     return "{c.name}: radius {c.radius} at ({c.center.x}, {c.center.y})"
-}

@@ -5,10 +5,10 @@ use aion_diagnostics::SourceFile;
 
 fn generate(text: &str) -> String {
     let source = SourceFile::new("dir/a \"b\".aion", text);
-    let tokens = aion_lexer::lex(text).tokens;
+    let lexed = aion_lexer::lex_at(text, aion_lexer::Level::Medium);
     let module = aion_sema::Module {
         name: "main".to_string(),
-        program: aion_parser::parse(&tokens).unwrap(),
+        program: aion_parser::parse(&lexed.tokens, lexed.level).unwrap(),
         imports: Vec::new(),
     };
     let program = aion_sema::check(&[module]).unwrap();

@@ -6,7 +6,7 @@
 use std::collections::HashSet;
 
 use super::items::Item;
-use super::{Checker, LocalKind};
+use super::{Branches, Checker, LocalKind};
 use crate::hir::{self, CompareOp, Local, LocalId, StructId, Type};
 use aion_ast as ast;
 use aion_diagnostics::{Diagnostic, Span};
@@ -217,7 +217,7 @@ impl<'a> Checker<'a> {
         let mut covered = HashSet::new();
         let mut patterns_are_valid = true;
         let mut branches = Vec::new();
-        let mut completes = false;
+        let mut paths = Branches::default();
         for case in cases {
             let mut conditions = Vec::new();
             let mut body = Vec::new();
@@ -244,8 +244,7 @@ impl<'a> Checker<'a> {
                 });
                 patterns_are_valid &= self.diagnostics.len() == before;
             }
-            let (statements, case_completes) = self.block(&case.body);
-            completes |= case_completes;
+            let statements = self.branch(&case.body, &mut paths);
             for name in declared {
                 self.scope.remove(name);
             }
@@ -254,11 +253,7 @@ impl<'a> Checker<'a> {
         }
 
         let otherwise = match otherwise {
-            Some(block) => {
-                let (body, body_completes) = self.block(block);
-                completes |= body_completes;
-                body
-            }
+            Some(block) => self.branch(block, &mut paths),
             None => {
                 if let Some(kept) = kept.filter(|_| patterns_are_valid) {
                     self.require_all(kept.ty, &covered, subject.span);
@@ -281,7 +276,7 @@ impl<'a> Checker<'a> {
                 },
             ])
         });
-        (statement, completes)
+        (statement, self.join(paths))
     }
 
     fn matchable(&mut self, value: Option<hir::Expr>) -> Option<hir::Expr> {
