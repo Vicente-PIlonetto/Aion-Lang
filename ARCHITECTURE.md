@@ -51,3 +51,4 @@ were none.
 - [ADR 0011: structs](docs/architecture/adr/0011-structs.md)
 - [ADR 0012: enums and `match`](docs/architecture/adr/0012-enums-and-match.md)
 - [ADR 0013: levels](docs/architecture/adr/0013-levels.md)
+- [ADR 0014: other languages, through the C ABI](docs/architecture/adr/0014-interoperability.md), a plan
