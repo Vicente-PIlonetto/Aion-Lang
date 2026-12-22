@@ -14,6 +14,7 @@ there is a single source of truth.
     cargo clippy --workspace --all-targets -- -D warnings
     cargo test --workspace          # needs clang
     cargo run -- run examples/hello.aion
+    python3 site/build.py           # runs the examples of the docs; needs a debug build
 
 All of them must pass before a change is done.
 
@@ -26,6 +27,8 @@ All of them must pass before a change is done.
 - Code, documentation and messages are in English.
 - No `unsafe` in the compiler. Ask before adding a dependency.
 - Create a crate only when it has content.
+- Update the pages in `site/content` when the language changes. `site/build.py --bless`
+  rewrites the expected outputs; read what it changed.
 - Change the grammar file together with the lexer or parser.
 - Record architectural decisions as ADRs in `docs/architecture/adr/`.
 - Update `CHANGELOG.md`, `TASKS.md` and `HANDOFF.md` with the change.

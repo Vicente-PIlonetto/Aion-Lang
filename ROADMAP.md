@@ -16,12 +16,27 @@ A direction, not a promise. ADRs may refine it.
 | 1.0 | Stable | First stable release |
 | 2.0 | Self-hosting | The compiler written in AION |
 
+## What 1.0 requires
+
+Version 1.0 comes when it is solid, not on a date. Besides the versions before it:
+
+- A written specification that the compiler and its tests follow.
+- A promise that programs which compile with 1.0 keep compiling with later 1.x versions.
+- A way for functions to report failures that their callers handle.
+- Optimized builds, and information for debuggers.
+- Continuous fuzzing of the lexer, parser and code generator, with no known crash or wrong
+  result.
+- A review of all `unsafe` parts and of the runtime.
+- Linux, macOS and Windows required in CI.
+- Real programs written in AION, including the first parts of Harpia.
+
 ## Platforms
 
 | Target | Status |
 | --- | --- |
 | x86_64 Linux | Tested, required in CI |
 | macOS on Apple silicon | Tests run in CI, not required |
+| Windows on x86_64 | Tests run in CI, not required |
 | Everything else | Untested |
 
 ## Names

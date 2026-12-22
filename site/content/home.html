@@ -1,0 +1,42 @@
+<main id="main">
+  <section class="intro">
+    <div>
+    <h1>One language. Every level.</h1>
+    <p>AION is a compiled language meant to reach from applications down to kernels. It checks your types, stops on overflow instead of guessing, and builds native executables.</p>
+    <p class="actions"><a class="button" href="install.html">Install AION</a> <a href="first-program.html">Write a first program</a></p>
+    <p class="status">Version 0.1.0-dev, in early development. The language still changes, and the <a href="roadmap.html">roadmap</a> shows what is missing.</p>
+    </div>
+    <figure>
+      <img src="images/aion-mosaic.jpg" width="1200" height="722" alt="Roman mosaic of the god Aion standing inside a golden ring with the signs of the zodiac">
+      <figcaption>Aion, the Greek god of time without end, in a Roman mosaic from Sentinum. <a href="name.html">Why the language has his name</a></figcaption>
+    </figure>
+  </section>
+  <section class="descent" aria-label="One function at three levels">
+    <figure>
+      <figcaption><strong>You write this</strong> AION</figcaption>
+      <pre tabindex="0"><code>{{aion}}</code></pre>
+    </figure>
+    <figure>
+      <figcaption><strong>The compiler checks and lowers it</strong> LLVM IR, with the overflow and stack checks spelled out</figcaption>
+      <pre tabindex="0"><code>{{llvm}}</code></pre>
+    </figure>
+    <figure>
+      <figcaption><strong>The processor runs this</strong> Assembly, before any optimization</figcaption>
+      <pre tabindex="0"><code>{{asm}}</code></pre>
+    </figure>
+  </section>
+  <section class="facts">
+    <div>
+      <h2>Mistakes stop, with an address</h2>
+      <p>Overflow, division by zero, endless recursion and conversions that do not fit end the program and name the line. See <a href="errors.html">Errors and panics</a>.</p>
+    </div>
+    <div>
+      <h2>Copies you can reason about</h2>
+      <p>Assigning a struct copies it, so nothing changes behind your back. Strings are shared and freed for you, without a garbage collector. See <a href="structs.html">Structs</a>.</p>
+    </div>
+    <div>
+      <h2>Docs that are tested</h2>
+      <p>Every AION example in these pages is compiled and run each time the site is built, and its output is compared with what you read here.</p>
+    </div>
+  </section>
+</main>
