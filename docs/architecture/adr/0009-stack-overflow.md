@@ -16,8 +16,11 @@ separate code for each operating system.
 ## Consequences
 
 - Each call costs a load, a comparison and a branch.
-- 128 KiB are kept in reserve for the C library. On Linux and macOS a quarter of the
+- 128 KiB are kept in reserve for the C library, or half of a very small stack. On Linux and macOS a quarter of the
   stack is also left unused, since arguments and environment variables may take it.
 - An unlimited stack counts as 1 GiB.
 - The limit is one global variable, so threads will need one each.
+- The check runs once the frame exists, so a function whose variables take more than the
+  reserve may still crash instead of panicking when little stack is left.
+- Windows 8 is the oldest version the runtime can support.
 - C code called from AION is not checked.
