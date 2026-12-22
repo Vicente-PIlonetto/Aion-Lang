@@ -57,4 +57,5 @@ Recorded as ADRs, linked from `ARCHITECTURE.md`. In addition:
 
 ## Next
 
-Input and output, with a part of the documentation for libraries. See `TASKS.md`.
+Errors that a program can handle, at every level. Then `std.io`, which reports its failures with
+them, and a part of the documentation for libraries. See `TASKS.md`.
