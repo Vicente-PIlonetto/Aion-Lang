@@ -145,6 +145,35 @@ fn main() {
 1
 ```
 
+## Variables outside functions
+
+Low-level files can have variables outside functions. All functions of the file share them, and they last as long as the program:
+
+```aion
+levelDefine: low
+
+let PRIMES: [i32; 4] = [2, 3, 5, 7]
+var total: i32 = 0
+
+fn add(value: i32) {
+    unsafe { total += value }
+}
+
+fn main() {
+    for prime in PRIMES { add(prime) }
+    unsafe { println(total) }
+}
+```
+
+```output
+17
+```
+
+- Their first value must be made of literals, as nothing runs before `main`.
+- A `var` needs `unsafe`, since C, a thread or an interrupt can change it at any time. A `let` never changes and does not, unless it has a view, whose elements can change.
+- They hold what a pointer can lead to, so no strings or lists.
+- Other files do not see them. Give those a public function.
+
 ## defer
 
 `defer` runs a statement when the block it is in ends: at its last line, by `return`, `break` or `continue`, or by an [error](errors.md). It keeps what must be undone next to what was done. Several run from the last to the first.

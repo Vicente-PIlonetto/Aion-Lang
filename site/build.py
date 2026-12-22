@@ -49,7 +49,7 @@ DOCS = [
 # Files that hold a page for each level, with markers for what is not in all.
 BY_LEVEL = [*LESSONS, "libraries"]
 # Lessons about what the other levels do not have.
-ONLY_LOW = ["pointers", "arrays", "c-and-rust"]
+ONLY_LOW = ["pointers", "arrays", "c-and-rust", "kernels"]
 LIBRARIES = ["std-env", "std-io", "std-string"]
 ONLY_LOW_LIBRARIES = ["std-memory"]
 # The tabs at the top. Each has its own list of pages at the side.

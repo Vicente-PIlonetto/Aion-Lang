@@ -10,6 +10,8 @@ Takes memory from the system and gives it back. Import it with `import std.memor
 | [`memory.resize(pointer, count)`](std-memory-low.md#resize) | `*T` | Yes |
 | [`memory.copy(from, to, count)`](std-memory-low.md#copy) | | Yes |
 | [`memory.size_of::<T>()`](std-memory-low.md#size-of) | `i64` | No |
+| [`memory.read_volatile(from)`](std-memory-low.md#volatile) | `T` | Yes |
+| [`memory.write_volatile(to, value)`](std-memory-low.md#volatile) | | Yes |
 
 `T` stands for the type of the values, which can be a number, `bool`, a pointer, a [view](arrays.md#views), or an array or struct of only these. Counts are of values, not of bytes.
 
@@ -154,3 +156,27 @@ fn main() {
 4
 8
 ```
+
+## Volatile
+
+`T memory.read_volatile(from: *T)` and `memory.write_volatile(to: *T, value: T)` read and write a number, `bool` or pointer exactly once and in the order written. The compiler may leave out other reads and writes that seem useless, which is wrong for the registers of a device or a value that an interrupt changes.
+
+```aion
+levelDefine: low
+
+import std.memory
+
+fn main() {
+    var ready: bool = false
+    unsafe {
+        memory.write_volatile(&ready, true)
+        println(memory.read_volatile(&ready))
+    }
+}
+```
+
+```output
+true
+```
+
+They work in programs [without a system](kernels.md) too, as do `copy` and `size_of`.
