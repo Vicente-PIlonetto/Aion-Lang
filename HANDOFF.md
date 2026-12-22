@@ -22,6 +22,8 @@ Recorded as ADRs, linked from `ARCHITECTURE.md`. In addition:
   expression must be stored, returned, passed on or released exactly once. The tests
   named `..._freed_exactly_once` count them.
 - Structs are copied (ADR 0011). The strings inside one follow the same rule as others.
+- The documentation site is built by `site/build.py` and published by
+  `.github/workflows/pages.yml` from `main`.
 - All planned keywords are already reserved.
 - `aion-driver/src/load.rs` finds and parses the files of a program (ADR 0010).
   Diagnostics carry the index of their file.

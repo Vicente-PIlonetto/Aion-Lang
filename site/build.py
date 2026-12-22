@@ -1,0 +1,486 @@
+#!/usr/bin/env python3
+"""Builds the documentation site into build/site. Needs only Python and a built compiler.
+
+    cargo build && python3 site/build.py
+    python3 -m http.server -d build/site
+
+Every AION example is compiled and run, and the build fails if its result differs from
+the `output` block after it. `--bless` rewrites those blocks instead; read the changes
+before committing them.
+
+The words after "```aion" say what an example is:
+  (nothing)     a program
+  body          statements, to be put inside `main`
+  error         a program the compiler must reject
+  panic         a program that must panic
+  file=NAME     one file of a program; the first is the main one
+"""
+
+import html
+import json
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+CONTENT = ROOT / "site" / "content"
+ASSETS = ROOT / "site" / "assets"
+OUT = ROOT / "build" / "site"
+AION = ROOT / "target" / "debug" / "aion"
+REPOSITORY = "https://github.com/Vicente-PIlonetto/Aion-Lang"
+ADRS = sorted((ROOT / "docs/architecture/adr").glob("*.md"))
+
+# The pages in reading order. Titles come from the files.
+SECTIONS = [
+    ("Start here", ["install", "first-program"]),
+    ("The language", ["variables", "numbers", "strings", "functions", "control-flow",
+                      "structs", "modules", "errors"]),
+    ("Reference", ["command-line", "syntax", "grammar"]),
+    ("The project", ["name", "roadmap", "changelog", "decisions"]),
+]
+
+
+class Failure(Exception):
+    pass
+
+
+# ---- Examples ----
+
+
+def run_example(files, kind):
+    """Compiles and runs a program. Returns what it prints."""
+    with tempfile.TemporaryDirectory() as directory:
+        for name, text in files:
+            path = Path(directory) / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+        command = "check" if kind == "error" else "run"
+        result = subprocess.run([AION, command, files[0][0]], cwd=directory, text=True,
+                                encoding="utf-8", capture_output=True, timeout=60)
+    wanted = {"error": 1, "panic": 101}.get(kind, 0)
+    printed = result.stdout + result.stderr
+    if result.returncode != wanted:
+        raise Failure(f"expected exit code {wanted}, got {result.returncode}:\n{printed}")
+    return printed.rstrip("\n")
+
+
+FENCE = re.compile(r"^```([^\n]*)\n(.*?)^```$", re.M | re.S)
+
+
+def check_examples(path, bless):
+    """Runs the examples of a page and compares them with their output blocks."""
+    text = path.read_text(encoding="utf-8")
+    blocks = list(FENCE.finditer(text))
+    changes = []
+    files = []
+    for index, block in enumerate(blocks):
+        info, code = block[1].split(), block[2]
+        if not info or info[0] != "aion":
+            continue
+        kind = info[1] if len(info) > 1 else ""
+        following = blocks[index + 1] if index + 1 < len(blocks) else None
+        if kind.startswith("file="):
+            files.append((kind.removeprefix("file="), code))
+            if following and following[1].startswith("aion file="):
+                continue
+        elif kind == "body":
+            files = [("main.aion", f"fn main() {{\n{code}}}\n")]
+        elif kind in ("", "error", "panic"):
+            files = [("main.aion", code)]
+        else:
+            raise Failure(f"{path.name}: unknown kind of example `{kind}`")
+        try:
+            printed = run_example(files, kind)
+        except Failure as failure:
+            raise Failure(f"{path.name}: {failure}\n---\n{code}") from None
+        files = []
+        has_output = following is not None and following[1] == "output"
+        if not has_output:
+            if printed:
+                raise Failure(f"{path.name}: this example needs an output block:\n{code}")
+        elif following[2].rstrip("\n") != printed:
+            if not bless:
+                raise Failure(f"{path.name}: the output changed to:\n{printed}\n---\n{code}")
+            changes.append((following.start(2), following.end(2), printed + "\n"))
+    for start, end, printed in reversed(changes):
+        text = text[:start] + printed + text[end:]
+    if changes:
+        path.write_text(text, encoding="utf-8")
+
+
+# ---- Highlighting ----
+
+KEYWORDS = ("namespace import as public fn struct let var return if else while loop for in "
+            "break continue true false").split()
+TYPES = "int uint i8 i16 i32 i64 u8 u16 u32 u64 float f64 bool string void".split()
+AION_TOKEN = re.compile(
+    r"(?P<comment>//[^\n]*|/\*.*?\*/)"
+    r"|(?P<string>\"(?:\\.|\{[^{}\n]*\}|[^\"\\\n])*\")"
+    r"|(?P<number>\b\d[\w]*(?:\.\d[\w]*)?)"
+    rf"|(?P<keyword>\b(?:{'|'.join(KEYWORDS)})\b)"
+    rf"|(?P<type>\b(?:{'|'.join(TYPES)}|[A-Z]\w*)\b)"
+    r"|(?P<call>\b[a-z_]\w*(?=\())", re.S)
+LLVM_TOKEN = re.compile(
+    r"(?P<comment>;[^\n]*)|(?P<string>c?\"[^\"\n]*\")|(?P<type>\b(?:i\d+|ptr|void|double|label)\b)"
+    r"|(?P<keyword>\b(?:define|internal|call|ret|br|alloca|store|load|extractvalue|icmp|"
+    r"unreachable)\b)|(?P<number>\b\d+\b)")
+ASM_TOKEN = re.compile(r"(?P<comment>#[^\n]*)|(?P<type>%\w+)|(?P<number>\$-?\w+)"
+                       r"|(?P<keyword>(?<=\t)[a-z]\w*(?=\t|\n|$))")
+SHELL_TOKEN = re.compile(r"(?P<comment>(?<=\s)#[^\n]*|^#[^\n]*)", re.M)
+
+
+def highlight(code, language):
+    token = {"aion": AION_TOKEN, "llvm": LLVM_TOKEN, "asm": ASM_TOKEN,
+             "bash": SHELL_TOKEN}.get(language)
+    if token is None:
+        return html.escape(code)
+    out, end = [], 0
+    for match in token.finditer(code):
+        out.append(html.escape(code[end:match.start()]))
+        out.append(f'<span class="{match.lastgroup}">{html.escape(match[0])}</span>')
+        end = match.end()
+    return "".join(out) + html.escape(code[end:])
+
+
+def code_block(info, code):
+    words = info.split()
+    language = words[0] if words else ""
+    code = code.rstrip("\n")
+    kind = words[1] if len(words) > 1 else ""
+    if language == "output":
+        return f'<pre class="output" tabindex="0" aria-label="Output">{html.escape(code)}</pre>'
+    name = f'<div class="file">{html.escape(kind[5:])}</div>' if kind.startswith("file=") else ""
+    return (f'<div class="code">{name}<pre tabindex="0"><code>{highlight(code, language)}'
+            "</code></pre></div>")
+
+
+# ---- Markdown ----
+# The part of Markdown these documents use. Anything else is an error or plain text.
+
+
+def slug(text):
+    return re.sub(r"[^a-z0-9]+", "-", re.sub(r"<[^>]*>|&\w+;", "", text).lower()).strip("-")
+
+
+def link_target(target):
+    """Turns links between files of the repository into links between pages."""
+    if re.match(r"https?://|#", target):
+        return target
+    name, _, anchor = target.partition("#")
+    stem = Path(name).stem
+    if name.endswith(".md"):
+        if stem in PAGES:
+            return f"{stem}.html" + (f"#{anchor}" if anchor else "")
+        if stem.lower() in PAGES:
+            return f"{stem.lower()}.html"
+    if not (ROOT / name).exists():
+        raise Failure(f"broken link: {target}")
+    return f"{REPOSITORY}/blob/main/{name}"
+
+
+def inline(text):
+    # Code comes first, as nothing inside it is markup.
+    codes = []
+
+    def keep(match):
+        codes.append(f"<code>{html.escape(match[2].strip() if match[1] != '`' else match[2])}</code>")
+        return f"\0{len(codes) - 1}\0"
+
+    text = re.sub(r"(`+)(.+?)(?<!`)\1(?!`)", keep, text)
+    text = html.escape(text.replace("\\|", "|"), quote=False)
+    text = re.sub(r"\[([^\]]+)\]\(((?:[^()\s]|\([^()\s]*\))+)\)",
+                  lambda m: f'<a href="{html.escape(link_target(m[2]))}">{m[1]}</a>', text)
+    text = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", text)
+    return re.sub("\0(\\d+)\0", lambda m: codes[int(m[1])], text)
+
+
+# An image on its own line. The title is the caption.
+IMAGE = re.compile(r'!\[([^\]]*)\]\((\S+\.jpg) "(.*)"\)')
+
+
+def jpeg_size(path):
+    """Browsers use the size to reserve the space before the image arrives."""
+    data = path.read_bytes()
+    at = 2
+    while at < len(data):
+        marker, length = data[at + 1], int.from_bytes(data[at + 2:at + 4], "big")
+        if 0xC0 <= marker <= 0xC3:
+            return (int.from_bytes(data[at + 7:at + 9], "big"),
+                    int.from_bytes(data[at + 5:at + 7], "big"))
+        at += 2 + length
+    raise Failure(f"{path.name} is not a JPEG image")
+
+
+ITEM = re.compile(r"^(\s*)(-|\d+\.) (.*)$")
+
+
+def markdown(text, headings):
+    """Converts a document. Adds (level, id, title) to `headings`."""
+    lines = text.split("\n")
+    out = []
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        if not line.strip():
+            i += 1
+        elif line.startswith("```"):
+            end = lines.index("```", i + 1)
+            out.append(code_block(line[3:], "\n".join(lines[i + 1:end])))
+            i = end + 1
+        elif line.startswith("    "):
+            start = i
+            while i < len(lines) and (lines[i].startswith("    ") or not lines[i].strip()):
+                i += 1
+            out.append(code_block("", "\n".join(l[4:] for l in lines[start:i])))
+        elif match := re.match(r"(#+) (.*)", line):
+            level, title = len(match[1]), inline(match[2])
+            name = slug(title)
+            headings.append((level, name, re.sub(r"<[^>]*>", "", title)))
+            out.append(f"<h1>{title}</h1>" if level == 1 else
+                       f'<h{level} id="{name}"><a href="#{name}">{title}</a></h{level}>')
+            i += 1
+        elif match := IMAGE.fullmatch(line):
+            width, height = jpeg_size(ASSETS / match[2])
+            out.append(f'<figure><img src="{match[2]}" alt="{html.escape(match[1])}" '
+                       f'width="{width}" height="{height}">'
+                       f"<figcaption>{inline(match[3])}</figcaption></figure>")
+            i += 1
+        elif line.startswith("|"):
+            rows = []
+            while i < len(lines) and lines[i].startswith("|"):
+                cells = re.split(r"(?<!\\)\|", lines[i].strip()[1:-1])
+                rows.append([inline(cell.strip()) for cell in cells])
+                i += 1
+            head = "".join(f'<th scope="col">{cell}</th>' for cell in rows[0])
+            body = "".join("<tr>" + "".join(f"<td>{cell}</td>" for cell in row) + "</tr>"
+                           for row in rows[2:])
+            out.append(f'<div class="table" tabindex="0"><table><thead><tr>{head}</tr></thead>'
+                       f"<tbody>{body}</tbody></table></div>")
+        elif match := ITEM.match(line):
+            tag = "ul" if match[2] == "-" else "ol"
+            indent = len(match[1])
+            items = []
+            while i < len(lines):
+                match = ITEM.match(lines[i])
+                if match and len(match[1]) == indent:
+                    items.append([match[3]])
+                elif lines[i].startswith(" " * (indent + 2)) and lines[i].strip():
+                    items[-1].append(lines[i][indent + 2:])
+                else:
+                    break
+                i += 1
+            # An item is text, possibly followed by a list.
+            out.append(f"<{tag}>" + "".join(f"<li>{list_item(item)}</li>" for item in items)
+                       + f"</{tag}>")
+        else:
+            start = i
+            while i < len(lines) and lines[i].strip() and not re.match(r"```|#+ |\|", lines[i]) \
+                    and not (i > start and ITEM.match(lines[i])):
+                i += 1
+            out.append(f"<p>{inline(' '.join(l.strip() for l in lines[start:i]))}</p>")
+    return "\n".join(out)
+
+
+def list_item(lines):
+    split = next((i for i, line in enumerate(lines) if i and ITEM.match(line)), len(lines))
+    text = inline(" ".join(line.strip() for line in lines[:split]))
+    return text + (markdown("\n".join(lines[split:]), []) if split < len(lines) else "")
+
+
+# ---- Pages ----
+
+
+def grammar_page():
+    text = (ROOT / "docs/grammar/aion.ebnf").read_text(encoding="utf-8")
+    return ("# Grammar\n\nThe complete syntax in EBNF, for people who write tools. For "
+            "everyone else, [Syntax at a glance](syntax.md) is easier to read.\n\n"
+            f"```\n{text}```\n")
+
+
+def decisions_page():
+    entries = "".join(f"- [{title_of(path.read_text(encoding='utf-8'))}]({path.stem}.md)\n"
+                      for path in ADRS)
+    return ("# Design decisions\n\nEach page records one decision, why it was made and what "
+            f"follows from it.\n\n{entries}")
+
+
+def title_of(text):
+    return re.match(r"# (.*)", text)[1].replace("`", "")
+
+
+def sources():
+    """The Markdown and the file to edit for each page."""
+    pages = {}
+    for _, names in SECTIONS:
+        for name in names:
+            path = CONTENT / f"{name}.md"
+            if name == "grammar":
+                pages[name] = (grammar_page(), "docs/grammar/aion.ebnf")
+            elif name == "decisions":
+                pages[name] = (decisions_page(), None)
+            elif name in ("roadmap", "changelog"):
+                file = f"{name.upper()}.md"
+                pages[name] = ((ROOT / file).read_text(encoding="utf-8"), file)
+            else:
+                pages[name] = (path.read_text(encoding="utf-8"), f"site/content/{name}.md")
+    for path in ADRS:
+        pages[path.stem] = (path.read_text(encoding="utf-8"), str(path.relative_to(ROOT)))
+    return pages
+
+
+LOGO = ('<svg viewBox="0 0 168 112" width="30" height="20" aria-hidden="true">'
+        '<g fill="currentColor"><rect x="70" width="28" height="28" rx="2"/>'
+        '<rect x="35" y="42" width="28" height="28" rx="2" opacity=".6"/>'
+        '<rect x="105" y="42" width="28" height="28" rx="2" opacity=".6"/>'
+        '<rect y="84" width="28" height="28" rx="2"/>'
+        '<rect x="70" y="84" width="28" height="28" rx="2" opacity=".6"/>'
+        '<rect x="140" y="84" width="28" height="28" rx="2"/></g></svg>')
+
+
+def layout(title, description, body, kind):
+    template = (ROOT / "site" / "template.html").read_text(encoding="utf-8")
+    values = {"title": html.escape(title), "description": html.escape(description, quote=True),
+              "logo": LOGO, "repository": REPOSITORY, "body": body, "kind": kind}
+    return re.sub(r"\{\{(\w+)\}\}", lambda m: values[m[1]], template)
+
+
+def navigation(current):
+    out = []
+    for section, names in SECTIONS:
+        links = []
+        for name in names:
+            here = name == current or (name == "decisions" and current[:4].isdigit())
+            state = ' aria-current="page"' if here else ""
+            links.append(f'<li><a href="{name}.html"{state}>{html.escape(TITLES[name])}</a></li>')
+        out.append(f"<h2>{section}</h2><ul>{''.join(links)}</ul>")
+    return "".join(out)
+
+
+def page(name, text, source):
+    headings = []
+    content = markdown(text, headings)
+    order = [name for _, names in SECTIONS for name in names]
+    if name not in order:
+        order = [path.stem for path in ADRS]
+    at = order.index(name)
+    turns = []
+    for label, index in (("Previous", at - 1), ("Next", at + 1)):
+        if 0 <= index < len(order):
+            other = order[index]
+            turns.append(f'<a class="{label.lower()}" href="{other}.html"><span>{label}</span>'
+                         f"{html.escape(TITLES[other])}</a>")
+    edit = (f'<p class="edit"><a href="{REPOSITORY}/blob/main/{source}">View the source of this '
+            "page</a></p>" if source else "")
+    contents = [h for h in headings if h[0] == 2]
+    aside = ""
+    if len(contents) > 1:
+        links = "".join(f'<li><a href="#{i}">{t}</a></li>' for _, i, t in contents)
+        aside = f'<nav class="contents" aria-label="On this page"><h2>On this page</h2><ul>{links}</ul></nav>'
+    body = (f'<div class="docs"><nav class="pages" aria-label="Documentation">'
+            f"<details><summary>All pages</summary>{navigation(name)}</details></nav>"
+            f'<main id="main"><article>{content}</article>{edit}'
+            f'<nav class="turns" aria-label="Nearby pages">{"".join(turns)}</nav></main>{aside}</div>')
+    first = re.search(r"<p>(.*?)</p>", content, re.S)
+    description = re.sub(r"<[^>]*>", "", first[1]) if first else TITLES[name]
+    return layout(f"{TITLES[name]} | AION", html.unescape(description), body, "inner"), headings
+
+
+def search_entries(name, content):
+    """One entry for a page and one for each section of it."""
+    entries = []
+    for part in re.split(r"(?=<h[23] id=)", content):
+        heading = re.match(r'<h[23] id="([^"]*)"><a[^>]*>(.*?)</a>', part)
+        text = html.unescape(re.sub(r"\s+", " ", re.sub(r"<[^>]*>", " ", part))).strip()
+        title = html.unescape(re.sub(r"<[^>]*>", "", heading[2])) if heading else TITLES[name]
+        entries.append({"url": f"{name}.html" + (f"#{heading[1]}" if heading else ""),
+                        "title": title, "page": TITLES[name], "text": text})
+    return entries
+
+
+HOME_PROGRAM = """\
+fn main() {
+    print(area(6, 7))
+}
+
+fn area(width: int, height: int) -> int {
+    return width * height
+}
+"""
+
+
+def home():
+    """The front page, with one function as AION, LLVM IR and assembly."""
+    with tempfile.TemporaryDirectory() as directory:
+        source, module = Path(directory) / "area.aion", Path(directory) / "area.ll"
+        source.write_text(HOME_PROGRAM, encoding="utf-8")
+        ir = subprocess.run([AION, "build", "area.aion", "--emit-llvm"], cwd=directory, check=True,
+                            capture_output=True, text=True).stdout
+        module.write_text(ir, encoding="utf-8")
+        assembly = subprocess.run(["clang", "-Wno-override-module", "-S", "-o", "-", module],
+                                  check=True, capture_output=True, text=True).stdout
+    function = HOME_PROGRAM[HOME_PROGRAM.index("fn area"):]
+    ir = re.search(r'^define[^\n]*@"aion\.area".*?^\}', ir, re.M | re.S)[0]
+    start = re.search(r'^"?_?aion\.area"?:.*\n', assembly, re.M)
+    lines = assembly[start.end():].split("\n")
+    end = next(i for i, line in enumerate(lines) if re.match(r"\S*func_end|\s*\.size", line))
+    # Directives describe the file, not what runs.
+    lines = [line for line in lines[:end] if not re.match(r"\s*(\.(?!LBB)|#)", line)]
+    assembly = "aion.area:\n" + "\n".join(line.split("#")[0].rstrip() for line in lines)
+    text = (CONTENT / "home.html").read_text(encoding="utf-8")
+    for name, code, language in (("aion", function, "aion"), ("llvm", ir, "llvm"),
+                                 ("asm", assembly, "asm")):
+        text = text.replace(f"{{{{{name}}}}}", highlight(code.strip("\n"), language))
+    return layout("AION, a compiled language for every level",
+                  "AION is a compiled, general-purpose language meant to reach from "
+                  "applications down to kernels.", text, "home")
+
+
+def main():
+    bless = "--bless" in sys.argv[1:]
+    if not AION.exists():
+        raise Failure("build the compiler first, with `cargo build`")
+    with ThreadPoolExecutor() as pool:
+        list(pool.map(lambda path: check_examples(path, bless), sorted(CONTENT.glob("*.md"))))
+
+    pages = sources()
+    PAGES.update(pages)
+    TITLES.update({name: title_of(text) for name, (text, _) in pages.items()})
+    shutil.rmtree(OUT, ignore_errors=True)
+    shutil.copytree(ASSETS, OUT)
+    ids, search = {}, []
+    for name, (text, source) in pages.items():
+        try:
+            built, headings = page(name, text, source)
+        except Failure as failure:
+            raise Failure(f"{name}: {failure}") from None
+        (OUT / f"{name}.html").write_text(built, encoding="utf-8")
+        ids[name] = {i for _, i, _ in headings}
+        search += search_entries(name, markdown(text, []))
+    (OUT / "index.html").write_text(home(), encoding="utf-8")
+    (OUT / "404.html").write_text(layout(
+        "Page not found | AION", "This page does not exist.",
+        '<main id="main" class="missing"><h1>This page does not exist</h1><p>It may have moved. '
+        'Search above, or start from <a href="/Aion-Lang/install.html">Install</a>.</p></main>',
+        "inner").replace('<head>', '<head><base href="/Aion-Lang/">'), encoding="utf-8")
+    (OUT / "search.json").write_text(json.dumps(search, ensure_ascii=False), encoding="utf-8")
+
+    for file in OUT.glob("*.html"):
+        for target in re.findall(r'href="([a-z0-9-]+)\.html(?:#([^"]*))?"',
+                                 file.read_text(encoding="utf-8")):
+            stem, anchor = target
+            if stem != "index" and (stem not in ids or anchor and anchor not in ids[stem]):
+                raise Failure(f"{file.name}: broken link to {stem}.html#{anchor}")
+    print(f"Built {len(pages) + 2} pages in {OUT.relative_to(ROOT)}")
+
+
+PAGES, TITLES = {}, {}
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Failure as failure:
+        sys.exit(f"error: {failure}")

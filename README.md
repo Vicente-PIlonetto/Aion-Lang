@@ -19,6 +19,7 @@
 </p>
 
 <p align="center">
+  <a href="https://vicente-pilonetto.github.io/Aion-Lang/">Documentation</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#what-works-today">What works</a> ·
   <a href="#how-it-compiles">How it compiles</a> ·
@@ -108,6 +109,7 @@ The compiler is a Cargo workspace with no external crates and no `unsafe` code.
 
 | Document | Contents |
 | --- | --- |
+| [Language guide](https://vicente-pilonetto.github.io/Aion-Lang/) | How to write AION, with tested examples |
 | [Architecture](ARCHITECTURE.md) | The stages and the decisions behind them |
 | [Grammar](docs/grammar/aion.ebnf) | The formal syntax |
 | [Roadmap](ROADMAP.md) | From 0.1 to self-hosting |
