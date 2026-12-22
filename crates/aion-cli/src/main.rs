@@ -38,7 +38,27 @@ enum Command {
     Check { input: PathBuf },
 }
 
+/// Enough for the most deeply nested program the parser accepts, with room to
+/// spare. The main thread's stack differs by system: Windows gives it 1 MiB.
+const STACK_SIZE: usize = 64 << 20;
+
 fn main() -> ExitCode {
+    let compiler = std::thread::Builder::new()
+        .name("compiler".to_string())
+        .stack_size(STACK_SIZE)
+        .spawn(run_cli);
+    match compiler.map(std::thread::JoinHandle::join) {
+        Ok(Ok(code)) => code,
+        // The panic has already been reported.
+        Ok(Err(_)) => ExitCode::from(101),
+        Err(e) => {
+            eprintln!("error: cannot start the compiler: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run_cli() -> ExitCode {
     let args: Vec<String> = match std::env::args_os()
         .skip(1)
         .map(|arg| arg.into_string())

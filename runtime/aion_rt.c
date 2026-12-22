@@ -15,6 +15,8 @@
 #ifndef _WIN32_WINNT
 #define _WIN32_WINNT 0x0602
 #endif
+#include <fcntl.h>
+#include <io.h>
 #include <windows.h>
 #else
 #include <sys/resource.h>
@@ -267,6 +269,11 @@ static size_t available_stack(const char *here) {
 
 /* Runs before the program's `main`. */
 void aion_rt_start(void) {
+#ifdef _WIN32
+    /* Programs write the same bytes everywhere, so "\n" must stay as it is. */
+    _setmode(_fileno(stdout), _O_BINARY);
+    _setmode(_fileno(stderr), _O_BINARY);
+#endif
     char here = 0;
     size_t available = available_stack(&here);
     /* Left for the functions of this file and of the C library. */

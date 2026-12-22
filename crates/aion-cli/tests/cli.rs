@@ -528,7 +528,7 @@ fn logic_operators_skip_the_right_side_when_they_can() {
 #[test]
 fn strings_may_contain_nul_and_be_empty() {
     assert_eq!(
-        output_of("nul", "print(\"a\\0b\")\nprint(\"\")"),
+        output_of("nul_bytes", "print(\"a\\0b\")\nprint(\"\")"),
         "a\0b\n\n"
     );
 }

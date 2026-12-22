@@ -4,6 +4,7 @@
 
 ### Added
 
+- Windows support, tested in CI.
 - Endless recursion panics and names the function instead of crashing.
 - Strings built at run time: `+`, `+=`, `==`, `!=`, `string(x)` and interpolation, as in
   `"Hello, {name}"`. Their memory is managed by reference counting.
