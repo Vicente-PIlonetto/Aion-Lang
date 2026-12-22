@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" width="1200" height="300" role="img" aria-label="AION Lang. One language. Every level.">
+<defs><radialGradient id="glow" cx="0.15" cy="0.2" r="0.6">
+<stop offset="0" stop-color="#8bbcea" stop-opacity="0.22"/>
+<stop offset="1" stop-color="#8bbcea" stop-opacity="0"/>
+</radialGradient></defs>
+<rect width="1200" height="300" rx="8" fill="#10141c"/>
+<rect width="1200" height="300" rx="8" fill="url(#glow)"/>
+<g transform="translate(64 40)" fill="#8bbcea"><rect x="70" y="0" width="28" height="28" rx="2" opacity="1"/><rect x="35" y="42" width="28" height="28" rx="2" opacity="0.6"/><rect x="105" y="42" width="28" height="28" rx="2" opacity="0.6"/><rect x="0" y="84" width="28" height="28" rx="2" opacity="1"/><rect x="70" y="84" width="28" height="28" rx="2" opacity="0.6"/><rect x="140" y="84" width="28" height="28" rx="2" opacity="1"/></g>
+<text x="64" y="232" font-family="Inter, 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="64" fill="#f1f5f9" font-weight="300" letter-spacing="-1.5">AION Lang</text>
+<text x="66" y="268" font-family="Inter, 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="18" fill="#a3aec2" >One language. Every level.</text>
+<g transform="translate(672 40)">
+<rect x="0" y="0" width="232" height="104" rx="4" fill="#8bbcea"/>
+<text x="20" y="32" font-family="Inter, 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="12" fill="#10141c" letter-spacing="1">SOURCE</text>
+<text x="20" y="78" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace" font-size="26" fill="#10141c" >fn main()</text>
+<rect x="244" y="0" width="220" height="104" rx="4" fill="#1a1f29" stroke="#ffffff" stroke-opacity=".14"/>
+<text x="264" y="32" font-family="Inter, 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="12" fill="#a3aec2" letter-spacing="1">BACKEND</text>
+<text x="264" y="78" font-family="Inter, 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="32" fill="#f1f5f9" font-weight="300">LLVM</text>
+<rect x="0" y="116" width="104" height="104" rx="4" fill="#1a1f29" stroke="#ffffff" stroke-opacity=".14"/>
+<text x="20" y="148" font-family="Inter, 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="12" fill="#a3aec2" letter-spacing="1">INT</text>
+<text x="20" y="194" font-family="Inter, 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="32" fill="#f1f5f9" font-weight="300">64</text>
+<rect x="116" y="116" width="232" height="104" rx="4" fill="#1a1f29" stroke="#ffffff" stroke-opacity=".14"/>
+<rect x="136" y="140" width="20" height="64" rx="1" fill="#8bbcea" opacity="1"/><rect x="164" y="149" width="20" height="55" rx="1" fill="#8bbcea" opacity="0.5"/><rect x="192" y="158" width="20" height="46" rx="1" fill="#8bbcea" opacity="1"/><rect x="220" y="167" width="20" height="37" rx="1" fill="#8bbcea" opacity="0.5"/><rect x="248" y="176" width="20" height="28" rx="1" fill="#8bbcea" opacity="1"/><rect x="276" y="185" width="20" height="19" rx="1" fill="#8bbcea" opacity="0.5"/><rect x="304" y="194" width="20" height="10" rx="1" fill="#8bbcea" opacity="1"/>
+<rect x="360" y="116" width="104" height="104" rx="4" fill="#1a1f29" stroke="#ffffff" stroke-opacity=".14"/>
+<text x="380" y="148" font-family="Inter, 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="12" fill="#a3aec2" letter-spacing="1">OUTPUT</text>
+<text x="380" y="192" font-family="Inter, 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="20" fill="#f1f5f9" font-weight="300">native</text>
+</g>
+</svg>
