@@ -54,3 +54,13 @@ fn a_multi_line_span_underlines_only_its_first_line() {
     let text = Diagnostic::error(Span::new(1, 7), "bad").render(&source);
     assert!(text.ends_with("1 | abc\n  |  ^^\n"), "{text}");
 }
+
+#[test]
+fn control_characters_in_source_never_reach_the_terminal() {
+    let source = SourceFile::new("a.aion", "a\r\u{1b}[2Jb");
+    let text = Diagnostic::error(Span::new(6, 7), "bad").render(&source);
+    assert!(
+        text.ends_with("1 | a\u{fffd}\u{fffd}[2Jb\n  |       ^\n"),
+        "{text:?}"
+    );
+}

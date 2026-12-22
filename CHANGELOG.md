@@ -12,3 +12,8 @@
 - Panics with source locations for overflow and division by zero.
 - Error messages with file, line, column, snippet and hints.
 - Grammar specification for v0.1.
+
+### Fixed
+
+- A carriage return without a line feed is reported clearly.
+- Error messages no longer print control characters from the source.

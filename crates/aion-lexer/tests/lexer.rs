@@ -173,3 +173,15 @@ fn unknown_characters_are_reported() {
 fn ignores_a_byte_order_mark_at_the_start() {
     assert_eq!(kinds("\u{feff}fn"), [T::Fn]);
 }
+
+#[test]
+fn a_lone_carriage_return_is_one_clear_error() {
+    assert_eq!(
+        error("a // b\rc\rd"),
+        (
+            "carriage return without a line feed".into(),
+            Span::new(6, 7)
+        )
+    );
+    assert_eq!(kinds("a\r\nb"), [ident("a"), ident("b")]);
+}
