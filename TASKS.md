@@ -33,3 +33,9 @@
 - [x] Enums and `match` (ADR 0012)
 - [ ] Compare structs and enums with `==`
 - [ ] Collections
+
+## Tools
+
+- [x] Installers that set up `PATH`
+- [ ] VS Code extension that highlights the code and shows the errors of the compiler
+- [ ] Packaged releases, so that installing needs no Rust

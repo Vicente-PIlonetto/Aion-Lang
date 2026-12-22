@@ -61,12 +61,16 @@ You need Rust 1.85 and clang (15 or newer expected, 23 tested).
 ```bash
 git clone https://github.com/Vicente-PIlonetto/Aion-Lang.git
 cd Aion-Lang
-cargo build --release
+./install.sh                      # adds `aion` to your PATH
 
-target/release/aion run examples/primes.aion     # compile and run
-target/release/aion build examples/hello.aion    # write build/hello
-target/release/aion check examples/hello.aion    # only report errors
+# In a new terminal:
+aion run examples/primes.aion     # compile and run
+aion build examples/hello.aion    # write build/hello
+aion check examples/hello.aion    # only report errors
 ```
+
+On Windows, run `install.ps1` instead. The [install page](https://vicente-pilonetto.github.io/Aion-Lang/install.html)
+covers each system, updating and removing.
 
 ## Errors that show the problem
 
