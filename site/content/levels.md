@@ -114,6 +114,8 @@ public fn mix(a: u8, b: u8) -> u8 {
 | Otherwise, if | `elif b:` | `else if b { }` |
 | Empty block | `pass` | `{ }` |
 | Case of a `match` | `Circle(r): return r` | `Circle(r) => return r` |
+| Report an error | `raise "text"` | `throw "text"`, in a function with `throws` |
+| Handle an error | `try:` and `except error:` | `try { } catch error { }` |
 | And, or, not | `and`, `or`, `not` | `&&`, `\|\|`, `!` |
 | Comment | `#` | `//` and `/* */` |
 | `7 / 2` | `3.5` | `3` |

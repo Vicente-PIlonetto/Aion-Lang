@@ -20,7 +20,7 @@ import         = "import", path,
                  | ".", "{", identifier, { ",", identifier }, [ "," ], "}" ], terminator ;
 path           = identifier, { ".", identifier } ;
 
-function       = [ "public" ], "fn", identifier, "(", [ parameters ], ")", [ "->", type ], block ;
+function       = [ "public" ], "fn", identifier, "(", [ parameters ], ")", [ "->", type ], [ "throws" ], block ;
 parameters     = parameter, { ",", parameter }, [ "," ] ;
 parameter      = identifier, ":", type ;
 type           = [ identifier, "." ], identifier | "list", "[", type, "]" ;
@@ -34,7 +34,9 @@ variant        = identifier, [ "(", value, { ",", value }, [ "," ], ")" ] ;
 value          = identifier, ":", type ;
 block          = "{", { ";" }, { statement, { ";" } }, "}" ;
 statement      = ( declaration | assignment | return | if | while | loop
-                 | for | match | "break" | "continue" | expression ), terminator ;
+                 | for | match | try | throw | "break" | "continue" | expression ), terminator ;
+throw          = "throw", expression ;
+try            = "try", block, "catch", [ identifier ], block ;
 declaration    = ( "let" | "var" ), identifier, [ ":", type ], "=", expression ;
 assignment     = place, ( "=" | "+=" | "-=" | "*=" | "/=" | "%=" ), expression ;
 place          = identifier, { ".", identifier | "[", expression, "]" } ;
@@ -97,9 +99,11 @@ parameter      = identifier, [ ":", type ] ;
 assignment     = place, ( "=" | "+=" | "-=" | "*=" | "/=" | "//=" | "%=" ), expression ;
 block          = ":", indent, { statement, { ";" } }, dedent
                | ":", simple statement, { ";", simple statement } ;
-statement      = ( simple statement | if | while | loop | for | match ), terminator ;
-simple statement = declaration | assignment | return | "break" | "continue" | "pass"
+statement      = ( simple statement | if | while | loop | for | match | try ), terminator ;
+simple statement = declaration | assignment | return | throw | "break" | "continue" | "pass"
                | expression ;
+throw          = "raise", expression ;
+try            = "try", block, "except", [ identifier ], block ;
 declaration    = identifier, ":", type, "=", expression ;
 if             = "if", expression, block, { "elif", expression, block }, [ "else", block ] ;
 match          = "match", expression, ":", indent, { case, field end, { ";" } },
@@ -134,16 +138,17 @@ keyword        = "namespace" | "import" | "as" | "public" | "fn" | "struct" | "e
                | "if" | "else" | "while" | "loop" | "for" | "in"
                | "break" | "continue"
                | "true" | "false"
-               | "and" | "or" | "not" | "elif" | "pass" ;
+               | "and" | "or" | "not" | "elif" | "pass"
+               | "try" | "catch" | "throw" | "throws" | "except" | "raise" ;
 
 (* Reserved for later versions; using one is an error today. *)
 reserved word  = "abstract" | "any" | "async" | "await" | "borrow"
-               | "catch" | "class" | "comptime" | "const" | "constructor"
+               | "class" | "comptime" | "const" | "constructor"
                | "defer" | "destructor" | "export" | "extern" | "file"
                | "finally" | "include" | "interface" | "internal" | "macro"
                | "move" | "never" | "null" | "private" | "protected"
-               | "self" | "static" | "super" | "throw"
-               | "trait" | "try" | "type" | "union" | "unsafe" ;
+               | "self" | "static" | "super"
+               | "trait" | "type" | "union" | "unsafe" ;
 
 (* "_" separates digits anywhere after the first digit or base prefix, and at
    least one digit is required. The value must fit in 64 bits unsigned here, and

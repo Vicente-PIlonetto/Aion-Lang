@@ -89,6 +89,13 @@ pub enum TokenKind {
     Not,
     Elif,
     Pass,
+    Try,
+    /// `Catch` and `Throw` in high-level files.
+    Except,
+    Raise,
+    Catch,
+    Throw,
+    Throws,
 
     /// Only in high-level files: more indentation than the line before.
     Indent,
@@ -105,7 +112,6 @@ const RESERVED: &[&str] = &[
     "async",
     "await",
     "borrow",
-    "catch",
     "class",
     "comptime",
     "const",
@@ -128,9 +134,7 @@ const RESERVED: &[&str] = &[
     "self",
     "static",
     "super",
-    "throw",
     "trait",
-    "try",
     "type",
     "union",
     "unsafe",
@@ -177,6 +181,12 @@ impl TokenKind {
             "not" => TokenKind::Not,
             "elif" => TokenKind::Elif,
             "pass" => TokenKind::Pass,
+            "try" => TokenKind::Try,
+            "except" => TokenKind::Except,
+            "raise" => TokenKind::Raise,
+            "catch" => TokenKind::Catch,
+            "throw" => TokenKind::Throw,
+            "throws" => TokenKind::Throws,
             "false" => TokenKind::False,
             _ => match RESERVED.iter().find(|r| **r == word) {
                 Some(reserved) => TokenKind::Reserved(reserved),
@@ -209,6 +219,11 @@ impl TokenKind {
                 | TokenKind::Break
                 | TokenKind::Continue
                 | TokenKind::Pass
+                | TokenKind::Try
+                | TokenKind::Except
+                | TokenKind::Raise
+                | TokenKind::Catch
+                | TokenKind::Throw
         )
     }
 
@@ -287,6 +302,12 @@ impl TokenKind {
             TokenKind::Not => "not",
             TokenKind::Elif => "elif",
             TokenKind::Pass => "pass",
+            TokenKind::Try => "try",
+            TokenKind::Except => "except",
+            TokenKind::Raise => "raise",
+            TokenKind::Catch => "catch",
+            TokenKind::Throw => "throw",
+            TokenKind::Throws => "throws",
         };
         format!("`{text}`")
     }

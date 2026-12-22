@@ -1,4 +1,5 @@
 mod enums;
+mod errors;
 mod generics;
 mod items;
 mod lists;
@@ -96,7 +97,8 @@ fn check_items(modules: &[Module]) -> (Option<hir::Program>, Vec<(usize, Diagnos
     };
     let main = checker.items();
 
-    let functions = checker.check_functions();
+    let mut functions = checker.check_functions();
+    checker.check_failures(&mut functions);
 
     let structs = checker.structs.iter().map(Struct::lower).collect();
     let mut errors = checker.reported;
@@ -122,6 +124,8 @@ enum LocalKind {
     Loop,
     /// Named by a pattern of a `match`.
     Pattern,
+    /// The error in the handler of a `try`.
+    Error,
 }
 
 /// What a name means inside the current function.
@@ -312,6 +316,7 @@ impl<'a> Checker<'a> {
             locals: std::mem::take(&mut self.locals),
             param_count: function.params.len(),
             result,
+            throws: function.throws,
             body: statements,
         }
     }
@@ -470,6 +475,15 @@ impl<'a> Checker<'a> {
                 cases,
                 otherwise,
             } => self.match_statement(subject, cases, otherwise.as_ref()),
+            ast::Stmt::Throw { span, error } => {
+                let span = span.to(error.span);
+                (self.throw(error, span), false)
+            }
+            ast::Stmt::Try {
+                body,
+                error,
+                handler,
+            } => self.try_statement(body, error.as_ref(), handler),
             ast::Stmt::Break(span) => {
                 match self.loops.last_mut() {
                     Some(has_break) => *has_break |= self.reachable,
@@ -787,6 +801,11 @@ impl<'a> Checker<'a> {
                     "copy it into a `var`, or use `while` to control the steps"
                 },
             ),
+            LocalKind::Error => {
+                let keyword = if is_high { "except" } else { "catch" };
+                let message = format!("`{name}` comes from a `{keyword}` and cannot change");
+                (message, copy)
+            }
             LocalKind::Pattern => (
                 format!("`{name}` comes from a `match` and cannot change"),
                 copy,

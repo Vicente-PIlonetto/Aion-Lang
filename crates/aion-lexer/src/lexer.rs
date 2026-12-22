@@ -217,10 +217,12 @@ impl<'a> Lexer<'a> {
 
     /// Reports operators that belong to another level and corrects them.
     fn respell(&mut self, start: usize, kind: TokenKind) -> TokenKind {
-        const PAIRS: [(TokenKind, TokenKind); 3] = [
+        const PAIRS: [(TokenKind, TokenKind); 5] = [
             (TokenKind::And, TokenKind::AndAnd),
             (TokenKind::Or, TokenKind::OrOr),
             (TokenKind::Not, TokenKind::Bang),
+            (TokenKind::Except, TokenKind::Catch),
+            (TokenKind::Raise, TokenKind::Throw),
         ];
         for (word, symbol) in PAIRS {
             let (right, wrong) = if self.level == Level::High {

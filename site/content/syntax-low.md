@@ -164,6 +164,33 @@ fn main() {
 0
 ```
 
+## Errors
+
+```aion
+levelDefine: low
+
+fn main() {
+    try {
+        print(half(10));
+        print(half(7));
+    } catch error {
+        print("Sorry: {error}");
+    }
+}
+
+fn half(n: int) -> int throws {
+    if n % 2 != 0 { throw "{n} is odd"; }
+    return n / 2;
+}
+```
+
+```output
+5
+Sorry: 7 is odd
+```
+
+A function that can fail says so with `throws`. [Errors and panics](errors.md) explains them.
+
 ## Operators
 
 From the one that binds tightest to the loosest:

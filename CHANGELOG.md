@@ -4,6 +4,8 @@
 
 ### Added
 
+- Errors that a program can handle: `try`, `except` and `raise` in high-level files, and `try`,
+  `catch`, `throw` and `throws` in the others.
 - Lists, as in `[1, 2]`: elements, `append`, `len`, `for item in items`, and copies by value.
 - In high-level files, `/` gives a `float`, and `//` and `%` round down, as in Python.
 - High-level functions can leave out the types of parameters, to take values of any type.

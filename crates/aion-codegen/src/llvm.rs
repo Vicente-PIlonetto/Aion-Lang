@@ -32,6 +32,8 @@ declare ptr @aion_rt_list_reserve(ptr, ptr, i64)
 declare double @aion_rt_floor_div(double, double)
 declare double @aion_rt_floor_rem(double, double)
 declare void @aion_rt_panic(ptr, i64) noreturn
+declare void @aion_rt_raised(ptr, i64)
+declare void @aion_rt_unhandled(ptr)
 declare void @aion_rt_start()
 declare i32 @aion_rt_finish()
 @aion_rt_stack_limit = external global ptr
@@ -67,11 +69,19 @@ pub fn generate(program: &Program, sources: &[SourceFile]) -> String {
     for index in 0..program.functions.len() {
         functions.push_str(&define(&mut module, index));
     }
-    let main = symbol(program, &program.functions[program.main.0]);
+    let main = &program.functions[program.main.0];
+    let call = if main.throws {
+        format!(
+            "%error = call ptr {}()\n  call void @aion_rt_unhandled(ptr %error)",
+            symbol(program, main)
+        )
+    } else {
+        format!("call void {}()", symbol(program, main))
+    };
     let intrinsics: String = module.intrinsics.into_iter().collect();
     format!(
         "{PRELUDE}{structs}{intrinsics}\n{}{functions}\n\
-         define i32 @main() {{\nentry:\n  call void @aion_rt_start()\n  call void {main}()\n  \
+         define i32 @main() {{\nentry:\n  call void @aion_rt_start()\n  {call}\n  \
          %status = call i32 @aion_rt_finish()\n  ret i32 %status\n}}\n",
         module.constants
     )
@@ -115,11 +125,11 @@ fn define(module: &mut Module, index: usize) -> String {
     body.statements(&function.body);
     if !body.terminated {
         // Type checking guarantees that only `void` functions end this way.
-        body.leave("void");
+        body.leave(None);
     }
     format!(
         "\ndefine internal {} {}({}) {{\nentry:\n{}}}\n",
-        llvm_type(function.result),
+        returned_type(function),
         symbol(body.module.program, function),
         params.join(", "),
         body.code
@@ -185,6 +195,16 @@ fn define_element(module: &mut Module, id: ListId) -> String {
          ptr {retain}, ptr {release}, ptr {text} }}"
     );
     code
+}
+
+/// What a function returns. One that can fail adds a string to its result: the error,
+/// or a null pointer if there is none.
+fn returned_type(function: &Function) -> Cow<'static, str> {
+    match (function.throws, function.result) {
+        (false, result) => llvm_type(result),
+        (true, Type::Void) => Cow::Borrowed("ptr"),
+        (true, result) => Cow::Owned(format!("{{ {}, ptr }}", llvm_type(result))),
+    }
 }
 
 /// The LLVM name of an AION function. The `aion.` prefix keeps it apart from
@@ -264,6 +284,9 @@ impl Module<'_> {
 /// always a reference of its own, which must be stored, returned, passed to a
 /// function or released exactly once. The same goes for each one in the value of a
 /// struct. Functions own their arguments, and so do the functions of the runtime.
+///
+/// An error can leave an expression halfway. The values that wait for the rest of it
+/// are in `waiting`, to be released then.
 struct Body<'m, 'a> {
     module: &'m mut Module<'a>,
     code: String,
@@ -275,6 +298,10 @@ struct Body<'m, 'a> {
     terminated: bool,
     /// The loops around the current statement, innermost last.
     loops: Vec<LoopLabels>,
+    /// The `try` statements around the current statement, innermost last.
+    tries: Vec<Handler>,
+    /// Values with references that exist now but are not stored or passed on yet.
+    waiting: Vec<(String, Type)>,
     /// The index of the function.
     function: usize,
     /// The index of the file it is in.
@@ -383,6 +410,12 @@ impl<'e> Part<'e> {
     }
 }
 
+struct Handler {
+    label: String,
+    /// The variable for the error.
+    error: LocalId,
+}
+
 struct LoopLabels {
     next: String,
     end: String,
@@ -399,6 +432,8 @@ impl<'m, 'a> Body<'m, 'a> {
             block: "entry".to_string(),
             terminated: false,
             loops: Vec::new(),
+            tries: Vec::new(),
+            waiting: Vec::new(),
             function: 0,
             file: 0,
             references: Vec::new(),
@@ -552,12 +587,11 @@ impl<'m, 'a> Body<'m, 'a> {
             Stmt::Store { local, path, value } => self.store(&Part::new(*local, path), value),
             Stmt::Append { local, path, value } => self.push(&Part::new(*local, path), value),
             Stmt::Return(None) => {
-                self.leave("void");
+                self.leave(None);
             }
             Stmt::Return(Some(value)) => {
-                let ty = llvm_type(value.ty);
-                let value = self.value(value);
-                self.leave(&format!("{ty} {value}"));
+                let result = self.value(value);
+                self.leave(Some((&result, value.ty)));
             }
             Stmt::If {
                 branches,
@@ -571,6 +605,21 @@ impl<'m, 'a> Body<'m, 'a> {
                 inclusive,
                 body,
             } => self.for_statement(*variable, start, end, *inclusive, body),
+            Stmt::Throw(error) => {
+                let value = self.value(error);
+                let place = self.place_text(error.span);
+                let constant = self.module.constant(&place);
+                self.line(&format!(
+                    "call void @aion_rt_raised(ptr {constant}, i64 {})",
+                    place.len()
+                ));
+                self.fail(&value);
+            }
+            Stmt::Try {
+                body,
+                error,
+                handler,
+            } => self.try_statement(body, *error, handler),
             Stmt::Block(statements) => self.statements(statements),
             Stmt::Break => {
                 let innermost = self.innermost_loop();
@@ -591,15 +640,85 @@ impl<'m, 'a> Body<'m, 'a> {
         }
     }
 
-    /// Releases the function's variables and returns `result`.
-    fn leave(&mut self, result: &str) {
+    /// Releases the function's variables and returns a result, if it has one.
+    fn leave(&mut self, result: Option<(&str, Type)>) {
+        self.release_variables();
+        let function = &self.module.program.functions[self.function];
+        let returned = returned_type(function);
+        let value = match result {
+            None if function.throws => "null".to_string(),
+            None => String::new(),
+            // Without an error, the string is null.
+            Some((value, ty)) if function.throws => {
+                let ty = llvm_type(ty);
+                self.assign(&format!(
+                    "insertvalue {returned} zeroinitializer, {ty} {value}, 0"
+                ))
+            }
+            Some((value, _)) => value.to_string(),
+        };
+        self.line(format!("ret {returned} {value}").trim_end());
+        self.terminated = true;
+    }
+
+    fn release_variables(&mut self) {
         for (place, kind) in self.references.clone() {
             let slot = self.address(&place);
             let held = self.assign(&format!("load ptr, ptr {slot}"));
             self.release(&held, kind);
         }
-        self.line(&format!("ret {result}"));
+    }
+
+    /// Goes to the handler of an error, whose reference it takes over, or returns it.
+    fn fail(&mut self, error: &str) {
+        for (value, ty) in self.waiting.clone().into_iter().rev() {
+            self.release_all(&value, ty, None);
+        }
+        if let Some(handler) = self.tries.last() {
+            let (label, slot) = (handler.label.clone(), format!("%v{}", handler.error.0));
+            let held = self.assign(&format!("load ptr, ptr {slot}"));
+            self.line(&format!("store ptr {error}, ptr {slot}"));
+            self.release(&held, Reference::String);
+            self.jump(&label);
+            return;
+        }
+        self.release_variables();
+        let function = &self.module.program.functions[self.function];
+        let returned = returned_type(function);
+        let value = if function.result == Type::Void {
+            error.to_string()
+        } else {
+            self.assign(&format!(
+                "insertvalue {returned} zeroinitializer, ptr {error}, 1"
+            ))
+        };
+        self.line(&format!("ret {returned} {value}"));
         self.terminated = true;
+    }
+
+    fn try_statement(&mut self, body: &[Stmt], error: LocalId, handler: &[Stmt]) {
+        let label = self.label("catch");
+        let end = self.label("endtry");
+        self.tries.push(Handler {
+            label: label.clone(),
+            error,
+        });
+        self.statements(body);
+        self.tries.pop();
+        let mut reaches_end = !self.terminated;
+        self.jump(&end);
+        self.start_block(label);
+        self.statements(handler);
+        reaches_end |= !self.terminated;
+        self.jump(&end);
+        if reaches_end {
+            self.start_block(end);
+        }
+    }
+
+    /// Notes that a value waits while others are evaluated.
+    fn hold(&mut self, value: &str, ty: Type) {
+        self.waiting.push((value.to_string(), ty));
     }
 
     fn release(&mut self, reference: &str, kind: Reference) {
@@ -749,7 +868,9 @@ impl<'m, 'a> Body<'m, 'a> {
     /// Adds a value to the end of the list in a part of a variable.
     fn push(&mut self, part: &Part, value: &Expr) {
         let new = self.value(value);
+        self.hold(&new, value.ty);
         let slot = self.locate(part, true);
+        self.waiting.pop();
         let held = self.assign(&format!("load ptr, ptr {slot}"));
         let mut ty = self.module.program.functions[self.function].locals[part.local.0].ty;
         for step in &part.path {
@@ -776,7 +897,9 @@ impl<'m, 'a> Body<'m, 'a> {
                     // Appending to a variable hands over its own reference. If
                     // there is no other, the runtime can grow the string in place.
                     let rest = self.value(rest);
+                    self.hold(&rest, Type::String);
                     let slot = self.locate(part, true);
+                    self.waiting.pop();
                     let held = self.assign(&format!("load ptr, ptr {slot}"));
                     let joined = self.append(&held, &rest);
                     self.line(&format!("store ptr {joined}, ptr {slot}"));
@@ -786,7 +909,9 @@ impl<'m, 'a> Body<'m, 'a> {
         }
         let ty = llvm_type(value.ty);
         let new = self.value(value);
+        self.hold(&new, value.ty);
         let slot = self.locate(part, true);
+        self.waiting.pop();
         let has_references = !references(self.module.program, value.ty).is_empty();
         let held = has_references.then(|| self.assign(&format!("load {ty}, ptr {slot}")));
         self.line(&format!("store {ty} {new}, ptr {slot}"));
@@ -837,7 +962,10 @@ impl<'m, 'a> Body<'m, 'a> {
                 let ty = llvm_type(expr.ty);
                 let mut whole = "zeroinitializer".to_string();
                 for (index, field) in fields {
+                    // The fields still missing are null.
+                    self.hold(&whole, expr.ty);
                     let value = self.value(field);
+                    self.waiting.pop();
                     let field = llvm_type(field.ty);
                     whole = self.assign(&format!(
                         "insertvalue {ty} {whole}, {field} {value}, {index}"
@@ -857,16 +985,21 @@ impl<'m, 'a> Body<'m, 'a> {
                 }
                 let list = self.reserve("@aion_rt_empty_list", expr.ty, values.len());
                 for (index, value) in values.iter().enumerate() {
+                    self.hold(&list, expr.ty);
                     let new = self.value(value);
+                    self.waiting.pop();
                     let slot = self.element(&list, value.ty, &index.to_string());
                     self.line(&format!("store {} {new}, ptr {slot}", llvm_type(value.ty)));
+                    // Always up to date, in case an error releases the list.
+                    self.set_length(&list, &(index + 1).to_string());
                 }
-                self.set_length(&list, &values.len().to_string());
                 list
             }
             ExprKind::Element(base, index) => {
                 let list = self.value(base);
+                self.hold(&list, base.ty);
                 let position = self.position(&list, index);
+                self.waiting.pop();
                 let slot = self.element(&list, expr.ty, &position);
                 let value = self.assign(&format!("load {}, ptr {slot}", llvm_type(expr.ty)));
                 self.retain_all(&value, expr.ty);
@@ -936,7 +1069,9 @@ impl<'m, 'a> Body<'m, 'a> {
             ExprKind::Compare(op, lhs, rhs) => {
                 let ty = lhs.ty;
                 let lhs = self.value(lhs);
+                self.hold(&lhs, ty);
                 let rhs = self.value(rhs);
+                self.waiting.pop();
                 if ty == Type::String {
                     let equal = self.assign(&format!(
                         "call i32 @aion_rt_string_equals(ptr {lhs}, ptr {rhs})"
@@ -949,18 +1084,41 @@ impl<'m, 'a> Body<'m, 'a> {
             ExprKind::And(lhs, rhs) => self.short_circuit(lhs, rhs, false),
             ExprKind::Or(lhs, rhs) => self.short_circuit(lhs, rhs, true),
             ExprKind::Call(id, args) => {
-                let args: Vec<String> = args
-                    .iter()
-                    .map(|arg| format!("{} {}", llvm_type(arg.ty), self.value(arg)))
-                    .collect();
+                let count = self.waiting.len();
+                let mut values = Vec::new();
+                for arg in args {
+                    let value = self.value(arg);
+                    self.hold(&value, arg.ty);
+                    values.push(format!("{} {value}", llvm_type(arg.ty)));
+                }
+                self.waiting.truncate(count);
                 let program = self.module.program;
-                let symbol = symbol(program, &program.functions[id.0]);
-                let call = format!("call {} {symbol}({})", llvm_type(expr.ty), args.join(", "));
+                let function = &program.functions[id.0];
+                let (returned, symbol) = (returned_type(function), symbol(program, function));
+                let call = format!("call {returned} {symbol}({})", values.join(", "));
+                if !function.throws {
+                    if expr.ty == Type::Void {
+                        self.line(&call);
+                        return None;
+                    }
+                    return Some(self.assign(&call));
+                }
+                let result = self.assign(&call);
+                let error = if expr.ty == Type::Void {
+                    result.clone()
+                } else {
+                    self.assign(&format!("extractvalue {returned} {result}, 1"))
+                };
+                let failed = self.assign(&format!("icmp ne ptr {error}, null"));
+                let (failure, ok) = (self.label("failed"), self.label("ok"));
+                self.line(&format!("br i1 {failed}, label %{failure}, label %{ok}"));
+                self.start_block(failure);
+                self.fail(&error);
+                self.start_block(ok);
                 if expr.ty == Type::Void {
-                    self.line(&call);
                     return None;
                 }
-                self.assign(&call)
+                self.assign(&format!("extractvalue {returned} {result}, 0"))
             }
             ExprKind::ToString(operand) => {
                 let (kind, argument) = self.runtime_argument(operand);
@@ -971,7 +1129,9 @@ impl<'m, 'a> Body<'m, 'a> {
                 let first = parts.next().expect("there is something to join");
                 let mut joined = self.value(first);
                 for part in parts {
+                    self.hold(&joined, Type::String);
                     let part = self.value(part);
+                    self.waiting.pop();
                     joined = self.append(&joined, &part);
                 }
                 joined
@@ -1230,10 +1390,15 @@ impl<'m, 'a> Body<'m, 'a> {
         self.panic_if(&is_over, &reason, function.name_span);
     }
 
-    fn panic_if(&mut self, condition: &str, reason: &str, span: Span) {
+    /// Where something is, as the end of a message.
+    fn place_text(&self, span: Span) -> String {
         let source = &self.module.sources[self.file];
         let at = source.location(span.start);
-        let message = format!("{reason} at {}:{}:{}", source.name(), at.line, at.column);
+        format!(" at {}:{}:{}", source.name(), at.line, at.column)
+    }
+
+    fn panic_if(&mut self, condition: &str, reason: &str, span: Span) {
+        let message = format!("{reason}{}", self.place_text(span));
         let constant = self.module.constant(&message);
 
         let panic = self.label("panic");

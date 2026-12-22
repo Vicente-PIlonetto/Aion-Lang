@@ -1887,3 +1887,157 @@ fn the_lists_example_works() {
         "Ana: 8.25 from [9.0, 7.5]\nBia: 9.0 from [8.0, 10.0]\n"
     );
 }
+
+#[test]
+fn errors_can_be_handled_at_the_high_level() {
+    let text = r#"levelDefine: high
+try:
+    print(divide(6, 2))
+    print(divide(1, 0))
+    print("never")
+except error:
+    print("failed: {error}")
+
+try: check([1, 2, -3])
+except: print("bad list")
+
+print(first_good(["x", "", "y"]))
+again()
+a = 0.0
+try:
+    a = divide(1, 1)
+except error:
+    a = 5.0
+print(a)
+
+fn divide(a, b):
+    if b == 0: raise "cannot divide {a} by zero"
+    return a / b
+
+fn check(items):
+    for item in items:
+        if item < 0: raise "negative"
+
+fn first_good(names):
+    for name in names:
+        try:
+            need(name)
+            continue
+        except error:
+            return "{error} after {name}"
+    return ""
+
+fn need(name):
+    if name == "": raise "empty"
+
+fn again():
+    try:
+        try: need("")
+        except inner: raise "outer of {inner}"
+    except error: print(error)
+"#;
+    let out = with_files("errors", &[("a.aion", text)], &["run", "a.aion"]);
+    assert_eq!(stderr(&out), "");
+    let expected =
+        "3.0\nfailed: cannot divide 1 by zero\nbad list\nempty after \nouter of empty\n1.0\n";
+    assert_eq!(stdout(&out), expected);
+}
+
+#[test]
+fn an_unhandled_error_ends_the_program_and_names_its_place() {
+    for (text, error) in [
+        (
+            "levelDefine: high\nprint(1)\nf(3)\nfn f(n):\n    if n == 0: raise \"no {n}\"\n    f(n - 1)\n",
+            "unhandled error: no 0 at a.aion:5:16\n",
+        ),
+        (
+            "levelDefine: low\nfn main() throws {\n    print(1);\n    throw \"stop\";\n}\n",
+            "unhandled error: stop at a.aion:4:5\n",
+        ),
+        // The last one raised is not always the last one written.
+        (
+            "levelDefine: high\nprint(1)\ntry: raise \"a\"\nexcept e: f(e)\nfn f(e):\n    try: raise \"b\"\n    except: pass\n    raise e\n",
+            "unhandled error: a at a.aion:8:5\n",
+        ),
+    ] {
+        let out = with_files("unhandled", &[("a.aion", text)], &["run", "a.aion"]);
+        assert_eq!(stderr(&out), error);
+        assert_eq!(stdout(&out), "1\n");
+        assert_eq!(out.status.code(), Some(101));
+    }
+}
+
+#[test]
+fn values_are_freed_when_an_error_leaves_an_expression() {
+    let text = r#"struct Pair { a: string, b: list[string] }
+    fn main() {
+        var names = ["n{0}", "m{0}"]
+        var pair = Pair(a: "a{1}", b: names)
+        for i in 0..24 {
+            let kept = "kept{i}"
+            try {
+                if i == 0 { print("x{i}" + fail("0")) }
+                if i == 1 { print(both("x{i}", fail("1"))) }
+                if i == 2 { pair = Pair(a: "y{i}", b: [fail("2")]) }
+                if i == 3 { names = ["y{i}", "z{i}", fail("3")] }
+                if i == 4 { print("y{i}" == fail("4")) }
+                if i == 5 { names.append("y{i}" + fail("5")) }
+                if i == 6 { names[number()] = "y{i}" }
+                if i == 7 { names[number()] += "y{i}" }
+                if i == 8 { pair.b.append(fail("8")) }
+                if i == 9 { print(["y{i}"][number()]) }
+                if i == 10 { for name in [["a{i}"], [fail("10")]] { print(name) } }
+                if i == 11 { for name in ["a{i}"] { let t = name + "!"; throw t + fail("11") } }
+                if i == 12 { print("{kept} {fail("12")} {i}") }
+                if i == 13 { Pair(b: ["q{i}"], a: "w{i}" + fail("13")) }
+                if i == 14 { print(true && "a{i}" == fail("14")) }
+                if i == 15 { throw "own{i}" }
+                if i == 16 { let deep = [["a{i}", "b{i}"], ["c{i}", both(kept, fail("16"))]] }
+                if i == 17 { print(len([fail("17")])) }
+                if i == 18 { pair.b[len(pair.b) - 1] = both(names[0], fail("18")) }
+                if i == 19 { fail("19") }
+                if i == 20 { print(pass_on("20")) }
+                if i > 20 { continue }
+                print("no error in {i}")
+            } catch error {
+                if i == 15 || i == 20 { print(error) }
+                if i == 19 { print(names); print(pair.a) }
+            }
+        }
+    }
+    fn fail(text: string) -> string throws {
+        let local = text + "!"
+        if local != "" { throw local }
+        return local
+    }
+    fn number() -> int throws { throw "n{1}" }
+    fn both(a: string, b: string) -> string { return a + b }
+    fn pass_on(text: string) -> list[string] throws {
+        let before = [text]
+        try { return [fail(text)] } catch error { throw "{error}{before}" }
+    }"#;
+    assert_eq!(
+        output_without_leaks("errorleaks", text),
+        "own15\n[\"n0\", \"m0\"]\na1\n20![\"20\"]\n"
+    );
+}
+
+#[test]
+fn an_append_evaluates_from_left_to_right() {
+    let text = "levelDefine: high\na = [[1], [2]]\na[f(1)].append(f(3))\nprint(a)\ntry: a[g(\"index\")].append(g(\"value\"))\nexcept error: print(error)\nfn f(n):\n    print(n)\n    return n\nfn g(text):\n    raise text\n    return 0\n";
+    let out = with_files("appendorder", &[("a.aion", text)], &["run", "a.aion"]);
+    assert_eq!(
+        stdout(&out),
+        "1\n3\n[[1], [2, 3]]\nindex\n",
+        "{}",
+        stderr(&out)
+    );
+}
+
+#[test]
+fn the_errors_example_works() {
+    let out = aion(&repo_root(), &["run", "examples/errors.aion"]);
+    let expected = "10 for 2: 5.0 each\n10 for 0: nobody to share with\n\
+                    7 for 2: 3.5 each\n7 for 0: nobody to share with\n";
+    assert_eq!(stdout(&out), expected);
+}

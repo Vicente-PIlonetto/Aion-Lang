@@ -154,6 +154,21 @@ fn show_stmt(s: &Stmt) -> String {
             }
             format!("match {} {{{}}}", show(subject), parts.join("; "))
         }
+        Stmt::Throw { error, .. } => format!("throw {}", show(error)),
+        Stmt::Try {
+            body,
+            error,
+            handler,
+        } => {
+            let error = error
+                .as_ref()
+                .map_or(String::new(), |e| format!("{} ", e.text));
+            format!(
+                "try {} catch {error}{}",
+                show_block(body),
+                show_block(handler)
+            )
+        }
         Stmt::Break(_) => "break".to_string(),
         Stmt::Continue(_) => "continue".to_string(),
     }
@@ -312,11 +327,11 @@ fn reports_every_bad_statement_and_function() {
 #[test]
 fn unimplemented_features_say_so_once() {
     assert_eq!(
-        errors("class A {\n fn x() {}\n}\nfn main() {\n const a = 1\n try {\n b()\n }\n}"),
+        errors("class A {\n fn x() {}\n}\nfn main() {\n const a = 1\n defer {\n b()\n }\n}"),
         [
             "`class` is not supported yet",
             "`const` is not supported yet",
-            "`try` is not supported yet",
+            "`defer` is not supported yet",
         ]
     );
 }
@@ -923,4 +938,46 @@ fn parses_lists_and_indexes() {
         "]".repeat(100_000)
     );
     assert!(!errors(&deep).is_empty());
+}
+
+#[test]
+fn parses_error_handling() {
+    assert_eq!(
+        body("try { f() } catch e { throw e }\ntry { }\ncatch { }"),
+        ["try {f[]} catch e {throw e}", "try {} catch {}"]
+    );
+    assert_eq!(
+        script("try:\n    f()\nexcept e:\n    raise e\ntry: f()\nexcept: pass"),
+        ["try {f[]} catch e {throw e}", "try {f[]} catch {}"]
+    );
+    let program = parse("fn f() -> int throws { }\nfn g() throws { }\nfn h() { }").unwrap();
+    let throws: Vec<_> = program.functions.iter().map(|f| f.throws).collect();
+    assert_eq!(throws, [true, true, false]);
+    assert_eq!(
+        errors("fn main() { try { } }"),
+        ["expected `catch` after the block of `try`, found `}`"]
+    );
+    assert_eq!(
+        high_errors("try: f()\nprint(1)"),
+        ["expected `except` after the block of `try`, found name `print`"]
+    );
+    assert_eq!(
+        high_errors("try: f()\nexcept Error as e: pass"),
+        ["expected the name of the error, found `as`"]
+    );
+    assert_eq!(
+        high_errors("fn f() throws: pass"),
+        ["high-level functions do not declare that they can fail"]
+    );
+}
+
+#[test]
+fn deep_try_blocks_are_an_error() {
+    let mut text = String::new();
+    for depth in 0..300 {
+        text += &format!("{}try:\n", " ".repeat(depth));
+    }
+    text += &" ".repeat(300);
+    text += "b()\n";
+    assert_eq!(high_errors(&text)[0], "blocks are nested too deeply");
 }

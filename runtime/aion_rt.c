@@ -273,6 +273,29 @@ void aion_rt_print_string(AionString *string) {
     aion_rt_string_release(string);
 }
 
+/* Where the last error was raised. No code runs between that and the end of a
+ * program that does not handle it, so it is always the place of that one. */
+static const char *raised_at = NULL;
+static int64_t raised_at_length = 0;
+
+void aion_rt_raised(const char *place, int64_t length) {
+    raised_at = place;
+    raised_at_length = length;
+}
+
+/* Ends the program if its `main` returned an error. NULL means there is none. */
+void aion_rt_unhandled(AionString *error) {
+    if (error == NULL) {
+        return;
+    }
+    fflush(stdout);
+    fputs("unhandled error: ", stderr);
+    fwrite(error->bytes, 1, (size_t)error->length, stderr);
+    fwrite(raised_at, 1, (size_t)raised_at_length, stderr);
+    fputc('\n', stderr);
+    _Exit(101);
+}
+
 /* The string as it is written in a program. */
 AionString *aion_rt_string_quote(AionString *string) {
     int64_t escapes = 0;

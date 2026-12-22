@@ -197,7 +197,7 @@ impl<'a> Checker<'a> {
         args: &[ast::Arg],
         span: Span,
     ) -> Option<hir::Stmt> {
-        let Some(place) = place else {
+        let Some(mut place) = place else {
             self.unused_arguments(args);
             return None;
         };
@@ -211,11 +211,18 @@ impl<'a> Checker<'a> {
         let value = self
             .typed_arguments(APPEND, args, &[Some(element)], span)?
             .remove(0);
-        Some(hir::Stmt::Append {
+        // The indexes come before the value, as they are written.
+        let mut statements = self.fix_indexes(&mut place);
+        let append = hir::Stmt::Append {
             local: place.local,
             path: place.path(),
             value,
-        })
+        };
+        if statements.is_empty() {
+            return Some(append);
+        }
+        statements.push(append);
+        Some(hir::Stmt::Block(statements))
     }
 
     /// Reports a call after an expression, where it cannot be a statement.
@@ -308,8 +315,8 @@ impl<'a> Checker<'a> {
         LocalId(self.locals.len() - 1)
     }
 
-    /// Makes reading a place twice evaluate its indexes once. Returns the
-    /// statements that do it before.
+    /// Makes the indexes of a place be evaluated once, before anything else. Returns
+    /// the statements that do it.
     pub(super) fn fix_indexes(&mut self, place: &mut Place) -> Vec<hir::Stmt> {
         let mut statements = Vec::new();
         for (step, _) in &mut place.steps {
