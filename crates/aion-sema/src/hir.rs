@@ -71,6 +71,15 @@ pub enum Stmt {
         condition: Option<Expr>,
         body: Vec<Stmt>,
     },
+    /// Runs the body with the variable set to each `int` from `start` up to
+    /// `end`, which is left out unless `inclusive`. Both are evaluated once.
+    For {
+        variable: LocalId,
+        start: Expr,
+        end: Expr,
+        inclusive: bool,
+        body: Vec<Stmt>,
+    },
     /// Leaves the innermost loop.
     Break,
     /// Starts the next round of the innermost loop.

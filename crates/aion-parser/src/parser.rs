@@ -319,6 +319,7 @@ impl<'a> Parser<'a> {
                     body: self.block()?,
                 }
             }
+            TokenKind::For => self.for_statement()?,
             TokenKind::Break => Stmt::Break(self.bump().span),
             TokenKind::Continue => Stmt::Continue(self.bump().span),
             _ => self.assignment_or_expression()?,
@@ -376,15 +377,17 @@ impl<'a> Parser<'a> {
     }
 
     fn assignment_or_expression(&mut self) -> Parse<Stmt> {
-        if self.assignment_follows() {
+        let next = self.tokens.get(self.pos + 1);
+        if let (TokenKind::Ident(_), Some(op)) =
+            (&self.peek().kind, next.and_then(assignment_operator))
+        {
             let target = self.name("a variable name")?;
-            self.expect(&TokenKind::Assign)?;
+            self.bump();
             let value = self.expr(0)?;
-            return Ok(Stmt::Assign { target, value });
+            return Ok(Stmt::Assign { target, op, value });
         }
         let expr = self.expr(0)?;
-        let next = self.peek();
-        if next.kind == TokenKind::Assign && !next.newline_before {
+        if assignment_operator(self.peek()).is_some() {
             return Err(Diagnostic::error(
                 expr.span,
                 "only a variable can be assigned to",
@@ -393,12 +396,24 @@ impl<'a> Parser<'a> {
         Ok(Stmt::Expr(expr))
     }
 
-    fn assignment_follows(&self) -> bool {
-        matches!(self.peek().kind, TokenKind::Ident(_))
-            && self
-                .tokens
-                .get(self.pos + 1)
-                .is_some_and(|next| next.kind == TokenKind::Assign && !next.newline_before)
+    /// Parses a `for` statement.
+    fn for_statement(&mut self) -> Parse<Stmt> {
+        self.bump();
+        let name = self.name("a variable name")?;
+        self.expect(&TokenKind::In)?;
+        let start = self.expr(0)?;
+        let inclusive = self.at(&TokenKind::DotDotEq);
+        if !inclusive && !self.at(&TokenKind::DotDot) {
+            return Err(self.unexpected("`..` or `..=`"));
+        }
+        self.bump();
+        Ok(Stmt::For {
+            name,
+            start,
+            end: self.expr(0)?,
+            inclusive,
+            body: self.block()?,
+        })
     }
 
     /// Checks that a statement or declaration may end here.
@@ -602,6 +617,23 @@ impl<'a> Parser<'a> {
             kind: ExprKind::Call { callee: name, args },
         })
     }
+}
+
+/// Recognizes `=` and compound assignments such as `+=`, whose binary operator
+/// is returned inside. An assignment operator cannot start a line.
+fn assignment_operator(token: &Token) -> Option<Option<BinaryOp>> {
+    if token.newline_before {
+        return None;
+    }
+    Some(match token.kind {
+        TokenKind::Assign => None,
+        TokenKind::PlusEq => Some(BinaryOp::Add),
+        TokenKind::MinusEq => Some(BinaryOp::Sub),
+        TokenKind::StarEq => Some(BinaryOp::Mul),
+        TokenKind::SlashEq => Some(BinaryOp::Div),
+        TokenKind::PercentEq => Some(BinaryOp::Rem),
+        _ => return None,
+    })
 }
 
 /// Binary operators and how tightly they bind. All associate to the left,

@@ -29,15 +29,16 @@
 ```rust
 namespace examples.primes
 
-// Prints the primes up to 30.
+// Counts and prints the primes up to 30.
 fn main() {
-    var n = 2
-    while n <= 30 {
+    var count = 0
+    for n in 2..=30 {
         if is_prime(n) {
             print(n)
+            count += 1
         }
-        n = n + 1
     }
+    print(count)
 }
 
 fn is_prime(n: int) -> bool {
@@ -46,7 +47,7 @@ fn is_prime(n: int) -> bool {
         if n % divisor == 0 {
             return false
         }
-        divisor = divisor + 1
+        divisor += 1
     }
     return n > 1
 }
@@ -88,7 +89,7 @@ giving a wrong result.
 | **Functions** | Parameters, results, recursion | Closures, functions as values |
 | **Types** | `int` (64-bit), `bool`, string literals | Floating point, structs, classes, generics |
 | **Operators** | `+ - * / %`, comparisons, `&& \|\| !` | Anything on strings |
-| **Statements** | `let`, `var`, assignment, `return`, `if`, `while`, `loop` | `for`, `match` |
+| **Statements** | `let`, `var`, assignment, `return`, `if`, `while`, `loop`, `for` over ranges | `match`, `for` over collections |
 | **Output** | `print` for one value | Files, input, formatting |
 | **Platforms** | x86_64 Linux, macOS in CI | Windows and everything else is untested |
 

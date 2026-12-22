@@ -59,6 +59,7 @@ enum LocalKind {
     Let,
     Var,
     Param,
+    Loop,
 }
 
 /// What a name means inside the current function.
@@ -268,6 +269,35 @@ impl<'a> Checker<'a> {
                 };
                 (Some(statement), has_break)
             }
+            ast::Stmt::For {
+                name,
+                start,
+                end,
+                inclusive,
+                body,
+            } => {
+                let start = self.expr(start);
+                let start = self.expect(start, Some(Type::Int));
+                let end = self.expr(end);
+                let end = self.expect(end, Some(Type::Int));
+
+                let is_new = !self.scope.contains_key(name.text.as_str());
+                let variable = self.declare(name, LocalKind::Loop, Some(Type::Int));
+                let (body, _) = self.loop_body(body);
+                if is_new {
+                    self.scope.remove(name.text.as_str());
+                }
+                let parts = variable.zip(start.zip(end));
+                let statement = parts.map(|(variable, (start, end))| hir::Stmt::For {
+                    variable,
+                    start,
+                    end,
+                    inclusive: *inclusive,
+                    body,
+                });
+                // The range may be empty.
+                (statement, true)
+            }
             ast::Stmt::Break(span) => {
                 match self.loops.last_mut() {
                     Some(has_break) => *has_break |= self.reachable,
@@ -328,9 +358,20 @@ impl<'a> Checker<'a> {
                 let id = self.declare(name, kind, ty);
                 Some(hir::Stmt::Store(id?, value?))
             }
-            ast::Stmt::Assign { target, value } => {
+            ast::Stmt::Assign { target, op, value } => {
                 let value = self.expr(value);
                 let (id, ty) = self.assignable(target)?;
+                if let Some(op) = op {
+                    let current = hir::Expr {
+                        kind: hir::ExprKind::Local(id),
+                        ty,
+                        span: target.span,
+                    };
+                    let value = value?;
+                    let span = target.span.to(value.span);
+                    let (kind, ty) = self.operation(*op, current, value, span)?;
+                    return Some(hir::Stmt::Store(id, hir::Expr { kind, ty, span }));
+                }
                 Some(hir::Stmt::Store(id, self.expect(value, Some(ty))?))
             }
             ast::Stmt::Return { span, value: None } => match self.result? {
@@ -408,6 +449,10 @@ impl<'a> Checker<'a> {
             LocalKind::Param => (
                 format!("parameter `{name}` cannot change"),
                 "copy it into a `var` first",
+            ),
+            LocalKind::Loop => (
+                format!("loop variable `{name}` cannot change"),
+                "copy it into a `var`, or use `while` to control the steps",
             ),
         };
         self.diagnostics
@@ -516,7 +561,18 @@ impl<'a> Checker<'a> {
     ) -> Option<(hir::ExprKind, Type)> {
         // Check both sides before giving up, to report errors in each.
         let (lhs, rhs) = (self.expr(lhs), self.expr(rhs));
-        let (lhs, rhs) = (Box::new(lhs?), Box::new(rhs?));
+        self.operation(op, lhs?, rhs?, span)
+    }
+
+    /// Checks a binary operator whose operands are already checked.
+    fn operation(
+        &mut self,
+        op: BinaryOp,
+        lhs: hir::Expr,
+        rhs: hir::Expr,
+        span: Span,
+    ) -> Option<(hir::ExprKind, Type)> {
+        let (lhs, rhs) = (Box::new(lhs), Box::new(rhs));
         let types = (lhs.ty, rhs.ty);
 
         let arith = |op, lhs, rhs| (hir::ExprKind::Arith(op, lhs, rhs), Type::Int);

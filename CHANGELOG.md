@@ -4,6 +4,7 @@
 
 ### Added
 
+- `for` over ranges of `int`, and compound assignment such as `+=`.
 - `if`, `else`, `while`, `loop`, `break` and `continue`, with block scopes.
 - Variables with `let` and `var`, and assignment.
 - Function parameters, results and `return`.

@@ -62,6 +62,8 @@ pub enum Stmt {
     },
     Assign {
         target: Name,
+        /// The operator of a compound assignment such as `+=`.
+        op: Option<BinaryOp>,
         value: Expr,
     },
     Return {
@@ -79,6 +81,14 @@ pub enum Stmt {
         body: Block,
     },
     Loop {
+        body: Block,
+    },
+    /// `for name in start..end`, or `start..=end` if `inclusive`.
+    For {
+        name: Name,
+        start: Expr,
+        end: Expr,
+        inclusive: bool,
         body: Block,
     },
     Break(Span),

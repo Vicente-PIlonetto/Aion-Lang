@@ -43,3 +43,4 @@ were none.
 - [ADR 0003: integer semantics](docs/architecture/adr/0003-integer-semantics.md)
 - [ADR 0004: variables and functions](docs/architecture/adr/0004-variables-and-functions.md)
 - [ADR 0005: control flow](docs/architecture/adr/0005-control-flow.md)
+- [ADR 0006: `for` and ranges](docs/architecture/adr/0006-for-and-ranges.md)

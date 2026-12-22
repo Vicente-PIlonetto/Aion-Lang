@@ -185,3 +185,9 @@ fn a_lone_carriage_return_is_one_clear_error() {
     );
     assert_eq!(kinds("a\r\nb"), [ident("a"), ident("b")]);
 }
+
+#[test]
+fn ranges_are_not_fractions() {
+    assert_eq!(kinds("0..5"), [T::Int(0), T::DotDot, T::Int(5)]);
+    assert_eq!(kinds("a..=b"), [ident("a"), T::DotDotEq, ident("b")]);
+}

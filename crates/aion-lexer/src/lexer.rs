@@ -160,6 +160,13 @@ impl Lexer<'_> {
         // Longer symbols come before their own prefixes.
         const SYMBOLS: &[(&str, TokenKind)] = &[
             ("->", TokenKind::Arrow),
+            ("..=", TokenKind::DotDotEq),
+            ("..", TokenKind::DotDot),
+            ("+=", TokenKind::PlusEq),
+            ("-=", TokenKind::MinusEq),
+            ("*=", TokenKind::StarEq),
+            ("/=", TokenKind::SlashEq),
+            ("%=", TokenKind::PercentEq),
             ("==", TokenKind::EqEq),
             ("!=", TokenKind::BangEq),
             ("<=", TokenKind::LtEq),
