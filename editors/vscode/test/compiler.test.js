@@ -1,0 +1,66 @@
+"use strict";
+
+const assert = require("assert");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const { test } = require("node:test");
+const { findCompiler, check, editorColumn, levelOf } = require("../compiler");
+
+const EXE = process.platform === "win32" ? "aion.exe" : "aion";
+const BUILT = path.join(__dirname, "../../../target/debug", EXE);
+
+function folder(files = {}) {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "aion-vscode-"));
+  for (const [name, text] of Object.entries(files)) {
+    fs.writeFileSync(path.join(directory, name), text, { mode: 0o755 });
+  }
+  return directory;
+}
+
+test("finds the compiler in PATH, then where the installer puts it", () => {
+  const inPath = folder({ [EXE]: "" });
+  const home = folder();
+  const env = { PATH: ["relative", folder(), inPath].join(path.delimiter) };
+  assert.strictEqual(findCompiler("", env, home), path.join(inPath, EXE));
+  assert.strictEqual(findCompiler("", { PATH: "" }, home), null);
+  fs.mkdirSync(path.join(home, ".aion/bin"), { recursive: true });
+  fs.writeFileSync(path.join(home, ".aion/bin", EXE), "", { mode: 0o755 });
+  assert.strictEqual(findCompiler("", { PATH: "" }, home), path.join(home, ".aion", "bin", EXE));
+  assert.strictEqual(findCompiler(path.join(inPath, EXE), {}, home), path.join(inPath, EXE));
+  assert.strictEqual(findCompiler(path.join(home, "missing"), env, home), null);
+  assert.strictEqual(findCompiler("aion", env, home), null);
+});
+
+test("reports the errors of text that is not saved", async () => {
+  const directory = folder({ "lib.aion": "public fn f(): return 1\n" });
+  const file = path.join(directory, "main.aion");
+  const errors = await check(BUILT, file, "import lib\nx = lib.f() + 1.5\nprint(y)\n").result;
+  assert.deepStrictEqual(errors.map((error) => [error.line, error.column]), [[2, 5], [3, 7]]);
+  assert.strictEqual(errors[0].file, file);
+  assert.deepStrictEqual(await check(BUILT, file, "fn helper(): pass\n").result, []);
+});
+
+test("a check can be cancelled", async () => {
+  const running = check(BUILT, path.join(folder(), "a.aion"), "x = 1\n");
+  running.cancel();
+  assert.strictEqual(await running.result, null);
+});
+
+test("a compiler that fails is an error", async () => {
+  await assert.rejects(check(process.execPath, path.join(folder(), "a.aion"), "").result);
+  await assert.rejects(check(path.join(folder(), "none"), __filename, "").result);
+});
+
+test("columns count what the editor counts", () => {
+  assert.strictEqual(editorColumn('x = "é🦀" + 1', 1), 0);
+  assert.strictEqual(editorColumn('x = "é🦀" + 1', 9), 9);
+  assert.strictEqual(editorColumn("ab", 9), 2);
+});
+
+test("knows the level of a file", () => {
+  assert.strictEqual(levelOf(""), "high");
+  assert.strictEqual(levelOf("x = 1\nlevelDefine: low"), "high");
+  assert.strictEqual(levelOf("// a\n# b\n/* c\n*/ level_define: medium\n"), "medium");
+  assert.strictEqual(levelOf("LevelDefine:<low>\n"), "low");
+});

@@ -26,3 +26,15 @@ Give the main file only. The compiler finds the files it [imports](modules.md).
 ## Environment
 
 `AION_CLANG` names the clang to use. Without it, the compiler looks for `clang` in your `PATH`.
+
+## Options of `check`
+
+These help editors and other tools:
+
+| Option | What it does |
+| --- | --- |
+| `--json` | Prints each error to standard output as a line of JSON, with `file`, `line`, `column`, `endLine`, `endColumn`, `message` and `help` |
+| `--stdin` | Reads the text of the file from standard input, for changes that are not saved |
+| `--module` | Accepts a file without `main`, such as one that others import |
+
+Lines and columns start at 1. Columns count characters, and the end is just after the last one.

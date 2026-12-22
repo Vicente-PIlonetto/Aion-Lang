@@ -1,0 +1,224 @@
+"use strict";
+
+const os = require("os");
+const path = require("path");
+const vscode = require("vscode");
+const { findCompiler, check, editorColumn, levelOf } = require("./compiler");
+
+const INSTALL_PAGE = "https://vicente-pilonetto.github.io/Aion-Lang/install.html";
+/// How long to wait after the last key before checking, in milliseconds.
+const DELAY = 300;
+
+let diagnostics;
+let warned = false;
+/// By the address of each open file: its timer and its running check.
+const pending = new Map();
+/// By the address of each open file: the errors its last check found, by file.
+const results = new Map();
+
+function activate(context) {
+  diagnostics = vscode.languages.createDiagnosticCollection("aion");
+  const { workspace, window } = vscode;
+  context.subscriptions.push(
+    diagnostics,
+    vscode.commands.registerCommand("aion.run", runFile),
+    workspace.onDidOpenTextDocument((document) => schedule(document, 0)),
+    workspace.onDidChangeTextDocument(({ document }) => {
+      schedule(document, DELAY);
+      if (window.activeTextEditor && window.activeTextEditor.document === document) {
+        chooseComments(document);
+      }
+    }),
+    // Other open files may import the one that was saved.
+    workspace.onDidSaveTextDocument((document) => isAion(document) && checkAll()),
+    workspace.onDidCloseTextDocument(forget),
+    workspace.onDidChangeConfiguration((change) => {
+      if (change.affectsConfiguration("aion.path")) {
+        warned = false;
+        checkAll();
+      }
+    }),
+    window.onDidChangeActiveTextEditor((editor) => editor && chooseComments(editor.document)),
+    { dispose: () => pending.forEach(stop) },
+  );
+  if (window.activeTextEditor) {
+    chooseComments(window.activeTextEditor.document);
+  }
+  checkAll();
+}
+
+function isAion(document) {
+  return document.languageId === "aion" && document.uri.scheme === "file";
+}
+
+function checkAll() {
+  vscode.workspace.textDocuments.forEach((document) => schedule(document, 0));
+}
+
+function stop(entry) {
+  clearTimeout(entry.timer);
+  if (entry.running) {
+    entry.running.cancel();
+  }
+}
+
+function schedule(document, delay) {
+  if (!isAion(document)) {
+    return;
+  }
+  const key = document.uri.toString();
+  if (pending.has(key)) {
+    stop(pending.get(key));
+  }
+  const entry = {};
+  entry.timer = setTimeout(() => runCheck(document, key, entry), delay);
+  pending.set(key, entry);
+}
+
+async function runCheck(document, key, entry) {
+  const compiler = compilerOrWarn();
+  if (!compiler) {
+    forget(document);
+    return;
+  }
+  const text = document.getText();
+  try {
+    entry.running = check(compiler, document.fileName, text);
+    const errors = await entry.running.result;
+    const byFile = errors && (await locate(document, key, text, errors));
+    // A newer check may have started, or the file may be closed.
+    if (byFile && pending.get(key) === entry) {
+      pending.delete(key);
+      const before = results.get(key) || new Map();
+      results.set(key, byFile);
+      new Set([...before.keys(), ...byFile.keys()]).forEach(publish);
+    }
+  } catch (error) {
+    if (pending.get(key) !== entry) {
+      return;
+    }
+    forget(document);
+    warnOnce(`AION could not check this file: ${error.message}`);
+  }
+}
+
+/// Turns the errors of the compiler into those of the editor, by file.
+async function locate(document, key, text, errors) {
+  const byFile = new Map([[key, []]]);
+  for (const error of errors) {
+    const uri = vscode.Uri.file(path.resolve(path.dirname(document.fileName), error.file));
+    const target = uri.toString();
+    const lines = target === key ? text.split("\n") : (await textOf(uri)).split("\n");
+    const at = (line, column) =>
+      new vscode.Position(line - 1, editorColumn(lines[line - 1] || "", column));
+    const message = error.help ? `${error.message}\nhelp: ${error.help}` : error.message;
+    const range = new vscode.Range(at(error.line, error.column), at(error.endLine, error.endColumn));
+    const diagnostic = new vscode.Diagnostic(range, message, vscode.DiagnosticSeverity.Error);
+    diagnostic.source = "aion";
+    byFile.set(target, [...(byFile.get(target) || []), diagnostic]);
+  }
+  return byFile;
+}
+
+async function textOf(uri) {
+  try {
+    return Buffer.from(await vscode.workspace.fs.readFile(uri)).toString("utf8");
+  } catch {
+    return "";
+  }
+}
+
+/// Shows the errors of a file. If it is open, its own check knows best. If not,
+/// those found through a file that imports it are shown.
+function publish(target) {
+  const own = results.get(target);
+  const found = own
+    ? own.get(target)
+    : [...results.values()].map((byFile) => byFile.get(target)).find((list) => list);
+  diagnostics.set(vscode.Uri.parse(target), found || []);
+}
+
+function forget(document) {
+  const key = document.uri.toString();
+  if (pending.has(key)) {
+    stop(pending.get(key));
+    pending.delete(key);
+  }
+  const before = results.get(key);
+  results.delete(key);
+  if (before) {
+    [...before.keys()].forEach(publish);
+  }
+}
+
+function compilerOrWarn() {
+  const configured = vscode.workspace.getConfiguration("aion").get("path");
+  const compiler = findCompiler(configured);
+  if (!compiler) {
+    warnOnce(
+      configured
+        ? `There is no aion compiler at "${configured}". Check the setting aion.path.`
+        : "The aion compiler was not found, so errors cannot be shown.",
+    );
+  }
+  return compiler;
+}
+
+async function warnOnce(message) {
+  if (warned) {
+    return;
+  }
+  warned = true;
+  if ((await vscode.window.showWarningMessage(message, "How to install")) === "How to install") {
+    vscode.env.openExternal(vscode.Uri.parse(INSTALL_PAGE));
+  }
+}
+
+/// Lets the shortcut for comments write those of the file's level.
+function chooseComments(document) {
+  if (!isAion(document)) {
+    return;
+  }
+  const comments =
+    levelOf(document.getText()) === "high"
+      ? { lineComment: "#" }
+      : { lineComment: "//", blockComment: ["/*", "*/"] };
+  if (chooseComments.current !== comments.lineComment) {
+    chooseComments.current = comments.lineComment;
+    if (chooseComments.registered) {
+      chooseComments.registered.dispose();
+    }
+    chooseComments.registered = vscode.languages.setLanguageConfiguration("aion", { comments });
+  }
+}
+
+async function runFile() {
+  const editor = vscode.window.activeTextEditor;
+  if (!editor || !isAion(editor.document)) {
+    return;
+  }
+  warned = false;
+  const compiler = compilerOrWarn();
+  if (!compiler || (editor.document.isDirty && !(await editor.document.save()))) {
+    return;
+  }
+  const file = editor.document.fileName;
+  const folder = vscode.workspace.getWorkspaceFolder(editor.document.uri);
+  // Without an open folder, VS Code only starts programs in the home folder.
+  const options = { cwd: folder ? path.dirname(file) : os.homedir() };
+  const task = new vscode.Task(
+    { type: "aion" },
+    folder || vscode.TaskScope.Workspace,
+    `run ${path.basename(file)}`,
+    "aion",
+    new vscode.ProcessExecution(compiler, ["run", file], options),
+  );
+  task.presentationOptions = { clear: true };
+  await vscode.tasks.executeTask(task);
+}
+
+function deactivate() {
+  pending.forEach(stop);
+}
+
+module.exports = { activate, deactivate };

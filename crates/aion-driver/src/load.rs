@@ -9,7 +9,7 @@ use aion_ast as ast;
 use aion_diagnostics::{Diagnostic, SourceFile};
 use aion_sema::Module;
 
-use crate::Error;
+use crate::{Error, Problem};
 
 /// A program as written. `sources[i]` is the text of `modules[i]`, and the main
 /// file comes first.
@@ -18,11 +18,12 @@ pub struct Loaded {
     pub modules: Vec<Module>,
 }
 
-pub fn load(input: &Path) -> Result<Loaded, Error> {
-    let text = read(input).map_err(|problem| {
+/// Loads a program from its main file, whose text is `text` if given.
+pub fn load(input: &Path, text: Option<String>) -> Result<Loaded, Error> {
+    let text = text.map_or_else(|| read(input), Ok).map_err(|problem| {
         Error::Environment(match problem {
-            Problem::Io(e) => format!("cannot read `{}`: {e}", input.display()),
-            Problem::NotUtf8 => format!("`{}` is not valid UTF-8", input.display()),
+            Unreadable::Io(e) => format!("cannot read `{}`: {e}", input.display()),
+            Unreadable::NotUtf8 => format!("`{}` is not valid UTF-8", input.display()),
         })
     })?;
     let mut loader = Loader {
@@ -55,14 +56,17 @@ pub fn load(input: &Path) -> Result<Loaded, Error> {
     }
 }
 
-/// Renders diagnostics, each with the index of its file, in the order of the
-/// files.
+/// Pairs diagnostics, each with the index of its file, with those files, in the
+/// order of the files.
 pub fn program_error(mut diagnostics: Vec<(usize, Diagnostic)>, sources: &[SourceFile]) -> Error {
     diagnostics.sort_by_key(|(file, _)| *file);
     Error::Program(
         diagnostics
-            .iter()
-            .map(|(file, diagnostic)| diagnostic.render(&sources[*file]))
+            .into_iter()
+            .map(|(file, diagnostic)| Problem {
+                source: sources[file].clone(),
+                diagnostic,
+            })
             .collect(),
     )
 }
@@ -119,14 +123,14 @@ impl Loader {
         }
         let file = self.root.join(file_of(path));
         let text = read(&file).map_err(|problem| match problem {
-            Problem::Io(e) if e.kind() == ErrorKind::NotFound => {
+            Unreadable::Io(e) if e.kind() == ErrorKind::NotFound => {
                 Diagnostic::error(path.span, format!("cannot find module `{name}`"))
                     .with_help(format!("expected it at `{}`", file.display()))
             }
-            Problem::Io(e) => {
+            Unreadable::Io(e) => {
                 Diagnostic::error(path.span, format!("cannot read `{}`: {e}", file.display()))
             }
-            Problem::NotUtf8 => Diagnostic::error(
+            Unreadable::NotUtf8 => Diagnostic::error(
                 path.span,
                 format!("`{}` is not valid UTF-8", file.display()),
             ),
@@ -189,14 +193,14 @@ fn parse(source: &SourceFile) -> Result<ast::Program, Vec<Diagnostic>> {
     aion_parser::parse(&lexed.tokens, lexed.level)
 }
 
-enum Problem {
+enum Unreadable {
     Io(std::io::Error),
     NotUtf8,
 }
 
-fn read(path: &Path) -> Result<String, Problem> {
-    let bytes = fs::read(path).map_err(Problem::Io)?;
-    String::from_utf8(bytes).map_err(|_| Problem::NotUtf8)
+fn read(path: &Path) -> Result<String, Unreadable> {
+    let bytes = fs::read(path).map_err(Unreadable::Io)?;
+    String::from_utf8(bytes).map_err(|_| Unreadable::NotUtf8)
 }
 
 /// Where a module is, relative to the root: `a.b` is `a/b.aion`.

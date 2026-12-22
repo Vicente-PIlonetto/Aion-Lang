@@ -1,0 +1,91 @@
+// Runs inside VS Code. README.md says how.
+"use strict";
+
+const assert = require("assert");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const vscode = require("vscode");
+
+const EXE = process.platform === "win32" ? "aion.exe" : "aion";
+const BUILT = path.join(__dirname, "../../../target/debug", EXE);
+
+async function until(what, condition) {
+  for (let tries = 0; tries < 100; tries++) {
+    if (await condition()) {
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  throw new Error(`waited too long for ${what}`);
+}
+
+const errorsOf = (uri) => vscode.languages.getDiagnostics(uri);
+
+async function replace(editor, text) {
+  const whole = new vscode.Range(0, 0, editor.document.lineCount, 0);
+  assert.ok(await editor.edit((edit) => edit.replace(whole, text)));
+}
+
+async function run() {
+  await vscode.workspace.getConfiguration("aion").update("path", BUILT, true);
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "aion-editor-"));
+  const file = (name, text) => {
+    fs.writeFileSync(path.join(directory, name), text);
+    return vscode.Uri.file(path.join(directory, name));
+  };
+  const lib = file("lib.aion", "public fn one(): return 1\n");
+  const main = file("main.aion", 'import lib\nx = "🦀" + lib.one()\n');
+
+  const editor = await vscode.window.showTextDocument(main);
+  assert.strictEqual(editor.document.languageId, "aion");
+  await until("the first error", () => errorsOf(main).length === 1);
+  const { range, source } = errorsOf(main)[0];
+  assert.strictEqual(source, "aion");
+  assert.deepStrictEqual([range.start.line, range.start.character], [1, 4]);
+  assert.strictEqual(range.end.character, 'x = "🦀" + lib.one()'.length);
+
+  // Text that is not saved is checked too.
+  await replace(editor, "import lib\nprint(lib.one())\n");
+  await until("the error to go away", () => errorsOf(main).length === 0);
+
+  // An error in a file that is not open shows there.
+  file("lib.aion", "public fn one(): return missing\n");
+  await editor.document.save();
+  await until("the error of the import", () => errorsOf(lib).length === 1);
+  file("lib.aion", "public fn one(): return 1\n");
+  await replace(editor, "import lib\nprint(lib.one() + 1)\n");
+  await editor.document.save();
+  await until("the import to be fixed", () => errorsOf(lib).length === 0);
+
+  // Errors that can no longer be checked do not stay.
+  await replace(editor, "print(missing)\n");
+  await until("the new error", () => errorsOf(main).length === 1);
+  const settings = vscode.workspace.getConfiguration("aion");
+  await settings.update("path", path.join(directory, "none"), true);
+  await until("the old error to go away", () => errorsOf(main).length === 0);
+  await settings.update("path", BUILT, true);
+  await until("the error to return", () => errorsOf(main).length === 1);
+
+  // The comments follow the level.
+  const comment = async (text) => {
+    await replace(editor, text);
+    editor.selection = new vscode.Selection(1, 0, 1, 0);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await vscode.commands.executeCommand("editor.action.commentLine");
+    return editor.document.lineAt(1).text;
+  };
+  assert.strictEqual(await comment("levelDefine: low\nfn main() { }\n"), "// fn main() { }");
+  assert.strictEqual(await comment("levelDefine: high\nprint(1)\n"), "# print(1)");
+
+  // Running a file.
+  await replace(editor, "print(1)\n");
+  const ended = new Promise((resolve) => {
+    vscode.tasks.onDidEndTaskProcess(({ exitCode }) => resolve(exitCode));
+  });
+  await vscode.commands.executeCommand("aion.run");
+  assert.strictEqual(await ended, 0);
+  console.log("The extension works.");
+}
+
+module.exports = { run };

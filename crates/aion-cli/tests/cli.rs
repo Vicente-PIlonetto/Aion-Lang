@@ -1519,3 +1519,86 @@ fn odd(n: int):
     assert_eq!(stderr(&out), "");
     assert_eq!(stdout(&out), "2\nfalse\n13\n");
 }
+
+/// Runs `aion` with this text as its standard input.
+fn aion_with_input(dir: &Path, args: &[&str], input: &str) -> Output {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_aion"))
+        .current_dir(dir)
+        .args(args)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    std::io::Write::write_all(&mut child.stdin.take().unwrap(), input.as_bytes()).unwrap();
+    child.wait_with_output().unwrap()
+}
+
+#[test]
+fn check_can_report_errors_as_json() {
+    let dir = workdir("json");
+    fs::write(dir.join("a.aion"), "x = \"é\\u{1F980}\" + 1\nprint(\"\"\n").unwrap();
+    let out = aion(&dir, &["check", "--json", "a.aion"]);
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(stderr(&out), "");
+    assert_eq!(
+        stdout(&out),
+        "{\"file\":\"a.aion\",\"line\":3,\"column\":1,\"endLine\":3,\"endColumn\":1,\
+         \"message\":\"expected `,` or `)`, found end of file\",\"help\":null}\n"
+    );
+    fs::write(
+        dir.join("a.aion"),
+        "# é\ny = 1\nx = \"é\" + y\ny = \"a\\\"\\n\"\n",
+    )
+    .unwrap();
+    let out = aion(&dir, &["check", "a.aion", "--json"]);
+    let text = stdout(&out);
+    assert_eq!(text.lines().count(), 2, "{text}");
+    assert!(
+        text.starts_with(
+            "{\"file\":\"a.aion\",\"line\":3,\"column\":5,\"endLine\":3,\"endColumn\":12,"
+        ),
+        "{text}"
+    );
+    fs::write(dir.join("a.aion"), "print(1)\n").unwrap();
+    let out = aion(&dir, &["check", "a.aion", "--json"]);
+    assert!(out.status.success());
+    assert_eq!(stdout(&out), "");
+}
+
+#[test]
+fn check_can_read_the_text_from_standard_input() {
+    let files = [
+        (
+            "main.aion",
+            "levelDefine: high\nimport lib\nprint(lib.old())\n",
+        ),
+        ("lib.aion", "levelDefine: high\npublic fn new(): return 1\n"),
+    ];
+    let out = with_files("stdin", &files, &["check", "main.aion"]);
+    assert_eq!(out.status.code(), Some(1));
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("stdin");
+    let args = ["check", "main.aion", "--stdin"];
+    let out = aion_with_input(&dir, &args, "import lib\nprint(lib.new())\n");
+    assert_eq!(stderr(&out), "");
+    assert!(out.status.success());
+    let out = aion_with_input(&dir, &["check", "none.aion", "--stdin"], "\n  x = 1\n");
+    assert!(
+        stderr(&out).contains("unexpected indentation\n --> none.aion:2:3\n"),
+        "{}",
+        stderr(&out)
+    );
+}
+
+#[test]
+fn check_can_accept_a_file_without_main() {
+    let files = [("lib.aion", "levelDefine: high\npublic fn f(): return 1\n")];
+    let out = with_files("library", &files, &["check", "lib.aion"]);
+    assert_eq!(out.status.code(), Some(1));
+    let out = with_files("library", &files, &["check", "--module", "lib.aion"]);
+    assert_eq!(stderr(&out), "");
+    assert!(out.status.success());
+    let files = [("lib.aion", "levelDefine: high\npublic fn f(): return x\n")];
+    let out = with_files("library", &files, &["check", "--module", "lib.aion"]);
+    assert!(stderr(&out).contains("unknown name `x`"));
+}

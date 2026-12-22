@@ -1,0 +1,88 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "AION",
+  "scopeName": "source.aion",
+  "patterns": [{ "include": "#code" }],
+  "repository": {
+    "code": {
+      "patterns": [
+        { "include": "#comments" },
+        { "include": "#string" },
+        {
+          "match": "\\b(levelDefine|level_define|LevelDefine)\\s*(:)\\s*<?\\s*(high|medium|low)\\b",
+          "captures": {
+            "1": { "name": "keyword.other.level.aion" },
+            "2": { "name": "punctuation.separator.aion" },
+            "3": { "name": "constant.language.level.aion" }
+          }
+        },
+        {
+          "match": "\\b(fn)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)",
+          "captures": {
+            "1": { "name": "storage.type.function.aion" },
+            "2": { "name": "entity.name.function.aion" }
+          }
+        },
+        {
+          "match": "\\b(struct|enum)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)",
+          "captures": {
+            "1": { "name": "storage.type.aion" },
+            "2": { "name": "entity.name.type.aion" }
+          }
+        },
+        { "name": "storage.modifier.aion", "match": "\\bpublic\\b" },
+        { "name": "storage.type.aion", "match": "\\b(let|var|fn|struct|enum)\\b" },
+        { "name": "keyword.other.aion", "match": "\\b(namespace|import|as)\\b" },
+        {
+          "name": "keyword.control.aion",
+          "match": "\\b(return|if|elif|else|while|loop|for|in|break|continue|match|pass)\\b"
+        },
+        { "name": "keyword.operator.logical.aion", "match": "\\b(and|or|not)\\b|&&|\\|\\||!(?!=)" },
+        { "name": "constant.language.aion", "match": "\\b(true|false)\\b" },
+        {
+          "name": "support.type.aion",
+          "match": "\\b(int|uint|[iu](8|16|32|64)|float|f64|bool|string|void)\\b"
+        },
+        {
+          "name": "constant.numeric.aion",
+          "match": "\\b(0x[0-9a-fA-F_]+|0b[01_]+|0o[0-7_]+|[0-9][0-9_]*(\\.[0-9][0-9_]*)?([eE][+-]?[0-9][0-9_]*)?)\\b"
+        },
+        { "name": "entity.name.function.call.aion", "match": "\\b[\\p{Ll}_][\\p{L}\\p{N}_]*(?=\\()" },
+        { "name": "entity.name.type.aion", "match": "\\b\\p{Lu}[\\p{L}\\p{N}_]*\\b" },
+        { "name": "keyword.operator.aion", "match": "->|=>|\\.\\.=?|[-+*/%=<>!]=|[-+*/%=<>]" }
+      ]
+    },
+    "comments": {
+      "patterns": [
+        { "name": "comment.line.aion", "match": "(#|//).*$" },
+        { "include": "#block-comment" }
+      ]
+    },
+    "block-comment": {
+      "name": "comment.block.aion",
+      "begin": "/\\*",
+      "end": "\\*/",
+      "patterns": [{ "include": "#block-comment" }]
+    },
+    "string": {
+      "name": "string.quoted.double.aion",
+      "begin": "\"",
+      "end": "\"|$",
+      "patterns": [
+        {
+          "name": "constant.character.escape.aion",
+          "match": "\\\\(u\\{[0-9a-fA-F]+\\}|[nrt0\\\\\"{}])"
+        },
+        { "name": "invalid.illegal.escape.aion", "match": "\\\\." },
+        {
+          "name": "meta.embedded.aion",
+          "begin": "\\{",
+          "end": "\\}|(?=$)",
+          "beginCaptures": { "0": { "name": "punctuation.section.embedded.begin.aion" } },
+          "endCaptures": { "0": { "name": "punctuation.section.embedded.end.aion" } },
+          "patterns": [{ "include": "#code" }]
+        }
+      ]
+    }
+  }
+}

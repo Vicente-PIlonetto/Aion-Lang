@@ -29,6 +29,8 @@ Recorded as ADRs, linked from `ARCHITECTURE.md`. In addition:
 - A file is high-level unless it declares another level (ADR 0013). `lex_at` gives tests
   another default. The levels differ in the lexer, the parser, and where
   `Checker::is_high` is used.
+- `editors/vscode` holds the VS Code extension. It has no dependencies and calls
+  `aion check --json --stdin --module`. Its README tells how to test it.
 - All planned keywords are already reserved.
 - `aion-driver/src/load.rs` finds and parses the files of a program (ADR 0010).
   Diagnostics carry the index of their file.
