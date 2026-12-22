@@ -1440,7 +1440,7 @@ fn lists_have_elements_of_one_type() {
             "`append` takes 1 argument, but 0 were given",
         ),
         ("a = 1\na.append(2)", "`int` has no `append`"),
-        ("a = [1]\na.sorted()", "methods are not supported yet"),
+        ("a = [1]\na.sorted()", "`list[int]` has no `sorted`"),
         ("[1].sort()", "`sort` needs a variable to change"),
         ("a = 1\na.sort()", "`int` has no `sort`"),
         ("a = 1\na.find(1)", "`int` has no `find`"),

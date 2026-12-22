@@ -342,6 +342,13 @@ impl<'a> Checker<'a> {
                 if let Some(function) = self.callable_field(base, name) {
                     return self.call_pointer(function, args, span);
                 }
+                if self.is_high() {
+                    let Some(base) = self.expr(base, None) else {
+                        self.unused_arguments(args);
+                        return None;
+                    };
+                    return self.text_method(base, name, args, span);
+                }
                 self.error(name.span, "methods are not supported yet");
             }
         }
@@ -380,6 +387,9 @@ impl<'a> Checker<'a> {
             .is_some_and(|list| matches!(list.ty, Type::Map(_)))
         {
             return self.read_map(list?, name, args, span);
+        }
+        if self.is_high() && list.as_ref().is_some_and(|list| list.ty == Type::String) {
+            return self.text_method(list?, name, args, span);
         }
         let element = list.as_ref().map(|list| self.elements_for(list.ty, name));
         let Some(Some(element)) = element else {
@@ -524,6 +534,9 @@ impl<'a> Checker<'a> {
         body: &'a ast::Block,
     ) -> Option<hir::Stmt> {
         let span = list.span;
+        if let Some(args) = self.range(list) {
+            return self.for_range(name, args, span, body);
+        }
         let mut list = self.expr(list, None);
         if let Some(Type::Map(id)) = list.as_ref().map(|list| list.ty) {
             let ty = self.list_of(self.maps[id.0].0);

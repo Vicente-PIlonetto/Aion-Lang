@@ -6,6 +6,9 @@
 
 - `a, b = b, a + b` in high-level files gives values to several variables at once. All values are
   evaluated before any variable changes.
+- High-level files take more of what Python has: `range(10)`, `range(2, 5)` and `range(10, 0, -1)`
+  in a `for`, `str(x)`, text in single quotes, and the functions of `std.string` as methods, as in
+  `name.upper()` and `", ".join(items)`, without an import.
 - Programs without an operating system: `aion build --target x86_64-none` and `aarch64-none`, with
   assembly files and linker scripts in `from`. `examples/kernel` has a kernel for each, which
   start in QEMU.

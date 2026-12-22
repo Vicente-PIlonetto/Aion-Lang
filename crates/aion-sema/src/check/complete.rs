@@ -286,6 +286,27 @@ impl Checker<'_> {
                     self.complete_value(ty, can_change);
                 }
             }
+            Type::String if self.is_high() => {
+                let methods = [
+                    ("contains", "(part: string) -> bool", true),
+                    ("ends_with", "(part: string) -> bool", true),
+                    ("find", "(part: string) -> int", true),
+                    ("join", "(parts: list[string]) -> string", true),
+                    ("length", "() -> int", false),
+                    ("lower", "() -> string", false),
+                    ("replace", "(old: string, new: string) -> string", true),
+                    ("slice", "(start: int, end: int) -> string", true),
+                    ("split", "(separator: string) -> list[string]", true),
+                    ("starts_with", "(part: string) -> bool", true),
+                    ("trim", "() -> string", false),
+                    ("upper", "() -> string", false),
+                ];
+                let methods = methods.iter().map(|(name, detail, takes_values)| {
+                    self.method_named(name, detail, *takes_values)
+                });
+                let methods = methods.collect();
+                self.offer(methods);
+            }
             Type::String if self.is_low() => {
                 let detail = "parse::<T>()";
                 self.offer(vec![Completion::new("parse", "method", detail)]);

@@ -81,7 +81,8 @@ ADR 0029 describes it.
 ## 0.6 Objects
 
 - [x] `a, b = b, a` in high-level files
-- [ ] Generics
+- [x] `range`, `str`, single quotes and methods of strings in high-level files (ADR 0031)
+- [ ] Generics, with the types in brackets, as in `Box[int]` and `fn T first[T](items: list[T])`
 - [ ] Traits and interfaces
 - [ ] Classes and inheritance
 - [ ] Destructors, and ownership that the compiler checks

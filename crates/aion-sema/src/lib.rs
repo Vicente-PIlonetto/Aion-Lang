@@ -5,4 +5,6 @@ mod check;
 pub mod hir;
 
 pub use bare::check_bare;
-pub use check::{Completion, MARKER, Module, check, check_library, complete};
+pub use check::{
+    Completion, MARKER, Module, STRING_METHODS, STRINGS, check, check_library, complete,
+};

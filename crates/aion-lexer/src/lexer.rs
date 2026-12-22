@@ -68,6 +68,8 @@ struct Interpolation {
     at: usize,
     /// How many braces opened inside it are still open.
     braces: usize,
+    /// The quote that ends the string around it.
+    quote: char,
 }
 
 impl<'a> Lexer<'a> {
@@ -251,8 +253,8 @@ impl<'a> Lexer<'a> {
                 self.push(TokenKind::Eof, start);
                 return;
             };
-            let kind = if c == '"' {
-                self.string()
+            let kind = if c == '"' || c == '\'' && self.level == Level::High {
+                self.string(c)
             } else if self.at_bytes() {
                 self.bytes()
             } else if matches!(c, '{' | '}') {
@@ -544,9 +546,9 @@ impl<'a> Lexer<'a> {
 
     /// Lexes a string from its opening quote, or from the `}` that ends an
     /// interpolation, up to its closing quote or the next interpolation.
-    fn string(&mut self) -> TokenKind {
+    fn string(&mut self, quote: char) -> TokenKind {
         let start = self.pos;
-        let is_start = self.bump() == Some('"');
+        let is_start = self.bump() == Some(quote);
         let mut value = String::new();
         loop {
             let at = self.pos;
@@ -559,7 +561,7 @@ impl<'a> Lexer<'a> {
                     }
                     break;
                 }
-                Some('"') => {
+                Some(c) if c == quote => {
                     self.bump();
                     break;
                 }
@@ -569,7 +571,9 @@ impl<'a> Lexer<'a> {
                 }
                 Some('{') => {
                     self.bump();
-                    self.interpolations.push(Interpolation { at, braces: 0 });
+                    let braces = 0;
+                    self.interpolations
+                        .push(Interpolation { at, braces, quote });
                     return if is_start {
                         TokenKind::StrStart(value)
                     } else {
@@ -652,9 +656,10 @@ impl<'a> Lexer<'a> {
         match self.interpolations.last_mut() {
             Some(innermost) if is_open => innermost.braces += 1,
             Some(innermost) if innermost.braces > 0 => innermost.braces -= 1,
-            Some(_) => {
+            Some(innermost) => {
+                let quote = innermost.quote;
                 self.interpolations.pop();
-                return self.string();
+                return self.string(quote);
             }
             None => {}
         }
@@ -676,7 +681,7 @@ impl<'a> Lexer<'a> {
             'r' => Some('\r'),
             't' => Some('\t'),
             '0' => Some('\0'),
-            '\\' | '"' | '{' | '}' => Some(c),
+            '\\' | '"' | '\'' | '{' | '}' => Some(c),
             'u' => {
                 let decoded = self.unicode_escape();
                 if decoded.is_none() {

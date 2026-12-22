@@ -13,6 +13,7 @@ mod memory;
 mod pointers;
 mod results;
 mod structs;
+mod text;
 
 use std::collections::{HashMap, HashSet};
 
@@ -26,13 +27,16 @@ use results::Body;
 use structs::StepRef;
 
 pub use complete::{Completion, MARKER, complete};
+pub use text::STRING_METHODS;
 
 /// The module of the library that lets a file below the high level use strings.
-const STRINGS: &str = "std.string";
+/// The module with the functions of strings.
+pub const STRINGS: &str = "std.string";
 const NEEDS_STRINGS: &str = "strings need `import std.string` at this level";
 const PRINT: &str = "print";
 const PRINTLN: &str = "println";
 const LEN: &str = "len";
+const RANGE: &str = "range";
 const MAIN: &str = "main";
 
 /// A parsed file and what its imports refer to.
@@ -601,38 +605,7 @@ impl<'a> Checker<'a> {
                 inclusive,
                 body,
             } => {
-                let start_is_literal = literal_type(start, self.is_high()).is_some();
-                let (mut start, end) = self.operands(start, end, None);
-                if start_is_literal
-                    && end
-                        .as_ref()
-                        .is_some_and(|end| matches!(end.ty, Type::Float(_)))
-                {
-                    // The literal only followed the type of the end, which is
-                    // where the mistake is.
-                    start = None;
-                }
-                let start = self.integer(start);
-                let ty = start.as_ref().map(|start| start.ty);
-                let end = match ty {
-                    Some(_) => self.expect(end, ty),
-                    None => self.integer(end),
-                };
-
-                let is_new = !self.scope.contains_key(name.text.as_str());
-                let variable = self.declare(name, LocalKind::Loop, ty);
-                let (body, _) = self.loop_body(body);
-                if is_new {
-                    self.scope.remove(name.text.as_str());
-                }
-                let parts = variable.zip(start.zip(end));
-                let statement = parts.map(|(variable, (start, end))| hir::Stmt::For {
-                    variable,
-                    start,
-                    end,
-                    inclusive: *inclusive,
-                    body,
-                });
+                let statement = self.count(name, (start, end), *inclusive, body);
                 // The range may be empty.
                 (statement, true)
             }
@@ -681,6 +654,58 @@ impl<'a> Checker<'a> {
             | ast::Stmt::Together(_)
             | ast::Stmt::Expr(_) => (self.simple_statement(statement), true),
         }
+    }
+
+    /// Checks a `for` over the numbers from one to another.
+    pub(super) fn count(
+        &mut self,
+        name: &'a ast::Name,
+        (start, end): (&ast::Expr, &ast::Expr),
+        inclusive: bool,
+        body: &'a ast::Block,
+    ) -> Option<hir::Stmt> {
+        let (start, end) = self.bounds(start, end);
+        let ty = start.as_ref().map(|start| start.ty);
+        let is_new = !self.scope.contains_key(name.text.as_str());
+        let variable = self.declare(name, LocalKind::Loop, ty);
+        let (body, _) = self.loop_body(body);
+        if is_new {
+            self.scope.remove(name.text.as_str());
+        }
+        let parts = variable.zip(start.zip(end));
+        parts.map(|(variable, (start, end))| hir::Stmt::For {
+            variable,
+            start,
+            end,
+            inclusive,
+            body,
+        })
+    }
+
+    /// Checks the ends of a range, which get the same type.
+    pub(super) fn bounds(
+        &mut self,
+        start: &ast::Expr,
+        end: &ast::Expr,
+    ) -> (Option<hir::Expr>, Option<hir::Expr>) {
+        let start_is_literal = literal_type(start, self.is_high()).is_some();
+        let (mut start, end) = self.operands(start, end, None);
+        if start_is_literal
+            && end
+                .as_ref()
+                .is_some_and(|end| matches!(end.ty, Type::Float(_)))
+        {
+            // The literal only followed the type of the end, which is
+            // where the mistake is.
+            start = None;
+        }
+        let start = self.integer(start);
+        let ty = start.as_ref().map(|start| start.ty);
+        let end = match ty {
+            Some(_) => self.expect(end, ty),
+            None => self.integer(end),
+        };
+        (start, end)
     }
 
     /// Why there is no loop for a `break` or `continue`.
@@ -1575,7 +1600,11 @@ impl<'a> Checker<'a> {
         if name == MARKER {
             self.complete_names();
         }
-        let conversion = Type::from_name(name);
+        let conversion = match name {
+            // As in Python.
+            "str" if self.is_high() => Some(Type::String),
+            _ => Type::from_name(name),
+        };
         if let Some(function) = self.callable_variable(callee) {
             return self.call_pointer(function, args, span);
         }
@@ -1592,6 +1621,14 @@ impl<'a> Checker<'a> {
         }
         if name == LEN {
             return self.length(args, span);
+        }
+        if name == RANGE && self.is_high() {
+            self.diagnostics.push(
+                Diagnostic::error(callee.span, "`range` is only for a `for`")
+                    .with_help("go through it, as in `for i in range(10)`"),
+            );
+            self.unused_arguments(args);
+            return None;
         }
         if conversion.is_none() && !is_print(name) {
             self.error(callee.span, format!("unknown function `{name}`"));

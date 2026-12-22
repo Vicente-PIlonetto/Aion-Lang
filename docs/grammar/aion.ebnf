@@ -203,10 +203,12 @@ digits         = decimal digit, { decimal digit | "_" } ;
 exponent       = ( "e" | "E" ), [ "+" | "-" ], digits ;
 
 string         = '"', { character | escape | interpolation }, '"' ;
+                                     (* in high-level files also between "'", where "'" ends it
+                                        and '"' is a character *)
 bytes          = 'b"', { character | "{" | escape }, '"' ;   (* only at the low level *)
 interpolation  = "{", expression, "}" ;   (* on a single line *)
 character      = ? any character except line feed, '"', "\" and "{" ? ;
-escape         = "\", ( "n" | "r" | "t" | "0" | "\" | '"' | "{" | "}" )
+escape         = "\", ( "n" | "r" | "t" | "0" | "\" | '"' | "'" | "{" | "}" )
                | "\u{", hex digit, { hex digit }, "}" ;   (* a Unicode scalar value *)
 
 (* ---- Checked after parsing --------------------------------------------- *)

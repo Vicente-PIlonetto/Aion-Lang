@@ -1,12 +1,14 @@
 //! Finds and parses every file of a program, starting from its main file.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use aion_ast as ast;
+use aion_ast::Level;
 use aion_diagnostics::{Diagnostic, SourceFile};
+use aion_lexer::TokenKind;
 use aion_sema::Module;
 
 use crate::{Error, Problem};
@@ -68,6 +70,7 @@ fn load_all(input: &Path, text: String, skips_errors: bool) -> Loader {
             modules: Vec::new(),
         },
         indices: HashMap::new(),
+        uses_methods: HashSet::new(),
         diagnostics: Vec::new(),
     };
     loader.add_main(input, text);
@@ -85,8 +88,13 @@ fn load_all(input: &Path, text: String, skips_errors: bool) -> Loader {
                 false
             }
         });
-        // Each import goes with the module it leads to.
+        // Each import goes with the module it leads to. The one for the methods of strings,
+        // which is not written, comes after them.
         loader.loaded.modules[next].program.imports = imports;
+        if loader.uses_methods.contains(&next) {
+            let index = loader.add_library(aion_sema::STRINGS);
+            loader.loaded.modules[next].imports.push(index);
+        }
         next += 1;
     }
     loader
@@ -115,6 +123,8 @@ struct Loader {
     loaded: Loaded,
     /// The index of each module by name.
     indices: HashMap<String, usize>,
+    /// The high-level files that seem to call methods of strings.
+    uses_methods: HashSet<usize>,
     diagnostics: Vec<(usize, Diagnostic)>,
 }
 
@@ -161,6 +171,25 @@ impl Loader {
         self.indices.insert(name, index);
     }
 
+    /// The same for a module of the library that is there.
+    fn add_library(&mut self, name: &'static str) -> usize {
+        if let Some(index) = self.indices.get(name) {
+            return *index;
+        }
+        let (name, text) = LIBRARY
+            .iter()
+            .find(|(known, _)| *known == name)
+            .expect("it exists");
+        self.add_known(name, text)
+    }
+
+    fn add_known(&mut self, name: &str, text: &str) -> usize {
+        let file = PathBuf::from(format!("{}.aion", name.replace('.', "/")));
+        let index = self.add(&file, name.to_string(), text.to_string());
+        self.indices.insert(name.to_string(), index);
+        index
+    }
+
     /// Returns the index of a module, which is loaded if it was not yet.
     fn import(&mut self, path: &ast::Path) -> Result<usize, Diagnostic> {
         let name = path.to_string();
@@ -168,7 +197,7 @@ impl Loader {
             return Ok(*index);
         }
         if is_library(path) {
-            let Some((_, text)) = LIBRARY.iter().find(|(known, _)| *known == name) else {
+            let Some(&(name, text)) = LIBRARY.iter().find(|(known, _)| *known == name) else {
                 let known: Vec<_> = LIBRARY
                     .iter()
                     .map(|(name, _)| format!("`{name}`"))
@@ -179,9 +208,7 @@ impl Loader {
                 )
                 .with_help(format!("it has {}", known.join(", "))));
             };
-            let index = self.add(&file_of(path), name.clone(), text.to_string());
-            self.indices.insert(name, index);
-            return Ok(index);
+            return Ok(self.add_known(name, text));
         }
         let file = self.root.join(file_of(path));
         let text = read(&file).map_err(|problem| match problem {
@@ -241,6 +268,9 @@ impl Loader {
                 ast::Program::default()
             })
         };
+        if !is_library && calls_methods(source.text()) {
+            self.uses_methods.insert(index);
+        }
         self.loaded.sources.push(source);
         self.loaded.modules.push(Module {
             name,
@@ -249,6 +279,19 @@ impl Loader {
         });
         index
     }
+}
+
+/// Whether a file is at the high level and has something like `text.upper()`.
+fn calls_methods(text: &str) -> bool {
+    let lexed = aion_lexer::lex(text);
+    lexed.level == Level::High
+        && lexed.tokens.windows(3).any(|tokens| {
+            matches!(
+                [&tokens[0].kind, &tokens[1].kind, &tokens[2].kind],
+                [TokenKind::Dot, TokenKind::Ident(name), TokenKind::LParen]
+                    if aion_sema::STRING_METHODS.contains(&name.as_str())
+            )
+        })
 }
 
 /// Parsing runs only if lexing succeeded, so that one mistake does not cause a
