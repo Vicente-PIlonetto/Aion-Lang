@@ -2916,8 +2916,8 @@ void aion_rt_start(int32_t count, char **values) {
 /* Returns the exit status of a program whose `main` returned. Output that
  * could not be written, for example to a full disk, is a failure. */
 int32_t aion_rt_finish(void) {
-    /* What a `drop` makes can lead back to itself too, but not forever. */
-    for (int i = 0; i < 10 && collect(); i++) {
+    /* What a `drop` makes can lead back to itself too. */
+    while (collect()) {
     }
 #ifdef AION_RT_CHECK_LEAKS
     fprintf(stderr, "objects still in use: %" PRId64 "\n", objects_in_use);

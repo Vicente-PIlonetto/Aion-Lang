@@ -7751,6 +7751,25 @@ drop b
 after
 "#
     );
+    // A `drop` that makes a new cycle each time.
+    let program = r#"levelDefine: high
+class Count:
+    made: int = 0
+class Node:
+    count: Count
+    me: Node?
+    fn drop(self):
+        if self.count.made < 40:
+            self.count.made += 1
+            next = Node(count: self.count)
+            next.me = next
+        else: println("last")
+fn make():
+    node = Node(count: Count())
+    node.me = node
+make()
+"#;
+    assert_eq!(output_without_leaks("cycles_from_drops", program), "last\n");
     let kept = r#"levelDefine: high
 class Log:
     nodes: list[Node] = []
