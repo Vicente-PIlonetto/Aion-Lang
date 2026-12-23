@@ -988,6 +988,13 @@ fn serve(server):
     client.send(text)
     client.close()
     return len(text)
+fn flood(server):
+    client = server.accept()
+    # Nobody reads all of it. If it does not fit in what the system keeps, this fails when
+    # the other side closes.
+    try: client.send('x' * 2000000)
+    except error: client.close()
+    return 'done'
 server = net.listen(0)
 task = async serve(server)
 connection = net.connect('127.0.0.1', server.port())
@@ -995,18 +1002,16 @@ text = 'água ' * 1000000
 connection.send(text)
 connection.finish()
 println(connection.read_all() == text, await task)
-small = async serve(server)
+long = async flood(server)
 connection = net.connect('127.0.0.1', server.port())
-connection.send('x' * 2000000)
-try: connection.finish()
-except error: println(error)
-println(await small)
 try: println(len(connection.read_line()))
 except error: println(error)
+connection.close()
+println(await long)
 ";
     let out = with_files("net_large", &[("t.aion", text)], &["run", "t.aion"]);
-    let expected = "true 5000000\n2000000\n\
-                    a line has more than 1048576 bytes\n";
+    let expected = "true 5000000\n\
+                    a line has more than 1048576 bytes\ndone\n";
     assert_eq!(stdout(&out), expected, "{}", stderr(&out));
 }
 
