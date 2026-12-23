@@ -8487,3 +8487,171 @@ fn std_math_explains_wrong_names() {
         assert!(stderr(&out).contains(message), "{text}\n{}", stderr(&out));
     }
 }
+
+/// Runs a program for each level, each with what it prints.
+fn assert_levels(test: &str, programs: [(&str, &str, &str); 3]) {
+    for (level, text, expected) in programs {
+        let text = format!("levelDefine: {level}\n{text}");
+        let out = with_files(
+            &format!("{test}_{level}"),
+            &[("t.aion", &text)],
+            &["run", "t.aion"],
+        );
+        assert_eq!(stdout(&out), expected, "{level}: {}", stderr(&out));
+        assert_eq!(out.status.code(), Some(0), "{level}: {}", stderr(&out));
+    }
+}
+
+#[test]
+fn std_time_works_at_every_level() {
+    let high = "import std.time
+day = time.utc(1766498709)
+println(day, day.year, day.month, day.day, day.hour, day.minute, day.second)
+println(day.text(), day.weekday(), day.day_of_year(), day.timestamp() == 1766498709)
+println(day.format('%d/%m/%Y %H:%M:%S 100%%'), time.utc(-1).text(), time.utc(-62135596800).text())
+println(time.utc(951782400).text(), time.utc(4107542400).text(), time.utc(0.9).text())
+christmas = time.date(2026, 12, 25)
+println(christmas.timestamp() - day.timestamp())
+println(time.parse('2026-12-25') == christmas, time.parse('2024-02-29 23:59:58').text())
+far = time.parse('2026-12-25T10:00:00-03:00')
+println(far.text(), far.offset, time.utc(far.timestamp()).text(), time.parse('2026-12-25T10:00:00Z').hour)
+start = time.monotonic()
+before = time.now()
+time.sleep(0.05)
+passed = time.monotonic() - start
+println(passed >= 0.05, passed < 5, time.now() - before > 0.04, before > 1766000000)
+time.sleep(0)
+time.sleep(-1)
+today = time.today()
+println(today.timestamp() >= before // 1, today == time.local(today.timestamp()))
+for text in ['', '2026-13-01', '2026-02-29', '2026-1-1', '2026-12-25x', '2026-12-25 24:00:00', '2026-12-25T10:00:00+3']:
+    try: time.parse(text)
+    except error: println(error)
+try: time.date(2026, 0, 1)
+except error: println(error)
+try: day.format('%Q')
+except error: println(error)
+";
+    let expected = "DateTime(year: 2025, month: 12, day: 23, hour: 14, minute: 5, second: 9, offset: 0) \
+                    2025 12 23 14 5 9\n\
+                    2025-12-23 14:05:09 2 357 true\n\
+                    23/12/2025 14:05:09 100% 1969-12-31 23:59:59 0001-01-01 00:00:00\n\
+                    2000-02-29 00:00:00 2100-03-01 00:00:00 1970-01-01 00:00:00\n\
+                    31658091.0\ntrue 2024-02-29 23:59:58\n\
+                    2026-12-25 10:00:00 -10800 2026-12-25 13:00:00 10\n\
+                    true true true true\ntrue true\n\
+                    `` is not a date, as in `2026-12-25` or `2026-12-25 14:30:00`\n\
+                    there is no month 13\nmonth 2 of 2026 has no day 29\n\
+                    `2026-1-1` is not a date, as in `2026-12-25` or `2026-12-25 14:30:00`\n\
+                    `2026-12-25x` is not a date, as in `2026-12-25` or `2026-12-25 14:30:00`\n\
+                    `24:00:00` is not a time of the day\n\
+                    `2026-12-25T10:00:00+3` is not a date, as in `2026-12-25` or `2026-12-25 14:30:00`\n\
+                    there is no month 0\n\
+                    `%Q` has no meaning in a format of dates\n";
+    assert_levels(
+        "std_time",
+        [
+            ("high", high, expected),
+            (
+                "medium",
+                "import std.time
+fn main() throws {
+    let day = time.date(2026, 12, 25, 8)
+    println(day.year + 1)
+    println(day.text())
+    println(time.utc(day.timestamp() + 86400.0).day)
+}
+",
+                "2027\n2026-12-25 08:00:00\n26\n",
+            ),
+            (
+                "low",
+                "import std.time
+fn main() throws {
+    let start: f64 = time.monotonic();
+    time.sleep(0.01);
+    println(time.monotonic() - start >= 0.01);
+    let day: time.DateTime = time.utc(0.0);
+    println(day.weekday());
+}
+",
+                "true\n4\n",
+            ),
+        ],
+    );
+}
+
+#[test]
+fn std_random_works_at_every_level() {
+    let high = "import std.random
+random.seed(7)
+first = [random.between(1, 1000) for i in range(5)]
+parts = [random.fraction() for i in range(3)]
+random.seed(7)
+println(first == [random.between(1, 1000) for i in range(5)], parts == [random.fraction() for i in range(3)])
+println(first, parts)
+counts = [0, 0, 0, 0, 0, 0]
+for i in range(60000): counts[random.between(6, 1) - 1] += 1
+println([c > 9500 and c < 10500 for c in counts])
+println(random.between(5, 5), random.between(-9223372036854775808, 9223372036854775807) != random.between(-9223372036854775808, 9223372036854775807))
+cards = ['a', 'b', 'c', 'd']
+mixed = random.shuffled(cards)
+println(sorted(mixed), cards, random.choice(cards) in cards, len(random.sample(cards, 2)))
+println(random.chance(0), random.chance(1), len(random.token()), len(random.token(4)), random.token() != random.token())
+try: random.choice(['a'][1:])
+except error: println(error)
+try: random.sample(cards, 5)
+except error: println(error)
+";
+    let expected = "true true\n[995, 675, 639, 665, 665] \
+                    [0.872773938745132, 0.060752079492816136, 0.1044357892428116]\n[true, true, true, true, true, true]\n5 true\n\
+                    [\"a\", \"b\", \"c\", \"d\"] [\"a\", \"b\", \"c\", \"d\"] true 2\n\
+                    false true 32 8 true\n\
+                    an empty list has nothing to choose\n\
+                    a sample of 5 needs more than the 4 values of the list\n";
+    assert_levels(
+        "std_random",
+        [
+            ("high", high, expected),
+            (
+                "medium",
+                "import std.random
+fn main() throws {
+    let dice = random.between(1, 6)
+    println(dice >= 1 && dice <= 6)
+    println(random.choice([3, 3]))
+}
+",
+                "true\n3\n",
+            ),
+            (
+                "low",
+                "import std.random
+fn main() throws {
+    let part: f64 = random.fraction();
+    println(part >= 0.0 && part < 1.0);
+}
+",
+                "true\n",
+            ),
+        ],
+    );
+}
+
+/// Each thread has numbers of its own, so none waits for another.
+#[test]
+fn threads_have_their_own_random_numbers() {
+    let text = "levelDefine: high
+import std.random
+fn some(seed):
+    if seed > 0: random.seed(seed)
+    return [random.between(1, 1000000) for i in range(4)]
+a = async some(0)
+b = async some(0)
+c = async some(3)
+d = async some(3)
+println(await a != await b, await c == await d)
+";
+    let out = with_files("random_threads", &[("t.aion", text)], &["run", "t.aion"]);
+    assert_eq!(stdout(&out), "true true\n", "{}", stderr(&out));
+}

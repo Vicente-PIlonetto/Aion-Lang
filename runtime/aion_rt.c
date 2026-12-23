@@ -14,6 +14,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -25,9 +26,15 @@
 #include <fcntl.h>
 #include <io.h>
 #include <windows.h>
+/* After it, as it needs its types. */
+#include <bcrypt.h>
+#pragma comment(lib, "bcrypt")
 #else
 #include <dirent.h>
 #include <sys/resource.h>
+#ifdef __APPLE__
+#include <sys/random.h>
+#endif
 #include <unistd.h>
 #endif
 
@@ -1547,36 +1554,111 @@ static uint64_t mix(uint64_t bits) {
     return bits ^ bits >> 31;
 }
 
+/* Bits that nobody can guess. */
+static void system_random(void *into, size_t size) {
+#ifdef _WIN32
+    _Bool is_done = BCryptGenRandom(NULL, into, (ULONG)size, BCRYPT_USE_SYSTEM_PREFERRED_RNG) == 0;
+#else
+    /* It gives at most 256 bytes at once. */
+    _Bool is_done = 1;
+    for (size_t at = 0; at < size && is_done; at += 256) {
+        is_done = getentropy((char *)into + at, size - at < 256 ? size - at : 256) == 0;
+    }
+#endif
+    if (!is_done) {
+        static const char message[] = "the system has no random numbers";
+        aion_rt_panic(message, sizeof message - 1);
+    }
+}
+
+/* A part of every hash, other each time that the program runs. Without it, whoever chooses the
+ * keys of a map, as in a server, could choose ones that all go to the same place. */
+static uint64_t hash_secret(void) {
+    static uint64_t secret = 0;
+    uint64_t found = __atomic_load_n(&secret, __ATOMIC_RELAXED);
+    if (found == 0) {
+        uint64_t chosen;
+        system_random(&chosen, sizeof chosen);
+        chosen |= 1;
+        /* If another thread was faster, `found` becomes what it chose. */
+        if (__atomic_compare_exchange_n(&secret, &found, chosen, 0, __ATOMIC_RELAXED,
+                                        __ATOMIC_RELAXED)) {
+            found = chosen;
+        }
+    }
+    return found;
+}
+
+/* SipHash-1-3, by Aumasson and Bernstein, which is made for this. */
+typedef struct {
+    uint64_t a, b, c, d;
+} Hash;
+
+static uint64_t rotate(uint64_t bits, int by) {
+    return bits << by | bits >> (64 - by);
+}
+
+static void hash_round(Hash *hash) {
+    hash->a += hash->b;
+    hash->b = rotate(hash->b, 13) ^ hash->a;
+    hash->a = rotate(hash->a, 32);
+    hash->c += hash->d;
+    hash->d = rotate(hash->d, 16) ^ hash->c;
+    hash->a += hash->d;
+    hash->d = rotate(hash->d, 21) ^ hash->a;
+    hash->c += hash->b;
+    hash->b = rotate(hash->b, 17) ^ hash->c;
+    hash->c = rotate(hash->c, 32);
+}
+
+static void hash_word(Hash *hash, uint64_t word) {
+    hash->d ^= word;
+    hash_round(hash);
+    hash->a ^= word;
+}
+
 /* The size of a string is 0. */
-static uint64_t hash_part(const char *key, int64_t size) {
+static void hash_part(Hash *hash, const char *key, int64_t size) {
     if (size > 0) {
         uint64_t halves[2] = {0, 0};
         memcpy(halves, key, (size_t)size);
-        return mix(halves[0] + mix(halves[1] + 0x9e3779b97f4a7c15u));
+        hash_word(hash, halves[0]);
+        if (size > 8) {
+            hash_word(hash, halves[1]);
+        }
+        return;
     }
     const AionString *text = *(AionString *const *)key;
-    uint64_t hash = (uint64_t)text->length;
     int64_t at = 0;
     for (; at + 8 <= text->length; at += 8) {
         uint64_t part;
         memcpy(&part, text->bytes + at, 8);
-        hash = mix(hash ^ part) + 0x9e3779b97f4a7c15u;
+        hash_word(hash, part);
     }
+    /* The length keeps apart texts that end with zero bytes, and those of a tuple. */
     uint64_t rest = 0;
     memcpy(&rest, text->bytes + at, (size_t)(text->length - at));
-    return mix(hash ^ rest);
+    hash_word(hash, rest | (uint64_t)text->length << 56);
 }
 
 static uint64_t hash_of(const AionElement *element, const char *key) {
+    uint64_t secret = hash_secret();
+    uint64_t other = mix(secret);
+    Hash hash = {secret ^ 0x736f6d6570736575u, other ^ 0x646f72616e646f6du,
+                 secret ^ 0x6c7967656e657261u, other ^ 0x7465646279746573u};
     const int64_t *parts = element->key_parts;
     if (parts == NULL) {
-        return hash_part(key, element->key_size);
+        hash_part(&hash, key, element->key_size);
+    } else {
+        for (int64_t i = 0; i < parts[0]; i++) {
+            hash_part(&hash, key + parts[1 + 2 * i], parts[2 + 2 * i]);
+        }
     }
-    uint64_t hash = 0;
-    for (int64_t i = 0; i < parts[0]; i++) {
-        hash = mix(hash ^ hash_part(key + parts[1 + 2 * i], parts[2 + 2 * i])) + 0x9e3779b97f4a7c15u;
-    }
-    return hash;
+    hash.c ^= 0xff;
+    hash_round(&hash);
+    hash_round(&hash);
+    hash_round(&hash);
+    return hash.a ^ hash.b ^ hash.c ^ hash.d;
 }
 
 static _Bool same_parts(const char *left, const char *right, int64_t size) {
@@ -3041,6 +3123,141 @@ AionString *aion_rt_string_upper(AionString *text) {
 
 AionString *aion_rt_string_lower(AionString *text) {
     return map_letters(text, 'A', TO_LOWER, sizeof TO_LOWER / sizeof *TO_LOWER);
+}
+
+/* The functions of `std.time`, declared in std/time.aion. */
+
+double aion_rt_time_now(void) {
+    struct timespec now;
+    timespec_get(&now, TIME_UTC);
+    return (double)now.tv_sec + (double)now.tv_nsec / 1e9;
+}
+
+double aion_rt_time_monotonic(void) {
+#ifdef _WIN32
+    LARGE_INTEGER ticks, each_second;
+    QueryPerformanceCounter(&ticks);
+    QueryPerformanceFrequency(&each_second);
+    return (double)ticks.QuadPart / (double)each_second.QuadPart;
+#else
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return (double)now.tv_sec + (double)now.tv_nsec / 1e9;
+#endif
+}
+
+void aion_rt_time_sleep(double seconds) {
+    /* What the program wrote so far should not wait too. */
+    fflush(stdout);
+    /* A signal, or a limit of the system, can end the wait too early. */
+    double end = aion_rt_time_monotonic() + seconds;
+    double rest;
+    while ((rest = end - aion_rt_time_monotonic()) > 0) {
+        double most = rest < 1e6 ? rest : 1e6;
+#ifdef _WIN32
+        Sleep((DWORD)ceil(most * 1000));
+#else
+        struct timespec wait = {(time_t)most, (long)((most - floor(most)) * 1e9)};
+        nanosleep(&wait, NULL);
+#endif
+    }
+}
+
+int64_t aion_rt_time_local_offset(int64_t seconds) {
+#ifdef _WIN32
+    /* Windows counts from 1601, in steps of 100 nanoseconds. */
+    const int64_t start = 11644473600, second = 10000000;
+    if (seconds < -start || seconds > INT64_MAX / second - start) {
+        return 0;
+    }
+    ULARGE_INTEGER moment = {.QuadPart = (ULONGLONG)((seconds + start) * second)};
+    FILETIME utc_file = {moment.LowPart, moment.HighPart}, local_file;
+    SYSTEMTIME utc, local;
+    if (!FileTimeToSystemTime(&utc_file, &utc) ||
+        !SystemTimeToTzSpecificLocalTime(NULL, &utc, &local) ||
+        !SystemTimeToFileTime(&local, &local_file)) {
+        return 0;
+    }
+    ULARGE_INTEGER moved = {.LowPart = local_file.dwLowDateTime,
+                            .HighPart = local_file.dwHighDateTime};
+    return ((int64_t)moved.QuadPart - (int64_t)moment.QuadPart) / second;
+#else
+    time_t moment = (time_t)seconds;
+    struct tm local;
+    return localtime_r(&moment, &local) != NULL ? (int64_t)local.tm_gmtoff : 0;
+#endif
+}
+
+/* The functions of `std.random`, declared in std/random.aion. The numbers come from
+ * xoshiro256**, by Blackman and Vigna. */
+
+static PER_THREAD uint64_t random_state[4];
+static PER_THREAD _Bool has_random_state = 0;
+
+void aion_rt_random_seed(int64_t number) {
+    uint64_t at = (uint64_t)number;
+    for (int i = 0; i < 4; i++) {
+        at += 0x9e3779b97f4a7c15u;
+        random_state[i] = mix(at);
+    }
+    has_random_state = 1;
+}
+
+static uint64_t next_random(void) {
+    uint64_t *state = random_state;
+    if (!has_random_state) {
+        /* Only zeros would give zeros forever. */
+        do {
+            system_random(random_state, sizeof random_state);
+        } while ((state[0] | state[1] | state[2] | state[3]) == 0);
+        has_random_state = 1;
+    }
+    uint64_t result = rotate(state[1] * 5, 7) * 9;
+    uint64_t moved = state[1] << 17;
+    state[2] ^= state[0];
+    state[3] ^= state[1];
+    state[1] ^= state[2];
+    state[0] ^= state[3];
+    state[2] ^= moved;
+    state[3] = rotate(state[3], 45);
+    return result;
+}
+
+double aion_rt_random_fraction(void) {
+    return (double)(next_random() >> 11) * 0x1p-53;
+}
+
+int64_t aion_rt_random_between(int64_t low, int64_t high) {
+    if (low > high) {
+        int64_t larger = low;
+        low = high;
+        high = larger;
+    }
+    uint64_t last = (uint64_t)high - (uint64_t)low;
+    uint64_t found = next_random();
+    if (last != UINT64_MAX) {
+        /* Without the numbers at the end that would make some results more likely. */
+        uint64_t count = last + 1;
+        uint64_t extra = (UINT64_MAX % count + 1) % count;
+        while (found > UINT64_MAX - extra) {
+            found = next_random();
+        }
+        found %= count;
+    }
+    return (int64_t)((uint64_t)low + found);
+}
+
+AionString *aion_rt_random_secret(int64_t size) {
+    AionString *text = new_string("", 0, size * 2);
+    unsigned char bytes[64];
+    for (int64_t i = 0; i < size; i++) {
+        if (i % 64 == 0) {
+            system_random(bytes, sizeof bytes);
+        }
+        text->bytes[text->length++] = "0123456789abcdef"[bytes[i % 64] >> 4];
+        text->bytes[text->length++] = "0123456789abcdef"[bytes[i % 64] & 15];
+    }
+    return text;
 }
 
 /* The lowest address a function's frame may reach. Every function checks it on entry. */
