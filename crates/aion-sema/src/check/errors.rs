@@ -11,7 +11,8 @@ use aion_diagnostics::{Diagnostic, Span};
 
 impl<'a> Checker<'a> {
     pub(super) fn throw(&mut self, error: &'a ast::Expr, span: Span) -> Option<Stmt> {
-        let mut error = self.expr(error, Some(Type::String))?;
+        let error = self.expr(error, Some(Type::String))?;
+        let mut error = self.not_null(error);
         error = match (&error.kind, error.ty) {
             // What is passed on is the error, and not its text.
             (ExprKind::Local(text), Type::String) => {

@@ -75,6 +75,7 @@ impl<'a> Checker<'a> {
             self.unused_arguments(args);
             return Some(None);
         };
+        value = self.not_null(value);
         let pointee = self.pointed_struct(value.ty);
         let owner = pointee.unwrap_or(value.ty);
         let receiver = ast::Expr {

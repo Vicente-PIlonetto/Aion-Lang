@@ -76,7 +76,9 @@ impl Finder<'_> {
             Type::List(_) | Type::Map(_) => {
                 self.report(span, "lists and maps", "use an array or a view");
             }
-            Type::Class(_) => self.report(span, "objects of classes", "use a struct"),
+            Type::Class(_) | Type::Optional(_) => {
+                self.report(span, "objects of classes", "use a struct")
+            }
             Type::Interface(_) => self.report(span, "interfaces", "write the type"),
             Type::Any => self.report(span, "values of type `any`", "write the type"),
             Type::Error => self.report(span, "errors", "return a number that says what happened"),

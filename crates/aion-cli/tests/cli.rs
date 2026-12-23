@@ -6160,3 +6160,217 @@ hello you 13
         assert!(stderr(&out).contains(message), "{text}\n{}", stderr(&out));
     }
 }
+
+#[test]
+fn objects_can_be_left_out_with_null() {
+    assert_eq!(
+        output_without_leaks(
+            "null_h",
+            r#"levelDefine: high
+
+class Node:
+    value: int
+    next: Node?
+
+class Stack:
+    top: Node?
+    size: int
+
+    fn push(self, value: int):
+        self.top = Node(value: value, next: self.top)
+        self.size += 1
+
+    fn pop(self):
+        first = self.top
+        if first == null:
+            raise "the stack is empty"
+        self.top = first.next
+        self.size -= 1
+        return first.value
+
+class Tree:
+    root: Branch?
+
+    fn insert(self, key: int):
+        self.root = grow(self.root, key)
+
+class Branch:
+    key: int
+    left: Branch?
+    right: Branch?
+
+fn grow(branch: Branch?, key: int) -> Branch:
+    if branch == null:
+        return Branch(key: key)
+    if key < branch.key:
+        branch.left = grow(branch.left, key)
+    elif key > branch.key:
+        branch.right = grow(branch.right, key)
+    return branch
+
+fn height(branch: Branch?) -> int:
+    if not branch: return 0
+    return 1 + max(height(branch.left), height(branch.right))
+
+fn walk(branch: Branch?, found: list[int]):
+    if branch:
+        found = walk(branch.left, found)
+        found.append(branch.key)
+        found = walk(branch.right, found)
+    return found
+
+fn find(branch: Branch?, key: int):
+    while branch != null:
+        if key == branch.key: return branch
+        branch = branch.left if key < branch.key else branch.right
+    return null
+
+stack = Stack(size: 0)
+for i in range(4): stack.push(i * i)
+println(stack.pop(), stack.pop(), stack.size)
+println(stack.top)
+tree = Tree()
+for key in [50, 30, 70, 20, 40, 60, 80, 30]: tree.insert(key)
+println(walk(tree.root, []), height(tree.root))
+println(find(tree.root, 60), find(tree.root, 65))
+println(find(tree.root, 65) == null, find(tree.root, 40) != null, tree.root == find(tree.root, 50))
+nodes: list[Node?] = [null] * 3
+nodes[1] = Node(value: 7)
+println(nodes, nodes == [null, nodes[1], null])
+last: Node? = null
+println(last, "{last}")
+try:
+    println(stack.pop(), stack.pop(), stack.pop())
+except e:
+    println(e)
+"#
+        ),
+        r#"9 4 2
+Node(value: 1, next: Node(value: 0, next: null))
+[20, 30, 40, 50, 60, 70, 80] 3
+Branch(key: 60, left: null, right: null) null
+true true true
+[null, Node(value: 7, next: null), null] true
+null null
+the stack is empty
+"#
+    );
+    assert_eq!(
+        output_without_leaks(
+            "null_m",
+            r#"levelDefine: medium
+import std.string
+
+class Animal {
+    name: string
+    fn string speak(self) { return "..."; }
+}
+class Dog(Animal) {
+    friend: Animal?
+    fn string speak(self) { return "woof"; }
+}
+fn Animal? pick(n: int) {
+    if n == 0 { return null; }
+    if n == 1 { return Animal(name: "cat"); }
+    return Dog(name: "rex")
+}
+fn main() {
+    for i in 0..3 {
+        let found = pick(i)
+        if found == null { println("none") } else { println("{found.name} {found.speak()}") }
+    }
+    let dog = Dog(name: "bo", friend: pick(1))
+    println(dog)
+    let same: Animal? = dog
+    println(same == dog)
+    println(dog == dog.friend)
+    let whole: Animal = same
+    println(whole.speak())
+    var map: map[string, Animal?] = {"a": null, "b": dog}
+    println(map["b"].speak())
+}
+"#
+        ),
+        r#"none
+cat ...
+rex woof
+Dog(name: "bo", friend: Animal(name: "cat"))
+true
+false
+woof
+woof
+"#
+    );
+    assert_eq!(
+        output_without_leaks(
+            "null_found",
+            r#"levelDefine: high
+class N:
+    v: int
+    next: N?
+x = null
+if x == null: x = N(v: 3)
+while x:
+    print(x.v, "")
+    x = x.next
+println(x)
+fn last(n: N):
+    here = n
+    while here.next: here = here.next
+    return here
+fn g(n: N):
+    if n.v > 1: return n.next
+    return n
+fn h(x):
+    if x == 1: return N(v: x)
+    return null
+println(last(N(v: 1, next: N(v: 2))), g(N(v: 2)), g(N(v: 1)), h(1), h(2))
+"#
+        ),
+        r#"3 null
+N(v: 2, next: null) null N(v: 1, next: null) N(v: 1, next: null) null
+"#
+    );
+    let class = "levelDefine: high\nclass N:\n    v: int\n    next: N?\n";
+    for (index, (text, message)) in [
+        ("x: int? = null", "`int` cannot be `null`"),
+        ("x: N = null", "a `N` cannot be `null`"),
+        (
+            "fn f(n: N): return n.v\nf(null)",
+            "write its type as `N?` to allow that",
+        ),
+        ("x = null", "nothing tells the type of this `null`"),
+        (
+            "fn f(): return null\nprintln(f())",
+            "nothing tells the type of this `null`",
+        ),
+        (
+            "fn f(n: N): return n.v\nx: N? = null\nprintln(f(x))",
+            "panic: the object is `null` at t.aion:8:11",
+        ),
+        (
+            "x: N? = null\nx.v = 3",
+            "panic: the object is `null` at t.aion:7:1",
+        ),
+        (
+            "x: N? = null\nprintln(x.next.v)",
+            "panic: the object is `null` at t.aion:7:",
+        ),
+        ("x: N? = null\ny: any = x", "panic: the object is `null`"),
+        (
+            "x: N = N(v: 1)\ny: N? = null\nx = y",
+            "panic: the object is `null` at t.aion:8:5",
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let text = format!("{class}# Its use\n{text}\n");
+        let out = with_files(
+            &format!("null_{index}"),
+            &[("t.aion", &text)],
+            &["run", "t.aion"],
+        );
+        assert!(stderr(&out).contains(message), "{text}\n{}", stderr(&out));
+    }
+}

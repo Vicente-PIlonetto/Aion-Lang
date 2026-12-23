@@ -477,6 +477,7 @@ impl<'a> Parser<'a> {
         Ok(TypeRef {
             module,
             args,
+            is_optional: self.eat(&TokenKind::Question),
             ..TypeRef::named(name)
         })
     }
@@ -513,6 +514,7 @@ impl<'a> Parser<'a> {
             element: Some(Box::new(element)),
             shape,
             params: Vec::new(),
+            is_optional: false,
         })
     }
 
@@ -543,6 +545,7 @@ impl<'a> Parser<'a> {
             element: result,
             shape: Shape::Function,
             params,
+            is_optional: false,
         })
     }
 
@@ -975,7 +978,10 @@ impl<'a> Parser<'a> {
                 && !self.at_name_with_types()
                 && matches!(
                     next,
-                    TokenKind::Ident(_) | TokenKind::Dot | TokenKind::LBracket
+                    TokenKind::Ident(_)
+                        | TokenKind::Dot
+                        | TokenKind::LBracket
+                        | TokenKind::Question
                 )
     }
 
@@ -2317,10 +2323,7 @@ impl<'a> Parser<'a> {
             }
             TokenKind::True => ExprKind::Bool(true),
             TokenKind::False => ExprKind::Bool(false),
-            TokenKind::Null => {
-                self.low_only(token.span, "`null` exists")?;
-                ExprKind::Null
-            }
+            TokenKind::Null => ExprKind::Null,
             TokenKind::StrStart(_) => return self.template(),
             TokenKind::Ident(_) => return self.name_or_call(),
             TokenKind::LParen => {

@@ -95,6 +95,8 @@ pub enum TokenKind {
     Caret,
     CaretEq,
     Tilde,
+    /// `?`
+    Question,
     AndAnd,
     OrOr,
     And,
@@ -331,6 +333,7 @@ impl TokenKind {
             TokenKind::Caret => "^",
             TokenKind::CaretEq => "^=",
             TokenKind::Tilde => "~",
+            TokenKind::Question => "?",
             TokenKind::AndAnd => "&&",
             TokenKind::OrOr => "||",
             TokenKind::And => "and",

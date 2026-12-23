@@ -18,6 +18,8 @@ pub enum Type {
     /// An object, which the variables that have it share. Kept as a list with the struct of
     /// its fields alone, whose element tells the class it was made of.
     Class(StructId),
+    /// An object, or null.
+    Optional(StructId),
     /// Copied like a list.
     Map(MapId),
     /// The address of a value, or null. Only leads to numbers, `Bool`, pointers and structs
@@ -494,6 +496,8 @@ pub enum ExprKind {
     /// A value put in an `any`, given as a list with it alone. Also an object as one of a
     /// class that its own extends, or as a value of an interface.
     ToAny(Box<Expr>),
+    /// The object that an `Optional` has. Panics at the place of the expression if it is null.
+    NotNull(Box<Expr>),
     /// Whether the error or `any` in a variable is the element of a list of this type.
     IsError(LocalId, ListId),
     /// The value in an error or `any`, after `IsError` told that it has this type.
@@ -606,6 +610,7 @@ impl Expr {
             | ExprKind::Convert(operand)
             | ExprKind::ToString(operand)
             | ExprKind::ToAny(operand)
+            | ExprKind::NotNull(operand)
             | ExprKind::Do(_, operand)
             | ExprKind::Print(Some(operand), _) => vec![operand],
             ExprKind::Arith(_, lhs, rhs)

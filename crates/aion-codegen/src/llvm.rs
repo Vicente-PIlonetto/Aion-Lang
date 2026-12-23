@@ -468,7 +468,8 @@ fn define_element(module: &mut Module, id: ListId) -> String {
     // As in `AionKind` of the runtime.
     let kind = match ty {
         Type::Int(IntType { signed: true, .. }) => 1,
-        Type::Int(_) | Type::Bool | Type::Pointer(_) | Type::Function(_) | Type::Class(_) => 2,
+        Type::Int(_) | Type::Bool | Type::Pointer(_) | Type::Function(_) => 2,
+        Type::Class(_) | Type::Optional(_) => 2,
         Type::Float(_) => 3,
         Type::String => 4,
         Type::List(_) => 5,
@@ -565,7 +566,7 @@ fn describe(
     // Unlike other types, `any` does not limit how deep a value is.
     let is_endless = types
         .iter()
-        .any(|ty| ty.is_boxed() || matches!(ty, Type::Class(_)));
+        .any(|ty| ty.is_boxed() || matches!(ty, Type::Class(_) | Type::Optional(_)));
     let text = function(module, "text", &|body, values| {
         if is_endless {
             body.check_depth("writing a value");
@@ -870,7 +871,9 @@ struct Place {
 fn has_object(mut expr: &Expr) -> bool {
     loop {
         expr = match &expr.kind {
-            ExprKind::Deref(base) if matches!(base.ty, Type::Class(_)) => return true,
+            ExprKind::Deref(base) if matches!(base.ty, Type::Class(_) | Type::Optional(_)) => {
+                return true;
+            }
             ExprKind::Deref(base)
             | ExprKind::Field(base, _)
             | ExprKind::Element(base, _)
@@ -1703,8 +1706,9 @@ impl<'m, 'a> Body<'m, 'a> {
                         "getelementptr inbounds {whole}, ptr {slot}, i32 0, i32 {index}"
                     ));
                 }
-                StepRef::Deref(_) if matches!(ty, Type::Class(_)) => {
+                StepRef::Deref(span) if matches!(ty, Type::Class(_) | Type::Optional(_)) => {
                     let object = self.assign(&format!("load ptr, ptr {slot}"));
+                    self.needs_object(&object, ty, *span);
                     slot = self.element(&object, self.step_type(ty, step), "0");
                 }
                 StepRef::Deref(span) => slot = self.follow(&slot, *span),
@@ -1835,6 +1839,14 @@ impl<'m, 'a> Body<'m, 'a> {
         let pointer = self.assign(&format!("load ptr, ptr {slot}"));
         self.needs_target(&pointer, span);
         pointer
+    }
+
+    /// Panics if there is no object, which only some types allow.
+    fn needs_object(&mut self, object: &str, ty: Type, span: Span) {
+        if matches!(ty, Type::Optional(_)) {
+            let is_null = self.assign(&format!("icmp eq ptr {object}, null"));
+            self.panic_if(&is_null, "the object is `null`", span);
+        }
     }
 
     fn needs_target(&mut self, pointer: &str, span: Span) {
@@ -2516,8 +2528,9 @@ impl<'m, 'a> Body<'m, 'a> {
                 return self.memory(*action, *ty, args, expr.span);
             }
             ExprKind::Address(local, path) => self.locate(&Part::new(*local, path), false),
-            ExprKind::Deref(base) if matches!(base.ty, Type::Class(_)) => {
+            ExprKind::Deref(base) if matches!(base.ty, Type::Class(_) | Type::Optional(_)) => {
                 let object = self.value(base);
+                self.needs_object(&object, base.ty, expr.span);
                 let slot = self.element(&object, expr.ty, "0");
                 let fields = self.load(&slot, expr.ty);
                 self.retain_all(&fields, expr.ty);
@@ -2772,6 +2785,7 @@ impl<'m, 'a> Body<'m, 'a> {
                         | Type::Any
                         | Type::Interface(_)
                         | Type::Class(_)
+                        | Type::Optional(_)
                 ) {
                     let equal = self.equals(&lhs, &rhs, ty);
                     self.release_all(&lhs, ty, None);
@@ -2849,6 +2863,11 @@ impl<'m, 'a> Body<'m, 'a> {
                 self.text_of(&value, operand.ty, false)
             }
             ExprKind::ToAny(list) => self.value(list),
+            ExprKind::NotNull(value) => {
+                let object = self.value(value);
+                self.needs_object(&object, value.ty, expr.span);
+                object
+            }
             ExprKind::ErrorValue(error) => {
                 let error = self.assign(&format!("load ptr, ptr %v{}", error.0));
                 let slot = self.assign(&format!("getelementptr %aion.list, ptr {error}, i64 1"));
@@ -3018,6 +3037,7 @@ impl<'m, 'a> Body<'m, 'a> {
                             | Type::Any
                             | Type::Interface(_)
                             | Type::Class(_)
+                            | Type::Optional(_)
                     ) =>
                 {
                     operand
@@ -3049,15 +3069,15 @@ impl<'m, 'a> Body<'m, 'a> {
             ));
         }
         let (kind, argument) = self.typed_argument(value, ty);
-        self.assign(
-            &if ty.is_boxed() && is_inside || matches!(ty, Type::Class(_)) {
-                format!("call ptr @aion_rt_string_from_any({argument})")
-            } else if ty == Type::String && is_inside {
-                format!("call ptr @aion_rt_string_quote({argument})")
-            } else {
-                format!("call ptr @aion_rt_string_from_{kind}({argument})")
-            },
-        )
+        self.assign(&if ty.is_boxed() && is_inside
+            || matches!(ty, Type::Class(_) | Type::Optional(_))
+        {
+            format!("call ptr @aion_rt_string_from_any({argument})")
+        } else if ty == Type::String && is_inside {
+            format!("call ptr @aion_rt_string_quote({argument})")
+        } else {
+            format!("call ptr @aion_rt_string_from_{kind}({argument})")
+        })
     }
 
     fn typed_argument(&mut self, value: &str, ty: Type) -> (&'static str, String) {
@@ -3089,7 +3109,7 @@ impl<'m, 'a> Body<'m, 'a> {
             Type::String => ("string", format!("ptr {value}")),
             Type::List(_) => ("list", format!("ptr {value}")),
             Type::Map(_) => ("map", format!("ptr {value}")),
-            Type::Error | Type::Any | Type::Interface(_) | Type::Class(_) => {
+            Type::Error | Type::Any | Type::Interface(_) | Type::Class(_) | Type::Optional(_) => {
                 ("error", format!("ptr {value}"))
             }
             Type::Pointer(_) | Type::Function(_) => ("pointer", format!("ptr {value}")),
@@ -3592,7 +3612,8 @@ fn references(program: &Program, ty: Type) -> Vec<(Vec<usize>, Reference)> {
             | Type::Error
             | Type::Any
             | Type::Interface(_)
-            | Type::Class(_) => found.push((path.clone(), Reference::List)),
+            | Type::Class(_)
+            | Type::Optional(_) => found.push((path.clone(), Reference::List)),
             Type::Struct(StructId(id)) => {
                 for (index, field) in program.structs[id].fields.iter().enumerate() {
                     path.push(index);
@@ -3614,7 +3635,7 @@ fn element_type(program: &Program, ty: Type) -> Type {
         Type::Pointer(PointerId(id)) => program.pointers[id],
         Type::Array(ArrayId(id)) => program.arrays[id].0,
         Type::View(ViewId(id)) => program.views[id],
-        Type::Class(id) => Type::Struct(id),
+        Type::Class(id) | Type::Optional(id) => Type::Struct(id),
         _ => unreachable!("only these have elements"),
     }
 }
@@ -3723,6 +3744,7 @@ fn needs_runtime(program: &Program, ty: Type) -> bool {
         | Type::Any
         | Type::Interface(_)
         | Type::Class(_)
+        | Type::Optional(_)
         | Type::Float(_) => true,
         Type::Struct(id) => {
             let fields = &program.structs[id.0].fields;
@@ -3787,7 +3809,8 @@ fn llvm_type(ty: Type) -> Cow<'static, str> {
         | Type::Error
         | Type::Any
         | Type::Interface(_)
-        | Type::Class(_) => "ptr",
+        | Type::Class(_)
+        | Type::Optional(_) => "ptr",
         Type::Struct(StructId(id)) => return Cow::Owned(format!("%struct.{id}")),
         Type::View(_) => "%aion.view",
         Type::Array(ArrayId(id)) => return Cow::Owned(format!("%array.{id}")),

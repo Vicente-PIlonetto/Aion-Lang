@@ -353,7 +353,7 @@ impl<'a> Checker<'a> {
     }
 
     fn matchable(&mut self, value: Option<hir::Expr>) -> Option<hir::Expr> {
-        let value = value?;
+        let value = self.not_null(value?);
         let is_allowed = match value.ty {
             Type::Int(_)
             | Type::Bool
@@ -363,6 +363,7 @@ impl<'a> Checker<'a> {
             | Type::Class(_) => true,
             Type::Struct(id) => self.structs[id.0].variants.is_some(),
             Type::Float(_)
+            | Type::Optional(_)
             | Type::List(_)
             | Type::Map(_)
             | Type::Pointer(_)

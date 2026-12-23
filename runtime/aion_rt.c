@@ -1692,8 +1692,10 @@ AionList *aion_rt_error(AionString *text) {
     return error;
 }
 
-/* The text of the value in an `any` that is a part of another value. Takes it over. */
+/* The text of the value in an `any` that is a part of another value, or of an object, which
+ * can be null. Takes it over. */
 AionString *aion_rt_string_from_any(AionList *value) {
+    if (value == NULL) return text_of("null");
     AionString *text = value->element->text(element_at(value, 0));
     aion_rt_list_release(value);
     return text;

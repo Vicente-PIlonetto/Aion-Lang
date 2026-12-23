@@ -220,6 +220,8 @@ pub struct TypeRef {
     pub shape: Shape,
     /// The types of the parameters of a function.
     pub params: Vec<TypeRef>,
+    /// Whether a `?` after it allows `null`.
+    pub is_optional: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -257,11 +259,11 @@ impl std::fmt::Display for TypeRef {
                 Shape::View => return write!(f, "[]{element}"),
             }
         }
-        if self.args.is_empty() {
-            return Ok(());
+        if !self.args.is_empty() {
+            let args: Vec<_> = self.args.iter().map(TypeRef::to_string).collect();
+            write!(f, "[{}]", args.join(", "))?;
         }
-        let args: Vec<_> = self.args.iter().map(TypeRef::to_string).collect();
-        write!(f, "[{}]", args.join(", "))
+        f.write_str(if self.is_optional { "?" } else { "" })
     }
 }
 
@@ -276,6 +278,7 @@ impl TypeRef {
             element: None,
             shape: Shape::Named,
             params: Vec::new(),
+            is_optional: false,
         }
     }
 

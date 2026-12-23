@@ -301,6 +301,8 @@ struct Checker<'a> {
     is_inferred: bool,
     /// Whether the current function has a `return` with a value.
     returns_value: bool,
+    /// Whether it leaves out its result type and has a `return null`.
+    returns_null: bool,
     /// The functions whose result the current one uses before it is known.
     waits_for: Vec<FunctionId>,
     /// Whether to report such uses, as they can never be resolved.
@@ -321,6 +323,13 @@ struct Checker<'a> {
     /// Whether any path leads to the current statement.
     reachable: bool,
     empty_lists: EmptyLists,
+    /// In high-level files, the variables without a written type that something gives `null`,
+    /// with the class of their other values.
+    nullable: HashMap<&'a str, StructId>,
+    /// Whether one was added since the body was last checked.
+    found_nullable: bool,
+    /// The variables whose type comes from their first value.
+    untyped: HashSet<&'a str>,
     /// For each variable with the text of an error, the one with the error itself.
     errors: Vec<(LocalId, LocalId)>,
     /// What could stand in place of `MARKER`, if that is asked for.
@@ -366,6 +375,9 @@ impl<'a> Checker<'a> {
             unresolved: Vec::new(),
             type_arguments: Vec::new(),
             empty_lists: EmptyLists::default(),
+            nullable: HashMap::new(),
+            found_nullable: false,
+            untyped: HashSet::new(),
             errors: Vec::new(),
             reported: Vec::new(),
             diagnostics: Vec::new(),
@@ -382,6 +394,7 @@ impl<'a> Checker<'a> {
             current: None,
             is_inferred: false,
             returns_value: false,
+            returns_null: false,
             waits_for: Vec::new(),
             reports_cycles: false,
             prints_text: false,
@@ -470,12 +483,14 @@ impl<'a> Checker<'a> {
         signature: &Signature,
     ) -> hir::Function {
         self.empty_lists.forget();
+        self.nullable.clear();
         let errors = self.diagnostics.len();
         let waits = self.waits_for.len();
         loop {
             let function = self.function_once(body, id, signature);
             // Each time finds the type of at least one more variable.
-            if !self.found_lists() {
+            let found = std::mem::take(&mut self.found_nullable);
+            if !self.found_lists() && !found {
                 return function;
             }
             // Forget all that depended on what was not known.
@@ -506,6 +521,7 @@ impl<'a> Checker<'a> {
         self.is_script = function.is_script;
         self.declared.clear();
         self.known.clear();
+        self.untyped.clear();
         self.locals.clear();
         self.errors.clear();
         self.function = &function.name.text;
@@ -527,6 +543,7 @@ impl<'a> Checker<'a> {
         self.current = id;
         self.is_inferred = self.is_high() && function.result.is_none() && !function.is_script;
         self.returns_value = false;
+        self.returns_null = false;
         self.skipped_return = false;
         self.has_finally = false;
         self.in_unsafe = function.is_unsafe;
@@ -1012,6 +1029,17 @@ impl<'a> Checker<'a> {
                 let name = &target.variable;
                 let known = self.known.get(name.text.as_str()).copied().flatten();
                 let mut wanted = known.map(|(_, ty)| ty);
+                if self.gives_null(&name.text, value, wanted) {
+                    return None;
+                }
+                self.untyped.insert(&name.text);
+                if let Some(id) = self.nullable.get(name.text.as_str()) {
+                    wanted = Some(Type::Optional(*id));
+                } else if let (None, ast::ExprKind::Null) = (wanted, &value.kind) {
+                    self.expr(value, None);
+                    self.declare(name, LocalKind::Var, None);
+                    return None;
+                }
                 if wanted.is_none() && self.is_untyped_list(value) {
                     wanted = self.empty_list(&name.text, value);
                     if wanted.is_none() {
@@ -1035,6 +1063,13 @@ impl<'a> Checker<'a> {
             ast::Stmt::Assign { target, op, value } => {
                 let name = target.variable.text.as_str();
                 let is_untyped = self.scope.get(name).is_some_and(|b| b.local.is_none());
+                if op.is_none() && target.steps.is_empty() {
+                    let binding = self.scope.get(name).and_then(|binding| binding.local);
+                    let ty = binding.map(|(_, ty)| ty);
+                    if self.gives_null(&target.variable.text, value, ty) {
+                        return None;
+                    }
+                }
                 if is_untyped && target.steps.is_empty() && op.is_none() {
                     if !self.is_untyped_list(value) {
                         let value = self.expr(value, None);
@@ -1095,7 +1130,10 @@ impl<'a> Checker<'a> {
             } => {
                 let span = value.span;
                 let is_inferred = self.is_inferred;
+                self.allow_null(value, None);
+                let written = value;
                 let value = self.expr(value, self.result);
+                self.allow_null(written, value.as_ref().map(|value| value.ty));
                 let value = self.infer_result(value);
                 let result = self.result?;
                 if result == Type::Void {
@@ -1104,7 +1142,7 @@ impl<'a> Checker<'a> {
                     return None;
                 }
                 let value = value?;
-                if is_inferred && value.ty != result {
+                if is_inferred && value.ty != result && !self.fits_in(value.ty, result) {
                     let (wanted, found) = (self.show(result), self.show(value.ty));
                     let help = format!(
                         "the first `return` decided the type; to choose another, \
@@ -1215,6 +1253,41 @@ impl<'a> Checker<'a> {
         self.diagnostics.push(diagnostic);
     }
 
+    /// Whether an assignment shows that a variable without a written type can be `null`, so
+    /// that the function has to be checked again with that type. `ty` is the one it has so far.
+    fn gives_null(&mut self, name: &'a str, value: &ast::Expr, ty: Option<Type>) -> bool {
+        if !self.untyped.contains(name) || self.nullable.contains_key(name) {
+            return false;
+        }
+        let class = match ty {
+            // It was `null` first.
+            None => {
+                let (errors, locals) = (self.diagnostics.len(), self.locals.len());
+                let found = self.expr(value, None).map(|value| value.ty);
+                self.diagnostics.truncate(errors);
+                self.locals.truncate(locals);
+                match found {
+                    Some(Type::Class(id) | Type::Optional(id)) => id,
+                    _ => return false,
+                }
+            }
+            Some(Type::Class(id)) => {
+                let (errors, locals) = (self.diagnostics.len(), self.locals.len());
+                let found = self.expr(value, ty).map(|value| value.ty);
+                self.diagnostics.truncate(errors);
+                self.locals.truncate(locals);
+                match found {
+                    Some(Type::Optional(_)) => id,
+                    _ => return false,
+                }
+            }
+            _ => return false,
+        };
+        self.nullable.insert(name, class);
+        self.found_nullable = true;
+        true
+    }
+
     /// Checks `a, b = b, a`.
     fn together(&mut self, statements: &'a [ast::Stmt]) -> Option<hir::Stmt> {
         for (index, statement) in statements.iter().enumerate() {
@@ -1318,6 +1391,21 @@ impl<'a> Checker<'a> {
         if self.fits_in(value.ty, wanted) {
             return Some(self.boxed(value, wanted));
         }
+        if let (Type::Class(_), hir::ExprKind::Null) = (wanted, &value.kind) {
+            let shown = self.show(wanted);
+            self.diagnostics.push(
+                Diagnostic::error(value.span, format!("a `{shown}` cannot be `null`"))
+                    .with_help(format!("write its type as `{shown}?` to allow that")),
+            );
+            return None;
+        }
+        if let Type::Optional(id) = value.ty {
+            let class = Type::Class(id);
+            if value.ty != wanted && (class == wanted || self.fits_in(class, wanted)) {
+                let value = self.not_null(value);
+                return self.expect(Some(value), Some(wanted));
+            }
+        }
         if self.is_high()
             && matches!(
                 (value.ty, wanted),
@@ -1374,6 +1462,18 @@ impl<'a> Checker<'a> {
         Some(value)
     }
 
+    /// The object that a value has if its type allows `null`. It panics if there is none.
+    fn not_null(&mut self, value: hir::Expr) -> hir::Expr {
+        let Type::Optional(id) = value.ty else {
+            return value;
+        };
+        hir::Expr {
+            span: value.span,
+            kind: hir::ExprKind::NotNull(Box::new(value)),
+            ty: Type::Class(id),
+        }
+    }
+
     /// Puts a value in an `any` or a value of an interface, with its type.
     fn boxed(&mut self, value: hir::Expr, wanted: Type) -> hir::Expr {
         let span = value.span;
@@ -1381,7 +1481,7 @@ impl<'a> Checker<'a> {
             (Type::Interface(interface), Type::Struct(id)) => {
                 self.boxed_types.insert((interface, id.0));
             }
-            (_, Type::Class(id)) => {
+            (_, Type::Class(id) | Type::Optional(id)) => {
                 // Objects know their class already.
                 if let Type::Interface(interface) = wanted {
                     for found in self.descendants(id) {
@@ -1797,6 +1897,30 @@ impl<'a> Checker<'a> {
             (ty @ Type::Interface(_), other) if is_equality && other != Type::Any => {
                 (lhs, self.expect(Some(rhs), Some(ty))?)
             }
+            (
+                Type::Class(left) | Type::Optional(left),
+                Type::Class(right) | Type::Optional(right),
+            ) if is_equality && lhs.ty != rhs.ty => {
+                let has_null = [lhs.ty, rhs.ty]
+                    .iter()
+                    .any(|ty| matches!(ty, Type::Optional(_)));
+                let ty = if has_null {
+                    Type::Optional
+                } else {
+                    Type::Class
+                };
+                let (left, right) = (ty(left), ty(right));
+                let (lhs, rhs) = if self.fits_in(lhs.ty, right) {
+                    (self.boxed(lhs, right), rhs)
+                } else {
+                    (lhs, rhs)
+                };
+                let wanted = if lhs.ty == right { right } else { left };
+                (
+                    self.expect(Some(lhs), Some(wanted))?,
+                    self.expect(Some(rhs), Some(wanted))?,
+                )
+            }
             (left @ Type::Class(_), right @ Type::Class(_)) if is_equality => {
                 if self.fits_in(left, right) {
                     (self.expect(Some(lhs), Some(right))?, rhs)
@@ -2023,7 +2147,7 @@ impl<'a> Checker<'a> {
                 None
             }
         };
-        let Some(Type::Struct(id) | Type::Class(id)) = given else {
+        let Some(Type::Struct(id) | Type::Class(id) | Type::Optional(id)) = given else {
             self.unused_arguments(args);
             return None;
         };
@@ -2146,6 +2270,7 @@ impl<'a> Checker<'a> {
                 | Type::Map(_)
                 | Type::Struct(_)
                 | Type::Class(_)
+                | Type::Optional(_)
                 | Type::Array(_)
                 | Type::View(_)
                 | Type::Any

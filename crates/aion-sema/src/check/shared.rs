@@ -323,7 +323,8 @@ impl<'a> Checker<'a> {
             | Type::Error
             | Type::Any
             | Type::Interface(_)
-            | Type::Class(_) => true,
+            | Type::Class(_)
+            | Type::Optional(_) => true,
             Type::Struct(id) => {
                 let mut fields = self.structs[id.0].fields.iter();
                 fields.any(|field| field.ty.is_some_and(|ty| self.has_objects(ty)))

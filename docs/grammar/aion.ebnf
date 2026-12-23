@@ -38,7 +38,7 @@ parameters     = parameter, { ",", parameter }, [ "," ] ;
 parameter      = identifier, ":", type, [ default ] ;
 default        = "=", expression ;    (* a number, "true", "false" or a string *)
 type           = { "*" }, plain type ;                     (* "*" only at the low level *)
-plain type     = [ identifier, "." ], identifier, [ types ]
+plain type     = [ identifier, "." ], identifier, [ types ], [ "?" ]    (* "?" only for classes *)
                | "[", type, ";", integer, "]" | "[", "]", type    (* only at the low level *)
                | "fn", [ type ], "(", [ type, { ",", type }, [ "," ] ], ")" ;    (* same *)
 struct         = [ visibility ], ( "struct" | "class" ), identifier, [ type names ], [ interfaces ], "{", { ";" },

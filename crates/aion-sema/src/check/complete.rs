@@ -225,7 +225,7 @@ impl Checker<'_> {
             return self.complete_template(id);
         }
         if let Some(ty) = self.type_before(base) {
-            if let Some(Type::Struct(id) | Type::Class(id)) = ty {
+            if let Some(Type::Struct(id) | Type::Class(id) | Type::Optional(id)) = ty {
                 self.complete_variants(id);
             }
             return;
@@ -250,7 +250,7 @@ impl Checker<'_> {
     pub(super) fn complete_value(&mut self, ty: Type, can_change: bool) {
         match ty {
             Type::Struct(id) if self.structs[id.0].variants.is_none() => self.complete_fields(id),
-            Type::Class(id) => self.complete_fields(id),
+            Type::Class(id) | Type::Optional(id) => self.complete_fields(id),
             Type::Struct(_) | Type::Interface(_) => self.complete_methods(ty),
             Type::List(id) => {
                 let element = self.lists[id.0];

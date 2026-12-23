@@ -147,7 +147,7 @@ impl Checker<'_> {
             .fields
             .iter()
             .zip(&given)
-            .filter(|(_, given)| !**given)
+            .filter(|(field, given)| !**given && !matches!(field.ty, Some(Type::Optional(_))))
             .map(|(field, _)| field.name.text.as_str())
             .collect();
         if !missing.is_empty() && !is_unnamed {
@@ -245,7 +245,7 @@ impl Checker<'_> {
                 ty: pointee,
             };
         }
-        if let Type::Class(id) = base.ty {
+        if let Type::Class(id) | Type::Optional(id) = base.ty {
             base = hir::Expr {
                 span: base.span,
                 kind: hir::ExprKind::Deref(Box::new(base)),
@@ -365,7 +365,7 @@ impl Checker<'_> {
                     if let Some(pointee) = self.pointed_struct(place.ty()) {
                         self.needs_unsafe(name.span, "using what a pointer points to");
                         place.steps.push((Step::Deref(place.span), pointee));
-                    } else if let Type::Class(id) = place.ty() {
+                    } else if let Type::Class(id) | Type::Optional(id) = place.ty() {
                         place
                             .steps
                             .push((Step::Deref(place.span), Type::Struct(id)));

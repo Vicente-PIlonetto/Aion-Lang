@@ -50,6 +50,7 @@ impl Checker<'_> {
             | Type::Any
             | Type::Interface(_)
             | Type::Class(_)
+            | Type::Optional(_)
             | Type::Void => false,
         }
     }
@@ -107,7 +108,8 @@ impl Checker<'_> {
     pub(super) fn goes_through_pointer(&self, mut ty: Type, steps: &[StepRef]) -> bool {
         for step in steps {
             ty = match (step, ty) {
-                (_, Type::Pointer(_) | Type::Class(_)) | (StepRef::Index(_), Type::View(_)) => {
+                (_, Type::Pointer(_) | Type::Class(_) | Type::Optional(_))
+                | (StepRef::Index(_), Type::View(_)) => {
                     return true;
                 }
                 (StepRef::Index(_), Type::Array(id)) => self.arrays[id.0].0,
@@ -177,13 +179,23 @@ impl Checker<'_> {
             Some(ty @ (Type::Pointer(_) | Type::Function(_))) => {
                 return Some((hir::ExprKind::Null, ty));
             }
+            Some(Type::Class(id) | Type::Optional(id)) => {
+                return Some((hir::ExprKind::Null, Type::Optional(id)));
+            }
             Some(ty) => {
                 let ty = self.show(ty);
                 self.error(span, format!("expected `{ty}`, found `null`"));
             }
+            // The versions of the function for each type can know more.
+            None if self.current.is_none() && !self.is_low() => {}
             None => self.diagnostics.push(
-                Diagnostic::error(span, "nothing tells the type of this `null`")
-                    .with_help("write it, as in `null as *u8`"),
+                Diagnostic::error(span, "nothing tells the type of this `null`").with_help(
+                    if self.is_low() {
+                        "write it, as in `null as *u8`"
+                    } else {
+                        "write it where the variable is declared, as in `node: Node? = null`"
+                    },
+                ),
             ),
         }
         None

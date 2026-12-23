@@ -442,6 +442,7 @@ impl<'a> Lexer<'a> {
             ("|", TokenKind::Pipe),
             ("^", TokenKind::Caret),
             ("~", TokenKind::Tilde),
+            ("?", TokenKind::Question),
             ("(", TokenKind::LParen),
             (")", TokenKind::RParen),
             ("[", TokenKind::LBracket),

@@ -296,7 +296,27 @@ impl Checker<'_> {
         self.result
     }
 
+    /// Lets the current function give `null` if one of its `return` does and it leaves out its
+    /// result type.
+    pub(super) fn allow_null(&mut self, value: &ast::Expr, found: Option<Type>) {
+        if !self.is_inferred {
+            return;
+        }
+        let is_null = matches!(value.kind, ast::ExprKind::Null);
+        self.returns_null |= is_null;
+        if let (Some(Type::Class(id)), true) = (
+            self.result,
+            is_null || matches!(found, Some(Type::Optional(_))),
+        ) {
+            self.set_result(Type::Optional(id));
+        }
+    }
+
     fn set_result(&mut self, ty: Type) {
+        let ty = match ty {
+            Type::Class(id) if self.returns_null => Type::Optional(id),
+            _ => ty,
+        };
         self.result = Some(ty);
         if let Some(id) = self.current {
             let signature = &mut self.signatures[id.0];
@@ -313,7 +333,8 @@ impl Checker<'_> {
         let Some(result) = self.result.filter(|_| self.is_inferred) else {
             return;
         };
-        let (Type::Struct(id) | Type::Class(id)) = self.innermost(result) else {
+        let (Type::Struct(id) | Type::Class(id) | Type::Optional(id)) = self.innermost(result)
+        else {
             return;
         };
         let found = &self.structs[id.0];

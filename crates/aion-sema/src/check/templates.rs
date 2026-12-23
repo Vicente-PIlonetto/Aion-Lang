@@ -183,7 +183,9 @@ impl<'a> Checker<'a> {
     /// How many names of types a type has in it.
     fn weight(&self, ty: Type) -> usize {
         let inner = match ty {
-            Type::Struct(id) | Type::Class(id) => return self.structs[id.0].weight,
+            Type::Struct(id) | Type::Class(id) | Type::Optional(id) => {
+                return self.structs[id.0].weight;
+            }
             Type::Map(id) => self.maps[id.0].1,
             Type::List(id) => self.lists[id.0],
             Type::Pointer(id) => self.pointers[id.0],
@@ -427,6 +429,10 @@ impl<'a> Checker<'a> {
         let is_alone = written.module.is_none() && written.args.is_empty();
         let position = names.iter().position(|name| name.text == written.name.text);
         if let (true, Some(position)) = (is_alone, position) {
+            let ty = match ty {
+                Type::Optional(id) if written.is_optional => Type::Class(id),
+                _ => ty,
+            };
             found[position].get_or_insert(ty);
             return;
         }
@@ -454,7 +460,7 @@ impl<'a> Checker<'a> {
                 let (key, value) = self.maps[id.0];
                 (written.args.iter().collect(), vec![key, value])
             }
-            (ast::Shape::Named, Type::Struct(id) | Type::Class(id))
+            (ast::Shape::Named, Type::Struct(id) | Type::Class(id) | Type::Optional(id))
                 if self.structs[id.0].name.text == written.name.text =>
             {
                 let types = self.structs[id.0].arguments.clone();
@@ -470,7 +476,7 @@ impl<'a> Checker<'a> {
     /// The version that the place of a call calls for, if it is of this template.
     fn wanted_version(&self, id: TemplateId, wanted: Option<Type>) -> Option<StructId> {
         match wanted {
-            Some(Type::Struct(version) | Type::Class(version))
+            Some(Type::Struct(version) | Type::Class(version) | Type::Optional(version))
                 if self.structs[version.0].template == Some(id) =>
             {
                 Some(version)

@@ -1217,7 +1217,6 @@ fn pointers_are_only_for_the_low_level() {
         ("let a: *u8 = 1", "pointers exist only in low-level files"),
         ("f(&a)", "pointers exist only in low-level files"),
         ("*a = 1", "pointers exist only in low-level files"),
-        ("f(null)", "`null` exists only in low-level files"),
         ("unsafe { }", "`unsafe` exists only in low-level files"),
         ("defer f()", "`defer` exists only in low-level files"),
     ] {

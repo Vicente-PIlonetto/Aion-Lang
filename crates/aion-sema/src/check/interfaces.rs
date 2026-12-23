@@ -227,6 +227,15 @@ impl<'a> Checker<'a> {
 
     /// Whether a value can become one of an `any` or interface.
     pub(super) fn fits_in(&self, ty: Type, wanted: Type) -> bool {
+        match (ty, wanted) {
+            (Type::Class(own) | Type::Optional(own), Type::Optional(id)) => {
+                let is_class = matches!(ty, Type::Class(_));
+                return is_class && own == id || self.fits_in(Type::Class(own), Type::Class(id));
+            }
+            // First it has to be found out that it is not `null`.
+            (Type::Optional(_), _) => return false,
+            _ => {}
+        }
         if let (Type::Class(_), Some(base)) = (ty, self.base_of(ty)) {
             if base == wanted || self.fits_in(base, wanted) {
                 return true;

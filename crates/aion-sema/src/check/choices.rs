@@ -71,6 +71,7 @@ impl<'a> Checker<'a> {
                 expr(ExprKind::Length(Box::new(value)), Type::INT),
                 expr(ExprKind::Int(0), Type::INT),
             ),
+            Type::Optional(_) => (value, expr(ExprKind::Null, ty)),
             _ => return Some(value),
         };
         let kind = ExprKind::Compare(CompareOp::Ne, Box::new(value), Box::new(zero));

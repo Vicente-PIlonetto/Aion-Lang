@@ -699,7 +699,7 @@ impl<'a> Checker<'a> {
             self.reject_private(ty, part, user);
         }
         let (found, is_public, noun) = match ty.map(|ty| self.innermost(ty)) {
-            Some(Type::Struct(id) | Type::Class(id)) => {
+            Some(Type::Struct(id) | Type::Class(id) | Type::Optional(id)) => {
                 let found = &self.structs[id.0];
                 (found.name, found.is_public, found.noun())
             }
@@ -723,7 +723,21 @@ impl<'a> Checker<'a> {
 
     pub(super) fn resolve_type(&mut self, ty: &ast::TypeRef) -> Option<Type> {
         if ty.pointers == 0 {
-            return self.resolve_direct(ty);
+            let found = self.resolve_direct(ty)?;
+            return match found {
+                Type::Class(id) if ty.is_optional => Some(Type::Optional(id)),
+                Type::Optional(_) => Some(found),
+                _ if ty.is_optional => {
+                    let shown = self.show(found);
+                    let message = format!("`{shown}` cannot be `null`");
+                    self.diagnostics.push(
+                        Diagnostic::error(ty.name.span, message)
+                            .with_help("only objects of classes can, so remove the `?`"),
+                    );
+                    None
+                }
+                _ => Some(found),
+            };
         }
         let mut found = self.value_type(&ast::TypeRef {
             pointers: 0,
@@ -917,6 +931,7 @@ impl<'a> Checker<'a> {
                 let params: Vec<_> = params.iter().map(|ty| self.show(*ty)).collect();
                 format!("fn{result}({})", params.join(", "))
             }
+            Type::Optional(id) => format!("{}?", self.show(Type::Class(id))),
             Type::Struct(id) | Type::Class(id) => {
                 let found = &self.structs[id.0];
                 let mut shown = found.name.text.clone();
