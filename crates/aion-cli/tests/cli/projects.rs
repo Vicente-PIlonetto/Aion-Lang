@@ -44,13 +44,13 @@ fn a_project_needs_no_file() {
         "{}",
         stderr(&wrong)
     );
-    fs::write(app.join("aion.toml"), "[package]\nversion = \"1\"\n").unwrap();
+    fs::write(app.join("aion.toml"), "[package]\nspeed = \"1\"\n").unwrap();
     for command in ["run", "build", "check"] {
         let out = aion(&app, &[command]);
         assert_eq!(out.status.code(), Some(1));
         assert_eq!(
             stderr(&out),
-            "error: `aion.toml`: line 2: unknown key `version`; there are `name` and `main`\n"
+            "error: `aion.toml`: line 2: unknown key `speed`; there are `name`, `version`, `main` and `lib`\n"
         );
     }
 }

@@ -13,7 +13,8 @@ The words after "```aion" say what an example is:
   error         a program the compiler must reject
   panic         a program that must panic
   test          a file whose tests pass, and `failing` one with a test that fails
-  file=NAME     one file of a program; the first is the main one. A block "```c" can be one too
+  file=NAME     one file of a program; the first is the main one. A block of another
+                language, such as "```c" or "```toml", can be one too
   from=PATH     the program in a file of the repository. The block itself is empty
   predict       a program whose result the reader has to guess
   solution      the answer to an exercise, hidden until the reader asks for it
@@ -53,7 +54,7 @@ LESSONS = ["first-program", "variables", "numbers", "strings", "functions", "con
            "generics", "any", "reflection", "modules", "errors", "testing", "threads"]
 DOCS = [
     ("Start here", ["install", "levels"]),
-    ("Reference", ["command-line", "editors", "grammar"]),
+    ("Reference", ["packages", "command-line", "editors", "grammar"]),
     ("The project", ["name", "branding", "roadmap", "changelog", "decisions"]),
 ]
 # Activities, and programs to read.
@@ -136,16 +137,16 @@ def check_examples(path, bless):
     files = []
     for index, block in enumerate(blocks):
         info, code = block[1].split(), block[2]
-        is_c = info[:1] == ["c"] and files
-        if not is_c and info[:1] != ["aion"]:
+        is_other = info[:1] != ["aion"]
+        if is_other and not (files and info[1:] and info[1].startswith("file=")):
             continue
         kind = info[1] if len(info) > 1 else ""
         following = blocks[index + 1] if index + 1 < len(blocks) else None
         if kind.startswith("file="):
             files.append((kind.removeprefix("file="), code))
-            if following and re.match(r"(aion|c) file=", following[1]):
+            if following and re.match(r"\w+ file=", following[1]):
                 continue
-            if is_c:
+            if is_other:
                 code = files[0][1]
         elif kind.startswith("from="):
             code = (ROOT / kind.removeprefix("from=")).read_text(encoding="utf-8")

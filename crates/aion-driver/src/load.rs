@@ -11,7 +11,7 @@ use aion_diagnostics::{Diagnostic, SourceFile};
 use aion_lexer::TokenKind;
 use aion_sema::Module;
 
-use crate::{Error, Problem};
+use crate::{Error, Imports, Package, Problem};
 
 /// The modules of the standard library, which are part of the compiler.
 pub const LIBRARY: [(&str, &str); 12] = [
@@ -96,10 +96,9 @@ pub fn whole_path(path: &Path) -> PathBuf {
 }
 
 /// Loads a program from its main file.
-/// They start from `root`, or else from where the file is.
-pub fn load(input: &Path, root: Option<&Path>, open: &OpenFiles) -> Result<Loaded, Error> {
+pub fn load(input: &Path, imports: &Imports, open: &OpenFiles) -> Result<Loaded, Error> {
     let text = open.read_main(input)?;
-    let loader = load_all(input, root, text, open, false);
+    let loader = load_all(input, imports, text, open, false);
     if loader.diagnostics.is_empty() {
         Ok(loader.loaded)
     } else {
@@ -122,15 +121,15 @@ pub fn parse_text(input: &Path, text: String) -> Result<ast::Program, Error> {
 }
 
 /// Loads what can be understood of a program that may have errors. Also returns the
-/// directory import paths start from.
+/// project, with the folder that imports start from.
 pub fn load_partly(
     input: &Path,
-    root: Option<&Path>,
+    imports: &Imports,
     text: String,
     open: &OpenFiles,
-) -> (PathBuf, Loaded) {
-    let loader = load_all(input, root, text, open, true);
-    (loader.root, loader.loaded)
+) -> (Package, Loaded) {
+    let mut loader = load_all(input, imports, text, open, true);
+    (loader.packages.swap_remove(0), loader.loaded)
 }
 
 /// Reads the main file of a program.
@@ -145,15 +144,20 @@ fn read_main(input: &Path) -> Result<String, Error> {
 
 fn load_all<'a>(
     input: &Path,
-    root: Option<&Path>,
+    imports: &Imports,
     text: String,
     open: &'a OpenFiles,
     skips_errors: bool,
 ) -> Loader<'a> {
+    let mut packages = imports.packages.clone();
+    if packages.is_empty() {
+        packages.push(Package::default());
+    }
     let mut loader = Loader {
         open,
         skips_errors,
-        root: PathBuf::new(),
+        packages,
+        owners: Vec::new(),
         loaded: Loaded {
             sources: Vec::new(),
             modules: Vec::new(),
@@ -163,12 +167,12 @@ fn load_all<'a>(
         uses_builtins: HashSet::new(),
         diagnostics: Vec::new(),
     };
-    loader.add_main(input, root, text);
+    loader.add_main(input, imports.root.as_deref(), text);
 
     let mut next = 0;
     while next < loader.loaded.modules.len() {
         let mut imports = loader.loaded.modules[next].program.imports.clone();
-        imports.retain(|import| match loader.import(&import.path) {
+        imports.retain(|import| match loader.import(next, &import.path) {
             Ok(index) => {
                 loader.loaded.modules[next].imports.push(index);
                 true
@@ -212,11 +216,14 @@ struct Loader<'a> {
     open: &'a OpenFiles,
     /// Whether to keep what is right in a file that has errors.
     skips_errors: bool,
-    /// The directory import paths start from.
-    root: PathBuf,
+    /// The project comes first.
+    packages: Vec<Package>,
+    /// The index of the package that each module belongs to.
+    owners: Vec<usize>,
     loaded: Loaded,
-    /// The index of each module by name.
-    indices: HashMap<String, usize>,
+    /// The index of each module by its package and its name there. The modules of the library
+    /// count as part of the project, which cannot have one called `std`.
+    indices: HashMap<(usize, String), usize>,
     /// The high-level files that seem to call methods of strings.
     uses_methods: HashSet<usize>,
     /// The high-level files that seem to call built-in functions written in AION.
@@ -226,15 +233,15 @@ struct Loader<'a> {
 
 impl Loader<'_> {
     fn add_main(&mut self, input: &Path, root: Option<&Path>, text: String) {
-        let index = self.add(input, String::new(), text);
+        let index = self.add(input, 0, String::new(), text);
         if let Some(root) = root {
             let name = name_from(root, input).unwrap_or_else(|| {
                 // No import can lead to a file outside, whatever its name is.
                 format!("/{}", input.display())
             });
-            self.root = root.to_path_buf();
+            self.packages[0].root = root.to_path_buf();
             self.loaded.modules[index].name.clone_from(&name);
-            self.indices.insert(name, index);
+            self.indices.insert((0, name), index);
             return;
         }
         let program = &self.loaded.modules[index].program;
@@ -272,14 +279,14 @@ impl Loader<'_> {
                 ));
             }
         }
-        self.root = root;
+        self.packages[0].root = root;
         self.loaded.modules[index].name.clone_from(&name);
-        self.indices.insert(name, index);
+        self.indices.insert((0, name), index);
     }
 
     /// The same for a module of the library that is there.
     fn add_library(&mut self, name: &'static str) -> usize {
-        if let Some(index) = self.indices.get(name) {
+        if let Some(index) = self.indices.get(&(0, name.to_string())) {
             return *index;
         }
         let (name, text) = LIBRARY
@@ -291,18 +298,19 @@ impl Loader<'_> {
 
     fn add_known(&mut self, name: &str, text: &str) -> usize {
         let file = PathBuf::from(format!("{}.aion", name.replace('.', "/")));
-        let index = self.add(&file, name.to_string(), text.to_string());
-        self.indices.insert(name.to_string(), index);
+        let index = self.add(&file, 0, name.to_string(), text.to_string());
+        self.indices.insert((0, name.to_string()), index);
         index
     }
 
-    /// Returns the index of a module, which is loaded if it was not yet.
-    fn import(&mut self, path: &ast::Path) -> Result<usize, Diagnostic> {
-        let name = path.to_string();
-        if let Some(index) = self.indices.get(&name) {
-            return Ok(*index);
-        }
+    /// Returns the index of the module that an import in another one leads to. It is loaded if
+    /// it was not yet.
+    fn import(&mut self, from: usize, path: &ast::Path) -> Result<usize, Diagnostic> {
         if is_library(path) {
+            let name = path.to_string();
+            if let Some(index) = self.indices.get(&(0, name.clone())) {
+                return Ok(*index);
+            }
             let Some(&(name, text)) = LIBRARY
                 .iter()
                 .find(|(known, _)| *known == name && name != aion_sema::BUILTINS)
@@ -320,9 +328,61 @@ impl Loader<'_> {
             };
             return Ok(self.add_known(name, text));
         }
-        let file = self.root.join(file_of(path));
-        let open = self.open.get(&file).cloned();
-        let text = open.map_or_else(|| read(&file), Ok);
+        let owner = self.owners[from];
+        let Some(package) = self.packages[owner]
+            .dependencies
+            .get(&path.segments[0].text)
+        else {
+            let file = self.packages[owner].root.join(file_of(path));
+            return self.import_file(owner, &path.to_string(), &file, path);
+        };
+        let own = self.packages[owner].root.join(file_of(path));
+        let first = &path.segments[0].text;
+        if self.open.get(&own).is_some() || own.is_file() {
+            return Err(Diagnostic::error(
+                path.span,
+                format!("`{first}` is both a package and a module of this project"),
+            )
+            .with_help("give the dependency another name in `aion.toml`"));
+        }
+        let package = match package {
+            Ok(package) => *package,
+            Err(message) => return Err(Diagnostic::error(path.span, message.clone())),
+        };
+        let found = &self.packages[package];
+        let names = path.segments[1..].iter().map(|name| name.text.as_str());
+        let inside = names.collect::<Vec<_>>().join(".");
+        if !inside.is_empty() {
+            let file = found.root.join(file_named(&inside));
+            if self.open.get(&file).is_none() && !file.is_file() {
+                let message = format!("package `{first}` has no module `{inside}`");
+                return Err(Diagnostic::error(path.span, message));
+            }
+            return self.import_file(package, &inside, &file, path);
+        }
+        let Some(file) = found.lib.clone() else {
+            let message = format!("package `{first}` is a program, so it cannot be imported");
+            return Err(Diagnostic::error(path.span, message)
+                .with_help("a library names its file in `lib`, in its `aion.toml`"));
+        };
+        let name = name_from(&found.root, &file).unwrap_or_else(|| file.display().to_string());
+        self.import_file(package, &name, &file, path)
+    }
+
+    /// The same for a file of a package, whose name starts from the root of the package.
+    fn import_file(
+        &mut self,
+        owner: usize,
+        name: &str,
+        file: &Path,
+        path: &ast::Path,
+    ) -> Result<usize, Diagnostic> {
+        let key = (owner, name.to_string());
+        if let Some(index) = self.indices.get(&key) {
+            return Ok(*index);
+        }
+        let open = self.open.get(file).cloned();
+        let text = open.map_or_else(|| read(file), Ok);
         let text = text.map_err(|problem| match problem {
             Unreadable::Io(e) if e.kind() == ErrorKind::NotFound => {
                 Diagnostic::error(path.span, format!("cannot find module `{name}`"))
@@ -336,7 +396,7 @@ impl Loader<'_> {
                 format!("`{}` is not valid UTF-8", file.display()),
             ),
         })?;
-        if let Some(actual) = other_case(&file, path) {
+        if let Some(actual) = other_case(file, name) {
             return Err(Diagnostic::error(
                 path.span,
                 format!("module `{name}` does not match the case of `{actual}`"),
@@ -344,7 +404,15 @@ impl Loader<'_> {
             .with_help("some systems tell upper and lower case apart, so the names must agree"));
         }
 
-        let index = self.add(&file, name.clone(), text);
+        let package = &self.packages[owner];
+        let shown = if owner == 0 {
+            name.to_string()
+        } else if package.lib.as_deref() == Some(file) {
+            package.name.clone()
+        } else {
+            format!("{}.{name}", package.name)
+        };
+        let index = self.add(file, owner, shown, text);
         if let Some(namespace) = &self.loaded.modules[index].program.namespace {
             let declared = namespace.to_string();
             if declared != name {
@@ -360,16 +428,16 @@ impl Loader<'_> {
                 ));
             }
         }
-        self.indices.insert(name, index);
+        self.indices.insert(key, index);
         Ok(index)
     }
 
     /// Parses a file. If that fails, the module is left empty, so that the other
     /// files can still be parsed.
-    fn add(&mut self, path: &Path, name: String, text: String) -> usize {
+    fn add(&mut self, path: &Path, owner: usize, name: String, text: String) -> usize {
         let index = self.loaded.modules.len();
         let source = SourceFile::new(path.display().to_string(), text);
-        let is_library = LIBRARY.iter().any(|(known, _)| *known == name);
+        let is_library = owner == 0 && LIBRARY.iter().any(|(known, _)| *known == name);
         let program = if self.skips_errors && !is_library {
             let lexed = aion_lexer::lex(source.text());
             aion_parser::parse_partly(&lexed.tokens, lexed.level)
@@ -386,6 +454,7 @@ impl Loader<'_> {
         if !is_library && calls_builtins(source.text()) {
             self.uses_builtins.insert(index);
         }
+        self.owners.push(owner);
         self.loaded.sources.push(source);
         self.loaded.modules.push(Module {
             name,
@@ -471,7 +540,11 @@ fn name_from(root: &Path, file: &Path) -> Option<String> {
 
 /// Where a module is, relative to the root: `a.b` is `a/b.aion`.
 fn file_of(module: &ast::Path) -> PathBuf {
-    let mut path: PathBuf = module.segments.iter().map(|name| &name.text).collect();
+    file_named(&module.to_string())
+}
+
+fn file_named(module: &str) -> PathBuf {
+    let mut path: PathBuf = module.split('.').collect();
     path.set_extension("aion");
     path
 }
@@ -498,8 +571,8 @@ fn root_of(file: &Path, namespace: &ast::Path) -> Option<PathBuf> {
 
 /// The real name of a module's file if it differs from the import only in case,
 /// which some file systems ignore.
-fn other_case(file: &Path, module: &ast::Path) -> Option<String> {
-    let wanted = file_of(module);
+fn other_case(file: &Path, module: &str) -> Option<String> {
+    let wanted = file_named(module);
     let real = file.canonicalize().ok()?;
     let skipped = real
         .components()

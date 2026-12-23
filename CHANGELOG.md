@@ -9,6 +9,10 @@
 - `aion test` runs the functions whose names start with `test_`, each in a process of its own.
 - `aion fmt` writes files with the usual spaces and indentation, and `aion fmt --check` finds those that need it
   (ADR 0057). The VS Code extension uses it for *Format Document*.
+- Packages: a project can use others, from folders or Git repositories, with `[dependencies]` in `aion.toml`. `aion add`
+  and `aion remove` change them, `aion fetch` downloads them, and `aion.lock` keeps their commits (ADR 0059).
+- `aion new --lib` makes a library, which other projects import by its name.
+- `aion.toml` lists the C files and Rust crates of a project, and AION builds what changed. `aion clean` deletes it.
 - `aion lsp`, a language server for any editor: errors, suggestions, types on hover, definitions, references, an
   outline and formatting (ADR 0058). The VS Code extension now uses it for all of these.
 - `switch` at all levels, `do` with its `while` at the end, and names for loops that `break` and `continue` can use

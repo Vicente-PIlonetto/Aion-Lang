@@ -3,7 +3,7 @@
 use std::io::{self, BufRead, Read, Write};
 use std::sync::mpsc::Sender;
 
-use crate::json::Json;
+use aion_driver::json::Json;
 
 #[derive(Debug, PartialEq)]
 pub enum Incoming {

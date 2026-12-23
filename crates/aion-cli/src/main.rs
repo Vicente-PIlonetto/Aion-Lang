@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use aion_driver::{CheckOptions, Kind, OpenFiles, Profile, Target};
+use project::Start;
 
 const HELP: &str = "\
 The AION compiler
@@ -27,6 +28,12 @@ Usage:
   aion fmt [paths] [--check]      Write files with the usual spaces and indentation
   aion init [folder]              Make a project here, or in this folder
   aion new <folder>               Make a project in a new folder
+  aion add <folder or address>    Use a package, from a folder or a Git repository
+           [--name <name>] [--tag <tag> | --branch <branch> | --rev <commit>]
+           [--allow-build]
+  aion remove <name>              Stop using a package
+  aion fetch [--update]           Download the packages, or look for newer ones
+  aion clean                      Delete what was built
   aion complete <file> --at <line>:<column> [--stdin]
                                   List what fits there, for editors
   aion lsp                        Start the language server, which editors talk to
@@ -46,7 +53,9 @@ Options:
   --check         For update: only say whether there is a newer version. For fmt: only say which
                   files would change, and fail if any would
   --level <name>  For init and new: high, medium or low (default: high)
-  --name <name>   For init and new: the name of the project (default: that of the folder)
+  --lib           For init and new: a library, which other projects can use
+  --name <name>   For init and new: the name of the project (default: that of the folder).
+                  For add: the name to import the package by (default: its own)
   --no-git        For init and new: do not start a Git repository
   --module        For check: the file needs no `main`
   --stdin         For check and complete: read the text of the file from standard input. For fmt:
@@ -65,9 +74,7 @@ Environment:
 
 /// Commands of the planned tool. Naming them gives a better error than
 /// "unknown command".
-const PLANNED: &[&str] = &[
-    "bench", "lint", "add", "remove", "doc", "repl", "debug", "publish", "clean",
-];
+const PLANNED: &[&str] = &["bench", "lint", "doc", "repl", "debug", "publish"];
 
 enum Command {
     Welcome,
@@ -78,6 +85,12 @@ enum Command {
     Help,
     Version,
     CreateProject(project::Plan),
+    AddPackage(aion_packages::Addition),
+    RemovePackage(String),
+    Fetch {
+        updates: bool,
+    },
+    Clean,
     /// The project of this folder cannot be used, for this reason.
     BrokenProject(String),
     Build {
@@ -204,7 +217,7 @@ fn run_cli() -> ExitCode {
 /// Answers an editor through the standard input and output.
 fn serve() -> Result<ExitCode, aion_driver::Error> {
     let workspace = aion_server::Workspace {
-        root: project::root_for,
+        imports: project::imports_now,
         files: project::files_for,
     };
     match aion_server::serve(std::io::stdin(), std::io::stdout(), workspace) {
@@ -240,6 +253,7 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
                 _ => rest.split_at(rest.len().min(1)),
             };
             Ok(match find_input(input)? {
+                Ok(source) if source.is_library => Command::BrokenProject(no_program(&source.name)),
                 Ok(source) => Command::Run {
                     input: source.input,
                     args: args.to_vec(),
@@ -260,6 +274,16 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
             [.., extra] => Err(format!("unexpected argument `{extra}`")),
         },
         "about" => alone(rest, Command::About),
+        "add" => parse_add(rest),
+        "remove" => match rest {
+            [name] if !name.starts_with('-') => Ok(Command::RemovePackage(name.clone())),
+            _ => Err("`aion remove` needs the name of one dependency".to_string()),
+        },
+        "fetch" => match rest {
+            [option] if option == "--update" => Ok(Command::Fetch { updates: true }),
+            _ => alone(rest, Command::Fetch { updates: false }),
+        },
+        "clean" => alone(rest, Command::Clean),
         "lsp" => match rest {
             // Some editors always add it.
             [option] if option == "--stdio" => Ok(Command::Serve),
@@ -307,7 +331,7 @@ fn parse_check(args: &[String]) -> Result<Command, String> {
     Ok(match find_input(&positional)? {
         Ok(source) => Command::Check {
             input: source.input,
-            is_module,
+            is_module: is_module || source.is_library,
             input_has,
             is_json,
             target,
@@ -383,7 +407,7 @@ fn or_project(paths: Vec<PathBuf>) -> Result<Result<Vec<PathBuf>, String>, Strin
     }
     match project::find() {
         Ok(Some(found)) => {
-            let mut paths = vec![found.source().to_path_buf(), found.tests()];
+            let mut paths = vec![found.source(), found.tests()];
             // Few projects have both at first.
             paths.retain(|path| path.as_os_str().is_empty() || path.exists());
             Ok(Ok(paths))
@@ -402,6 +426,7 @@ fn parse_project(args: &[String], is_new: bool) -> Result<Command, String> {
         is_new,
         name: None,
         level: "high".to_string(),
+        is_library: false,
         uses_git: true,
     };
     let mut chosen = None;
@@ -420,6 +445,7 @@ fn parse_project(args: &[String], is_new: bool) -> Result<Command, String> {
                 }
                 set(&mut chosen, "--level", level.to_string())?;
             }
+            "--lib" => plan.is_library = true,
             "--no-git" => plan.uses_git = false,
             _ => positional.push(arg.clone()),
         }
@@ -433,6 +459,47 @@ fn parse_project(args: &[String], is_new: bool) -> Result<Command, String> {
         return Err("`aion new` needs the name of a folder".to_string());
     }
     Ok(Command::CreateProject(plan))
+}
+
+fn parse_add(args: &[String]) -> Result<Command, String> {
+    let (mut name, mut tag, mut branch, mut rev) = (None, None, None, None);
+    let mut allows_build = false;
+    let mut positional = Vec::new();
+    let mut args = args.iter();
+    while let Some(arg) = args.next() {
+        let place = match arg.as_str() {
+            "--name" => &mut name,
+            "--tag" => &mut tag,
+            "--branch" => &mut branch,
+            "--rev" => &mut rev,
+            "--allow-build" => {
+                allows_build = true;
+                continue;
+            }
+            option if option.starts_with('-') => {
+                return Err(format!("unknown option `{option}`"));
+            }
+            _ => {
+                positional.push(arg.clone());
+                continue;
+            }
+        };
+        let value = args
+            .next()
+            .ok_or_else(|| format!("`{arg}` needs a value"))?;
+        set(place, arg, value.clone())?;
+    }
+    let [place] = positional.as_slice() else {
+        return Err("`aion add` needs one folder or address of a repository".to_string());
+    };
+    Ok(Command::AddPackage(aion_packages::Addition {
+        place: place.clone(),
+        name,
+        tag,
+        branch,
+        rev,
+        allows_build,
+    }))
 }
 
 fn parse_target(name: Option<&String>) -> Result<Target, String> {
@@ -517,6 +584,9 @@ fn parse_build(args: &[String]) -> Result<Command, String> {
         (false, Some(target)) => Kind::Bare(target),
         (false, None) => Kind::Program,
     };
+    if source.is_library && kind == Kind::Program {
+        return Ok(Command::BrokenProject(no_program(&source.name)));
+    }
     match (emit_llvm, output) {
         (true, Some(_)) => Err("`-o` cannot be combined with `--emit-llvm`".to_string()),
         (true, None) => Ok(Command::EmitLlvm { input, kind }),
@@ -534,6 +604,8 @@ struct Source {
     input: PathBuf,
     root: PathBuf,
     name: OsString,
+    /// Whether it is a project for others to import, which has no program.
+    is_library: bool,
 }
 
 /// The file that was given or, without one, that of the project. The inner error is for a
@@ -543,22 +615,38 @@ fn find_input(args: &[String]) -> Result<Result<Source, String>, String> {
         let input = only_input(args)?;
         return Ok(Ok(Source {
             root: PathBuf::new(),
+            is_library: false,
             name: input.file_stem().unwrap_or_default().to_os_string(),
             input,
         }));
     }
     match project::find() {
-        Ok(Some(found)) => Ok(Ok(Source {
-            input: found.main,
-            root: found.root,
-            name: found.name.into(),
-        })),
+        Ok(Some(found)) => {
+            let main = found.main();
+            let is_library = main.is_none();
+            Ok(match main.or_else(|| found.lib()) {
+                Some(input) => Ok(Source {
+                    input,
+                    root: found.root,
+                    name: found.manifest.name.into(),
+                    is_library,
+                }),
+                None => Err("this project has no `main`".to_string()),
+            })
+        }
         Ok(None) => Err(
             "missing source file, and this folder is not in a project (`aion init` makes one)"
                 .to_string(),
         ),
         Err(message) => Ok(Err(message)),
     }
+}
+
+fn no_program(name: &OsStr) -> String {
+    format!(
+        "`{}` is a library, so there is no program to build or run; try `aion test` or `aion check`",
+        name.to_string_lossy()
+    )
 }
 
 fn only_input(args: &[String]) -> Result<PathBuf, String> {
@@ -591,9 +679,11 @@ fn execute(command: Command) -> ExitCode {
         Command::Update { only_check } => update::update(only_check)
             .map(|()| ExitCode::SUCCESS)
             .map_err(aion_driver::Error::Environment),
-        Command::CreateProject(plan) => project::create(&plan)
-            .map(|text| write_stdout(&text))
-            .map_err(aion_driver::Error::Environment),
+        Command::CreateProject(plan) => about_project(project::create(&plan)),
+        Command::AddPackage(wanted) => about_project(project::add(wanted)),
+        Command::RemovePackage(name) => about_project(project::remove(&name)),
+        Command::Fetch { updates } => about_project(project::fetch(updates)),
+        Command::Clean => about_project(project::clean()),
         Command::BrokenProject(message) => Err(aion_driver::Error::Environment(message)),
         Command::Help => Ok(write_stdout(HELP)),
         Command::Version => Ok(write_stdout(concat!(
@@ -608,9 +698,15 @@ fn execute(command: Command) -> ExitCode {
             is_json,
             target,
         } => input_has.read(&input).and_then(|open| {
+            // Editors ask with `--json`, and should not wait for a download.
+            let imports = if is_json {
+                project::imports_now(&input)
+            } else {
+                project::imports(&input, Start::Project)?
+            };
             let options = CheckOptions {
                 open,
-                root: project::root_for(&input),
+                imports,
                 is_module,
                 target,
             };
@@ -626,28 +722,43 @@ fn execute(command: Command) -> ExitCode {
         Command::Test(plan) => testing::run(&plan),
         Command::Format(plan) => format::run(&plan),
         Command::EmitLlvm { input, kind } => {
-            aion_driver::emit_llvm(&input, &OpenFiles::default(), kind).map(|ir| write_stdout(&ir))
+            project::imports(&input, Start::File).and_then(|imports| {
+                let open = OpenFiles::default();
+                let ir = aion_driver::emit_llvm(&input, &imports, &open, kind)?;
+                Ok(write_stdout(&ir))
+            })
         }
         Command::Build {
             input,
             output,
             kind,
             profile,
-        } => aion_driver::build(&input, &output, kind, profile).map(|()| {
+        } => project::parts(&input, Start::File, kind, profile).and_then(|parts| {
+            aion_driver::build(&input, &parts, &output, kind, profile)?;
             eprintln!("Built {}", output.display());
-            ExitCode::SUCCESS
+            Ok(ExitCode::SUCCESS)
         }),
         // `ExitCode` holds one byte, and codes on Windows have four.
         Command::Run {
             input,
             args,
             profile,
-        } => aion_driver::run(&input, &args, profile).map(|code| std::process::exit(code)),
+        } => project::parts(&input, Start::File, Kind::Program, profile).and_then(|parts| {
+            let code = aion_driver::run(&input, &parts, &args, profile)?;
+            std::process::exit(code)
+        }),
     };
     result.unwrap_or_else(|error| {
         show_error(error);
         ExitCode::FAILURE
     })
+}
+
+/// Prints what a command for projects did.
+fn about_project(result: Result<String, String>) -> Result<ExitCode, aion_driver::Error> {
+    result
+        .map(|text| write_stdout(&text))
+        .map_err(aion_driver::Error::Environment)
 }
 
 fn show_error(error: aion_driver::Error) {
@@ -687,8 +798,8 @@ fn complete(
     input_has: InputHas,
 ) -> Result<ExitCode, aion_driver::Error> {
     let open = input_has.read(input)?;
-    let root = project::root_for(input);
-    let found = aion_driver::complete(input, root.as_deref(), &open, line, column)?;
+    let imports = project::imports_now(input);
+    let found = aion_driver::complete(input, &imports, &open, line, column)?;
     let mut lines = String::new();
     for item in found {
         let takes_values = match item.takes_values {

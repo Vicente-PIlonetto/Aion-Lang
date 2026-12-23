@@ -3,10 +3,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use aion_driver::{CheckOptions, Error, OpenFiles, check, whole_path};
+use aion_driver::{CheckOptions, Error, Imports, OpenFiles, check, whole_path};
 
-use crate::json::Json;
 use crate::{Workspace, notice, text};
+use aion_driver::json::Json;
 
 pub struct Documents {
     workspace: Workspace,
@@ -135,7 +135,7 @@ impl Documents {
         let path = self.files[&whole].path.clone();
         let options = CheckOptions {
             open: self.open.clone(),
-            root: self.root(&path),
+            imports: self.imports(&path),
             is_module: true,
             target: None,
         };
@@ -211,10 +211,9 @@ impl Documents {
         text::path_of(params.get("textDocument").get("uri").text()?)
     }
 
-    /// The folder that the imports of a file start from, if it is not its own.
-    pub fn root(&self, path: &Path) -> Option<PathBuf> {
-        let root = (self.workspace.root)(path)?;
-        std::path::absolute(Path::new(".").join(root)).ok()
+    /// What a file can import.
+    pub fn imports(&self, path: &Path) -> Imports {
+        (self.workspace.imports)(path)
     }
 
     /// The open files and those of the project that a file belongs to, once each.

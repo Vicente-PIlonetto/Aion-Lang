@@ -10,8 +10,8 @@ use aion_driver::{
 };
 
 use crate::documents::Documents;
-use crate::json::Json;
 use crate::text;
+use aion_driver::json::Json;
 
 type Answer = fn(&Documents, &Json) -> Option<Json>;
 
@@ -39,8 +39,8 @@ fn asked(documents: &Documents, params: &Json) -> Option<(PathBuf, String, usize
 fn completion(documents: &Documents, params: &Json) -> Option<Json> {
     let (path, text, offset) = asked(documents, params)?;
     let (line, column) = text::line_and_column(&text, offset);
-    let root = documents.root(&path);
-    let found = complete(&path, root.as_deref(), &documents.open, line, column).ok()?;
+    let imports = documents.imports(&path);
+    let found = complete(&path, &imports, &documents.open, line, column).ok()?;
     let is_part = |c: char| c == '_' || c.is_alphanumeric();
     let is_called = text[offset..].trim_start_matches(is_part).starts_with('(');
     let calls = documents.has_snippets && !is_called;
@@ -95,8 +95,8 @@ fn completion_item(found: &Completion, calls: bool) -> Json {
 /// The names of a program, and the one at the place that a request is about.
 fn name_at(documents: &Documents, params: &Json) -> Option<(PathBuf, Symbols, Use)> {
     let (path, _, offset) = asked(documents, params)?;
-    let root = documents.root(&path);
-    let symbols = symbols(&path, root.as_deref(), &documents.open).ok()?;
+    let imports = documents.imports(&path);
+    let symbols = symbols(&path, &imports, &documents.open).ok()?;
     let found = symbols.at(offset)?.clone();
     Some((path, symbols, found))
 }
@@ -156,8 +156,8 @@ fn references(documents: &Documents, params: &Json) -> Option<Json> {
     let mut seen = BTreeSet::new();
     let mut locations = Vec::new();
     for file in mentions(documents.related(&path), word, &documents.open) {
-        let root = documents.root(&file);
-        let Ok(names) = symbols(&file, root.as_deref(), &documents.open) else {
+        let imports = documents.imports(&file);
+        let Ok(names) = symbols(&file, &imports, &documents.open) else {
             continue;
         };
         for found in names.uses() {

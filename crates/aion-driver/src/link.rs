@@ -50,8 +50,12 @@ pub struct Settings {
 }
 
 /// The files and libraries that the `from` of the blocks `extern "C"` name, as clang takes
-/// them. Paths start from the file with the block.
-pub fn links(modules: &[Module], sources: &[SourceFile]) -> Result<Vec<OsString>, Error> {
+/// them. Paths start from the file with the block. After them come the `others`.
+pub fn links(
+    modules: &[Module],
+    sources: &[SourceFile],
+    others: &[OsString],
+) -> Result<Vec<OsString>, Error> {
     let mut found: Vec<OsString> = Vec::new();
     // Two paths may lead to the same file, which can only be linked once.
     let mut known = HashSet::new();
@@ -61,7 +65,8 @@ pub fn links(modules: &[Module], sources: &[SourceFile]) -> Result<Vec<OsString>
         let folder = folder.unwrap_or(Path::new(""));
         for link in &module.program.links {
             match argument(&link.name, folder) {
-                Ok(argument) => {
+                Ok(None) => {}
+                Ok(Some(argument)) => {
                     let real = fs::canonicalize(&argument);
                     if known.insert(real.map_or_else(|_| argument.clone(), Into::into)) {
                         found.push(argument);
@@ -72,13 +77,14 @@ pub fn links(modules: &[Module], sources: &[SourceFile]) -> Result<Vec<OsString>
         }
     }
     if errors.is_empty() {
+        found.extend(others.iter().cloned());
         Ok(found)
     } else {
         Err(program_error(errors, sources))
     }
 }
 
-fn argument(name: &str, folder: &Path) -> Result<OsString, String> {
+fn argument(name: &str, folder: &Path) -> Result<Option<OsString>, String> {
     let extension = Path::new(name).extension().and_then(|e| e.to_str());
     let is_file = name.contains(['/', '\\'])
         || matches!(
@@ -86,11 +92,7 @@ fn argument(name: &str, folder: &Path) -> Result<OsString, String> {
             Some("c" | "s" | "S" | "ld" | "o" | "obj" | "a" | "lib" | "so" | "dylib" | "dll")
         );
     if !is_file {
-        let is_name = |c: char| c.is_ascii_alphanumeric() || "_-+.".contains(c);
-        if name.is_empty() || !name.chars().all(is_name) {
-            return Err(format!("`{name}` is not the name of a library"));
-        }
-        return Ok(format!("-l{name}").into());
+        return library(name);
     }
     let path = folder.join(name);
     // The compiler of Windows calls `libshapes.a` `shapes.lib`.
@@ -107,7 +109,34 @@ fn argument(name: &str, folder: &Path) -> Result<OsString, String> {
     }
     // An absolute path cannot be mistaken for an option.
     let path = std::path::absolute(path).map_err(|e| format!("invalid path `{name}`: {e}"))?;
-    Ok(path.into_os_string())
+    Ok(Some(path.into_os_string()))
+}
+
+/// How the linker takes a library of the system. Nothing if it is part of another one there.
+pub fn library(name: &str) -> Result<Option<OsString>, String> {
+    let is_part = |c: char| c.is_ascii_alphanumeric() || "_-+.".contains(c);
+    if !name.starts_with(|c: char| c.is_ascii_alphanumeric()) || !name.chars().all(is_part) {
+        return Err(format!("`{name}` is not the name of a library"));
+    }
+    // On Windows the functions of `m` are in the C library, and there is no `m.lib`.
+    let is_included = cfg!(windows) && name == "m";
+    Ok((!is_included).then(|| format!("-l{name}").into()))
+}
+
+/// The C compiler, and the options for the C files that are linked with a program.
+pub fn c_compiler(kind: Kind, profile: Profile) -> (OsString, Vec<&'static str>) {
+    let mut options = compile_options(Settings {
+        kind,
+        profile,
+        has_threads: false,
+    });
+    // Those for the linker would only cause warnings.
+    options.retain(|option| !option.starts_with("-Wl,") && *option != "-fuse-ld=lld");
+    (clang(), options)
+}
+
+fn clang() -> OsString {
+    std::env::var_os("AION_CLANG").unwrap_or_else(|| OsString::from("clang"))
 }
 
 /// Compiles LLVM IR, the runtime and the C files in `links` to machine code and links them.
@@ -121,7 +150,7 @@ pub fn link(
     let kind = settings.kind;
     let target = kind.target();
     let program = temp.write("program.ll", ir)?;
-    let clang = std::env::var_os("AION_CLANG").unwrap_or_else(|| OsString::from("clang"));
+    let clang = clang();
     let options = compile_options(settings);
     let is_joined = target == Target::Host && settings.profile == Profile::Release;
     let runtime = if target == Target::Host {

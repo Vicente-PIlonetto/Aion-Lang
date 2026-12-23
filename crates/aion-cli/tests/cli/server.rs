@@ -5,7 +5,7 @@ use std::process::{Child, ChildStdout, Stdio};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
 
-use aion_server::json::Json;
+use aion_driver::json::Json;
 
 use super::*;
 
@@ -514,6 +514,42 @@ println(math.abs(-1))
         assert_eq!(editor.definition("main.aion", place), wanted, "{place:?}");
     }
     assert!(editor.hover("main.aion", (7, 14)).contains("fn abs"));
+}
+
+#[test]
+fn definitions_are_found_in_packages() {
+    let mut editor = Editor::new("lsp_packages");
+    editor.write(
+        "shapes/aion.toml",
+        "[package]\nname = \"shapes\"\nlib = \"src/lib.aion\"\n",
+    );
+    let lib =
+        "import circle\n# Three times.\npublic fn area(r: int): return circle.squared(r) * 3\n";
+    editor.write("shapes/src/lib.aion", lib);
+    editor.write(
+        "shapes/src/circle.aion",
+        "public fn squared(r: int): return r * r\n",
+    );
+    editor.write(
+        "app/aion.toml",
+        "[package]\nname = \"app\"\n[dependencies]\ngeo = { path = \"../shapes\" }\n",
+    );
+    editor.open(
+        "app/src/main.aion",
+        "import geo\nprintln(geo.area(2), missing)\n",
+    );
+    editor.wait_for_errors("app/src/main.aion", &["unknown name `missing`"]);
+    assert!(
+        editor
+            .hover("app/src/main.aion", (1, 13))
+            .contains("Three times.")
+    );
+    let found = editor.definition("app/src/main.aion", (1, 13)).unwrap();
+    assert_eq!(found, ("shapes/src/lib.aion".to_string(), 2, 10));
+
+    // A file of the package has the imports of the package.
+    editor.open("shapes/src/lib.aion", &lib.replace("squared", "cubed"));
+    editor.wait_for_errors("shapes/src/lib.aion", &["module `circle` has no `cubed`"]);
 }
 
 #[test]

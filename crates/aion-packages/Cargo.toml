@@ -1,0 +1,14 @@
+[package]
+name = "aion-packages"
+description = "Projects: their packages, and the C and Rust code that they build"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+aion-driver.workspace = true
