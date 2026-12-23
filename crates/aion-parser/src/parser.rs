@@ -69,6 +69,7 @@ fn parse_with_errors(
         blocks: 0,
         unclosed_block: false,
         stopped: false,
+        in_steps: false,
         owner: None,
         in_interface: false,
         in_class: false,
@@ -103,6 +104,8 @@ struct Parser<'a> {
     /// Whether the file is written in another way, so that going on would only
     /// repeat that.
     stopped: bool,
+    /// Whether commas come between statements, in the first and last part of a `for` as in C.
+    in_steps: bool,
     /// The type of `self` in the method being parsed.
     owner: Option<TypeRef>,
     /// Whether that is an interface, whose methods have no body.
@@ -1471,14 +1474,7 @@ impl<'a> Parser<'a> {
             }
             TokenKind::Indent => Err(Diagnostic::error(token.span, "unexpected indentation")
                 .with_help("only the lines of a block, after a `:`, have more indentation")),
-            TokenKind::Let | TokenKind::Var if self.is_high() => {
-                let keyword = token.kind.describe();
-                Err(Diagnostic::error(
-                    token.span,
-                    "variables are declared by giving them a value in high-level files",
-                )
-                .with_help(format!("remove {keyword}")))
-            }
+            TokenKind::Let | TokenKind::Var if self.is_high() => Err(self.no_declaration()),
             _ if self.at_level() => Err(misplaced_level(token.span)),
             TokenKind::Let => self.declaration(false),
             TokenKind::Var => self.declaration(true),
@@ -1849,7 +1845,8 @@ impl<'a> Parser<'a> {
     /// Parses an expression, or in high-level files several with commas, which are a tuple.
     fn values(&mut self) -> Parse<Expr> {
         let first = self.expression()?;
-        if !self.is_high() || !self.at(&TokenKind::Comma) || self.peek().newline_before {
+        let is_one = !self.is_high() || self.in_steps || !self.at(&TokenKind::Comma);
+        if is_one || self.peek().newline_before {
             return Ok(first);
         }
         let mut values = vec![first];
@@ -1865,6 +1862,15 @@ impl<'a> Parser<'a> {
             return false;
         }
         let next = |after: usize| self.tokens.get(self.pos + after).map(|token| &token.kind);
+        if self.is_high() && matches!(next(0), Some(TokenKind::Ident(_))) {
+            // Several variables can come first, as in `for a, b = 0, 1; ...`.
+            let mut rest = self.tokens[self.pos..].iter().map(|token| &token.kind);
+            let after = rest.find(|kind| !matches!(kind, TokenKind::Ident(_) | TokenKind::Comma));
+            return matches!(
+                after,
+                Some(TokenKind::Assign | TokenKind::Colon | TokenKind::Semicolon)
+            );
+        }
         match next(0) {
             Some(TokenKind::Var | TokenKind::Let | TokenKind::Semicolon | TokenKind::LParen) => {
                 true
@@ -1877,11 +1883,26 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// Parses one of the statements that commas separate in a `for` as in C.
+    fn step(&mut self) -> Parse<Stmt> {
+        self.in_steps = true;
+        let parsed = self.assignment_or_expression();
+        self.in_steps = false;
+        parsed
+    }
+
     /// Parses `for i = 0; i < 10; i += 1 { }`, after `for`.
     fn for_steps(&mut self) -> Parse<Stmt> {
+        let start = self.pos;
         let has_parens = self.eat(&TokenKind::LParen);
         let mut first = Vec::new();
-        let is_declared = matches!(self.peek().kind, TokenKind::Var | TokenKind::Let);
+        let has_keyword = matches!(self.peek().kind, TokenKind::Var | TokenKind::Let);
+        if has_keyword && self.is_high() {
+            let error = self.no_declaration();
+            self.diagnostics.push(error);
+            self.bump();
+        }
+        let is_declared = has_keyword && !self.is_high();
         if self.at(&TokenKind::Let) {
             let message = "the variable of this `for` has to change";
             let error = Diagnostic::error(self.peek().span, message);
@@ -1892,15 +1913,26 @@ impl<'a> Parser<'a> {
         }
         while !self.at(&TokenKind::Semicolon) {
             if !first.is_empty() {
+                if self.is_high() && !self.at(&TokenKind::Comma) {
+                    return Err(self.not_steps(start));
+                }
                 self.expect(&TokenKind::Comma)?;
             }
-            let has_type = self.tokens[self.pos + 1].kind == TokenKind::Colon;
+            let has_type = !self.is_high() && self.tokens[self.pos + 1].kind == TokenKind::Colon;
             first.push(if is_declared || has_type {
                 self.pos -= 1;
                 self.declaration(true)?
             } else {
-                self.assignment_or_expression()?
+                self.step()?
             });
+            // `i = 0, 1` would be a tuple anywhere else.
+            if let (true, Some(Stmt::Expr(value))) = (self.is_high(), first.last()) {
+                if !matches!(value.kind, ExprKind::Call { .. }) {
+                    let message = "expected `;` or something such as `i = 0`";
+                    let error = Diagnostic::error(value.span, message);
+                    self.diagnostics.push(error);
+                }
+            }
         }
         self.expect(&TokenKind::Semicolon)?;
         let condition = if self.at(&TokenKind::Semicolon) {
@@ -1910,11 +1942,17 @@ impl<'a> Parser<'a> {
         };
         self.expect(&TokenKind::Semicolon)?;
         let mut step = Vec::new();
-        while !matches!(self.peek().kind, TokenKind::LBrace | TokenKind::RParen) {
+        while !matches!(
+            self.peek().kind,
+            TokenKind::LBrace | TokenKind::RParen | TokenKind::Colon
+        ) {
             if !step.is_empty() {
+                if self.is_high() && !self.at(&TokenKind::Comma) {
+                    return Err(self.unexpected(&TokenKind::Colon.describe()));
+                }
                 self.expect(&TokenKind::Comma)?;
             }
-            step.push(self.assignment_or_expression()?);
+            step.push(self.step()?);
         }
         if has_parens {
             self.expect(&TokenKind::RParen)?;
@@ -1925,6 +1963,29 @@ impl<'a> Parser<'a> {
             step,
             body: self.block()?,
         })
+    }
+
+    /// The error for a `for` in a high-level file that goes neither through something nor on
+    /// as in C. Its first part starts at `start`.
+    fn not_steps(&self, start: usize) -> Diagnostic {
+        let error = self.unexpected("`;`");
+        match &self.tokens[start].kind {
+            TokenKind::Ident(name) => error.with_help(format!(
+                "to count, write `for {name} in range(10)` or `for {name} = 0; {name} < 10; {name}++`"
+            )),
+            _ => error,
+        }
+    }
+
+    /// The error for a `let` or `var`, which comes next, in a high-level file.
+    fn no_declaration(&self) -> Diagnostic {
+        let token = self.peek();
+        let keyword = token.kind.describe();
+        Diagnostic::error(
+            token.span,
+            "variables are declared by giving them a value in high-level files",
+        )
+        .with_help(format!("remove {keyword}"))
     }
 
     /// Whether `++` or `--` comes next, and nothing after it that it could be a part of.
@@ -1943,10 +2004,10 @@ impl<'a> Parser<'a> {
                 | TokenKind::LBrace
                 | TokenKind::RBrace
                 | TokenKind::RParen
+                | TokenKind::Colon
                 | TokenKind::Eof
         );
-        !self.is_high()
-            && is_pair
+        is_pair
             && !first.newline_before
             && first.span.end == second.span.start
             && (after.newline_before || ends)
@@ -2117,7 +2178,7 @@ impl<'a> Parser<'a> {
     /// Parses a `for` statement.
     fn for_statement(&mut self) -> Parse<Stmt> {
         self.bump();
-        if !self.is_high() && self.at_steps() {
+        if self.at_steps() {
             return self.for_steps();
         }
         let start = self.peek().span;
@@ -2141,11 +2202,6 @@ impl<'a> Parser<'a> {
         let (Some(name), second) = (next(), next()) else {
             unreachable!("there is at least one");
         };
-        if self.is_high() && self.at(&TokenKind::Assign) {
-            return Err(self
-                .unexpected("`in`")
-                .with_help(format!("to count, write `for {} in range(10)`", name.text)));
-        }
         self.expect(&TokenKind::In)?;
         let start = self.head()?;
         let inclusive = self.at(&TokenKind::DotDotEq);

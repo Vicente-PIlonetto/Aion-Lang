@@ -8,8 +8,9 @@
   `aion run`, `build` and `check` need no file (ADR 0046).
 - `a, b = b, a + b` in high-level files gives values to several variables at once. All values are
   evaluated before any variable changes.
-- `for i: i32 = 0; i < 10; i += 1 { }` below high level, also with `var`, several variables or parentheses.
-- `i++` and `i--` as statements below high level.
+- The `for` of C, as in `for i: i32 = 0; i < 10; i += 1 { }`, also with several variables or parentheses. In
+  high-level files it is `for i = 0; i < 10; i++:`.
+- `i++` and `i--` as statements.
 - The operators `&`, `|`, `^`, `~`, `<<` and `>>` on integers, and `&=` and the like, at all levels.
 - `var x: i32` without a value. The compiler makes sure that it has one before it is read.
 - `fn i32 f(n: i32);` declares a function that the file defines later, as in C.

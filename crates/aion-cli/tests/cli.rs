@@ -7987,3 +7987,83 @@ fn a_project_starts_a_repository() {
     assert!(stdout(&with).contains("Started a Git repository"));
     assert_eq!(found, (true, false));
 }
+
+#[test]
+fn high_level_files_can_loop_as_in_c() {
+    let text = "levelDefine: high
+fn fibonacci(n: i32):
+    cout: i32
+    x: i128 = 0; z: i128 = 1
+
+    if (n % 2 ) == 0:
+        for cout = 2; cout != n; cout = cout + 2:
+            x = x + z
+            z = x + z
+        return z
+    else:
+        for cout = 1; cout != n; cout = cout + 2:
+            x = x + z
+            z = x + z
+        return x
+
+println(\"{fibonacci(10)} {fibonacci(11)}\")
+for i = 0; i < 6; i++:
+    if i == 1: continue
+    if i == 4: break
+    print(\"{i} \")
+println('')
+for (i = 0; i < 3; i += 1): print(i)
+for k: u8 = 3; k > 0; k--: print(k)
+println('')
+for a = 0, b = 10; a < b; a++, b -= 2: print(\"{a},{b} \")
+for a, b = 0, 1; a < 20; a, b = b, a + b: print(\"{a} \")
+println('')
+items = [4, 5, 6]
+for i = 0; i < len(items) and 5 in items[i:]; i++:
+    println(items[i])
+for found = 5 in items; found; found = false: println('found')
+for ;;: break
+for i, x in enumerate(items): print(i + x)
+println('')
+i = 9
+for i = 0; i < 3; i++: pass
+for ; i < 5;:
+    i++
+println(i)
+names = ['']
+for s = 'a'; len(s) < 4; s = s + 'b': names.append(s)
+for s = 'c'; len(s) < 2; s += 'd': names.append(s)
+println(names)
+for x in items: print(x)
+println('')
+";
+    let expected = "34 55\n0 2 3 \n012321\n0,10 1,8 2,6 3,4 0 1 1 2 3 5 8 13 \n4\n5\nfound\n468\n5\n[\"\", \"a\", \"ab\", \"abb\", \"c\"]\n456\n";
+    let out = with_files("high_as_in_c", &[("t.aion", text)], &["run", "t.aion"]);
+    assert_eq!(stdout(&out), expected, "{}", stderr(&out));
+
+    for (index, (text, message)) in [
+        ("for i = 0; i < 3: pass", "expected `;`"),
+        ("for i = 0: pass", "to count, write `for i in range(10)`"),
+        ("for i = 10: pass", "for i = 0; i < 10; i++"),
+        ("for var i = 0; i < 3; i++: pass", "remove `var`"),
+        ("for i = 0, 1; i < 3; i++: pass", "such as `i = 0`"),
+        ("for i = 0; j < 3; i++: pass", "unknown name `j`"),
+        (
+            "for i = 0; i < 3; j = i: pass\nprintln(j)",
+            "may have no value",
+        ),
+        ("for i = 0; i < 3; i++\n    pass", "expected `:`"),
+        ("for i = 0; i < 3; i++: pass\nprintln(i)", "`i`"),
+        ("for i = 0; i < 3; i++ { }", "blocks are written with `:`"),
+        ("x = 1\ny = x++", "expected a line break or `;`"),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let text = format!("levelDefine: high\n{text}\n");
+        let test = format!("high_as_in_c_{index}");
+        let shown = errors_with_files(&test, &[("t.aion", &text)], "t.aion");
+        assert!(shown.contains(message), "{text}\n{shown}");
+        assert_eq!(shown.matches("error:").count(), 1, "{text}\n{shown}");
+    }
+}

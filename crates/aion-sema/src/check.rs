@@ -895,7 +895,8 @@ impl<'a> Checker<'a> {
         let outer = self.declared.len();
         let mut statements = Vec::new();
         for statement in first {
-            if let ast::Stmt::Assign { target, .. } = statement {
+            // In high-level files, giving a value declares.
+            if let (false, ast::Stmt::Assign { target, .. }) = (self.is_high(), statement) {
                 let name = &target.variable;
                 if !self.scope.contains_key(name.text.as_str()) {
                     let text = &name.text;

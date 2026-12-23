@@ -212,6 +212,28 @@ for i in range(10, 0, -4): println(i)
 2
 ```
 
+The `for` of C works too. It has a start, a condition and what happens after each round. `i++` adds 1 and `i--` takes 1 away:
+
+```aion
+for i = 0; i < 3; i++:
+    println(i)
+for a, b = 0, 1; a < 5; a, b = b, a + b:
+    println("Fibonacci: {a}")
+```
+
+```output
+0
+1
+2
+Fibonacci: 0
+Fibonacci: 1
+Fibonacci: 1
+Fibonacci: 2
+Fibonacci: 3
+```
+
+A variable that starts in a `for` ends with it. To use it afterwards, give it a value before the loop.
+
 <!-- medium low -->
 
 To count in steps or down, use the `for` of C. It has a start, a condition and what happens after each round:
