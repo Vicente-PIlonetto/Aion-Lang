@@ -1,0 +1,14 @@
+counts: map[int, int] = {}
+seed = 42
+for i in 0..1000000:
+    seed = (seed * 1103515245 + 12345) % 2147483648
+    key = seed % 200000
+    if key in counts:
+        counts[key] += 1
+    else:
+        counts[key] = 1
+most = 0
+for key, count in counts:
+    if count > most:
+        most = count
+println("{len(counts)} {most}")

@@ -1,0 +1,19 @@
+fn count_primes(start: int, end: int) -> int:
+    count = 0
+    for n in start..end:
+        is_prime = n > 1
+        divisor = 2
+        while divisor * divisor <= n:
+            if n % divisor == 0:
+                is_prime = false
+                break
+            divisor += 1
+        if is_prime:
+            count += 1
+    return count
+
+workers = [async count_primes(i * 5000, (i + 1) * 5000) for i in range(80)]
+total = 0
+for worker in workers:
+    total += await worker
+println(total)

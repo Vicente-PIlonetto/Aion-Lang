@@ -1,0 +1,21 @@
+levelDefine: low
+
+import std.memory
+
+fn i64 count_primes(limit: i64) {
+    var count: i64 = 0;
+    unsafe {
+        let cells: *bool = memory.alloc[bool](limit);
+        let composite: []bool = cells[0..limit];
+        for n: i64 = 2; n < limit; n++ {
+            if !composite[n] {
+                count++;
+                for multiple: i64 = n * n; multiple < limit; multiple += n { composite[multiple] = true; }
+            }
+        }
+        memory.free(cells);
+    }
+    return count;
+}
+
+fn main() { println(count_primes(5000000)); }

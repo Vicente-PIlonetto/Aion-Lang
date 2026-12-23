@@ -1,0 +1,13 @@
+fn count_primes(limit: int) -> int:
+    composite = [false] * limit
+    count = 0
+    for n in 2..limit:
+        if not composite[n]:
+            count += 1
+            multiple = n * n
+            while multiple < limit:
+                composite[multiple] = true
+                multiple += n
+    return count
+
+println(count_primes(5000000))

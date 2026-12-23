@@ -1,0 +1,51 @@
+levelDefine: low
+
+import std.math
+
+struct Body {
+    x: f64,
+    y: f64,
+    z: f64,
+    vx: f64,
+    vy: f64,
+    vz: f64,
+    mass: f64,
+}
+
+fn void advance(bodies: []Body, step: f64) {
+    let count: i64 = len(bodies);
+    for i: i64 = 0; i < count; i++ {
+        for j: i64 = i + 1; j < count; j++ {
+            let dx: f64 = bodies[i].x - bodies[j].x;
+            let dy: f64 = bodies[i].y - bodies[j].y;
+            let dz: f64 = bodies[i].z - bodies[j].z;
+            let square: f64 = dx * dx + dy * dy + dz * dz;
+            let force: f64 = step / (square * math.sqrt(square));
+            bodies[i].vx -= dx * bodies[j].mass * force;
+            bodies[i].vy -= dy * bodies[j].mass * force;
+            bodies[i].vz -= dz * bodies[j].mass * force;
+            bodies[j].vx += dx * bodies[i].mass * force;
+            bodies[j].vy += dy * bodies[i].mass * force;
+            bodies[j].vz += dz * bodies[i].mass * force;
+        }
+    }
+    for i: i64 = 0; i < count; i++ {
+        bodies[i].x += step * bodies[i].vx;
+        bodies[i].y += step * bodies[i].vy;
+        bodies[i].z += step * bodies[i].vz;
+    }
+}
+
+fn main() {
+    var bodies: [Body; 5] = [
+        Body(x: 0.0, y: 0.0, z: 0.0, vx: 0.0, vy: 0.0, vz: 0.0, mass: 40.0),
+        Body(x: 4.8, y: -1.1, z: -0.1, vx: 0.6, vy: 2.8, vz: -0.02, mass: 0.04),
+        Body(x: 8.3, y: 4.1, z: -0.4, vx: -1.0, vy: 1.8, vz: 0.008, mass: 0.01),
+        Body(x: 12.8, y: -15.1, z: -0.2, vx: 1.0, vy: 0.8, vz: -0.01, mass: 0.002),
+        Body(x: 15.3, y: -25.9, z: 0.1, vx: 0.9, vy: 0.5, vz: -0.03, mass: 0.002),
+    ];
+    unsafe {
+        for n: i64 = 0; n < 500000; n++ { advance(bodies[..], 0.01); }
+    }
+    println((bodies[1].x * 1000000.0) as i64);
+}
