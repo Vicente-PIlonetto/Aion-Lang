@@ -51,14 +51,14 @@ public fn f64 cosh(x: f64);
 
 public fn f64 tanh(x: f64);
 
-public fn f64 degrees(radians: f64) { return radians * (180.0 / 3.141592653589793); }
+public const fn f64 degrees(radians: f64) { return radians * (180.0 / 3.141592653589793); }
 
-public fn f64 radians(degrees: f64) { return degrees * (3.141592653589793 / 180.0); }
+public const fn f64 radians(degrees: f64) { return degrees * (3.141592653589793 / 180.0); }
 
-public fn bool is_nan(x: f64) { return x != x; }
+public const fn bool is_nan(x: f64) { return x != x; }
 
 // Neither infinite nor NaN.
-public fn bool is_finite(x: f64) { return x - x == 0.0; }
+public const fn bool is_finite(x: f64) { return x - x == 0.0; }
 
 // These give a whole number, and panic if it does not fit.
 
@@ -71,37 +71,37 @@ public fn i64 floor(x: f64) { return lower(x) as i64; }
 public fn i64 ceil(x: f64) { return -lower(-x) as i64; }
 
 // Without the fraction.
-public fn i64 trunc(x: f64) { return x as i64; }
+public const fn i64 trunc(x: f64) { return x as i64; }
 
 fn f64 nearest(x: f64);
 
 // Halves go to the even neighbor, as in the `round` of high-level files.
 public fn i64 round(x: f64) { return nearest(x) as i64; }
 
-public fn T abs[T](x: T) {
+public const fn T abs[T](x: T) {
     if x < 0 { return -x; }
     return x;
 }
 
-public fn T min[T](a: T, b: T) {
+public const fn T min[T](a: T, b: T) {
     if b < a { return b; }
     return a;
 }
 
-public fn T max[T](a: T, b: T) {
+public const fn T max[T](a: T, b: T) {
     if a < b { return b; }
     return a;
 }
 
 // `x`, or the limit that it is past.
-public fn T clamp[T](x: T, low: T, high: T) {
+public const fn T clamp[T](x: T, low: T, high: T) {
     if x < low { return low; }
     if high < x { return high; }
     return x;
 }
 
 // The largest number that divides both.
-public fn i64 gcd(a: i64, b: i64) {
+public const fn i64 gcd(a: i64, b: i64) {
     var x: i64 = a;
     var y: i64 = b;
     while y != 0 {
@@ -114,12 +114,12 @@ public fn i64 gcd(a: i64, b: i64) {
 }
 
 // The smallest number that both divide.
-public fn i64 lcm(a: i64, b: i64) {
+public const fn i64 lcm(a: i64, b: i64) {
     if a == 0 || b == 0 { return 0; }
     return abs(a / gcd(a, b) * b);
 }
 
-public fn i64 factorial(n: i64) throws {
+public const fn i64 factorial(n: i64) throws {
     if n < 0 { throw "`factorial` needs a number that is not negative"; }
     var result: i64 = 1;
     for i in 2..n + 1 { result *= i; }

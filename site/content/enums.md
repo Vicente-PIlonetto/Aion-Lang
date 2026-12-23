@@ -366,3 +366,139 @@ true
 ## Not there yet
 
 `match` cannot look inside a variant within a variant or give a value.
+
+<!-- all -->
+
+## Ranges and conditions
+
+A range such as `1..10` fits every number in it. With `if`, a case only fits when the condition is true too, and can give the value a name for it.
+
+<!-- high -->
+
+```aion
+for n in [0, 7, 40, 41]:
+    match n:
+        0: println("nothing")
+        1..10: println("a few")
+        n if n % 2 == 0: println("many, and even")
+        else: println("many")
+```
+
+```output
+nothing
+a few
+many, and even
+many
+```
+
+<!-- medium -->
+
+```aion
+levelDefine: medium
+
+fn main() {
+    for n in [0, 7, 40, 41] {
+        match n {
+            0 => println("nothing")
+            1..10 => println("a few")
+            n if n % 2 == 0 => println("many, and even")
+            else => println("many")
+        }
+    }
+}
+```
+
+```output
+nothing
+a few
+many, and even
+many
+```
+
+<!-- low -->
+
+```aion
+levelDefine: low
+
+fn main() {
+    for n in [0, 7, 40, 41] {
+        match n {
+            0 => println("nothing")
+            1..10 => println("a few")
+            n if n % 2 == 0 => println("many, and even")
+            else => println("many")
+        }
+    }
+}
+```
+
+```output
+nothing
+a few
+many, and even
+many
+```
+
+<!-- all -->
+
+Variants can have conditions as well, as in `Circle(r) if r > 10`. Such a case does not count when the compiler checks that nothing is forgotten.
+
+## A match as a value
+
+Where a value goes, `match` gives the one of the case that fits.
+
+<!-- high -->
+
+```aion
+day = 6
+kind = match day:
+    6, 7: "weekend"
+    else: "work"
+println(kind)
+```
+
+```output
+weekend
+```
+
+<!-- medium -->
+
+```aion
+levelDefine: medium
+
+import std.string
+
+fn main() {
+    let day = 6
+    let kind = match day {
+        6, 7 => "weekend"
+        else => "work"
+    }
+    println(kind)
+}
+```
+
+```output
+weekend
+```
+
+<!-- low -->
+
+```aion
+levelDefine: low
+
+import std.string
+
+fn main() {
+    let day: i32 = 6
+    let kind: string = match day {
+        6, 7 => "weekend"
+        else => "work"
+    }
+    println(kind)
+}
+```
+
+```output
+weekend
+```

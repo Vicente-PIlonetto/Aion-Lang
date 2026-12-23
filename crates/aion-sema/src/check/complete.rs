@@ -4,9 +4,11 @@
 //! needed to tell what else could be there is known.
 
 use super::classes::DROP;
+use super::constants::Constant;
 use super::items::{Item, Signature};
 use super::lists::parts;
 use super::objects::{INIT, OwnerKey};
+use super::reflection::{FIELD_NAME, FIELD_VALUE, FIELDS, TYPE_NAME};
 use super::templates::{Declaration, TemplateId};
 use super::threads::SYNC_METHODS;
 use super::{Checker, LEN, LocalKind, Module, PRINT, PRINTLN, SELF};
@@ -15,6 +17,9 @@ use aion_ast as ast;
 
 /// The name that stands for what is being written.
 pub const MARKER: &str = "aion__completes__this";
+
+/// What is said about `fields`, which only goes after the `in` of a `for`.
+pub const FIELDS_DETAIL: &str = "The fields of a value, for a `for`";
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Completion {
@@ -111,6 +116,16 @@ impl<'a> Checker<'a> {
                 found.push(self.describe(name, *item));
             }
         }
+        let own = self.constants.get(&(self.module, "")).into_iter().flatten();
+        let imported = names.imported_constants.iter().flat_map(|(name, module)| {
+            let all = self.constants.get(&(*module, "")).into_iter().flatten();
+            all.filter(|found| found.declaration.name.text == *name)
+        });
+        for constant in own.chain(imported) {
+            if is_new(&found, &constant.declaration.name.text) {
+                found.push(self.describe_constant(constant));
+            }
+        }
         for name in names.modules.keys() {
             if is_new(&found, name) {
                 found.push(Completion::new(*name, "module", ""));
@@ -120,6 +135,8 @@ impl<'a> Checker<'a> {
             (PRINT, "Writes a value"),
             (PRINTLN, "Writes a value and ends the line"),
             (LEN, "How many elements a list has"),
+            (TYPE_NAME, "The name of the type of a value"),
+            (FIELDS, FIELDS_DETAIL),
         ] {
             if is_new(&found, name) {
                 found.push(Completion::new(name, "function", detail).called(true));
@@ -205,12 +222,15 @@ impl<'a> Checker<'a> {
     pub(super) fn complete_module(&mut self, target: usize) {
         let mut found = self.public_items(target);
         let constants = self.constants.get(&(target, "")).into_iter().flatten();
-        found.extend(constants.map(|found| {
-            let ty = found.value.as_ref().map(|value| self.show(value.ty));
-            let name = &found.declaration.name.text;
-            Completion::new(name, "constant", ty.unwrap_or_default())
-        }));
+        let constants = constants.filter(|found| found.declaration.access == ast::Access::Public);
+        found.extend(constants.map(|found| self.describe_constant(found)));
         self.offer(found);
+    }
+
+    fn describe_constant(&self, constant: &Constant) -> Completion {
+        let ty = constant.value.as_ref().map(|(_, ty)| self.show(*ty));
+        let name = &constant.declaration.name.text;
+        Completion::new(name, "constant", ty.unwrap_or_default())
     }
 
     fn public_items(&self, target: usize) -> Vec<Completion> {
@@ -225,6 +245,16 @@ impl<'a> Checker<'a> {
     pub(super) fn complete_member(&mut self, base: &ast::Expr) {
         if self.completions.is_none() {
             return;
+        }
+        if let ast::ExprKind::Name(name) = &base.kind {
+            if let Some(field) = self.field_named(name) {
+                let ty = self.type_of_field(field);
+                let ty = ty.map(|ty| self.show(ty)).unwrap_or_default();
+                return self.offer(vec![
+                    Completion::new(FIELD_NAME, "field", "string"),
+                    Completion::new(FIELD_VALUE, "field", ty),
+                ]);
+            }
         }
         // A variable hides a module or type of the same name.
         let item = match &base.kind {
@@ -437,11 +467,7 @@ impl<'a> Checker<'a> {
                 .collect();
             let constants = self.constants.get(&owner).into_iter().flatten();
             let constants = constants.filter(|found| self.can_use(found.declaration.access, owner));
-            found.extend(constants.map(|found| {
-                let ty = found.value.as_ref().map(|value| self.show(value.ty));
-                let name = &found.declaration.name.text;
-                Completion::new(name, "constant", ty.unwrap_or_default())
-            }));
+            found.extend(constants.map(|found| self.describe_constant(found)));
             self.offer(found);
             current = self.base_key(owner);
         }

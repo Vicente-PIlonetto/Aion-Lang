@@ -54,6 +54,17 @@ Classes that take types and extend another one, and a bound on what those types 
 ["2.0", "1.9", "1.2"]
 ```
 
+## JSON of any struct
+
+One function writes every struct, as it goes through the [fields](reflection.md). Its table of escapes is found [while compiling](constants.md).
+
+```aion from=examples/algorithms/json.aion
+```
+
+```output
+User {"name": "Ana", "age": 31, "scores": [9.5, 8.0], "address": {"street": "Rua \"A\"\n", "number": 12}, "is_admin": true}
+```
+
 ## Guess the number
 
 A game that reads from the keyboard and survives answers that are no numbers.

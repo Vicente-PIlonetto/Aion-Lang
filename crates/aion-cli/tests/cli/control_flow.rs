@@ -662,3 +662,464 @@ println('')
         assert_eq!(shown.matches("error:").count(), 1, "{text}\n{shown}");
     }
 }
+
+#[test]
+fn a_switch_runs_one_case() {
+    let high = "\
+levelDefine: high
+enum Light:
+    Red
+    Green(count: int)
+fn name(day: int) -> string:
+    switch day:
+        case 1: return 'mon'
+        case 6, 7:
+            return 'off'
+        default: return 'other'
+println(name(1), name(6), name(7), name(3))
+switch 'b':
+    case 'a': println('a')
+switch Light.Green(3):
+    case Green(n): println(n)
+switch = 1
+case = 2
+default = switch + case
+println(default)
+";
+    assert_eq!(
+        output_of_program("switch_high", high),
+        "mon off off other\n3\n3\n"
+    );
+    for level in ["medium", "low"] {
+        let text = format!(
+            "levelDefine: {level}
+fn show(day: i32) {{
+    switch (day) {{
+        case 1:
+            println(\"one\");
+            println(\"first\");
+            break;
+        case 2, 3: {{ println(\"few\"); }}
+        case 4: break;
+        case 5:
+            if day == 5 {{ break; }}
+            println(\"never\");
+        default: println(\"many\");
+    }}
+    println(\"-\");
+}}
+fn main() {{
+    for i: i32 = 1; i < 7; i++ {{
+        switch i {{
+            case 3: continue;
+        }}
+        show(i);
+    }}
+}}
+"
+        );
+        let expected = "one\nfirst\n-\nfew\n-\n-\n-\nmany\n-\n";
+        assert_eq!(output_of_program("switch_braces", &text), expected);
+    }
+}
+
+#[test]
+fn cases_can_be_ranges_and_have_conditions() {
+    let high = "\
+levelDefine: high
+enum Shape:
+    Circle(radius: int)
+    Empty
+fn size(n: int) -> string:
+    match n:
+        0: return 'none'
+        -5..0: return 'below'
+        1..=9: return 'small'
+        n if n % 2 == 0: return 'even {n}'
+        10..20, 31 if n > 12: return 'some'
+        else: return 'large'
+fn describe(shape: Shape) -> string:
+    match shape:
+        Circle(r) if r > 10: return 'big'
+        Circle(r): return 'circle {r}'
+        Empty: return 'empty'
+fn kind(value: any) -> string:
+    match value:
+        int as n if n > 3: return 'more'
+        int: return 'int'
+        else: return '?'
+for n in [0, -5, -1, -6, 1, 9, 10, 11, 13, 31, 33]: println(size(n))
+println(describe(Shape.Circle(11)), describe(Shape.Circle(2)), describe(Shape.Empty))
+println(kind(4), kind(2), kind('x'))
+word = 'hel' + 'lo'
+match word:
+    w if len(w) > 9: println('long')
+    w if w == 'hello': println('hi ' + w)
+    else: println('?')
+";
+    let expected = "none\nbelow\nbelow\neven -6\nsmall\nsmall\neven 10\nlarge\nsome\nsome\nlarge\n\
+                    big circle 2 empty\nmore int ?\nhi hello\n";
+    assert_eq!(output_without_leaks("guards", high), expected);
+    let low = "\
+levelDefine: low
+fn main() {
+    for n in 0..4 {
+        switch n {
+            case 0..=1: println(\"a\");
+            case x if x == 2: println(\"b\");
+            default: println(\"c\");
+        }
+        match n { 0..2 => println(\"d\"), else => println(\"e\") }
+    }
+}
+";
+    assert_eq!(
+        output_of_program("ranges_low", low),
+        "a\nd\na\nd\nb\ne\nc\ne\n"
+    );
+}
+
+#[test]
+fn a_match_can_give_a_value() {
+    let high = "\
+levelDefine: high
+enum Shape:
+    Circle(radius: float)
+    Empty
+fn area(shape: Shape) -> float:
+    return match shape:
+        Circle(r): 3.0 * r
+        Empty: 0
+x = 2
+name = match x:
+    1: 'one'
+    2, 3: 'fe' + 'w'
+    else: 'many'
+println(name, area(Shape.Circle(2.0)), area(Shape.Empty))
+size: i64 = match name:
+    'few': 5
+    else: 6
+println(size)
+";
+    assert_eq!(
+        output_without_leaks("match_value", high),
+        "few 6.0 0.0\n5\n"
+    );
+    let low = "\
+levelDefine: low
+fn u8 pick(n: i32) {
+    return match n { 0 => 7, k if k > 5 => k as u8, else => 9 };
+}
+fn main() {
+    let big: u64 = 5000000000;
+    let x: u64 = match pick(6) { 6 => big, else => 1 };
+    println(x);
+    println(pick(0) + pick(1));
+}
+";
+    assert_eq!(
+        output_of_program("match_value_low", low),
+        "5000000000\n16\n"
+    );
+}
+
+#[test]
+fn a_do_runs_before_its_condition() {
+    let high = "\
+levelDefine: high
+i = 10
+do:
+    i += 1
+    next = i * 2
+while next < 10
+println(i, next)
+do:
+    i += 1
+    if i % 2 == 0: continue
+    if i > 15: break
+while i < 100
+println(i)
+";
+    assert_eq!(output_of_program("do_high", high), "11 22\n17\n");
+    let low = "\
+levelDefine: low
+fn main() {
+    var i: i32 = 0;
+    do { i++; } while i < 3;
+    do {
+        i++;
+    } while (i < 3);
+    println(i);
+}
+";
+    assert_eq!(output_of_program("do_low", low), "4\n");
+}
+
+#[test]
+fn a_label_tells_which_loop_to_leave() {
+    let high = "\
+levelDefine: high
+rows: for row in 0..4:
+    for name in ['a' + 'b', 'c' + 'd']:
+        text = name + '{row}'
+        if row == 1: continue rows
+        if row == 2: break rows
+        try:
+            if row == 0 and name == 'cd': continue rows
+        finally:
+            println('left', text)
+    println('never')
+println('end')
+";
+    let expected = "left ab0\nleft cd0\nend\n";
+    assert_eq!(output_without_leaks("labels_high", high), expected);
+    let low = "\
+levelDefine: low
+fn main() {
+    var n: i32 = 0;
+    outer: while true {
+        defer { println(\"round\"); }
+        loop {
+            n++;
+            switch n {
+                case 1: continue outer;
+                case 2: break;
+                case 3: break outer;
+            }
+            println(n);
+        }
+    }
+    all: for i: i32 = 0; i < 3; i++ {
+        do { if i == 1 { continue all; }; println(i); } while false;
+    }
+}
+";
+    assert_eq!(
+        output_of_program("labels_low", low),
+        "round\n2\nround\n0\n2\n"
+    );
+}
+
+#[test]
+fn else_after_a_loop_runs_unless_a_break_left_it() {
+    let text = "\
+levelDefine: high
+fn find(items: list[int], wanted: int):
+    for i, item in enumerate(items):
+        if item == wanted:
+            println('at', i)
+            break
+    else:
+        println('not there')
+find([4, 5], 5)
+find([4, 5], 6)
+n = 0
+while n < 2: n += 1
+else: println('done', n)
+for i in 0..3:
+    for j in 0..3:
+        if j == i: continue
+        if j == 2: break
+    else:
+        println('whole', i)
+fn first() -> int:
+    for i in 0..3:
+        if i == 7: break
+    else:
+        return 1
+    return 2
+println(first())
+";
+    assert_eq!(
+        output_of_program("loop_else", text),
+        "at 1\nnot there\ndone 2\nwhole 2\n1\n"
+    );
+}
+
+#[test]
+fn mistakes_with_loops_and_cases_are_explained() {
+    let high = "levelDefine: high\nn = 3\n";
+    let low = "levelDefine: low\nfn main() {\nlet n: i32 = 3;\n";
+    for (start, body, wanted) in [
+        (
+            high,
+            "for i in 0..2: break out\n",
+            "no loop around this is called `out`",
+        ),
+        (
+            high,
+            "a: for i in 0..2:\n    a: for j in 0..2: break a\n",
+            "`a` is already the name of a loop around this",
+        ),
+        (
+            high,
+            "switch n:\n    case 1: continue\n",
+            "`continue` outside of a loop",
+        ),
+        (
+            high,
+            "match n:\n    m: pass\n    else: pass\n",
+            "`m` is a variant of an enum, but this `match` is on `int`",
+        ),
+        (
+            high,
+            "match n:\n    5..2: pass\n    else: pass\n",
+            "no number is in this range",
+        ),
+        (
+            high,
+            "match 'a':\n    1..2: pass\n    else: pass\n",
+            "a range is a pattern for integers",
+        ),
+        (
+            high,
+            "match n:\n    m if m > 1: pass\n",
+            "a `match` on `int` needs an `else`",
+        ),
+        (
+            high,
+            "x = match n:\n    1: 'a'\n    else: 2\n",
+            "expected `string`, found `int`",
+        ),
+        (
+            high,
+            "x = match n:\n    1: 'a'\n",
+            "a `match` on `int` needs an `else`",
+        ),
+        (
+            high,
+            "switch n:\n    case 1: pass\n    case 1: pass\n",
+            "`1` is already covered",
+        ),
+        (
+            high,
+            "switch n:\n    default: pass\n    case 1: pass\n",
+            "`default` must be the last case of a `switch`",
+        ),
+        (
+            high,
+            "switch n:\n    1: pass\n",
+            "expected `case` or `default`",
+        ),
+        (
+            low,
+            "switch n { case 1: case 2: println(1); }\n}\n",
+            "this case does nothing",
+        ),
+        (
+            low,
+            "do { } \n}\n",
+            "expected `while` after the block of `do`",
+        ),
+        (
+            low,
+            "while false { } else { }\n}\n",
+            "only high-level files have an `else` after a loop",
+        ),
+    ] {
+        let found = errors_with_files("cases", &[("t.aion", &format!("{start}{body}"))], "t.aion");
+        assert!(found.contains(wanted), "{body}\n{found}");
+    }
+}
+
+#[test]
+fn labels_and_else_work_for_every_kind_of_loop() {
+    let text = "\
+levelDefine: high
+class Noisy:
+    name: string
+    fn drop(self): println('drop', self.name)
+fn work(n: int):
+    a: for key, value in {'x': 1, 'y': 2}:
+        b: for letter in 'pq':
+            for l, r in zip([1, 2], ['k', 'l']):
+                if value == 2: break a
+                if letter == 'q': continue a
+                if l == 2: continue b
+                println(key, letter, l, r)
+    else: println('never')
+    c: for i in range(10, 0, -3):
+        d: for x, y in [(1, 2), (3, 4)]:
+            noisy = Noisy(name: 'n{i}')
+            switch i:
+                case 10: continue d
+                case 7: continue c
+                default:
+                    if x == 3: break c
+        println('row', i)
+    e: do:
+        n -= 1
+        for z in {1: 'o'}:
+            if n == 3: continue e
+            if n == 1: break e
+        println('n', n)
+    while n > 0
+    else: println('never')
+    do: n += 5
+    while n < 0
+f: loop:
+    while true:
+        switch 'x' + '':
+            case 'x': break f
+work(5)
+";
+    let text = text.replace("    do: n += 5\n", "    do:\n        n += 5\n");
+    let expected = "x p 1 k\nrow 10\nn 4\nn 2\ndrop n4\n";
+    let found = output_without_leaks("every_loop", &text);
+    let (drops, rest): (Vec<_>, Vec<_>) = found.lines().partition(|line| line.starts_with("drop"));
+    let wanted = expected.lines().filter(|line| !line.starts_with("drop"));
+    assert_eq!(rest, wanted.collect::<Vec<_>>());
+    assert_eq!(drops.len(), 5, "{found}");
+}
+
+#[test]
+fn a_switch_can_leave_blocks_that_have_an_end() {
+    let text = "\
+levelDefine: low
+fn i32 pick(n: i32) throws { if n > 2 { throw \"big\"; }; return n; }
+fn i32 run(n: i32) {
+    var total: i32 = 0;
+    switch n {
+        case 1..=3: {
+            defer { println(\"end\"); }
+            try {
+                total = match pick(n) { 1 => 10, k if k == 2 => k * 100, else => 0 };
+                if total == 10 { break; }
+                total++;
+            } catch error { total = -1; } finally { println(\"finally\"); }
+        }
+        default: return 7;
+    }
+    return total;
+}
+fn main() { println(run(1)); println(run(2)); println(run(3)); println(run(4)); }
+";
+    let expected = "finally\nend\n10\nfinally\nend\n201\nfinally\nend\n-1\n7\n";
+    assert_eq!(output_of_program("switch_ends", text), expected);
+}
+
+/// What a round or a case may not have given a value cannot be read.
+#[test]
+fn variables_from_blocks_that_may_be_left_early_are_unknown_afterwards() {
+    for (text, name) in [
+        (
+            "switch n:\n    case 1:\n        if n > 0: break\n        x = 1\n    default: x = 2\nprintln(x)\n",
+            "x",
+        ),
+        ("switch n:\n    case 1: x = 1\nprintln(x)\n", "x"),
+        ("do:\n    if n > 0: continue\n    x = 1\nwhile x < 1\n", "x"),
+        (
+            "do:\n    if n > 0: break\n    x = 1\nwhile x < 1\nprintln(x)\n",
+            "x",
+        ),
+    ] {
+        let text = format!("levelDefine: high\nn = 1\n{text}");
+        let found = errors_with_files("left_early", &[("t.aion", &text)], "t.aion");
+        assert!(found.contains(&format!("`{name}`")), "{text}\n{found}");
+    }
+    let low = "levelDefine: low\nfn main() {\nvar x: i32;\nlet n: i32 = 1;\nswitch n { case 1: if n > 0 { break; }\n x = 1;\ndefault: x = 2; }\nprintln(x);\n}\n";
+    let found = errors_with_files("left_early", &[("t.aion", low)], "t.aion");
+    assert!(found.contains("`x`"), "{found}");
+    let fine = "levelDefine: high\nn = 1\nswitch n:\n    case 1: x = 1; break\n    default: x = 2\nprintln(x)\n";
+    assert_eq!(output_of_program("left_early", fine), "1\n");
+}

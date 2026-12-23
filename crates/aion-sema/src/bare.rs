@@ -171,8 +171,8 @@ impl Finder<'_> {
             | Stmt::Declare(_)
             | Stmt::Release(_)
             | Stmt::Finished(..)
-            | Stmt::Break
-            | Stmt::Continue => {}
+            | Stmt::Break(_)
+            | Stmt::Continue(_) => {}
             Stmt::Try { body, handler, .. } => {
                 self.block(body);
                 self.block(handler);

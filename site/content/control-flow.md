@@ -420,7 +420,7 @@ Reached 1 after 111 steps
 
 ## Repeat until break
 
-`loop` runs until a `break`. `continue` skips to the next round. Both act on the innermost loop.
+`loop` runs until a `break`, and so does `while true`. `continue` skips to the next round. Both act on the innermost loop.
 
 <!-- high -->
 
@@ -484,3 +484,233 @@ fn main() {
 6
 9
 ```
+
+<!-- all -->
+
+## Run at least once
+
+`do` runs its block before it looks at the condition.
+
+<!-- high -->
+
+```aion
+n = 1
+do:
+    n *= 3
+    println(n)
+while n < 20
+```
+
+```output
+3
+9
+27
+```
+
+<!-- medium -->
+
+```aion
+levelDefine: medium
+
+fn main() {
+    var n = 1
+    do {
+        n *= 3
+        println(n)
+    } while n < 20
+}
+```
+
+```output
+3
+9
+27
+```
+
+<!-- low -->
+
+```aion
+levelDefine: low
+
+fn main() {
+    var n: i32 = 1
+    do {
+        n *= 3
+        println(n)
+    } while n < 20
+}
+```
+
+```output
+3
+9
+27
+```
+
+<!-- all -->
+
+## Leave a loop around the loop
+
+Write a name before a loop, and `break` and `continue` can use it from inside other loops.
+
+<!-- high -->
+
+```aion
+search: for a in 1..10:
+    for b in 1..10:
+        if a * b == 42:
+            println("{a} times {b}")
+            break search
+```
+
+```output
+6 times 7
+```
+
+<!-- medium -->
+
+```aion
+levelDefine: medium
+
+fn main() {
+    search: for a in 1..10 {
+        for b in 1..10 {
+            if a * b == 42 {
+                println("{a} times {b}")
+                break search
+            }
+        }
+    }
+}
+```
+
+```output
+6 times 7
+```
+
+<!-- low -->
+
+```aion
+levelDefine: low
+
+fn main() {
+    search: for a in 1..10 {
+        for b in 1..10 {
+            if a * b == 42 {
+                println("{a} times {b}")
+                break search
+            }
+        }
+    }
+}
+```
+
+```output
+6 times 7
+```
+
+<!-- all -->
+
+<!-- high -->
+
+## When no break came
+
+The `else` after a `for` or `while` runs when the loop ends without a `break`, as in Python.
+
+```aion
+names = ["Ana", "Bia"]
+for name in names:
+    if name == "Caio":
+        println("found")
+        break
+else:
+    println("not there")
+```
+
+```output
+not there
+```
+
+<!-- all -->
+
+## Choose a case with switch
+
+`switch` runs the case that has the value, or `default` if none has. A case can list several values or a range.
+
+<!-- high -->
+
+```aion
+for day in 1..=7:
+    switch day:
+        case 1: println("back to work")
+        case 2..=5: println("day {day}")
+        case 6, 7: println("weekend")
+```
+
+```output
+back to work
+day 2
+day 3
+day 4
+day 5
+weekend
+weekend
+```
+
+<!-- medium -->
+
+```aion
+levelDefine: medium
+
+fn main() {
+    for day in 1..=7 {
+        switch day {
+            case 1: println("back to work")
+            case 2..=5: println("day {day}")
+            case 6, 7: println("weekend")
+        }
+    }
+}
+```
+
+```output
+back to work
+day 2
+day 3
+day 4
+day 5
+weekend
+weekend
+```
+
+<!-- low -->
+
+```aion
+levelDefine: low
+
+fn main() {
+    for day in 1..=7 {
+        switch day {
+            case 1: println("back to work")
+            case 2..=5: println("day {day}")
+            case 6, 7: println("weekend")
+        }
+    }
+}
+```
+
+```output
+back to work
+day 2
+day 3
+day 4
+day 5
+weekend
+weekend
+```
+
+<!-- all -->
+
+A case never goes on with the next one, so it needs no `break` at its end. A `break` inside of a case leaves the `switch`, and `continue` goes on with the loop around it.
+
+[`match`](enums.md) looks the same, but the compiler makes sure that no value is forgotten. Use it for enums.

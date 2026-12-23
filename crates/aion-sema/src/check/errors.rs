@@ -469,8 +469,8 @@ impl Failures {
             | Stmt::Declare(_)
             | Stmt::Release(_)
             | Stmt::Finished(..)
-            | Stmt::Break
-            | Stmt::Continue => {}
+            | Stmt::Break(_)
+            | Stmt::Continue(_) => {}
             Stmt::Expr(expr) => self.expr(expr),
         }
     }

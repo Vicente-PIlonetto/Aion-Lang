@@ -124,6 +124,8 @@ pub struct Function {
     pub access: Access,
     /// Whether it is an `abstract fn`, which has no body.
     pub is_abstract: bool,
+    /// Whether it is a `const fn`, which can also run while compiling.
+    pub is_const: bool,
     /// Whether calls need an `unsafe` block, which its own body then is.
     pub is_unsafe: bool,
     /// The struct, class or enum it is in, if any. It is a method if its first parameter is
@@ -226,11 +228,11 @@ pub struct Field {
     pub default: Option<Expr>,
 }
 
-/// A constant of a type, as in `const MAX = 10`.
+/// A constant, as in `const MAX = 10`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Constant {
     pub access: Access,
-    /// The struct, class or enum it is in.
+    /// The struct, class or enum it is in. Empty for one outside types.
     pub owner: Name,
     pub name: Name,
     pub ty: Option<TypeRef>,
@@ -281,12 +283,33 @@ pub struct TypeRef {
     pub is_optional: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// How many elements an array has.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Length {
+    /// From 1 to `MAX_ARRAY`.
+    Number(u64),
+    /// The value of a constant.
+    Constant(Box<Name>),
+}
+
+impl std::fmt::Display for Length {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Length::Number(number) => write!(f, "{number}"),
+            Length::Constant(name) => f.write_str(&name.text),
+        }
+    }
+}
+
+/// How many elements an array can have.
+pub const MAX_ARRAY: u64 = 1 << 18;
+
+#[derive(Debug, Clone, PartialEq)]
 pub enum Shape {
     /// A type with a name.
     Named,
     /// `[T; 4]`. The name is empty and stands where the bracket is.
-    Array(u64),
+    Array(Length),
     /// `[]T`. The name is empty too.
     View,
     /// `fn T(A, B)`, a pointer to a function. The name is empty, and the element is the type
@@ -319,7 +342,7 @@ impl std::fmt::Display for TypeRef {
             return write!(f, "({})", args.join(", "));
         }
         if let Some(element) = &self.element {
-            match self.shape {
+            match &self.shape {
                 Shape::Named | Shape::Function | Shape::Tuple => {}
                 Shape::Array(length) => return write!(f, "[{element}; {length}]"),
                 Shape::View => return write!(f, "[]{element}"),
@@ -460,6 +483,22 @@ pub enum Stmt {
     Loop {
         body: Block,
     },
+    /// Runs the body once, and again while the condition is true.
+    DoWhile {
+        body: Block,
+        condition: Expr,
+    },
+    /// `outer: for ...`, a loop or `switch` that `break` and `continue` can name.
+    Labeled {
+        label: Name,
+        statement: Box<Stmt>,
+    },
+    /// A loop with an `else`, which runs unless a `break` left the loop. Only in high-level
+    /// files.
+    LoopElse {
+        statement: Box<Stmt>,
+        otherwise: Block,
+    },
     /// `for name in start..end`, or `start..=end` if `inclusive`.
     For {
         name: Name,
@@ -481,6 +520,8 @@ pub enum Stmt {
         subject: Expr,
         cases: Vec<Case>,
         otherwise: Option<Block>,
+        /// Whether it is a `switch`, which can leave values out and which `break` leaves.
+        is_switch: bool,
     },
     /// Ends the function with an error, unless a `Try` around it handles it.
     Throw {
@@ -495,8 +536,9 @@ pub enum Stmt {
         /// The block of `finally`.
         last: Option<Block>,
     },
-    Break(Span),
-    Continue(Span),
+    /// With the label of what to leave, if it is not the innermost one.
+    Break(Span, Option<Name>),
+    Continue(Span, Option<Name>),
     /// `global count`: the function changes these variables outside it. Only in high-level
     /// files.
     Global(Vec<Name>),
@@ -531,6 +573,8 @@ pub struct Handler {
 pub struct Case {
     /// Never empty.
     pub patterns: Vec<Pattern>,
+    /// The condition after `if`, which can use the names in the pattern.
+    pub guard: Option<Expr>,
     pub body: Block,
 }
 
@@ -546,6 +590,12 @@ pub enum Pattern {
     /// A type that a value of type `any` can have, as in `int as n`. A type that is only a
     /// name and gives none to the value is a `Variant`.
     Type { ty: TypeRef, name: Option<Name> },
+    /// `1..10`, or `1..=9` if `inclusive`.
+    Range {
+        start: Expr,
+        end: Expr,
+        inclusive: bool,
+    },
 }
 
 /// What an assignment changes: a variable, or a field such as `line.start.x`.
@@ -625,7 +675,7 @@ pub enum ExprKind {
     /// `[0; 64]`
     Repeat {
         value: Box<Expr>,
-        length: u64,
+        length: Length,
     },
     /// `{"a": 1}`. There are as many keys as values.
     Map {
@@ -656,6 +706,12 @@ pub enum ExprKind {
         condition: Box<Expr>,
         value: Box<Expr>,
         otherwise: Box<Expr>,
+    },
+    /// `match x: ...` as a value. The body of each case is only an expression.
+    Match {
+        subject: Box<Expr>,
+        cases: Vec<Case>,
+        otherwise: Option<Block>,
     },
     /// `0 <= x < 10`, which is true if each comparison with the one before is.
     Chain {

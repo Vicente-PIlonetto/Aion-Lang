@@ -379,6 +379,7 @@ impl Parser<'_> {
                     kind: inner.kind,
                 });
             }
+            TokenKind::Match => return self.match_value(),
             TokenKind::LBracket => return self.list(),
             TokenKind::LBrace => return self.map(),
             _ => return Err(self.expected_expression()),

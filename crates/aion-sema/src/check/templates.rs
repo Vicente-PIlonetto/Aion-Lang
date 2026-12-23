@@ -663,7 +663,7 @@ impl<'a> Checker<'a> {
             return;
         }
         let element = written.element.iter().map(|element| &**element);
-        let (parts, types): (Vec<&ast::TypeRef>, Vec<Type>) = match (written.shape, ty) {
+        let (parts, types): (Vec<&ast::TypeRef>, Vec<Type>) = match (&written.shape, ty) {
             (ast::Shape::Array(_), Type::Array(id)) => {
                 (element.collect(), vec![self.arrays[id.0].0])
             }

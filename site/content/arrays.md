@@ -33,7 +33,7 @@ Both can hold numbers, `bool`, pointers, views, and arrays and structs of only t
 
 ## Arrays
 
-`[0; 64]` is an array with the same value 64 times. The length is a number written in the program.
+`[0; 64]` is an array with the same value 64 times. The length is a number written in the program, or the name of a [constant](constants.md).
 
 An array is copied as a whole, like a number: when it goes to another variable, into a function or into a struct. It takes no memory from the system, which makes it good for small buffers. One can take up to 256 KiB, as it is kept in the stack. For more, use [`memory.alloc`](std-memory-low.md#alloc).
 

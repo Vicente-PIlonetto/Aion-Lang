@@ -40,6 +40,9 @@ pub fn complete(
         return Ok(Vec::new());
     };
     let place = Place::new(&lexed.tokens, at, lexed.level);
+    if !place.starts_line && *place.previous(1) == TokenKind::Const {
+        return Ok(vec![keyword("fn")]);
+    }
     if place.names_something_new() {
         return Ok(Vec::new());
     }
@@ -70,6 +73,9 @@ pub fn complete(
     if !matches!(place.previous(1), TokenKind::Arrow | TokenKind::Fn) {
         // Only a function can give nothing.
         found.retain(|item| item.label != "void");
+    }
+    if *place.previous(1) != TokenKind::In {
+        found.retain(|item| item.detail != aion_sema::FIELDS_DETAIL);
     }
     for word in place.keywords(&found) {
         found.push(keyword(word));
@@ -221,6 +227,7 @@ impl<'a> Place<'a> {
                 words.extend([
                     "abstract",
                     "class",
+                    "const",
                     "enum",
                     "interface",
                     "fn",
@@ -238,8 +245,8 @@ impl<'a> Place<'a> {
                 }
             }
             words.extend([
-                "break", "continue", "else", "for", "if", "lock", "loop", "match", "return", "try",
-                "while",
+                "break", "case", "continue", "default", "do", "else", "for", "if", "lock", "loop",
+                "match", "return", "switch", "try", "while",
             ]);
             words.extend(if is_high {
                 &["elif", "except", "pass", "raise"][..]
@@ -251,7 +258,7 @@ impl<'a> Place<'a> {
             }
         }
         if starts_statement || !found.is_empty() && !is_type_list(found) {
-            words.extend(["async", "await", "false", "null", "true"]);
+            words.extend(["async", "await", "false", "match", "null", "true"]);
             words.extend(is_high.then_some("not"));
         }
         if starts_statement || !found.is_empty() {
@@ -259,7 +266,7 @@ impl<'a> Place<'a> {
         }
         match previous {
             TokenKind::Public | TokenKind::Private => {
-                words.extend(["class", "enum", "fn", "interface", "struct"]);
+                words.extend(["class", "const", "enum", "fn", "interface", "struct"]);
                 words.extend((self.level == Level::Low).then_some("extern"));
             }
             TokenKind::Protected => words.extend(["abstract", "const", "fn"]),

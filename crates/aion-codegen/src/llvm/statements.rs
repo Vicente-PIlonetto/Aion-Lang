@@ -73,12 +73,12 @@ impl Body<'_, '_> {
         });
         self.statements(body);
         self.jump(&again);
-        let has_break = self.loops.pop().is_some_and(|labels| labels.has_break);
         if !step.is_empty() {
             self.start_block(again);
             self.statements(step);
             self.jump(&next);
         }
+        let has_break = self.loops.pop().is_some_and(|labels| labels.has_break);
         if condition.is_some() || has_break {
             self.start_block(end);
         }
@@ -210,8 +210,14 @@ impl Body<'_, '_> {
             Stmt::Block(statements) => self.statements(statements),
             Stmt::Release(locals) => self.release_block(locals),
             Stmt::Finished(local, classes) => self.finished(*local, *classes),
-            Stmt::Break => self.leave_loop(Exit::Break),
-            Stmt::Continue => self.leave_loop(Exit::Continue),
+            Stmt::Break(depth) => {
+                let target = self.loops.len() - 1 - depth;
+                self.leave_loop(target, Exit::Break(target));
+            }
+            Stmt::Continue(depth) => {
+                let target = self.loops.len() - 1 - depth;
+                self.leave_loop(target, Exit::Continue(target));
+            }
             Stmt::Expr(expr) => {
                 let value = self.expr(expr);
                 if let Some(value) = value {
@@ -221,18 +227,14 @@ impl Body<'_, '_> {
         }
     }
 
-    pub(super) fn leave_loop(&mut self, exit: Exit) {
-        let count = self.cleanups.len();
-        let innermost = self.innermost_loop();
-        if innermost.cleanups < count {
+    pub(super) fn leave_loop(&mut self, target: usize, exit: Exit) {
+        let labels = &mut self.loops[target];
+        if labels.cleanups < self.cleanups.len() {
             return self.clean_up(exit);
         }
-        innermost.has_break |= exit == Exit::Break;
-        let label = if exit == Exit::Break {
-            &innermost.end
-        } else {
-            &innermost.next
-        };
+        let is_break = matches!(exit, Exit::Break(_));
+        labels.has_break |= is_break;
+        let label = if is_break { &labels.end } else { &labels.next };
         let label = label.clone();
         self.jump(&label);
     }
@@ -242,7 +244,7 @@ impl Body<'_, '_> {
         let cleanup = self.cleanups.last_mut().expect("the caller checks it");
         cleanup.exits.insert(exit);
         let (label, slot) = (cleanup.label.clone(), cleanup.slot.clone());
-        self.line(&format!("store i32 {}, ptr {slot}", exit as i32));
+        self.line(&format!("store i32 {}, ptr {slot}", exit.number()));
         self.jump(&label);
     }
 
@@ -276,7 +278,7 @@ impl Body<'_, '_> {
         let taken = self.assign(&format!("load i32, ptr {slot}"));
         let end = self.label("endfinally");
         for exit in exits.iter().copied().filter(|exit| *exit != Exit::End) {
-            let is_this = self.assign(&format!("icmp eq i32 {taken}, {}", exit as i32));
+            let is_this = self.assign(&format!("icmp eq i32 {taken}, {}", exit.number()));
             let (leaves, next) = (self.label("leaves"), self.label("next"));
             self.line(&format!("br i1 {is_this}, label %{leaves}, label %{next}"));
             self.start_block(leaves);
@@ -303,7 +305,7 @@ impl Body<'_, '_> {
                         None => self.leave(None),
                     }
                 }
-                Exit::Break | Exit::Continue => self.leave_loop(exit),
+                Exit::Break(target) | Exit::Continue(target) => self.leave_loop(target, exit),
             }
             self.start_block(next);
         }

@@ -10,7 +10,7 @@ mod threads;
 mod types;
 
 use std::borrow::Cow;
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::fmt::Write;
 use std::ops::Range;
 
@@ -143,6 +143,8 @@ pub fn generate(program: &Program, sources: &[SourceFile], target: Target) -> St
         sources,
         constants: String::new(),
         constant_count: 0,
+        tables: HashMap::new(),
+        strings: HashMap::new(),
         tasks: String::new(),
         task_count: 0,
         intrinsics: BTreeSet::new(),
@@ -209,6 +211,9 @@ pub fn generate(program: &Program, sources: &[SourceFile], target: Target) -> St
     }
     let mut names: BTreeSet<_> = exported.map(|function| &function.name).collect();
     for (index, function) in program.functions.iter().enumerate() {
+        if program.left_out.contains(&FunctionId(index)) {
+            continue;
+        }
         if is_foreign(function) && !names.insert(&function.name) {
             continue;
         }
@@ -366,6 +371,10 @@ struct Module<'a> {
     sources: &'a [SourceFile],
     constants: String,
     constant_count: usize,
+    /// The names of the lists and arrays among them, by what they hold.
+    tables: HashMap<String, String>,
+    /// The names of the string literals, by their text.
+    strings: HashMap<String, String>,
     /// The functions that run each `async` in its thread, and how many there are.
     tasks: String,
     task_count: usize,
@@ -400,10 +409,28 @@ impl Module<'_> {
         format!("{{ ptr {name}, i64 {count} }}")
     }
 
+    /// Adds a list or an array whose values are all known, and returns its name. The same one is
+    /// only there once.
+    fn table(&mut self, value: &Expr) -> String {
+        let text = known_items(self, value);
+        if let Some(name) = self.tables.get(&text) {
+            return name.clone();
+        }
+        let name = format!("@.table.{}", self.constant_count);
+        self.constant_count += 1;
+        let _ = writeln!(self.constants, "{name} = private constant {text}, align 16");
+        self.tables.insert(text, name.clone());
+        name
+    }
+
     /// Adds a string literal, laid out as the runtime's `AionString`, and returns
     /// its name. The negative count marks it as never freed or written to.
     fn string(&mut self, text: &str) -> String {
+        if let Some(name) = self.strings.get(text) {
+            return name.clone();
+        }
         let name = format!("@.str.{}", self.constant_count);
+        self.strings.insert(text.to_string(), name.clone());
         self.constant_count += 1;
         let len = text.len();
         let _ = writeln!(
@@ -636,8 +663,22 @@ enum Exit {
     End,
     Error,
     Return,
-    Break,
-    Continue,
+    /// The loop with this index in `loops`.
+    Break(usize),
+    Continue(usize),
+}
+
+impl Exit {
+    /// The number that stands for it while the last block runs.
+    fn number(self) -> usize {
+        match self {
+            Exit::End => 0,
+            Exit::Error => 1,
+            Exit::Return => 2,
+            Exit::Break(target) => 3 + 2 * target,
+            Exit::Continue(target) => 4 + 2 * target,
+        }
+    }
 }
 
 struct LoopLabels {
@@ -692,12 +733,6 @@ impl<'m, 'a> Body<'m, 'a> {
         let _ = writeln!(self.code, "{label}:");
         self.block = label;
         self.terminated = false;
-    }
-
-    fn innermost_loop(&mut self) -> &mut LoopLabels {
-        self.loops
-            .last_mut()
-            .expect("type checking rejects `break` and `continue` outside of loops")
     }
 
     fn is_stack_over(&mut self) -> String {

@@ -7,8 +7,8 @@ use std::collections::HashSet;
 
 use super::items::Item;
 use super::templates::TemplateId;
-use super::{Branches, Checker, LocalKind, MARKER};
-use crate::hir::{self, CompareOp, Local, LocalId, StructId, Type};
+use super::{Branches, Checker, LocalKind, LoopKind, MARKER, choices, literal_type};
+use crate::hir::{self, CompareOp, LocalId, StructId, Type};
 use aion_ast as ast;
 use aion_diagnostics::{Diagnostic, Span};
 
@@ -25,7 +25,7 @@ enum Owner {
 }
 
 /// A case that a `match` already has.
-#[derive(PartialEq, Eq, Hash)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 enum Covered {
     Variant(usize),
     Int(i128),
@@ -40,6 +40,30 @@ struct Subject {
     local: LocalId,
     ty: Type,
 }
+
+/// What the patterns of a case tell.
+#[derive(Default)]
+struct Fits<'a> {
+    /// The value fits if one of these is true.
+    conditions: Vec<hir::Expr>,
+    /// Gives the names in the patterns their values.
+    named: Vec<hir::Stmt>,
+    /// Those names, which only the case has.
+    declared: Vec<&'a str>,
+}
+
+/// The checked parts of a `match`, where `T` is what the cases hold.
+struct Matched<T> {
+    /// Keeps the value that the cases look at.
+    keep: hir::Stmt,
+    /// When each case is the one, what gives its names their values, and the rest.
+    cases: Vec<(hir::Expr, Vec<hir::Stmt>, T)>,
+    /// The same for all other values.
+    otherwise: (Vec<hir::Stmt>, T),
+}
+
+/// A value of a `match`, and what became of it unless it waits for the type of the others.
+type CheckedValue = (ast::Expr, Option<Option<hir::Expr>>);
 
 /// Whether a `match` on a value of this type finds out the one it was made with.
 fn tells_types(ty: Type) -> bool {
@@ -262,7 +286,7 @@ impl<'a> Checker<'a> {
 
     // `match`
 
-    /// Checks a `match`. Also returns whether running it can continue with the
+    /// Checks a `match` or `switch`. Also returns whether running it can continue with the
     /// statement after it.
     pub(super) fn match_statement(
         &mut self,
@@ -270,114 +294,388 @@ impl<'a> Checker<'a> {
         cases: &'a [ast::Case],
         otherwise: Option<&'a ast::Block>,
     ) -> (Option<hir::Stmt>, bool) {
-        let value = self.expr(subject, None);
-        let value = self.matchable(value);
-        // The value is kept, as it is looked at more than once.
-        let kept = value.as_ref().map(|value| {
-            let local = LocalId(self.locals.len());
-            self.locals.push(Local {
-                name: String::new(),
-                ty: value.ty,
-                global: None,
-            });
-            Subject {
-                local,
-                ty: value.ty,
-            }
-        });
-
-        let errors_before = self.diagnostics.len();
-        let mut covered = HashSet::new();
-        let mut patterns_are_valid = true;
-        let mut branches = Vec::new();
-        let mut paths = Branches::default();
-        for case in cases {
-            let mut conditions = Vec::new();
-            let mut body = Vec::new();
-            let mut declared = Vec::new();
-            for pattern in &case.patterns {
-                let is_only = case.patterns.len() == 1;
-                let before = self.diagnostics.len();
-                let is_any = kept.is_some_and(|kept| tells_types(kept.ty));
-                let alone;
-                let written = match pattern {
-                    ast::Pattern::Type { ty, name } => Some((ty, name.as_ref())),
-                    ast::Pattern::Variant { name, values: None } if is_any => {
-                        alone = ast::TypeRef::named(name.clone());
-                        Some((&alone, None))
-                    }
-                    _ => None,
-                };
-                if let Some((ty, name)) = written {
-                    let ty = self.type_pattern(kept, ty, &mut covered);
-                    if let Some(name) = name {
-                        if !self.is_declared(&name.text) {
-                            declared.push(name.text.as_str());
-                        }
-                        body.extend(self.name_value(kept.zip(ty), name, is_only));
-                    }
-                    conditions.extend(kept.zip(ty).map(|(kept, ty)| self.has_type(kept, ty)));
-                    patterns_are_valid &= self.diagnostics.len() == before;
-                    continue;
-                }
-                conditions.extend(match pattern {
-                    ast::Pattern::Variant { name, values } => {
-                        if let Some(Type::Struct(id)) = kept.map(|kept| kept.ty) {
-                            if name.text == MARKER {
-                                self.complete_variants(id);
-                            }
-                        }
-                        let values = values.as_deref();
-                        let index = self.variant_pattern(kept, name, values, &mut covered);
-                        for (i, name) in values.unwrap_or_default().iter().enumerate() {
-                            if !self.is_declared(&name.text) {
-                                declared.push(name.text.as_str());
-                            }
-                            body.extend(self.pattern_name(kept.zip(index), i, name, is_only));
-                        }
-                        kept.zip(index)
-                            .map(|(kept, index)| variant_condition(kept, index, name.span))
-                    }
-                    ast::Pattern::Type { .. } => unreachable!("handled above"),
-                    ast::Pattern::Literal(literal) => {
-                        self.literal_pattern(kept, literal, &mut covered)
-                    }
-                });
-                patterns_are_valid &= self.diagnostics.len() == before;
-            }
-            let statements = self.branch(&case.body, &mut paths);
-            for name in declared {
-                self.leave(name);
-            }
-            body.extend(statements);
-            branches.extend(any_of(conditions).map(|condition| (condition, body)));
+        let is_switch = self
+            .loops
+            .last()
+            .is_some_and(|around| around.kind == LoopKind::Switch && !around.is_done);
+        if is_switch {
+            self.loops.last_mut().expect("it is there").is_done = true;
         }
-
-        let otherwise = match otherwise {
-            Some(block) => self.branch(block, &mut paths),
-            None => {
-                if let Some(kept) = kept.filter(|_| patterns_are_valid) {
-                    self.require_all(kept.ty, &covered, subject.span);
-                }
-                // Every case is covered, so the last one needs no condition.
-                branches.pop().map_or(Vec::new(), |(_, body)| body)
-            }
-        };
-        let is_valid = self.diagnostics.len() == errors_before;
-        let statement = kept.zip(value).filter(|_| is_valid).map(|(kept, value)| {
-            hir::Stmt::Block(vec![
-                hir::Stmt::Store {
-                    local: kept.local,
-                    path: Vec::new(),
-                    value,
+        let has_otherwise = otherwise.is_some();
+        let mut paths = Branches::default();
+        let found = self.match_cases(
+            subject,
+            cases,
+            has_otherwise || is_switch,
+            &mut |checker, index| match index {
+                Some(index) => checker.branch(&cases[index].body, &mut paths),
+                None => match otherwise {
+                    Some(block) => checker.branch(block, &mut paths),
+                    None => {
+                        paths.add(HashSet::new());
+                        Vec::new()
+                    }
                 },
+            },
+        );
+        if is_switch && self.loops.last().is_some_and(|around| around.has_break) {
+            // It may have come before the case gave the variables their values.
+            paths.add(HashSet::new());
+        }
+        let statement = found.map(|found| {
+            let branches = found.cases.into_iter();
+            let branches = branches.map(|(condition, mut body, statements)| {
+                body.extend(statements);
+                (condition, body)
+            });
+            let (mut otherwise, last) = found.otherwise;
+            otherwise.extend(last);
+            hir::Stmt::Block(vec![
+                found.keep,
                 hir::Stmt::If {
-                    branches,
+                    branches: branches.collect(),
                     otherwise,
                 },
             ])
         });
         (statement, self.join(paths))
+    }
+
+    /// Checks a `match` that gives a value.
+    pub(super) fn match_value(
+        &mut self,
+        subject: &ast::Expr,
+        cases: &[ast::Case],
+        otherwise: Option<&ast::Block>,
+        wanted: Option<Type>,
+        span: Span,
+    ) -> Option<(hir::ExprKind, Type)> {
+        let value_of = |block: &ast::Block| match block.statements.as_slice() {
+            [ast::Stmt::Expr(value)] => value.clone(),
+            _ => unreachable!("the parser puts one value there"),
+        };
+        let is_high = self.is_high();
+        // Numbers as they are written follow the type of the other cases.
+        let mut types = Vec::new();
+        let found = self.match_cases(
+            subject,
+            cases,
+            otherwise.is_some(),
+            &mut |checker, index| {
+                let block = index.map_or(otherwise, |index| Some(&cases[index].body));
+                let value = value_of(block?);
+                if wanted.is_none() && literal_type(&value, is_high).is_some() {
+                    return Some((value, None));
+                }
+                let checked = checker.expr(&value, wanted);
+                let checked = checker.storable(checked);
+                types.extend(checked.as_ref().map(|checked| checked.ty));
+                Some((value, Some(checked)))
+            },
+        );
+        // The type that the others fit in, such as the one that a class extends.
+        let mut ty = wanted.or_else(|| types.first().copied());
+        for other in types {
+            if let Some(so_far) = ty.filter(|_| wanted.is_none()) {
+                if so_far != other && self.fits_in(so_far, other) {
+                    ty = Some(other);
+                }
+            }
+        }
+        let mut result = ty.map(|ty| (self.hidden(ty), ty));
+        let mut store = |checker: &mut Self, (value, checked): CheckedValue| {
+            let checked = match checked {
+                Some(checked) => checked,
+                None => {
+                    let checked = checker.expr(&value, result.map(|(_, ty)| ty));
+                    checker.storable(checked)
+                }
+            }?;
+            let (local, ty) = *result.get_or_insert_with(|| {
+                // All are numbers as they are written.
+                (checker.hidden(checked.ty), checked.ty)
+            });
+            Some(hir::Stmt::Store {
+                local,
+                path: Vec::new(),
+                value: checker.expect(Some(checked), Some(ty))?,
+            })
+        };
+        let found = found?;
+        let mut is_whole = true;
+        let mut branches = Vec::new();
+        for (condition, mut body, value) in found.cases {
+            let stored = store(self, value?);
+            is_whole &= stored.is_some();
+            body.extend(stored);
+            branches.push((condition, body));
+        }
+        let (mut last, value) = found.otherwise;
+        let stored = store(self, value?);
+        is_whole &= stored.is_some();
+        last.extend(stored);
+        let (local, ty) = result.filter(|_| is_whole)?;
+        let choose = hir::Stmt::If {
+            branches,
+            otherwise: last,
+        };
+        let read = hir::Expr {
+            kind: hir::ExprKind::Local(local),
+            ty,
+            span,
+        };
+        let statements = vec![found.keep, choose];
+        Some((hir::ExprKind::Do(statements, Box::new(read)), ty))
+    }
+
+    /// Checks the value and the patterns of a `match`. `check` does the rest for the case with
+    /// an index, or for the values that no case is for, if `has_otherwise`.
+    fn match_cases<T>(
+        &mut self,
+        subject: &ast::Expr,
+        cases: &[ast::Case],
+        has_otherwise: bool,
+        check: &mut dyn FnMut(&mut Self, Option<usize>) -> T,
+    ) -> Option<Matched<T>>
+    where
+        T: Default,
+    {
+        let value = self.expr(subject, None);
+        let value = self.matchable(value);
+        // The value is kept, as it is looked at more than once.
+        let kept = value.as_ref().map(|value| Subject {
+            local: self.hidden(value.ty),
+            ty: value.ty,
+        });
+
+        let errors_before = self.diagnostics.len();
+        let mut covered = HashSet::new();
+        let mut patterns_are_valid = true;
+        let mut found = Vec::new();
+        for (index, case) in cases.iter().enumerate() {
+            let before = self.diagnostics.len();
+            // With a condition, a case leaves values for those after it.
+            let mut own = case.guard.is_some().then(|| covered.clone());
+            let covers = own.as_mut().unwrap_or(&mut covered);
+            let fits = self.case_patterns(kept, subject, case, covers);
+            let (mut body, declared) = (fits.named, fits.declared);
+            let mut condition = any_of(fits.conditions);
+            if let Some(guard) = &case.guard {
+                let guard = self.condition(guard);
+                condition = condition.zip(guard).map(|(fits, guard)| {
+                    let span = guard.span;
+                    let named = hir::ExprKind::Do(std::mem::take(&mut body), Box::new(guard));
+                    let expr = |kind| hir::Expr {
+                        kind,
+                        ty: Type::Bool,
+                        span,
+                    };
+                    expr(hir::ExprKind::And(Box::new(fits), Box::new(expr(named))))
+                });
+            }
+            patterns_are_valid &= self.diagnostics.len() == before;
+            let checked = check(self, Some(index));
+            for name in declared {
+                self.leave(name);
+            }
+            found.extend(condition.map(|condition| (condition, body, checked)));
+        }
+
+        let otherwise = if has_otherwise {
+            (Vec::new(), check(self, None))
+        } else {
+            if let Some(kept) = kept.filter(|_| patterns_are_valid) {
+                self.require_all(kept.ty, &covered, subject.span);
+            }
+            // Every case is covered, so the last one needs no condition.
+            found
+                .pop()
+                .map_or_else(Default::default, |(_, body, checked)| (body, checked))
+        };
+        let is_valid = self.diagnostics.len() == errors_before;
+        kept.zip(value)
+            .filter(|_| is_valid)
+            .map(|(kept, value)| Matched {
+                keep: hir::Stmt::Store {
+                    local: kept.local,
+                    path: Vec::new(),
+                    value,
+                },
+                cases: found,
+                otherwise,
+            })
+    }
+
+    /// Checks the patterns of a case.
+    fn case_patterns(
+        &mut self,
+        kept: Option<Subject>,
+        subject: &ast::Expr,
+        case: &ast::Case,
+        covered: &mut HashSet<Covered>,
+    ) -> Fits<'a> {
+        let Fits {
+            mut conditions,
+            named: mut body,
+            mut declared,
+        } = Fits::default();
+        let is_only = case.patterns.len() == 1;
+        let is_any = kept.is_some_and(|kept| tells_types(kept.ty));
+        for pattern in &case.patterns {
+            let alone;
+            let written = match pattern {
+                ast::Pattern::Type { ty, name } => Some((ty, name.as_ref())),
+                ast::Pattern::Variant { name, values: None } if is_any => {
+                    alone = ast::TypeRef::named(name.clone());
+                    Some((&alone, None))
+                }
+                _ => None,
+            };
+            if let Some((ty, name)) = written {
+                let ty = self.type_pattern(kept, ty, covered);
+                if let Some(name) = name.map(choices::kept) {
+                    if !self.is_declared(&name.text) {
+                        declared.push(name.text.as_str());
+                    }
+                    body.extend(self.name_value(kept.zip(ty), name, is_only));
+                }
+                conditions.extend(kept.zip(ty).map(|(kept, ty)| self.has_type(kept, ty)));
+                continue;
+            }
+            conditions.extend(match pattern {
+                ast::Pattern::Variant { name, values: None }
+                    if !kept.is_some_and(|kept| matches!(kept.ty, Type::Struct(_)))
+                        && self.constant_named(&name.text).is_some() =>
+                {
+                    let constant = ast::Expr {
+                        kind: ast::ExprKind::Name(name.text.clone()),
+                        span: name.span,
+                    };
+                    self.literal_pattern(kept, &constant, covered)
+                }
+                ast::Pattern::Variant { name, values: None }
+                    if case.guard.is_some()
+                        && kept.is_some_and(|kept| !matches!(kept.ty, Type::Struct(_))) =>
+                {
+                    let name = choices::kept(name);
+                    // In `match n`, the name `n` already stands for the value.
+                    if subject.kind != ast::ExprKind::Name(name.text.clone()) {
+                        if !self.is_declared(&name.text) {
+                            declared.push(name.text.as_str());
+                        }
+                        body.extend(self.name_whole(kept, name, is_only));
+                    }
+                    Some(hir::Expr {
+                        kind: hir::ExprKind::Bool(true),
+                        ty: Type::Bool,
+                        span: name.span,
+                    })
+                }
+                ast::Pattern::Variant { name, values } => {
+                    if let Some(Type::Struct(id)) = kept.map(|kept| kept.ty) {
+                        if name.text == MARKER {
+                            self.complete_variants(id);
+                        }
+                    }
+                    let values = values.as_deref();
+                    let index = self.variant_pattern(kept, name, values, covered);
+                    for (i, name) in values.unwrap_or_default().iter().enumerate() {
+                        let name = choices::kept(name);
+                        if !self.is_declared(&name.text) {
+                            declared.push(name.text.as_str());
+                        }
+                        body.extend(self.pattern_name(kept.zip(index), i, name, is_only));
+                    }
+                    kept.zip(index)
+                        .map(|(kept, index)| variant_condition(kept, index, name.span))
+                }
+                ast::Pattern::Type { .. } => unreachable!("handled above"),
+                ast::Pattern::Literal(literal) => self.literal_pattern(kept, literal, covered),
+                ast::Pattern::Range {
+                    start,
+                    end,
+                    inclusive,
+                } => self.range_pattern(kept, (start, end), *inclusive),
+            });
+        }
+        Fits {
+            conditions,
+            named: body,
+            declared,
+        }
+    }
+
+    /// Gives a name to the whole value, in a case with a condition.
+    fn name_whole(
+        &mut self,
+        kept: Option<Subject>,
+        name: &'a ast::Name,
+        is_only: bool,
+    ) -> Option<hir::Stmt> {
+        if name.text == "_" {
+            return None;
+        }
+        if !is_only {
+            self.several_patterns(name.span);
+        }
+        let local = self.declare(name, LocalKind::Pattern, kept.map(|kept| kept.ty))?;
+        Some(hir::Stmt::Store {
+            local,
+            path: Vec::new(),
+            value: whole(kept?, name.span),
+        })
+    }
+
+    /// Checks `1..10` as a pattern.
+    fn range_pattern(
+        &mut self,
+        kept: Option<Subject>,
+        (start, end): (&ast::Expr, &ast::Expr),
+        inclusive: bool,
+    ) -> Option<hir::Expr> {
+        let kept = kept?;
+        let span = start.span.to(end.span);
+        let Type::Int(int) = kept.ty else {
+            let shown = self.show(kept.ty);
+            let message =
+                format!("a range is a pattern for integers, but this `match` is on `{shown}`");
+            self.error(span, message);
+            return None;
+        };
+        let (start, end) = (
+            self.pattern_literal(kept, start),
+            self.pattern_literal(kept, end),
+        );
+        let (start, end) = (start?, end?);
+        let (hir::ExprKind::Int(first), hir::ExprKind::Int(last)) = (&start.kind, &end.kind) else {
+            unreachable!("literals of integers have this kind");
+        };
+        let is_in_order = if int.signed {
+            first < last
+        } else {
+            (*first as u128) < (*last as u128)
+        };
+        let is_empty = !(is_in_order || inclusive && first == last);
+        if is_empty {
+            self.error(span, "no number is in this range");
+            return None;
+        }
+        let compare = |op, limit| hir::Expr {
+            kind: hir::ExprKind::Compare(op, Box::new(whole(kept, span)), Box::new(limit)),
+            ty: Type::Bool,
+            span,
+        };
+        let below = if inclusive {
+            CompareOp::Le
+        } else {
+            CompareOp::Lt
+        };
+        let (above, below) = (compare(CompareOp::Ge, start), compare(below, end));
+        Some(hir::Expr {
+            kind: hir::ExprKind::And(Box::new(above), Box::new(below)),
+            ty: Type::Bool,
+            span,
+        })
     }
 
     fn matchable(&mut self, value: Option<hir::Expr>) -> Option<hir::Expr> {
@@ -428,10 +726,15 @@ impl<'a> Checker<'a> {
         let shown = self.show(ty);
         let Type::Struct(id) = ty else {
             let text = &name.text;
-            self.error(
-                name.span,
-                format!("`{text}` is a variant of an enum, but this `match` is on `{shown}`"),
-            );
+            let message =
+                format!("`{text}` is a variant of an enum, but this `match` is on `{shown}`");
+            let mut error = Diagnostic::error(name.span, message);
+            if values.is_none() {
+                error = error.with_help(
+                    "use `else` for all other values, or `n if n > 9` to give the value a name",
+                );
+            }
+            self.diagnostics.push(error);
             return None;
         };
         let index = self.variant_index(id, name)?;
@@ -574,13 +877,8 @@ impl<'a> Checker<'a> {
         );
     }
 
-    fn literal_pattern(
-        &mut self,
-        kept: Option<Subject>,
-        literal: &ast::Expr,
-        covered: &mut HashSet<Covered>,
-    ) -> Option<hir::Expr> {
-        let kept = kept?;
+    /// The value of a literal in a pattern.
+    fn pattern_literal(&mut self, kept: Subject, literal: &ast::Expr) -> Option<hir::Expr> {
         if tells_types(kept.ty) {
             let shown = self.show(kept.ty);
             let message = format!("a `match` on `{shown}` tells types apart");
@@ -595,6 +893,9 @@ impl<'a> Checker<'a> {
                 op: ast::UnaryOp::Neg,
                 operand,
             } => matches!(operand.kind, ast::ExprKind::Int(_)),
+            ast::ExprKind::Name(name) => {
+                !self.is_declared(name) && self.constant_named(name).is_some()
+            }
             kind => matches!(
                 kind,
                 ast::ExprKind::Int(_) | ast::ExprKind::Bool(_) | ast::ExprKind::Str(_)
@@ -609,6 +910,28 @@ impl<'a> Checker<'a> {
         }
         let value = self.expr(literal, Some(kept.ty));
         let value = self.expect(value, Some(kept.ty))?;
+        let is_simple = matches!(
+            value.kind,
+            hir::ExprKind::Int(_) | hir::ExprKind::Bool(_) | hir::ExprKind::Str(_)
+        );
+        if !is_simple {
+            self.error(
+                literal.span,
+                "only integers, `bool` and strings can be patterns",
+            );
+            return None;
+        }
+        Some(value)
+    }
+
+    fn literal_pattern(
+        &mut self,
+        kept: Option<Subject>,
+        literal: &ast::Expr,
+        covered: &mut HashSet<Covered>,
+    ) -> Option<hir::Expr> {
+        let kept = kept?;
+        let value = self.pattern_literal(kept, literal)?;
         let (case, text) = match &value.kind {
             hir::ExprKind::Int(value) => {
                 let is_signed = matches!(kept.ty, Type::Int(int) if int.signed);

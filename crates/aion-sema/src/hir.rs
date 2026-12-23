@@ -3,6 +3,7 @@
 
 pub use aion_ast::Linkage;
 use aion_diagnostics::Span;
+use std::collections::BTreeSet;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Type {
@@ -254,6 +255,8 @@ pub struct Program {
     /// before `main`.
     pub starts: Vec<FunctionId>,
     pub functions: Vec<Function>,
+    /// Those that only ran while compiling, so that the program does not need them.
+    pub left_out: BTreeSet<FunctionId>,
     /// Only absent from what is not a program of its own.
     pub main: Option<FunctionId>,
 }
@@ -345,7 +348,8 @@ pub enum Stmt {
     Loop {
         condition: Option<Expr>,
         body: Vec<Stmt>,
-        /// Runs after each round, also after one that `continue` ended.
+        /// Runs after each round, also after one that `continue` ended. A `Break` in it
+        /// leaves the loop.
         step: Vec<Stmt>,
     },
     /// Runs the body with the variable set to each integer from `start` up to
@@ -394,10 +398,10 @@ pub enum Stmt {
     /// that extends no other. If it is freed before all have (`None`), the `drop` of the
     /// others does not run.
     Finished(LocalId, Option<usize>),
-    /// Leaves the innermost loop.
-    Break,
-    /// Starts the next round of the innermost loop.
-    Continue,
+    /// Leaves a loop: the innermost one for 0, the one around that for 1, and so on.
+    Break(usize),
+    /// Goes on with the next round of a loop, counted in the same way.
+    Continue(usize),
     Expr(Expr),
 }
 
@@ -696,8 +700,8 @@ impl Stmt {
             | Stmt::Declare(_)
             | Stmt::Release(_)
             | Stmt::Finished(..)
-            | Stmt::Break
-            | Stmt::Continue => Vec::new(),
+            | Stmt::Break(_)
+            | Stmt::Continue(_) => Vec::new(),
         }
     }
 
@@ -720,7 +724,32 @@ impl Stmt {
     }
 }
 
+impl Stmt {
+    /// Visits every expression in this statement, however deep.
+    pub fn visit(&self, visit: &mut dyn FnMut(&Expr)) {
+        for expr in self.exprs() {
+            expr.visit(visit);
+        }
+        for statement in self.blocks().into_iter().flatten() {
+            statement.visit(visit);
+        }
+    }
+}
+
 impl Expr {
+    /// Visits this expression and all inside it.
+    pub fn visit(&self, visit: &mut dyn FnMut(&Expr)) {
+        visit(self);
+        if let ExprKind::Do(statements, _) = &self.kind {
+            for statement in statements {
+                statement.visit(visit);
+            }
+        }
+        for child in self.children() {
+            child.visit(visit);
+        }
+    }
+
     /// The expressions directly inside this one, in the order they run.
     /// Those in the statements of `Do` are not among them.
     pub fn children(&self) -> Vec<&Expr> {

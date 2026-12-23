@@ -4,6 +4,7 @@
 mod any;
 mod classes;
 mod commands;
+mod constants;
 mod control_flow;
 mod enums;
 mod errors;
@@ -19,6 +20,7 @@ mod memory;
 mod modules;
 mod numbers;
 mod projects;
+mod reflection;
 mod strings;
 mod structs;
 mod threads;

@@ -6,46 +6,46 @@ import std.string
 // the types and calls these. Document each change in `site/content/lists-high.md` and
 // `site/content/numbers-high.md`.
 
-public fn T min[T](items: list[T]) throws {
+public const fn T min[T](items: list[T]) throws {
     if len(items) == 0 { throw "`min` needs at least one value" }
     var best = items[0]
     for item in items { if item < best { best = item } }
     return best
 }
 
-public fn T max[T](items: list[T]) throws {
+public const fn T max[T](items: list[T]) throws {
     if len(items) == 0 { throw "`max` needs at least one value" }
     var best = items[0]
     for item in items { if best < item { best = item } }
     return best
 }
 
-public fn T sum[T](items: list[T]) {
+public const fn T sum[T](items: list[T]) {
     var total: T = 0
     for item in items { total += item }
     return total
 }
 
-public fn list[T] sorted[T](items: list[T]) {
+public const fn list[T] sorted[T](items: list[T]) {
     var copy = items
     copy.sort()
     return copy
 }
 
-public fn list[T] reversed[T](items: list[T]) {
+public const fn list[T] reversed[T](items: list[T]) {
     var result: list[T] = []
     let last = len(items) - 1
     for i in 0..len(items) { result.append(items[last - i]) }
     return result
 }
 
-public fn list[(int, T)] enumerate[T](items: list[T]) {
+public const fn list[(int, T)] enumerate[T](items: list[T]) {
     var result: list[(int, T)] = []
     for i, item in items { result.append((i, item)) }
     return result
 }
 
-public fn list[(A, B)] zip[A, B](left: list[A], right: list[B]) {
+public const fn list[(A, B)] zip[A, B](left: list[A], right: list[B]) {
     var result: list[(A, B)] = []
     for i, item in left {
         if i == len(right) { return result }
@@ -55,28 +55,28 @@ public fn list[(A, B)] zip[A, B](left: list[A], right: list[B]) {
 }
 
 // `items.index(item)`
-public fn int index_of[T](items: list[T], item: T) throws {
+public const fn int index_of[T](items: list[T], item: T) throws {
     let found = items.find(item)
     if found < 0 { throw "the list does not have this value" }
     return found
 }
 
 // `items.count(item)`
-public fn int count_of[T](items: list[T], item: T) {
+public const fn int count_of[T](items: list[T], item: T) {
     var count = 0
     for other in items { if other == item { count += 1 } }
     return count
 }
 
 // `ages.items()` of a map.
-public fn list[(K, V)] entries[K, V](all: map[K, V]) {
+public const fn list[(K, V)] entries[K, V](all: map[K, V]) {
     var result: list[(K, V)] = []
     for key, value in all { result.append((key, value)) }
     return result
 }
 
 // The elements of `items[::step]`.
-public fn list[T] every[T](items: list[T], step: int) throws {
+public const fn list[T] every[T](items: list[T], step: int) throws {
     if step == 0 { throw "a part of a list cannot go on by 0" }
     var result: list[T] = []
     var i = 0
@@ -90,13 +90,13 @@ public fn list[T] every[T](items: list[T], step: int) throws {
     return result
 }
 
-public fn T abs[T](x: T) {
+public const fn T abs[T](x: T) {
     if x < 0 { return -x }
     return x
 }
 
 // Halves go to the even neighbor, as in Python.
-public fn int round(x: float) {
+public const fn int round(x: float) {
     let whole = int(x)
     let rest = x - float(whole)
     let is_odd = whole % 2 != 0

@@ -34,7 +34,7 @@ impl Parser<'_> {
                     | TokenKind::Match
                     | TokenKind::Try
             );
-            if has_block {
+            if has_block || self.at_switch(0) || self.at_do(0) || self.at_label() {
                 return Err(Diagnostic::error(
                     token.span,
                     "a block on the same line can only hold simple statements",
@@ -169,14 +169,18 @@ impl Parser<'_> {
             TokenKind::If => self.if_statement(),
             TokenKind::While => self.while_statement(),
             TokenKind::Loop => self.loop_statement(),
-            TokenKind::For => self.for_statement(),
-            TokenKind::Break => Ok(Stmt::Break(self.bump().span)),
-            TokenKind::Continue => Ok(Stmt::Continue(self.bump().span)),
+            TokenKind::For => self
+                .for_statement()
+                .and_then(|statement| self.loop_else(statement)),
+            TokenKind::Break | TokenKind::Continue => self.jump_statement(),
             TokenKind::Match => self.match_statement(),
             TokenKind::Try => self.try_statement(),
             TokenKind::Throw | TokenKind::Raise => self.throw_statement(),
             TokenKind::Unsafe => self.unsafe_statement(),
             TokenKind::Defer => self.defer_statement(),
+            _ if self.at_label() => self.labeled_statement(),
+            _ if self.at_switch(0) => self.switch_statement(),
+            _ if self.at_do(0) => self.do_statement(),
             _ if self.at_global() => self.global_statement(),
             _ if self.at_lock() => self.lock_statement(),
             _ => self.assignment_or_expression(),
@@ -253,10 +257,256 @@ impl Parser<'_> {
 
     pub(super) fn while_statement(&mut self) -> Parse<Stmt> {
         self.bump();
-        Ok(Stmt::While {
+        let statement = Stmt::While {
             condition: self.head()?,
             body: self.block()?,
+        };
+        self.loop_else(statement)
+    }
+
+    // `switch`, `case`, `default`, `do` and labels are names everywhere else, so programs can
+    // have variables that are called like that.
+
+    fn at_word_after(&self, offset: usize, word: &str) -> bool {
+        let token = self.tokens.get(self.pos + offset);
+        token.is_some_and(|token| matches!(&token.kind, TokenKind::Ident(name) if name == word))
+    }
+
+    /// Whether a value begins there, after a word on the same line.
+    fn at_value(&self, offset: usize) -> bool {
+        self.tokens.get(self.pos + offset).is_some_and(|token| {
+            !token.newline_before
+                && matches!(
+                    token.kind,
+                    TokenKind::Ident(_)
+                        | TokenKind::Int(_)
+                        | TokenKind::Str(_)
+                        | TokenKind::StrStart(_)
+                        | TokenKind::True
+                        | TokenKind::False
+                        | TokenKind::Minus
+                )
         })
+    }
+
+    /// Whether `switch value` is there. `switch (value)` could be a call, if no block follows.
+    fn at_switch(&self, offset: usize) -> bool {
+        if !self.at_word_after(offset, "switch") {
+            return false;
+        }
+        let start = self.pos + offset + 1;
+        if self.tokens[start].kind != TokenKind::LParen {
+            return self.at_value(offset + 1) && self.tokens[start].kind != TokenKind::Minus;
+        }
+        let mut depth = 0usize;
+        for (index, token) in self.tokens.iter().enumerate().skip(start) {
+            match token.kind {
+                TokenKind::LParen => depth += 1,
+                TokenKind::RParen => depth -= 1,
+                _ => {}
+            }
+            if depth == 0 {
+                let after = self.tokens.get(index + 1).map(|token| &token.kind);
+                return after
+                    == Some(if self.is_high() {
+                        &TokenKind::Colon
+                    } else {
+                        &TokenKind::LBrace
+                    });
+            }
+        }
+        false
+    }
+
+    fn at_do(&self, offset: usize) -> bool {
+        let next = |more: usize| {
+            self.tokens
+                .get(self.pos + offset + more)
+                .map(|token| &token.kind)
+        };
+        self.at_word_after(offset, "do")
+            && if self.is_high() {
+                next(1) == Some(&TokenKind::Colon) && next(2) == Some(&TokenKind::Indent)
+            } else {
+                next(1) == Some(&TokenKind::LBrace)
+            }
+    }
+
+    /// Whether `name:` comes next with a loop or `switch` after it.
+    fn at_label(&self) -> bool {
+        let next = |more: usize| self.tokens.get(self.pos + more).map(|token| &token.kind);
+        matches!(next(0), Some(TokenKind::Ident(_)))
+            && next(1) == Some(&TokenKind::Colon)
+            && (matches!(
+                next(2),
+                Some(TokenKind::For | TokenKind::While | TokenKind::Loop)
+            ) || self.at_switch(2)
+                || self.at_do(2))
+    }
+
+    fn labeled_statement(&mut self) -> Parse<Stmt> {
+        let label = self.name("a label")?;
+        self.expect(&TokenKind::Colon)?;
+        let mut statements = Vec::new();
+        self.unended_statement(&mut statements)?;
+        let statement = statements.pop().expect("a loop is a statement");
+        Ok(Stmt::Labeled {
+            label,
+            statement: Box::new(statement),
+        })
+    }
+
+    fn jump_statement(&mut self) -> Parse<Stmt> {
+        let token = self.bump();
+        let next = self.peek();
+        let has_label = matches!(next.kind, TokenKind::Ident(_)) && !next.newline_before;
+        let label = if has_label {
+            Some(self.name("a label")?)
+        } else {
+            None
+        };
+        Ok(if token.kind == TokenKind::Break {
+            Stmt::Break(token.span, label)
+        } else {
+            Stmt::Continue(token.span, label)
+        })
+    }
+
+    /// Adds the `else` after a loop, if there is one.
+    fn loop_else(&mut self, statement: Stmt) -> Parse<Stmt> {
+        if !self.at(&TokenKind::Else) {
+            return Ok(statement);
+        }
+        if !self.is_high() {
+            return Err(Diagnostic::error(
+                self.peek().span,
+                "only high-level files have an `else` after a loop",
+            ));
+        }
+        self.bump();
+        Ok(Stmt::LoopElse {
+            statement: Box::new(statement),
+            otherwise: self.block()?,
+        })
+    }
+
+    fn do_statement(&mut self) -> Parse<Stmt> {
+        self.bump();
+        let body = self.block()?;
+        if !self.eat(&TokenKind::While) {
+            return Err(self.unexpected("`while` after the block of `do`"));
+        }
+        let condition = self.expression()?;
+        self.loop_else(Stmt::DoWhile { body, condition })
+    }
+
+    fn switch_statement(&mut self) -> Parse<Stmt> {
+        self.bump();
+        let subject = self.head()?;
+        let (cases, otherwise) = self.in_block(Self::switch_cases)?;
+        Ok(Stmt::Match {
+            subject,
+            cases,
+            otherwise,
+            is_switch: true,
+        })
+    }
+
+    fn at_case(&self) -> bool {
+        self.at_word_after(0, "case") && self.at_value(1)
+    }
+
+    fn at_default(&self) -> bool {
+        self.at_word_after(0, "default") && self.tokens[self.pos + 1].kind == TokenKind::Colon
+    }
+
+    /// Parses the cases of a `switch`, whose opening brace was just consumed.
+    fn switch_cases(&mut self, open: Span) -> Parse<(Vec<Case>, Option<Block>)> {
+        let mut cases = Vec::new();
+        let mut otherwise = None;
+        loop {
+            while self.eat(&TokenKind::Semicolon) {}
+            if self.at_close() {
+                self.bump();
+                return Ok((cases, otherwise));
+            }
+            if self.at(&TokenKind::Eof) {
+                self.unclosed(open)?;
+                return Ok((cases, otherwise));
+            }
+            if otherwise.is_some() {
+                return Err(Diagnostic::error(
+                    self.peek().span,
+                    "`default` must be the last case of a `switch`",
+                ));
+            }
+            let start = self.peek().span;
+            if self.at_default() {
+                self.bump();
+                otherwise = Some(self.switch_body(start)?);
+            } else if self.at_case() {
+                self.bump();
+                let (patterns, guard) = self.patterns(true)?;
+                let body = self.switch_body(start)?;
+                cases.push(Case {
+                    patterns,
+                    guard,
+                    body,
+                });
+            } else {
+                return Err(self.unexpected("`case` or `default`"));
+            }
+        }
+    }
+
+    /// Parses the statements of a case, up to the next one. A `break` at the end is a habit
+    /// from C, and changes nothing.
+    fn switch_body(&mut self, start: Span) -> Parse<Block> {
+        let is_block = self.is_high() || self.tokens[self.pos + 1].kind == TokenKind::LBrace;
+        let mut body = if self.is_high() {
+            self.block()?
+        } else {
+            self.expect(&TokenKind::Colon)?;
+            if is_block {
+                self.block()?
+            } else {
+                Block {
+                    statements: Vec::new(),
+                    close: start,
+                }
+            }
+        };
+        if !self.is_high() {
+            let first = self.pos;
+            loop {
+                while self.eat(&TokenKind::Semicolon) {}
+                let ends = self.at_close()
+                    || self.at(&TokenKind::Eof)
+                    || self.at_case()
+                    || self.at_default();
+                if ends {
+                    break;
+                }
+                let start = self.pos;
+                if let Err(diagnostic) = self.statement(&mut body.statements) {
+                    self.diagnostics.push(diagnostic);
+                    self.recover_to_statement(start);
+                }
+            }
+            if self.pos == first && !is_block {
+                return Err(
+                    Diagnostic::error(start, "this case does nothing").with_help(
+                        "a case never goes on with the next one: write `case 1, 2:` for several \
+                     values, or `break` to do nothing",
+                    ),
+                );
+            }
+            body.close = self.tokens[self.pos - 1].span;
+        }
+        if matches!(body.statements.last(), Some(Stmt::Break(_, None))) {
+            body.statements.pop();
+        }
+        Ok(body)
     }
 
     pub(super) fn loop_statement(&mut self) -> Parse<Stmt> {
@@ -342,16 +592,77 @@ impl Parser<'_> {
     pub(super) fn match_statement(&mut self) -> Parse<Stmt> {
         self.bump();
         let subject = self.head()?;
-        let (cases, otherwise) = self.in_block(Self::cases)?;
+        let (cases, otherwise) = self.in_block(|parser, open| parser.cases(open, true))?;
         Ok(Stmt::Match {
             subject,
             cases,
             otherwise,
+            is_switch: false,
         })
     }
 
-    /// Parses the cases of a `match`, whose opening brace was just consumed.
-    pub(super) fn cases(&mut self, open: Span) -> Parse<(Vec<Case>, Option<Block>)> {
+    /// Parses a `match` that gives a value.
+    pub(super) fn match_value(&mut self) -> Parse<Expr> {
+        let start = self.peek().span;
+        if self.nesting == MAX_NESTING {
+            return Err(too_complex(start));
+        }
+        self.bump();
+        self.nesting += 1;
+        // Lines count again, also between parentheses.
+        let parens = std::mem::take(&mut self.parens);
+        if !self.is_high() && self.at(&TokenKind::LBrace) {
+            return Err(self.expected_expression());
+        }
+        let subject = Box::new(self.whole_expr()?);
+        let (cases, otherwise) = self.in_block(|parser, open| parser.cases(open, false))?;
+        self.parens = parens;
+        self.nesting -= 1;
+        Ok(Expr {
+            kind: ExprKind::Match {
+                subject,
+                cases,
+                otherwise,
+            },
+            span: start.to(self.tokens[self.pos - 1].span),
+        })
+    }
+
+    /// Parses the patterns of a case and the condition after them. In a statement, each is an
+    /// expression of its own, and otherwise part of the one around the `match`.
+    fn patterns(&mut self, is_statement: bool) -> Parse<(Vec<Pattern>, Option<Expr>)> {
+        let mut patterns = Vec::new();
+        loop {
+            self.start_part(is_statement);
+            patterns.push(self.pattern()?);
+            if !self.eat(&TokenKind::Comma) {
+                break;
+            }
+        }
+        let guard = if self.eat(&TokenKind::If) {
+            self.start_part(is_statement);
+            Some(self.expr(0)?)
+        } else {
+            None
+        };
+        Ok((patterns, guard))
+    }
+
+    fn start_part(&mut self, is_statement: bool) {
+        if is_statement {
+            self.nesting = 0;
+            self.operators = 0;
+            self.parens = 0;
+        }
+    }
+
+    /// Parses the cases of a `match`, whose opening brace was just consumed. They hold
+    /// statements, or each a value.
+    pub(super) fn cases(
+        &mut self,
+        open: Span,
+        is_statement: bool,
+    ) -> Parse<(Vec<Case>, Option<Block>)> {
         let mut cases = Vec::new();
         let mut otherwise = None;
         loop {
@@ -371,14 +682,15 @@ impl Parser<'_> {
                 ));
             }
             if self.eat(&TokenKind::Else) {
-                otherwise = Some(self.case_body()?);
+                otherwise = Some(self.case_body(is_statement)?);
             } else {
-                let mut patterns = vec![self.pattern()?];
-                while self.eat(&TokenKind::Comma) {
-                    patterns.push(self.pattern()?);
-                }
-                let body = self.case_body()?;
-                cases.push(Case { patterns, body });
+                let (patterns, guard) = self.patterns(is_statement)?;
+                let body = self.case_body(is_statement)?;
+                cases.push(Case {
+                    patterns,
+                    guard,
+                    body,
+                });
             }
             self.end_of_entry()?;
         }
@@ -386,7 +698,19 @@ impl Parser<'_> {
 
     /// Parses `=>` and the block or single statement after it. In high-level
     /// files, a case has a block like any other.
-    pub(super) fn case_body(&mut self) -> Parse<Block> {
+    pub(super) fn case_body(&mut self, is_statement: bool) -> Parse<Block> {
+        if !is_statement {
+            self.expect(if self.is_high() {
+                &TokenKind::Colon
+            } else {
+                &TokenKind::FatArrow
+            })?;
+            let value = self.whole_expr()?;
+            return Ok(Block {
+                close: value.span,
+                statements: vec![Stmt::Expr(value)],
+            });
+        }
         if self.is_high() {
             return self.block();
         }
@@ -427,7 +751,16 @@ impl Parser<'_> {
             return Ok(pattern);
         }
         if !matches!(self.peek().kind, TokenKind::Ident(_)) {
-            return Ok(Pattern::Literal(self.expression()?));
+            let start = self.expr(0)?;
+            if !self.at(&TokenKind::DotDot) && !self.at(&TokenKind::DotDotEq) {
+                return Ok(Pattern::Literal(start));
+            }
+            let inclusive = self.bump().kind == TokenKind::DotDotEq;
+            return Ok(Pattern::Range {
+                start,
+                end: self.expr(0)?,
+                inclusive,
+            });
         }
         let name = self.name("a variant name")?;
         if self.at(&TokenKind::Dot) {

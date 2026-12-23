@@ -3,6 +3,7 @@ mod asm;
 mod choices;
 mod classes;
 mod complete;
+mod constants;
 mod enums;
 mod errors;
 mod foreign;
@@ -17,7 +18,9 @@ mod memory;
 mod methods;
 mod objects;
 mod pointers;
+mod reflection;
 mod results;
+mod run;
 mod shared;
 mod structs;
 mod templates;
@@ -25,6 +28,7 @@ mod text;
 mod threads;
 mod tuples;
 
+use reflection::{FIELDS, TYPE_NAME};
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use crate::hir::{
@@ -40,7 +44,7 @@ use results::Body;
 use structs::StepRef;
 use templates::{Arguments, Template};
 
-pub use complete::{Completion, MARKER, complete};
+pub use complete::{Completion, FIELDS_DETAIL, MARKER, complete};
 pub use text::STRING_METHODS;
 
 /// The module of the library that lets a file below the high level use strings.
@@ -110,6 +114,11 @@ fn check_items(modules: &[Module]) -> (hir::Program, Vec<(usize, Diagnostic)>) {
     let globals = checker.check_globals();
     let mut functions = checker.check_functions();
     checker.check_failures(&mut functions);
+    checker.check_const_functions(&functions);
+    if checker.reported.is_empty() {
+        let unknown = std::mem::take(&mut checker.unknown_constants);
+        checker.reported.extend(unknown);
+    }
     let globals = checker.finish_shared(globals, &mut functions);
     if checker.reported.is_empty() {
         // Before, statements with errors are missing.
@@ -123,7 +132,8 @@ fn check_items(modules: &[Module]) -> (hir::Program, Vec<(usize, Diagnostic)>) {
         is_cyclic: checker.is_cyclic(StructId(index)),
         ..found.lower()
     });
-    let structs = structs.collect();
+    let structs: Vec<_> = structs.collect();
+    let left_out = checker.left_out(&functions, &structs);
     let mut errors = checker.reported;
     // Once for each file is enough.
     let mut without_strings = HashSet::new();
@@ -151,6 +161,7 @@ fn check_items(modules: &[Module]) -> (hir::Program, Vec<(usize, Diagnostic)>) {
         globals,
         starts: checker.starts,
         functions,
+        left_out,
         main,
     };
     (program, errors)
@@ -166,6 +177,8 @@ enum LocalKind {
     Pattern,
     /// The error in the handler of a `try`.
     Error,
+    /// Stands for a field, in a round of `for field in fields(...)`. It has no local.
+    Field(reflection::FieldOf),
     /// Outside functions. The local is a pointer to it.
     Global {
         is_mutable: bool,
@@ -178,6 +191,30 @@ struct Binding {
     kind: LocalKind,
     /// `None` if the type is unknown because of an error already reported.
     local: Option<(LocalId, Type)>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum LoopKind {
+    Loop,
+    Switch,
+    /// The block around a loop and its `else`, which a `break` of the loop leaves too.
+    WithElse,
+}
+
+/// Something that `break` can leave.
+struct LoopInfo<'a> {
+    kind: LoopKind,
+    label: Option<&'a str>,
+    /// Whether it has an `else`, and so a `WithElse` around it.
+    has_else: bool,
+    /// Whether a `break` that can run leaves it.
+    has_break: bool,
+    /// Whether it has a `continue`.
+    has_continue: bool,
+    /// Whether any jump leaves it, also to something around it.
+    is_left: bool,
+    /// Whether the cases of this `switch` are being checked, so that one in them is another.
+    is_done: bool,
 }
 
 /// What the blocks of an `if` or `match` leave behind.
@@ -268,7 +305,17 @@ struct Checker<'a> {
     /// The methods of each struct and enum, by its module and name.
     methods: HashMap<(usize, &'a str), HashMap<&'a str, Item>>,
     /// The constants of each type, in the same way.
-    constants: HashMap<objects::OwnerKey<'a>, Vec<objects::Constant<'a>>>,
+    constants: HashMap<objects::OwnerKey<'a>, Vec<constants::Constant<'a>>>,
+    /// Whether what was checked needs a constant whose value is not known yet.
+    misses_constant: bool,
+    /// The constants whose value cannot be found because of an error elsewhere.
+    unknown_constants: Vec<(usize, Diagnostic)>,
+    /// The functions that ran while compiling, and those being checked for that.
+    known_functions: HashMap<FunctionId, std::rc::Rc<hir::Function>>,
+    open_functions: Vec<FunctionId>,
+    /// How far the constant whose value is being found has come.
+    steps: u64,
+    calls: usize,
     /// The type that declares the function being checked.
     owner: Option<objects::OwnerKey<'a>>,
     /// The values before the `.` of calls of methods, already checked, innermost last.
@@ -347,9 +394,12 @@ struct Checker<'a> {
     decides_late: bool,
     /// Whether the type of a `return` before this point is unknown.
     skipped_return: bool,
-    /// For each loop around the current statement, whether a `break` that can
-    /// run leaves it.
-    loops: Vec<bool>,
+    /// What `break` and `continue` can leave around the current statement, innermost last.
+    loops: Vec<LoopInfo<'a>>,
+    /// The label in front of the loop or `switch` that is checked next.
+    label: Option<&'a str>,
+    /// Whether that loop has an `else`.
+    has_else: bool,
     /// The keyword of the innermost `finally` or `defer` around the current statement.
     last_keyword: Option<&'static str>,
     /// Whether the current function has a `finally`.
@@ -358,12 +408,14 @@ struct Checker<'a> {
     reachable: bool,
     empty_lists: EmptyLists,
     /// In high-level files, the variables without a written type that something gives `null`,
-    /// with the class of their other values.
-    nullable: HashMap<&'a str, StructId>,
+    /// with the class of their other values. By the names that `name_in_round` gives.
+    nullable: HashMap<String, StructId>,
     /// Whether one was added since the body was last checked.
     found_nullable: bool,
     /// The variables whose type comes from their first value.
-    untyped: HashSet<&'a str>,
+    untyped: HashSet<String>,
+    /// The rounds of `for field in fields(...)` around the current statement.
+    rounds: Vec<reflection::Round<'a>>,
     /// For each variable with the text of an error, the one with the error itself.
     errors: Vec<(LocalId, LocalId)>,
     /// What could stand in place of `MARKER`, if that is asked for.
@@ -400,6 +452,12 @@ impl<'a> Checker<'a> {
             in_unsafe: false,
             methods: HashMap::new(),
             constants: HashMap::new(),
+            misses_constant: false,
+            unknown_constants: Vec::new(),
+            known_functions: HashMap::new(),
+            open_functions: Vec::new(),
+            steps: 0,
+            calls: 0,
             owner: None,
             receivers: Vec::new(),
             tuples: HashMap::new(),
@@ -421,6 +479,7 @@ impl<'a> Checker<'a> {
             nullable: HashMap::new(),
             found_nullable: false,
             untyped: HashSet::new(),
+            rounds: Vec::new(),
             errors: Vec::new(),
             reported: Vec::new(),
             diagnostics: Vec::new(),
@@ -444,6 +503,8 @@ impl<'a> Checker<'a> {
             decides_late: false,
             skipped_return: false,
             loops: Vec::new(),
+            label: None,
+            has_else: false,
             last_keyword: None,
             has_finally: false,
             reachable: true,
@@ -738,6 +799,8 @@ impl<'a> Checker<'a> {
             ast::Stmt::If { .. }
                 | ast::Stmt::While { .. }
                 | ast::Stmt::Loop { .. }
+                | ast::Stmt::DoWhile { .. }
+                | ast::Stmt::LoopElse { .. }
                 | ast::Stmt::For { .. }
                 | ast::Stmt::ForEach { .. }
                 | ast::Stmt::ForSteps { .. }
@@ -809,6 +872,22 @@ impl<'a> Checker<'a> {
                 (statement, true)
             }
             ast::Stmt::Loop { body } => self.endless(body),
+            ast::Stmt::DoWhile { body, condition } => self.do_while(body, condition),
+            ast::Stmt::Labeled { label, statement } => {
+                let text = label.text.as_str();
+                if self.loops.iter().any(|outer| outer.label == Some(text)) {
+                    let message = format!("`{text}` is already the name of a loop around this");
+                    self.error(label.span, message);
+                }
+                self.label = Some(text);
+                let checked = self.statement(statement);
+                self.label = None;
+                checked
+            }
+            ast::Stmt::LoopElse {
+                statement,
+                otherwise,
+            } => self.loop_else(statement, otherwise),
             ast::Stmt::For {
                 name,
                 start,
@@ -834,7 +913,11 @@ impl<'a> Checker<'a> {
                 name, list, body, ..
             } => {
                 let mut rounds = |checker: &mut Self| checker.loop_body(body).0;
-                (self.for_each(name, list, &mut rounds), true)
+                let statement = match self.fields_call(list) {
+                    Some(args) => self.for_fields(name, args, list.span, &mut rounds),
+                    None => self.for_each(name, list, &mut rounds),
+                };
+                (statement, true)
             }
             ast::Stmt::ForSteps {
                 first,
@@ -846,7 +929,14 @@ impl<'a> Checker<'a> {
                 subject,
                 cases,
                 otherwise,
+                is_switch: false,
             } => self.match_statement(subject, cases, otherwise.as_ref()),
+            ast::Stmt::Match {
+                subject,
+                cases,
+                otherwise,
+                is_switch: true,
+            } => self.switch_statement(subject, cases, otherwise.as_ref()),
             ast::Stmt::Throw { span, error } => {
                 let span = span.to(error.span);
                 (self.throw(error, span), false)
@@ -856,22 +946,13 @@ impl<'a> Checker<'a> {
                 handlers,
                 last,
             } => self.try_statement(body, handlers, last.as_ref()),
-            ast::Stmt::Break(span) => {
-                match self.loops.last_mut() {
-                    Some(has_break) => *has_break |= self.reachable,
-                    None => {
-                        let problem = self.outside_of_loops();
-                        self.error(*span, format!("`break` {problem}"));
-                    }
-                }
-                (Some(hir::Stmt::Break), false)
+            ast::Stmt::Break(span, label) => {
+                let depth = self.jump("break", *span, label.as_ref());
+                (depth.map(hir::Stmt::Break), false)
             }
-            ast::Stmt::Continue(span) => {
-                if self.loops.is_empty() {
-                    let problem = self.outside_of_loops();
-                    self.error(*span, format!("`continue` {problem}"));
-                }
-                (Some(hir::Stmt::Continue), false)
+            ast::Stmt::Continue(span, label) => {
+                let depth = self.jump("continue", *span, label.as_ref());
+                (depth.map(hir::Stmt::Continue), false)
             }
             ast::Stmt::Unsafe(block) => {
                 let outside = std::mem::replace(&mut self.in_unsafe, true);
@@ -1003,6 +1084,156 @@ impl<'a> Checker<'a> {
         }
     }
 
+    /// Finds what a `break` or `continue` leaves. Returns how many loops are inside of it.
+    fn jump(&mut self, keyword: &str, span: Span, label: Option<&ast::Name>) -> Option<usize> {
+        let is_break = keyword == "break";
+        let target = self.loops.iter().rposition(|outer| match label {
+            Some(label) => outer.label == Some(label.text.as_str()),
+            None => outer.kind == LoopKind::Loop || is_break && outer.kind == LoopKind::Switch,
+        });
+        let Some(target) = target else {
+            match label {
+                Some(label) => {
+                    let message = format!("no loop around this is called `{}`", label.text);
+                    self.diagnostics
+                        .push(Diagnostic::error(label.span, message).with_help(format!(
+                            "write the name before the loop, as in `{}: for ...`",
+                            label.text
+                        )));
+                }
+                None => {
+                    let problem = self.outside_of_loops();
+                    self.error(span, format!("`{keyword}` {problem}"));
+                }
+            }
+            return None;
+        };
+        let found = &mut self.loops[target];
+        if !is_break && found.kind == LoopKind::Switch {
+            self.error(
+                span,
+                "`continue` needs a loop, and this is the name of a `switch`",
+            );
+            return None;
+        }
+        found.has_continue |= !is_break;
+        found.has_break |= is_break && self.reachable;
+        let mut outermost = target;
+        if is_break && found.has_else {
+            outermost -= 1;
+            self.loops[outermost].has_break |= self.reachable;
+        }
+        for left in &mut self.loops[outermost..] {
+            left.is_left = true;
+        }
+        Some(self.loops.len() - 1 - outermost)
+    }
+
+    fn enter(&mut self, kind: LoopKind) {
+        let takes_else = kind == LoopKind::Loop;
+        self.loops.push(LoopInfo {
+            kind,
+            label: if kind == LoopKind::WithElse {
+                None
+            } else {
+                self.label.take()
+            },
+            has_else: takes_else && std::mem::take(&mut self.has_else),
+            has_break: false,
+            has_continue: false,
+            is_left: false,
+            is_done: false,
+        });
+    }
+
+    /// Checks a loop and its `else`. Both are in a loop that runs once, which a `break` leaves.
+    fn loop_else(
+        &mut self,
+        statement: &'a ast::Stmt,
+        otherwise: &'a ast::Block,
+    ) -> (Option<hir::Stmt>, bool) {
+        self.enter(LoopKind::WithElse);
+        self.has_else = true;
+        let (checked, _) = self.statement(statement);
+        self.has_else = false;
+        let (last, completes) = self.block(otherwise);
+        let has_break = self.loops.pop().is_some_and(|around| around.has_break);
+        let statement = checked.map(|checked| {
+            let mut body = vec![checked];
+            body.extend(last);
+            once(body, completes)
+        });
+        (statement, completes || has_break)
+    }
+
+    /// Checks `do { } while condition`.
+    fn do_while(
+        &mut self,
+        body: &'a ast::Block,
+        condition: &'a ast::Expr,
+    ) -> (Option<hir::Stmt>, bool) {
+        self.enter(LoopKind::Loop);
+        let first = self.locals.len();
+        let (mut body, completes, variables) = self.block_and_variables(body);
+        if let Some(release) = self.release_from(first) {
+            body.insert(0, release.clone());
+            body.push(release);
+        }
+        let has_continue = self.loops.last().is_some_and(|info| info.has_continue);
+        let has_break = self.loops.last().is_some_and(|info| info.has_break);
+        // In high-level files, the condition can use what every round gives a value.
+        let outer = self.declared.len();
+        if completes && !has_continue {
+            let mut always = Branches::default();
+            always.add(variables);
+            self.join(always);
+        }
+        let is_endless = matches!(condition.kind, ast::ExprKind::Bool(true));
+        let checked = self.condition(condition);
+        self.loops.pop();
+        if has_break {
+            for name in self.declared.split_off(outer) {
+                self.leave(name);
+            }
+        }
+        let statement = checked.map(|checked| {
+            let is_over = hir::Expr {
+                span: checked.span,
+                ty: Type::Bool,
+                kind: hir::ExprKind::Not(Box::new(checked)),
+            };
+            hir::Stmt::Loop {
+                condition: None,
+                body,
+                step: vec![hir::Stmt::If {
+                    branches: vec![(is_over, vec![hir::Stmt::Break(0)])],
+                    otherwise: Vec::new(),
+                }],
+            }
+        });
+        let reaches_condition = completes || has_continue;
+        (statement, has_break || reaches_condition && !is_endless)
+    }
+
+    /// Checks a `switch`. Values that no case is for skip it.
+    fn switch_statement(
+        &mut self,
+        subject: &ast::Expr,
+        cases: &'a [ast::Case],
+        otherwise: Option<&'a ast::Block>,
+    ) -> (Option<hir::Stmt>, bool) {
+        self.enter(LoopKind::Switch);
+        let (statement, completes) = self.match_statement(subject, cases, otherwise);
+        let Some(info) = self.loops.pop() else {
+            unreachable!("it was just entered");
+        };
+        if !info.is_left {
+            return (statement, completes);
+        }
+        let statement = statement.map(|statement| once(vec![statement], completes));
+        (statement, completes || info.has_break)
+    }
+
     fn condition(&mut self, condition: &ast::Expr) -> Option<hir::Expr> {
         let condition = self.expr(condition, None);
         let condition = self.truth(condition);
@@ -1022,10 +1253,10 @@ impl<'a> Checker<'a> {
 
     /// Checks the body of a loop. Also returns whether a `break` can leave it.
     fn loop_body(&mut self, body: &'a ast::Block) -> (Vec<hir::Stmt>, bool) {
-        self.loops.push(false);
+        self.enter(LoopKind::Loop);
         let first = self.locals.len();
         let (mut body, _) = self.block(body);
-        let has_break = self.loops.pop().unwrap_or(false);
+        let has_break = self.loops.pop().is_some_and(|info| info.has_break);
         if let Some(release) = self.release_from(first) {
             // Those of the last round, which `continue` can end anywhere.
             body.insert(0, release.clone());
@@ -1103,8 +1334,9 @@ impl<'a> Checker<'a> {
                 if self.gives_null(&name.text, value, wanted) {
                     return None;
                 }
-                self.untyped.insert(&name.text);
-                if let Some(id) = self.nullable.get(name.text.as_str()) {
+                let key = self.name_in_round(&name.text);
+                self.untyped.insert(key.clone());
+                if let Some(id) = self.nullable.get(&key) {
                     wanted = Some(Type::Optional(*id));
                 } else if let (None, ast::ExprKind::Null) = (wanted, &value.kind) {
                     self.expr(value, None);
@@ -1133,7 +1365,8 @@ impl<'a> Checker<'a> {
             }
             ast::Stmt::Assign { target, op, value } => {
                 let name = target.variable.text.as_str();
-                let is_untyped = self.scope.get(name).is_some_and(|b| b.local.is_none());
+                let is_untyped = self.scope.get(name).is_some_and(|b| b.local.is_none())
+                    && self.field_named(name).is_none();
                 if op.is_none() && target.steps.is_empty() {
                     let binding = self.scope.get(name).and_then(|binding| binding.local);
                     let ty = binding.map(|(_, ty)| ty);
@@ -1258,6 +1491,9 @@ impl<'a> Checker<'a> {
         }
         if Type::from_name(&name.text).is_some() {
             self.type_name_reused(name);
+        } else if self.constant_named(&name.text).is_some() {
+            self.constant_reused(&name.text, name.span);
+            return None;
         } else if self.is_declared(&name.text) {
             let name_text = &name.text;
             self.error(name.span, format!("`{name_text}` is already declared"));
@@ -1311,8 +1547,20 @@ impl<'a> Checker<'a> {
             )
     }
 
+    fn constant_reused(&mut self, name: &str, span: Span) {
+        self.diagnostics.push(
+            Diagnostic::error(span, format!("`{name}` is a constant"))
+                .with_help("it never changes, and no variable can have its name"),
+        );
+    }
+
     /// Reports the use of a variable that is not in scope.
     fn unknown_name(&mut self, name: &str, span: Span, help: Option<String>) {
+        if self.constant_named(name).is_some() {
+            // Only an assignment leads here.
+            self.constant_reused(name, span);
+            return;
+        }
         if self.known.contains_key(name) {
             self.diagnostics.push(
                 Diagnostic::error(span, format!("`{name}` may have no value here"))
@@ -1339,8 +1587,9 @@ impl<'a> Checker<'a> {
 
     /// Whether an assignment shows that a variable without a written type can be `null`, so
     /// that the function has to be checked again with that type. `ty` is the one it has so far.
-    fn gives_null(&mut self, name: &'a str, value: &ast::Expr, ty: Option<Type>) -> bool {
-        if !self.untyped.contains(name) || self.nullable.contains_key(name) {
+    fn gives_null(&mut self, name: &str, value: &ast::Expr, ty: Option<Type>) -> bool {
+        let key = self.name_in_round(name);
+        if !self.untyped.contains(&key) || self.nullable.contains_key(&key) {
             return false;
         }
         let class = match ty {
@@ -1367,7 +1616,7 @@ impl<'a> Checker<'a> {
             }
             _ => return false,
         };
-        self.nullable.insert(name, class);
+        self.nullable.insert(key, class);
         self.found_nullable = true;
         true
     }
@@ -1450,6 +1699,10 @@ impl<'a> Checker<'a> {
                 } else {
                     "copy it into a `var`, or use `while` to control the steps"
                 },
+            ),
+            LocalKind::Field(_) => (
+                format!("`{name}` cannot change"),
+                "a field changes through its own name, as in `item.count = 1`",
             ),
             LocalKind::Error => {
                 let keyword = if is_high { "except" } else { "catch" };
@@ -1624,6 +1877,10 @@ impl<'a> Checker<'a> {
             }
             ast::ExprKind::Name(name) => {
                 if let Some(binding) = self.scope.get(name.as_str()).copied() {
+                    if let LocalKind::Field(_) = binding.kind {
+                        self.field_alone(name, expr.span);
+                        return None;
+                    }
                     if binding.local.is_none() && wanted.is_some() {
                         self.settle(name, wanted);
                     }
@@ -1632,6 +1889,9 @@ impl<'a> Checker<'a> {
                         return self.read_global(name, id, ty, is_mutable, expr.span);
                     }
                     (hir::ExprKind::Local(id), ty)
+                } else if let Some(value) = self.read_constant(name, expr.span) {
+                    let value = value?;
+                    (value.kind, value.ty)
                 } else {
                     let message = if self.known.contains_key(name.as_str()) {
                         self.unknown_name(name, expr.span, None);
@@ -1676,7 +1936,7 @@ impl<'a> Checker<'a> {
                 path, callee, args, ..
             } => self.call_by_path(path, callee, args, expr.span, wanted)?,
             ast::ExprKind::Field { base, name } => self.field(base, name, expr.span, wanted)?,
-            ast::ExprKind::Repeat { value, length } => self.repeat(value, *length, wanted)?,
+            ast::ExprKind::Repeat { value, length } => self.repeat(value, length, wanted)?,
             ast::ExprKind::Bytes(text) => {
                 let ty = self.view_of(Type::unsigned(8));
                 (hir::ExprKind::Bytes(text.clone().into_bytes()), ty)
@@ -1713,6 +1973,11 @@ impl<'a> Checker<'a> {
                 value,
                 otherwise,
             } => self.conditional(condition, value, otherwise, wanted)?,
+            ast::ExprKind::Match {
+                subject,
+                cases,
+                otherwise,
+            } => self.match_value(subject, cases, otherwise.as_ref(), wanted, expr.span)?,
             ast::ExprKind::Chain { first, rest } => self.chain(first, rest, expr.span)?,
             ast::ExprKind::Comprehension {
                 key,
@@ -2270,6 +2535,11 @@ impl<'a> Checker<'a> {
             return self.call_pointer(function, args, span);
         }
         if let Some(binding) = self.scope.get(name).copied() {
+            if let LocalKind::Field(_) = binding.kind {
+                self.field_alone(name, callee.span);
+                self.unused_arguments(args);
+                return None;
+            }
             if binding.local.is_none() {
                 // Its type is not known, so it may be a function.
                 self.unused_arguments(args);
@@ -2293,6 +2563,17 @@ impl<'a> Checker<'a> {
         }
         if self.is_high() && choices::is_builtin(name) {
             return self.builtin(callee, args, span, wanted);
+        }
+        if name == TYPE_NAME {
+            return self.type_name(args, span);
+        }
+        if name == FIELDS {
+            self.diagnostics.push(
+                Diagnostic::error(callee.span, "`fields` is only for a `for` with a block")
+                    .with_help("go through it, as in `for field in fields(item)`"),
+            );
+            self.unused_arguments(args);
+            return None;
         }
         if name == RANGE && self.is_high() {
             self.diagnostics.push(
@@ -2702,6 +2983,18 @@ fn variable_of(statement: &ast::Stmt) -> &ast::Name {
 
 /// The type an expression made only of number literals has by itself, or `None`
 /// for any other expression.
+/// A loop that runs once, so that `Break` can leave it.
+fn once(mut body: Vec<hir::Stmt>, completes: bool) -> hir::Stmt {
+    if completes {
+        body.push(hir::Stmt::Break(0));
+    }
+    hir::Stmt::Loop {
+        condition: None,
+        body,
+        step: Vec::new(),
+    }
+}
+
 fn literal_type(expr: &ast::Expr, is_high: bool) -> Option<Type> {
     match &expr.kind {
         ast::ExprKind::Int(_) => Some(Type::INT),

@@ -7,7 +7,7 @@ use aion_ast as ast;
 use aion_diagnostics::{Diagnostic, Span};
 
 /// How many bytes an array can take, as it is kept in the stack.
-pub(super) const MAX_ARRAY: u64 = 1 << 18;
+pub(super) const MAX_ARRAY: u64 = ast::MAX_ARRAY;
 
 impl Checker<'_> {
     pub(super) fn array_of(&mut self, element: Type, length: u64) -> Type {
@@ -112,7 +112,7 @@ impl Checker<'_> {
     pub(super) fn repeat(
         &mut self,
         value: &ast::Expr,
-        length: u64,
+        length: &ast::Length,
         wanted: Option<Type>,
     ) -> Option<(hir::ExprKind, Type)> {
         let element = match wanted {
@@ -125,6 +125,7 @@ impl Checker<'_> {
             Some(_) => self.expect(value, element)?,
             None => self.storable(value)?,
         };
+        let length = self.length_of(length)?;
         let ty = self.array_of(value.ty, length);
         self.check_pointee(ty, span)?;
         Some((hir::ExprKind::Repeat(Box::new(value)), ty))
