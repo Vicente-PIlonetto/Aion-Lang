@@ -179,6 +179,7 @@ attempt(<http>, trusted)
 
 #[test]
 fn encrypted_connections_end_clearly() {
+    // Windows looks for `localhost` at two addresses, which takes long.
     let text = "levelDefine: high
 import std.io
 import std.net
@@ -186,14 +187,14 @@ import std.time
 trusted = io.read_file('<authority>')
 fn attempt(what):
     if what == 0:
-        cut = net.connect_secure('localhost', <cut>, 30, trusted)
+        cut = net.connect_secure('127.0.0.1', <cut>, 30, trusted)
         cut.read_all()
     elif what == 1:
-        connection = net.connect_secure('localhost', <echo>, 30, trusted)
+        connection = net.connect_secure('127.0.0.1', <echo>, 30, trusted)
         connection.limit(0.05)
         connection.read_line()
     elif what == 2:
-        connection = net.connect_secure('localhost', <echo>, 30, trusted)
+        connection = net.connect_secure('127.0.0.1', <echo>, 30, trusted)
         connection.finish()
     else: net.connect_secure('127.0.0.1', <silent>, 0.2, trusted)
 start = time.monotonic()

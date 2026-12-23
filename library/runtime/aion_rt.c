@@ -177,7 +177,7 @@ void aion_rt_print_uint(uint64_t value) {
  * functions that not every system has, so that is done here. */
 typedef unsigned __int128 Wide;
 
-static Wide wide(uint64_t low, uint64_t high) {
+static Wide wide_of(uint64_t low, uint64_t high) {
     return (Wide)high << 64 | low;
 }
 
@@ -216,13 +216,13 @@ static int32_t multiply_wide(Wide *out, Wide left, Wide right) {
 }
 
 int32_t aion_rt_umul(Wide *out, uint64_t a, uint64_t b, uint64_t c, uint64_t d) {
-    return multiply_wide(out, wide(a, b), wide(c, d));
+    return multiply_wide(out, wide_of(a, b), wide_of(c, d));
 }
 
 int32_t aion_rt_smul(Wide *out, uint64_t a, uint64_t b, uint64_t c, uint64_t d) {
     _Bool left_negative, right_negative;
-    Wide left = distance_from_zero(wide(a, b), &left_negative);
-    Wide right = distance_from_zero(wide(c, d), &right_negative);
+    Wide left = distance_from_zero(wide_of(a, b), &left_negative);
+    Wide right = distance_from_zero(wide_of(c, d), &right_negative);
     int32_t is_over = multiply_wide(out, left, right);
     _Bool is_negative = left_negative != right_negative;
     is_over |= *out > ((Wide)1 << 127) - !is_negative;
@@ -234,27 +234,27 @@ int32_t aion_rt_smul(Wide *out, uint64_t a, uint64_t b, uint64_t c, uint64_t d) 
 
 int32_t aion_rt_udiv(Wide *out, uint64_t a, uint64_t b, uint64_t c, uint64_t d) {
     Wide rest;
-    *out = divide_wide(wide(a, b), wide(c, d), &rest);
+    *out = divide_wide(wide_of(a, b), wide_of(c, d), &rest);
     return 0;
 }
 
 int32_t aion_rt_urem(Wide *out, uint64_t a, uint64_t b, uint64_t c, uint64_t d) {
-    divide_wide(wide(a, b), wide(c, d), out);
+    divide_wide(wide_of(a, b), wide_of(c, d), out);
     return 0;
 }
 
 int32_t aion_rt_sdiv(Wide *out, uint64_t a, uint64_t b, uint64_t c, uint64_t d) {
     _Bool left_negative, right_negative;
-    Wide left = distance_from_zero(wide(a, b), &left_negative), rest;
-    Wide quotient = divide_wide(left, distance_from_zero(wide(c, d), &right_negative), &rest);
+    Wide left = distance_from_zero(wide_of(a, b), &left_negative), rest;
+    Wide quotient = divide_wide(left, distance_from_zero(wide_of(c, d), &right_negative), &rest);
     *out = left_negative != right_negative ? 0 - quotient : quotient;
     return 0;
 }
 
 int32_t aion_rt_srem(Wide *out, uint64_t a, uint64_t b, uint64_t c, uint64_t d) {
     _Bool left_negative, right_negative;
-    Wide left = distance_from_zero(wide(a, b), &left_negative), rest;
-    divide_wide(left, distance_from_zero(wide(c, d), &right_negative), &rest);
+    Wide left = distance_from_zero(wide_of(a, b), &left_negative), rest;
+    divide_wide(left, distance_from_zero(wide_of(c, d), &right_negative), &rest);
     *out = left_negative ? 0 - rest : rest;
     return 0;
 }
@@ -274,26 +274,26 @@ static uint64_t shorten(Wide value, int *left_out) {
 
 double aion_rt_double_from_u128(uint64_t low, uint64_t high) {
     int left_out;
-    uint64_t start = shorten(wide(low, high), &left_out);
+    uint64_t start = shorten(wide_of(low, high), &left_out);
     return ldexp((double)start, left_out);
 }
 
 double aion_rt_double_from_i128(uint64_t low, uint64_t high) {
     _Bool is_negative;
-    Wide value = distance_from_zero(wide(low, high), &is_negative);
+    Wide value = distance_from_zero(wide_of(low, high), &is_negative);
     double number = aion_rt_double_from_u128((uint64_t)value, (uint64_t)(value >> 64));
     return is_negative ? -number : number;
 }
 
 float aion_rt_float_from_u128(uint64_t low, uint64_t high) {
     int left_out;
-    uint64_t start = shorten(wide(low, high), &left_out);
+    uint64_t start = shorten(wide_of(low, high), &left_out);
     return ldexpf((float)start, left_out);
 }
 
 float aion_rt_float_from_i128(uint64_t low, uint64_t high) {
     _Bool is_negative;
-    Wide value = distance_from_zero(wide(low, high), &is_negative);
+    Wide value = distance_from_zero(wide_of(low, high), &is_negative);
     float number = aion_rt_float_from_u128((uint64_t)value, (uint64_t)(value >> 64));
     return is_negative ? -number : number;
 }
@@ -301,7 +301,7 @@ float aion_rt_float_from_i128(uint64_t low, uint64_t high) {
 /* The program has checked that these whole numbers fit. */
 int32_t aion_rt_u128_from_double(Wide *out, double value) {
     double high = floor(ldexp(value, -64));
-    *out = wide((uint64_t)(value - ldexp(high, 64)), (uint64_t)high);
+    *out = wide_of((uint64_t)(value - ldexp(high, 64)), (uint64_t)high);
     return 0;
 }
 
@@ -331,12 +331,12 @@ static int format_wide(Wide value, _Bool is_negative, char *out) {
 }
 
 static int format_u128(uint64_t low, uint64_t high, char *out) {
-    return format_wide(wide(low, high), 0, out);
+    return format_wide(wide_of(low, high), 0, out);
 }
 
 static int format_i128(uint64_t low, uint64_t high, char *out) {
     _Bool is_negative;
-    Wide value = distance_from_zero(wide(low, high), &is_negative);
+    Wide value = distance_from_zero(wide_of(low, high), &is_negative);
     return format_wide(value, is_negative, out);
 }
 
