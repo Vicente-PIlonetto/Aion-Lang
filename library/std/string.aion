@@ -5,7 +5,7 @@ levelDefine: low
 // import this module to use strings at all. Document each change in
 // `site/content/std-string-*.md`, one page for each level.
 //
-// Positions count characters from zero, and no function fails.
+// Positions count characters from zero, and only `from_bytes` fails.
 
 // How many characters a text has.
 public fn i64 length(text: string);
@@ -45,3 +45,6 @@ public fn string from_code(code: i64);
 
 // The text so many times. A negative number gives an empty text.
 public fn string repeat(text: string, times: i64);
+
+// The text that these bytes are in UTF-8. Fails if they are none.
+public fn string from_bytes(bytes: []u8) throws;

@@ -160,7 +160,9 @@ pub fn link(
     }
     // Leaves out the functions of the runtime that the program does not use.
     if cfg!(target_os = "macos") {
-        command.arg("-Wl,-dead_strip");
+        command.args(["-Wl,-dead_strip", "-Wl,-dead_strip_dylibs"]);
+        // Encrypt connections.
+        command.args(["-framework", "Security", "-framework", "CoreFoundation"]);
     } else if !cfg!(windows) {
         command.arg("-Wl,--gc-sections");
     }
@@ -179,6 +181,10 @@ pub fn link(
     // its C library.
     if !cfg!(windows) {
         command.arg("-lm");
+    }
+    // Loads OpenSSL. Newer versions of glibc have it in the C library.
+    if cfg!(target_os = "linux") {
+        command.arg("-ldl");
     }
     finish(command, &clang, output)
 }

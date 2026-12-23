@@ -16,7 +16,7 @@ No version has been released yet: 0.1.0-dev has all of what is marked as done be
 | 0.5 | Systems | Done |
 | 0.6 | Objects | Done |
 | 0.7 | Runtime | Done |
-| 0.8 | Library | All but encrypted connections |
+| 0.8 | Library | Done |
 | 0.8 | Stabilization and performance | Done, and measured again with each version |
 | 0.9 | Ecosystem | Planned |
 | After 0.9 | Performance II, other languages, VytraUI, platforms | Planned |
@@ -66,10 +66,6 @@ added cheaper objects, maps and indexes. Next, in the order that the measurement
 - Builds for size, by profile (PGO), and of only the files that changed.
 
 Checks of overflow, indexes and `null` stay in every build.
-
-### 0.8 Library
-
-- Encrypted connections.
 
 ### 0.9 Ecosystem
 

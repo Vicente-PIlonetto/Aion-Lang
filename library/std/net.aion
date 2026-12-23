@@ -6,9 +6,11 @@ import std.string
 // by the runtime, with the prefix `aion_rt_net_`. Document each change in
 // `site/content/std-net-*.md`, one page for each level.
 //
-// What is sent can be read by others on the way: nothing here is encrypted.
+// Others on the way can read and change what is sent, except with `connect_secure`.
 
 fn i64 open(host: string, port: i64, seconds: f64) throws;
+
+fn i64 open_secure(host: string, port: i64, seconds: f64, authorities: string) throws;
 
 fn i64 begin(host: string, port: i64) throws;
 
@@ -54,7 +56,8 @@ public struct Connection {
     // Sends all bytes of a view.
     public fn write(self, bytes: []u8) throws { write_bytes(self.id, bytes); }
 
-    // Tells the other side that nothing more comes. This one can still read.
+    // Tells the other side that nothing more comes. This one can still read. An encrypted
+    // connection cannot do so.
     public fn finish(self) throws { end_sending(self.id); }
 
     // How many seconds a call waits for the other side before it fails. 0 is without end, as at
@@ -93,6 +96,15 @@ fn check_port(port: i64, least: i64) throws {
 public fn Connection connect(host: string, port: i64, seconds: f64 = 30.0) throws {
     check_port(port, 1);
     return Connection(id: open(host, port, seconds));
+}
+
+// The same with TLS, which encrypts what is sent, for programs that expect it. The other side needs
+// a certificate for this host from an authority that the system trusts. If `authorities` is not
+// empty, it has the certificates of others to trust in their place, in the form PEM.
+public fn Connection connect_secure(host: string, port: i64, seconds: f64 = 30.0,
+                                    authorities: string = "") throws {
+    check_port(port, 1);
+    return Connection(id: open_secure(host, port, seconds, authorities));
 }
 
 // Lets others connect to a port, or to one that the system chooses if it is 0. Only programs of

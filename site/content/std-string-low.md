@@ -21,8 +21,9 @@ Strings at this level come from this library. Import it with `import std.string`
 | `string.repeat(text, times)` | `string` | The text so many times |
 | `string.code(text)` | `i64` | The number of the first character in Unicode, or `-1` |
 | `string.from_code(code)` | `string` | The character with this number, or an empty text |
+| `string.from_bytes(bytes)` | `string` | The text that these bytes are in UTF-8. Only this level has it |
 
-None of them can fail.
+Only `from_bytes` can fail, if the bytes are no text.
 
 ## What needs the import
 
@@ -137,3 +138,28 @@ José Silva
 ```
 
 A text never changes: each function returns a new one. `replace` changes every place, and nothing if `old` is empty. `upper` and `lower` know the letters of every alphabet, also with accents. A few stay as they are, such as the German `ß`, whose upper case is two letters.
+
+## From bytes
+
+```aion
+levelDefine: low
+
+import std.string
+
+fn main() throws {
+    var bytes: [u8; 5] = [99, 97, 102, 195, 169]
+    unsafe { println(string.from_bytes(bytes[..])) }
+    try {
+        unsafe { println(string.from_bytes(bytes[..4])) }
+    } catch error {
+        println(error)
+    }
+}
+```
+
+```output
+café
+the bytes are not UTF-8 text
+```
+
+`é` takes two bytes, so the first four are not a whole text.

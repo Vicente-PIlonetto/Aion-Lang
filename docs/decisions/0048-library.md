@@ -34,5 +34,5 @@ Status: accepted, 2026-12-23
 - A thread that waits for a connection wakes up ten times each second to see whether another closed it, as
   systems do not agree on waking it.
 - What `run` keeps is written to the folder for temporary files.
-- Nothing is encrypted. `https` needs a library for TLS, which is a dependency to decide on.
+- Nothing is encrypted. ADR 0055 adds that.
 - Each connection served at the same time takes a thread. Lighter tasks are left for later.

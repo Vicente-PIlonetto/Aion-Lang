@@ -18,6 +18,7 @@ mod lists;
 mod maps;
 mod memory;
 mod modules;
+mod network;
 mod numbers;
 mod projects;
 mod reflection;

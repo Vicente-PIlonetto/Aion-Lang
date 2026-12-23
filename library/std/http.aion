@@ -1,0 +1,487 @@
+levelDefine: low
+
+import std.io
+import std.memory
+import std.net
+import std.string
+
+// The functions of `std.http`, which asks servers of the web for something. All but `byte_count`,
+// which the runtime defines, is written with the other modules. Document each change in `site/content/std-http-*.md`, one page for each
+// level.
+
+let MOST_REDIRECTS: i64 = 10
+let MOST_HEADERS: i64 = 200
+// How many bytes of a body fit in a text.
+let MOST_BYTES: i64 = 67108864
+
+// `len` counts characters.
+fn i64 byte_count(text: string);
+
+// Where an address leads.
+struct Place {
+    is_secure: bool,
+    host: string,
+    port: i64,
+    // What the server gets, which starts with `/`.
+    path: string,
+}
+
+struct Header {
+    name: string,
+    value: string,
+}
+
+// What a server answered.
+public struct Response {
+    // 200 if all is well. The first digit tells the kind: 4 is a mistake in the request, and 5 a
+    // problem of the server.
+    public status: i64,
+    headers: list[Header],
+    public body: string,
+
+    // Whether the status is one of those that tell that all is well.
+    public fn bool ok(self) { return self.status >= 200 && self.status < 300; }
+
+    // The value of a header, in which upper and lower case are the same, or an empty text. If it
+    // comes more than once, commas separate the values.
+    public fn string header(self, name: string) { return find_header(self.headers, name); }
+}
+
+// Something to ask of a server. Each function gives a new one with a change.
+public struct Request {
+    method: string,
+    url: string,
+    text: string,
+    headers: list[Header],
+    seconds: f64,
+    authorities: string,
+
+    // With one more header.
+    public fn Request header(self, name: string, value: string) {
+        var changed: Request = self;
+        changed.headers.append(Header(name: name, value: value));
+        return changed;
+    }
+
+    // With a text to send.
+    public fn Request body(self, text: string) {
+        var changed: Request = self;
+        changed.text = text;
+        return changed;
+    }
+
+    // With how many seconds to wait for the server each time, in place of 30. 0 is without end.
+    public fn Request limit(self, seconds: f64) {
+        var changed: Request = self;
+        changed.seconds = seconds;
+        return changed;
+    }
+
+    // With the certificates of authorities to trust in place of those of the system, in the form
+    // PEM.
+    public fn Request trust(self, authorities: string) {
+        var changed: Request = self;
+        changed.authorities = authorities;
+        return changed;
+    }
+
+    // Sends it and waits for the answer. Only a problem on the way makes it fail, and not a status
+    // such as 404.
+    public fn Response send(self) throws { return follow(self, ""); }
+
+    // The same, but writes the body to a file, which can be larger than the memory and does not
+    // have to be text. Fails if the status does not tell that all is well.
+    public fn Response download(self, path: string) throws {
+        if path == "" { throw "the file needs a name"; }
+        return follow(self, path);
+    }
+}
+
+// Starts a request with a method such as `GET`.
+public fn Request request(method: string, url: string) {
+    return Request(method: method, url: url, text: "", headers: [], seconds: 30.0, authorities: "");
+}
+
+// Asks for what is at an address.
+public fn Response get(url: string) throws { return request("GET", url).send(); }
+
+// Sends a text to an address.
+public fn Response post(url: string, body: string) throws {
+    return request("POST", url).body(body).send();
+}
+
+// Writes what is at an address to a file.
+public fn Response download(url: string, path: string) throws {
+    return request("GET", url).download(path);
+}
+
+// A text as part of an address, where most characters other than letters and digits are written as
+// `%` and a number.
+public fn string encode(text: string) {
+    var result: string = "";
+    for character in string.split(text, "") {
+        if is_one_of(character, LETTERS) || is_one_of(character, "-._~") {
+            result += character;
+            continue;
+        }
+        let code: i64 = string.code(character);
+        if code < 128 {
+            result += percent(code);
+        } else if code < 2048 {
+            result += percent(192 + code / 64) + percent(128 + code % 64);
+        } else if code < 65536 {
+            result += percent(224 + code / 4096) + percent(128 + code / 64 % 64);
+            result += percent(128 + code % 64);
+        } else {
+            result += percent(240 + code / 262144) + percent(128 + code / 4096 % 64);
+            result += percent(128 + code / 64 % 64) + percent(128 + code % 64);
+        }
+    }
+    return result;
+}
+
+const LETTERS: string = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+const DIGITS: string = "0123456789ABCDEF"
+
+fn string percent(byte: i64) {
+    let high: string = string.slice(DIGITS, byte / 16, byte / 16 + 1);
+    return "%{high}{string.slice(DIGITS, byte % 16, byte % 16 + 1)}";
+}
+
+fn bool is_one_of(character: string, all: string) { return string.contains(all, character); }
+
+fn bool is_made_of(text: string, all: string) {
+    for character in string.split(text, "") {
+        if !is_one_of(character, all) { return false; }
+    }
+    return text != "";
+}
+
+fn string find_header(headers: list[Header], name: string) {
+    let wanted: string = string.lower(name);
+    var found: string = "";
+    for one in headers {
+        if string.lower(one.name) == wanted {
+            found = one.value if found == "" else "{found}, {one.value}";
+        }
+    }
+    return found;
+}
+
+fn bool has_header(headers: list[Header], name: string) {
+    for one in headers {
+        if string.lower(one.name) == string.lower(name) { return true; }
+    }
+    return false;
+}
+
+// The number that digits stand for, or -1.
+fn i64 number(text: string, base: i64) {
+    let digits: string = string.slice(DIGITS, 0, base);
+    if !is_made_of(string.upper(text), digits) || string.length(text) > 15 { return -1; }
+    var value: i64 = 0;
+    for digit in string.split(string.upper(text), "") {
+        value = value * base + string.find(digits, digit);
+    }
+    return value;
+}
+
+// Where the first of some characters is, or the length.
+fn i64 first_of(text: string, characters: string) {
+    var first: i64 = string.length(text);
+    for character in string.split(characters, "") {
+        let at: i64 = string.find(text, character);
+        if at >= 0 && at < first { first = at; }
+    }
+    return first;
+}
+
+fn string after(text: string, start: i64) { return string.slice(text, start, string.length(text)); }
+
+fn Place place_of(url: string) throws {
+    for character in string.split(url, "") {
+        let code: i64 = string.code(character);
+        if code <= 32 || code >= 127 {
+            throw "an address has no spaces and only ASCII characters: write others with `http.encode`";
+        }
+    }
+    let start: string = string.lower(string.slice(url, 0, 8));
+    let is_secure: bool = start == "https://";
+    if !is_secure && !string.starts_with(start, "http://") {
+        throw "an address starts with `http://` or `https://`";
+    }
+    let whole: string = after(url, 8 if is_secure else 7);
+    let end: i64 = first_of(whole, "/?#");
+    var host: string = string.slice(whole, 0, end);
+    var path: string = after(whole, end);
+    path = string.slice(path, 0, first_of(path, "#"));
+    if !string.starts_with(path, "/") { path = "/{path}"; }
+    if string.contains(host, "@") { throw "an address with a password in it is not supported"; }
+
+    var port: i64 = 443 if is_secure else 80;
+    // The numbers of IPv6 have colons, and stand in brackets.
+    let bracket: i64 = string.find(host, "]") if string.starts_with(host, "[") else -1;
+    let rest: string = after(host, bracket + 1);
+    let colon: i64 = string.find(rest, ":");
+    if colon >= 0 {
+        let digits: string = after(rest, colon + 1);
+        host = string.slice(host, 0, bracket + 1 + colon);
+        if digits != "" {
+            port = number(digits, 10);
+            if port < 0 { throw "the port in the address is not a number"; }
+        }
+    }
+    if bracket > 0 { host = string.slice(host, 1, bracket); }
+    if host == "" { throw "the address has no name of a computer"; }
+    return Place(is_secure: is_secure, host: host, port: port, path: path);
+}
+
+// The address that `Location` tells, which can leave out what stays the same.
+fn string next_url(from: Place, url: string, location: string) {
+    let start: string = string.lower(string.slice(location, 0, 8));
+    if string.starts_with(start, "http://") || start == "https://" { return location; }
+    let scheme: string = "https:" if from.is_secure else "http:";
+    if string.starts_with(location, "//") { return scheme + location; }
+    let whole: string = after(url, string.length(scheme) + 2);
+    let base: string = "{scheme}//{string.slice(whole, 0, first_of(whole, "/?#"))}";
+    if string.starts_with(location, "/") { return base + location; }
+    let path: string = string.slice(from.path, 0, first_of(from.path, "?"));
+    if string.starts_with(location, "?") { return base + path + location; }
+    let parts: list[string] = string.split(path, "/");
+    let name: string = parts[len(parts) - 1];
+    return base + string.slice(path, 0, string.length(path) - string.length(name)) + location;
+}
+
+fn check(asked: Request) throws {
+    let signs: string = "!#$%&'*+-.^_`|~";
+    if !is_made_of(asked.method, LETTERS + "-") { throw "`{asked.method}` is not a method"; }
+    for one in asked.headers {
+        if !is_made_of(one.name, LETTERS + signs) {
+            throw "`{one.name}` is not the name of a header";
+        }
+        for sign in ["\r", "\n", "\0"] {
+            if string.contains(one.value, sign) {
+                throw "the header `{one.name}` has a line break in it";
+            }
+        }
+        for own in ["host", "connection", "content-length", "transfer-encoding"] {
+            if string.lower(one.name) == own {
+                throw "`http` writes the header `{one.name}` itself";
+            }
+        }
+    }
+}
+
+// Sends a request, also to where the answers lead. Writes the body to a file if it has a name.
+fn Response follow(asked: Request, path: string) throws {
+    check(asked);
+    var now: Request = asked;
+    var place: Place = place_of(now.url);
+    for step in 0..=MOST_REDIRECTS {
+        let connection: net.Connection = open(now, place);
+        defer connection.close();
+        connection.limit(now.seconds);
+        connection.send(head_of(now, place) + now.text);
+        var answer: Response = read_head(connection);
+        let location: string = answer.header("location");
+        let status: i64 = answer.status;
+        let moved: bool = status == 301 || status == 302 || status == 303;
+        if location == "" || !moved && status != 307 && status != 308 {
+            if path != "" && !answer.ok() { throw "the answer has the status {status}"; }
+            if path == "" {
+                answer.body = body_text(connection, now.method, answer);
+            } else {
+                save_body(connection, now.method, answer, path);
+            }
+            return answer;
+        }
+        let url: string = next_url(place, now.url, location);
+        let next: Place = place_of(url);
+        if place.is_secure && !next.is_secure {
+            throw "the address leads from `https` to one that is not encrypted";
+        }
+        let is_other: bool = string.lower(next.host) != string.lower(place.host) ||
+            next.port != place.port || next.is_secure != place.is_secure;
+        now.headers = kept_headers(now.headers, is_other, moved);
+        if moved && now.method != "HEAD" {
+            now.method = "GET";
+            now.text = "";
+        }
+        now.url = url;
+        place = next;
+    }
+    throw "the address led to others more than {MOST_REDIRECTS} times";
+}
+
+// Another server does not get what tells who asks.
+fn list[Header] kept_headers(headers: list[Header], is_other: bool, loses_body: bool) {
+    var kept: list[Header] = [];
+    for one in headers {
+        let name: string = string.lower(one.name);
+        let is_private: bool = name == "authorization" || name == "cookie" ||
+            name == "proxy-authorization";
+        if !(is_other && is_private) && !(loses_body && string.starts_with(name, "content-")) {
+            kept.append(one);
+        }
+    }
+    return kept;
+}
+
+fn net.Connection open(asked: Request, place: Place) throws {
+    let seconds: f64 = asked.seconds if asked.seconds > 0.0 else 1000000000.0;
+    if place.is_secure {
+        return net.connect_secure(place.host, place.port, seconds, asked.authorities);
+    }
+    return net.connect(place.host, place.port, seconds);
+}
+
+fn string head_of(asked: Request, place: Place) {
+    var host: string = "[{place.host}]" if string.contains(place.host, ":") else place.host;
+    if place.port != (443 if place.is_secure else 80) { host += ":{place.port}"; }
+    var head: string = "{asked.method} {place.path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n";
+    if !has_header(asked.headers, "accept") { head += "Accept: */*\r\n"; }
+    if !has_header(asked.headers, "user-agent") { head += "User-Agent: aion\r\n"; }
+    let method: string = asked.method;
+    if asked.text != "" || method == "POST" || method == "PUT" || method == "PATCH" {
+        head += "Content-Length: {byte_count(asked.text)}\r\n";
+    }
+    for one in asked.headers { head += "{one.name}: {one.value}\r\n"; }
+    return head + "\r\n";
+}
+
+fn Response read_head(connection: net.Connection) throws {
+    while true {
+        let first: string = connection.read_line();
+        let status: i64 = number(string.slice(first, 9, 12), 10);
+        if !string.starts_with(first, "HTTP/1.") || status < 100 {
+            throw "the other side does not speak HTTP";
+        }
+        let headers: list[Header] = read_headers(connection);
+        // Those before 200 come before the answer.
+        if status >= 200 { return Response(status: status, headers: headers, body: ""); }
+    }
+}
+
+fn list[Header] read_headers(connection: net.Connection) throws {
+    var headers: list[Header] = [];
+    while true {
+        let line: string = connection.read_line();
+        if line == "" { return headers; }
+        let colon: i64 = string.find(line, ":");
+        if colon < 1 { throw "the other side does not speak HTTP"; }
+        if len(headers) as i64 == MOST_HEADERS {
+            throw "the answer has more than {MOST_HEADERS} headers";
+        }
+        let value: string = string.trim(after(line, colon + 1));
+        headers.append(Header(name: string.slice(line, 0, colon), value: value));
+    }
+}
+
+// Where the body goes: to a file, or to memory that grows.
+struct Target {
+    is_file: bool,
+    output: io.File,
+    bytes: *u8,
+    length: i64,
+    room: i64,
+}
+
+unsafe fn store(target: *Target, bytes: []u8) throws {
+    let count: i64 = len(bytes);
+    if target.is_file {
+        io.write(target.output, bytes);
+        return;
+    }
+    if target.length + count > MOST_BYTES {
+        throw "the body has more than {MOST_BYTES} bytes: use `download`";
+    }
+    if target.length + count > target.room {
+        target.room = (target.length + count) * 2;
+        target.bytes = memory.resize(target.bytes, target.room);
+    }
+    memory.copy(&bytes[0], target.bytes + target.length, count);
+    target.length += count;
+}
+
+// Takes so many bytes, or with -1 all until the other side ends.
+unsafe fn take(connection: net.Connection, count: i64, target: *Target) throws {
+    var piece: [u8; 16384] = [0; 16384];
+    var rest: i64 = count;
+    while rest != 0 {
+        let most: i64 = rest if rest > 0 && rest < len(piece) else len(piece);
+        let got: i64 = connection.read(piece[..most]);
+        if got == 0 {
+            if rest > 0 { throw "the answer ended before all of it came"; }
+            return;
+        }
+        store(target, piece[..got]);
+        if rest > 0 { rest -= got; }
+    }
+}
+
+unsafe fn take_chunks(connection: net.Connection, target: *Target) throws {
+    while true {
+        let line: string = connection.read_line();
+        let size: i64 = number(string.trim(string.slice(line, 0, first_of(line, ";"))), 16);
+        if size < 0 { throw "the answer has a part without a length"; }
+        if size == 0 {
+            // Headers can follow, which say nothing that is needed here.
+            read_headers(connection);
+            return;
+        }
+        take(connection, size, target);
+        if connection.read_line() != "" { throw "the answer has a part that is too long"; }
+    }
+}
+
+unsafe fn take_body(connection: net.Connection, method: string, answer: Response,
+                    target: *Target) throws {
+    if method == "HEAD" || answer.status == 204 || answer.status == 304 { return; }
+    let encoding: string = string.lower(answer.header("content-encoding"));
+    if encoding != "" && encoding != "identity" {
+        throw "the body comes as `{encoding}`, which is not supported";
+    }
+    let transfer: string = string.lower(answer.header("transfer-encoding"));
+    if transfer == "chunked" {
+        take_chunks(connection, target);
+        return;
+    }
+    if transfer != "" { throw "the body comes as `{transfer}`, which is not supported"; }
+    if !has_header(answer.headers, "content-length") {
+        take(connection, -1, target);
+        return;
+    }
+    let size: i64 = number(answer.header("content-length"), 10);
+    if size < 0 { throw "the length of the answer is not a number"; }
+    take(connection, size, target);
+}
+
+fn string body_text(connection: net.Connection, method: string, answer: Response) throws {
+    var target: Target = Target(is_file: false, output: io.stdout(), bytes: null, length: 0, room: 0);
+    defer unsafe { memory.free(target.bytes); }
+    unsafe {
+        take_body(connection, method, answer, &target);
+        if target.length == 0 { return ""; }
+        return string.from_bytes(target.bytes[0..target.length]);
+    }
+}
+
+fn write_body(connection: net.Connection, method: string, answer: Response, output: io.File) throws {
+    var target: Target = Target(is_file: true, output: output, bytes: null, length: 0, room: 0);
+    unsafe { take_body(connection, method, answer, &target); }
+}
+
+// The file only gets its name when all of it is there.
+fn save_body(connection: net.Connection, method: string, answer: Response, path: string) throws {
+    let part: string = "{path}.part";
+    let output: io.File = io.create(part);
+    try {
+        write_body(connection, method, answer, output);
+    } catch error {
+        try { io.close(output); } catch { }
+        io.delete_file(part);
+        throw error;
+    }
+    io.close(output);
+    io.rename(part, path);
+}

@@ -248,7 +248,10 @@ impl<'a> Checker<'a> {
             for step in steps {
                 match step {
                     Found::Calls(callee, span) => {
-                        let mut missing = reached[callee].iter().filter(|g| !given.contains(*g));
+                        // Those before are of files at other levels, and always have a value.
+                        let mut missing = reached[callee]
+                            .iter()
+                            .filter(|g| **g >= before && !given.contains(*g));
                         let Some(global) = missing.next() else {
                             continue;
                         };

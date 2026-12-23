@@ -436,3 +436,14 @@ fn main() { println(x); }
         "{found}"
     );
 }
+
+/// The variables of a low-level file always have a value, unlike those of a high-level one.
+#[test]
+fn shared_variables_work_next_to_those_of_a_low_level_file() {
+    let low = "levelDefine: low\nlet MOST: i64 = 3\npublic fn i64 most() { return MOST; }\n";
+    let high = "levelDefine: high\nimport limits\nname = 'Ana'\nfn show(): println(name)\n\
+                println(limits.most())\nshow()\n";
+    let files = [("limits.aion", low), ("t.aion", high)];
+    let out = with_files("shared_next_to_low", &files, &["run", "t.aion"]);
+    assert_eq!(stdout(&out), "3\nAna\n", "{}", stderr(&out));
+}

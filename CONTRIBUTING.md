@@ -9,7 +9,7 @@ Bug reports, ideas and code are welcome, in English.
 
 ## Set up
 
-You need Rust 1.85, clang 18 or newer, Python 3 for the documentation, and Node.js for the VS Code extension.
+You need Rust 1.85, clang 18 or newer, Python 3 for the documentation and the tests, the program `openssl` for the tests, and Node.js for the VS Code extension.
 
     cargo build
     cargo run -- run examples/hello.aion
