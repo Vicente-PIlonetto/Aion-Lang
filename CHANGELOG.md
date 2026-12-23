@@ -7,6 +7,8 @@
 - `switch` at all levels, `do` with its `while` at the end, and names for loops that `break` and `continue` can use
   (ADR 0052).
 - Cases take ranges, as in `1..=9`, and conditions, as in `n if n > 9`. `match` can stand where a value goes.
+- `const` outside types, and `const fn` for functions that can also run while compiling. The program has only the
+  result (ADR 0053). A constant can be the length of an array and a pattern of `match` and `switch`.
 - `else` after a `for`, `while` or `do` of high-level files runs unless a `break` ended the loop.
 - `--release` for `aion build` and `aion run` optimizes the program together with the runtime. All checks stay
   (ADR 0050).

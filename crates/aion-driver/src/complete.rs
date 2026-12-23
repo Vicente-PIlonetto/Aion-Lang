@@ -40,6 +40,9 @@ pub fn complete(
         return Ok(Vec::new());
     };
     let place = Place::new(&lexed.tokens, at, lexed.level);
+    if !place.starts_line && *place.previous(1) == TokenKind::Const {
+        return Ok(vec![keyword("fn")]);
+    }
     if place.names_something_new() {
         return Ok(Vec::new());
     }
@@ -221,6 +224,7 @@ impl<'a> Place<'a> {
                 words.extend([
                     "abstract",
                     "class",
+                    "const",
                     "enum",
                     "interface",
                     "fn",
@@ -259,7 +263,7 @@ impl<'a> Place<'a> {
         }
         match previous {
             TokenKind::Public | TokenKind::Private => {
-                words.extend(["class", "enum", "fn", "interface", "struct"]);
+                words.extend(["class", "const", "enum", "fn", "interface", "struct"]);
                 words.extend((self.level == Level::Low).then_some("extern"));
             }
             TokenKind::Protected => words.extend(["abstract", "const", "fn"]),

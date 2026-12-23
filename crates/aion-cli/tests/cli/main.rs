@@ -4,6 +4,7 @@
 mod any;
 mod classes;
 mod commands;
+mod constants;
 mod control_flow;
 mod enums;
 mod errors;

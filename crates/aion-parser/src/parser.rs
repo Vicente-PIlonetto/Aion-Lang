@@ -5,9 +5,9 @@ mod types;
 
 use aion_ast::{
     Access, Arg, BinaryOp, Block, Bound, Branch, Case, Clause, Constant, Enum, Expr, ExprKind,
-    Field, Function, Handler, Import, ImportKind, Interface, Level, Link, Linkage, MAX_TUPLE, Name,
-    Param, Path, Pattern, Place, Program, Shape, Step, Stmt, Struct, TemplatePart, TypeRef,
-    UnaryOp, Variant, VariantValue,
+    Field, Function, Handler, Import, ImportKind, Interface, Length, Level, Link, Linkage,
+    MAX_ARRAY, MAX_TUPLE, Name, Param, Path, Pattern, Place, Program, Shape, Step, Stmt, Struct,
+    TemplatePart, TypeRef, UnaryOp, Variant, VariantValue,
 };
 use aion_diagnostics::{Diagnostic, Span};
 use aion_lexer::{Token, TokenKind};
@@ -17,8 +17,6 @@ use aion_lexer::{Token, TokenKind};
 const MAX_NESTING: usize = 256;
 const MAX_OPERATORS: usize = 1000;
 const MAX_BLOCKS: usize = 128;
-/// Arrays are kept in the stack, which is small.
-const MAX_ARRAY: u64 = 1 << 18;
 
 const COMPARISON: u8 = 3;
 /// The first parameter of a method.
@@ -172,12 +170,15 @@ impl<'a> Parser<'a> {
             TokenKind::Reserved(word) => unsupported(token.span, &format!("`{word}` is")),
             TokenKind::Const => {
                 let help = if self.is_high() {
-                    "outside one, write `MAX = 10`"
+                    "in one, write `MAX = 10`"
                 } else {
-                    "outside one, write `let` instead of `const`"
+                    "in one, `let` gives a name to a value that never changes"
                 };
-                Diagnostic::error(token.span, "`const` is for the constants of a type")
-                    .with_help(help)
+                Diagnostic::error(
+                    token.span,
+                    "a constant goes outside functions, or in a type",
+                )
+                .with_help(help)
             }
             _ => Diagnostic::error(
                 token.span,
@@ -230,6 +231,7 @@ impl<'a> Parser<'a> {
                         | TokenKind::Class
                         | TokenKind::Abstract
                         | TokenKind::Fn
+                        | TokenKind::Const
                         | TokenKind::Public
                         | TokenKind::Private
                         | TokenKind::Extern
@@ -300,6 +302,7 @@ impl<'a> Parser<'a> {
             is_public: false,
             access: Access::File,
             is_abstract: false,
+            is_const: false,
             is_unsafe: false,
             owner: None,
             types: Vec::new(),
@@ -323,8 +326,7 @@ impl<'a> Parser<'a> {
     }
 
     fn item(&mut self, program: &mut Program) -> Parse<()> {
-        // Constants of a module, which only those of the library can have.
-        if self.is_library && *self.after_access() == TokenKind::Const {
+        if self.at_constant() {
             let nothing = Name {
                 text: String::new(),
                 span: self.peek().span,
@@ -336,6 +338,8 @@ impl<'a> Parser<'a> {
         // What is declared comes after `public` or `private`.
         let kind = match token.kind {
             TokenKind::Unsafe if !self.is_high() => TokenKind::Fn,
+            // Constants are handled above.
+            TokenKind::Const => TokenKind::Fn,
             TokenKind::Public | TokenKind::Private => match self.tokens[self.pos + 1].kind {
                 TokenKind::Struct => TokenKind::Struct,
                 TokenKind::Enum => TokenKind::Enum,

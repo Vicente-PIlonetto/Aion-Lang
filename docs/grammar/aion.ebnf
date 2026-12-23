@@ -12,7 +12,7 @@ level          = "high" | "medium" | "low" ;
 (* ---- Syntax ------------------------------------------------------------ *)
 
 program        = { ";" }, [ namespace, { ";" } ], { import, { ";" } },
-                 { ( function | struct | enum | extern block | variable ), { ";" } }, end of file ;
+                 { ( function | struct | enum | extern block | variable | constant, terminator ), { ";" } }, end of file ;
 
 namespace      = "namespace", path, terminator ;
 import         = "import", path,
@@ -21,7 +21,8 @@ import         = "import", path,
 path           = identifier, { ".", identifier } ;
 
 (* A function without a type gives nothing. *)
-function       = [ visibility ], [ "extern", '"C"', [ "section", string ] ], [ "unsafe" ], "fn", [ type ], identifier, [ type names ],
+(* "const" is for a function that can also run while compiling. *)
+function       = [ visibility ], [ "const" ], [ "extern", '"C"', [ "section", string ] ], [ "unsafe" ], "fn", [ type ], identifier, [ type names ],
                  "(", [ parameters ], ")", [ "throws" ], block ;
 
 variable       = declaration, terminator ;
@@ -41,16 +42,18 @@ parameter      = identifier, ":", type, [ default ] ;
 default        = "=", expression ;    (* a number, "true", "false" or a string *)
 type           = { "*" }, plain type ;                     (* "*" only at the low level *)
 plain type     = [ identifier, "." ], identifier, [ types ], [ "?" ]    (* "?" only for classes *)
-               | "[", type, ";", integer, "]" | "[", "]", type    (* only at the low level *)
+               | "[", type, ";", length, "]" | "[", "]", type    (* only at the low level *)
                | "(", type, ",", type, { ",", type }, [ "," ], ")"    (* a tuple *)
                | "fn", [ type ], "(", [ type, { ",", type }, [ "," ] ], ")" ;    (* same *)
+length         = integer | identifier ;                    (* the name of a constant *)
 struct         = [ visibility ], ( "struct" | [ "abstract" ], "class" ), identifier, [ type names ], [ interfaces ],
                  "{", { ";" }, { ( ( field | constant ), field end | method | abstract method ), { ";" } }, "}" ;
 type names     = "[", type name, { ",", type name }, "]" ;    (* of the types it takes *)
 type name      = identifier, [ ":", type, { "+", type } ] ;    (* the interfaces it has, or the class it extends *)
 types          = "[", type, { ",", type }, "]" ;
 field          = [ access ], identifier, ":", type, [ default ] ;    (* or a list or map of such values *)
-constant       = [ access ], "const", identifier, [ ":", type ], default ;    (* at the low level with its type *)
+constant       = [ access ], "const", identifier, [ ":", type ], default ;    (* at the low level with its type. Outside types
+                                  "access" is "public" or "private" *)
 field end      = "," | terminator ;
 interfaces     = "(", type, { ",", type }, [ "," ], ")" ;
 interface      = [ visibility ], "interface", identifier, [ type names ], "{", { ";" },
@@ -136,7 +139,7 @@ primary        = integer | float | string | bytes | "true" | "false" | "null" | 
                | "(", expression, ")" | tuple | list | map | match value ;
 tuple          = "(", expression, ",", expression, { ",", expression }, [ "," ], ")" ;    (* up to 16 values *)
 list           = "[", [ expression, { ",", expression }, [ "," ] ], "]"
-               | "[", expression, ";", integer, "]" ;     (* an array, only at the low level *)
+               | "[", expression, ";", length, "]" ;     (* an array, only at the low level *)
 map            = "{", [ entry, { ",", entry }, [ "," ] ], "}" ;
                                      (* not directly after "if", "while", "match" or "in",
                                         except in high-level files *)
@@ -162,8 +165,8 @@ argument       = [ identifier, ":" ], expression ;
    indentation. Lines in parentheses, brackets or braces have neither, unless one starts with a
    keyword that begins a statement. Every line of a block has the same indentation. *)
 program        = { ";" }, [ namespace, { ";" } ], { import, { ";" } },
-                 { ( function | struct | enum | statement ), { ";" } }, end of file ;
-function       = [ visibility ], "fn", identifier, [ type names ], "(", [ parameters ], ")",
+                 { ( function | struct | enum | constant, terminator | statement ), { ";" } }, end of file ;
+function       = [ visibility ], [ "const" ], "fn", identifier, [ type names ], "(", [ parameters ], ")",
                  [ "->", type ], block ;
 struct         = [ visibility ], ( "struct" | [ "abstract" ], "class" ), identifier, [ type names ], [ interfaces ],
                  ":", indent, { ( ( field | constant ), field end | method | abstract method ), { ";" } }, dedent ;

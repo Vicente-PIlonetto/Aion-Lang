@@ -1268,11 +1268,11 @@ fn mistakes_with_the_members_of_classes_are_explained() {
         ),
         (
             "fn f(): return 1\nclass C:\n    const M = f()\n    const M = 2\n    x: int = f()\n    y: int = \"a\"\nC()\n",
-            "a constant has to be a plain value",
+            "`f` is not a `const fn`, so it cannot run while compiling",
         ),
         (
-            "const M = 1\n",
-            "`const` is for the constants of a type",
+            "fn f():\n    const M = 1\nf()\n",
+            "a constant goes outside functions, or in a type",
         ),
         (
             "class Box[T]:\n    items: list[T] = []\n    fn empty() -> Box[T]: return Box[T]()\nprintln(Box[int].empty(), Box[string].empty().items)\nBox.empty()\n",

@@ -3,6 +3,7 @@
 
 pub use aion_ast::Linkage;
 use aion_diagnostics::Span;
+use std::collections::BTreeSet;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Type {
@@ -254,6 +255,8 @@ pub struct Program {
     /// before `main`.
     pub starts: Vec<FunctionId>,
     pub functions: Vec<Function>,
+    /// Those that only ran while compiling, so that the program does not need them.
+    pub left_out: BTreeSet<FunctionId>,
     /// Only absent from what is not a program of its own.
     pub main: Option<FunctionId>,
 }
@@ -721,7 +724,32 @@ impl Stmt {
     }
 }
 
+impl Stmt {
+    /// Visits every expression in this statement, however deep.
+    pub fn visit(&self, visit: &mut dyn FnMut(&Expr)) {
+        for expr in self.exprs() {
+            expr.visit(visit);
+        }
+        for statement in self.blocks().into_iter().flatten() {
+            statement.visit(visit);
+        }
+    }
+}
+
 impl Expr {
+    /// Visits this expression and all inside it.
+    pub fn visit(&self, visit: &mut dyn FnMut(&Expr)) {
+        visit(self);
+        if let ExprKind::Do(statements, _) = &self.kind {
+            for statement in statements {
+                statement.visit(visit);
+            }
+        }
+        for child in self.children() {
+            child.visit(visit);
+        }
+    }
+
     /// The expressions directly inside this one, in the order they run.
     /// Those in the statements of `Do` are not among them.
     pub fn children(&self) -> Vec<&Expr> {

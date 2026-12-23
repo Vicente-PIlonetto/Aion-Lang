@@ -43,6 +43,9 @@ impl Body<'_, '_> {
                 }
                 whole
             }
+            ExprKind::Array(values) if values.iter().all(|v| is_fixed(self.module.program, v)) => {
+                self.module.table(expr)
+            }
             ExprKind::Array(values) => {
                 let whole = self.room_for(expr.ty);
                 for (index, value) in values.iter().enumerate() {
@@ -84,6 +87,10 @@ impl Body<'_, '_> {
             ExprKind::List(values) => {
                 if values.is_empty() {
                     return Some("@aion_rt_empty_list".to_string());
+                }
+                // The runtime copies it before the first change.
+                if is_fixed(self.module.program, expr) {
+                    return Some(self.module.table(expr));
                 }
                 let list = self.reserve("@aion_rt_empty_list", expr.ty, values.len());
                 for (index, value) in values.iter().enumerate() {

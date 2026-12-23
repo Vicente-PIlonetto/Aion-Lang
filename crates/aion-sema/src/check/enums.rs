@@ -544,6 +544,16 @@ impl<'a> Checker<'a> {
             }
             conditions.extend(match pattern {
                 ast::Pattern::Variant { name, values: None }
+                    if !kept.is_some_and(|kept| matches!(kept.ty, Type::Struct(_)))
+                        && self.constant_named(&name.text).is_some() =>
+                {
+                    let constant = ast::Expr {
+                        kind: ast::ExprKind::Name(name.text.clone()),
+                        span: name.span,
+                    };
+                    self.literal_pattern(kept, &constant, covered)
+                }
+                ast::Pattern::Variant { name, values: None }
                     if case.guard.is_some()
                         && kept.is_some_and(|kept| !matches!(kept.ty, Type::Struct(_))) =>
                 {
@@ -883,6 +893,9 @@ impl<'a> Checker<'a> {
                 op: ast::UnaryOp::Neg,
                 operand,
             } => matches!(operand.kind, ast::ExprKind::Int(_)),
+            ast::ExprKind::Name(name) => {
+                !self.is_declared(name) && self.constant_named(name).is_some()
+            }
             kind => matches!(
                 kind,
                 ast::ExprKind::Int(_) | ast::ExprKind::Bool(_) | ast::ExprKind::Str(_)
@@ -896,7 +909,19 @@ impl<'a> Checker<'a> {
             return None;
         }
         let value = self.expr(literal, Some(kept.ty));
-        self.expect(value, Some(kept.ty))
+        let value = self.expect(value, Some(kept.ty))?;
+        let is_simple = matches!(
+            value.kind,
+            hir::ExprKind::Int(_) | hir::ExprKind::Bool(_) | hir::ExprKind::Str(_)
+        );
+        if !is_simple {
+            self.error(
+                literal.span,
+                "only integers, `bool` and strings can be patterns",
+            );
+            return None;
+        }
+        Some(value)
     }
 
     fn literal_pattern(

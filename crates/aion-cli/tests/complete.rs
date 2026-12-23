@@ -514,3 +514,21 @@ fn offers_what_threads_need() {
     let types = labels("fn f(task: |): pass\n");
     assert!(types.iter().any(|label| label == "Task"), "{types:?}");
 }
+
+#[test]
+fn offers_constants() {
+    let dir = workdir("constants");
+    let library = "levelDefine: medium\npublic const LIMIT = 3\nconst HIDDEN = 4\n";
+    fs::write(dir.join("lib.aion"), library).unwrap();
+    let text = "levelDefine: high\nimport lib\nimport lib.{LIMIT}\nconst SIZE = 'a'\n";
+    let found = own(&dir, &format!("{text}x = |\n"));
+    for wanted in ["SIZE: string", "LIMIT: int"] {
+        assert!(found.iter().any(|line| line == wanted), "{found:?}");
+    }
+    assert_eq!(own(&dir, &format!("{text}x = lib.|\n")), ["LIMIT: int"]);
+    has("levelDefine: high\n|", &["const"], &[]);
+    has("levelDefine: low\n|", &["const"], &[]);
+    has("levelDefine: medium\npublic |", &["const"], &[]);
+    has("levelDefine: medium\nconst |", &["fn"], &["const"]);
+    has("levelDefine: high\nfn f():\n    |", &["for"], &["const"]);
+}

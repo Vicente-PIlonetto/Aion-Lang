@@ -47,7 +47,7 @@ ADRS = sorted((ROOT / "docs/decisions").glob("*.md"))
 
 # The pages in reading order. Titles come from the files.
 LEVELS = ["high", "medium", "low"]
-LESSONS = ["first-program", "variables", "numbers", "strings", "functions", "control-flow",
+LESSONS = ["first-program", "variables", "numbers", "strings", "functions", "control-flow", "constants",
            "lists", "maps", "tuples", "structs", "enums", "classes", "inheritance", "interfaces",
            "generics", "any", "modules", "errors", "threads"]
 DOCS = [

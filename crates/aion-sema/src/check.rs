@@ -3,6 +3,7 @@ mod asm;
 mod choices;
 mod classes;
 mod complete;
+mod constants;
 mod enums;
 mod errors;
 mod foreign;
@@ -18,6 +19,7 @@ mod methods;
 mod objects;
 mod pointers;
 mod results;
+mod run;
 mod shared;
 mod structs;
 mod templates;
@@ -110,6 +112,11 @@ fn check_items(modules: &[Module]) -> (hir::Program, Vec<(usize, Diagnostic)>) {
     let globals = checker.check_globals();
     let mut functions = checker.check_functions();
     checker.check_failures(&mut functions);
+    checker.check_const_functions(&functions);
+    if checker.reported.is_empty() {
+        let unknown = std::mem::take(&mut checker.unknown_constants);
+        checker.reported.extend(unknown);
+    }
     let globals = checker.finish_shared(globals, &mut functions);
     if checker.reported.is_empty() {
         // Before, statements with errors are missing.
@@ -123,7 +130,8 @@ fn check_items(modules: &[Module]) -> (hir::Program, Vec<(usize, Diagnostic)>) {
         is_cyclic: checker.is_cyclic(StructId(index)),
         ..found.lower()
     });
-    let structs = structs.collect();
+    let structs: Vec<_> = structs.collect();
+    let left_out = checker.left_out(&functions, &structs);
     let mut errors = checker.reported;
     // Once for each file is enough.
     let mut without_strings = HashSet::new();
@@ -151,6 +159,7 @@ fn check_items(modules: &[Module]) -> (hir::Program, Vec<(usize, Diagnostic)>) {
         globals,
         starts: checker.starts,
         functions,
+        left_out,
         main,
     };
     (program, errors)
@@ -292,7 +301,17 @@ struct Checker<'a> {
     /// The methods of each struct and enum, by its module and name.
     methods: HashMap<(usize, &'a str), HashMap<&'a str, Item>>,
     /// The constants of each type, in the same way.
-    constants: HashMap<objects::OwnerKey<'a>, Vec<objects::Constant<'a>>>,
+    constants: HashMap<objects::OwnerKey<'a>, Vec<constants::Constant<'a>>>,
+    /// Whether what was checked needs a constant whose value is not known yet.
+    misses_constant: bool,
+    /// The constants whose value cannot be found because of an error elsewhere.
+    unknown_constants: Vec<(usize, Diagnostic)>,
+    /// The functions that ran while compiling, and those being checked for that.
+    known_functions: HashMap<FunctionId, std::rc::Rc<hir::Function>>,
+    open_functions: Vec<FunctionId>,
+    /// How far the constant whose value is being found has come.
+    steps: u64,
+    calls: usize,
     /// The type that declares the function being checked.
     owner: Option<objects::OwnerKey<'a>>,
     /// The values before the `.` of calls of methods, already checked, innermost last.
@@ -427,6 +446,12 @@ impl<'a> Checker<'a> {
             in_unsafe: false,
             methods: HashMap::new(),
             constants: HashMap::new(),
+            misses_constant: false,
+            unknown_constants: Vec::new(),
+            known_functions: HashMap::new(),
+            open_functions: Vec::new(),
+            steps: 0,
+            calls: 0,
             owner: None,
             receivers: Vec::new(),
             tuples: HashMap::new(),
@@ -1453,6 +1478,9 @@ impl<'a> Checker<'a> {
         }
         if Type::from_name(&name.text).is_some() {
             self.type_name_reused(name);
+        } else if self.constant_named(&name.text).is_some() {
+            self.constant_reused(&name.text, name.span);
+            return None;
         } else if self.is_declared(&name.text) {
             let name_text = &name.text;
             self.error(name.span, format!("`{name_text}` is already declared"));
@@ -1506,8 +1534,20 @@ impl<'a> Checker<'a> {
             )
     }
 
+    fn constant_reused(&mut self, name: &str, span: Span) {
+        self.diagnostics.push(
+            Diagnostic::error(span, format!("`{name}` is a constant"))
+                .with_help("it never changes, and no variable can have its name"),
+        );
+    }
+
     /// Reports the use of a variable that is not in scope.
     fn unknown_name(&mut self, name: &str, span: Span, help: Option<String>) {
+        if self.constant_named(name).is_some() {
+            // Only an assignment leads here.
+            self.constant_reused(name, span);
+            return;
+        }
         if self.known.contains_key(name) {
             self.diagnostics.push(
                 Diagnostic::error(span, format!("`{name}` may have no value here"))
@@ -1827,6 +1867,9 @@ impl<'a> Checker<'a> {
                         return self.read_global(name, id, ty, is_mutable, expr.span);
                     }
                     (hir::ExprKind::Local(id), ty)
+                } else if let Some(value) = self.read_constant(name, expr.span) {
+                    let value = value?;
+                    (value.kind, value.ty)
                 } else {
                     let message = if self.known.contains_key(name.as_str()) {
                         self.unknown_name(name, expr.span, None);
@@ -1871,7 +1914,7 @@ impl<'a> Checker<'a> {
                 path, callee, args, ..
             } => self.call_by_path(path, callee, args, expr.span, wanted)?,
             ast::ExprKind::Field { base, name } => self.field(base, name, expr.span, wanted)?,
-            ast::ExprKind::Repeat { value, length } => self.repeat(value, *length, wanted)?,
+            ast::ExprKind::Repeat { value, length } => self.repeat(value, length, wanted)?,
             ast::ExprKind::Bytes(text) => {
                 let ty = self.view_of(Type::unsigned(8));
                 (hir::ExprKind::Bytes(text.clone().into_bytes()), ty)

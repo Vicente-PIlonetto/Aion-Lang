@@ -124,6 +124,8 @@ pub struct Function {
     pub access: Access,
     /// Whether it is an `abstract fn`, which has no body.
     pub is_abstract: bool,
+    /// Whether it is a `const fn`, which can also run while compiling.
+    pub is_const: bool,
     /// Whether calls need an `unsafe` block, which its own body then is.
     pub is_unsafe: bool,
     /// The struct, class or enum it is in, if any. It is a method if its first parameter is
@@ -226,11 +228,11 @@ pub struct Field {
     pub default: Option<Expr>,
 }
 
-/// A constant of a type, as in `const MAX = 10`.
+/// A constant, as in `const MAX = 10`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Constant {
     pub access: Access,
-    /// The struct, class or enum it is in.
+    /// The struct, class or enum it is in. Empty for one outside types.
     pub owner: Name,
     pub name: Name,
     pub ty: Option<TypeRef>,
@@ -281,12 +283,33 @@ pub struct TypeRef {
     pub is_optional: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// How many elements an array has.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Length {
+    /// From 1 to `MAX_ARRAY`.
+    Number(u64),
+    /// The value of a constant.
+    Constant(Box<Name>),
+}
+
+impl std::fmt::Display for Length {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Length::Number(number) => write!(f, "{number}"),
+            Length::Constant(name) => f.write_str(&name.text),
+        }
+    }
+}
+
+/// How many elements an array can have.
+pub const MAX_ARRAY: u64 = 1 << 18;
+
+#[derive(Debug, Clone, PartialEq)]
 pub enum Shape {
     /// A type with a name.
     Named,
     /// `[T; 4]`. The name is empty and stands where the bracket is.
-    Array(u64),
+    Array(Length),
     /// `[]T`. The name is empty too.
     View,
     /// `fn T(A, B)`, a pointer to a function. The name is empty, and the element is the type
@@ -319,7 +342,7 @@ impl std::fmt::Display for TypeRef {
             return write!(f, "({})", args.join(", "));
         }
         if let Some(element) = &self.element {
-            match self.shape {
+            match &self.shape {
                 Shape::Named | Shape::Function | Shape::Tuple => {}
                 Shape::Array(length) => return write!(f, "[{element}; {length}]"),
                 Shape::View => return write!(f, "[]{element}"),
@@ -652,7 +675,7 @@ pub enum ExprKind {
     /// `[0; 64]`
     Repeat {
         value: Box<Expr>,
-        length: u64,
+        length: Length,
     },
     /// `{"a": 1}`. There are as many keys as values.
     Map {

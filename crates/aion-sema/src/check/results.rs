@@ -216,6 +216,11 @@ impl Checker<'_> {
         std::mem::take(&mut self.waits_for)
     }
 
+    /// Checks a function before all others, for the value of a constant.
+    pub(super) fn check_function(&mut self, id: FunctionId) -> hir::Function {
+        self.check_work(Work::Function(id))
+    }
+
     fn check_work(&mut self, work: Work) -> hir::Function {
         let (body, id, signature) = match work {
             Work::Function(id) => (self.bodies[id.0], Some(id), &self.signatures[id.0]),

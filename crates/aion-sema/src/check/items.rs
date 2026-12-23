@@ -45,6 +45,8 @@ pub(super) struct Names<'a> {
     pub items: HashMap<&'a str, Item>,
     /// The items it imports by name.
     pub imported: HashMap<&'a str, Item>,
+    /// The module of each constant it imports by name.
+    pub imported_constants: HashMap<&'a str, usize>,
     /// The indices of the modules it imports.
     pub modules: HashMap<&'a str, usize>,
 }
@@ -220,11 +222,11 @@ impl<'a> Checker<'a> {
         self.for_each_module(Self::check_prototypes);
         self.for_each_module(Self::check_members);
         self.for_each_module(Self::check_field_defaults);
-        self.for_each_module(Self::check_constants);
         self.find_replaced();
         self.make_choosers();
         self.check_extended();
         self.check_drops();
+        self.find_constants();
         main
     }
 
@@ -390,11 +392,25 @@ impl<'a> Checker<'a> {
     }
 
     fn import_item(&mut self, target: usize, name: &'a ast::Name) {
+        let mut constants = self.constants.get(&(target, "")).into_iter().flatten();
+        if constants.any(|found| found.declaration.name.text == name.text) {
+            if self.item_named(&name.text).is_some() || self.constant_named(&name.text).is_some() {
+                self.already_defined(name);
+            } else if self.can_import_constant(target, name) {
+                let names = &mut self.names[self.module];
+                names.imported_constants.insert(&name.text, target);
+            }
+            return;
+        }
         let Some(item) = self.item_of(target, name) else {
             return;
         };
         let is_module = self.module_named(&name.text).is_some();
-        if self.item_named(&name.text).is_some() || is_module && self.is_enum(Some(item)) {
+        let is_constant = self.constant_named(&name.text).is_some();
+        if is_constant
+            || self.item_named(&name.text).is_some()
+            || is_module && self.is_enum(Some(item))
+        {
             self.already_defined(name);
             return;
         }
@@ -825,8 +841,11 @@ impl<'a> Checker<'a> {
         }
         if let (Some(element), true) = (&ty.element, ty.shape != ast::Shape::Named) {
             let found = self.value_type(element)?;
-            let ty = match ty.shape {
-                ast::Shape::Array(length) => self.array_of(found, length),
+            let ty = match &ty.shape {
+                ast::Shape::Array(length) => {
+                    let length = self.length_of(length)?;
+                    self.array_of(found, length)
+                }
                 _ => self.view_of(found),
             };
             self.check_later(ty, element.name.span)?;

@@ -69,7 +69,7 @@ Checks of overflow, indexes and `null` stay in every build.
 
 ### 0.8 Library
 
-- Reflection, and code that runs while compiling.
+- Reflection.
 - Encrypted connections.
 
 ### 0.9 Ecosystem

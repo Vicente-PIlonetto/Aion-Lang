@@ -454,7 +454,7 @@ fn unimplemented_features_say_so_once() {
         errors("macro A {\n fn x() {}\n}\nfn main() {\n const a = 1\n defer {\n b()\n }\n}"),
         [
             "`macro` is not supported yet",
-            "`const` is for the constants of a type",
+            "a constant goes outside functions, or in a type",
             "`defer` exists only in low-level files",
         ]
     );

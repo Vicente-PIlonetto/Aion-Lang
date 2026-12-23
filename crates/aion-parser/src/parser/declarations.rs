@@ -76,20 +76,24 @@ impl<'a> Parser<'a> {
         })
     }
 
-    pub(super) fn array_length(&mut self) -> Parse<u64> {
+    pub(super) fn array_length(&mut self) -> Parse<Length> {
+        if matches!(self.peek().kind, TokenKind::Ident(_)) {
+            let name = self.name("the length of the array")?;
+            return Ok(Length::Constant(Box::new(name)));
+        }
         let TokenKind::Int(length) = self.peek().kind else {
             return Err(self.unexpected("the length of the array, as a number"));
         };
         let span = self.bump().span;
         match u64::try_from(length) {
-            Ok(length) if (1..=MAX_ARRAY).contains(&length) => Ok(length),
+            Ok(length) if (1..=MAX_ARRAY).contains(&length) => Ok(Length::Number(length)),
             _ => {
                 let message = format!("an array has from 1 to {MAX_ARRAY} elements");
                 self.diagnostics.push(
                     Diagnostic::error(span, message)
                         .with_help("`memory.alloc` of `std.memory` gives more memory"),
                 );
-                Ok(1)
+                Ok(Length::Number(1))
             }
         }
     }
@@ -232,10 +236,12 @@ impl<'a> Parser<'a> {
 
     /// Parses a method if there is one here.
     pub(super) fn method(&mut self, owner: &TypeRef) -> Parse<bool> {
-        if !matches!(
-            self.after_access(),
-            TokenKind::Fn | TokenKind::Unsafe | TokenKind::Abstract
-        ) {
+        let is_method = match self.after_access() {
+            TokenKind::Fn | TokenKind::Unsafe | TokenKind::Abstract => true,
+            TokenKind::Const => !self.at_constant(),
+            _ => false,
+        };
+        if !is_method {
             return Ok(false);
         }
         self.owner = Some(owner.clone());
@@ -276,9 +282,16 @@ impl<'a> Parser<'a> {
         &self.tokens[self.pos + usize::from(has_one)].kind
     }
 
-    /// Parses a constant of a type if there is one here.
+    /// Whether a constant comes next, and not a `const fn`.
+    pub(super) fn at_constant(&self) -> bool {
+        let after = usize::from(!self.at(&TokenKind::Const));
+        *self.after_access() == TokenKind::Const
+            && self.tokens[self.pos + after + 1].kind != TokenKind::Fn
+    }
+
+    /// Parses a constant if there is one here. `owner` is the type it is in.
     pub(super) fn constant(&mut self, owner: &Name) -> Parse<bool> {
-        if *self.after_access() != TokenKind::Const {
+        if !self.at_constant() {
             return Ok(false);
         }
         let access = self.access()?;
@@ -585,6 +598,7 @@ impl<'a> Parser<'a> {
                 return Err(Diagnostic::error(span, message));
             }
         }
+        let is_const = self.eat(&TokenKind::Const);
         let is_unsafe = self.at(&TokenKind::Unsafe);
         if is_unsafe {
             let span = self.bump().span;
@@ -695,6 +709,7 @@ impl<'a> Parser<'a> {
             is_public: access == Access::Public,
             access,
             is_abstract,
+            is_const,
             is_unsafe: is_unsafe || is_foreign,
             owner: self.owner.as_ref().map(|owner| owner.name.clone()),
             name,

@@ -104,12 +104,56 @@ pub(super) fn global_name(program: &Program, index: usize) -> String {
     format!("aion.{module}.{}$", escape(global.name.as_bytes()))
 }
 
+/// Whether a value is written out in full, so that the executable can hold it.
+pub(super) fn is_fixed(program: &Program, value: &Expr) -> bool {
+    let is_whole = match &value.kind {
+        ExprKind::Int(_) | ExprKind::Float(_) | ExprKind::Bool(_) | ExprKind::Str(_) => true,
+        // An object is a list of its fields, but it is shared and can change.
+        ExprKind::List(values) => {
+            // The runtime keeps something before those that can lead back to themselves.
+            values
+                .first()
+                .is_none_or(|first| !is_tracked(program, &[first.ty]))
+        }
+        ExprKind::Struct(_) => {
+            matches!(value.ty, Type::Struct(id) if !program.structs[id.0].is_class)
+        }
+        ExprKind::Array(_) => true,
+        _ => false,
+    };
+    is_whole && value.children().into_iter().all(|v| is_fixed(program, v))
+}
+
+/// The type and the parts of a list or an array that the executable holds.
+pub(super) fn known_items(module: &mut Module, value: &Expr) -> String {
+    let ExprKind::List(values) = &value.kind else {
+        return format!("{} {}", llvm_type(value.ty), known_value(module, value));
+    };
+    let Type::List(ListId(id)) = value.ty else {
+        unreachable!("only lists are made this way");
+    };
+    let (count, element) = (values.len(), llvm_type(values[0].ty));
+    let values: Vec<_> = values
+        .iter()
+        .map(|value| format!("{element} {}", known_value(module, value)))
+        .collect();
+    // The negative count marks it as never freed or written to.
+    format!(
+        "{{ %aion.list, [{count} x {element}] }} {{ %aion.list {{ i64 -1, i64 {count}, \
+         i64 {count}, ptr @aion.list.{id} }}, [{count} x {element}] [{}] }}",
+        values.join(", ")
+    )
+}
+
 /// Writes a value that is known while compiling.
 pub(super) fn known_value(module: &mut Module, value: &Expr) -> String {
     match &value.kind {
         ExprKind::Int(number) => int_constant(*number, value.ty),
         ExprKind::Float(number) => float_constant(*number),
         ExprKind::Bool(value) => value.to_string(),
+        ExprKind::Str(text) => module.string(text),
+        ExprKind::List(values) if values.is_empty() => "@aion_rt_empty_list".to_string(),
+        ExprKind::List(_) => module.table(value),
         ExprKind::Null => "null".to_string(),
         ExprKind::Bytes(bytes) => module.bytes(bytes),
         ExprKind::FunctionAddress(id) => symbol(module.program, &module.program.functions[id.0]),

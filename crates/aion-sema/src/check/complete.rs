@@ -4,6 +4,7 @@
 //! needed to tell what else could be there is known.
 
 use super::classes::DROP;
+use super::constants::Constant;
 use super::items::{Item, Signature};
 use super::lists::parts;
 use super::objects::{INIT, OwnerKey};
@@ -111,6 +112,16 @@ impl<'a> Checker<'a> {
                 found.push(self.describe(name, *item));
             }
         }
+        let own = self.constants.get(&(self.module, "")).into_iter().flatten();
+        let imported = names.imported_constants.iter().flat_map(|(name, module)| {
+            let all = self.constants.get(&(*module, "")).into_iter().flatten();
+            all.filter(|found| found.declaration.name.text == *name)
+        });
+        for constant in own.chain(imported) {
+            if is_new(&found, &constant.declaration.name.text) {
+                found.push(self.describe_constant(constant));
+            }
+        }
         for name in names.modules.keys() {
             if is_new(&found, name) {
                 found.push(Completion::new(*name, "module", ""));
@@ -205,12 +216,15 @@ impl<'a> Checker<'a> {
     pub(super) fn complete_module(&mut self, target: usize) {
         let mut found = self.public_items(target);
         let constants = self.constants.get(&(target, "")).into_iter().flatten();
-        found.extend(constants.map(|found| {
-            let ty = found.value.as_ref().map(|value| self.show(value.ty));
-            let name = &found.declaration.name.text;
-            Completion::new(name, "constant", ty.unwrap_or_default())
-        }));
+        let constants = constants.filter(|found| found.declaration.access == ast::Access::Public);
+        found.extend(constants.map(|found| self.describe_constant(found)));
         self.offer(found);
+    }
+
+    fn describe_constant(&self, constant: &Constant) -> Completion {
+        let ty = constant.value.as_ref().map(|(_, ty)| self.show(*ty));
+        let name = &constant.declaration.name.text;
+        Completion::new(name, "constant", ty.unwrap_or_default())
     }
 
     fn public_items(&self, target: usize) -> Vec<Completion> {
@@ -437,11 +451,7 @@ impl<'a> Checker<'a> {
                 .collect();
             let constants = self.constants.get(&owner).into_iter().flatten();
             let constants = constants.filter(|found| self.can_use(found.declaration.access, owner));
-            found.extend(constants.map(|found| {
-                let ty = found.value.as_ref().map(|value| self.show(value.ty));
-                let name = &found.declaration.name.text;
-                Completion::new(name, "constant", ty.unwrap_or_default())
-            }));
+            found.extend(constants.map(|found| self.describe_constant(found)));
             self.offer(found);
             current = self.base_key(owner);
         }

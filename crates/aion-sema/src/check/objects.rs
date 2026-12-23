@@ -17,13 +17,6 @@ pub(super) const INIT: &str = "init";
 /// A place where nothing is declared, for the way through all classes that one extends.
 pub(super) const NOWHERE: OwnerKey = (usize::MAX, "");
 
-/// A constant of a type.
-pub(super) struct Constant<'a> {
-    pub declaration: &'a ast::Constant,
-    /// `None` if it is wrong and already reported.
-    pub value: Option<hir::Expr>,
-}
-
 /// A type that can have members, by its module and name.
 pub(super) type OwnerKey<'a> = (usize, &'a str);
 
@@ -75,83 +68,11 @@ impl<'a> Checker<'a> {
         self.can_use(self.function_of(item).access, self.declarer(item))
     }
 
-    // Constants
-
-    pub(super) fn declare_constants(&mut self, module: &'a Module) {
-        for declaration in &module.program.constants {
-            let owner = (self.module, declaration.owner.text.as_str());
-            let name = declaration.name.text.as_str();
-            let is_method = self
-                .methods
-                .get(&owner)
-                .is_some_and(|found| found.contains_key(name));
-            let known = self.constants.entry(owner).or_default();
-            if is_method
-                || known
-                    .iter()
-                    .any(|other| other.declaration.name.text == name)
-            {
-                let message = format!("`{}` already has a `{name}`", owner.1);
-                self.error(declaration.name.span, message);
-                continue;
-            }
-            known.push(Constant {
-                declaration,
-                value: None,
-            });
-        }
-    }
-
-    /// Finds the values of the constants of a module, once its types are known.
-    pub(super) fn check_constants(&mut self, module: &'a Module) {
-        for declaration in &module.program.constants {
-            let ty = declaration.ty.as_ref().map(|ty| self.value_type(ty));
-            // Those of a module are only in the library.
-            let is_ours = declaration.owner.text.is_empty();
-            let value = if is_ours || is_plain(&declaration.value) {
-                match ty {
-                    Some(None) => None,
-                    Some(ty) => {
-                        let value = self.expr(&declaration.value, ty);
-                        self.expect(value, ty)
-                    }
-                    None => self.expr(&declaration.value, None),
-                }
-            } else {
-                self.needs_plain("a constant", declaration.value.span);
-                None
-            };
-            let owner = (self.module, declaration.owner.text.as_str());
-            let mut found = self.constants.get_mut(&owner).into_iter().flatten();
-            let is_it = |one: &&mut Constant| std::ptr::eq(one.declaration, declaration);
-            if let Some(found) = found.find(is_it) {
-                found.value = value;
-            }
-        }
-    }
-
     pub(super) fn needs_plain(&mut self, what: &str, span: Span) {
         self.diagnostics.push(
             Diagnostic::error(span, format!("{what} has to be a plain value"))
                 .with_help("write a number, `true`, `false`, a string or a list of them"),
         );
-    }
-
-    /// A constant of a type or of one that it extends, with the type that declares it.
-    fn constant_of(
-        &self,
-        owner: OwnerKey<'a>,
-        name: &str,
-    ) -> Option<(OwnerKey<'a>, &Constant<'a>)> {
-        let mut current = Some(owner);
-        while let Some(owner) = current {
-            let mut found = self.constants.get(&owner).into_iter().flatten();
-            if let Some(found) = found.find(|found| found.declaration.name.text == name) {
-                return Some((owner, found));
-            }
-            current = self.base_key(owner);
-        }
-        None
     }
 
     /// How to reach a constant or function of a type, for a value that has no such member.
@@ -170,32 +91,6 @@ impl<'a> Checker<'a> {
         })
     }
 
-    /// The value of a constant of a module, as in `math.PI`. The outer `None` means that it has
-    /// none of this name.
-    pub(super) fn module_constant(
-        &mut self,
-        module: usize,
-        name: &ast::Name,
-    ) -> Option<Option<(ExprKind, Type)>> {
-        let known = self.constants.get(&(module, ""))?;
-        let text = name.text.as_str();
-        let found = known
-            .iter()
-            .find(|found| found.declaration.name.text.eq_ignore_ascii_case(text))?;
-        let right = &found.declaration.name.text;
-        if right != text {
-            let path = &self.modules[module].name;
-            let short = path.rsplit('.').next().unwrap_or(path);
-            let help = format!("write `{short}.{right}`");
-            let message = format!("module `{path}` has no `{text}`");
-            self.diagnostics
-                .push(Diagnostic::error(name.span, message).with_help(help));
-            return Some(None);
-        }
-        let value = found.value.clone();
-        Some(value.map(|value| (value.kind, value.ty)))
-    }
-
     // Functions of a type
 
     /// Checks `Counter.create("x")` or `Counter.MAX`. `ty` is the type before the dot, unless
@@ -212,7 +107,7 @@ impl<'a> Checker<'a> {
         let text = name.text.as_str();
         let shown = ty.map_or(owner.1.to_string(), |ty| self.show(ty));
         if let Some((declarer, found)) = self.constant_of(owner, text) {
-            let (access, value) = (found.declaration.access, found.value.clone());
+            let access = found.declaration.access;
             if !self.can_use(access, declarer) {
                 let hidden = hidden_as(access);
                 let message = format!("constant `{text}` of `{shown}` is {hidden}");
@@ -224,6 +119,7 @@ impl<'a> Checker<'a> {
                 self.unused_arguments(args);
                 return Some(None);
             }
+            let value = self.constant_value(declarer, text, span);
             return Some(value.map(|value| (value.kind, value.ty)));
         }
         let item = match ty {
