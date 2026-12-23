@@ -15,6 +15,11 @@ pub enum Type {
     Struct(StructId),
     /// Copied as a whole too, which happens only once one of the copies changes.
     List(ListId),
+    /// An object, which the variables that have it share. Kept as a list with the struct of
+    /// its fields alone, whose element tells the class it was made of.
+    Class(StructId),
+    /// An object, or null.
+    Optional(StructId),
     /// Copied like a list.
     Map(MapId),
     /// The address of a value, or null. Only leads to numbers, `Bool`, pointers and structs
@@ -28,6 +33,11 @@ pub enum Type {
     Function(CallableId),
     /// Any error, together with its type. Programs cannot name it.
     Error,
+    /// A value of any type but `Void`, together with its type. Kept like an error, as a list
+    /// with that value alone.
+    Any,
+    /// A value of any type that has an interface, kept as in `Any`.
+    Interface(InterfaceId),
     Void,
 }
 
@@ -57,7 +67,17 @@ impl IntType {
     }
 }
 
+/// One of the interfaces of the program. What is left of them are functions that find out
+/// the type of the value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct InterfaceId(pub usize);
+
 impl Type {
+    /// Whether its values are kept together with a type of their own.
+    pub fn is_boxed(self) -> bool {
+        matches!(self, Type::Any | Type::Interface(_))
+    }
+
     /// The type of integers when nothing else decides: 64 bits, signed.
     pub const INT: Type = Type::signed(64);
 
@@ -92,6 +112,7 @@ impl Type {
             "bool" => Type::Bool,
             "string" => Type::String,
             "void" => Type::Void,
+            "any" => Type::Any,
             _ => return None,
         })
     }
@@ -162,6 +183,15 @@ pub struct ArrayId(pub usize);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ViewId(pub usize);
 
+/// The `drop` of a class.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Drop {
+    pub function: FunctionId,
+    /// How many classes the class that declares it extends, through others. It only runs if
+    /// more than that many were `Finished`.
+    pub depth: usize,
+}
+
 /// A struct, or an enum in the form of one. It contains itself only through lists.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Struct {
@@ -171,6 +201,14 @@ pub struct Struct {
     /// in the order of the numbers in the first field.
     pub shapes: Vec<Shape>,
     pub is_enum: bool,
+    /// Whether it holds the fields of objects, each of which only equals itself.
+    pub is_class: bool,
+    /// Whether it is a tuple whose values can be compared with `<`.
+    pub is_ordered: bool,
+    /// What to call before an object of this class is freed, in this order.
+    pub drops: Vec<Drop>,
+    /// Whether an object of this class can lead back to itself.
+    pub is_cyclic: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -207,6 +245,9 @@ pub struct Program {
     pub callables: Vec<(Vec<Type>, Type)>,
     /// The variables outside functions.
     pub globals: Vec<Global>,
+    /// The functions that give those their first values, in the order in which they run
+    /// before `main`.
+    pub starts: Vec<FunctionId>,
     pub functions: Vec<Function>,
     /// Only absent from what is not a program of its own.
     pub main: Option<FunctionId>,
@@ -219,8 +260,10 @@ pub struct Global {
     pub name: String,
     pub is_mutable: bool,
     /// Known while compiling: a literal, `Null`, `Bytes`, `FunctionAddress`, one of these
-    /// converted to a pointer, or an `Array`, `Repeat` or `Struct` of them.
-    pub value: Expr,
+    /// converted to a pointer, or an `Array`, `Repeat` or `Struct` of them. `None` if the
+    /// program gives it a value while it runs, before anything reads it.
+    pub value: Option<Expr>,
+    pub ty: Type,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -264,8 +307,8 @@ pub struct Local {
     pub name: String,
     /// Never `Void`.
     pub ty: Type,
-    /// If this always holds the address of a variable outside functions, its index. Nothing
-    /// stores to it.
+    /// The index of the variable outside functions that this stands for, if any. If that one
+    /// has a value known while compiling, this holds its address, and nothing stores to it.
     pub global: Option<usize>,
 }
 
@@ -278,6 +321,8 @@ pub enum Stmt {
         path: Vec<Step>,
         value: Expr,
     },
+    /// Evaluates all values, in order, and then stores each as `Store` does.
+    StoreAll(Vec<(LocalId, Vec<Step>, Expr)>),
     /// Adds a value to the end of the list that `path` leads to. The value is
     /// evaluated before the path.
     Append {
@@ -295,6 +340,8 @@ pub enum Stmt {
     Loop {
         condition: Option<Expr>,
         body: Vec<Stmt>,
+        /// Runs after each round, also after one that `continue` ended.
+        step: Vec<Stmt>,
     },
     /// Runs the body with the variable set to each integer from `start` up to
     /// `end`, which is left out unless `inclusive`. Both are evaluated once
@@ -330,8 +377,18 @@ pub enum Stmt {
         error: LocalId,
         last: Vec<Stmt>,
     },
+    /// A variable that has no value yet. Nothing reads it before it gets one, except
+    /// through its address, where it is zero.
+    Declare(LocalId),
     /// Runs statements in order.
     Block(Vec<Stmt>),
+    /// Releases what variables of a block have, as it ended. Some may never have had a
+    /// value.
+    Release(std::ops::Range<usize>),
+    /// How many classes have finished their part of the object in a variable, from the one
+    /// that extends no other. If it is freed before all have (`None`), the `drop` of the
+    /// others does not run.
+    Finished(LocalId, Option<usize>),
     /// Leaves the innermost loop.
     Break,
     /// Starts the next round of the innermost loop.
@@ -346,7 +403,8 @@ pub enum Step {
     Field(usize),
     /// An element of a list, or the value so many places after a pointer.
     Index(Index),
-    /// To what a pointer leads to. Panics at this place if it is null.
+    /// To what a pointer leads to, which panics at this place if it is null, or to the
+    /// fields of an object.
     Deref(Span),
     /// The value of a map for this key. Panics if there is none, except in the last step
     /// of a `Store`, which then adds the key.
@@ -391,6 +449,10 @@ pub enum ExprKind {
     Str(String),
     /// The value of a variable, which is always initialized.
     Local(LocalId),
+    /// Runs statements, which never leave it, and then gives a value.
+    Do(Vec<Stmt>, Box<Expr>),
+    /// Takes the value out of a variable, which nothing reads afterwards.
+    Take(LocalId),
     /// Negates a signed integer, which panics on overflow, or a `float`.
     Neg(Box<Expr>),
     Not(Box<Expr>),
@@ -436,11 +498,11 @@ pub enum ExprKind {
         start: Option<Index>,
         end: Option<Index>,
     },
-    /// An element of a list, an array or a view, or the value so many places after a pointer.
+    /// An element of a list, an array or a view, a character of a string, or the value so many places after a pointer.
     Element(Box<Expr>, Index),
     /// The pointer that leads to nothing.
     Null,
-    /// What a pointer leads to. Panics if it is null.
+    /// What a pointer leads to, or the fields of an object. Panics if a pointer is null.
     Deref(Box<Expr>),
     /// A pointer to a variable or to the part of it that `path` leads to.
     Address(LocalId, Vec<Step>),
@@ -450,9 +512,14 @@ pub enum ExprKind {
     Asm(Asm),
     /// A pointer moved by so many values, backwards if the last part is true.
     Offset(Box<Expr>, Index, bool),
-    /// Whether the error in a variable is the element of a list of this type.
+    /// A value put in an `any`, given as a list with it alone. Also an object as one of a
+    /// class that its own extends, or as a value of an interface.
+    ToAny(Box<Expr>),
+    /// The object that an `Optional` has. Panics at the place of the expression if it is null.
+    NotNull(Box<Expr>),
+    /// Whether the error or `any` in a variable is the element of a list of this type.
     IsError(LocalId, ListId),
-    /// The struct or enum in an error, after `IsError` told that it has this type.
+    /// The value in an error or `any`, after `IsError` told that it has this type.
     ErrorValue(LocalId),
     /// Creates a map from keys and values. Of two equal keys, the last value stays.
     Map(Vec<(Expr, Expr)>),
@@ -468,7 +535,7 @@ pub enum ExprKind {
     },
     /// A list with the keys or the values of a map.
     Entries(Box<Expr>, MapPart),
-    /// A new list with the elements from one position up to another. At the high level
+    /// A new list with the elements from one position up to another, or that part of a string. At the high level
     /// positions outside the list stand for its ends, elsewhere they panic.
     Slice {
         list: Box<Expr>,
@@ -485,7 +552,7 @@ pub enum ExprKind {
         path: Vec<Step>,
         change: Box<ListChange>,
     },
-    /// How many elements a list, an array or a view has, or keys a map.
+    /// How many elements a list, an array or a view has, keys a map, or characters a string.
     Length(Box<Expr>),
     /// Changes the type of a pointer, or converts between one and its address, a `u64`.
     /// Otherwise converts a string to the number it holds, which can fail, or a number to the expression's type. Fractions are cut off when
@@ -538,6 +605,7 @@ pub enum ListChange {
 
 impl Expr {
     /// The expressions directly inside this one, in the order they run.
+    /// Those in the statements of `Do` are not among them.
     pub fn children(&self) -> Vec<&Expr> {
         match &self.kind {
             ExprKind::Int(_)
@@ -550,6 +618,7 @@ impl Expr {
             | ExprKind::Local(_)
             | ExprKind::IsError(..)
             | ExprKind::ErrorValue(_)
+            | ExprKind::Take(_)
             | ExprKind::Print(None, _) => Vec::new(),
             ExprKind::Neg(operand)
             | ExprKind::Not(operand)
@@ -560,6 +629,9 @@ impl Expr {
             | ExprKind::Entries(operand, _)
             | ExprKind::Convert(operand)
             | ExprKind::ToString(operand)
+            | ExprKind::ToAny(operand)
+            | ExprKind::NotNull(operand)
+            | ExprKind::Do(_, operand)
             | ExprKind::Print(Some(operand), _) => vec![operand],
             ExprKind::Arith(_, lhs, rhs)
             | ExprKind::Quotient(lhs, rhs)
@@ -623,16 +695,20 @@ impl Expr {
 
     /// Whether evaluating this changes a variable.
     pub fn has_change(&self) -> bool {
-        matches!(self.kind, ExprKind::Change { .. })
+        matches!(self.kind, ExprKind::Change { .. } | ExprKind::Do(..))
             || self.children().into_iter().any(Expr::has_change)
     }
 
     /// Whether evaluating this calls a function, which can change what a pointer leads to
-    /// and variables whose address was taken.
+    /// and variables whose address was taken. So does the `drop` of an object made here.
     pub fn has_call(&self) -> bool {
         matches!(
             self.kind,
-            ExprKind::Call(..) | ExprKind::CallPointer(..) | ExprKind::Asm(_)
+            ExprKind::Call(..)
+                | ExprKind::CallPointer(..)
+                | ExprKind::Asm(_)
+                | ExprKind::ToAny(_)
+                | ExprKind::Do(..)
         ) || self.children().into_iter().any(Expr::has_call)
     }
 }
@@ -650,6 +726,16 @@ pub enum ArithOp {
     FloorDiv,
     /// The remainder of `FloorDiv`, with the sign of the right side.
     FloorRem,
+    BitAnd,
+    BitOr,
+    BitXor,
+    /// Drops the bits that leave the number. Shifts panic if the right side is negative or
+    /// not smaller than the number of bits.
+    ShiftLeft,
+    /// Keeps the sign of a signed integer.
+    ShiftRight,
+    /// Of `int` or `float`. Panics if the right side is a negative integer.
+    Pow,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

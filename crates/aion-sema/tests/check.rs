@@ -132,14 +132,13 @@ fn print_rejects_void() {
 #[test]
 fn operators_check_their_operands() {
     assert_eq!(
-        errors_in_main("1 + true\n!1\n-\"a\"\n1 && true\n1 == true\n\"a\" < \"b\"\ntrue < false"),
+        errors_in_main("1 + true\n!1\n-\"a\"\n1 && true\n1 == true\ntrue < false"),
         [
             "operator `+` cannot be applied to `int` and `bool`",
             "operator `!` cannot be applied to `int`",
             "operator `-` cannot be applied to `string`",
             "operator `&&` cannot be applied to `int` and `bool`",
             "operator `==` cannot be applied to `int` and `bool`",
-            "operator `<` cannot be applied to `string` and `string`",
             "operator `<` cannot be applied to `bool` and `bool`",
         ]
     );
@@ -399,7 +398,8 @@ fn every_path_must_return() {
     let ok = "fn main() {}
         fn int a(b: bool) { if b { return 1 } else if !b { return 2 } else { return 3 } }
         fn int c() { loop { if true { return 1 } } }
-        fn int d() { loop { while true { break }; return 1 } }";
+        fn int d() { loop { while true { break }; return 1 } }
+        fn int e(b: bool) { while true { if b { return 1 } } }";
     assert!(check(ok).is_ok(), "{:?}", check(ok));
     assert_eq!(
         errors(
@@ -407,13 +407,15 @@ fn every_path_must_return() {
             fn int no_else(b: bool) { if b { return 1 } }
             fn int one_path(b: bool) { if b { return 1 } else { println(1) } }
             fn int may_skip(b: bool) { while b { return 1 } }
-            fn int breaks() { loop { break } }"
+            fn int breaks() { loop { break } }
+            fn int leaves() { while true { break } }"
         ),
         [
             "function `no_else` can end without returning `int`",
             "function `one_path` can end without returning `int`",
             "function `may_skip` can end without returning `int`",
             "function `breaks` can end without returning `int`",
+            "function `leaves` can end without returning `int`",
         ]
     );
 }
@@ -613,7 +615,6 @@ fn strings_never_mix_with_other_types() {
             println(\"a\" + 1)
             println(true + \"a\")
             println(\"a\" == 1)
-            println(\"a\" < \"b\")
             println(\"a\" - \"b\")
             var s = \"a\"
             s += 1
@@ -630,7 +631,6 @@ fn strings_never_mix_with_other_types() {
             "operator `+` cannot be applied to `string` and `int`",
             "operator `+` cannot be applied to `bool` and `string`",
             "operator `==` cannot be applied to `string` and `int`",
-            "operator `<` cannot be applied to `string` and `string`",
             "operator `-` cannot be applied to `string` and `string`",
             "operator `+` cannot be applied to `string` and `int`",
             "expected `string`, found `int`",
@@ -642,9 +642,7 @@ fn strings_never_mix_with_other_types() {
     let helped: Vec<_> = diagnostics.iter().map(|d| d.help.is_some()).collect();
     assert_eq!(
         helped,
-        [
-            true, true, false, false, false, true, true, false, false, false
-        ]
+        [true, true, false, false, true, true, false, false, false]
     );
 }
 
@@ -892,7 +890,7 @@ fn other_modules_see_only_public_structs_and_fields() {
             "`Hidden` of module `m` is not public",
             "`Hidden` of module `m` is not public",
             "field `secret` of `m.Open` is not public",
-            "`m.Open` cannot be created here, as its field `secret` is not public",
+            "field `secret` of `m.Open` is not public",
             "expected `Open`, found `m.Open`",
             "module `m` is not a value",
             "unknown module `n`",
@@ -971,13 +969,13 @@ fn enum_values_are_checked() {
             "type `E` is not a value",
             "`E` is an enum, so one of its variants must be named",
             "expected `E`, found `int`",
-            "struct `P` has no variants",
-            "struct `P` has no variants",
+            "struct `P` has no function or constant `x`",
+            "struct `P` has no function or constant `x`",
             "`E` has no fields",
             "`E` has no fields",
             "type `E` cannot be assigned to",
-            "methods are not supported yet",
-            "methods are not supported yet",
+            "`E` has no `f`",
+            "`E` has no fields",
         ]
     );
 }
@@ -1257,7 +1255,7 @@ fn statements_outside_functions_are_checked() {
         high(
             "total = 1\nfn f(): return total\nfn g(a: int):\n    a += 1\n    for i in 0..2: i = 3\n"
         ),
-        ["unknown name `total`", "loop variable `i` cannot change"]
+        ["loop variable `i` cannot change"]
     );
     let errors = check_modules(&[
         ("main", "levelDefine: high\nimport a\na.f()"),
@@ -1272,7 +1270,7 @@ fn statements_outside_functions_are_checked() {
         errors,
         [(
             1,
-            "only the main file can have statements outside functions"
+            "only the main file can have statements other than `name = value` outside functions"
         )]
     );
     assert_eq!(high("fn f(): pass"), ["program has no `main` function"]);
@@ -1428,7 +1426,7 @@ fn lists_have_elements_of_one_type() {
             "nothing tells the type of the elements of this list",
         ),
         ("a: list = [1]", "a `list` needs the type of its elements"),
-        ("a: int[int] = 1", "`int` has no elements"),
+        ("a: int[int] = 1", "`int` takes no types"),
         (
             "a: list[void] = []",
             "`void` can only be used as a result type",
@@ -1440,7 +1438,7 @@ fn lists_have_elements_of_one_type() {
             "`append` takes 1 argument, but 0 were given",
         ),
         ("a = 1\na.append(2)", "`int` has no `append`"),
-        ("a = [1]\na.sorted()", "methods are not supported yet"),
+        ("a = [1]\na.sorted()", "`list[int]` has no `sorted`"),
         ("[1].sort()", "`sort` needs a variable to change"),
         ("a = 1\na.sort()", "`int` has no `sort`"),
         ("a = 1\na.find(1)", "`int` has no `find`"),
@@ -1461,10 +1459,7 @@ fn lists_have_elements_of_one_type() {
             "a = []\na.sort()",
             "nothing tells the type of the elements of `a`",
         ),
-        (
-            "a = \"b\"\nprintln(a[1:])",
-            "cannot take a part of `string`",
-        ),
+        ("a = 1\nprintln(a[1:])", "cannot take a part of `int`"),
         (
             "a = [1]\nprintln(a[1.5:])",
             "expected an integer, found `float`",
@@ -1480,7 +1475,10 @@ fn lists_have_elements_of_one_type() {
             "operator `==` cannot be applied to `list[int]` and `list[bool]`",
         ),
         ("for i in 3: println(i)", "cannot go through `int`"),
-        ("println(len(3))", "`len` takes a list or map, found `int`"),
+        (
+            "println(len(3))",
+            "`len` takes a list, a map or a string, found `int`",
+        ),
     ] {
         assert_eq!(high(text), [error], "{text}");
     }
@@ -1527,10 +1525,15 @@ fn a_public_function_cannot_give_a_list_of_a_private_struct() {
 }
 
 #[test]
-fn calls_after_an_expression_are_not_methods_yet() {
-    for text in ["a.b.c.d()", "f().g()", "f()[0].g()"] {
+fn unknown_methods_are_reported() {
+    for (text, message) in [
+        ("a.b.c.d()", "unknown name `a`"),
+        ("f().g()", "`int` has no `g`"),
+        ("[f()][0].g()", "`int` has no `g`"),
+        ("(5).g(a)", "`int` has no `g`"),
+    ] {
         let found = errors(&format!("fn main() {{ {text} }} fn int f() {{ return 1 }}"));
-        assert_eq!(found, ["methods are not supported yet"], "{text}");
+        assert!(found.contains(&message.to_string()), "{text}: {found:?}");
     }
 }
 
@@ -1551,7 +1554,7 @@ fn functions_that_can_fail_are_declared_below_the_high_level() {
         ("fn main() { try { throw \"b\" } catch { } }", vec![]),
         (
             "fn main() throws { throw 1 }",
-            vec!["an error is a `string`, struct or enum, but this is `int`"],
+            vec!["an error is a `string`, struct, enum or object, but this is `int`"],
         ),
         (
             "fn int g() throws { try { return 1 } catch { } }\nfn main() { }",
@@ -1715,7 +1718,7 @@ fn low_files_name_the_size_of_numbers() {
         ("println(1 as bool);", "cannot convert to `bool`"),
         (
             "println(\"1\".parse());",
-            "`parse` needs the type to convert to",
+            "nothing tells the type to convert to",
         ),
     ] {
         let found = errors(&format!("levelDefine: low\nfn main() throws {{ {body} }}"));
@@ -1946,7 +1949,7 @@ fn handlers_are_checked() {
         ("try { f() } catch Nope { }", vec!["unknown type `Nope`"]),
         (
             "try { f() } catch int as e { }",
-            vec!["`int` is not a struct or enum"],
+            vec!["`int` is not a struct, enum or class"],
         ),
         (
             "try { f() } catch A as e { e = A(x: 2) } catch { }",
@@ -1967,7 +1970,7 @@ fn handlers_are_checked() {
 fn functions_declare_their_result_and_who_can_use_them() {
     for level in ["medium", "low"] {
         check(&format!(
-            "levelDefine: {level}\nprivate struct P {{ private x: u8, public y: u8 }}\n\
+            "levelDefine: {level}\nprivate struct P {{ x: u8, public y: u8 }}\n\
              private enum E {{ A }}\nprivate fn P a() {{ return P(x: 1, y: 2) }}\n\
              fn list[u8] b() throws {{ return [a().x] }}\nfn void c() {{ }}\nfn main() {{ }}"
         ))
@@ -1980,7 +1983,7 @@ fn functions_declare_their_result_and_who_can_use_them() {
         );
     }
     check(
-        "levelDefine: high\nprivate struct A:\n    private x: int\n\
+        "levelDefine: high\nprivate struct A:\n    x: int\n\
          private fn f() -> int: return A(x: 1).x\nprintln(f())",
     )
     .unwrap();

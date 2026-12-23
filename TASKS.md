@@ -78,6 +78,41 @@ ADR 0029 describes it.
 - [x] Variables outside functions, which interrupts need
 - [x] Pages about it on the site
 
+## 0.6 Objects
+
+- [x] `a, b = b, a` in high-level files
+- [x] `range`, `str`, single quotes and methods of strings in high-level files (ADR 0031)
+- [x] Generics, with the types in brackets, as in `Box[int]` and `fn T first[T](items: list[T])`
+      (ADR 0032)
+- [x] `any`, with a `match` that tells the types apart (ADR 0033)
+- [x] Methods of structs and enums (ADR 0034)
+- [ ] Pages about generics, `any`, methods, interfaces and classes on the site
+- [ ] After the pull request of 0.6, on the site: animations between pages, tabs and levels, placeholders
+      while a page loads, and a light version without glow, with less transparency and no animations. It is
+      chosen for computers with little memory (browsers tell at most the total, not what is free), few
+      cores or slow frames, for people who ask for less motion, and by a button
+      The scrollbars of Vytra go with it; they are ready in the local branch `feat/site-scrollbars`
+- [x] Interfaces (ADR 0035)
+- [x] Interfaces that take types, and bounds on the types that functions take (ADR 0044)
+- [x] Classes and inheritance (ADR 0036)
+- [x] Objects as errors, and `in` and `not in` in high-level files
+- [x] `for` as in C, `++` and `--`, operators on bits, variables that get their value later, functions
+      declared before they are defined, `text.parse()`, and `for` with two variables (ADR 0038)
+- [x] High-level files pass their integers to functions of the other levels
+- [x] Classes that take types and extend others (ADR 0044)
+- [x] Values made by choices and loops, powers, text by position, and the built-in functions of Python in
+      high-level files (ADR 0039)
+- [x] Variables outside functions at all levels, apart from those of a function (ADR 0040)
+- [x] The rest of classes: constructors, `private` and `protected`, `abstract`, functions of a type without
+      `self` (for factories), constants, and defaults of fields (ADR 0042)
+- [x] Tuples and several results (ADR 0043)
+- [x] Known algorithms as tested examples (`examples/algorithms`)
+- [x] Tuples as the keys of maps
+- [x] Objects that can be `null`, as in `Node?` (ADR 0041)
+- [x] Free objects that lead back to themselves (ADR 0045)
+- [x] Destructors: `fn drop(self)` of a class (ADR 0037)
+- [x] Release the variables of a block when it ends, below high level
+
 ## Tools
 
 - [x] Installers that set up `PATH`

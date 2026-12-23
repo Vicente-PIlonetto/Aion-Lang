@@ -1,5 +1,6 @@
 use aion_ast::{
-    Block, Expr, ExprKind, ImportKind, Level, Pattern, Program, Step, Stmt, TemplatePart, TypeRef,
+    Access, Block, Expr, ExprKind, ImportKind, Level, Pattern, Program, Step, Stmt, TemplatePart,
+    TypeRef,
 };
 use aion_diagnostics::Diagnostic;
 
@@ -17,6 +18,32 @@ fn errors(text: &str) -> Vec<String> {
 /// Prints an expression as an S-expression, which makes grouping visible.
 fn show(e: &Expr) -> String {
     match &e.kind {
+        ExprKind::Conditional {
+            condition,
+            value,
+            otherwise,
+        } => format!(
+            "({} if {} else {})",
+            show(value),
+            show(condition),
+            show(otherwise)
+        ),
+        ExprKind::Chain { first, rest } => {
+            let rest = rest
+                .iter()
+                .map(|(op, value)| format!(" {} {}", op.symbol(), show(value)));
+            format!("({}{})", show(first), rest.collect::<String>())
+        }
+        ExprKind::Comprehension { value, clauses, .. } => {
+            let names = clauses
+                .iter()
+                .map(|clause| format!(" for {}", clause.name.text));
+            format!("[{}{}]", show(value), names.collect::<String>())
+        }
+        ExprKind::Types(types) => {
+            let types: Vec<_> = types.iter().map(ToString::to_string).collect();
+            types.join(", ")
+        }
         ExprKind::Int(n) => n.to_string(),
         ExprKind::Float(n) => format!("{n:?}"),
         ExprKind::Bool(b) => b.to_string(),
@@ -53,6 +80,11 @@ fn show(e: &Expr) -> String {
             format!("{path}{}[{}]", callee.text, args.join(" "))
         }
         ExprKind::Field { base, name } => format!("{}.{}", show(base), name.text),
+        ExprKind::Tuple(values) => {
+            let values: Vec<_> = values.iter().map(show).collect();
+            format!("({})", values.join(", "))
+        }
+        ExprKind::Part(index) => format!("#{index}"),
         ExprKind::List(elements) => {
             let elements: Vec<_> = elements.iter().map(show).collect();
             format!("[{}]", elements.join(" "))
@@ -72,7 +104,9 @@ fn show(e: &Expr) -> String {
             is_parse: false,
         } => format!("({} as {ty})", show(value)),
         ExprKind::Convert { value, ty, .. } => format!("{}.parse::<{ty}>()", show(value)),
-        ExprKind::Slice { base, start, end } => {
+        ExprKind::Slice {
+            base, start, end, ..
+        } => {
             let end_of = |end: &Option<Box<Expr>>| end.as_deref().map(show).unwrap_or_default();
             format!("({})[{}..{}]", show(base), end_of(start), end_of(end))
         }
@@ -98,6 +132,10 @@ fn show_pattern(pattern: &Pattern) -> String {
             format!("{}({})", name.text, values.join(" "))
         }
         Pattern::Literal(value) => show(value),
+        Pattern::Type { ty, name } => match name {
+            Some(name) => format!("{ty} as {}", name.text),
+            None => ty.to_string(),
+        },
     }
 }
 
@@ -108,6 +146,11 @@ fn show_block(block: &Block) -> String {
 
 fn show_stmt(s: &Stmt) -> String {
     match s {
+        Stmt::Global(names) => {
+            let names: Vec<_> = names.iter().map(|name| name.text.as_str()).collect();
+            format!("(global {})", names.join(" "))
+        }
+        Stmt::Declare { .. } | Stmt::ForSteps { .. } => unreachable!("no test shows these"),
         Stmt::Let {
             name,
             mutable,
@@ -117,6 +160,11 @@ fn show_stmt(s: &Stmt) -> String {
             let keyword = if *mutable { "var" } else { "let" };
             format!("{keyword} {}{} = {}", name.text, show_type(ty), show(value))
         }
+        Stmt::Unpack { parts, value, .. } => {
+            let parts: Vec<_> = parts.iter().map(show_stmt).collect();
+            format!("{} from {}", parts.join(" & "), show(value))
+        }
+        Stmt::Together(all) => all.iter().map(show_stmt).collect::<Vec<_>>().join(" & "),
         Stmt::Assign { target, op, value } => {
             let op = op.map_or("", |op| op.symbol());
             let mut place = target.variable.text.clone();
@@ -140,7 +188,9 @@ fn show_stmt(s: &Stmt) -> String {
             let range = format!("{}{dots}{}", show(start), show(end));
             format!("for {} in {range} {}", name.text, show_block(body))
         }
-        Stmt::ForEach { name, list, body } => {
+        Stmt::ForEach {
+            name, list, body, ..
+        } => {
             format!("for {} in {} {}", name.text, show(list), show_block(body))
         }
         Stmt::Return { value: None, .. } => "return".to_string(),
@@ -270,9 +320,7 @@ fn a_line_break_ends_a_path() {
     ] {
         assert_eq!(
             errors(&format!("{text}\nfn main() {{}}")),
-            [format!(
-                "expected a function, struct or enum, found {found}"
-            )],
+            [format!("expected a function or type, found {found}")],
             "{text}"
         );
     }
@@ -360,10 +408,10 @@ fn reports_every_bad_statement_and_function() {
 #[test]
 fn unimplemented_features_say_so_once() {
     assert_eq!(
-        errors("class A {\n fn x() {}\n}\nfn main() {\n const a = 1\n defer {\n b()\n }\n}"),
+        errors("macro A {\n fn x() {}\n}\nfn main() {\n const a = 1\n defer {\n b()\n }\n}"),
         [
-            "`class` is not supported yet",
-            "`const` is not supported yet",
+            "`macro` is not supported yet",
+            "`const` is for the constants of a type",
             "`defer` exists only in low-level files",
         ]
     );
@@ -578,7 +626,12 @@ fn parses_structs() {
             let fields: Vec<_> = s
                 .fields
                 .iter()
-                .map(|f| (f.is_public, format!("{}: {}", f.name.text, f.ty)))
+                .map(|f| {
+                    (
+                        f.access == Access::Public,
+                        format!("{}: {}", f.name.text, f.ty),
+                    )
+                })
                 .collect();
             (s.is_public, s.name.text.clone(), fields)
         })
@@ -605,7 +658,7 @@ fn parses_structs() {
         [
             "expected a line break or `,`, found name `y`",
             "expected a struct name, found `{`",
-            "expected a field name, found `fn`",
+            "expected a function name, found `}`",
         ]
     );
 }
@@ -712,7 +765,8 @@ fn malformed_matches_are_explained() {
         ]
     );
     let deep = format!("fn main() {{ {} }}", "match a { else => ".repeat(5000));
-    assert_eq!(errors(&deep)[0], "blocks are nested too deeply");
+    let found = with_large_stack(move || errors(&deep));
+    assert_eq!(found[0], "blocks are nested too deeply");
 }
 
 fn parse_high(text: &str) -> Result<Program, Vec<Diagnostic>> {
@@ -733,6 +787,12 @@ fn script(text: &str) -> Vec<String> {
     assert!(main.is_script);
     assert_eq!(main.name.text, "main");
     main.body.statements.iter().map(show_stmt).collect()
+}
+
+#[test]
+fn global_is_a_word_like_others_where_it_names_nothing() {
+    let shown = script("global = 1\nglobal a, b\nglobal\nprint(1)");
+    assert_eq!(shown[..3], ["global = 1", "(global a b)", "global"]);
 }
 
 #[test]
@@ -828,7 +888,8 @@ fn not_binds_looser_than_comparisons_only_in_high_level_files() {
         ["expected an expression, found `not`"]
     );
     let deep = "not ".repeat(5000) + "a";
-    assert_eq!(high_errors(&deep), ["expression is too complex"]);
+    let found = with_large_stack(move || high_errors(&deep));
+    assert_eq!(found, ["expression is too complex"]);
 }
 
 #[test]
@@ -927,7 +988,8 @@ fn deep_high_level_blocks_are_an_error() {
     }
     text += &" ".repeat(300);
     text += "b()\n";
-    assert_eq!(high_errors(&text)[0], "blocks are nested too deeply");
+    let found = with_large_stack(move || high_errors(&text));
+    assert_eq!(found[0], "blocks are nested too deeply");
 }
 
 #[test]
@@ -970,7 +1032,7 @@ fn parses_lists_and_indexes() {
         "list[".repeat(100_000),
         "]".repeat(100_000)
     );
-    assert!(!errors(&deep).is_empty());
+    assert!(!with_large_stack(move || errors(&deep)).is_empty());
 }
 
 #[test]
@@ -1031,7 +1093,8 @@ fn deep_try_blocks_are_an_error() {
     }
     text += &" ".repeat(300);
     text += "b()\n";
-    assert_eq!(high_errors(&text)[0], "blocks are nested too deeply");
+    let found = with_large_stack(move || high_errors(&text));
+    assert_eq!(found[0], "blocks are nested too deeply");
 }
 
 #[test]
@@ -1119,7 +1182,7 @@ fn declarations_are_private_unless_public() {
     let fields: Vec<_> = program.structs[0]
         .fields
         .iter()
-        .map(|f| f.is_public)
+        .map(|f| f.access == Access::Public)
         .collect();
     assert_eq!(fields, [false, true, false]);
     assert!(program.structs[0].is_public && !program.enums[0].is_public);
@@ -1173,7 +1236,6 @@ fn pointers_are_only_for_the_low_level() {
         ("let a: *u8 = 1", "pointers exist only in low-level files"),
         ("f(&a)", "pointers exist only in low-level files"),
         ("*a = 1", "pointers exist only in low-level files"),
-        ("f(null)", "`null` exists only in low-level files"),
         ("unsafe { }", "`unsafe` exists only in low-level files"),
         ("defer f()", "`defer` exists only in low-level files"),
     ] {
@@ -1208,5 +1270,32 @@ fn functions_can_be_unsafe_and_take_types() {
     assert_eq!(
         errors("unsafe fn f() { }"),
         ["`unsafe` exists only in low-level files"]
+    );
+}
+
+#[test]
+fn tuples_need_parentheses_only_below_the_high_level() {
+    assert_eq!(
+        script("a, b = f()\nt = 1, 2\nu = (1, (2, 3))\nv = (1)"),
+        [
+            "a = #0 & b = #1 from f[]",
+            "t = (1, 2)",
+            "u = (1, (2, 3))",
+            "v = 1",
+        ]
+    );
+    assert_eq!(
+        high_errors("t = (1,)\nu = ()"),
+        [
+            "a tuple has from 2 to 16 values",
+            "expected an expression, found `)`",
+        ]
+    );
+    assert_eq!(
+        errors("fn main() { let (a) = f()\n a, b = b, a }"),
+        [
+            "a tuple has from 2 to 16 values",
+            "several variables get values at once only in high-level files",
+        ]
     );
 }

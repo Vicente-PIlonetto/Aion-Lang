@@ -2,7 +2,7 @@
 
 use super::maps::unknown_types;
 use super::structs::{Place, StepRef};
-use super::{Checker, LocalKind, MARKER, literal_type};
+use super::{Checker, LocalKind, MARKER, Rounds, ZIP, literal_type};
 use crate::hir::{self, Index, ListId, Local, LocalId, Step, Type};
 use aion_ast as ast;
 use aion_diagnostics::{Diagnostic, Span};
@@ -140,6 +140,14 @@ impl<'a> Checker<'a> {
         index: &ast::Expr,
     ) -> Option<(hir::ExprKind, Type)> {
         let base = self.expr(base, None);
+        if let Some(ty) = base
+            .as_ref()
+            .map(|base| base.ty)
+            .filter(|ty| self.is_tuple(*ty))
+        {
+            let (index, ty) = self.tuple_index(ty, index)?;
+            return Some((hir::ExprKind::Field(Box::new(base?), index), ty));
+        }
         if let Some(Type::Map(id)) = base.as_ref().map(|base| base.ty) {
             let (key, value) = self.maps[id.0];
             let key = Box::new(self.key(index, key)?);
@@ -147,6 +155,11 @@ impl<'a> Checker<'a> {
         }
         let index = self.index(index);
         let base = base?;
+        if base.ty == Type::String {
+            self.uses_string(base.span);
+            let base = Box::new(base);
+            return Some((hir::ExprKind::Element(base, index?), Type::String));
+        }
         let ty = self.element_of(base.ty, base.span)?;
         Some((hir::ExprKind::Element(Box::new(base), index?), ty))
     }
@@ -184,16 +197,12 @@ impl<'a> Checker<'a> {
         let mut args_checked = self.arguments(args, &[]);
         self.expect_args("len", 1, args.len(), span)?;
         let list = args_checked.remove(0)?;
-        if self.elements_of(list.ty).is_none() && !matches!(list.ty, Type::Map(_)) {
+        if list.ty == Type::String {
+            self.uses_string(list.span);
+        } else if self.elements_of(list.ty).is_none() && !matches!(list.ty, Type::Map(_)) {
             let found = self.show(list.ty);
-            let mut error = Diagnostic::error(
-                list.span,
-                format!("`len` takes a list or map, found `{found}`"),
-            );
-            if list.ty == Type::String {
-                error = error.with_help("`string.length` of `std.string` counts characters");
-            }
-            self.diagnostics.push(error);
+            let message = format!("`len` takes a list, a map or a string, found `{found}`");
+            self.error(list.span, message);
             return None;
         }
         Some((hir::ExprKind::Length(Box::new(list)), Type::INT))
@@ -279,16 +288,13 @@ impl<'a> Checker<'a> {
             let (start, end) = (or_wrong(start)?, or_wrong(end)?);
             return self.view(base, list, start, end, span);
         }
-        if !matches!(ty, Type::List(_)) {
+        if ty == Type::String {
+            self.uses_string(list.span);
+        } else if !matches!(ty, Type::List(_)) {
             let shown = self.show(ty);
-            let help = if ty == Type::String {
-                "`string.slice` of `std.string` gives a part of a text"
-            } else {
-                "only lists have parts"
-            };
             self.diagnostics.push(
                 Diagnostic::error(list.span, format!("cannot take a part of `{shown}`"))
-                    .with_help(help),
+                    .with_help("only lists and strings have parts"),
             );
             return None;
         }
@@ -305,14 +311,37 @@ impl<'a> Checker<'a> {
         name: &ast::Name,
         args: &[ast::Arg],
         span: Span,
+        wanted: Option<Type>,
     ) -> Option<(hir::ExprKind, Type)> {
         let text = name.text.as_str();
         if text == MARKER {
             self.complete_member(base);
         }
+        if let Some(ty) = self.type_before(base) {
+            return self.variant_of(ty, name, Some(args), span, wanted);
+        }
+        if let Some(called) = self.own_method(base, name, args, span, wanted) {
+            return called;
+        }
+        self.known_method(base, name, args, span, wanted)
+    }
+
+    /// Checks a call of a method that the language has.
+    pub(super) fn known_method(
+        &mut self,
+        base: &ast::Expr,
+        name: &ast::Name,
+        args: &[ast::Arg],
+        span: Span,
+        wanted: Option<Type>,
+    ) -> Option<(hir::ExprKind, Type)> {
+        let text = name.text.as_str();
         match text {
             "contains" | "find" => return self.search(base, name, args, span),
-            "get" | "keys" | "values" => {
+            "count" | "index" if self.is_high() => {
+                return self.search_as_in_python(base, name, args, span);
+            }
+            "get" | "items" | "keys" | "values" => {
                 match (name.text.as_str(), &base.kind, args) {
                     ("get", ast::ExprKind::Name(map), [key, other]) if self.is_untyped_map(map) => {
                         self.settle_map(map, &key.value, &other.value);
@@ -334,15 +363,39 @@ impl<'a> Checker<'a> {
                     .with_help("it changes the list, so write it as a statement of its own"),
             ),
             APPEND => self.needs_variable(name),
-            "parse" if self.is_low() => self.diagnostics.push(
-                Diagnostic::error(name.span, "`parse` needs the type to convert to")
-                    .with_help("write it, as in `text.parse::<i32>()`"),
-            ),
+            "parse" if !self.is_high() && args.is_empty() => {
+                let value = self.expr(base, None)?;
+                if value.ty != Type::String {
+                    let found = self.show(value.ty);
+                    let message = format!("`parse` converts a string, found `{found}`");
+                    self.error(value.span, message);
+                    return None;
+                }
+                let Some(ty) = wanted.filter(|ty| ty.is_number()) else {
+                    let ty = if self.is_low() { "i32" } else { "int" };
+                    self.diagnostics.push(
+                        Diagnostic::error(name.span, "nothing tells the type to convert to")
+                            .with_help(format!("write it, as in `text.parse::<{ty}>()`")),
+                    );
+                    return None;
+                };
+                return self.converted(value, ty);
+            }
             _ => {
                 if let Some(function) = self.callable_field(base, name) {
                     return self.call_pointer(function, args, span);
                 }
-                self.error(name.span, "methods are not supported yet");
+                if self.is_high() {
+                    let Some(base) = self.expr(base, None) else {
+                        self.unused_arguments(args);
+                        return None;
+                    };
+                    return self.text_method(base, name, args, span);
+                }
+                if let Some(base) = self.expr(base, None) {
+                    let shown = self.show(base.ty);
+                    self.error(name.span, format!("`{shown}` has no `{text}`"));
+                }
             }
         }
         self.unused_arguments(args);
@@ -366,6 +419,225 @@ impl<'a> Checker<'a> {
         None
     }
 
+    /// Checks `for key, value in map` and `for index, item in items`. High-level files write
+    /// the second as in Python, with `enumerate(items)`.
+    pub(super) fn for_pairs(
+        &mut self,
+        (first, second): (&'a ast::Name, &'a ast::Name),
+        list: &ast::Expr,
+        body: Rounds<'_, 'a>,
+    ) -> Option<hir::Stmt> {
+        let span = list.span;
+        let mut is_counted = !self.is_high();
+        let mut whole = list;
+        let mut zipped = None;
+        let items;
+        if let ast::ExprKind::Call {
+            path, callee, args, ..
+        } = &list.kind
+        {
+            match (path.as_slice(), callee.text.as_str(), args.as_slice()) {
+                ([], "enumerate", [items]) if self.is_high() && !self.is_item("enumerate") => {
+                    is_counted = true;
+                    whole = &items.value;
+                }
+                ([], ZIP, [left, right]) if self.is_high() && !self.is_item(ZIP) => {
+                    zipped = Some(&right.value);
+                    whole = &left.value;
+                }
+                ([_, ..], "items", []) => {
+                    items = expression(path);
+                    whole = &items;
+                }
+                _ => {}
+            }
+        }
+        let mut list = self.expr(whole, None);
+        if list.as_ref().is_some_and(|list| list.ty == Type::String) {
+            list = self.letters(list?);
+        }
+        let mut other = None;
+        if let Some(right) = zipped {
+            let mut right = self.expr(right, None);
+            if right.as_ref().is_some_and(|right| right.ty == Type::String) {
+                right = self.letters(right?);
+            }
+            other = Some(right);
+        }
+        let ty = list.as_ref().map(|list| list.ty);
+        let mut pair = None;
+        let types = match ty {
+            Some(left) if other.is_some() => {
+                let right = other.as_ref().and_then(|right| right.as_ref());
+                let right = right.map(|right| right.ty);
+                let types = self
+                    .elements_of(left)
+                    .zip(right.and_then(|ty| self.elements_of(ty)));
+                if types.is_none() && right.is_some() {
+                    self.error(span, "`zip` takes two lists");
+                }
+                types
+            }
+            Some(Type::Map(id)) => Some(self.maps[id.0]),
+            Some(ty) => match self.elements_of(ty) {
+                Some(element) if is_counted => Some((Type::INT, element)),
+                Some(element @ Type::Struct(id))
+                    if self.is_tuple(element) && self.structs[id.0].arguments.len() == 2 =>
+                {
+                    pair = Some(element);
+                    let types = &self.structs[id.0].arguments;
+                    Some((types[0], types[1]))
+                }
+                Some(_) => {
+                    self.diagnostics.push(
+                        Diagnostic::error(span, "a list gives one value at a time")
+                            .with_help("to count them too, write `enumerate(...)` around it"),
+                    );
+                    None
+                }
+                None => {
+                    let shown = self.show(ty);
+                    self.error(span, format!("cannot go through `{shown}` in pairs"));
+                    None
+                }
+            },
+            None => None,
+        };
+        let outer: Vec<_> = [first, second]
+            .iter()
+            .filter(|name| !self.is_declared(&name.text))
+            .map(|name| name.text.as_str())
+            .collect();
+        let key = self.declare(first, LocalKind::Loop, types.map(|(key, _)| key));
+        let value = self.declare(second, LocalKind::Loop, types.map(|(_, value)| value));
+        let body = body(self);
+        for name in outer {
+            self.leave(name);
+        }
+        let (list, (key_type, value_type), key, value) = (list?, types?, key?, value?);
+        let other = match other {
+            Some(other) => Some(other?),
+            None => None,
+        };
+
+        let expr = |kind, ty| hir::Expr { kind, ty, span };
+        let set = |local, value| hir::Stmt::Store {
+            local,
+            path: Vec::new(),
+            value,
+        };
+        let position = self.hidden(Type::INT);
+        let place = || Index {
+            value: Box::new(expr(hir::ExprKind::Local(position), Type::INT)),
+            from_end: false,
+        };
+        let mut statements = Vec::new();
+        let (values, mut rounds);
+        let mut keys_of = None;
+        if let Some(other) = other {
+            let keys = (self.hidden(list.ty), list.ty);
+            values = (self.hidden(other.ty), other.ty);
+            statements.push(set(keys.0, list));
+            statements.push(set(values.0, other));
+            let next = Box::new(expr(hir::ExprKind::Local(keys.0), keys.1));
+            let next = expr(hir::ExprKind::Element(next, place()), key_type);
+            rounds = vec![set(key, next)];
+            keys_of = Some(keys);
+        } else if let Type::Map(_) = list.ty {
+            let map = self.hidden(list.ty);
+            let read = || Box::new(expr(hir::ExprKind::Local(map), list.ty));
+            let (keys_type, values_type) = (self.list_of(key_type), self.list_of(value_type));
+            let keys = self.hidden(keys_type);
+            values = (self.hidden(values_type), values_type);
+            let part = |part, ty| expr(hir::ExprKind::Entries(read(), part), ty);
+            let (all_keys, all_values) = (
+                part(hir::MapPart::Keys, keys_type),
+                part(hir::MapPart::Values, values_type),
+            );
+            statements.push(set(map, list));
+            statements.push(set(keys, all_keys));
+            statements.push(set(values.0, all_values));
+            let next = Box::new(expr(hir::ExprKind::Local(keys), keys_type));
+            let next = expr(hir::ExprKind::Element(next, place()), key_type);
+            rounds = vec![set(key, next)];
+        } else {
+            values = (self.hidden(list.ty), list.ty);
+            statements.push(set(values.0, list));
+            rounds = vec![set(key, expr(hir::ExprKind::Local(position), Type::INT))];
+        }
+        let read = || Box::new(expr(hir::ExprKind::Local(values.0), values.1));
+        if let Some(ty) = pair {
+            let (pair, ty_of_pair) = (self.hidden(ty), ty);
+            let part = |index, ty| {
+                let pair = Box::new(expr(hir::ExprKind::Local(pair), ty_of_pair));
+                expr(hir::ExprKind::Field(pair, index), ty)
+            };
+            rounds = vec![
+                set(pair, expr(hir::ExprKind::Element(read(), place()), ty)),
+                set(key, part(0, key_type)),
+                set(value, part(1, value_type)),
+            ];
+        } else {
+            let next = expr(hir::ExprKind::Element(read(), place()), value_type);
+            rounds.push(set(value, next));
+        }
+        rounds.extend(body);
+        let mut end = expr(hir::ExprKind::Length(read()), Type::INT);
+        if let Some((keys, ty)) = keys_of {
+            // The shorter one tells how many rounds there are.
+            let length = Box::new(expr(hir::ExprKind::Local(keys), ty));
+            let length = expr(hir::ExprKind::Length(length), Type::INT);
+            let last = self.hidden(Type::INT);
+            let read_last = || expr(hir::ExprKind::Local(last), Type::INT);
+            statements.push(set(last, end));
+            let is_shorter = hir::ExprKind::Compare(
+                hir::CompareOp::Lt,
+                Box::new(length.clone()),
+                Box::new(read_last()),
+            );
+            statements.push(hir::Stmt::If {
+                branches: vec![(expr(is_shorter, Type::Bool), vec![set(last, length)])],
+                otherwise: Vec::new(),
+            });
+            end = read_last();
+        }
+        statements.push(hir::Stmt::For {
+            variable: position,
+            start: expr(hir::ExprKind::Int(0), Type::INT),
+            end,
+            inclusive: false,
+            body: rounds,
+        });
+        Some(hir::Stmt::Block(statements))
+    }
+
+    fn is_item(&self, name: &str) -> bool {
+        self.item_named(name).is_some() || self.scope.contains_key(name)
+    }
+
+    /// Checks `items.count(x)`, and `items.index(x)`, which fails if there is none.
+    fn search_as_in_python(
+        &mut self,
+        base: &ast::Expr,
+        name: &ast::Name,
+        args: &[ast::Arg],
+        span: Span,
+    ) -> Option<(hir::ExprKind, Type)> {
+        let list = self.expr(base, None);
+        if let Some(true) = list.as_ref().map(|list| list.ty == Type::String) {
+            return self.text_method(list?, name, args, span);
+        }
+        let element = list.as_ref().map(|list| self.elements_for(list.ty, name));
+        let Some(Some(element)) = element else {
+            self.unused_arguments(args);
+            return None;
+        };
+        let mut values = self.typed_arguments(&name.text, args, &[Some(element)], span)?;
+        values.insert(0, list?);
+        let call = self.library_call(&format!("{}_of", name.text), values, span)?;
+        Some((call.kind, call.ty))
+    }
+
     /// Checks `items.contains(x)` and `items.find(x)`.
     fn search(
         &mut self,
@@ -380,6 +652,9 @@ impl<'a> Checker<'a> {
             .is_some_and(|list| matches!(list.ty, Type::Map(_)))
         {
             return self.read_map(list?, name, args, span);
+        }
+        if self.is_high() && list.as_ref().is_some_and(|list| list.ty == Type::String) {
+            return self.text_method(list?, name, args, span);
         }
         let element = list.as_ref().map(|list| self.elements_for(list.ty, name));
         let Some(Some(element)) = element else {
@@ -490,14 +765,14 @@ impl<'a> Checker<'a> {
             _ => {
                 self.typed_arguments(text, args, &[], span)?;
                 match text {
-                    "sort" if !element.is_number() && element != Type::String => {
+                    "sort" if !self.is_ordered(element) => {
                         let shown = self.show(element);
                         self.diagnostics.push(
                             Diagnostic::error(
                                 name.span,
                                 format!("cannot sort values of type `{shown}`"),
                             )
-                            .with_help("only numbers and strings have an order"),
+                            .with_help("only numbers, strings and tuples of them have an order"),
                         );
                         return None;
                     }
@@ -521,9 +796,12 @@ impl<'a> Checker<'a> {
         &mut self,
         name: &'a ast::Name,
         list: &ast::Expr,
-        body: &'a ast::Block,
+        body: Rounds<'_, 'a>,
     ) -> Option<hir::Stmt> {
         let span = list.span;
+        if let Some(args) = self.range(list) {
+            return self.for_range(name, args, span, body);
+        }
         let mut list = self.expr(list, None);
         if let Some(Type::Map(id)) = list.as_ref().map(|list| list.ty) {
             let ty = self.list_of(self.maps[id.0].0);
@@ -532,6 +810,9 @@ impl<'a> Checker<'a> {
                 ty,
                 span,
             });
+        }
+        if list.as_ref().is_some_and(|list| list.ty == Type::String) {
+            list = self.letters(list?);
         }
         let mut element = None;
         if let Some(list) = &list {
@@ -542,16 +823,16 @@ impl<'a> Checker<'a> {
                 error = error.with_help(if matches!(list.ty, Type::Int(_)) {
                     "write a range, as in `0..10`"
                 } else {
-                    "`for` takes a list, a map or a range"
+                    "`for` takes a list, a map, a string or a range"
                 });
                 self.diagnostics.push(error);
             }
         }
-        let is_new = !self.scope.contains_key(name.text.as_str());
+        let is_new = !self.is_declared(&name.text);
         let variable = self.declare(name, LocalKind::Loop, element);
-        let (body, _) = self.loop_body(body);
+        let body = body(self);
         if is_new {
-            self.scope.remove(name.text.as_str());
+            self.leave(name.text.as_str());
         }
         let (list, element, variable) = (list?, element?, variable?);
 

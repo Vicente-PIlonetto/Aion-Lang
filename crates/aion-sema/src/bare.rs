@@ -13,7 +13,18 @@ pub fn check_bare(program: &Program) -> Vec<(usize, Diagnostic)> {
     };
     for global in &program.globals {
         finder.module = global.module;
-        finder.expr(&global.value);
+        if let Some(value) = &global.value {
+            finder.expr(value);
+        }
+    }
+    for id in &program.starts {
+        let function = &program.functions[id.0];
+        finder.module = function.module;
+        finder.report(
+            function.name_span,
+            "variables outside functions that are not in a low-level file",
+            "move them to one, where their values are known while compiling",
+        );
     }
     for function in &program.functions {
         finder.function(function);
@@ -65,6 +76,11 @@ impl Finder<'_> {
             Type::List(_) | Type::Map(_) => {
                 self.report(span, "lists and maps", "use an array or a view");
             }
+            Type::Class(_) | Type::Optional(_) => {
+                self.report(span, "objects of classes", "use a struct")
+            }
+            Type::Interface(_) => self.report(span, "interfaces", "write the type"),
+            Type::Any => self.report(span, "values of type `any`", "write the type"),
             Type::Error => self.report(span, "errors", "return a number that says what happened"),
             Type::Float(_) => {
                 let message =
@@ -96,6 +112,14 @@ impl Finder<'_> {
 
     fn statement(&mut self, statement: &Stmt) {
         match statement {
+            Stmt::StoreAll(stores) => {
+                for (_, path, value) in stores {
+                    self.expr(value);
+                    for step in path.iter().filter_map(|step| step.expr()) {
+                        self.expr(step);
+                    }
+                }
+            }
             Stmt::Store { path, value, .. } | Stmt::Append { path, value, .. } => {
                 self.expr(value);
                 for step in path.iter().filter_map(|step| step.expr()) {
@@ -117,11 +141,16 @@ impl Finder<'_> {
                 }
                 self.block(otherwise);
             }
-            Stmt::Loop { condition, body } => {
+            Stmt::Loop {
+                condition,
+                body,
+                step,
+            } => {
                 if let Some(condition) = condition {
                     self.expr(condition);
                 }
                 self.block(body);
+                self.block(step);
             }
             Stmt::For {
                 start, end, body, ..
@@ -137,7 +166,12 @@ impl Finder<'_> {
                     "return a number that says what happened",
                 );
             }
-            Stmt::PassOn(_) | Stmt::Break | Stmt::Continue => {}
+            Stmt::PassOn(_)
+            | Stmt::Declare(_)
+            | Stmt::Release(_)
+            | Stmt::Finished(..)
+            | Stmt::Break
+            | Stmt::Continue => {}
             Stmt::Try { body, handler, .. } => {
                 self.block(body);
                 self.block(handler);
@@ -180,6 +214,9 @@ impl Finder<'_> {
         // One error is enough for all that is inside.
         if self.is_missing(expr.ty, expr.span) {
             return;
+        }
+        if let ExprKind::Do(statements, _) = &expr.kind {
+            self.block(statements);
         }
         for child in expr.children() {
             self.expr(child);

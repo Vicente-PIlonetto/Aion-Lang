@@ -215,7 +215,7 @@ From the one that binds tightest to the loosest:
 | `-a`, `!a` | Negative, not |
 | `*`, `/`, `%` | Multiply, divide, remainder. Between whole numbers, `/` cuts off the fraction |
 | `+`, `-` | Add, or join strings with `std.string`, subtract |
-| `==`, `!=`, `<`, `<=`, `>`, `>=` | Compare. They cannot be chained |
+| `==`, `!=`, `<`, `<=`, `>`, `>=` | Compare numbers or strings. They cannot be chained |
 | `&&` | And |
 | `\|\|` | Or |
 

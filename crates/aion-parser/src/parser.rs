@@ -1,7 +1,8 @@
 use aion_ast::{
-    Arg, BinaryOp, Block, Branch, Case, Enum, Expr, ExprKind, Field, Function, Handler, Import,
-    ImportKind, Level, Link, Linkage, Name, Param, Path, Pattern, Place, Program, Shape, Step,
-    Stmt, Struct, TemplatePart, TypeRef, UnaryOp, Variant, VariantValue,
+    Access, Arg, BinaryOp, Block, Bound, Branch, Case, Clause, Constant, Enum, Expr, ExprKind,
+    Field, Function, Handler, Import, ImportKind, Interface, Level, Link, Linkage, MAX_TUPLE, Name,
+    Param, Path, Pattern, Place, Program, Shape, Step, Stmt, Struct, TemplatePart, TypeRef,
+    UnaryOp, Variant, VariantValue,
 };
 use aion_diagnostics::{Diagnostic, Span};
 use aion_lexer::{Token, TokenKind};
@@ -15,6 +16,8 @@ const MAX_BLOCKS: usize = 128;
 const MAX_ARRAY: u64 = 1 << 18;
 
 const COMPARISON: u8 = 3;
+/// The first parameter of a method.
+const SELF: &str = "self";
 
 /// Parses a whole file. `tokens` must end with `Eof`, as `aion_lexer::lex`
 /// guarantees. On failure, returns every error found.
@@ -66,6 +69,13 @@ fn parse_with_errors(
         blocks: 0,
         unclosed_block: false,
         stopped: false,
+        owner: None,
+        in_interface: false,
+        in_class: false,
+        allows_abstract: false,
+        constants: Vec::new(),
+        is_prototype: false,
+        methods: Vec::new(),
     };
     let program = parser.program();
     (program, parser.diagnostics)
@@ -93,6 +103,20 @@ struct Parser<'a> {
     /// Whether the file is written in another way, so that going on would only
     /// repeat that.
     stopped: bool,
+    /// The type of `self` in the method being parsed.
+    owner: Option<TypeRef>,
+    /// Whether that is an interface, whose methods have no body.
+    /// Whether the function just parsed had no body, as the real one comes later.
+    is_prototype: bool,
+    in_interface: bool,
+    /// Whether what is declared is in a class, which others can extend.
+    in_class: bool,
+    /// Whether that is an abstract one.
+    allows_abstract: bool,
+    /// The constants of the type being declared.
+    constants: Vec<Constant>,
+    /// The methods of the struct or enum being parsed.
+    methods: Vec<Function>,
 }
 
 impl<'a> Parser<'a> {
@@ -138,6 +162,15 @@ impl<'a> Parser<'a> {
         let token = self.peek();
         match token.kind {
             TokenKind::Reserved(word) => unsupported(token.span, &format!("`{word}` is")),
+            TokenKind::Const => {
+                let help = if self.is_high() {
+                    "outside one, write `MAX = 10`"
+                } else {
+                    "outside one, write `let` instead of `const`"
+                };
+                Diagnostic::error(token.span, "`const` is for the constants of a type")
+                    .with_help(help)
+            }
             _ => Diagnostic::error(
                 token.span,
                 format!("expected {expected}, found {}", token.kind.describe()),
@@ -184,6 +217,9 @@ impl<'a> Parser<'a> {
                         | TokenKind::Import
                         | TokenKind::Struct
                         | TokenKind::Enum
+                        | TokenKind::Interface
+                        | TokenKind::Class
+                        | TokenKind::Abstract
                         | TokenKind::Fn
                         | TokenKind::Public
                         | TokenKind::Private
@@ -201,7 +237,10 @@ impl<'a> Parser<'a> {
                     format!("{keyword} must come before statements"),
                 ))
             } else {
-                self.item(&mut program)
+                let parsed = self.item(&mut program);
+                program.functions.append(&mut self.methods);
+                program.constants.append(&mut self.constants);
+                parsed
             };
             if let Err(diagnostic) = parsed {
                 self.diagnostics.push(diagnostic);
@@ -213,15 +252,32 @@ impl<'a> Parser<'a> {
             }
         }
         if let Some(span) = script_start {
-            self.add_script(&mut program, script, span);
+            self.add_script(&mut program, "main", script, span);
+        } else if let (Level::Medium, Some(first)) = (self.level, program.variables.first()) {
+            let Stmt::Let { name, .. } = first else {
+                unreachable!("nothing else is a variable outside functions");
+            };
+            let span = name.span;
+            let variables = std::mem::take(&mut program.variables);
+            // No function can have this name.
+            self.add_script(&mut program, "variables$", variables, span);
         }
         program.level = self.level;
         program
     }
 
-    /// Makes a `main` function of the statements outside functions.
-    fn add_script(&mut self, program: &mut Program, statements: Vec<Stmt>, start: Span) {
-        let main = program.functions.iter().find(|f| f.name.text == "main");
+    /// Makes a function of the statements outside functions.
+    fn add_script(
+        &mut self,
+        program: &mut Program,
+        name: &str,
+        statements: Vec<Stmt>,
+        start: Span,
+    ) {
+        let main = program
+            .functions
+            .iter()
+            .find(|f| f.name.text == name && f.owner.is_none());
         if let Some(main) = main {
             self.diagnostics.push(
                 Diagnostic::error(
@@ -233,10 +289,14 @@ impl<'a> Parser<'a> {
         }
         program.functions.push(Function {
             is_public: false,
+            access: Access::File,
+            is_abstract: false,
             is_unsafe: false,
+            owner: None,
             types: Vec::new(),
+            bounds: Vec::new(),
             name: Name {
-                text: "main".to_string(),
+                text: name.to_string(),
                 span: start,
             },
             params: Vec::new(),
@@ -261,6 +321,8 @@ impl<'a> Parser<'a> {
             TokenKind::Public | TokenKind::Private => match self.tokens[self.pos + 1].kind {
                 TokenKind::Struct => TokenKind::Struct,
                 TokenKind::Enum => TokenKind::Enum,
+                TokenKind::Interface => TokenKind::Interface,
+                TokenKind::Class | TokenKind::Abstract => TokenKind::Class,
                 TokenKind::Extern => TokenKind::Extern,
                 _ => TokenKind::Fn,
             },
@@ -287,7 +349,8 @@ impl<'a> Parser<'a> {
                 let span = token.span.to(import.path.span);
                 let is_after_items = !(program.functions.is_empty()
                     && program.structs.is_empty()
-                    && program.enums.is_empty());
+                    && program.enums.is_empty()
+                    && program.interfaces.is_empty());
                 if is_after_items {
                     return Err(Diagnostic::error(
                         span,
@@ -296,7 +359,7 @@ impl<'a> Parser<'a> {
                 }
                 program.imports.push(import);
             }
-            TokenKind::Struct => {
+            TokenKind::Struct | TokenKind::Class | TokenKind::Abstract => {
                 let declaration = self.structure()?;
                 program.structs.push(declaration);
             }
@@ -304,19 +367,32 @@ impl<'a> Parser<'a> {
                 let declaration = self.enumeration()?;
                 program.enums.push(declaration);
             }
+            TokenKind::Interface => {
+                let declaration = self.interface()?;
+                program.interfaces.push(declaration);
+            }
             TokenKind::Fn => {
                 let function = self.function()?;
-                program.functions.push(function);
+                if std::mem::take(&mut self.is_prototype) {
+                    self.end_of_line()?;
+                    program.prototypes.push(function);
+                } else {
+                    program.functions.push(function);
+                }
             }
             TokenKind::Extern => self.external(program)?,
             TokenKind::Let | TokenKind::Var => {
-                self.low_only(token.span, "variables outside functions exist")?;
                 let variable = self.declaration(token.kind == TokenKind::Var)?;
                 self.end_of_line()?;
+                if let Stmt::Declare { name, .. } = variable {
+                    let message = format!("`{}` needs a first value", name.text);
+                    return Err(Diagnostic::error(name.span, message)
+                        .with_help("any function could use it before it gets one"));
+                }
                 program.variables.push(variable);
             }
             _ if self.at_level() => return Err(misplaced_level(token.span)),
-            _ => return Err(self.unexpected("a function, struct or enum")),
+            _ => return Err(self.unexpected("a function or type")),
         }
         Ok(())
     }
@@ -402,43 +478,55 @@ impl<'a> Parser<'a> {
         if self.at(&TokenKind::Fn) {
             return self.function_type();
         }
-        let name = self.name("a type")?;
+        if self.at(&TokenKind::LParen) {
+            return self.tuple_type();
+        }
+        let mut name = self.name("a type")?;
+        let mut module = None;
         if self.at(&TokenKind::Dot) && !self.peek().newline_before {
             self.bump();
-            return Ok(TypeRef {
-                pointers: 0,
-                module: Some(name),
-                name: self.name("a type")?,
-                key: None,
-                element: None,
-                shape: Shape::Named,
-                params: Vec::new(),
-            });
+            module = Some(std::mem::replace(&mut name, self.name("a type")?));
         }
-        let mut key = None;
-        let mut element = None;
+        let mut args = Vec::new();
         if self.at(&TokenKind::LBracket) && !self.peek().newline_before {
             let open = self.bump().span;
             if self.nesting == MAX_NESTING {
                 return Err(too_complex(open));
             }
             self.nesting += 1;
-            element = Some(Box::new(self.type_ref()?));
-            if self.eat(&TokenKind::Comma) {
-                key = element;
-                element = Some(Box::new(self.type_ref()?));
+            args.push(self.type_ref()?);
+            while self.eat(&TokenKind::Comma) {
+                args.push(self.type_ref()?);
             }
             self.nesting -= 1;
             self.expect(&TokenKind::RBracket)?;
         }
         Ok(TypeRef {
-            pointers: 0,
-            module: None,
-            name,
-            key,
-            element,
-            shape: Shape::Named,
-            params: Vec::new(),
+            module,
+            args,
+            is_optional: self.eat(&TokenKind::Question),
+            ..TypeRef::named(name)
+        })
+    }
+
+    /// Parses `(A, B)`.
+    fn tuple_type(&mut self) -> Parse<TypeRef> {
+        let start = self.bump().span;
+        if self.nesting == MAX_NESTING {
+            return Err(too_complex(start));
+        }
+        self.nesting += 1;
+        let args = self.list_after(Vec::new(), Self::type_ref)?;
+        self.nesting -= 1;
+        let span = start.to(self.tokens[self.pos - 1].span);
+        fits_tuple(args.len(), span)?;
+        Ok(TypeRef {
+            args,
+            shape: Shape::Tuple,
+            ..TypeRef::named(Name {
+                text: String::new(),
+                span,
+            })
         })
     }
 
@@ -470,10 +558,11 @@ impl<'a> Parser<'a> {
                 text: String::new(),
                 span: open,
             },
-            key: None,
+            args: Vec::new(),
             element: Some(Box::new(element)),
             shape,
             params: Vec::new(),
+            is_optional: false,
         })
     }
 
@@ -500,10 +589,11 @@ impl<'a> Parser<'a> {
                 text: String::new(),
                 span: start,
             },
-            key: None,
+            args: Vec::new(),
             element: result,
             shape: Shape::Function,
             params,
+            is_optional: false,
         })
     }
 
@@ -600,17 +690,220 @@ impl<'a> Parser<'a> {
 
     fn structure(&mut self) -> Parse<Struct> {
         let is_public = self.visibility()?;
-        self.expect(&TokenKind::Struct)?;
-        let name = self.name("a struct name")?;
-        let fields = self.in_block(|parser, _| parser.fields())?;
+        let is_abstract = self.eat(&TokenKind::Abstract);
+        if is_abstract && !self.at(&TokenKind::Class) {
+            let message = "only a class, or a method of one, can be `abstract`";
+            let span = self.tokens[self.pos - 1].span;
+            return Err(Diagnostic::error(span, message));
+        }
+        let is_class = self.eat(&TokenKind::Class);
+        if !is_class {
+            self.expect(&TokenKind::Struct)?;
+        }
+        let name = self.name(if is_class {
+            "a class name"
+        } else {
+            "a struct name"
+        })?;
+        let (types, bounds) = self.type_names()?;
+        let interfaces = self.interfaces()?;
+        let owner = owner_type(&name, &types);
+        let has_only_pass = is_class
+            && self.is_high()
+            && self.at(&TokenKind::Colon)
+            && self.tokens[self.pos + 1].kind == TokenKind::Pass;
+        let fields = if has_only_pass {
+            self.pos += 2;
+            self.end_of_line()?;
+            Vec::new()
+        } else {
+            self.in_class = is_class;
+            self.allows_abstract = is_abstract;
+            let fields = self.in_block(|parser, _| parser.fields(&owner, is_class));
+            self.in_class = false;
+            self.allows_abstract = false;
+            fields?
+        };
         Ok(Struct {
             is_public,
+            is_class,
+            is_abstract,
             name,
+            types,
+            bounds,
+            interfaces,
             fields,
         })
     }
 
-    fn fields(&mut self) -> Parse<Vec<Field>> {
+    /// Parses the names of the types that something takes, as in `[K, V: Named]`.
+    fn type_names(&mut self) -> Parse<(Vec<Name>, Vec<Bound>)> {
+        let mut names = Vec::new();
+        let mut bounds = Vec::new();
+        if self.at(&TokenKind::LBracket) && !self.peek().newline_before {
+            self.bump();
+            loop {
+                let name = self.name("a name for a type")?;
+                if self.eat(&TokenKind::Colon) {
+                    loop {
+                        let name = name.clone();
+                        let wanted = self.type_ref()?;
+                        bounds.push(Bound { name, wanted });
+                        if !self.eat(&TokenKind::Plus) {
+                            break;
+                        }
+                    }
+                }
+                names.push(name);
+                if !self.eat(&TokenKind::Comma) {
+                    break;
+                }
+            }
+            self.expect(&TokenKind::RBracket)?;
+        }
+        Ok((names, bounds))
+    }
+
+    /// Parses the interfaces in parentheses after the name of a type, if there are any.
+    fn interfaces(&mut self) -> Parse<Vec<TypeRef>> {
+        if !self.eat(&TokenKind::LParen) {
+            return Ok(Vec::new());
+        }
+        self.list_after(Vec::new(), Self::type_ref)
+    }
+
+    fn interface(&mut self) -> Parse<Interface> {
+        let is_public = self.visibility()?;
+        self.expect(&TokenKind::Interface)?;
+        let name = self.name("an interface name")?;
+        let (types, bounds) = self.type_names()?;
+        let owner = owner_type(&name, &types);
+        self.in_interface = true;
+        let methods = self.in_block(|parser, _| parser.interface_methods(&owner));
+        self.in_interface = false;
+        let mut methods = methods?;
+        for method in &mut methods {
+            method.is_public = is_public;
+            method.access = if is_public {
+                Access::Public
+            } else {
+                Access::File
+            };
+        }
+        Ok(Interface {
+            is_public,
+            name,
+            types,
+            bounds,
+            methods,
+        })
+    }
+
+    fn interface_methods(&mut self, owner: &TypeRef) -> Parse<Vec<Function>> {
+        loop {
+            while self.eat(&TokenKind::Semicolon) {}
+            if self.at_close() {
+                self.bump();
+                return Ok(std::mem::take(&mut self.methods));
+            }
+            if matches!(self.peek().kind, TokenKind::Private | TokenKind::Protected) {
+                let written = self.peek().kind.describe();
+                let message = "the methods of an interface are for all that can use it";
+                return Err(Diagnostic::error(self.peek().span, message)
+                    .with_help(format!("remove {written}")));
+            }
+            if !self.method(owner)? {
+                return Err(self.unexpected("a method, as in `fn name(self)`"));
+            }
+            if matches!(self.peek().kind, TokenKind::Colon | TokenKind::LBrace) {
+                let message = "the methods of an interface have no body";
+                return Err(Diagnostic::error(self.peek().span, message)
+                    .with_help("each type that has the interface writes its own"));
+            }
+            self.end_of_line()?;
+        }
+    }
+
+    /// Parses a method if there is one here.
+    fn method(&mut self, owner: &TypeRef) -> Parse<bool> {
+        if !matches!(
+            self.after_access(),
+            TokenKind::Fn | TokenKind::Unsafe | TokenKind::Abstract
+        ) {
+            return Ok(false);
+        }
+        self.owner = Some(owner.clone());
+        let method = self.function();
+        self.owner = None;
+        let method = method?;
+        let misplaced = method.params.iter().skip(1);
+        if let Some(param) = misplaced.clone().find(|param| param.name.text == SELF) {
+            self.error_at(param.name.span, "`self` is the first parameter of a method");
+        } else if self.in_interface && !method.takes_self() {
+            let name = &method.name.text;
+            self.diagnostics.push(
+                Diagnostic::error(
+                    method.name.span,
+                    format!("method `{name}` does not take `self`"),
+                )
+                .with_help(format!(
+                    "write `self` as its first parameter, or move it out of `{}`",
+                    owner.name.text
+                )),
+            );
+        } else {
+            self.methods.push(method);
+        }
+        Ok(true)
+    }
+
+    fn error_at(&mut self, span: Span, message: &str) {
+        self.diagnostics.push(Diagnostic::error(span, message));
+    }
+
+    /// What comes after the `public`, `protected` or `private` of a member, if there is one.
+    fn after_access(&self) -> &TokenKind {
+        let has_one = matches!(
+            self.peek().kind,
+            TokenKind::Public | TokenKind::Protected | TokenKind::Private
+        );
+        &self.tokens[self.pos + usize::from(has_one)].kind
+    }
+
+    /// Parses a constant of a type if there is one here.
+    fn constant(&mut self, owner: &TypeRef) -> Parse<bool> {
+        if *self.after_access() != TokenKind::Const {
+            return Ok(false);
+        }
+        let access = self.access()?;
+        self.bump();
+        let name = self.name("the name of a constant")?;
+        let ty = if self.eat(&TokenKind::Colon) {
+            Some(self.type_ref()?)
+        } else {
+            None
+        };
+        if self.level == Level::Low && ty.is_none() {
+            let text = &name.text;
+            return Err(
+                Diagnostic::error(name.span, format!("`{text}` needs its type"))
+                    .with_help(format!("write it, as in `const {text}: i32 = 10`")),
+            );
+        }
+        self.expect(&TokenKind::Assign)?;
+        let value = self.whole_expr()?;
+        self.constants.push(Constant {
+            access,
+            owner: owner.name.clone(),
+            name,
+            ty,
+            value,
+        });
+        self.end_of_entry()?;
+        Ok(true)
+    }
+
+    fn fields(&mut self, owner: &TypeRef, is_class: bool) -> Parse<Vec<Field>> {
         let mut fields = Vec::new();
         loop {
             while self.eat(&TokenKind::Semicolon) {}
@@ -618,14 +911,24 @@ impl<'a> Parser<'a> {
                 self.bump();
                 return Ok(fields);
             }
-            let is_public = self.visibility()?;
+            // A class can have only what the one it extends has.
+            if is_class && self.is_high() && self.eat(&TokenKind::Pass) {
+                self.end_of_line()?;
+                continue;
+            }
+            if self.method(owner)? || self.constant(owner)? {
+                continue;
+            }
+            let access = self.access()?;
             let name = self.name("a field name")?;
             self.expect(&TokenKind::Colon)?;
             let ty = self.type_ref()?;
+            let default = self.default()?;
             fields.push(Field {
-                is_public,
+                access,
                 name,
                 ty,
+                default,
             });
             self.end_of_entry()?;
         }
@@ -651,21 +954,30 @@ impl<'a> Parser<'a> {
         let is_public = self.visibility()?;
         self.expect(&TokenKind::Enum)?;
         let name = self.name("an enum name")?;
-        let variants = self.in_block(|parser, _| parser.variants())?;
+        let (types, bounds) = self.type_names()?;
+        let interfaces = self.interfaces()?;
+        let owner = owner_type(&name, &types);
+        let variants = self.in_block(|parser, _| parser.variants(&owner))?;
         Ok(Enum {
             is_public,
             name,
+            types,
+            bounds,
+            interfaces,
             variants,
         })
     }
 
-    fn variants(&mut self) -> Parse<Vec<Variant>> {
+    fn variants(&mut self, owner: &TypeRef) -> Parse<Vec<Variant>> {
         let mut variants = Vec::new();
         loop {
             while self.eat(&TokenKind::Semicolon) {}
             if self.at_close() {
                 self.bump();
                 return Ok(variants);
+            }
+            if self.method(owner)? || self.constant(owner)? {
+                continue;
             }
             let name = self.name("a variant name")?;
             let values = if self.eat(&TokenKind::LParen) {
@@ -681,6 +993,25 @@ impl<'a> Parser<'a> {
 
     fn param(&mut self) -> Parse<Param> {
         let name = self.name("a parameter name")?;
+        if name.text == SELF {
+            let Some(owner) = &self.owner else {
+                let message = "only the methods of a struct or enum take `self`";
+                return Err(Diagnostic::error(name.span, message));
+            };
+            let ty = Some(TypeRef {
+                name: Name {
+                    span: name.span,
+                    ..owner.name.clone()
+                },
+                ..owner.clone()
+            });
+            if self.at(&TokenKind::Colon) {
+                let message = "the type of `self` is always that of its struct or enum";
+                return Err(Diagnostic::error(name.span, message).with_help("write only `self`"));
+            }
+            let default = None;
+            return Ok(Param { name, ty, default });
+        }
         let is_last = matches!(
             self.peek().kind,
             TokenKind::Comma | TokenKind::RParen | TokenKind::Assign
@@ -715,7 +1046,7 @@ impl<'a> Parser<'a> {
 
     fn default(&mut self) -> Parse<Option<Expr>> {
         if self.eat(&TokenKind::Assign) {
-            self.expr(0).map(Some)
+            self.whole_expr().map(Some)
         } else {
             Ok(None)
         }
@@ -751,16 +1082,33 @@ impl<'a> Parser<'a> {
 
     /// Parses `public` or `private`, if there is one. Without it, a declaration is private.
     fn visibility(&mut self) -> Parse<bool> {
-        let is_public = self.at(&TokenKind::Public);
-        if is_public || self.at(&TokenKind::Private) {
-            self.bump();
-            let token = self.peek();
-            if matches!(token.kind, TokenKind::Public | TokenKind::Private) {
-                let message = "a declaration is either `public` or `private`, written once";
-                return Err(Diagnostic::error(token.span, message));
+        Ok(self.access()? == Access::Public)
+    }
+
+    /// Parses `public`, `protected` or `private`, if there is one.
+    fn access(&mut self) -> Parse<Access> {
+        let token = self.peek();
+        let access = match token.kind {
+            TokenKind::Public => Access::Public,
+            TokenKind::Protected if self.in_class => Access::Protected,
+            TokenKind::Protected => {
+                let message = "only what is in a class can be `protected`";
+                return Err(Diagnostic::error(token.span, message)
+                    .with_help("it is for the classes that extend that one"));
             }
+            TokenKind::Private => Access::Private,
+            _ => return Ok(Access::File),
+        };
+        self.bump();
+        let token = self.peek();
+        if matches!(
+            token.kind,
+            TokenKind::Public | TokenKind::Protected | TokenKind::Private
+        ) {
+            let message = "a declaration is either `public` or `private`, written once";
+            return Err(Diagnostic::error(token.span, message));
         }
-        Ok(is_public)
+        Ok(access)
     }
 
     /// Whether the type of a result comes next, before the name of a function.
@@ -768,12 +1116,53 @@ impl<'a> Parser<'a> {
         let next = &self.tokens[(self.pos + 1).min(self.tokens.len() - 1)].kind;
         self.at(&TokenKind::Star)
             || self.at(&TokenKind::LBracket)
+            || self.at(&TokenKind::LParen)
+                && !self.is_high()
+                && self.at_parens_before(&|kind| matches!(kind, TokenKind::Ident(_)))
             || self.at(&TokenKind::Fn)
             || matches!(self.peek().kind, TokenKind::Ident(_))
+                && !self.at_name_with_types()
                 && matches!(
                     next,
-                    TokenKind::Ident(_) | TokenKind::Dot | TokenKind::LBracket
+                    TokenKind::Ident(_)
+                        | TokenKind::Dot
+                        | TokenKind::LBracket
+                        | TokenKind::Question
                 )
+    }
+
+    /// Whether parentheses come next, with something in them, and then a token like this.
+    fn at_parens_before(&self, wanted: &dyn Fn(&TokenKind) -> bool) -> bool {
+        let mut depth = 0;
+        for (index, token) in self.tokens[self.pos..].iter().enumerate() {
+            match token.kind {
+                TokenKind::LParen => depth += 1,
+                TokenKind::RParen => depth -= 1,
+                TokenKind::Eof => return false,
+                _ if index == 0 => return false,
+                _ => {}
+            }
+            if depth == 0 {
+                return index > 1 && wanted(&self.tokens[self.pos + index + 1].kind);
+            }
+        }
+        false
+    }
+
+    /// Whether the name of a function and the types it takes come next, as in `first[T](`.
+    /// Before a name instead of the parenthesis, `list[int]` is the type of the result.
+    fn at_name_with_types(&self) -> bool {
+        let mut depth = 0;
+        for token in &self.tokens[self.pos + 1..] {
+            match token.kind {
+                TokenKind::LBracket => depth += 1,
+                TokenKind::RBracket => depth -= 1,
+                TokenKind::Eof => return false,
+                _ if depth == 0 => return token.kind == TokenKind::LParen,
+                _ => {}
+            }
+        }
+        false
     }
 
     fn function(&mut self) -> Parse<Function> {
@@ -781,7 +1170,15 @@ impl<'a> Parser<'a> {
     }
 
     fn function_with(&mut self, mut linkage: Linkage) -> Parse<Function> {
-        let is_public = self.visibility()?;
+        let access = self.access()?;
+        let is_abstract = self.at(&TokenKind::Abstract);
+        if is_abstract {
+            let span = self.bump().span;
+            if !self.allows_abstract {
+                let message = "only an `abstract class` can have `abstract` methods";
+                return Err(Diagnostic::error(span, message));
+            }
+        }
         let is_unsafe = self.at(&TokenKind::Unsafe);
         if is_unsafe {
             let span = self.bump().span;
@@ -803,6 +1200,11 @@ impl<'a> Parser<'a> {
             );
         }
         let mut types = Vec::new();
+        if let Some(owner) = &self.owner {
+            types.extend(owner.args.iter().map(|ty| ty.name.clone()));
+        }
+        let (own_types, bounds) = self.type_names()?;
+        types.extend(own_types);
         if self.is_library && self.eat(&TokenKind::Lt) {
             types.push(self.name("the name of a type")?);
             self.expect(&TokenKind::Gt)?;
@@ -849,13 +1251,33 @@ impl<'a> Parser<'a> {
             }
         }
         let is_native = self.is_library && self.at(&TokenKind::Semicolon);
+        let is_alone = {
+            let token = self.peek();
+            token.newline_before || matches!(token.kind, TokenKind::Semicolon | TokenKind::Eof)
+        };
+        // A `{` on the next line still starts the body.
+        self.is_prototype = is_alone
+            && !(is_native || is_foreign || self.in_interface || self.is_high())
+            && !self.at(&TokenKind::LBrace)
+            && self.owner.is_none()
+            && linkage == Linkage::Aion;
+        let has_body =
+            !(is_native || is_foreign || self.in_interface || self.is_prototype || is_abstract);
+        if is_abstract && matches!(self.peek().kind, TokenKind::Colon | TokenKind::LBrace) {
+            let message = "an `abstract` method has no body";
+            return Err(Diagnostic::error(self.peek().span, message)
+                .with_help("each class that extends this one writes its own"));
+        }
+        if is_abstract {
+            self.end_of_line()?;
+        }
         if is_foreign && self.at(&TokenKind::LBrace) {
             let message = "this function is defined in another language";
             return Err(Diagnostic::error(self.peek().span, message).with_help(
                 "to write one that C can call, put `extern \"C\"` before its `fn`, outside the block",
             ));
         }
-        let body = if is_native || is_foreign {
+        let body = if !has_body {
             Block {
                 statements: Vec::new(),
                 close: self.peek().span,
@@ -864,10 +1286,14 @@ impl<'a> Parser<'a> {
             self.block()?
         };
         Ok(Function {
-            is_public,
+            is_public: access == Access::Public,
+            access,
+            is_abstract,
             is_unsafe: is_unsafe || is_foreign,
+            owner: self.owner.as_ref().map(|owner| owner.name.clone()),
             name,
             types,
+            bounds,
             params,
             result,
             throws,
@@ -1068,10 +1494,30 @@ impl<'a> Parser<'a> {
             TokenKind::Throw | TokenKind::Raise => self.throw_statement(),
             TokenKind::Unsafe => self.unsafe_statement(),
             TokenKind::Defer => self.defer_statement(),
+            _ if self.at_global() => self.global_statement(),
             _ => self.assignment_or_expression(),
         };
         statements.push(statement?);
         Ok(())
+    }
+
+    /// Whether `global` comes next with a name after it. It is no keyword elsewhere.
+    fn at_global(&self) -> bool {
+        let next = &self.tokens[self.pos + 1..];
+        self.is_high()
+            && matches!(&self.peek().kind, TokenKind::Ident(name) if name == "global")
+            && next.first().is_some_and(|next| {
+                matches!(next.kind, TokenKind::Ident(_)) && !next.newline_before
+            })
+    }
+
+    fn global_statement(&mut self) -> Parse<Stmt> {
+        self.bump();
+        let mut names = vec![self.name("a variable name")?];
+        while self.eat(&TokenKind::Comma) {
+            names.push(self.name("a variable name")?);
+        }
+        Ok(Stmt::Global(names))
     }
 
     // Blocks nest through `unended_statement`, so what each statement needs on the
@@ -1123,11 +1569,7 @@ impl<'a> Parser<'a> {
             );
         Ok(Stmt::Return {
             span,
-            value: if is_bare {
-                None
-            } else {
-                Some(self.expression()?)
-            },
+            value: if is_bare { None } else { Some(self.values()?) },
         })
     }
 
@@ -1174,7 +1616,7 @@ impl<'a> Parser<'a> {
             if self.eat(&TokenKind::As) {
                 ty = Some(written);
                 name = Some(self.name("a name for the error")?);
-            } else if written.module.is_none() && written.element.is_none() {
+            } else if written.module.is_none() && written.args.is_empty() {
                 name = Some(written.name);
             } else {
                 ty = Some(written);
@@ -1255,7 +1697,28 @@ impl<'a> Parser<'a> {
         Ok(Block { statements, close })
     }
 
+    /// Parses a type that is a pattern, if there is one that can be nothing else.
+    fn type_pattern(&mut self) -> Parse<Option<Pattern>> {
+        let (pos, nesting, errors) = (self.pos, self.nesting, self.diagnostics.len());
+        if let Ok(ty) = self.type_ref() {
+            if self.eat(&TokenKind::As) {
+                let name = Some(self.name("a name for the value")?);
+                return Ok(Some(Pattern::Type { ty, name }));
+            }
+            if !ty.args.is_empty() || ty.shape != Shape::Named {
+                return Ok(Some(Pattern::Type { ty, name: None }));
+            }
+        }
+        self.pos = pos;
+        self.nesting = nesting;
+        self.diagnostics.truncate(errors);
+        Ok(None)
+    }
+
     fn pattern(&mut self) -> Parse<Pattern> {
+        if let Some(pattern) = self.type_pattern()? {
+            return Ok(pattern);
+        }
         if !matches!(self.peek().kind, TokenKind::Ident(_)) {
             return Ok(Pattern::Literal(self.expression()?));
         }
@@ -1320,12 +1783,29 @@ impl<'a> Parser<'a> {
     /// Parses the rest of a statement that starts with `let` or `var`.
     fn declaration(&mut self, mutable: bool) -> Parse<Stmt> {
         self.bump();
+        if self.at(&TokenKind::LParen) {
+            return self.unpacking_declaration(mutable);
+        }
         let name = self.name("a variable name")?;
         let ty = if self.eat(&TokenKind::Colon) {
             Some(self.type_ref()?)
         } else {
             None
         };
+        if let (Some(written), false) = (&ty, self.at(&TokenKind::Assign)) {
+            let token = self.peek();
+            let ends = token.newline_before
+                || matches!(token.kind, TokenKind::Semicolon | TokenKind::RBrace);
+            if ends && !mutable {
+                let message = format!("`{}` never gets a value", name.text);
+                return Err(Diagnostic::error(name.span, message)
+                    .with_help("give it one here, or declare it with `var` to do so later"));
+            }
+            if ends {
+                let ty = written.clone();
+                return Ok(Stmt::Declare { name, ty });
+            }
+        }
         self.expect(&TokenKind::Assign)?;
         Ok(Stmt::Let {
             name,
@@ -1335,9 +1815,257 @@ impl<'a> Parser<'a> {
         })
     }
 
+    /// Parses the rest of `let (a, b) = f()`, or `let (a: i32, b: i32) = f()`.
+    fn unpacking_declaration(&mut self, mutable: bool) -> Parse<Stmt> {
+        let start = self.bump().span;
+        let mut parts = Vec::new();
+        while !self.at(&TokenKind::RParen) {
+            let name = self.name("a variable name")?;
+            let ty = if self.eat(&TokenKind::Colon) {
+                Some(self.type_ref()?)
+            } else {
+                None
+            };
+            parts.push(Stmt::Let {
+                value: part(parts.len(), name.span),
+                name,
+                mutable,
+                ty,
+            });
+            if !self.eat(&TokenKind::Comma) {
+                break;
+            }
+        }
+        let close = self.expect(&TokenKind::RParen)?.span;
+        fits_tuple(parts.len(), start.to(close))?;
+        self.expect(&TokenKind::Assign)?;
+        Ok(Stmt::Unpack {
+            parts,
+            value: self.expression()?,
+            is_loop: false,
+        })
+    }
+
+    /// Parses an expression, or in high-level files several with commas, which are a tuple.
+    fn values(&mut self) -> Parse<Expr> {
+        let first = self.expression()?;
+        if !self.is_high() || !self.at(&TokenKind::Comma) || self.peek().newline_before {
+            return Ok(first);
+        }
+        let mut values = vec![first];
+        while self.eat(&TokenKind::Comma) {
+            values.push(self.expression()?);
+        }
+        tuple(values)
+    }
+
+    /// Whether `for` is followed by what it does first, as in C, and not by `in`.
+    fn at_steps(&self) -> bool {
+        if self.at_parens_before(&|kind| *kind == TokenKind::In) {
+            return false;
+        }
+        let next = |after: usize| self.tokens.get(self.pos + after).map(|token| &token.kind);
+        match next(0) {
+            Some(TokenKind::Var | TokenKind::Let | TokenKind::Semicolon | TokenKind::LParen) => {
+                true
+            }
+            Some(TokenKind::Ident(_)) => matches!(
+                next(1),
+                Some(TokenKind::Assign | TokenKind::Colon | TokenKind::Semicolon)
+            ),
+            _ => false,
+        }
+    }
+
+    /// Parses `for i = 0; i < 10; i += 1 { }`, after `for`.
+    fn for_steps(&mut self) -> Parse<Stmt> {
+        let has_parens = self.eat(&TokenKind::LParen);
+        let mut first = Vec::new();
+        let is_declared = matches!(self.peek().kind, TokenKind::Var | TokenKind::Let);
+        if self.at(&TokenKind::Let) {
+            let message = "the variable of this `for` has to change";
+            let error = Diagnostic::error(self.peek().span, message);
+            self.diagnostics.push(error.with_help("use `var`"));
+        }
+        if is_declared {
+            first.push(self.declaration(true)?);
+        }
+        while !self.at(&TokenKind::Semicolon) {
+            if !first.is_empty() {
+                self.expect(&TokenKind::Comma)?;
+            }
+            let has_type = self.tokens[self.pos + 1].kind == TokenKind::Colon;
+            first.push(if is_declared || has_type {
+                self.pos -= 1;
+                self.declaration(true)?
+            } else {
+                self.assignment_or_expression()?
+            });
+        }
+        self.expect(&TokenKind::Semicolon)?;
+        let condition = if self.at(&TokenKind::Semicolon) {
+            None
+        } else {
+            Some(self.expression()?)
+        };
+        self.expect(&TokenKind::Semicolon)?;
+        let mut step = Vec::new();
+        while !matches!(self.peek().kind, TokenKind::LBrace | TokenKind::RParen) {
+            if !step.is_empty() {
+                self.expect(&TokenKind::Comma)?;
+            }
+            step.push(self.assignment_or_expression()?);
+        }
+        if has_parens {
+            self.expect(&TokenKind::RParen)?;
+        }
+        Ok(Stmt::ForSteps {
+            first,
+            condition,
+            step,
+            body: self.block()?,
+        })
+    }
+
+    /// Whether `++` or `--` comes next, and nothing after it that it could be a part of.
+    fn at_increment(&self) -> bool {
+        let [first, second, after, ..] = &self.tokens[self.pos..] else {
+            return false;
+        };
+        let is_pair = matches!(
+            (&first.kind, &second.kind),
+            (TokenKind::Plus, TokenKind::Plus) | (TokenKind::Minus, TokenKind::Minus)
+        );
+        let ends = matches!(
+            after.kind,
+            TokenKind::Semicolon
+                | TokenKind::Comma
+                | TokenKind::LBrace
+                | TokenKind::RBrace
+                | TokenKind::RParen
+                | TokenKind::Eof
+        );
+        !self.is_high()
+            && is_pair
+            && !first.newline_before
+            && first.span.end == second.span.start
+            && (after.newline_before || ends)
+    }
+
+    /// The operator of an assignment that comes next, and how many tokens it has.
+    fn assignment(&self) -> Option<(Option<BinaryOp>, usize)> {
+        let token = self.peek();
+        if token.newline_before {
+            return None;
+        }
+        if let Some(next) = self.tokens.get(self.pos + 1) {
+            let shift = match (&token.kind, &next.kind) {
+                (TokenKind::Lt, TokenKind::LtEq) => Some(BinaryOp::ShiftLeft),
+                (TokenKind::Gt, TokenKind::GtEq) => Some(BinaryOp::ShiftRight),
+                _ => None,
+            };
+            if shift.is_some() && token.span.end == next.span.start {
+                return Some((shift, 2));
+            }
+        }
+        assignment_operator(token).map(|op| (op, 1))
+    }
+
+    /// The binary operator that comes next, how tight it binds, and how many tokens it has.
+    fn binary_operator(&self) -> Option<(BinaryOp, u8, usize)> {
+        let token = self.peek();
+        if let Some(next) = self.tokens.get(self.pos + 1) {
+            if token.span.end == next.span.start {
+                match (&token.kind, &next.kind) {
+                    (TokenKind::Lt, TokenKind::Lt) => return Some((BinaryOp::ShiftLeft, 7, 2)),
+                    (TokenKind::Gt, TokenKind::Gt) => return Some((BinaryOp::ShiftRight, 7, 2)),
+                    (TokenKind::Lt, TokenKind::LtEq) | (TokenKind::Gt, TokenKind::GtEq) => {
+                        return None;
+                    }
+                    _ => {}
+                }
+            }
+        }
+        binary_op(&token.kind).map(|(op, power)| (op, power, 1))
+    }
+
+    /// Parses the rest of `a, b = b, a`, after the first variable.
+    fn together(&mut self, first: Place) -> Parse<Stmt> {
+        let comma = self.peek().span;
+        let only_high = Diagnostic::error(
+            comma,
+            "several variables get values at once only in high-level files",
+        )
+        .with_help("write one assignment for each");
+        let mut targets = vec![first];
+        while self.eat(&TokenKind::Comma) {
+            let starts_with_name = matches!(self.peek().kind, TokenKind::Ident(_));
+            targets.push(assigned(self.expression()?, starts_with_name)?);
+        }
+        if !matches!(assignment_operator(self.peek()), Some(None)) {
+            return Err(self.unexpected("`=` after the variables"));
+        }
+        self.bump();
+        let mut values = vec![self.expression()?];
+        if !self.is_high() && self.at(&TokenKind::Comma) {
+            return Err(only_high);
+        }
+        while self.eat(&TokenKind::Comma) {
+            values.push(self.expression()?);
+        }
+        if let ([_], None) = (values.as_slice(), literal_of(&values[0])) {
+            let parts = targets.into_iter().enumerate();
+            let parts = parts.map(|(index, target)| Stmt::Assign {
+                op: None,
+                value: part(index, target.variable.span),
+                target,
+            });
+            return Ok(Stmt::Unpack {
+                parts: parts.collect(),
+                value: values.remove(0),
+                is_loop: false,
+            });
+        }
+        if targets.len() != values.len() {
+            let span = values[0].span.to(values[values.len() - 1].span);
+            let (wanted, found) = (targets.len(), values.len());
+            let noun = if found == 1 { "value" } else { "values" };
+            return Err(
+                Diagnostic::error(span, format!("{wanted} variables, but {found} {noun}"))
+                    .with_help("give each variable its own value, as in `a, b = 0, 1`"),
+            );
+        }
+        let pairs = targets.into_iter().zip(values);
+        Ok(Stmt::Together(
+            pairs
+                .map(|(target, value)| Stmt::Assign {
+                    target,
+                    op: None,
+                    value,
+                })
+                .collect(),
+        ))
+    }
+
     fn assignment_or_expression(&mut self) -> Parse<Stmt> {
         let starts_with_name = matches!(self.peek().kind, TokenKind::Ident(_));
         let expr = self.expression()?;
+        if self.at_increment() {
+            let sign = self.bump();
+            let (op, span) = match sign.kind {
+                TokenKind::Plus => (BinaryOp::Add, sign.span),
+                _ => (BinaryOp::Sub, sign.span),
+            };
+            let end = self.bump().span;
+            return Ok(Stmt::Assign {
+                target: assigned(expr, starts_with_name)?,
+                op: Some(op),
+                value: Expr {
+                    kind: ExprKind::Int(1),
+                    span: span.to(end),
+                },
+            });
+        }
         let is_typed = self.is_high() && self.at(&TokenKind::Colon) && !self.peek().newline_before;
         if let (true, ExprKind::Name(text)) = (is_typed, &expr.kind) {
             let name = Name {
@@ -1345,7 +2073,11 @@ impl<'a> Parser<'a> {
                 span: expr.span,
             };
             self.bump();
-            let ty = Some(self.type_ref()?);
+            let ty = self.type_ref()?;
+            if self.peek().newline_before {
+                return Ok(Stmt::Declare { name, ty });
+            }
+            let ty = Some(ty);
             self.expect(&TokenKind::Assign)?;
             return Ok(Stmt::Let {
                 name,
@@ -1354,42 +2086,75 @@ impl<'a> Parser<'a> {
                 value: self.expression()?,
             });
         }
-        let Some(op) = assignment_operator(self.peek()) else {
+        // At the other levels, a comma also ends a case of a `match`.
+        let is_second = |tokens: &[Token]| {
+            matches!(
+                tokens,
+                [_, name, equals, ..]
+                    if matches!(name.kind, TokenKind::Ident(_)) && equals.kind == TokenKind::Assign
+            )
+        };
+        if self.at(&TokenKind::Comma)
+            && !self.peek().newline_before
+            && (self.is_high() || is_second(&self.tokens[self.pos..]))
+        {
+            let first = assigned(expr, starts_with_name)?;
+            return self.together(first);
+        }
+        let Some((op, length)) = self.assignment() else {
             return Ok(Stmt::Expr(expr));
         };
-        let span = expr.span;
-        // Parentheses are only of use around `*p`, as in `(*p).x`.
-        let has_pointer = |target: &Place| {
-            let mut steps = target.steps.iter();
-            steps.any(|step| matches!(step, Step::Deref(_)))
+        let target = assigned(expr, starts_with_name)?;
+        self.pos += length;
+        let value = if op.is_none() {
+            self.values()?
+        } else {
+            self.expression()?
         };
-        let target = place(expr).filter(|target| starts_with_name || has_pointer(target));
-        let Some(target) = target else {
-            return Err(Diagnostic::error(
-                span,
-                "only a variable or a part of it can be assigned to",
-            ));
-        };
-        self.bump();
-        Ok(Stmt::Assign {
-            target,
-            op,
-            value: self.expression()?,
-        })
+        Ok(Stmt::Assign { target, op, value })
     }
 
     /// Parses a `for` statement.
     fn for_statement(&mut self) -> Parse<Stmt> {
         self.bump();
-        let name = self.name("a variable name")?;
+        if !self.is_high() && self.at_steps() {
+            return self.for_steps();
+        }
+        let start = self.peek().span;
+        let mut names = vec![self.target()?];
+        while self.eat(&TokenKind::Comma) {
+            names.push(self.target()?);
+        }
+        if names.len() > 2 {
+            let span = start.to(self.tokens[self.pos - 1].span);
+            if !self.is_high() {
+                let message = "a `for` has one or two variables";
+                return Err(Diagnostic::error(span, message)
+                    .with_help("to take tuples apart, write `for (a, b, c) in items`"));
+            }
+            fits_tuple(names.len(), span)?;
+            names = vec![Target::Tuple(names, span)];
+        }
+        let mut unpacks = Vec::new();
+        let mut names = names.into_iter();
+        let mut next = || Some(self.named(names.next()?, &mut unpacks));
+        let (Some(name), second) = (next(), next()) else {
+            unreachable!("there is at least one");
+        };
+        if self.is_high() && self.at(&TokenKind::Assign) {
+            return Err(self
+                .unexpected("`in`")
+                .with_help(format!("to count, write `for {} in range(10)`", name.text)));
+        }
         self.expect(&TokenKind::In)?;
         let start = self.head()?;
         let inclusive = self.at(&TokenKind::DotDotEq);
-        if !inclusive && !self.at(&TokenKind::DotDot) {
+        if second.is_some() || !inclusive && !self.at(&TokenKind::DotDot) {
             return Ok(Stmt::ForEach {
                 name,
+                second,
                 list: start,
-                body: self.block()?,
+                body: self.unpacking_block(unpacks)?,
             });
         }
         self.bump();
@@ -1398,8 +2163,79 @@ impl<'a> Parser<'a> {
             start,
             end: self.expression()?,
             inclusive,
-            body: self.block()?,
+            body: self.unpacking_block(unpacks)?,
         })
+    }
+
+    fn unpacking_block(&mut self, mut statements: Vec<Stmt>) -> Parse<Block> {
+        let mut body = self.block()?;
+        statements.append(&mut body.statements);
+        body.statements = statements;
+        Ok(body)
+    }
+
+    /// Parses a name, or `(a, b)` for the values of a tuple.
+    fn target(&mut self) -> Parse<Target> {
+        if !self.at(&TokenKind::LParen) {
+            return Ok(Target::Name(self.name("a variable name")?));
+        }
+        let start = self.bump().span;
+        if self.nesting == MAX_NESTING {
+            return Err(too_complex(start));
+        }
+        self.nesting += 1;
+        let parts = self.list_after(Vec::new(), Self::target)?;
+        self.nesting -= 1;
+        let span = start.to(self.tokens[self.pos - 1].span);
+        fits_tuple(parts.len(), span)?;
+        Ok(Target::Tuple(parts, span))
+    }
+
+    /// The variable for a pattern. For a tuple it is one that the program cannot name, and
+    /// `unpacks` gets the statements that take it apart.
+    fn named(&self, pattern: Target, unpacks: &mut Vec<Stmt>) -> Name {
+        let (parts, span) = match pattern {
+            Target::Name(name) => return name,
+            Target::Tuple(parts, span) => (parts, span),
+        };
+        let hidden = |span: Span| Name {
+            text: format!(" {}", span.start),
+            span,
+        };
+        let mut inner = Vec::new();
+        let names = parts.into_iter().map(|part| self.named(part, &mut inner));
+        let names: Vec<_> = names.collect();
+        let parts = names.into_iter().enumerate().map(|(index, name)| {
+            let value = part(index, name.span);
+            if self.is_high() {
+                let target = Place {
+                    variable: name,
+                    steps: Vec::new(),
+                };
+                return Stmt::Assign {
+                    target,
+                    op: None,
+                    value,
+                };
+            }
+            Stmt::Let {
+                name,
+                mutable: false,
+                ty: None,
+                value,
+            }
+        });
+        let name = hidden(span);
+        unpacks.push(Stmt::Unpack {
+            parts: parts.collect(),
+            value: Expr {
+                kind: ExprKind::Name(name.text.clone()),
+                span,
+            },
+            is_loop: true,
+        });
+        unpacks.append(&mut inner);
+        name
     }
 
     /// Checks that a statement or declaration may end here.
@@ -1481,6 +2317,9 @@ impl<'a> Parser<'a> {
                 TokenKind::Fn
                 | TokenKind::Struct
                 | TokenKind::Enum
+                | TokenKind::Interface
+                | TokenKind::Class
+                | TokenKind::Abstract
                 | TokenKind::Public
                 | TokenKind::Private
                 | TokenKind::Extern
@@ -1503,7 +2342,79 @@ impl<'a> Parser<'a> {
         self.nesting = 0;
         self.operators = 0;
         self.parens = 0;
-        self.expr(0)
+        self.whole_expr()
+    }
+
+    /// Parses an expression with the `if` and `else` that may follow it.
+    fn whole_expr(&mut self) -> Parse<Expr> {
+        let value = self.expr(0)?;
+        if self.continues_with(&TokenKind::If) {
+            // On its own, so that nested expressions without it take less stack.
+            return self.conditional(value);
+        }
+        Ok(value)
+    }
+
+    fn conditional(&mut self, value: Expr) -> Parse<Expr> {
+        self.operators += 1;
+        if self.operators > MAX_OPERATORS {
+            return Err(too_complex(self.peek().span));
+        }
+        self.bump();
+        let condition = self.expr(0)?;
+        if !self.continues_with(&TokenKind::Else) {
+            return Err(self.unexpected("`else`").with_help(
+                "a value chosen with `if` needs one for both cases, as in `a if ready else b`",
+            ));
+        }
+        self.bump();
+        let otherwise = self.whole_expr()?;
+        Ok(Expr {
+            span: value.span.to(otherwise.span),
+            kind: ExprKind::Conditional {
+                condition: Box::new(condition),
+                value: Box::new(value),
+                otherwise: Box::new(otherwise),
+            },
+        })
+    }
+
+    /// Parses what follows the value in `[value for x in items if condition]`.
+    fn clauses(&mut self) -> Parse<Vec<Clause>> {
+        let mut clauses = Vec::new();
+        while self.eat(&TokenKind::For) {
+            self.operators += 1;
+            if self.operators > MAX_OPERATORS {
+                return Err(too_complex(self.peek().span));
+            }
+            let name = self.name("a variable name")?;
+            let second = if self.eat(&TokenKind::Comma) {
+                Some(self.name("a variable name")?)
+            } else {
+                None
+            };
+            self.expect(&TokenKind::In)?;
+            let list = self.expr(0)?;
+            let end = match self.peek().kind {
+                TokenKind::DotDot | TokenKind::DotDotEq => {
+                    let is_inclusive = self.bump().kind == TokenKind::DotDotEq;
+                    Some((self.expr(0)?, is_inclusive))
+                }
+                _ => None,
+            };
+            let mut conditions = Vec::new();
+            while self.eat(&TokenKind::If) {
+                conditions.push(self.expr(0)?);
+            }
+            clauses.push(Clause {
+                name,
+                second,
+                list,
+                end,
+                conditions,
+            });
+        }
+        Ok(clauses)
     }
 
     /// Parses `not` and its operand, which reaches to the next `and` or `or`.
@@ -1537,21 +2448,27 @@ impl<'a> Parser<'a> {
             if token.newline_before && self.parens == 0 {
                 return Ok(lhs);
             }
-            let Some((op, power)) = binary_op(&token.kind) else {
+            let is_not_in =
+                token.kind == TokenKind::Not && self.tokens[self.pos + 1].kind == TokenKind::In;
+            let is_in = self.is_high() && (is_not_in || token.kind == TokenKind::In);
+            if self.at_increment() {
+                return Ok(lhs);
+            }
+            let operator = self.binary_operator();
+            let Some((op, power, length)) = operator.or(is_in.then_some(IS_IN)) else {
                 return Ok(lhs);
             };
             if power < min {
                 return Ok(lhs);
             }
+            if power == COMPARISON && after_comparison && self.is_high() && !is_in {
+                if let Some(chained) = self.chain(&mut lhs, op, length)? {
+                    lhs = chained;
+                    continue;
+                }
+            }
             if power == COMPARISON && after_comparison {
-                return Err(Diagnostic::error(
-                    token.span,
-                    "comparison operators cannot be chained",
-                )
-                .with_help(format!(
-                    "group them with parentheses or join them with {}",
-                    if self.is_high() { "`and`" } else { "`&&`" }
-                )));
+                return Err(self.not_a_chain());
             }
             after_comparison = power == COMPARISON;
 
@@ -1559,17 +2476,45 @@ impl<'a> Parser<'a> {
             if self.operators > MAX_OPERATORS {
                 return Err(too_complex(token.span));
             }
-            self.bump();
+            let operator = token.span;
+            self.pos += if is_not_in { 2 } else { length };
             let rhs = self.expr(power + 1)?;
-            lhs = Expr {
-                span: lhs.span.to(rhs.span),
-                kind: ExprKind::Binary {
-                    op,
-                    lhs: Box::new(lhs),
-                    rhs: Box::new(rhs),
-                },
+            lhs = if is_in {
+                is_in_list(lhs, rhs, operator, is_not_in)
+            } else {
+                binary(op, lhs, rhs)
             };
         }
+    }
+
+    fn not_a_chain(&self) -> Diagnostic {
+        Diagnostic::error(self.peek().span, "comparison operators cannot be chained").with_help(
+            format!(
+                "group them with parentheses or join them with {}",
+                if self.is_high() { "`and`" } else { "`&&`" }
+            ),
+        )
+    }
+
+    /// Adds a comparison to the one before, as in `0 <= x < 10`.
+    fn chain(&mut self, before: &mut Expr, op: BinaryOp, length: usize) -> Parse<Option<Expr>> {
+        let span = before.span;
+        let (first, mut rest) = match &before.kind {
+            ExprKind::Binary { op, lhs, rhs } => (lhs.clone(), vec![(*op, (**rhs).clone())]),
+            ExprKind::Chain { first, rest } => (first.clone(), rest.clone()),
+            // After `in`.
+            _ => return Ok(None),
+        };
+        self.operators += 1;
+        if self.operators > MAX_OPERATORS {
+            return Err(too_complex(self.peek().span));
+        }
+        self.pos += length;
+        rest.push((op, self.expr(COMPARISON + 1)?));
+        Ok(Some(Expr {
+            span: span.to(self.tokens[self.pos - 1].span),
+            kind: ExprKind::Chain { first, rest },
+        }))
     }
 
     /// Parses an operand with the `as` conversions after it, which bind tighter than
@@ -1632,6 +2577,7 @@ impl<'a> Parser<'a> {
             TokenKind::Bang => Some(UnaryOp::Not),
             TokenKind::Star => Some(UnaryOp::Deref),
             TokenKind::Amp => Some(UnaryOp::Address),
+            TokenKind::Tilde => Some(UnaryOp::Flip),
             _ => None,
         };
         if matches!(op, Some(UnaryOp::Deref | UnaryOp::Address)) {
@@ -1649,10 +2595,28 @@ impl<'a> Parser<'a> {
                     },
                 }
             }
-            None => self.postfix()?,
+            None => {
+                let base = self.postfix()?;
+                if self.at_power() {
+                    self.pos += 2;
+                    // `2 ** 3 ** 2` is `2 ** (3 ** 2)`, and `-2 ** 2` is `-(2 ** 2)`.
+                    let exponent = self.unary()?;
+                    binary(BinaryOp::Pow, base, exponent)
+                } else {
+                    base
+                }
+            }
         };
         self.nesting -= 1;
         Ok(expr)
+    }
+
+    /// Whether `**` comes next. At the low level, it follows pointers.
+    fn at_power(&self) -> bool {
+        self.level != Level::Low
+            && self.continues_with(&TokenKind::Star)
+            && self.tokens[self.pos + 1].kind == TokenKind::Star
+            && self.peek().span.end == self.tokens[self.pos + 1].span.start
     }
 
     fn template(&mut self) -> Parse<Expr> {
@@ -1676,7 +2640,7 @@ impl<'a> Parser<'a> {
                     span,
                 });
             }
-            parts.push(TemplatePart::Value(self.expr(0)?));
+            parts.push(TemplatePart::Value(self.whole_expr()?));
         }
     }
 
@@ -1692,16 +2656,19 @@ impl<'a> Parser<'a> {
             }
             TokenKind::True => ExprKind::Bool(true),
             TokenKind::False => ExprKind::Bool(false),
-            TokenKind::Null => {
-                self.low_only(token.span, "`null` exists")?;
-                ExprKind::Null
-            }
+            TokenKind::Null => ExprKind::Null,
             TokenKind::StrStart(_) => return self.template(),
             TokenKind::Ident(_) => return self.name_or_call(),
             TokenKind::LParen => {
                 self.bump();
                 self.parens += 1;
-                let inner = self.expr(0)?;
+                let inner = self.whole_expr()?;
+                if self.at(&TokenKind::Comma) {
+                    let values = self.list_after(vec![inner], Self::whole_expr)?;
+                    self.parens -= 1;
+                    let span = token.span.to(self.tokens[self.pos - 1].span);
+                    return tuple(values).map(|value| Expr { span, ..value });
+                }
                 let close = self.expect(&TokenKind::RParen)?;
                 self.parens -= 1;
                 return Ok(Expr {
@@ -1763,10 +2730,15 @@ impl<'a> Parser<'a> {
             let is_index = self.bump().kind == TokenKind::LBracket;
             if is_index {
                 expr = self.index(expr)?;
+                if self.continues_with(&TokenKind::LParen) {
+                    if let Some((path, callee, types)) = callee_with_types(&expr) {
+                        expr = self.call_with(path, callee, types)?;
+                    }
+                }
                 continue;
             }
             let name = self.name("a name")?;
-            if self.level == Level::Low && name.text == "parse" && self.at(&TokenKind::Colon) {
+            if !self.is_high() && name.text == "parse" && self.at(&TokenKind::Colon) {
                 expr = self.parse_call(expr)?;
                 continue;
             }
@@ -1800,21 +2772,49 @@ impl<'a> Parser<'a> {
     /// Parses an index or slice, after its `[`.
     fn index(&mut self, base: Expr) -> Parse<Expr> {
         self.parens += 1;
+        if let Some(types) = self.types_in_brackets() {
+            let close = self.expect(&TokenKind::RBracket)?.span;
+            self.parens -= 1;
+            let index = Expr {
+                span: types[0].name.span,
+                kind: ExprKind::Types(types),
+            };
+            return Ok(Expr {
+                span: base.span.to(close),
+                kind: ExprKind::Index {
+                    base: Box::new(base),
+                    index: Box::new(index),
+                },
+            });
+        }
         let start = if self.at_slice() {
             None
         } else {
-            Some(Box::new(self.expr(0)?))
+            Some(Box::new(self.whole_expr()?))
         };
         let base = Box::new(base);
         let start_span = base.span;
         let kind = if self.at_slice() {
             self.bump();
-            let end = if self.at(&TokenKind::RBracket) {
+            let is_end = |parser: &Self| {
+                parser.at(&TokenKind::RBracket) || parser.is_high() && parser.at(&TokenKind::Colon)
+            };
+            let end = if is_end(self) {
                 None
             } else {
-                Some(Box::new(self.expr(0)?))
+                Some(Box::new(self.whole_expr()?))
             };
-            ExprKind::Slice { base, start, end }
+            let step = if self.is_high() && self.eat(&TokenKind::Colon) && !is_end(self) {
+                Some(Box::new(self.whole_expr()?))
+            } else {
+                None
+            };
+            ExprKind::Slice {
+                base,
+                start,
+                end,
+                step,
+            }
         } else {
             let index = start.expect("only a slice may have no start");
             ExprKind::Index { base, index }
@@ -1825,6 +2825,27 @@ impl<'a> Parser<'a> {
             span: start_span.to(close.span),
             kind,
         })
+    }
+
+    /// Parses the types before a `]` if they cannot be an index: several, or one such as
+    /// `[]u8`. Otherwise, nothing is consumed. `(a, b)` can be the key of a map.
+    fn types_in_brackets(&mut self) -> Option<Vec<TypeRef>> {
+        let (pos, nesting, errors) = (self.pos, self.nesting, self.diagnostics.len());
+        let mut types = Vec::new();
+        while let Ok(ty) = self.type_ref() {
+            types.push(ty);
+            if !self.eat(&TokenKind::Comma) {
+                break;
+            }
+        }
+        let is_index = types.len() == 1 && can_be_value(&types[0]);
+        if !types.is_empty() && !is_index && self.at(&TokenKind::RBracket) {
+            return Some(types);
+        }
+        self.pos = pos;
+        self.nesting = nesting;
+        self.diagnostics.truncate(errors);
+        None
     }
 
     /// Whether the ends of a slice are separated here. High-level files may write
@@ -1844,7 +2865,6 @@ impl<'a> Parser<'a> {
 
     /// Parses the types and arguments of a call, from its `::` or `(`.
     fn call(&mut self, path: Vec<Name>, callee: Name) -> Parse<Expr> {
-        let start = path.first().map_or(callee.span, |first| first.span);
         let mut types = Vec::new();
         if self.at_type_arguments() {
             self.pos += 3;
@@ -1854,6 +2874,12 @@ impl<'a> Parser<'a> {
                 return Err(self.unexpected("`(`"));
             }
         }
+        self.call_with(path, callee, types)
+    }
+
+    /// Parses the arguments of a call.
+    fn call_with(&mut self, path: Vec<Name>, callee: Name, types: Vec<TypeRef>) -> Parse<Expr> {
+        let start = path.first().map_or(callee.span, |first| first.span);
         let (args, end) = self.arguments()?;
         Ok(Expr {
             span: start.to(end),
@@ -1872,7 +2898,23 @@ impl<'a> Parser<'a> {
         self.parens += 1;
         let mut elements = Vec::new();
         while !self.at(&TokenKind::RBracket) {
-            elements.push(self.expr(0)?);
+            elements.push(self.whole_expr()?);
+            if elements.len() == 1 && self.at(&TokenKind::For) {
+                let clauses = self.clauses()?;
+                if !self.at(&TokenKind::RBracket) {
+                    return Err(self.unexpected("`for`, `if` or `]`"));
+                }
+                let close = self.bump().span;
+                self.parens -= 1;
+                return Ok(Expr {
+                    span: open.to(close),
+                    kind: ExprKind::Comprehension {
+                        key: None,
+                        value: Box::new(elements.remove(0)),
+                        clauses,
+                    },
+                });
+            }
             if elements.len() == 1 && self.at(&TokenKind::Semicolon) {
                 let semicolon = self.bump().span;
                 let allowed = self.low_only(semicolon, "arrays exist");
@@ -1909,11 +2951,27 @@ impl<'a> Parser<'a> {
         self.parens += 1;
         let (mut keys, mut values) = (Vec::new(), Vec::new());
         while !self.at(&TokenKind::RBrace) {
-            keys.push(self.expr(0)?);
+            keys.push(self.whole_expr()?);
             if !self.eat(&TokenKind::Colon) {
                 return Err(self.unexpected("`:` and the value of this key"));
             }
-            values.push(self.expr(0)?);
+            values.push(self.whole_expr()?);
+            if values.len() == 1 && self.at(&TokenKind::For) {
+                let clauses = self.clauses()?;
+                if !self.at(&TokenKind::RBrace) {
+                    return Err(self.unexpected("`for`, `if` or `}`"));
+                }
+                let close = self.bump().span;
+                self.parens -= 1;
+                return Ok(Expr {
+                    span: open.to(close),
+                    kind: ExprKind::Comprehension {
+                        key: Some(Box::new(keys.remove(0))),
+                        value: Box::new(values.remove(0)),
+                        clauses,
+                    },
+                });
+            }
             if !self.eat(&TokenKind::Comma) {
                 break;
             }
@@ -1946,7 +3004,19 @@ impl<'a> Parser<'a> {
             } else {
                 None
             };
-            let value = self.expr(0)?;
+            let mut value = self.whole_expr()?;
+            if self.at(&TokenKind::For) {
+                // `sum(x * x for x in items)`
+                let clauses = self.clauses()?;
+                value = Expr {
+                    span: value.span.to(self.tokens[self.pos - 1].span),
+                    kind: ExprKind::Comprehension {
+                        key: None,
+                        value: Box::new(value),
+                        clauses,
+                    },
+                };
+            }
             args.push(Arg { name, value });
             if !self.eat(&TokenKind::Comma) {
                 break;
@@ -1956,6 +3026,47 @@ impl<'a> Parser<'a> {
         self.parens -= 1;
         Ok((args, close.span))
     }
+}
+
+/// What a `for` gives the values of each round to.
+enum Target {
+    Name(Name),
+    Tuple(Vec<Target>, Span),
+}
+
+/// The value of a part of an `Unpack`.
+fn part(index: usize, span: Span) -> Expr {
+    Expr {
+        kind: ExprKind::Part(index),
+        span,
+    }
+}
+
+/// Whether so many values can be a tuple.
+fn fits_tuple(count: usize, span: Span) -> Parse<()> {
+    if (2..=MAX_TUPLE).contains(&count) {
+        return Ok(());
+    }
+    let message = format!("a tuple has from 2 to {MAX_TUPLE} values");
+    Err(Diagnostic::error(span, message))
+}
+
+fn tuple(values: Vec<Expr>) -> Parse<Expr> {
+    let span = values[0].span.to(values[values.len() - 1].span);
+    fits_tuple(values.len(), span)?;
+    Ok(Expr {
+        kind: ExprKind::Tuple(values),
+        span,
+    })
+}
+
+/// A value that is surely no tuple, which tells of a mistake early.
+fn literal_of(expr: &Expr) -> Option<()> {
+    matches!(
+        expr.kind,
+        ExprKind::Int(_) | ExprKind::Float(_) | ExprKind::Bool(_) | ExprKind::Str(_)
+    )
+    .then_some(())
 }
 
 /// The names in an expression such as `a` or `a.b`, if it is only one or two.
@@ -1971,6 +3082,33 @@ fn short_path(expr: &Expr) -> Option<Vec<Name>> {
             Some(path)
         }
         _ => None,
+    }
+}
+
+/// Whether what was read as a type can also be an expression.
+fn can_be_value(ty: &TypeRef) -> bool {
+    !ty.is_optional
+        && matches!(ty.shape, Shape::Named | Shape::Tuple)
+        && ty.args.iter().all(can_be_value)
+}
+
+/// What a call such as `first[int](items)` is of, from what is before its `(`: the names
+/// before the function, the function, and the types given to it.
+fn callee_with_types(expr: &Expr) -> Option<(Vec<Name>, Name, Vec<TypeRef>)> {
+    let ExprKind::Index { base, .. } = &expr.kind else {
+        return None;
+    };
+    let types = TypeRef::from_expr(expr)?.args;
+    let mut path = short_path(base)?;
+    let callee = path.pop()?;
+    Some((path, callee, types))
+}
+
+/// The type of `self` in the methods of a struct or enum.
+fn owner_type(name: &Name, types: &[Name]) -> TypeRef {
+    TypeRef {
+        args: types.iter().cloned().map(TypeRef::named).collect(),
+        ..TypeRef::named(name.clone())
     }
 }
 
@@ -2009,6 +3147,20 @@ fn place(mut expr: Expr) -> Option<Place> {
     }
 }
 
+/// What an assignment to an expression changes.
+fn assigned(expr: Expr, starts_with_name: bool) -> Parse<Place> {
+    let span = expr.span;
+    // Parentheses are only of use around `*p`, as in `(*p).x`.
+    let has_pointer = |target: &Place| {
+        let mut steps = target.steps.iter();
+        steps.any(|step| matches!(step, Step::Deref(_)))
+    };
+    let target = place(expr).filter(|target| starts_with_name || has_pointer(target));
+    target.ok_or_else(|| {
+        Diagnostic::error(span, "only a variable or a part of it can be assigned to")
+    })
+}
+
 /// Recognizes `=` and compound assignments such as `+=`, whose binary operator
 /// is returned inside. An assignment operator cannot start a line.
 fn assignment_operator(token: &Token) -> Option<Option<BinaryOp>> {
@@ -2023,12 +3175,41 @@ fn assignment_operator(token: &Token) -> Option<Option<BinaryOp>> {
         TokenKind::SlashEq => Some(BinaryOp::Div),
         TokenKind::SlashSlashEq => Some(BinaryOp::FloorDiv),
         TokenKind::PercentEq => Some(BinaryOp::Rem),
+        TokenKind::AmpEq => Some(BinaryOp::BitAnd),
+        TokenKind::PipeEq => Some(BinaryOp::BitOr),
+        TokenKind::CaretEq => Some(BinaryOp::BitXor),
         _ => return None,
     })
 }
 
 /// Binary operators and how tightly they bind. All associate to the left,
 /// except comparisons, which do not associate.
+fn binary(op: BinaryOp, lhs: Expr, rhs: Expr) -> Expr {
+    Expr {
+        span: lhs.span.to(rhs.span),
+        kind: ExprKind::Binary {
+            op,
+            lhs: Box::new(lhs),
+            rhs: Box::new(rhs),
+        },
+    }
+}
+
+/// `value in list`, or `value not in list`.
+fn is_in_list(value: Expr, list: Expr, operator: Span, is_not: bool) -> Expr {
+    let found = contains(value, list, operator);
+    if !is_not {
+        return found;
+    }
+    Expr {
+        span: found.span,
+        kind: ExprKind::Unary {
+            op: UnaryOp::Not,
+            operand: Box::new(found),
+        },
+    }
+}
+
 fn binary_op(kind: &TokenKind) -> Option<(BinaryOp, u8)> {
     Some(match kind {
         TokenKind::OrOr | TokenKind::Or => (BinaryOp::Or, 1),
@@ -2039,14 +3220,48 @@ fn binary_op(kind: &TokenKind) -> Option<(BinaryOp, u8)> {
         TokenKind::LtEq => (BinaryOp::Le, COMPARISON),
         TokenKind::Gt => (BinaryOp::Gt, COMPARISON),
         TokenKind::GtEq => (BinaryOp::Ge, COMPARISON),
-        TokenKind::Plus => (BinaryOp::Add, 4),
-        TokenKind::Minus => (BinaryOp::Sub, 4),
-        TokenKind::Star => (BinaryOp::Mul, 5),
-        TokenKind::Slash => (BinaryOp::Div, 5),
-        TokenKind::SlashSlash => (BinaryOp::FloorDiv, 5),
-        TokenKind::Percent => (BinaryOp::Rem, 5),
+        // Unlike in C, comparisons bind less tight than these, as in Python and Rust.
+        TokenKind::Pipe => (BinaryOp::BitOr, 4),
+        TokenKind::Caret => (BinaryOp::BitXor, 5),
+        TokenKind::Amp => (BinaryOp::BitAnd, 6),
+        TokenKind::Plus => (BinaryOp::Add, 8),
+        TokenKind::Minus => (BinaryOp::Sub, 8),
+        TokenKind::Star => (BinaryOp::Mul, 9),
+        TokenKind::Slash => (BinaryOp::Div, 9),
+        TokenKind::SlashSlash => (BinaryOp::FloorDiv, 9),
+        TokenKind::Percent => (BinaryOp::Rem, 9),
         _ => return None,
     })
+}
+
+/// `in`, which stands for a call. Only how tight it binds matters.
+const IS_IN: (BinaryOp, u8, usize) = (BinaryOp::Eq, COMPARISON, 1);
+
+/// `items.contains(item)`, for `item in items`.
+fn contains(item: Expr, items: Expr, operator: Span) -> Expr {
+    let span = item.span.to(items.span);
+    let name = Name {
+        text: "contains".to_string(),
+        span: operator,
+    };
+    let args = vec![Arg {
+        name: None,
+        value: item,
+    }];
+    let kind = match short_path(&items) {
+        Some(path) => ExprKind::Call {
+            path,
+            callee: name,
+            types: Vec::new(),
+            args,
+        },
+        None => ExprKind::Method {
+            base: Box::new(items),
+            name,
+            args,
+        },
+    };
+    Expr { span, kind }
 }
 
 fn misplaced_level(span: Span) -> Diagnostic {

@@ -1,0 +1,75 @@
+levelDefine: high
+
+# Fibonacci, primes, powers and other numbers.
+
+fn fib(n: int) -> int: return n if n < 2 else fib(n - 1) + fib(n - 2)
+fn fast(n: int):
+    a, b = 0, 1
+    for _ in range(n): a, b = b, a + b
+    return a
+memo: map[int, int] = {}
+fn cached(n: int) -> int:
+    if n < 2: return n
+    if n not in memo: memo[n] = cached(n - 1) + cached(n - 2)
+    return memo[n]
+println([fib(i) for i in range(10)])
+println(fast(90))
+println(cached(80))
+fn gcd(a: int, b: int):
+    while b != 0: a, b = b, a % b
+    return a
+println(gcd(48, 18))
+fn sieve(n: int):
+    is_prime = [true] * (n + 1)
+    is_prime[0] = false
+    is_prime[1] = false
+    i = 2
+    while i * i <= n:
+        if is_prime[i]:
+            for j in range(i * i, n + 1, i): is_prime[j] = false
+        i += 1
+    return [i for i in range(n + 1) if is_prime[i]]
+println(sieve(50))
+fn factorial(n: int) -> int:
+    if n <= 1: return 1
+    return n * factorial(n - 1)
+println(factorial(20))
+println(2 ** 10)
+fn power(base: int, exponent: int, modulo: int):
+    result = 1
+    base %= modulo
+    while exponent > 0:
+        if exponent & 1: result = result * base % modulo
+        base = base * base % modulo
+        exponent >>= 1
+    return result
+println(power(3, 200, 1000007))
+fn collatz(n: int):
+    steps = 0
+    while n != 1:
+        n = n // 2 if n % 2 == 0 else 3 * n + 1
+        steps += 1
+    return steps
+println(collatz(27))
+fn root(x: float):
+    guess = x
+    while abs(guess * guess - x) > 0.0000001: guess = (guess + x / guess) / 2
+    return round(guess, 4)
+println(root(2.0))
+fn digits(n: int): return sum([int(c) for c in str(n)])
+println(digits(9875))
+fn binary(n: int):
+    text = ''
+    while n > 0:
+        text = str(n % 2) + text
+        n //= 2
+    return text
+println(binary(37))
+fn hanoi(n: int, a: string, b: string, c: string) -> int:
+    if n == 0: return 0
+    return hanoi(n - 1, a, c, b) + 1 + hanoi(n - 1, c, b, a)
+println(hanoi(10, 'A', 'B', 'C'))
+row = [1]
+for i in range(6):
+    println(row)
+    row = [1] + [row[j] + row[j + 1] for j in range(len(row) - 1)] + [1]

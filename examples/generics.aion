@@ -1,0 +1,31 @@
+# One struct, one enum and a few functions for values of any type.
+
+struct Pair[A, B]:
+    left: A
+    right: B
+
+enum Maybe[T]:
+    Some(value: T)
+    None
+
+fn swap[A, B](pair: Pair[A, B]) -> Pair[B, A]:
+    return Pair(left: pair.right, right: pair.left)
+
+fn largest[T](items: list[T]) -> Maybe[T]:
+    if len(items) == 0:
+        return Maybe.None
+    best = items[0]
+    for item in items:
+        if item > best:
+            best = item
+    return Maybe.Some(best)
+
+fn show[T](name: string, found: Maybe[T]):
+    match found:
+        Some(value): println("{name}: {value}")
+        None: println("{name}: nothing")
+
+println(swap(Pair(left: "age", right: 30)))
+show("ages", largest([30, 41, 25]))
+show("prices", largest([2.5, 1.25]))
+show("empty", largest[int]([]))

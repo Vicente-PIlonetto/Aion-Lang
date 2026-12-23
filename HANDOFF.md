@@ -43,7 +43,24 @@ Recorded as ADRs, linked from `ARCHITECTURE.md`. In addition:
   keywords.
 - A function without parameter types has one version for each combination of types it is
   called with (ADR 0015). They are found together with the result types, in
-  `check/results.rs` and `check/generics.rs`.
+  `check/results.rs` and `check/generics.rs`. Methods are functions with an
+  `owner` (`check/methods.rs`), and an `any` is kept like an error.
+- So is a value of an interface. Its methods are functions made in `check/interfaces.rs`, which compare
+  that type with those in `boxed_types` and call the right method.
+- An object is a list too, with the struct of its fields alone (`Type::Class`, ADR 0036). `Deref` leads
+  from it to the fields, and never copies it. Those of the class it extends come first. A method that
+  another class replaces has a second function, made in `check/classes.rs`, which picks one.
+- What a class extends is in `bases`, by module and name, and each version finds its own `base`
+  (ADR 0044). `method_by_name` looks in both. `Param` finds the types that the creation of an object leaves out.
+- The collector in `aion_rt.c` calls the `release` of an element with `visit` set to learn what it leads to
+  (ADR 0045). So `release` must only release, apart from `aion_rt_drop`, and every reference
+  that the program holds must be counted when an object is created.
+- Releasing a value can run code of the program: the `drop` of an object (`aion_rt_drop`). So release
+  only once lists, maps and variables are in a valid state. `Expr::has_call` is true for objects made in
+  an expression, for the same reason.
+- Structs and enums that take types are a `Template`, which has a version, an ordinary struct,
+  for each combination (ADR 0032). `check/templates.rs` makes them and finds the types that calls
+  leave out. While a version is checked, `type_arguments` tells what `T` is.
 - High-level files divide as Python does (ADR 0016). There `//` is an operator, and only a
   line that starts with it is reported as a wrong comment.
 - Lists are copied when they change (ADR 0017). `check/lists.rs` checks them. In the code
@@ -90,4 +107,4 @@ Recorded as ADRs, linked from `ARCHITECTURE.md`. In addition:
 ## Next
 
 The owner wants everything up to 0.6 finished, with one pull request for each finished version.
-0.4 and 0.5 are finished; 0.6 is next. Harpia Linux will use AION later. Fuzzing is left from 0.1. See `ROADMAP.md` and `TASKS.md`.
+0.4, 0.5 and 0.6 are finished; 0.7 Runtime is next, after the pages of 0.6 on the site. Harpia Linux will use AION later. Fuzzing is left from 0.1. See `ROADMAP.md` and `TASKS.md`.

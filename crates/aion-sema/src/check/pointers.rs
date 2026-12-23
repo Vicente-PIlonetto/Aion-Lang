@@ -43,7 +43,15 @@ impl Checker<'_> {
             // The elements were checked with the type itself.
             Type::Array(id) => self.is_plain(self.arrays[id.0].0),
             Type::View(_) => true,
-            Type::String | Type::List(_) | Type::Map(_) | Type::Error | Type::Void => false,
+            Type::String
+            | Type::List(_)
+            | Type::Map(_)
+            | Type::Error
+            | Type::Any
+            | Type::Interface(_)
+            | Type::Class(_)
+            | Type::Optional(_)
+            | Type::Void => false,
         }
     }
 
@@ -100,7 +108,10 @@ impl Checker<'_> {
     pub(super) fn goes_through_pointer(&self, mut ty: Type, steps: &[StepRef]) -> bool {
         for step in steps {
             ty = match (step, ty) {
-                (_, Type::Pointer(_)) | (StepRef::Index(_), Type::View(_)) => return true,
+                (_, Type::Pointer(_) | Type::Class(_) | Type::Optional(_))
+                | (StepRef::Index(_), Type::View(_)) => {
+                    return true;
+                }
                 (StepRef::Index(_), Type::Array(id)) => self.arrays[id.0].0,
                 (StepRef::Field(name), Type::Struct(id)) => {
                     let mut fields = self.structs[id.0].fields.iter();
@@ -168,13 +179,23 @@ impl Checker<'_> {
             Some(ty @ (Type::Pointer(_) | Type::Function(_))) => {
                 return Some((hir::ExprKind::Null, ty));
             }
+            Some(Type::Class(id) | Type::Optional(id)) => {
+                return Some((hir::ExprKind::Null, Type::Optional(id)));
+            }
             Some(ty) => {
                 let ty = self.show(ty);
                 self.error(span, format!("expected `{ty}`, found `null`"));
             }
+            // The versions of the function for each type can know more.
+            None if self.current.is_none() && !self.is_low() => {}
             None => self.diagnostics.push(
-                Diagnostic::error(span, "nothing tells the type of this `null`")
-                    .with_help("write it, as in `null as *u8`"),
+                Diagnostic::error(span, "nothing tells the type of this `null`").with_help(
+                    if self.is_low() {
+                        "write it, as in `null as *u8`"
+                    } else {
+                        "write it where the variable is declared, as in `node: Node? = null`"
+                    },
+                ),
             ),
         }
         None

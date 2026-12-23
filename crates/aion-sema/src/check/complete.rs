@@ -3,9 +3,12 @@
 //! The place holds the name `MARKER`. Where checking comes across it, everything that is
 //! needed to tell what else could be there is known.
 
+use super::classes::DROP;
 use super::items::{Item, Signature};
 use super::lists::parts;
-use super::{Checker, LEN, LocalKind, Module, PRINT, PRINTLN};
+use super::objects::{INIT, OwnerKey};
+use super::templates::{Declaration, TemplateId};
+use super::{Checker, LEN, LocalKind, Module, PRINT, PRINTLN, SELF};
 use crate::hir::{StructId, Type};
 use aion_ast as ast;
 
@@ -15,7 +18,7 @@ pub const MARKER: &str = "aion__completes__this";
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Completion {
     pub label: String,
-    /// One of `variable`, `function`, `method`, `struct`, `enum`, `variant`, `field`,
+    /// One of `variable`, `function`, `method`, `struct`, `class`, `enum`, `interface`, `variant`, `field`,
     /// `module`, `type` and `keyword`.
     pub kind: &'static str,
     /// Its type or how it is declared. May be empty.
@@ -72,7 +75,7 @@ const NUMBERS: &[&str] = &[
 ];
 const SHORT_NUMBERS: &[&str] = &["int", "uint", "float"];
 
-impl Checker<'_> {
+impl<'a> Checker<'a> {
     /// Keeps what was found. A body can be checked more than once, each time with more
     /// known about it.
     fn offer(&mut self, found: Vec<Completion>) {
@@ -87,6 +90,10 @@ impl Checker<'_> {
     pub(super) fn complete_names(&mut self) {
         let mut found = Vec::new();
         for (name, binding) in &self.scope {
+            // Those of the compiler begin with a space.
+            if name.starts_with(' ') {
+                continue;
+            }
             let is_global = matches!(binding.kind, LocalKind::Global { .. });
             let ty = binding.local.map(|(_, ty)| match ty {
                 ty if is_global => self.show(self.innermost_pointee(ty)),
@@ -131,7 +138,7 @@ impl Checker<'_> {
         if let Some(module) = module {
             if let Some(target) = self.module_named(&module.text) {
                 let mut found = self.public_items(target);
-                found.retain(|item| matches!(item.kind, "struct" | "enum"));
+                found.retain(|item| matches!(item.kind, "struct" | "class" | "enum" | "interface"));
                 self.offer(found);
             }
             return;
@@ -141,7 +148,7 @@ impl Checker<'_> {
         for name in NUMBERS.iter().chain(short) {
             found.push(Completion::new(*name, "type", ""));
         }
-        for name in ["bool", "string", "void", "list", "map"] {
+        for name in ["bool", "string", "void", "any", "list", "map"] {
             found.push(Completion::new(name, "type", ""));
         }
         self.offer(found);
@@ -160,11 +167,19 @@ impl Checker<'_> {
             .items
             .iter()
             .chain(&names.imported)
-            .filter(|(_, item)| matches!(item, Item::Struct(_)))
+            .filter(|(_, item)| {
+                matches!(
+                    item,
+                    Item::Struct(_) | Item::Template(_) | Item::Interface(_)
+                )
+            })
             .map(|(name, item)| self.describe(name, *item))
             .collect();
         for item in &mut found {
             item.takes_values = None;
+        }
+        for (name, _) in &self.type_arguments {
+            found.push(Completion::new(*name, "type", ""));
         }
         for name in names.modules.keys() {
             found.push(Completion::new(*name, "module", ""));
@@ -211,6 +226,15 @@ impl Checker<'_> {
         if let Some(Item::Struct(id)) = item {
             return self.complete_variants(id);
         }
+        if let Some(Item::Template(id)) = item {
+            return self.complete_template(id);
+        }
+        if let Some(ty) = self.type_before(base) {
+            if let Some(Type::Struct(id) | Type::Class(id) | Type::Optional(id)) = ty {
+                self.complete_variants(id);
+            }
+            return;
+        }
         // The same condition as in `Checker::assignable`, which would report an error.
         let can_change = parts(base).is_some_and(|(variable, _)| {
             let binding = self.scope.get(variable.text.as_str());
@@ -230,7 +254,11 @@ impl Checker<'_> {
     /// can change.
     pub(super) fn complete_value(&mut self, ty: Type, can_change: bool) {
         match ty {
+            // The program names none of its values.
+            _ if self.is_tuple(ty) => {}
             Type::Struct(id) if self.structs[id.0].variants.is_none() => self.complete_fields(id),
+            Type::Class(id) | Type::Optional(id) => self.complete_fields(id),
+            Type::Struct(_) | Type::Interface(_) => self.complete_methods(ty),
             Type::List(id) => {
                 let element = self.lists[id.0];
                 let shown = self.show(element);
@@ -245,10 +273,15 @@ impl Checker<'_> {
                     ("remove", format!("(value: {shown})"), true),
                     ("reverse", "()".to_string(), false),
                 ];
-                if element.is_number() || element == Type::String {
+                if self.is_high() {
+                    methods.push(("count", format!("(value: {shown}) -> {index}"), true));
+                    methods.push(("index", format!("(value: {shown}) -> {index}"), true));
+                }
+                if self.is_ordered(element) {
                     methods.push(("sort", "()".to_string(), false));
                 }
-                methods.retain(|(name, ..)| can_change || matches!(*name, "contains" | "find"));
+                let reads = ["contains", "count", "find", "index"];
+                methods.retain(|(name, ..)| can_change || reads.contains(name));
                 let methods = methods.iter().map(|(name, detail, takes_values)| {
                     self.method_named(name, detail, *takes_values)
                 });
@@ -286,6 +319,27 @@ impl Checker<'_> {
                     self.complete_value(ty, can_change);
                 }
             }
+            Type::String if self.is_high() => {
+                let methods = [
+                    ("contains", "(part: string) -> bool", true),
+                    ("ends_with", "(part: string) -> bool", true),
+                    ("find", "(part: string) -> int", true),
+                    ("join", "(parts: list[string]) -> string", true),
+                    ("length", "() -> int", false),
+                    ("lower", "() -> string", false),
+                    ("replace", "(old: string, new: string) -> string", true),
+                    ("slice", "(start: int, end: int) -> string", true),
+                    ("split", "(separator: string) -> list[string]", true),
+                    ("starts_with", "(part: string) -> bool", true),
+                    ("trim", "() -> string", false),
+                    ("upper", "() -> string", false),
+                ];
+                let methods = methods.iter().map(|(name, detail, takes_values)| {
+                    self.method_named(name, detail, *takes_values)
+                });
+                let methods = methods.collect();
+                self.offer(methods);
+            }
             Type::String if self.is_low() => {
                 let detail = "parse::<T>()";
                 self.offer(vec![Completion::new("parse", "method", detail)]);
@@ -297,18 +351,92 @@ impl Checker<'_> {
     /// Offers the fields of a struct that the current module can use.
     pub(super) fn complete_fields(&mut self, id: StructId) {
         let info = &self.structs[id.0];
-        let is_own = info.module == self.module;
-        let fields = info.fields.iter().filter(|field| is_own || field.is_public);
+        let fields = info.fields.iter();
+        let fields = fields.filter(|field| self.can_use(field.access, field.owner));
         let fields = fields.map(|field| {
             let ty = field.ty.map(|ty| self.show(ty)).unwrap_or_default();
             Completion::new(&field.name.text, "field", ty)
         });
         let fields = fields.collect();
         self.offer(fields);
+        self.complete_methods(self.struct_type(id));
+    }
+
+    /// Offers the methods of a struct or enum that the current module can use.
+    fn complete_methods(&mut self, ty: Type) {
+        if let Some(base) = self.base_of(ty) {
+            self.complete_methods(base);
+        }
+        let Some(owner) = self.owner_of(ty) else {
+            return;
+        };
+        let Some(methods) = self.methods.get(&owner) else {
+            return;
+        };
+        let methods = methods.iter().filter(|(name, item)| {
+            ![DROP, INIT].contains(*name)
+                && self.function_of(**item).takes_self()
+                && self.can_use_item(**item)
+        });
+        let methods = methods.map(|(name, item)| {
+            let mut method = self.describe(name, *item);
+            method.kind = "method";
+            method
+        });
+        let methods = methods.collect();
+        self.offer(methods);
+    }
+
+    /// Offers the functions and constants of a type.
+    fn complete_type(&mut self, owner: OwnerKey<'a>) {
+        let mut current = Some(owner);
+        while let Some(owner) = current {
+            let functions = self.methods.get(&owner).into_iter().flatten();
+            let functions = functions.filter(|(_, item)| {
+                !self.function_of(**item).takes_self() && self.can_use_item(**item)
+            });
+            let mut found: Vec<_> = functions
+                .map(|(name, item)| self.describe(name, *item))
+                .collect();
+            let constants = self.constants.get(&owner).into_iter().flatten();
+            let constants = constants.filter(|found| self.can_use(found.declaration.access, owner));
+            found.extend(constants.map(|found| {
+                let ty = found.value.as_ref().map(|value| self.show(value.ty));
+                let name = &found.declaration.name.text;
+                Completion::new(name, "constant", ty.unwrap_or_default())
+            }));
+            self.offer(found);
+            current = self.base_key(owner);
+        }
+    }
+
+    /// Offers what follows the name of a type that takes types.
+    fn complete_template(&mut self, id: TemplateId) {
+        let template = &self.templates[id.0];
+        self.complete_type((template.module, &template.declaration.name().text));
+        let Declaration::Enum(declaration) = self.templates[id.0].declaration else {
+            return;
+        };
+        let variants = declaration.variants.iter().map(|variant| {
+            let name = &variant.name.text;
+            if variant.values.is_empty() {
+                return Completion::new(name, "variant", "");
+            }
+            let values = variant.values.iter();
+            let values: Vec<_> = values
+                .map(|value| format!("{}: {}", value.name.text, value.ty))
+                .collect();
+            let detail = format!("{name}({})", values.join(", "));
+            Completion::new(name, "variant", detail).called(true)
+        });
+        self.offer(variants.collect());
     }
 
     /// Offers the variants of an enum.
     pub(super) fn complete_variants(&mut self, id: StructId) {
+        if let Some(owner) = self.owner_of(self.struct_type(id)) {
+            self.complete_type(owner);
+        }
         let info = &self.structs[id.0];
         let variants = info.variants.iter().flatten().map(|variant| {
             let values: Vec<_> = info.fields[variant.values.clone()]
@@ -350,11 +478,27 @@ impl Checker<'_> {
                 (generic.body.function, &generic.signature)
             }
             Item::Memory(..) => unreachable!("described above"),
+            Item::Template(id) => {
+                let declaration = self.templates[id.0].declaration;
+                let noun = declaration.noun();
+                let types = declaration.types().iter().map(|name| name.text.as_str());
+                let types: Vec<_> = types.collect();
+                let detail = format!("{noun} {name}[{}]", types.join(", "));
+                let item = Completion::new(name, noun, detail);
+                return if noun != "enum" && noun != "interface" {
+                    item.called(true)
+                } else {
+                    item
+                };
+            }
+            Item::Interface(_) => {
+                return Completion::new(name, "interface", format!("interface {name}"));
+            }
             Item::Struct(id) => {
                 let noun = self.structs[id.0].noun();
                 let item = Completion::new(name, noun, format!("{noun} {name}"));
                 // An enum is not called itself, but its variants are.
-                return if noun == "struct" {
+                return if noun != "enum" {
                     item.called(true)
                 } else {
                     item
@@ -362,7 +506,8 @@ impl Checker<'_> {
             }
         };
         let detail = self.signature(name, function, signature);
-        Completion::new(name, "function", detail).called(!function.params.is_empty())
+        Completion::new(name, "function", detail)
+            .called(function.params.iter().any(|param| param.name.text != SELF))
     }
 
     /// How a file of this level declares a function.
@@ -372,6 +517,7 @@ impl Checker<'_> {
             .params
             .iter()
             .zip(types)
+            .filter(|(param, _)| param.name.text != SELF)
             .map(|(param, ty)| {
                 let mut shown = param.name.text.clone();
                 if let Some(ty) = ty {

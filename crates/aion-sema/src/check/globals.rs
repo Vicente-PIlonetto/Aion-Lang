@@ -1,5 +1,6 @@
-//! Variables outside functions, which low-level files have. Functions reach one through a
-//! hidden variable that holds its address.
+//! Variables outside functions. Those of low-level files have values known while compiling,
+//! and functions reach one through a hidden variable that holds its address. For the others,
+//! see `shared`.
 
 use super::{Binding, Checker, GlobalInfo, LocalKind};
 use crate::hir::{self, ExprKind, Local, LocalId, Type};
@@ -40,7 +41,8 @@ impl<'a> Checker<'a> {
                         module: checker.module,
                         name,
                         is_mutable,
-                        value,
+                        ty: value.ty,
+                        value: Some(value),
                     });
                 }
             }

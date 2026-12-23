@@ -1,0 +1,88 @@
+levelDefine: high
+
+# Problems solved from the answers of smaller ones.
+
+fn edit(a: string, b: string):
+    table = [[0] * (len(b) + 1) for _ in range(len(a) + 1)]
+    for i in range(len(a) + 1): table[i][0] = i
+    for j in range(len(b) + 1): table[0][j] = j
+    for i in range(1, len(a) + 1):
+        for j in range(1, len(b) + 1):
+            cost = 0 if a[i - 1] == b[j - 1] else 1
+            table[i][j] = min(table[i - 1][j] + 1, table[i][j - 1] + 1, table[i - 1][j - 1] + cost)
+    return table[len(a)][len(b)]
+println(edit('kitten', 'sitting'))
+fn common(a: string, b: string):
+    best = [''] * (len(b) + 1)
+    for x in a:
+        previous = best
+        for j, y in enumerate(b):
+            if x == y: best[j + 1] = previous[j] + x
+            elif len(best[j]) > len(previous[j + 1]): best[j + 1] = best[j]
+            else: best[j + 1] = previous[j + 1]
+    return best[-1]
+println(common('AGGTAB', 'GXTXAYB'))
+fn knapsack(weights: list[int], values: list[int], room: int):
+    best = [0] * (room + 1)
+    for weight, value in zip(weights, values):
+        for w in range(room, weight - 1, -1): best[w] = max(best[w], best[w - weight] + value)
+    return best[room]
+println(knapsack([1, 3, 4, 5], [1, 4, 5, 7], 7))
+fn permutations(items: list[int]) -> list[list[int]]:
+    if len(items) <= 1: return [items]
+    result = []
+    for i, first in enumerate(items):
+        for rest in permutations(items[:i] + items[i + 1:]): result.append([first] + rest)
+    return result
+println(permutations([1, 2, 3]))
+fn is_safe(queens: list[int], column: int):
+    row = len(queens)
+    for r, c in enumerate(queens):
+        if c == column or abs(c - column) == row - r: return false
+    return true
+fn count_queens(n: int, queens: list[int]) -> int:
+    if len(queens) == n: return 1
+    total = 0
+    for column in range(n):
+        if is_safe(queens, column): total += count_queens(n, queens + [column])
+    return total
+println(count_queens(6, []))
+fn coins(options: list[int], amount: int):
+    ways = [1] + [0] * amount
+    for coin in options:
+        for total in range(coin, amount + 1): ways[total] += ways[total - coin]
+    return ways[amount]
+println(coins([1, 2, 5], 11))
+fn kadane(items: list[int]):
+    best = items[0]
+    current = items[0]
+    for x in items[1:]:
+        current = max(x, current + x)
+        best = max(best, current)
+    return best
+println(kadane([-2, 1, -3, 4, -1, 2, 1, -5, 4]))
+fn multiply(a: list[list[int]], b: list[list[int]]):
+    return [[sum([a[i][k] * b[k][j] for k in range(len(b))]) for j in range(len(b[0]))] for i in range(len(a))]
+println(multiply([[1, 2], [3, 4]], [[5, 6], [7, 8]]))
+fn life(cells: list[list[int]]):
+    size = len(cells)
+    result = [[0] * size for _ in range(size)]
+    for y in range(size):
+        for x in range(size):
+            around = 0
+            for dy in [-1, 0, 1]:
+                for dx in [-1, 0, 1]:
+                    if (dx != 0 or dy != 0) and 0 <= y + dy < size and 0 <= x + dx < size:
+                        around += cells[y + dy][x + dx]
+            result[y][x] = 1 if around == 3 or (around == 2 and cells[y][x] == 1) else 0
+    return result
+for row in life([[0, 1, 0], [0, 1, 0], [0, 1, 0]]): println(row)
+fn search(items: list[int], wanted: int):
+    low, high = 0, len(items) - 1
+    while low <= high:
+        middle = (low + high) // 2
+        if items[middle] == wanted: return middle
+        if items[middle] < wanted: low = middle + 1
+        else: high = middle - 1
+    return -1
+println(search([1, 3, 5, 7, 9, 11], 7))

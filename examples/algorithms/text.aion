@@ -1,0 +1,71 @@
+levelDefine: high
+
+# Palindromes, anagrams, ciphers and searches in text.
+
+fn is_palindrome(text: string):
+    letters = [c for c in text.lower() if 'a' <= c <= 'z']
+    return letters == letters[::-1]
+println(is_palindrome('A man, a plan, a canal: Panama'))
+fn reverse(text: string):
+    result = ''
+    for c in text: result = c + result
+    return result
+println(reverse('ação'))
+fn caesar(text: string, shift: int):
+    result = ''
+    for c in text:
+        if 'a' <= c <= 'z':
+            result += chr((ord(c) - ord('a') + shift) % 26 + ord('a'))
+        else:
+            result += c
+    return result
+println(caesar('hello, world', 3))
+counts = {}
+for word in 'the cat and the dog and the bird'.split(' '):
+    counts[word] = counts.get(word, 0) + 1
+println(counts)
+fn anagrams(a: string, b: string): return sorted(list(a)) == sorted(list(b))
+println(anagrams('listen', 'silent'))
+fn balanced(text: string):
+    pairs = {')': '(', ']': '[', '\}': '\{'}
+    stack = []
+    for c in text:
+        if c in '([\{': stack.append(c)
+        elif c in ')]\}':
+            if not stack or stack.pop() != pairs[c]: return false
+    return len(stack) == 0
+println(balanced('\{[()]\}'))
+println(balanced('\{[(])\}'))
+fn roman(n: int):
+    result = ''
+    for value, letters in zip([10, 9, 5, 4, 1], ['X', 'IX', 'V', 'IV', 'I']):
+        while n >= value:
+            result += letters
+            n -= value
+    return result
+println(roman(29))
+word = 'aion'
+println(word[0].upper() + word[1:])
+println(len('ação'))
+fn vowels(text: string):
+    n = 0
+    for c in text:
+        if c in 'aeiou': n += 1
+    return n
+println(vowels('programming language'))
+fn compress(text: string):
+    result = ''
+    i = 0
+    while i < len(text):
+        j = i
+        while j < len(text) and text[j] == text[i]: j += 1
+        result += text[i] + str(j - i)
+        i = j
+    return result
+println(compress('aaabbc'))
+for i in range(1, 16):
+    if i % 15 == 0: print('FizzBuzz ')
+    elif i % 5 == 0: print('Buzz ')
+    elif i % 3 == 0: print('Fizz ')
+    else: print('{i} ')
+println('')

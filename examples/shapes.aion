@@ -1,0 +1,40 @@
+# An interface, and classes that extend each other.
+
+interface Drawn:
+    fn draw(self) -> string
+
+class Shape(Drawn):
+    name: string
+
+    fn area(self) -> float: return 0
+
+    fn draw(self) -> string:
+        return '{self.name} of {self.area()}'
+
+class Rectangle(Shape):
+    width: float
+    height: float
+
+    fn area(self): return self.width * self.height
+
+    fn grow(self, by: float):
+        self.width *= by
+        self.height *= by
+
+class Door(Rectangle):
+    is_open: bool
+
+    fn draw(self):
+        state = 'closed'
+        if self.is_open: state = 'open'
+        return super.draw() + ', ' + state
+
+door = Door(name: 'door', width: 1, height: 2, is_open: false)
+drawings: list[Drawn] = [Shape(name: 'point'), Rectangle(name: 'wall', width: 4, height: 3), door]
+
+# The list and the variable have the same door.
+door.is_open = true
+door.grow(2)
+
+for drawing in drawings:
+    println(drawing.draw())

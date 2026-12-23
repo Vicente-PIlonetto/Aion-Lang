@@ -33,6 +33,11 @@ pub enum TokenKind {
     Private,
     Struct,
     Enum,
+    Interface,
+    Protected,
+    Const,
+    Abstract,
+    Class,
     Match,
     Fn,
     Let,
@@ -85,8 +90,16 @@ pub enum TokenKind {
     LtEq,
     Gt,
     GtEq,
-    /// `&`, which gives the address of a variable.
+    /// `&`, which gives the address of a variable, or the bits that two numbers share.
     Amp,
+    AmpEq,
+    Pipe,
+    PipeEq,
+    Caret,
+    CaretEq,
+    Tilde,
+    /// `?`
+    Question,
     AndAnd,
     OrOr,
     And,
@@ -117,28 +130,20 @@ pub enum TokenKind {
 /// Keywords set aside now so that adding their features later does not break
 /// programs that used them as names.
 const RESERVED: &[&str] = &[
-    "abstract",
-    "any",
     "async",
     "await",
     "borrow",
-    "class",
     "comptime",
-    "const",
     "constructor",
     "destructor",
     "export",
     "file",
     "include",
-    "interface",
     "internal",
     "macro",
     "move",
     "never",
-    "protected",
-    "self",
     "static",
-    "super",
     "trait",
     "type",
     "union",
@@ -167,6 +172,11 @@ impl TokenKind {
             "private" => TokenKind::Private,
             "struct" => TokenKind::Struct,
             "enum" => TokenKind::Enum,
+            "interface" => TokenKind::Interface,
+            "protected" => TokenKind::Protected,
+            "const" => TokenKind::Const,
+            "abstract" => TokenKind::Abstract,
+            "class" => TokenKind::Class,
             "match" => TokenKind::Match,
             "fn" => TokenKind::Fn,
             "let" => TokenKind::Let,
@@ -216,6 +226,9 @@ impl TokenKind {
                 | TokenKind::Private
                 | TokenKind::Struct
                 | TokenKind::Enum
+                | TokenKind::Interface
+                | TokenKind::Abstract
+                | TokenKind::Class
                 | TokenKind::Fn
                 | TokenKind::Let
                 | TokenKind::Var
@@ -262,6 +275,11 @@ impl TokenKind {
             TokenKind::Private => "private",
             TokenKind::Struct => "struct",
             TokenKind::Enum => "enum",
+            TokenKind::Interface => "interface",
+            TokenKind::Protected => "protected",
+            TokenKind::Const => "const",
+            TokenKind::Abstract => "abstract",
+            TokenKind::Class => "class",
             TokenKind::Match => "match",
             TokenKind::Fn => "fn",
             TokenKind::Let => "let",
@@ -316,6 +334,13 @@ impl TokenKind {
             TokenKind::Gt => ">",
             TokenKind::GtEq => ">=",
             TokenKind::Amp => "&",
+            TokenKind::AmpEq => "&=",
+            TokenKind::Pipe => "|",
+            TokenKind::PipeEq => "|=",
+            TokenKind::Caret => "^",
+            TokenKind::CaretEq => "^=",
+            TokenKind::Tilde => "~",
+            TokenKind::Question => "?",
             TokenKind::AndAnd => "&&",
             TokenKind::OrOr => "||",
             TokenKind::And => "and",

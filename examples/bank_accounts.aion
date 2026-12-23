@@ -1,0 +1,61 @@
+levelDefine: high
+
+# Classes with a constructor, private fields, a factory and abstract methods.
+
+abstract class Account:
+    const LIMIT = 1000
+
+    owner: string
+    private balance: float = 0
+    protected log: list[string] = []
+
+    fn init(self, owner: string):
+        self.owner = owner
+
+    # What each kind of account charges for taking money out.
+    abstract fn fee(self, amount: float) -> float
+
+    fn deposit(self, amount: float):
+        if amount > Account.LIMIT:
+            raise "{self.owner} can deposit at most {Account.LIMIT} at once"
+        self.balance += amount
+        self.log.append("+{amount}")
+
+    fn withdraw(self, amount: float):
+        total = amount + self.fee(amount)
+        if total > self.balance:
+            raise "{self.owner} has only {self.balance}"
+        self.balance -= total
+        self.log.append("-{total}")
+
+    fn report(self):
+        println("{self.owner}: {self.balance}", self.log)
+
+    # A factory: it finds out which kind to create.
+    fn open(owner: string, kind: string) -> Account:
+        if kind == "savings":
+            return Savings(owner, 0.5)
+        return Checking(owner)
+
+class Checking(Account):
+    fn fee(self, amount: float): return 1.0
+
+class Savings(Account):
+    rate: float
+
+    fn init(self, owner: string, rate: float):
+        super.init(owner)
+        self.rate = rate
+
+    fn fee(self, amount: float): return amount * self.rate / 100
+
+accounts = [Account.open("Ana", "checking"), Account.open("Bia", "savings")]
+for account in accounts:
+    account.deposit(200)
+    account.withdraw(50)
+    account.report()
+
+try:
+    accounts[0].withdraw(500)
+except problem:
+    println(problem)

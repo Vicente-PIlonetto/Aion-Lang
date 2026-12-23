@@ -11,7 +11,8 @@ use aion_diagnostics::{Diagnostic, Span};
 
 impl<'a> Checker<'a> {
     pub(super) fn throw(&mut self, error: &'a ast::Expr, span: Span) -> Option<Stmt> {
-        let mut error = self.expr(error, Some(Type::String))?;
+        let error = self.expr(error, Some(Type::String))?;
+        let mut error = self.not_null(error);
         error = match (&error.kind, error.ty) {
             // What is passed on is the error, and not its text.
             (ExprKind::Local(text), Type::String) => {
@@ -27,9 +28,16 @@ impl<'a> Checker<'a> {
                 kind: ExprKind::List(vec![error]),
                 span,
             },
+            // An object is kept like an error already.
+            (_, Type::Class(id)) => Expr {
+                ty: self.list_of(Type::Struct(id)),
+                kind: ExprKind::ToAny(Box::new(error)),
+                span,
+            },
             (_, ty) => {
                 let ty = self.show(ty);
-                let message = format!("an error is a `string`, struct or enum, but this is `{ty}`");
+                let message =
+                    format!("an error is a `string`, struct, enum or object, but this is `{ty}`");
                 let mut diagnostic = Diagnostic::error(error.span, message);
                 if self.has_text(error.ty) {
                     diagnostic = diagnostic.with_help("convert it with `string(...)`");
@@ -51,12 +59,18 @@ impl<'a> Checker<'a> {
         last: Option<&'a ast::Block>,
     ) -> (Option<Stmt>, bool) {
         let mut paths = Branches::default();
+        let first = self.locals.len();
         let body = self.branch(body, &mut paths);
-        let statement = if handlers.is_empty() {
+        // An error can leave the body anywhere.
+        let release = self.release_from(first);
+        let mut statement = if handlers.is_empty() {
             Stmt::Block(body)
         } else {
             self.handlers(body, handlers, &mut paths)
         };
+        if let (Stmt::Try { handler, .. }, Some(release)) = (&mut statement, release) {
+            handler.insert(0, release);
+        }
         let Some(last) = last else {
             return (Some(statement), self.join(paths));
         };
@@ -129,33 +143,47 @@ impl<'a> Checker<'a> {
                 otherwise.get_or_insert(statements);
                 continue;
             };
-            let list = ty.map(|ty| self.list_of(ty));
+            // How the values it is for are kept. Its own type is the first.
+            let lists = match ty {
+                None => Vec::new(),
+                Some(Type::Class(id)) => {
+                    let mut classes = self.descendants(id);
+                    classes.sort_by_key(|class| *class != id);
+                    let lists = classes.into_iter();
+                    lists.map(|id| self.list_of(Type::Struct(id))).collect()
+                }
+                Some(ty) => vec![self.list_of(ty)],
+            };
+            let lists = lists.into_iter().filter_map(|list| match list {
+                Type::List(id) => Some(id),
+                _ => None,
+            });
+            let lists: Vec<ListId> = lists.collect();
             let mut statements = Vec::new();
             let block = self.handler(name, ty, &handler.body, paths, |local| {
                 if let Some(ty) = ty {
                     statements.push(Stmt::Store {
                         local,
                         path: Vec::new(),
-                        value: Expr {
-                            kind: ExprKind::ErrorValue(whole),
-                            ty,
-                            span,
-                        },
+                        value: value_of(whole, ty, span),
                     });
                 }
                 None
             });
             statements.extend(block);
-            is_wrong |= list.is_none();
-            if let Some(Type::List(id)) = list {
-                if handled.contains(&id) {
+            is_wrong |= ty.is_none();
+            if let (Some(ty), Some(first)) = (ty, lists.first()) {
+                if handled.contains(first) {
                     self.error(span, "the errors of this type are already handled above");
                 }
-                handled.push(id);
-                let condition = Expr {
-                    kind: ExprKind::IsError(whole, id),
-                    ty: Type::Bool,
-                    span,
+                handled.extend(&lists);
+                let condition = match ty {
+                    Type::Class(id) => self.is_instance(whole, id),
+                    _ => Expr {
+                        kind: ExprKind::IsError(whole, *first),
+                        ty: Type::Bool,
+                        span,
+                    },
                 };
                 branches.push((condition, statements));
             }
@@ -196,33 +224,28 @@ impl<'a> Checker<'a> {
             self.complete_errors();
             return (None, None);
         }
-        let is_type = matches!(self.item_named(&alone.text), Some(Item::Struct(_)));
+        let is_type = matches!(
+            self.item_named(&alone.text),
+            Some(Item::Struct(_) | Item::Template(_))
+        );
         // The name of a type that is misspelled would become a variable, and the handler
         // would take every error.
         if !is_type && !alone.text.starts_with(|c: char| c.is_uppercase()) {
             return (None, name);
         }
-        let ty = self.value_type(&ast::TypeRef {
-            pointers: 0,
-            shape: ast::Shape::Named,
-            params: Vec::new(),
-            module: None,
-            name: alone.clone(),
-            key: None,
-            element: None,
-        });
+        let ty = self.value_type(&ast::TypeRef::named(alone.clone()));
         (Some(self.handled_type(ty, alone.span)), None)
     }
 
     fn handled_type(&mut self, ty: Option<Type>, span: Span) -> Option<Type> {
         let ty = ty?;
-        if matches!(ty, Type::Struct(_)) {
+        if matches!(ty, Type::Struct(_) | Type::Class(_)) {
             return Some(ty);
         }
         let shown = self.show(ty);
         let keyword = if self.is_high() { "except" } else { "catch" };
         self.diagnostics.push(
-            Diagnostic::error(span, format!("`{shown}` is not a struct or enum"))
+            Diagnostic::error(span, format!("`{shown}` is not a struct, enum or class"))
                 .with_help(format!("`{keyword} error` handles every error, as a text")),
         );
         None
@@ -238,13 +261,13 @@ impl<'a> Checker<'a> {
         paths: &mut Branches<'a>,
         set: impl FnOnce(LocalId) -> Option<(LocalId, LocalId)>,
     ) -> Vec<Stmt> {
-        let is_new = name.is_some_and(|name| !self.scope.contains_key(name.text.as_str()));
+        let is_new = name.is_some_and(|name| !self.is_declared(&name.text));
         if let Some(local) = name.and_then(|name| self.declare(name, LocalKind::Error, ty)) {
             self.errors.extend(set(local));
         }
         let body = self.branch(body, paths);
         if let Some(name) = name.filter(|_| is_new) {
-            self.scope.remove(name.text.as_str());
+            self.leave(name.text.as_str());
         }
         body
     }
@@ -302,7 +325,13 @@ impl<'a> Checker<'a> {
             }
             errors.sort_by_key(|(span, ..)| span.start);
             for (span, message, is_partial) in errors {
-                let help = if is_partial { more } else { help };
+                let help = if self.bodies[index].function.is_script {
+                    "call it in a function that handles the error, such as `main`"
+                } else if is_partial {
+                    more
+                } else {
+                    help
+                };
                 let error = Diagnostic::error(span, message).with_help(help);
                 self.reported.push((function.module, error));
             }
@@ -331,6 +360,22 @@ fn read(local: LocalId, ty: Type, span: Span) -> Expr {
     }
 }
 
+/// What an error is, once its type is known.
+fn value_of(whole: LocalId, ty: Type, span: Span) -> Expr {
+    if matches!(ty, Type::Class(_)) {
+        return Expr {
+            kind: ExprKind::ToAny(Box::new(read(whole, Type::Error, span))),
+            ty,
+            span,
+        };
+    }
+    Expr {
+        kind: ExprKind::ErrorValue(whole),
+        ty,
+        span,
+    }
+}
+
 impl Failures {
     fn of(function: &Function) -> Self {
         let mut found = Self::default();
@@ -346,6 +391,14 @@ impl Failures {
 
     fn statement(&mut self, statement: &Stmt) {
         match statement {
+            Stmt::StoreAll(stores) => {
+                for (_, path, value) in stores {
+                    self.expr(value);
+                    for step in path.iter().filter_map(Step::expr) {
+                        self.expr(step);
+                    }
+                }
+            }
             Stmt::Store { path, value, .. } | Stmt::Append { path, value, .. } => {
                 self.expr(value);
                 for expr in path.iter().filter_map(Step::expr) {
@@ -367,11 +420,16 @@ impl Failures {
                 }
                 self.statements(otherwise);
             }
-            Stmt::Loop { condition, body } => {
+            Stmt::Loop {
+                condition,
+                body,
+                step,
+            } => {
                 if let Some(condition) = condition {
                     self.expr(condition);
                 }
                 self.statements(body);
+                self.statements(step);
             }
             Stmt::For {
                 start, end, body, ..
@@ -407,7 +465,12 @@ impl Failures {
                 self.statements(last);
             }
             Stmt::Block(statements) => self.statements(statements),
-            Stmt::PassOn(_) | Stmt::Break | Stmt::Continue => {}
+            Stmt::PassOn(_)
+            | Stmt::Declare(_)
+            | Stmt::Release(_)
+            | Stmt::Finished(..)
+            | Stmt::Break
+            | Stmt::Continue => {}
             Stmt::Expr(expr) => self.expr(expr),
         }
     }
@@ -417,6 +480,9 @@ impl Failures {
     }
 
     fn expr(&mut self, expr: &Expr) {
+        if let ExprKind::Do(statements, _) = &expr.kind {
+            self.statements(statements);
+        }
         for child in expr.children() {
             self.expr(child);
         }

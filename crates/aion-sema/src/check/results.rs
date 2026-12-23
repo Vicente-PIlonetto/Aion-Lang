@@ -13,6 +13,9 @@ use crate::hir::{self, FunctionId, Type};
 use aion_ast as ast;
 use aion_diagnostics::{Diagnostic, Span};
 
+/// How the errors about types that are not known begin.
+const NOTHING_TELLS: &str = "nothing tells";
+
 /// A function to check.
 #[derive(Clone, Copy)]
 pub(super) struct Body<'a> {
@@ -73,6 +76,18 @@ impl Checker<'_> {
             }
             errors.push(((body.module, body.position), found));
         }
+        // Only now are all types known whose values became values of an interface.
+        for (index, function) in result.iter_mut().enumerate() {
+            let id = FunctionId(index);
+            if self.is_made(id) {
+                *function = self.check_work(Work::Function(id));
+            }
+        }
+        self.check_drop_results();
+        let has_errors = errors.iter().any(|(_, found)| !found.is_empty());
+        if !has_errors && self.empty_lists.hidden.is_empty() {
+            errors.extend(self.untyped_shared());
+        }
         errors.sort_by_key(|(place, _)| *place);
         for ((module, _), found) in errors {
             self.reported
@@ -89,6 +104,8 @@ impl Checker<'_> {
         let has_versions = !self.generics.is_empty();
         // By function: those that need its result type.
         let mut waiting: HashMap<FunctionId, BTreeSet<Work>> = HashMap::new();
+        // Those that use a variable outside functions whose type is not known yet.
+        let mut waiting_for_shared: BTreeSet<Work> = BTreeSet::new();
         let mut stack: Vec<Work> = (0..self.generics.len())
             .map(|index| Work::Generic(GenericId(index)))
             .collect();
@@ -101,11 +118,19 @@ impl Checker<'_> {
             while let Some(work) = stack.pop() {
                 let pending = match work {
                     Work::Function(id) if self.signatures[id.0].is_pending => Some(id),
+                    Work::Function(id) if self.lacks_shared(self.bodies[id.0]) => None,
                     _ if has_versions => None,
                     _ => continue,
                 };
+                let known = self.count_shared();
                 let needed = self.try_work(work);
-                if let Some(id) = pending {
+                if self.misses_shared {
+                    waiting_for_shared.insert(work);
+                }
+                if self.count_shared() > known {
+                    stack.extend(std::mem::take(&mut waiting_for_shared));
+                }
+                if let Some(id) = pending.filter(|_| !self.misses_shared) {
                     if needed.is_empty() {
                         // Without a type here, the body has an error.
                         self.signatures[id.0].is_pending = false;
@@ -141,8 +166,20 @@ impl Checker<'_> {
                 }
             }
             self.decides_late = false;
-            if decided.is_empty() && added == self.bodies.len() {
-                return;
+            let is_done = decided.is_empty() && added == self.bodies.len();
+            if is_done && !waiting_for_shared.is_empty() {
+                // What gives those variables a value has an error.
+                self.ignores_shared = true;
+                stack.extend(std::mem::take(&mut waiting_for_shared));
+                continue;
+            }
+            if is_done {
+                // They may need versions of the methods they call.
+                self.try_dispatchers();
+                self.find_drops();
+                if added == self.bodies.len() {
+                    return;
+                }
             }
             for (id, result) in decided {
                 self.signatures[id.0].result = result;
@@ -155,10 +192,25 @@ impl Checker<'_> {
         }
     }
 
+    /// Whether the compiler makes this function up, to find out which method to call.
+    fn is_made(&self, id: FunctionId) -> bool {
+        self.dispatchers.contains_key(&id) || self.choosers.contains_key(&id)
+    }
+
+    fn try_dispatchers(&mut self) {
+        for index in 0..self.bodies.len() {
+            let id = FunctionId(index);
+            if self.is_made(id) {
+                self.try_work(Work::Function(id));
+            }
+        }
+    }
+
     /// Checks a body only for what it tells about types. Returns the functions
     /// whose result type was missing.
     fn try_work(&mut self, work: Work) -> Vec<FunctionId> {
         self.waits_for.clear();
+        self.misses_shared = false;
         self.check_work(work);
         self.diagnostics.clear();
         std::mem::take(&mut self.waits_for)
@@ -174,7 +226,20 @@ impl Checker<'_> {
             ),
         };
         let signature = signature.clone();
-        self.function(body, id, &signature)
+        let types = signature.arguments.iter().copied().map(Some);
+        let types = types.chain(std::iter::repeat(None));
+        let names = body.function.types.iter().map(|name| name.text.as_str());
+        self.type_arguments = names.zip(types).collect();
+        let hidden = self.empty_lists.hidden.len();
+        let function = self.function(body, id, &signature);
+        self.type_arguments.clear();
+        if id.is_none() && !body.function.types.is_empty() {
+            // The versions know the types that nothing tells here.
+            self.diagnostics
+                .retain(|error| !error.message.starts_with(NOTHING_TELLS));
+            self.empty_lists.hidden.truncate(hidden);
+        }
+        function
     }
 
     /// Whether the result type of the current function is left out and not found.
@@ -231,7 +296,27 @@ impl Checker<'_> {
         self.result
     }
 
+    /// Lets the current function give `null` if one of its `return` does and it leaves out its
+    /// result type.
+    pub(super) fn allow_null(&mut self, value: &ast::Expr, found: Option<Type>) {
+        if !self.is_inferred {
+            return;
+        }
+        let is_null = matches!(value.kind, ast::ExprKind::Null);
+        self.returns_null |= is_null;
+        if let (Some(Type::Class(id)), true) = (
+            self.result,
+            is_null || matches!(found, Some(Type::Optional(_))),
+        ) {
+            self.set_result(Type::Optional(id));
+        }
+    }
+
     fn set_result(&mut self, ty: Type) {
+        let ty = match ty {
+            Type::Class(id) if self.returns_null => Type::Optional(id),
+            _ => ty,
+        };
         self.result = Some(ty);
         if let Some(id) = self.current {
             let signature = &mut self.signatures[id.0];
@@ -248,7 +333,8 @@ impl Checker<'_> {
         let Some(result) = self.result.filter(|_| self.is_inferred) else {
             return;
         };
-        let Type::Struct(id) = self.innermost(result) else {
+        let (Type::Struct(id) | Type::Class(id) | Type::Optional(id)) = self.innermost(result)
+        else {
             return;
         };
         let found = &self.structs[id.0];

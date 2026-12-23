@@ -348,7 +348,7 @@ From the one that binds tightest to the loosest:
 | `a as i32` | Convert a number or a pointer |
 | `*`, `/`, `%` | Multiply, divide, remainder. Between whole numbers, `/` cuts off the fraction |
 | `+`, `-` | Add, or join strings with `std.string`, subtract |
-| `==`, `!=`, `<`, `<=`, `>`, `>=` | Compare. They cannot be chained |
+| `==`, `!=`, `<`, `<=`, `>`, `>=` | Compare numbers or strings. They cannot be chained |
 | `&&` | And |
 | `\|\|` | Or |
 

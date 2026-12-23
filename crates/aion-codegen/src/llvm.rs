@@ -1,6 +1,7 @@
 use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::fmt::Write;
+use std::ops::Range;
 
 use aion_diagnostics::{SourceFile, Span};
 use aion_sema::hir::{
@@ -32,6 +33,9 @@ declare void @aion_rt_string_retain(ptr)
 declare void @aion_rt_string_release(ptr)
 declare ptr @aion_rt_string_append(ptr, ptr)
 declare i32 @aion_rt_string_equals(ptr, ptr)
+declare i32 @aion_rt_string_compare(ptr, ptr)
+declare i64 @aion_rt_string_count(ptr)
+declare ptr @aion_rt_string_part(ptr, i64, i64)
 declare ptr @aion_rt_string_from_int(i64)
 declare ptr @aion_rt_string_from_uint(i64)
 declare ptr @aion_rt_string_from_float(double)
@@ -44,12 +48,15 @@ declare ptr @aion_rt_string_from_list(ptr)
 declare ptr @aion_rt_string_quote(ptr)
 declare void @aion_rt_list_retain(ptr)
 declare void @aion_rt_list_release(ptr)
+declare void @aion_rt_drop(ptr, i64, ptr, ptr)
+declare void @aion_rt_track(ptr)
 declare ptr @aion_rt_list_own(ptr)
 declare void @aion_rt_list_open(ptr, i64)
 declare void @aion_rt_list_close(ptr, i64)
 declare ptr @aion_rt_list_slice(ptr, i64, i64)
 declare i64 @aion_rt_list_find(ptr, ptr)
 declare i32 @aion_rt_list_equals(ptr, ptr)
+declare i32 @aion_rt_any_equals(ptr, ptr)
 declare ptr @aion_rt_list_join(ptr, ptr)
 declare void @aion_rt_list_sort(ptr)
 declare void @aion_rt_list_reverse(ptr)
@@ -65,11 +72,15 @@ declare ptr @aion_rt_map_values(ptr, ptr)
 declare i32 @aion_rt_map_equals(ptr, ptr)
 declare double @aion_rt_floor_div(double, double)
 declare double @aion_rt_floor_rem(double, double)
+declare double @aion_rt_float_power(double, double)
+declare i64 @aion_rt_power(i64, i64)
+declare i32 @aion_rt_power_fits(i64, i64)
 declare void @aion_rt_panic(ptr, i64) noreturn
 declare void @aion_rt_raised(ptr, i64)
 declare ptr @aion_rt_take_error()
 declare ptr @aion_rt_error(ptr)
 declare ptr @aion_rt_string_from_error(ptr)
+declare ptr @aion_rt_string_from_any(ptr)
 declare i64 @aion_rt_int_from_string(ptr, i64, i64, ptr, i64)
 declare double @aion_rt_float_from_string(ptr, ptr, i64)
 declare float @aion_rt_f32_from_string(ptr, ptr, i64)
@@ -135,7 +146,15 @@ pub fn generate(program: &Program, sources: &[SourceFile], target: Target) -> St
     let is_exported = |function: &&Function| function.is_exported;
     let exported = program.functions.iter().filter(is_exported);
     for (index, global) in program.globals.iter().enumerate() {
-        let value = known_value(&mut module, &global.value);
+        let Some(value) = &global.value else {
+            let (name, ty) = (global_name(program, index), llvm_type(global.ty));
+            let _ = writeln!(
+                functions,
+                "@\"{name}\" = internal global {ty} zeroinitializer"
+            );
+            continue;
+        };
+        let value = known_value(&mut module, value);
         let kind = if global.is_mutable {
             "global"
         } else {
@@ -147,7 +166,7 @@ pub fn generate(program: &Program, sources: &[SourceFile], target: Target) -> St
             functions,
             "@\"{name}\" = internal {kind} {} {value}\n\
              @\"{name}.at\" = internal constant ptr @\"{name}\"",
-            llvm_type(global.value.ty)
+            llvm_type(global.ty)
         );
     }
     let mut names: BTreeSet<_> = exported.map(|function| &function.name).collect();
@@ -157,8 +176,11 @@ pub fn generate(program: &Program, sources: &[SourceFile], target: Target) -> St
         }
         functions.push_str(&define(&mut module, index));
     }
+    if !program.starts.is_empty() || program.globals.iter().any(|global| global.value.is_none()) {
+        functions.push_str(&define_end(&mut module));
+    }
     let main = program.main.map(|main| define_main(program, main));
-    let main = main.unwrap_or_default();
+    let main = main.unwrap_or_else(|| define_start(program));
     let intrinsics: String = module.intrinsics.into_iter().collect();
     format!(
         "{PRELUDE}{structs}{intrinsics}\n{}{functions}\n{main}{}",
@@ -169,19 +191,74 @@ pub fn generate(program: &Program, sources: &[SourceFile], target: Target) -> St
 
 /// Emits the function that C starts a program with.
 fn define_main(program: &Program, main: FunctionId) -> String {
-    let main = &program.functions[main.0];
-    let call = if main.throws {
-        format!(
-            "%error = call ptr {}()\n  call void @aion_rt_unhandled(ptr %error)",
-            symbol(program, main)
-        )
-    } else {
-        format!("call void {}()", symbol(program, main))
-    };
+    let mut calls = start_calls(program, program.starts.iter().chain([&main]));
+    if program.globals.iter().any(|global| global.value.is_none()) {
+        calls.push_str("  call void @aion.end()\n");
+    }
     format!(
         "define i32 @main(i32 %count, ptr %args) {{\nentry:\n  \
-         call void @aion_rt_start(i32 %count, ptr %args)\n  {call}\n  \
+         call void @aion_rt_start(i32 %count, ptr %args)\n{calls}  \
          %status = call i32 @aion_rt_finish()\n  ret i32 %status\n}}\n"
+    )
+}
+
+/// Calls functions whose errors nothing handles.
+fn start_calls<'a>(program: &Program, functions: impl Iterator<Item = &'a FunctionId>) -> String {
+    let mut calls = String::new();
+    for (index, id) in functions.enumerate() {
+        let function = &program.functions[id.0];
+        let name = symbol(program, function);
+        let _ = if function.throws {
+            writeln!(
+                calls,
+                "  %error{index} = call ptr {name}()\n  \
+                 call void @aion_rt_unhandled(ptr %error{index})"
+            )
+        } else {
+            writeln!(calls, "  call void {name}()")
+        };
+    }
+    calls
+}
+
+/// What a library does when it is loaded, as it has no `main` that would do it.
+fn define_start(program: &Program) -> String {
+    if program.starts.is_empty() {
+        return String::new();
+    }
+    format!(
+        "@llvm.global_ctors = appending global [1 x {{ i32, ptr, ptr }}] \
+         [{{ i32, ptr, ptr }} {{ i32 65535, ptr @aion.begin, ptr null }}]\n\n\
+         define internal void @aion.begin() {{\nentry:\n{}  ret void\n}}\n",
+        start_calls(program, program.starts.iter())
+    )
+}
+
+/// Emits the function that releases what variables outside functions have, the last first.
+fn define_end(module: &mut Module) -> String {
+    let program = module.program;
+    let mut body = Body::new(module);
+    for (index, global) in program.globals.iter().enumerate().rev() {
+        if global.value.is_some() {
+            continue;
+        }
+        let name = global_name(program, index);
+        for (path, kind) in references(program, global.ty).into_iter().rev() {
+            let ty = llvm_type(global.ty);
+            let mut place = format!("getelementptr inbounds {ty}, ptr @\"{name}\", i32 0");
+            for index in &path {
+                let _ = write!(place, ", i32 {index}");
+            }
+            let slot = body.assign(&place);
+            let held = body.assign(&format!("load ptr, ptr {slot}"));
+            body.line(&format!("store ptr null, ptr {slot}"));
+            body.release(&held, kind);
+        }
+    }
+    body.line("ret void");
+    format!(
+        "\ndefine internal void @aion.end() {{\nentry:\n{}{}}}\n",
+        body.slots, body.code
     )
 }
 
@@ -218,6 +295,10 @@ fn define(module: &mut Module, index: usize) -> String {
     body.function = index;
     body.file = function.module;
     for (index, local) in function.locals.iter().enumerate() {
+        if local.global.is_some() {
+            // It outlives the function.
+            continue;
+        }
         for (path, kind) in references(body.module.program, local.ty) {
             let place = Place {
                 local: index,
@@ -231,10 +312,12 @@ fn define(module: &mut Module, index: usize) -> String {
     // optimizes. All are reserved on entry, so none is reserved repeatedly.
     for (index, local) in function.locals.iter().enumerate() {
         body.line(&match local.global {
-            Some(global) => format!(
-                "%v{index} = getelementptr i8, ptr @\"{}.at\", i64 0",
-                global_name(body.module.program, global)
-            ),
+            Some(global) => {
+                let name = global_name(body.module.program, global);
+                let is_known = body.module.program.globals[global].value.is_some();
+                let at = if is_known { ".at" } else { "" };
+                format!("%v{index} = getelementptr i8, ptr @\"{name}{at}\", i64 0")
+            }
             None => format!("%v{index} = alloca {}", llvm_type(local.ty)),
         });
     }
@@ -303,12 +386,7 @@ fn define_equality(module: &mut Module, id: StructId) -> String {
     let ty = Type::Struct(id);
     let mut body = Body::new(module);
     // The values may be as deep as memory allows.
-    let is_over = body.is_stack_over();
-    let (over, ok) = (body.label("over"), body.label("ok"));
-    body.line(&format!("br i1 {is_over}, label %{over}, label %{ok}"));
-    body.start_block(over);
-    body.panic("stack overflow while comparing two values");
-    body.start_block(ok);
+    body.check_depth("comparing two values");
     for (index, field) in fields.iter().enumerate() {
         // The first one tells the variants of an enum apart. The rest is of the same.
         let left = body.extract("%left", ty, &[index]);
@@ -334,12 +412,7 @@ fn define_text(module: &mut Module, id: StructId) -> String {
     let ty = Type::Struct(id);
     let mut body = Body::new(module);
     // The value may be as deep as memory allows.
-    let is_over = body.is_stack_over();
-    let (over, ok) = (body.label("over"), body.label("ok"));
-    body.line(&format!("br i1 {is_over}, label %{over}, label %{ok}"));
-    body.start_block(over);
-    body.panic("stack overflow while writing a value");
-    body.start_block(ok);
+    body.check_depth("writing a value");
     if data.is_enum {
         let variant = body.extract("%value", ty, &[0]);
         let mut cases = String::new();
@@ -355,7 +428,11 @@ fn define_text(module: &mut Module, id: StructId) -> String {
         let mut before = shape.name.clone();
         let mut text: Option<String> = None;
         for (at, (field, name)) in shape.fields.iter().enumerate() {
-            let _ = write!(before, "{}{name}: ", if at == 0 { "(" } else { ", " });
+            before.push_str(if at == 0 { "(" } else { ", " });
+            // Those of tuples have none.
+            if !name.is_empty() {
+                let _ = write!(before, "{name}: ");
+            }
             let start = body.module.string(&std::mem::take(&mut before));
             let value = body.extract("%value", ty, &[*field]);
             let value = body.text_of(&value, data.fields[*field], true);
@@ -388,15 +465,21 @@ fn define_text(module: &mut Module, id: StructId) -> String {
 /// `AionElement`: their size and how to retain, release, write and compare them.
 fn define_element(module: &mut Module, id: ListId) -> String {
     let ty = module.program.lists[id.0];
-    let equal = matches!(ty, Type::Struct(_) | Type::Array(_) | Type::View(_)).then_some(ty);
+    let equal = matches!(
+        ty,
+        Type::Struct(_) | Type::Array(_) | Type::View(_) | Type::Any | Type::Interface(_)
+    )
+    .then_some(ty);
     // As in `AionKind` of the runtime.
     let kind = match ty {
         Type::Int(IntType { signed: true, .. }) => 1,
         Type::Int(_) | Type::Bool | Type::Pointer(_) | Type::Function(_) => 2,
+        Type::Class(_) | Type::Optional(_) => 2,
         Type::Float(_) => 3,
         Type::String => 4,
         Type::List(_) => 5,
         Type::Map(_) => 6,
+        Type::Struct(id) if module.program.structs[id.0].is_ordered => 7,
         _ => 0,
     };
     let name = format!("@aion.list.{}", id.0);
@@ -411,6 +494,27 @@ fn define_entry(module: &mut Module, id: MapId) -> String {
     describe(module, &name, &entry, &[key, value], 0, Some(value))
 }
 
+/// Finds the numbers and strings of a tuple that is a key, and the path to each.
+fn find_key_parts(program: &Program, id: StructId, path: &str, found: &mut Vec<(String, Type)>) {
+    for (index, ty) in program.structs[id.0].fields.iter().enumerate() {
+        let path = format!("{path}, i32 {index}");
+        match ty {
+            Type::Struct(inner) => find_key_parts(program, *inner, &path, found),
+            ty => found.push((path, *ty)),
+        }
+    }
+}
+
+/// Whether a struct has the fields of the objects of a class.
+fn is_object(program: &Program, ty: Type) -> bool {
+    matches!(ty, Type::Struct(id) if program.structs[id.0].is_class)
+}
+
+/// Whether the elements of a list are the fields of objects that can lead back to themselves.
+fn is_tracked(program: &Program, types: &[Type]) -> bool {
+    matches!(types, [Type::Struct(id)] if program.structs[id.0].is_cyclic)
+}
+
 /// Emits an `AionElement` called `name`. `whole` is the LLVM type of the element, which
 /// is either a value of the only one of `types`, or a struct with one of each.
 fn describe(
@@ -422,9 +526,29 @@ fn describe(
     equal: Option<Type>,
 ) -> String {
     let mut code = String::new();
+    let drops = match types {
+        [Type::Struct(id)] => module.program.structs[id.0].drops.clone(),
+        _ => Vec::new(),
+    };
     let mut function = |module: &mut Module, purpose, emit: &dyn Fn(&mut Body, &[String])| {
         let mut body = Body::new(module);
         let mut values = Vec::new();
+        if purpose == "release" {
+            // Before the fields are read, as it can change them.
+            for found in &drops {
+                let function = &body.module.program.functions[found.function.0];
+                let depth = found.depth;
+                let name = symbol(body.module.program, function);
+                let (drop, failing) = if function.throws {
+                    ("null", name.as_str())
+                } else {
+                    (name.as_str(), "null")
+                };
+                body.line(&format!(
+                    "call void @aion_rt_drop(ptr %slot, i64 {depth}, ptr {drop}, ptr {failing})"
+                ));
+            }
+        }
         for (index, ty) in types.iter().enumerate() {
             let slot = if types.len() == 1 {
                 "%slot".to_string()
@@ -446,7 +570,7 @@ fn describe(
     };
     let mut change = ["null".to_string(), "null".to_string()];
     let has_references = |ty: &Type| !references(module.program, *ty).is_empty();
-    if types.iter().any(has_references) {
+    if types.iter().any(has_references) || !drops.is_empty() {
         change = [
             function(module, "retain", &|body, values| {
                 for (value, ty) in values.iter().zip(types) {
@@ -462,7 +586,14 @@ fn describe(
             }),
         ];
     }
+    // Unlike other types, `any` does not limit how deep a value is.
+    let is_endless = types
+        .iter()
+        .any(|ty| ty.is_boxed() || matches!(ty, Type::Class(_) | Type::Optional(_)));
     let text = function(module, "text", &|body, values| {
+        if is_endless {
+            body.check_depth("writing a value");
+        }
         let texts: Vec<_> = values
             .iter()
             .zip(types)
@@ -481,9 +612,17 @@ fn describe(
     });
     let equal = equal.map_or("null".to_string(), |ty| {
         let mut body = Body::new(module);
+        if is_endless {
+            body.check_depth("comparing two values");
+        }
         let left = body.load("%left", ty);
         let right = body.load("%right", ty);
-        let equal = body.equals(&left, &right, ty);
+        let equal = if is_object(body.module.program, ty) {
+            // Two objects are the same if their fields are at the same place.
+            body.assign("icmp eq ptr %left, %right")
+        } else {
+            body.equals(&left, &right, ty)
+        };
         let wide = body.assign(&format!("zext i1 {equal} to i32"));
         body.line(&format!("ret i32 {wide}"));
         let _ = write!(
@@ -493,7 +632,25 @@ fn describe(
         );
         format!("{name}.equal")
     });
+    let before = match types {
+        [ty] if kind == 7 => {
+            let mut body = Body::new(module);
+            let left = body.load("%left", *ty);
+            let right = body.load("%right", *ty);
+            let before = body.goes_before(&left, &right, *ty, true);
+            let wide = body.assign(&format!("zext i1 {before} to i32"));
+            body.line(&format!("ret i32 {wide}"));
+            let _ = write!(
+                code,
+                "\ndefine internal i32 {name}.before(ptr %left, ptr %right) {{\nentry:\n{}{}}}\n",
+                body.slots, body.code
+            );
+            format!("{name}.before")
+        }
+        _ => "null".to_string(),
+    };
     let [retain, release] = change;
+    let is_tracked = i32::from(is_tracked(module.program, types));
     let offset =
         |path: &str| format!("ptrtoint (ptr getelementptr ({whole}, ptr null, {path}) to i64)");
     let (key_size, value_offset) = match types {
@@ -507,11 +664,34 @@ fn describe(
         ),
         _ => ("0".to_string(), "0".to_string()),
     };
+    let mut key_parts = "null".to_string();
+    if let [Type::Struct(id), _] = types {
+        let mut parts = Vec::new();
+        find_key_parts(module.program, *id, "i32 0, i32 0", &mut parts);
+        let mut numbers = vec![format!("i64 {}", parts.len())];
+        for (path, ty) in parts {
+            numbers.push(format!("i64 {}", offset(&path)));
+            numbers.push(match ty {
+                Type::String => "i64 0".to_string(),
+                ty => format!(
+                    "i64 ptrtoint (ptr getelementptr ({}, ptr null, i64 1) to i64)",
+                    llvm_type(ty)
+                ),
+            });
+        }
+        key_parts = format!("{name}.key");
+        let _ = writeln!(
+            code,
+            "\n{key_parts} = private constant [{} x i64] [{}]",
+            numbers.len(),
+            numbers.join(", ")
+        );
+    }
     let _ = writeln!(
         code,
-        "\n{name} = private constant {{ i64, ptr, ptr, ptr, i64, ptr, i64, i64 }} {{ \
+        "\n{name} = private constant {{ i64, ptr, ptr, ptr, i64, ptr, i64, i64, ptr, i64, ptr }} {{ \
          i64 {}, ptr {retain}, ptr {release}, ptr {text}, i64 {kind}, ptr {equal}, \
-         i64 {key_size}, i64 {value_offset} }}",
+         i64 {key_size}, i64 {value_offset}, ptr {before}, i64 {is_tracked}, ptr {key_parts} }}",
         offset("i64 1")
     );
     code
@@ -564,7 +744,8 @@ fn symbol(program: &Program, function: &Function) -> String {
         let module = program.modules[function.module].trim_start_matches("std.");
         return format!("@aion_rt_{module}_{}", function.name);
     }
-    let mut name = escape(function.name.as_bytes());
+    // So that a method is not mistaken for a function of a module with the name of its struct.
+    let mut name = escape(function.name.replace('.', ":").as_bytes());
     if function.is_exported || is_foreign(function) {
         return format!("@\"{name}\"");
     }
@@ -750,6 +931,22 @@ struct Place {
     path: Vec<usize>,
 }
 
+/// Whether the way to a part leads through an object, which any call can change.
+fn has_object(mut expr: &Expr) -> bool {
+    loop {
+        expr = match &expr.kind {
+            ExprKind::Deref(base) if matches!(base.ty, Type::Class(_) | Type::Optional(_)) => {
+                return true;
+            }
+            ExprKind::Deref(base)
+            | ExprKind::Field(base, _)
+            | ExprKind::Element(base, _)
+            | ExprKind::AtKey(base, _) => base,
+            _ => return false,
+        };
+    }
+}
+
 /// A part of a variable, which may be inside lists.
 struct Part<'e> {
     local: LocalId,
@@ -815,9 +1012,11 @@ impl<'e> Part<'e> {
                     expr = base;
                 }
                 // The list has to be read before such an index changes it.
+                ExprKind::Element(base, _) if base.ty == Type::String => return None,
                 ExprKind::Element(_, index) if index.value.has_change() => return None,
                 ExprKind::Element(base, index)
-                    if matches!(base.ty, Type::Pointer(_) | Type::View(_))
+                    if (matches!(base.ty, Type::Pointer(_) | Type::View(_))
+                        || has_object(base))
                         && index.value.has_call() =>
                 {
                     return None;
@@ -827,6 +1026,7 @@ impl<'e> Part<'e> {
                     expr = base;
                 }
                 ExprKind::AtKey(_, key) if key.has_change() => return None,
+                ExprKind::AtKey(base, key) if has_object(base) && key.has_call() => return None,
                 ExprKind::AtKey(base, key) => {
                     path.push(StepRef::Key(key));
                     expr = base;
@@ -975,8 +1175,13 @@ impl<'m, 'a> Body<'m, 'a> {
         }
     }
 
-    fn loop_statement(&mut self, condition: Option<&Expr>, body: &[Stmt]) {
+    fn loop_statement(&mut self, condition: Option<&Expr>, body: &[Stmt], step: &[Stmt]) {
         let next = self.label("loop");
+        let again = if step.is_empty() {
+            next.clone()
+        } else {
+            self.label("step")
+        };
         let end = self.label("endloop");
         self.jump(&next);
         self.start_block(next.clone());
@@ -989,13 +1194,18 @@ impl<'m, 'a> Body<'m, 'a> {
 
         self.loops.push(LoopLabels {
             cleanups: self.cleanups.len(),
-            next: next.clone(),
+            next: again.clone(),
             end: end.clone(),
             has_break: false,
         });
         self.statements(body);
-        self.jump(&next);
+        self.jump(&again);
         let has_break = self.loops.pop().is_some_and(|labels| labels.has_break);
+        if !step.is_empty() {
+            self.start_block(again);
+            self.statements(step);
+            self.jump(&next);
+        }
         if condition.is_some() || has_break {
             self.start_block(end);
         }
@@ -1059,6 +1269,7 @@ impl<'m, 'a> Body<'m, 'a> {
     fn statement(&mut self, statement: &Stmt) {
         match statement {
             Stmt::Store { local, path, value } => self.store(&Part::new(*local, path), value),
+            Stmt::StoreAll(stores) => self.store_all(stores),
             Stmt::Append { local, path, value } => self.push(&Part::new(*local, path), value),
             Stmt::Return(None) => {
                 self.leave(None);
@@ -1071,7 +1282,16 @@ impl<'m, 'a> Body<'m, 'a> {
                 branches,
                 otherwise,
             } => self.if_statement(branches, otherwise),
-            Stmt::Loop { condition, body } => self.loop_statement(condition.as_ref(), body),
+            Stmt::Loop {
+                condition,
+                body,
+                step,
+            } => self.loop_statement(condition.as_ref(), body, step),
+            Stmt::Declare(local) => {
+                self.release_places(&(local.0..local.0 + 1));
+                let ty = self.module.program.functions[self.function].locals[local.0].ty;
+                self.clear(&format!("%v{}", local.0), ty);
+            }
             Stmt::For {
                 variable,
                 start,
@@ -1099,6 +1319,8 @@ impl<'m, 'a> Body<'m, 'a> {
             } => self.try_statement(body, *error, handler),
             Stmt::Finally { body, error, last } => self.finally_statement(body, *error, last),
             Stmt::Block(statements) => self.statements(statements),
+            Stmt::Release(locals) => self.release_block(locals),
+            Stmt::Finished(local, classes) => self.finished(*local, *classes),
             Stmt::Break => self.leave_loop(Exit::Break),
             Stmt::Continue => self.leave_loop(Exit::Continue),
             Stmt::Expr(expr) => {
@@ -1206,6 +1428,23 @@ impl<'m, 'a> Body<'m, 'a> {
     }
 
     /// Takes the value out of a variable, which then has no references.
+    fn finished(&mut self, local: LocalId, classes: Option<usize>) {
+        let program = self.module.program;
+        let has_drops = match program.functions[self.function].locals[local.0].ty {
+            Type::Class(id) => !program.structs[id.0].drops.is_empty(),
+            _ => false,
+        };
+        if has_drops {
+            let object = self.assign(&format!("load ptr, ptr %v{}", local.0));
+            let place = self.assign(&format!(
+                "getelementptr inbounds %aion.list, ptr {object}, i32 0, i32 2"
+            ));
+            // As the runtime reads it.
+            let kept = classes.map_or(1, |classes| -1 - classes as i64);
+            self.line(&format!("store i64 {kept}, ptr {place}"));
+        }
+    }
+
     fn take_out(&mut self, local: LocalId, ty: Type) -> String {
         let slot = format!("%v{}", local.0);
         let value = self.load(&slot, ty);
@@ -1255,8 +1494,30 @@ impl<'m, 'a> Body<'m, 'a> {
         self.terminated = true;
     }
 
+    /// Releases what the variables of a block have, which then have nothing. Without a
+    /// `drop` it makes no difference when that happens, so the function does it at its end.
+    fn release_block(&mut self, locals: &Range<usize>) {
+        let program = self.module.program;
+        if program.structs.iter().all(|found| found.drops.is_empty()) {
+            return;
+        }
+        self.release_places(locals);
+    }
+
+    fn release_places(&mut self, locals: &Range<usize>) {
+        for (place, kind) in self.references.clone().into_iter().rev() {
+            if locals.contains(&place.local) {
+                let slot = self.address(&place);
+                let held = self.assign(&format!("load ptr, ptr {slot}"));
+                self.line(&format!("store ptr null, ptr {slot}"));
+                self.release(&held, kind);
+            }
+        }
+    }
+
+    /// The last ones first, as they can depend on those before them.
     fn release_variables(&mut self) {
-        for (place, kind) in self.references.clone() {
+        for (place, kind) in self.references.clone().into_iter().rev() {
             let slot = self.address(&place);
             let held = self.assign(&format!("load ptr, ptr {slot}"));
             self.release(&held, kind);
@@ -1527,6 +1788,11 @@ impl<'m, 'a> Body<'m, 'a> {
                         "getelementptr inbounds {whole}, ptr {slot}, i32 0, i32 {index}"
                     ));
                 }
+                StepRef::Deref(span) if matches!(ty, Type::Class(_) | Type::Optional(_)) => {
+                    let object = self.assign(&format!("load ptr, ptr {slot}"));
+                    self.needs_object(&object, ty, *span);
+                    slot = self.element(&object, self.step_type(ty, step), "0");
+                }
                 StepRef::Deref(span) => slot = self.follow(&slot, *span),
                 StepRef::Index(index) if matches!(ty, Type::Pointer(_)) => {
                     let value = indexes.next().expect("each index was evaluated");
@@ -1655,6 +1921,14 @@ impl<'m, 'a> Body<'m, 'a> {
         let pointer = self.assign(&format!("load ptr, ptr {slot}"));
         self.needs_target(&pointer, span);
         pointer
+    }
+
+    /// Panics if there is no object, which only some types allow.
+    fn needs_object(&mut self, object: &str, ty: Type, span: Span) {
+        if matches!(ty, Type::Optional(_)) {
+            let is_null = self.assign(&format!("icmp eq ptr {object}, null"));
+            self.panic_if(&is_null, "the object is `null`", span);
+        }
     }
 
     fn needs_target(&mut self, pointer: &str, span: Span) {
@@ -1927,7 +2201,12 @@ impl<'m, 'a> Body<'m, 'a> {
         let start = start.map(|start| (start, self.index(start)));
         let end = end.map(|end| (end, self.index(end)));
         self.waiting.pop();
-        let length = self.length(&value);
+        let is_text = list.ty == Type::String;
+        let length = if is_text {
+            self.assign(&format!("call i64 @aion_rt_string_count(ptr {value})"))
+        } else {
+            self.length(&value)
+        };
         let first = match &start {
             Some((index, value)) => self.boundary(&length, index, value),
             None => "0".to_string(),
@@ -1939,6 +2218,13 @@ impl<'m, 'a> Body<'m, 'a> {
         if let Some((index, _)) = start.filter(|(index, _)| !index.from_end) {
             let is_backwards = self.assign(&format!("icmp ugt i64 {first}, {last}"));
             self.panic_if(&is_backwards, OUT_OF_RANGE, index.value.span);
+        }
+        if is_text {
+            let part = self.assign(&format!(
+                "call ptr @aion_rt_string_part(ptr {value}, i64 {first}, i64 {last})"
+            ));
+            self.release(&value, Reference::String);
+            return part;
         }
         self.assign(&format!(
             "call ptr @aion_rt_list_slice(ptr {value}, i64 {first}, i64 {last})"
@@ -2116,8 +2402,11 @@ impl<'m, 'a> Body<'m, 'a> {
                     .path
                     .iter()
                     .any(|step| !matches!(step, StepRef::Field(_)));
-                // `rest` could move the first string elsewhere before it is read.
-                if is_same && !(has_index && rest.has_change()) {
+                let function = &self.module.program.functions[self.function];
+                let is_shared = function.locals[part.local.0].global.is_some();
+                // `rest` could move or change the first string before it is read.
+                if is_same && !((has_index || is_shared) && (rest.has_change() || rest.has_call()))
+                {
                     // Appending to a variable hands over its own reference. If
                     // there is no other, the runtime can grow the string in place.
                     let rest = self.value(rest);
@@ -2137,6 +2426,21 @@ impl<'m, 'a> Body<'m, 'a> {
         let slot = self.locate_or_add(part, &indexes, true, true);
         self.waiting.pop();
         self.replace(&slot, &new, value.ty);
+    }
+
+    fn store_all(&mut self, stores: &[(LocalId, Vec<Step>, Expr)]) {
+        let start = self.waiting.len();
+        for (_, _, value) in stores {
+            let new = self.value(value);
+            self.hold(&new, value.ty);
+        }
+        for (local, path, _) in stores {
+            let part = Part::new(*local, path);
+            let indexes = self.indexes(&part);
+            let slot = self.locate_or_add(&part, &indexes, true, true);
+            let (new, ty) = self.waiting.remove(start);
+            self.replace(&slot, &new, ty);
+        }
     }
 
     /// Reads a part of a variable, with a new reference for each in it.
@@ -2284,6 +2588,10 @@ impl<'m, 'a> Body<'m, 'a> {
                     // Always up to date, in case an error releases the list.
                     self.set_length(&list, &(index + 1).to_string());
                 }
+                let element = [values[0].ty];
+                if is_tracked(self.module.program, &element) {
+                    self.line(&format!("call void @aion_rt_track(ptr {list})"));
+                }
                 list
             }
             ExprKind::Null => "null".to_string(),
@@ -2306,6 +2614,15 @@ impl<'m, 'a> Body<'m, 'a> {
                 return self.memory(*action, *ty, args, expr.span);
             }
             ExprKind::Address(local, path) => self.locate(&Part::new(*local, path), false),
+            ExprKind::Deref(base) if matches!(base.ty, Type::Class(_) | Type::Optional(_)) => {
+                let object = self.value(base);
+                self.needs_object(&object, base.ty, expr.span);
+                let slot = self.element(&object, expr.ty, "0");
+                let fields = self.load(&slot, expr.ty);
+                self.retain_all(&fields, expr.ty);
+                self.release(&object, Reference::List);
+                fields
+            }
             ExprKind::Deref(base) => {
                 let pointer = self.value(base);
                 self.needs_target(&pointer, expr.span);
@@ -2322,6 +2639,30 @@ impl<'m, 'a> Body<'m, 'a> {
                     element_type(self.module.program, base.ty),
                     &places,
                 )
+            }
+            ExprKind::Do(statements, value) => {
+                self.statements(statements);
+                return self.expr(value);
+            }
+            ExprKind::Element(base, index) if base.ty == Type::String => {
+                let text = self.value(base);
+                self.hold(&text, base.ty);
+                let value = self.index(index);
+                self.waiting.pop();
+                let length = self.assign(&format!("call i64 @aion_rt_string_count(ptr {text})"));
+                let start = self.position_in(&length, index, &value);
+                let end = self.assign(&format!("add i64 {start}, 1"));
+                let part = self.assign(&format!(
+                    "call ptr @aion_rt_string_part(ptr {text}, i64 {start}, i64 {end})"
+                ));
+                self.release(&text, Reference::String);
+                part
+            }
+            ExprKind::Length(text) if text.ty == Type::String => {
+                let value = self.value(text);
+                let length = self.assign(&format!("call i64 @aion_rt_string_count(ptr {value})"));
+                self.release(&value, Reference::String);
+                length
             }
             ExprKind::Element(base, index) if matches!(base.ty, Type::Pointer(_)) => {
                 let pointer = self.value(base);
@@ -2475,11 +2816,17 @@ impl<'m, 'a> Body<'m, 'a> {
                         let instruction = match op {
                             ArithOp::FloorDiv => "call double @aion_rt_floor_div(",
                             ArithOp::FloorRem => "call double @aion_rt_floor_rem(",
+                            ArithOp::Pow => "call double @aion_rt_float_power(",
                             ArithOp::Add => "fadd",
                             ArithOp::Sub => "fsub",
                             ArithOp::Mul => "fmul",
                             ArithOp::Div => "fdiv",
                             ArithOp::Rem => "frem",
+                            ArithOp::BitAnd
+                            | ArithOp::BitOr
+                            | ArithOp::BitXor
+                            | ArithOp::ShiftLeft
+                            | ArithOp::ShiftRight => unreachable!("only integers have bits"),
                         };
                         if instruction.ends_with('(') {
                             // For `f32` too: rounding the more exact result once more
@@ -2505,6 +2852,30 @@ impl<'m, 'a> Body<'m, 'a> {
                 self.hold(&lhs, ty);
                 let rhs = self.value(rhs);
                 self.waiting.pop();
+                if ty == Type::String && !matches!(op, CompareOp::Eq | CompareOp::Ne) {
+                    let order = self.assign(&format!(
+                        "call i32 @aion_rt_string_compare(ptr {lhs}, ptr {rhs})"
+                    ));
+                    self.release(&lhs, Reference::String);
+                    self.release(&rhs, Reference::String);
+                    return Some(self.compare(*op, Type::signed(32), &order, "0"));
+                }
+                let is_equality = matches!(op, CompareOp::Eq | CompareOp::Ne);
+                if let (Type::Struct(_), false) = (ty, is_equality) {
+                    // `a <= b` is the opposite of `b < a`.
+                    let is_swapped = matches!(op, CompareOp::Gt | CompareOp::Le);
+                    let mut result = if is_swapped {
+                        self.goes_before(&rhs, &lhs, ty, false)
+                    } else {
+                        self.goes_before(&lhs, &rhs, ty, false)
+                    };
+                    if matches!(op, CompareOp::Le | CompareOp::Ge) {
+                        result = self.assign(&format!("xor i1 {result}, true"));
+                    }
+                    self.release_all(&lhs, ty, None);
+                    self.release_all(&rhs, ty, None);
+                    return Some(result);
+                }
                 if matches!(
                     ty,
                     Type::String
@@ -2513,6 +2884,10 @@ impl<'m, 'a> Body<'m, 'a> {
                         | Type::Struct(_)
                         | Type::Array(_)
                         | Type::View(_)
+                        | Type::Any
+                        | Type::Interface(_)
+                        | Type::Class(_)
+                        | Type::Optional(_)
                 ) {
                     let equal = self.equals(&lhs, &rhs, ty);
                     self.release_all(&lhs, ty, None);
@@ -2589,6 +2964,13 @@ impl<'m, 'a> Body<'m, 'a> {
                 let value = self.value(operand);
                 self.text_of(&value, operand.ty, false)
             }
+            ExprKind::ToAny(list) => self.value(list),
+            ExprKind::NotNull(value) => {
+                let object = self.value(value);
+                self.needs_object(&object, value.ty, expr.span);
+                object
+            }
+            ExprKind::Take(local) => self.take_out(*local, expr.ty),
             ExprKind::ErrorValue(error) => {
                 let error = self.assign(&format!("load ptr, ptr %v{}", error.0));
                 let slot = self.assign(&format!("getelementptr %aion.list, ptr {error}, i64 1"));
@@ -2755,6 +3137,10 @@ impl<'m, 'a> Body<'m, 'a> {
                             | Type::Array(_)
                             | Type::View(_)
                             | Type::Error
+                            | Type::Any
+                            | Type::Interface(_)
+                            | Type::Class(_)
+                            | Type::Optional(_)
                     ) =>
                 {
                     operand
@@ -2786,7 +3172,11 @@ impl<'m, 'a> Body<'m, 'a> {
             ));
         }
         let (kind, argument) = self.typed_argument(value, ty);
-        self.assign(&if ty == Type::String && is_inside {
+        self.assign(&if ty.is_boxed() && is_inside
+            || matches!(ty, Type::Class(_) | Type::Optional(_))
+        {
+            format!("call ptr @aion_rt_string_from_any({argument})")
+        } else if ty == Type::String && is_inside {
             format!("call ptr @aion_rt_string_quote({argument})")
         } else {
             format!("call ptr @aion_rt_string_from_{kind}({argument})")
@@ -2822,7 +3212,9 @@ impl<'m, 'a> Body<'m, 'a> {
             Type::String => ("string", format!("ptr {value}")),
             Type::List(_) => ("list", format!("ptr {value}")),
             Type::Map(_) => ("map", format!("ptr {value}")),
-            Type::Error => ("error", format!("ptr {value}")),
+            Type::Error | Type::Any | Type::Interface(_) | Type::Class(_) | Type::Optional(_) => {
+                ("error", format!("ptr {value}"))
+            }
             Type::Pointer(_) | Type::Function(_) => ("pointer", format!("ptr {value}")),
             Type::Struct(_) | Type::Array(_) | Type::View(_) | Type::Void => {
                 unreachable!("these are turned into text first, and `void` has no values")
@@ -2906,12 +3298,77 @@ impl<'m, 'a> Body<'m, 'a> {
             Type::String => "aion_rt_string_equals".to_string(),
             Type::List(_) => "aion_rt_list_equals".to_string(),
             Type::Map(_) => "aion_rt_map_equals".to_string(),
+            Type::Any | Type::Interface(_) => "aion_rt_any_equals".to_string(),
             Type::Struct(StructId(id)) => format!("aion.equal.{id}"),
             _ => return self.compare(CompareOp::Eq, ty, left, right),
         };
         let ty = operand_type(self.module.program, ty);
         let equal = self.assign(&format!("call i32 @{name}({ty} {left}, {ty} {right})"));
         self.assign(&format!("icmp ne i32 {equal}, 0"))
+    }
+
+    /// Whether a value comes before another one. For tuples the first values that differ
+    /// decide. Takes over neither. To sort, NaN comes last, while `<` is false for it.
+    fn goes_before(&mut self, left: &str, right: &str, ty: Type, sorts: bool) -> String {
+        let id = match ty {
+            Type::Struct(id) => id,
+            Type::String => {
+                let order = self.assign(&format!(
+                    "call i32 @aion_rt_string_compare(ptr {left}, ptr {right})"
+                ));
+                return self.compare(CompareOp::Lt, Type::signed(32), &order, "0");
+            }
+            Type::Float(_) if sorts => {
+                let ty = llvm_type(ty);
+                let is_less = self.assign(&format!("fcmp olt {ty} {left}, {right}"));
+                let is_number = self.assign(&format!("fcmp ord {ty} {left}, {left}"));
+                let is_nan = self.assign(&format!("fcmp uno {ty} {right}, {right}"));
+                let is_last = self.assign(&format!("and i1 {is_number}, {is_nan}"));
+                return self.assign(&format!("or i1 {is_less}, {is_last}"));
+            }
+            _ => return self.compare(CompareOp::Lt, ty, left, right),
+        };
+        let fields = self.module.program.structs[id.0].fields.clone();
+        let mut result = "false".to_string();
+        for (index, field) in fields.into_iter().enumerate().rev() {
+            let a = self.extract(left, ty, &[index]);
+            let b = self.extract(right, ty, &[index]);
+            let is_less = self.goes_before(&a, &b, field, sorts);
+            let is_equal = if sorts {
+                self.sorts_alike(&a, &b, field)
+            } else {
+                self.equals(&a, &b, field)
+            };
+            let rest = self.assign(&format!("and i1 {is_equal}, {result}"));
+            result = self.assign(&format!("or i1 {is_less}, {rest}"));
+        }
+        result
+    }
+
+    /// Whether two values have the same place in a sorted list, which all NaN share.
+    fn sorts_alike(&mut self, left: &str, right: &str, ty: Type) -> String {
+        match ty {
+            Type::Float(_) => {
+                let equal = self.compare(CompareOp::Eq, ty, left, right);
+                let ty = llvm_type(ty);
+                let left = self.assign(&format!("fcmp uno {ty} {left}, {left}"));
+                let right = self.assign(&format!("fcmp uno {ty} {right}, {right}"));
+                let are_nan = self.assign(&format!("and i1 {left}, {right}"));
+                self.assign(&format!("or i1 {equal}, {are_nan}"))
+            }
+            Type::Struct(id) => {
+                let fields = self.module.program.structs[id.0].fields.clone();
+                let mut result = "true".to_string();
+                for (index, field) in fields.into_iter().enumerate() {
+                    let a = self.extract(left, ty, &[index]);
+                    let b = self.extract(right, ty, &[index]);
+                    let alike = self.sorts_alike(&a, &b, field);
+                    result = self.assign(&format!("and i1 {result}, {alike}"));
+                }
+                result
+            }
+            _ => self.equals(left, right, ty),
+        }
     }
 
     fn compare(&mut self, op: CompareOp, ty: Type, lhs: &str, rhs: &str) -> String {
@@ -2943,6 +3400,38 @@ impl<'m, 'a> Body<'m, 'a> {
             ArithOp::Mul => self.checked("mul", ty, lhs, rhs, span),
             ArithOp::Div => self.divide("div", ty, lhs, rhs, span),
             ArithOp::Rem => self.divide("rem", ty, lhs, rhs, span),
+            ArithOp::BitAnd | ArithOp::BitOr | ArithOp::BitXor => {
+                let name = match op {
+                    ArithOp::BitAnd => "and",
+                    ArithOp::BitOr => "or",
+                    _ => "xor",
+                };
+                let ty = llvm_type(Type::Int(ty));
+                self.assign(&format!("{name} {ty} {lhs}, {rhs}"))
+            }
+            ArithOp::ShiftLeft | ArithOp::ShiftRight => {
+                let name = match op {
+                    ArithOp::ShiftLeft => "shl",
+                    _ if ty.signed => "ashr",
+                    _ => "lshr",
+                };
+                let bits = ty.bits;
+                let ty = llvm_type(Type::Int(ty));
+                let is_wrong = self.assign(&format!("icmp uge {ty} {rhs}, {bits}"));
+                self.panic_if(&is_wrong, "shift by more bits than the number has", span);
+                self.assign(&format!("{name} {ty} {lhs}, {rhs}"))
+            }
+            ArithOp::Pow => {
+                let is_negative = self.assign(&format!("icmp slt i64 {rhs}, 0"));
+                let message = "an integer to a negative power; use a `float`";
+                self.panic_if(&is_negative, message, span);
+                let fits = self.assign(&format!(
+                    "call i32 @aion_rt_power_fits(i64 {lhs}, i64 {rhs})"
+                ));
+                let overflows = self.assign(&format!("icmp eq i32 {fits}, 0"));
+                self.panic_if(&overflows, "integer overflow", span);
+                self.assign(&format!("call i64 @aion_rt_power(i64 {lhs}, i64 {rhs})"))
+            }
             ArithOp::FloorDiv | ArithOp::FloorRem => {
                 let ty_name = llvm_type(Type::Int(ty));
                 if !ty.signed {
@@ -3208,6 +3697,16 @@ impl<'m, 'a> Body<'m, 'a> {
         self.assign(&format!("icmp ult ptr {end}, {limit}"))
     }
 
+    /// Emits a panic for when a value is too deep for a function that calls itself.
+    fn check_depth(&mut self, action: &str) {
+        let is_over = self.is_stack_over();
+        let (over, ok) = (self.label("over"), self.label("ok"));
+        self.line(&format!("br i1 {is_over}, label %{over}, label %{ok}"));
+        self.start_block(over);
+        self.panic(&format!("stack overflow while {action}"));
+        self.start_block(ok);
+    }
+
     /// Emits a panic for when the function's frame reaches past the stack limit.
     fn check_stack(&mut self, function: &Function) {
         let is_over = self.is_stack_over();
@@ -3275,9 +3774,13 @@ fn references(program: &Program, ty: Type) -> Vec<(Vec<usize>, Reference)> {
     ) {
         match ty {
             Type::String => found.push((path.clone(), Reference::String)),
-            Type::List(_) | Type::Map(_) | Type::Error => {
-                found.push((path.clone(), Reference::List))
-            }
+            Type::List(_)
+            | Type::Map(_)
+            | Type::Error
+            | Type::Any
+            | Type::Interface(_)
+            | Type::Class(_)
+            | Type::Optional(_) => found.push((path.clone(), Reference::List)),
             Type::Struct(StructId(id)) => {
                 for (index, field) in program.structs[id].fields.iter().enumerate() {
                     path.push(index);
@@ -3299,6 +3802,7 @@ fn element_type(program: &Program, ty: Type) -> Type {
         Type::Pointer(PointerId(id)) => program.pointers[id],
         Type::Array(ArrayId(id)) => program.arrays[id].0,
         Type::View(ViewId(id)) => program.views[id],
+        Type::Class(id) | Type::Optional(id) => Type::Struct(id),
         _ => unreachable!("only these have elements"),
     }
 }
@@ -3404,6 +3908,10 @@ fn needs_runtime(program: &Program, ty: Type) -> bool {
         | Type::List(_)
         | Type::Map(_)
         | Type::Error
+        | Type::Any
+        | Type::Interface(_)
+        | Type::Class(_)
+        | Type::Optional(_)
         | Type::Float(_) => true,
         Type::Struct(id) => {
             let fields = &program.structs[id.0].fields;
@@ -3465,7 +3973,11 @@ fn llvm_type(ty: Type) -> Cow<'static, str> {
         | Type::Map(_)
         | Type::Pointer(_)
         | Type::Function(_)
-        | Type::Error => "ptr",
+        | Type::Error
+        | Type::Any
+        | Type::Interface(_)
+        | Type::Class(_)
+        | Type::Optional(_) => "ptr",
         Type::Struct(StructId(id)) => return Cow::Owned(format!("%struct.{id}")),
         Type::View(_) => "%aion.view",
         Type::Array(ArrayId(id)) => return Cow::Owned(format!("%array.{id}")),

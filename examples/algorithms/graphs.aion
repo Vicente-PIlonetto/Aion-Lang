@@ -1,0 +1,65 @@
+levelDefine: high
+
+# Ways through graphs.
+
+graph = {'a': ['b', 'c'], 'b': ['d'], 'c': ['d', 'e'], 'd': ['f'], 'e': ['f'], 'f': []}
+fn bfs(graph: map[string, list[string]], start: string):
+    seen = {start: true}
+    queue = [start]
+    order = []
+    while len(queue) > 0:
+        node = queue.pop(0)
+        order.append(node)
+        for other in graph[node]:
+            if other not in seen:
+                seen[other] = true
+                queue.append(other)
+    return order
+class Search:
+    seen: list[string]
+    fn visit(self, graph: map[string, list[string]], node: string):
+        if node in self.seen: return
+        self.seen.append(node)
+        for other in graph[node]: self.visit(graph, other)
+println(bfs(graph, 'a'))
+s = Search(seen: [])
+s.visit(graph, 'a')
+println(s.seen)
+fn dijkstra(roads: map[string, map[string, int]], start: string):
+    distance = {start: 0}
+    done = []
+    while true:
+        best = ''
+        for node, d in distance:
+            if node not in done and (best == '' or d < distance[best]): best = node
+        if best == '': break
+        done.append(best)
+        for other, length in roads[best]:
+            total = distance[best] + length
+            if other not in distance or total < distance[other]:
+                distance[other] = total
+    return distance
+roads = {'x': {'y': 7, 'z': 3}, 'y': {'w': 2}, 'z': {'y': 1, 'w': 8}, 'w': {}}
+println(dijkstra(roads, 'x'))
+fn topological(graph: map[string, list[string]]):
+    degree = {}
+    for node in graph: degree[node] = 0
+    for node in graph:
+        for other in graph[node]: degree[other] += 1
+    ready = [node for node in graph if degree[node] == 0]
+    order = []
+    while ready:
+        node = ready.pop()
+        order.append(node)
+        for other in graph[node]:
+            degree[other] -= 1
+            if degree[other] == 0: ready.append(other)
+    return order
+println(topological(graph))
+inf = float('inf')
+d = [[0.0, 3.0, inf], [inf, 0.0, 1.0], [2.0, inf, 0.0]]
+for k in range(3):
+    for i in range(3):
+        for j in range(3):
+            d[i][j] = min(d[i][j], d[i][k] + d[k][j])
+println(d)

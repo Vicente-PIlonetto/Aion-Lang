@@ -15,6 +15,45 @@ A sequence, joined into one line of text.
 0 1 1 2 3 5 8 13 21 34
 ```
 
+## Values of any type
+
+A struct, an enum and functions that take types in brackets.
+
+```aion from=examples/generics.aion
+```
+
+```output
+Pair(left: 30, right: "age")
+ages: 41
+prices: 2.5
+empty: nothing
+```
+
+## Shapes
+
+Classes that extend each other, behind an interface.
+
+```aion from=examples/shapes.aion
+```
+
+```output
+point of 0.0
+wall of 12.0
+door of 8.0, open
+```
+
+## Containers
+
+Classes that take types and extend another one, and a bound on what those types can do.
+
+```aion from=examples/containers.aion
+```
+
+```output
+["1.2", "2.0", "1.9"]
+["2.0", "1.9", "1.2"]
+```
+
 ## Guess the number
 
 A game that reads from the keyboard and survives answers that are no numbers.
@@ -85,6 +124,19 @@ Took 30, 70 left
 Refused 90: Ana has only 70
 Refused -5: the amount must be positive
 Took 70, 0 left
+```
+
+## Bank accounts with classes
+
+An abstract class with a constructor, private fields and a factory, and two kinds of accounts that extend it.
+
+```aion from=examples/bank_accounts.aion
+```
+
+```output
+Ana: 149.0 ["+200.0", "-51.0"]
+Bia: 149.75 ["+200.0", "-50.25"]
+Ana has only 149.0
 ```
 
 ## Game of Life

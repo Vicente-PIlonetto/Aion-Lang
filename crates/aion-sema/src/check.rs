@@ -1,39 +1,62 @@
 mod arrays;
 mod asm;
+mod choices;
+mod classes;
 mod complete;
 mod enums;
 mod errors;
 mod foreign;
 mod generics;
+mod given;
 mod globals;
+mod interfaces;
 mod items;
 mod lists;
 mod maps;
 mod memory;
+mod methods;
+mod objects;
 mod pointers;
 mod results;
+mod shared;
 mod structs;
+mod templates;
+mod text;
+mod tuples;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
-use crate::hir::{self, ArithOp, CompareOp, FunctionId, IntType, Local, LocalId, Type};
+use crate::hir::{
+    self, ArithOp, CompareOp, FunctionId, IntType, InterfaceId, Local, LocalId, StructId, Type,
+};
 use aion_ast::{self as ast, BinaryOp, UnaryOp};
 use aion_diagnostics::{Diagnostic, Span};
+pub use choices::BUILTIN_FUNCTIONS;
 use generics::{Generic, GenericId};
 use items::{Item, Names, Signature, Struct};
 use lists::EmptyLists;
 use results::Body;
 use structs::StepRef;
+use templates::{Arguments, Template};
 
 pub use complete::{Completion, MARKER, complete};
+pub use text::STRING_METHODS;
 
 /// The module of the library that lets a file below the high level use strings.
-const STRINGS: &str = "std.string";
+/// The module with the functions of strings.
+pub const STRINGS: &str = "std.string";
 const NEEDS_STRINGS: &str = "strings need `import std.string` at this level";
 const PRINT: &str = "print";
 const PRINTLN: &str = "println";
+/// The functions that high-level files have without an import. This module is written in AION.
+pub const BUILTINS: &str = "std.builtins";
 const LEN: &str = "len";
+const FIND_TYPE: &str = "find out the type of an `any` with `match`, as in `int as n`";
+const ENUMERATE: &str = "enumerate";
+const ZIP: &str = "zip";
+const RANGE: &str = "range";
 const MAIN: &str = "main";
+const SELF: &str = "self";
 
 /// A parsed file and what its imports refer to.
 #[derive(Debug, Clone)]
@@ -86,8 +109,19 @@ fn check_items(modules: &[Module]) -> (hir::Program, Vec<(usize, Diagnostic)>) {
     let globals = checker.check_globals();
     let mut functions = checker.check_functions();
     checker.check_failures(&mut functions);
+    let globals = checker.finish_shared(globals, &mut functions);
+    if checker.reported.is_empty() {
+        // Before, statements with errors are missing.
+        checker.check_inits(&functions);
+    }
 
-    let structs = checker.structs.iter().map(Struct::lower).collect();
+    let structs = checker.structs.iter().enumerate();
+    let structs = structs.map(|(index, found)| hir::Struct {
+        is_ordered: checker.is_ordered_tuple(Type::Struct(StructId(index))),
+        is_cyclic: checker.is_cyclic(StructId(index)),
+        ..found.lower()
+    });
+    let structs = structs.collect();
     let mut errors = checker.reported;
     // Once for each file is enough.
     let mut without_strings = HashSet::new();
@@ -112,6 +146,7 @@ fn check_items(modules: &[Module]) -> (hir::Program, Vec<(usize, Diagnostic)>) {
         views: checker.views,
         callables: checker.callables,
         globals,
+        starts: checker.starts,
         functions,
         main,
     };
@@ -172,6 +207,15 @@ struct GlobalInfo<'a> {
     ty: Option<Type>,
 }
 
+/// A variable outside the functions of a medium- or high-level file.
+struct Shared<'a> {
+    module: usize,
+    name: &'a ast::Name,
+    is_mutable: bool,
+    /// `None` until it is found, or if it is wrong.
+    ty: Option<Type>,
+}
+
 /// A function that C knows by name.
 #[derive(PartialEq)]
 struct InC {
@@ -203,6 +247,10 @@ struct Checker<'a> {
     views: Vec<Type>,
     callables: Vec<(Vec<Type>, Type)>,
     globals: Vec<GlobalInfo<'a>>,
+    /// They come after `globals` in the checked program.
+    shared: Vec<Shared<'a>>,
+    /// The functions that give them their first values, apart from `main`.
+    starts: Vec<FunctionId>,
     /// The functions that C knows by name.
     in_c: HashMap<&'a str, InC>,
     /// Whether the types of all fields are known.
@@ -212,8 +260,45 @@ struct Checker<'a> {
     unchecked_pointers: Vec<(usize, Span, Type)>,
     /// Whether the current statement is in an `unsafe` block.
     in_unsafe: bool,
-    /// What the name of a type means in the function of the library that takes it.
-    type_argument: Option<(&'a str, Type)>,
+    /// The methods of each struct and enum, by its module and name.
+    methods: HashMap<(usize, &'a str), HashMap<&'a str, Item>>,
+    /// The constants of each type, in the same way.
+    constants: HashMap<objects::OwnerKey<'a>, Vec<objects::Constant<'a>>>,
+    /// The type that declares the function being checked.
+    owner: Option<objects::OwnerKey<'a>>,
+    /// The values before the `.` of calls of methods, already checked, innermost last.
+    receivers: Vec<hir::Expr>,
+    /// The struct of each tuple of types that the program uses.
+    tuples: HashMap<Vec<Type>, StructId>,
+    /// What the `Unpack` being checked takes apart.
+    unpacked: Option<tuples::Unpacked>,
+    /// The class that each one extends, in the same way.
+    bases: HashMap<objects::OwnerKey<'a>, classes::Base<'a>>,
+    /// The methods that another class replaces, by the class that declares them and their name.
+    is_replaced: HashSet<(objects::OwnerKey<'a>, &'a str)>,
+    /// Indexed by `InterfaceId`.
+    interfaces: Vec<interfaces::Interface<'a>>,
+    /// The methods of interfaces that take types.
+    interface_methods: HashSet<GenericId>,
+    /// Versions whose types have to be checked once all interfaces are known, with the module
+    /// and place.
+    unchecked_bounds: Vec<(usize, Span, templates::TemplateId, Vec<Type>)>,
+    /// The versions whose types are being checked, as a bound can name what it is for.
+    open_bounds: Vec<(templates::TemplateId, Vec<Type>)>,
+    /// The functions that stand for the methods of interfaces.
+    dispatchers: HashMap<FunctionId, InterfaceId>,
+    /// The types whose values became values of an interface.
+    boxed_types: BTreeSet<(InterfaceId, usize)>,
+    /// For each method that another class replaces, the function that finds out which to call.
+    replaced: HashMap<FunctionId, FunctionId>,
+    /// For each of those functions, the class and its own method.
+    choosers: HashMap<FunctionId, (StructId, FunctionId)>,
+    /// Structs and enums that take types.
+    templates: Vec<Template<'a>>,
+    /// The versions of those whose fields are not known yet.
+    unresolved: Vec<StructId>,
+    /// What the names of types mean in what takes them.
+    type_arguments: Arguments<'a>,
     /// The errors of modules already visited.
     reported: Vec<(usize, Diagnostic)>,
     /// The errors of the current module.
@@ -222,6 +307,14 @@ struct Checker<'a> {
     // State of the function being checked.
     /// Every visible variable.
     scope: HashMap<&'a str, Binding>,
+    /// What the names of variables outside the function mean where it has none of its own.
+    outside: HashMap<&'a str, Binding>,
+    /// Whether the type of one of those is not known yet.
+    misses_shared: bool,
+    /// Whether the types that are not known yet never will be.
+    ignores_shared: bool,
+    /// Whether this is what a file has outside its functions.
+    is_script: bool,
     /// The names added to `scope` in the blocks around the current statement, in
     /// order. Some may have left it already.
     declared: Vec<&'a str>,
@@ -237,6 +330,8 @@ struct Checker<'a> {
     is_inferred: bool,
     /// Whether the current function has a `return` with a value.
     returns_value: bool,
+    /// Whether it leaves out its result type and has a `return null`.
+    returns_null: bool,
     /// The functions whose result the current one uses before it is known.
     waits_for: Vec<FunctionId>,
     /// Whether to report such uses, as they can never be resolved.
@@ -257,11 +352,21 @@ struct Checker<'a> {
     /// Whether any path leads to the current statement.
     reachable: bool,
     empty_lists: EmptyLists,
+    /// In high-level files, the variables without a written type that something gives `null`,
+    /// with the class of their other values.
+    nullable: HashMap<&'a str, StructId>,
+    /// Whether one was added since the body was last checked.
+    found_nullable: bool,
+    /// The variables whose type comes from their first value.
+    untyped: HashSet<&'a str>,
     /// For each variable with the text of an error, the one with the error itself.
     errors: Vec<(LocalId, LocalId)>,
     /// What could stand in place of `MARKER`, if that is asked for.
     completions: Option<Vec<Completion>>,
 }
+
+/// Checks what runs in each round of a loop.
+type Rounds<'r, 'a> = &'r mut dyn FnMut(&mut Checker<'a>) -> Vec<hir::Stmt>;
 
 impl<'a> Checker<'a> {
     fn new(modules: &'a [Module]) -> Self {
@@ -281,16 +386,43 @@ impl<'a> Checker<'a> {
             views: Vec::new(),
             callables: Vec::new(),
             globals: Vec::new(),
+            shared: Vec::new(),
+            starts: Vec::new(),
             in_c: HashMap::new(),
             has_fields: false,
             unchecked_pointers: Vec::new(),
             in_unsafe: false,
-            type_argument: None,
+            methods: HashMap::new(),
+            constants: HashMap::new(),
+            owner: None,
+            receivers: Vec::new(),
+            tuples: HashMap::new(),
+            unpacked: None,
+            bases: HashMap::new(),
+            is_replaced: HashSet::new(),
+            interface_methods: HashSet::new(),
+            unchecked_bounds: Vec::new(),
+            open_bounds: Vec::new(),
+            interfaces: Vec::new(),
+            dispatchers: HashMap::new(),
+            boxed_types: BTreeSet::new(),
+            replaced: HashMap::new(),
+            choosers: HashMap::new(),
+            templates: Vec::new(),
+            unresolved: Vec::new(),
+            type_arguments: Vec::new(),
             empty_lists: EmptyLists::default(),
+            nullable: HashMap::new(),
+            found_nullable: false,
+            untyped: HashSet::new(),
             errors: Vec::new(),
             reported: Vec::new(),
             diagnostics: Vec::new(),
             scope: HashMap::new(),
+            outside: HashMap::new(),
+            misses_shared: false,
+            ignores_shared: false,
+            is_script: false,
             declared: Vec::new(),
             known: HashMap::new(),
             locals: Vec::new(),
@@ -299,6 +431,7 @@ impl<'a> Checker<'a> {
             current: None,
             is_inferred: false,
             returns_value: false,
+            returns_null: false,
             waits_for: Vec::new(),
             reports_cycles: false,
             prints_text: false,
@@ -349,6 +482,8 @@ impl<'a> Checker<'a> {
         let module = &self.modules[self.module];
         let is_allowed = self.is_high()
             || module.name.starts_with("std.")
+            // What takes types can get strings from files that import it.
+            || (self.type_arguments.iter()).any(|(_, ty)| ty.is_some_and(|ty| self.has_strings(ty)))
             || module
                 .imports
                 .iter()
@@ -370,7 +505,11 @@ impl<'a> Checker<'a> {
     }
 
     fn is_type(&self, name: &str) -> bool {
-        Type::from_name(name).is_some() || matches!(self.item_named(name), Some(Item::Struct(_)))
+        Type::from_name(name).is_some()
+            || matches!(
+                self.item_named(name),
+                Some(Item::Struct(_) | Item::Template(_) | Item::Interface(_))
+            )
     }
 
     /// Checks a body. `id` is `None` for one whose parameters have no types yet.
@@ -381,12 +520,14 @@ impl<'a> Checker<'a> {
         signature: &Signature,
     ) -> hir::Function {
         self.empty_lists.forget();
+        self.nullable.clear();
         let errors = self.diagnostics.len();
         let waits = self.waits_for.len();
         loop {
             let function = self.function_once(body, id, signature);
             // Each time finds the type of at least one more variable.
-            if !self.found_lists() {
+            let found = std::mem::take(&mut self.found_nullable);
+            if !self.found_lists() && !found {
                 return function;
             }
             // Forget all that depended on what was not known.
@@ -406,15 +547,31 @@ impl<'a> Checker<'a> {
     ) -> hir::Function {
         let function = body.function;
         self.module = body.module;
+        if let Some(interface) = id.and_then(|id| self.dispatchers.get(&id)) {
+            let made = self.dispatcher(function, *interface, signature);
+            let version = body.version.map(|(_, number)| number);
+            return hir::Function { version, ..made };
+        }
+        if let Some(&(class, own)) = id.and_then(|id| self.choosers.get(&id)) {
+            let made = self.chooser(function, class, own);
+            let version = body.version.map(|(_, number)| number);
+            return hir::Function { version, ..made };
+        }
+        let owner = function.owner.as_ref();
+        self.owner = owner.map(|owner| (body.module, owner.text.as_str()));
         self.scope.clear();
+        self.outside.clear();
+        self.is_script = function.is_script;
         self.declared.clear();
         self.known.clear();
+        self.untyped.clear();
         self.locals.clear();
         self.errors.clear();
         self.function = &function.name.text;
         for (param, ty) in function.params.iter().zip(&signature.params) {
             // Like in Python, parameters are variables in high-level files.
-            let kind = if self.is_high() {
+            let is_self = param.name.text == SELF;
+            let kind = if self.is_high() && !is_self {
                 LocalKind::Var
             } else {
                 LocalKind::Param
@@ -422,21 +579,28 @@ impl<'a> Checker<'a> {
             self.declare(&param.name, kind, *ty);
         }
         self.add_globals();
+        self.add_shared(function);
 
         self.function = &function.name.text;
         self.result = signature.result;
         self.current = id;
         self.is_inferred = self.is_high() && function.result.is_none() && !function.is_script;
         self.returns_value = false;
+        self.returns_null = false;
         self.skipped_return = false;
         self.has_finally = false;
         self.in_unsafe = function.is_unsafe;
 
+        let errors = self.diagnostics.len();
         let (statements, completes) = self.block(&function.body);
         self.finish_result(function);
         let result = self.result.unwrap_or(Type::Void);
         let is_foreign = matches!(function.linkage, ast::Linkage::Foreign { .. });
-        if result != Type::Void && completes && !function.is_native && !is_foreign {
+        let has_body = !function.is_native
+            && !function.is_abstract
+            && !is_foreign
+            && !self.is_dispatcher(function);
+        if result != Type::Void && completes && has_body {
             let name = self.function;
             let result = self.show(result);
             self.error(
@@ -444,10 +608,23 @@ impl<'a> Checker<'a> {
                 format!("function `{name}` can end without returning `{result}`"),
             );
         }
+        if self.diagnostics.len() == errors {
+            for (local, span) in given::uses_without_value(&statements) {
+                let name = &self.locals[local.0].name;
+                let message = format!("`{name}` may not have a value yet");
+                self.diagnostics
+                    .push(Diagnostic::error(span, message).with_help(
+                        "give it one where it is declared, or on every way that leads here",
+                    ));
+            }
+        }
         let kept_result = (self.has_finally && result != Type::Void).then(|| self.hidden(result));
         hir::Function {
             module: self.module,
-            name: function.name.text.clone(),
+            name: match &function.owner {
+                Some(owner) => format!("{}.{}", owner.text, function.name.text),
+                None => function.name.text.clone(),
+            },
             version: body.version.map(|(_, number)| number),
             kept_result,
             name_span: function.name.span,
@@ -462,7 +639,11 @@ impl<'a> Checker<'a> {
                 .as_ref()
                 .map(|section| section.name.clone()),
             is_exported: function.is_public && function.linkage == ast::Linkage::C,
-            body: statements,
+            body: if function.is_abstract {
+                interfaces::never()
+            } else {
+                statements
+            },
         }
     }
 
@@ -508,8 +689,8 @@ impl<'a> Checker<'a> {
         }
         self.reachable = block_reachable;
         let mut variables = HashSet::new();
-        for name in self.declared.drain(outer..) {
-            if self.scope.remove(name).is_some() {
+        for name in self.declared.split_off(outer) {
+            if self.leave(name) {
                 variables.insert(name);
             }
         }
@@ -546,6 +727,36 @@ impl<'a> Checker<'a> {
     /// Checks a statement. Also returns whether running it can continue with
     /// the statement after it, which is known even if the check fails.
     fn statement(&mut self, statement: &'a ast::Stmt) -> (Option<hir::Stmt>, bool) {
+        let has_blocks = matches!(
+            statement,
+            ast::Stmt::If { .. }
+                | ast::Stmt::While { .. }
+                | ast::Stmt::Loop { .. }
+                | ast::Stmt::For { .. }
+                | ast::Stmt::ForEach { .. }
+                | ast::Stmt::ForSteps { .. }
+                | ast::Stmt::Match { .. }
+                | ast::Stmt::Try { .. }
+                | ast::Stmt::Unsafe(_)
+        );
+        let first = self.locals.len();
+        let (checked, completes) = self.any_statement(statement);
+        match (checked, self.release_from(first)) {
+            (Some(checked), Some(release)) if has_blocks => {
+                (Some(hir::Stmt::Block(vec![checked, release])), completes)
+            }
+            (checked, _) => (checked, completes),
+        }
+    }
+
+    /// Releases the variables declared since there were `first`, whose block ended. In
+    /// high-level files they last as long as the function, like in Python.
+    fn release_from(&self, first: usize) -> Option<hir::Stmt> {
+        let declared = first..self.locals.len();
+        (!self.is_high() && !declared.is_empty()).then_some(hir::Stmt::Release(declared))
+    }
+
+    fn any_statement(&mut self, statement: &'a ast::Stmt) -> (Option<hir::Stmt>, bool) {
         match statement {
             ast::Stmt::Return { span, .. } => {
                 if let Some(keyword) = self.last_keyword {
@@ -578,22 +789,19 @@ impl<'a> Checker<'a> {
                 (Some(statement), self.join(paths))
             }
             ast::Stmt::While { condition, body } => {
+                if matches!(condition.kind, ast::ExprKind::Bool(true)) {
+                    return self.endless(body);
+                }
                 let condition = self.condition(condition);
                 let (body, _) = self.loop_body(body);
                 let statement = condition.map(|condition| hir::Stmt::Loop {
                     condition: Some(condition),
                     body,
+                    step: Vec::new(),
                 });
                 (statement, true)
             }
-            ast::Stmt::Loop { body } => {
-                let (body, has_break) = self.loop_body(body);
-                let statement = hir::Stmt::Loop {
-                    condition: None,
-                    body,
-                };
-                (Some(statement), has_break)
-            }
+            ast::Stmt::Loop { body } => self.endless(body),
             ast::Stmt::For {
                 name,
                 start,
@@ -601,42 +809,32 @@ impl<'a> Checker<'a> {
                 inclusive,
                 body,
             } => {
-                let start_is_literal = literal_type(start, self.is_high()).is_some();
-                let (mut start, end) = self.operands(start, end, None);
-                if start_is_literal
-                    && end
-                        .as_ref()
-                        .is_some_and(|end| matches!(end.ty, Type::Float(_)))
-                {
-                    // The literal only followed the type of the end, which is
-                    // where the mistake is.
-                    start = None;
-                }
-                let start = self.integer(start);
-                let ty = start.as_ref().map(|start| start.ty);
-                let end = match ty {
-                    Some(_) => self.expect(end, ty),
-                    None => self.integer(end),
-                };
-
-                let is_new = !self.scope.contains_key(name.text.as_str());
-                let variable = self.declare(name, LocalKind::Loop, ty);
-                let (body, _) = self.loop_body(body);
-                if is_new {
-                    self.scope.remove(name.text.as_str());
-                }
-                let parts = variable.zip(start.zip(end));
-                let statement = parts.map(|(variable, (start, end))| hir::Stmt::For {
-                    variable,
-                    start,
-                    end,
-                    inclusive: *inclusive,
-                    body,
-                });
+                let mut rounds = |checker: &mut Self| checker.loop_body(body).0;
+                let statement = self.count(name, (start, end), *inclusive, &mut rounds);
                 // The range may be empty.
                 (statement, true)
             }
-            ast::Stmt::ForEach { name, list, body } => (self.for_each(name, list, body), true),
+            ast::Stmt::ForEach {
+                name,
+                second: Some(second),
+                list,
+                body,
+            } => {
+                let mut rounds = |checker: &mut Self| checker.loop_body(body).0;
+                (self.for_pairs((name, second), list, &mut rounds), true)
+            }
+            ast::Stmt::ForEach {
+                name, list, body, ..
+            } => {
+                let mut rounds = |checker: &mut Self| checker.loop_body(body).0;
+                (self.for_each(name, list, &mut rounds), true)
+            }
+            ast::Stmt::ForSteps {
+                first,
+                condition,
+                step,
+                body,
+            } => self.for_as_in_c(first, condition.as_ref(), step, body),
             ast::Stmt::Match {
                 subject,
                 cases,
@@ -676,10 +874,116 @@ impl<'a> Checker<'a> {
             }
             // Only the block around it knows what comes before.
             ast::Stmt::Defer(_) => unreachable!("handled with the block it is in"),
-            ast::Stmt::Let { .. } | ast::Stmt::Assign { .. } | ast::Stmt::Expr(_) => {
-                (self.simple_statement(statement), true)
-            }
+            ast::Stmt::Let { .. }
+            | ast::Stmt::Declare { .. }
+            | ast::Stmt::Assign { .. }
+            | ast::Stmt::Global(_)
+            | ast::Stmt::Together(_)
+            | ast::Stmt::Unpack { .. }
+            | ast::Stmt::Expr(_) => (self.simple_statement(statement), true),
         }
+    }
+
+    /// Checks `for i = 0; i < 10; i += 1`. Also returns whether it can end.
+    fn for_as_in_c(
+        &mut self,
+        first: &'a [ast::Stmt],
+        condition: Option<&'a ast::Expr>,
+        step: &'a [ast::Stmt],
+        body: &'a ast::Block,
+    ) -> (Option<hir::Stmt>, bool) {
+        let outer = self.declared.len();
+        let mut statements = Vec::new();
+        for statement in first {
+            if let ast::Stmt::Assign { target, .. } = statement {
+                let name = &target.variable;
+                if !self.scope.contains_key(name.text.as_str()) {
+                    let text = &name.text;
+                    let ty = if self.is_low() { "i32" } else { "int" };
+                    self.diagnostics.push(
+                        Diagnostic::error(name.span, format!("unknown name `{text}`")).with_help(
+                            format!("declare it here, as in `for {text}: {ty} = 0; ...`"),
+                        ),
+                    );
+                    self.declare(name, LocalKind::Var, None);
+                    continue;
+                }
+            }
+            statements.extend(self.simple_statement(statement));
+        }
+        let is_endless = condition.is_none();
+        let condition = condition.map(|condition| self.condition(condition));
+        let (body, has_break) = self.loop_body(body);
+        let step = step.iter();
+        let step = step.filter_map(|statement| self.simple_statement(statement));
+        let step = step.collect();
+        for name in self.declared.split_off(outer) {
+            self.leave(name);
+        }
+        let completes = !is_endless || has_break;
+        let condition = match condition {
+            Some(None) => return (None, completes),
+            Some(condition) => condition,
+            None => None,
+        };
+        statements.push(hir::Stmt::Loop {
+            condition,
+            body,
+            step,
+        });
+        (Some(hir::Stmt::Block(statements)), completes)
+    }
+
+    /// Checks a `for` over the numbers from one to another.
+    pub(super) fn count(
+        &mut self,
+        name: &'a ast::Name,
+        (start, end): (&ast::Expr, &ast::Expr),
+        inclusive: bool,
+        body: Rounds<'_, 'a>,
+    ) -> Option<hir::Stmt> {
+        let (start, end) = self.bounds(start, end);
+        let ty = start.as_ref().map(|start| start.ty);
+        let is_new = !self.is_declared(&name.text);
+        let variable = self.declare(name, LocalKind::Loop, ty);
+        let body = body(self);
+        if is_new {
+            self.leave(name.text.as_str());
+        }
+        let parts = variable.zip(start.zip(end));
+        parts.map(|(variable, (start, end))| hir::Stmt::For {
+            variable,
+            start,
+            end,
+            inclusive,
+            body,
+        })
+    }
+
+    /// Checks the ends of a range, which get the same type.
+    pub(super) fn bounds(
+        &mut self,
+        start: &ast::Expr,
+        end: &ast::Expr,
+    ) -> (Option<hir::Expr>, Option<hir::Expr>) {
+        let start_is_literal = literal_type(start, self.is_high()).is_some();
+        let (mut start, end) = self.operands(start, end, None);
+        if start_is_literal
+            && end
+                .as_ref()
+                .is_some_and(|end| matches!(end.ty, Type::Float(_)))
+        {
+            // The literal only followed the type of the end, which is
+            // where the mistake is.
+            start = None;
+        }
+        let start = self.integer(start);
+        let ty = start.as_ref().map(|start| start.ty);
+        let end = match ty {
+            Some(_) => self.expect(end, ty),
+            None => self.integer(end),
+        };
+        (start, end)
     }
 
     /// Why there is no loop for a `break` or `continue`.
@@ -692,14 +996,32 @@ impl<'a> Checker<'a> {
 
     fn condition(&mut self, condition: &ast::Expr) -> Option<hir::Expr> {
         let condition = self.expr(condition, None);
+        let condition = self.truth(condition);
         self.expect(condition, Some(Type::Bool))
+    }
+
+    /// Checks a loop that only a `break` ends, and tells whether one can.
+    fn endless(&mut self, body: &'a ast::Block) -> (Option<hir::Stmt>, bool) {
+        let (body, has_break) = self.loop_body(body);
+        let statement = hir::Stmt::Loop {
+            condition: None,
+            body,
+            step: Vec::new(),
+        };
+        (Some(statement), has_break)
     }
 
     /// Checks the body of a loop. Also returns whether a `break` can leave it.
     fn loop_body(&mut self, body: &'a ast::Block) -> (Vec<hir::Stmt>, bool) {
         self.loops.push(false);
-        let (body, _) = self.block(body);
+        let first = self.locals.len();
+        let (mut body, _) = self.block(body);
         let has_break = self.loops.pop().unwrap_or(false);
+        if let Some(release) = self.release_from(first) {
+            // Those of the last round, which `continue` can end anywhere.
+            body.insert(0, release.clone());
+            body.push(release);
+        }
         (body, has_break)
     }
 
@@ -730,7 +1052,11 @@ impl<'a> Checker<'a> {
                         (value.as_ref().map(|value| value.ty), value)
                     }
                 };
-                if !written && self.is_low() {
+                let is_loop = self
+                    .unpacked
+                    .as_ref()
+                    .is_some_and(|unpacked| unpacked.is_loop);
+                if !written && self.is_low() && !is_loop {
                     let mut diagnostic =
                         Diagnostic::error(name.span, "variables need a type in low-level files");
                     if let Some(ty) = ty {
@@ -752,6 +1078,11 @@ impl<'a> Checker<'a> {
                     value: value?,
                 })
             }
+            ast::Stmt::Declare { name, ty } => {
+                let ty = self.value_type(ty);
+                self.declare(name, LocalKind::Var, ty)
+                    .map(hir::Stmt::Declare)
+            }
             ast::Stmt::Assign {
                 target,
                 op: None,
@@ -760,6 +1091,17 @@ impl<'a> Checker<'a> {
                 let name = &target.variable;
                 let known = self.known.get(name.text.as_str()).copied().flatten();
                 let mut wanted = known.map(|(_, ty)| ty);
+                if self.gives_null(&name.text, value, wanted) {
+                    return None;
+                }
+                self.untyped.insert(&name.text);
+                if let Some(id) = self.nullable.get(name.text.as_str()) {
+                    wanted = Some(Type::Optional(*id));
+                } else if let (None, ast::ExprKind::Null) = (wanted, &value.kind) {
+                    self.expr(value, None);
+                    self.declare(name, LocalKind::Var, None);
+                    return None;
+                }
                 if wanted.is_none() && self.is_untyped_list(value) {
                     wanted = self.empty_list(&name.text, value);
                     if wanted.is_none() {
@@ -783,6 +1125,13 @@ impl<'a> Checker<'a> {
             ast::Stmt::Assign { target, op, value } => {
                 let name = target.variable.text.as_str();
                 let is_untyped = self.scope.get(name).is_some_and(|b| b.local.is_none());
+                if op.is_none() && target.steps.is_empty() {
+                    let binding = self.scope.get(name).and_then(|binding| binding.local);
+                    let ty = binding.map(|(_, ty)| ty);
+                    if self.gives_null(&target.variable.text, value, ty) {
+                        return None;
+                    }
+                }
                 if is_untyped && target.steps.is_empty() && op.is_none() {
                     if !self.is_untyped_list(value) {
                         let value = self.expr(value, None);
@@ -825,6 +1174,16 @@ impl<'a> Checker<'a> {
                 before.push(store);
                 Some(hir::Stmt::Block(before))
             }
+            ast::Stmt::Together(statements) => self.together(statements),
+            ast::Stmt::Unpack {
+                parts,
+                value,
+                is_loop,
+            } => self.unpack(parts, value, *is_loop),
+            ast::Stmt::Global(names) => {
+                self.global_statement(names);
+                Some(hir::Stmt::Block(Vec::new()))
+            }
             ast::Stmt::Return { span, value: None } => match self.result_of_bare_return()? {
                 Type::Void => Some(hir::Stmt::Return(None)),
                 ty => {
@@ -838,7 +1197,10 @@ impl<'a> Checker<'a> {
             } => {
                 let span = value.span;
                 let is_inferred = self.is_inferred;
+                self.allow_null(value, None);
+                let written = value;
                 let value = self.expr(value, self.result);
+                self.allow_null(written, value.as_ref().map(|value| value.ty));
                 let value = self.infer_result(value);
                 let result = self.result?;
                 if result == Type::Void {
@@ -847,7 +1209,7 @@ impl<'a> Checker<'a> {
                     return None;
                 }
                 let value = value?;
-                if is_inferred && value.ty != result {
+                if is_inferred && value.ty != result && !self.fits_in(value.ty, result) {
                     let (wanted, found) = (self.show(result), self.show(value.ty));
                     let help = format!(
                         "the first `return` decided the type; to choose another, \
@@ -865,7 +1227,10 @@ impl<'a> Checker<'a> {
             }
             ast::Stmt::Expr(expr) => match self.append(expr) {
                 Some(statement) => statement,
-                None => Some(hir::Stmt::Expr(self.expr(expr, None)?)),
+                None => {
+                    let value = hir::Stmt::Expr(self.expr(expr, None)?);
+                    Some(self.after_super(expr, value))
+                }
             },
             _ => unreachable!("`statement` handles statements with blocks"),
         }
@@ -878,9 +1243,13 @@ impl<'a> Checker<'a> {
         kind: LocalKind,
         ty: Option<Type>,
     ) -> Option<LocalId> {
+        if name.text == SELF && !matches!(kind, LocalKind::Param) {
+            self.error(name.span, "`self` is what a method is called on");
+            return None;
+        }
         if Type::from_name(&name.text).is_some() {
             self.type_name_reused(name);
-        } else if self.scope.contains_key(name.text.as_str()) {
+        } else if self.is_declared(&name.text) {
             let name_text = &name.text;
             self.error(name.span, format!("`{name_text}` is already declared"));
             return None;
@@ -903,10 +1272,11 @@ impl<'a> Checker<'a> {
         let local = known.filter(|_| is_kept).or_else(|| {
             ty.map(|ty| {
                 let id = LocalId(self.locals.len());
+                let global = self.gives_shared(&name.text, kind, ty);
                 self.locals.push(Local {
                     name: name.text.clone(),
                     ty,
-                    global: None,
+                    global,
                 });
                 (id, ty)
             })
@@ -926,7 +1296,10 @@ impl<'a> Checker<'a> {
             && target.steps.is_empty()
             && !self.scope.contains_key(name)
             && !self.is_function(name)
-            && !matches!(self.item_named(name), Some(Item::Struct(_)))
+            && !matches!(
+                self.item_named(name),
+                Some(Item::Struct(_) | Item::Template(_) | Item::Interface(_))
+            )
     }
 
     /// Reports the use of a variable that is not in scope.
@@ -938,21 +1311,8 @@ impl<'a> Checker<'a> {
             );
             return;
         }
-        let functions = &self.modules[self.module].program.functions;
-        let is_outside = functions.iter().any(|function| {
-            function.is_script
-                && function
-                    .body
-                    .statements
-                    .iter()
-                    .any(|statement| match statement {
-                        ast::Stmt::Assign { target, .. } => target.variable.text == name,
-                        ast::Stmt::Let { name: found, .. } => found.text == name,
-                        _ => false,
-                    })
-        });
-        let help = if is_outside && self.function != MAIN {
-            Some("functions do not see the variables outside them; pass it as a parameter".into())
+        let help = if let Some(help) = self.help_with_shared(name) {
+            Some(help)
         } else if matches!(name, "True" | "False") {
             Some(format!("it is written `{}`", name.to_lowercase()))
         } else {
@@ -961,6 +1321,75 @@ impl<'a> Checker<'a> {
         let mut diagnostic = Diagnostic::error(span, format!("unknown name `{name}`"));
         diagnostic.help = help;
         self.diagnostics.push(diagnostic);
+    }
+
+    /// Whether an assignment shows that a variable without a written type can be `null`, so
+    /// that the function has to be checked again with that type. `ty` is the one it has so far.
+    fn gives_null(&mut self, name: &'a str, value: &ast::Expr, ty: Option<Type>) -> bool {
+        if !self.untyped.contains(name) || self.nullable.contains_key(name) {
+            return false;
+        }
+        let class = match ty {
+            // It was `null` first.
+            None => {
+                let (errors, locals) = (self.diagnostics.len(), self.locals.len());
+                let found = self.expr(value, None).map(|value| value.ty);
+                self.diagnostics.truncate(errors);
+                self.locals.truncate(locals);
+                match found {
+                    Some(Type::Class(id) | Type::Optional(id)) => id,
+                    _ => return false,
+                }
+            }
+            Some(Type::Class(id)) => {
+                let (errors, locals) = (self.diagnostics.len(), self.locals.len());
+                let found = self.expr(value, ty).map(|value| value.ty);
+                self.diagnostics.truncate(errors);
+                self.locals.truncate(locals);
+                match found {
+                    Some(Type::Optional(_)) => id,
+                    _ => return false,
+                }
+            }
+            _ => return false,
+        };
+        self.nullable.insert(name, class);
+        self.found_nullable = true;
+        true
+    }
+
+    /// Checks `a, b = b, a`.
+    fn together(&mut self, statements: &'a [ast::Stmt]) -> Option<hir::Stmt> {
+        for (index, statement) in statements.iter().enumerate() {
+            let is_whole = |statement: &ast::Stmt| matches!(statement, ast::Stmt::Assign { target, .. } if target.steps.is_empty());
+            let name = variable_of(statement);
+            let mut earlier = statements[..index].iter();
+            if is_whole(statement)
+                && earlier.any(|other| is_whole(other) && variable_of(other).text == name.text)
+            {
+                let message = format!("`{}` is given two values at once", name.text);
+                self.error(name.span, message);
+                return None;
+            }
+        }
+        let mut stores = Vec::new();
+        let mut created = Vec::new();
+        for statement in statements {
+            let name = variable_of(statement).text.as_str();
+            let is_new = !self.scope.contains_key(name);
+            stores.push(match self.simple_statement(statement) {
+                Some(hir::Stmt::Store { local, path, value }) => Some((local, path, value)),
+                Some(_) => unreachable!("without an operator, it only stores"),
+                None => None,
+            });
+            // The values after it cannot use it yet.
+            if is_new {
+                created.extend(self.scope.remove(name).map(|binding| (name, binding)));
+            }
+        }
+        self.scope.extend(created);
+        let stores = stores.into_iter().collect::<Option<Vec<_>>>()?;
+        Some(hir::Stmt::StoreAll(stores))
     }
 
     /// Finds the variable an assignment changes.
@@ -995,6 +1424,10 @@ impl<'a> Checker<'a> {
                 format!("`{name}` is declared with `let` and cannot change"),
                 "declare it with `var` instead",
             ),
+            LocalKind::Param if name == SELF => (
+                "`self` cannot change".to_string(),
+                "a method has a copy of the value, so return a changed one",
+            ),
             LocalKind::Param => (format!("parameter `{name}` cannot change"), copy),
             LocalKind::Loop => (
                 format!("loop variable `{name}` cannot change"),
@@ -1025,12 +1458,43 @@ impl<'a> Checker<'a> {
     /// Checks that a value has the wanted type, if both are known.
     fn expect(&mut self, value: Option<hir::Expr>, wanted: Option<Type>) -> Option<hir::Expr> {
         let (value, wanted) = (value?, wanted?);
+        if self.fits_in(value.ty, wanted) {
+            return Some(self.boxed(value, wanted));
+        }
+        if let (Type::Class(_), hir::ExprKind::Null) = (wanted, &value.kind) {
+            let shown = self.show(wanted);
+            self.diagnostics.push(
+                Diagnostic::error(value.span, format!("a `{shown}` cannot be `null`"))
+                    .with_help(format!("write its type as `{shown}?` to allow that")),
+            );
+            return None;
+        }
+        if let Type::Optional(id) = value.ty {
+            let class = Type::Class(id);
+            if value.ty != wanted && (class == wanted || self.fits_in(class, wanted)) {
+                let value = self.not_null(value);
+                return self.expect(Some(value), Some(wanted));
+            }
+        }
+        if self.is_high()
+            && matches!(
+                (value.ty, wanted),
+                (Type::Int(_), Type::Int(_) | Type::Float(_)) | (Type::Float(_), Type::Float(_))
+            )
+        {
+            // It panics if an integer does not fit in another one.
+            return Some(as_number(value, wanted));
+        }
         if value.ty != wanted {
             let found = value.ty;
             let shown = self.show(wanted);
             let message = format!("expected `{shown}`, found `{}`", self.show(found));
             let mut diagnostic = Diagnostic::error(value.span, message);
-            if matches!(value.kind, hir::ExprKind::Quotient(..)) && wanted.is_number() {
+            if let (Type::Interface(id), Type::Struct(_) | Type::Class(_)) = (wanted, found) {
+                diagnostic = diagnostic.with_help(self.lacks_interface(id, found));
+            } else if found == Type::Any {
+                diagnostic = diagnostic.with_help(FIND_TYPE);
+            } else if matches!(value.kind, hir::ExprKind::Quotient(..)) && wanted.is_number() {
                 diagnostic =
                     diagnostic.with_help("`/` gives a `float`; for a whole number, use `//`");
             } else if wanted.is_number() && found.is_number() {
@@ -1068,6 +1532,52 @@ impl<'a> Checker<'a> {
         Some(value)
     }
 
+    /// The object that a value has if its type allows `null`. It panics if there is none.
+    fn not_null(&mut self, value: hir::Expr) -> hir::Expr {
+        let Type::Optional(id) = value.ty else {
+            return value;
+        };
+        hir::Expr {
+            span: value.span,
+            kind: hir::ExprKind::NotNull(Box::new(value)),
+            ty: Type::Class(id),
+        }
+    }
+
+    /// Puts a value in an `any` or a value of an interface, with its type.
+    fn boxed(&mut self, value: hir::Expr, wanted: Type) -> hir::Expr {
+        let span = value.span;
+        match (wanted, value.ty) {
+            (Type::Interface(interface), Type::Struct(id)) => {
+                self.boxed_types.insert((interface, id.0));
+            }
+            (_, Type::Class(id) | Type::Optional(id)) => {
+                // Objects know their class already.
+                if let Type::Interface(interface) = wanted {
+                    for found in self.descendants(id) {
+                        self.boxed_types.insert((interface, found.0));
+                    }
+                }
+                return hir::Expr {
+                    kind: hir::ExprKind::ToAny(Box::new(value)),
+                    ty: wanted,
+                    span,
+                };
+            }
+            _ => {}
+        }
+        let list = hir::Expr {
+            ty: self.list_of(value.ty),
+            kind: hir::ExprKind::List(vec![value]),
+            span,
+        };
+        hir::Expr {
+            kind: hir::ExprKind::ToAny(Box::new(list)),
+            ty: wanted,
+            span,
+        }
+    }
+
     /// Checks that a value can be kept in a variable.
     fn storable(&mut self, value: Option<hir::Expr>) -> Option<hir::Expr> {
         let value = value?;
@@ -1089,6 +1599,10 @@ impl<'a> Checker<'a> {
             ast::ExprKind::Null => self.null(wanted, expr.span)?,
             ast::ExprKind::Str(value) => (hir::ExprKind::Str(value.clone()), Type::String),
             ast::ExprKind::Template(parts) => (self.template(parts, expr.span)?, Type::String),
+            // Looking for the method may read it more than once.
+            ast::ExprKind::Name(name) if name == methods::RECEIVER => {
+                return self.receivers.last().cloned();
+            }
             ast::ExprKind::Name(name) if name == MARKER => {
                 self.complete_names();
                 self.unknown_name(name, expr.span, None);
@@ -1139,27 +1653,31 @@ impl<'a> Checker<'a> {
                 args,
             } if !types.is_empty() => {
                 let item = self.takes_type(path, callee);
-                let Some(Item::Memory(module, position)) = item else {
-                    let name = &callee.text;
-                    self.error(types[0].name.span, format!("`{name}` does not take a type"));
-                    self.unused_arguments(args);
-                    return None;
-                };
-                self.call_memory(module, position, types.first(), args, expr.span)?
+                self.call_with_types(item, callee, types, args, expr.span, wanted)?
             }
             ast::ExprKind::Call {
                 path, callee, args, ..
-            } if path.is_empty() => self.call(callee, args, expr.span)?,
+            } if path.is_empty() => self.call(callee, args, expr.span, wanted)?,
             ast::ExprKind::Call {
                 path, callee, args, ..
-            } => self.call_by_path(path, callee, args, expr.span)?,
-            ast::ExprKind::Field { base, name } => self.field(base, name, expr.span)?,
+            } => self.call_by_path(path, callee, args, expr.span, wanted)?,
+            ast::ExprKind::Field { base, name } => self.field(base, name, expr.span, wanted)?,
             ast::ExprKind::Repeat { value, length } => self.repeat(value, *length, wanted)?,
             ast::ExprKind::Bytes(text) => {
                 let ty = self.view_of(Type::unsigned(8));
                 (hir::ExprKind::Bytes(text.clone().into_bytes()), ty)
             }
+            ast::ExprKind::Types(_) => {
+                let message = "only something that takes types can have them here";
+                self.diagnostics.push(
+                    Diagnostic::error(expr.span, message)
+                        .with_help("a key of several parts needs parentheses, as in `m[(a, b)]`"),
+                );
+                return None;
+            }
             ast::ExprKind::List(elements) => self.list(elements, wanted, expr.span)?,
+            ast::ExprKind::Tuple(values) => self.tuple(values, wanted)?,
+            ast::ExprKind::Part(index) => self.part(*index, expr.span)?,
             ast::ExprKind::Map { keys, values } => self.map(keys, values, wanted, expr.span)?,
             ast::ExprKind::Index { base, index } => self.element(base, index)?,
             ast::ExprKind::Convert {
@@ -1167,11 +1685,28 @@ impl<'a> Checker<'a> {
                 ty,
                 is_parse,
             } => self.low_conversion(value, ty, *is_parse)?,
-            ast::ExprKind::Slice { base, start, end } => {
-                self.slice(base, start.as_deref(), end.as_deref(), expr.span)?
-            }
+            ast::ExprKind::Slice {
+                base,
+                start,
+                end,
+                step: None,
+            } => self.slice(base, start.as_deref(), end.as_deref(), expr.span)?,
+            ast::ExprKind::Slice {
+                step: Some(step), ..
+            } => self.slice_with_step(expr, step)?,
+            ast::ExprKind::Conditional {
+                condition,
+                value,
+                otherwise,
+            } => self.conditional(condition, value, otherwise, wanted)?,
+            ast::ExprKind::Chain { first, rest } => self.chain(first, rest, expr.span)?,
+            ast::ExprKind::Comprehension {
+                key,
+                value,
+                clauses,
+            } => self.comprehension(key.as_deref(), value, clauses, wanted, expr.span)?,
             ast::ExprKind::Method { base, name, args } => {
-                self.method(base, name, args, expr.span)?
+                self.method(base, name, args, expr.span, wanted)?
             }
         };
         Some(hir::Expr {
@@ -1319,7 +1854,10 @@ impl<'a> Checker<'a> {
             return Some((hir::ExprKind::Deref(Box::new(operand)), ty));
         }
 
-        let operand = self.expr(operand, wanted)?;
+        let mut operand = self.expr(operand, wanted)?;
+        if op == UnaryOp::Not {
+            operand = self.truth(Some(operand))?;
+        }
         match (op, operand.ty) {
             // Variables outside functions need a literal, and this is one to the reader.
             (UnaryOp::Neg, ty @ Type::Float(_))
@@ -1332,6 +1870,20 @@ impl<'a> Checker<'a> {
             }
             (UnaryOp::Neg, ty @ (Type::Int(IntType { signed: true, .. }) | Type::Float(_))) => {
                 Some((hir::ExprKind::Neg(Box::new(operand)), ty))
+            }
+            (UnaryOp::Flip, ty @ Type::Int(int)) => {
+                let all = if int.signed || int.bits == 128 {
+                    -1
+                } else {
+                    (1i128 << int.bits) - 1
+                };
+                let all = hir::Expr {
+                    kind: hir::ExprKind::Int(all),
+                    ty,
+                    span,
+                };
+                let (operand, all) = (Box::new(operand), Box::new(all));
+                Some((hir::ExprKind::Arith(ArithOp::BitXor, operand, all), ty))
             }
             (UnaryOp::Not, Type::Bool) => Some((hir::ExprKind::Not(Box::new(operand)), Type::Bool)),
             (_, ty) => {
@@ -1363,6 +1915,12 @@ impl<'a> Checker<'a> {
                 | BinaryOp::Div
                 | BinaryOp::FloorDiv
                 | BinaryOp::Rem
+                | BinaryOp::BitAnd
+                | BinaryOp::BitOr
+                | BinaryOp::BitXor
+                | BinaryOp::ShiftLeft
+                | BinaryOp::ShiftRight
+                | BinaryOp::Pow
         );
         if op == BinaryOp::Div && self.is_high() {
             // Any two numbers divide, so neither side adapts to the other, except to keep
@@ -1386,6 +1944,11 @@ impl<'a> Checker<'a> {
             };
             return self.operation(op, lhs?, rhs?, span);
         }
+        if matches!(op, BinaryOp::And | BinaryOp::Or) {
+            let (lhs, rhs) = (self.expr(lhs, None), self.expr(rhs, None));
+            let (lhs, rhs) = (self.truth(lhs), self.truth(rhs));
+            return self.operation(op, lhs?, rhs?, span);
+        }
         // The operands of a comparison are unrelated to its `bool` result.
         let wanted = wanted.filter(|_| is_arithmetic);
         let (lhs, rhs) = self.operands(lhs, rhs, wanted);
@@ -1400,12 +1963,77 @@ impl<'a> Checker<'a> {
         rhs: hir::Expr,
         span: Span,
     ) -> Option<(hir::ExprKind, Type)> {
+        // `any` can be compared with a value of any type.
+        let is_equality = matches!(op, BinaryOp::Eq | BinaryOp::Ne);
+        let (lhs, rhs) = match (lhs.ty, rhs.ty) {
+            (Type::Any, _) if is_equality => (lhs, self.expect(Some(rhs), Some(Type::Any))?),
+            (ty @ Type::Interface(_), other) if is_equality && other != Type::Any => {
+                (lhs, self.expect(Some(rhs), Some(ty))?)
+            }
+            (
+                Type::Class(left) | Type::Optional(left),
+                Type::Class(right) | Type::Optional(right),
+            ) if is_equality && lhs.ty != rhs.ty => {
+                let has_null = [lhs.ty, rhs.ty]
+                    .iter()
+                    .any(|ty| matches!(ty, Type::Optional(_)));
+                let ty = if has_null {
+                    Type::Optional
+                } else {
+                    Type::Class
+                };
+                let (left, right) = (ty(left), ty(right));
+                let (lhs, rhs) = if self.fits_in(lhs.ty, right) {
+                    (self.boxed(lhs, right), rhs)
+                } else {
+                    (lhs, rhs)
+                };
+                let wanted = if lhs.ty == right { right } else { left };
+                (
+                    self.expect(Some(lhs), Some(wanted))?,
+                    self.expect(Some(rhs), Some(wanted))?,
+                )
+            }
+            (left @ Type::Class(_), right @ Type::Class(_)) if is_equality => {
+                if self.fits_in(left, right) {
+                    (self.expect(Some(lhs), Some(right))?, rhs)
+                } else {
+                    (lhs, self.expect(Some(rhs), Some(left))?)
+                }
+            }
+            (_, ty) if is_equality && ty.is_boxed() => (self.expect(Some(lhs), Some(ty))?, rhs),
+            // At the high level there is one kind of integer, whatever other files use.
+            (left @ Type::Int(_), right @ Type::Int(_)) if left != right && self.is_high() => {
+                (as_number(lhs, Type::INT), as_number(rhs, Type::INT))
+            }
+            (left, right)
+                if left != right
+                    && op != BinaryOp::Div
+                    && left.is_number()
+                    && right.is_number()
+                    && self.is_high() =>
+            {
+                (as_number(lhs, Type::FLOAT), as_number(rhs, Type::FLOAT))
+            }
+            (Type::List(_) | Type::String, Type::Int(_))
+                if op == BinaryOp::Mul && self.is_high() =>
+            {
+                return self.times(lhs, rhs, span);
+            }
+            (Type::Int(_), Type::List(_) | Type::String)
+                if op == BinaryOp::Mul && self.is_high() =>
+            {
+                return self.times(rhs, lhs, span);
+            }
+            _ => (lhs, rhs),
+        };
         let (lhs, rhs) = (Box::new(lhs), Box::new(rhs));
         let is_high = self.is_high();
         let types = (lhs.ty, rhs.ty);
         let ty = lhs.ty;
         let is_same = lhs.ty == rhs.ty;
         let numbers = is_same && ty.is_number();
+        let integers = is_same && matches!(ty, Type::Int(_));
         let comparable = is_same && ty != Type::Void;
 
         if is_same && self.has_strings(ty) && matches!(op, BinaryOp::Eq | BinaryOp::Ne) {
@@ -1436,8 +2064,30 @@ impl<'a> Checker<'a> {
             (BinaryOp::Rem, _) if numbers && is_high => arith(ArithOp::FloorRem, lhs, rhs),
             (BinaryOp::Div, _) if numbers => arith(ArithOp::Div, lhs, rhs),
             (BinaryOp::Rem, _) if numbers => arith(ArithOp::Rem, lhs, rhs),
+            (BinaryOp::BitAnd, _) if integers => arith(ArithOp::BitAnd, lhs, rhs),
+            (BinaryOp::BitOr, _) if integers => arith(ArithOp::BitOr, lhs, rhs),
+            (BinaryOp::BitXor, _) if integers => arith(ArithOp::BitXor, lhs, rhs),
+            (BinaryOp::ShiftLeft, _) if integers => arith(ArithOp::ShiftLeft, lhs, rhs),
+            (BinaryOp::ShiftRight, _) if integers => arith(ArithOp::ShiftRight, lhs, rhs),
             (BinaryOp::Eq, _) if comparable => compare(CompareOp::Eq, lhs, rhs),
             (BinaryOp::Ne, _) if comparable => compare(CompareOp::Ne, lhs, rhs),
+            (BinaryOp::Pow, (Type::INT | Type::FLOAT, _)) if is_same => {
+                arith(ArithOp::Pow, lhs, rhs)
+            }
+            (BinaryOp::Lt | BinaryOp::Le | BinaryOp::Gt | BinaryOp::Ge, _)
+                if is_same && (ty == Type::String || self.is_ordered_tuple(ty)) =>
+            {
+                if self.has_strings(ty) {
+                    self.uses_string(span);
+                }
+                let op = match op {
+                    BinaryOp::Lt => CompareOp::Lt,
+                    BinaryOp::Le => CompareOp::Le,
+                    BinaryOp::Gt => CompareOp::Gt,
+                    _ => CompareOp::Ge,
+                };
+                compare(op, lhs, rhs)
+            }
             (BinaryOp::Lt, _) if numbers => compare(CompareOp::Lt, lhs, rhs),
             (BinaryOp::Le, _) if numbers => compare(CompareOp::Le, lhs, rhs),
             (BinaryOp::Gt, _) if numbers => compare(CompareOp::Gt, lhs, rhs),
@@ -1451,7 +2101,9 @@ impl<'a> Checker<'a> {
                     span,
                     format!("operator `{symbol}` cannot be applied to `{shown}` and `{other}`"),
                 );
-                if left.is_number() && right.is_number() {
+                if left == Type::Any || right == Type::Any {
+                    diagnostic = diagnostic.with_help(FIND_TYPE);
+                } else if left.is_number() && right.is_number() {
                     diagnostic = diagnostic.with_help(if self.is_low() {
                         format!("convert one side, as in `x as {shown}`")
                     } else {
@@ -1478,22 +2130,24 @@ impl<'a> Checker<'a> {
         callee: &ast::Name,
         args: &[ast::Arg],
         span: Span,
+        wanted: Option<Type>,
     ) -> Option<(hir::ExprKind, Type)> {
         if callee.text == MARKER {
             self.complete_member(&lists::expression(path));
         }
         let names: Vec<_> = path.iter().collect();
-        if let Some(variant) = self.variant(&names, callee, Some(args), span) {
+        if let Some(variant) = self.variant(&names, callee, Some(args), span, wanted) {
             return variant;
         }
         let module = &path[0];
         let name = module.text.as_str();
-        if path.len() > 1 || self.scope.contains_key(name) {
+        let is_super = name == methods::SUPER && self.scope.contains_key(SELF);
+        if path.len() > 1 || is_super || self.scope.contains_key(name) {
             if path.len() == 1 && self.module_named(name).is_some() {
                 self.error(module.span, format!("`{name}` is a variable, not a module"));
                 self.unused_arguments(args);
             } else {
-                return self.method(&lists::expression(path), callee, args, span);
+                return self.method(&lists::expression(path), callee, args, span, wanted);
             }
             return None;
         }
@@ -1507,7 +2161,7 @@ impl<'a> Checker<'a> {
             self.unused_arguments(args);
             return None;
         };
-        self.call_item(item, &callee.text, args, span)
+        self.call_item(item, &callee.text, args, span, wanted)
     }
 
     fn call_item(
@@ -1516,13 +2170,62 @@ impl<'a> Checker<'a> {
         name: &str,
         args: &[ast::Arg],
         span: Span,
+        wanted: Option<Type>,
     ) -> Option<(hir::ExprKind, Type)> {
         match item {
             Item::Function(id) => self.call_function(id, name, args, span),
-            Item::Generic(id) => self.call_generic(id, name, args, span),
+            Item::Generic(id) => self.call_generic(id, name, None, args, span, wanted),
             Item::Memory(module, position) => self.call_memory(module, position, None, args, span),
-            Item::Struct(id) => self.construct(id, args, span),
+            Item::Struct(id) => self.construct(id, args, None, span),
+            Item::Interface(_) => {
+                self.not_a_value(name, args, span);
+                None
+            }
+            Item::Template(id) => self.construct_template(id, args, span, wanted),
         }
+    }
+
+    /// Checks a call that gives types, as in `first[int](items)`.
+    fn call_with_types(
+        &mut self,
+        item: Option<Item>,
+        callee: &ast::Name,
+        types: &[ast::TypeRef],
+        args: &[ast::Arg],
+        span: Span,
+        wanted: Option<Type>,
+    ) -> Option<(hir::ExprKind, Type)> {
+        let name = &callee.text;
+        let given = match item {
+            Some(Item::Memory(module, position)) if types.len() == 1 => {
+                return self.call_memory(module, position, types.first(), args, span);
+            }
+            Some(Item::Generic(id)) if !self.generics[id.0].body.function.types.is_empty() => {
+                let function = self.generics[id.0].body.function;
+                let given = self.given_types(callee, &function.types, types);
+                if given.is_some() {
+                    return self.call_generic(id, name, given, args, span, wanted);
+                }
+                None
+            }
+            Some(item @ Item::Template(id)) if self.is_interface(item) => {
+                return self.construct_template(id, args, span, wanted);
+            }
+            Some(Item::Template(id)) => {
+                let names = self.templates[id.0].declaration.types();
+                let given = self.given_types(callee, names, types);
+                given.and_then(|given| self.instantiate(id, given, span))
+            }
+            _ => {
+                self.error(types[0].name.span, format!("`{name}` does not take a type"));
+                None
+            }
+        };
+        let Some(Type::Struct(id) | Type::Class(id) | Type::Optional(id)) = given else {
+            self.unused_arguments(args);
+            return None;
+        };
+        self.construct(id, args, None, span)
     }
 
     fn call(
@@ -1530,16 +2233,26 @@ impl<'a> Checker<'a> {
         callee: &ast::Name,
         args: &[ast::Arg],
         span: Span,
+        wanted: Option<Type>,
     ) -> Option<(hir::ExprKind, Type)> {
         let name = callee.text.as_str();
         if name == MARKER {
             self.complete_names();
         }
-        let conversion = Type::from_name(name);
+        let conversion = match name {
+            // As in Python.
+            "str" if self.is_high() => Some(Type::String),
+            _ => Type::from_name(name),
+        };
         if let Some(function) = self.callable_variable(callee) {
             return self.call_pointer(function, args, span);
         }
-        if self.scope.contains_key(name) {
+        if let Some(binding) = self.scope.get(name).copied() {
+            if binding.local.is_none() {
+                // Its type is not known, so it may be a function.
+                self.unused_arguments(args);
+                return None;
+            }
             self.error(
                 callee.span,
                 format!("`{name}` is a variable, not a function"),
@@ -1548,10 +2261,21 @@ impl<'a> Checker<'a> {
             return None;
         }
         if let Some(item) = self.item_named(name) {
-            return self.call_item(item, name, args, span);
+            return self.call_item(item, name, args, span, wanted);
         }
         if name == LEN {
             return self.length(args, span);
+        }
+        if self.is_high() && choices::is_builtin(name) {
+            return self.builtin(callee, args, span, wanted);
+        }
+        if name == RANGE && self.is_high() {
+            self.diagnostics.push(
+                Diagnostic::error(callee.span, format!("`{name}` is only for a `for`"))
+                    .with_help("go through it, as in `for i in range(10)`"),
+            );
+            self.unused_arguments(args);
+            return None;
         }
         if conversion.is_none() && !is_print(name) {
             self.error(callee.span, format!("unknown function `{name}`"));
@@ -1572,6 +2296,20 @@ impl<'a> Checker<'a> {
             );
             self.unused_arguments(args);
             return None;
+        }
+
+        if let (true, true, [first, rest @ ..]) = (is_print(name), self.is_high(), args) {
+            if !rest.is_empty() {
+                // As in Python, with spaces between them.
+                let mut parts = vec![ast::TemplatePart::Value(first.value.clone())];
+                for arg in rest {
+                    parts.push(ast::TemplatePart::Text(" ".to_string()));
+                    parts.push(ast::TemplatePart::Value(arg.value.clone()));
+                }
+                let kind = ast::ExprKind::Template(parts);
+                let value = ast::Expr { kind, span };
+                return self.call(callee, &[ast::Arg { name: None, value }], span, wanted);
+            }
         }
 
         let wanted = match args {
@@ -1597,7 +2335,15 @@ impl<'a> Checker<'a> {
         }
         let arg = if matches!(
             arg.ty,
-            Type::List(_) | Type::Map(_) | Type::Struct(_) | Type::Array(_) | Type::View(_)
+            Type::List(_)
+                | Type::Map(_)
+                | Type::Struct(_)
+                | Type::Class(_)
+                | Type::Optional(_)
+                | Type::Array(_)
+                | Type::View(_)
+                | Type::Any
+                | Type::Interface(_)
         ) {
             self.text_of(arg)?
         } else {
@@ -1757,9 +2503,11 @@ impl<'a> Checker<'a> {
     /// The type that literals take inside a conversion. Integers in `float(...)` stay
     /// integers, so that the conversion rounds.
     fn wanted_in_conversion(&self, value: &ast::Expr, target: Option<Type>) -> Option<Type> {
-        target.filter(|ty| {
-            !matches!(ty, Type::Float(_))
-                || literal_type(value, self.is_high()) == Some(Type::FLOAT)
+        let literal = literal_type(value, self.is_high());
+        target.filter(|ty| match ty {
+            Type::Float(_) => literal == Some(Type::FLOAT),
+            Type::Int(_) => literal.is_some(),
+            _ => true,
         })
     }
 
@@ -1818,6 +2566,11 @@ impl<'a> Checker<'a> {
         args: Vec<Option<hir::Expr>>,
         span: Span,
     ) -> Option<(hir::ExprKind, Type)> {
+        if ty == Type::Any {
+            self.expect_args(&callee.text, 1, args.len(), span)?;
+            let value = self.expect(args.into_iter().next()?, Some(ty))?;
+            return Some((value.kind, ty));
+        }
         if !ty.is_number() && ty != Type::String {
             let ty = self.show(ty);
             self.error(callee.span, format!("cannot convert to `{ty}`"));
@@ -1836,7 +2589,12 @@ impl<'a> Checker<'a> {
     fn converted(&mut self, value: hir::Expr, ty: Type) -> Option<(hir::ExprKind, Type)> {
         if !value.ty.is_number() && value.ty != Type::String {
             let (found, ty) = (self.show(value.ty), self.show(ty));
-            self.error(value.span, format!("cannot convert `{found}` to `{ty}`"));
+            let mut error =
+                Diagnostic::error(value.span, format!("cannot convert `{found}` to `{ty}`"));
+            if value.ty == Type::Any {
+                error = error.with_help(FIND_TYPE);
+            }
+            self.diagnostics.push(error);
             return None;
         }
         Some((hir::ExprKind::Convert(Box::new(value)), ty))
@@ -1883,6 +2641,27 @@ fn fits(magnitude: u128, negative: bool, ty: Type) -> bool {
     magnitude <= limit
 }
 
+/// The same number as another type of number.
+fn as_number(value: hir::Expr, ty: Type) -> hir::Expr {
+    if value.ty == ty {
+        return value;
+    }
+    hir::Expr {
+        span: value.span,
+        kind: hir::ExprKind::Convert(Box::new(value)),
+        ty,
+    }
+}
+
+/// The variable that a declaration or assignment is about.
+fn variable_of(statement: &ast::Stmt) -> &ast::Name {
+    match statement {
+        ast::Stmt::Let { name, .. } | ast::Stmt::Declare { name, .. } => name,
+        ast::Stmt::Assign { target, .. } => &target.variable,
+        _ => unreachable!("only these have a variable"),
+    }
+}
+
 /// The type an expression made only of number literals has by itself, or `None`
 /// for any other expression.
 fn literal_type(expr: &ast::Expr, is_high: bool) -> Option<Type> {
@@ -1890,7 +2669,7 @@ fn literal_type(expr: &ast::Expr, is_high: bool) -> Option<Type> {
         ast::ExprKind::Int(_) => Some(Type::INT),
         ast::ExprKind::Float(_) => Some(Type::FLOAT),
         ast::ExprKind::Unary {
-            op: UnaryOp::Neg,
+            op: UnaryOp::Neg | UnaryOp::Flip,
             operand,
         } => literal_type(operand, is_high),
         ast::ExprKind::Binary {
@@ -1900,7 +2679,13 @@ fn literal_type(expr: &ast::Expr, is_high: bool) -> Option<Type> {
                 | BinaryOp::Mul
                 | BinaryOp::Div
                 | BinaryOp::FloorDiv
-                | BinaryOp::Rem),
+                | BinaryOp::Rem
+                | BinaryOp::BitAnd
+                | BinaryOp::BitOr
+                | BinaryOp::BitXor
+                | BinaryOp::ShiftLeft
+                | BinaryOp::ShiftRight
+                | BinaryOp::Pow),
             lhs,
             rhs,
         } => match (literal_type(lhs, is_high)?, literal_type(rhs, is_high)?) {

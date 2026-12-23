@@ -6,6 +6,7 @@
 use std::collections::HashSet;
 
 use super::items::Item;
+use super::templates::TemplateId;
 use super::{Branches, Checker, LocalKind, MARKER};
 use crate::hir::{self, CompareOp, Local, LocalId, StructId, Type};
 use aion_ast as ast;
@@ -17,6 +18,7 @@ pub(super) const TAG: Type = Type::unsigned(32);
 /// What a name before a dot refers to, as far as types go.
 enum Owner {
     Type(StructId),
+    Template(TemplateId),
     NotAType,
     /// Wrong and already reported.
     Invalid,
@@ -29,6 +31,7 @@ enum Covered {
     Int(i128),
     Bool(bool),
     Str(String),
+    Type(Type),
 }
 
 /// The value of a `match`, kept in a variable of its own.
@@ -36,6 +39,11 @@ enum Covered {
 struct Subject {
     local: LocalId,
     ty: Type,
+}
+
+/// Whether a `match` on a value of this type finds out the one it was made with.
+fn tells_types(ty: Type) -> bool {
+    ty.is_boxed() || matches!(ty, Type::Class(_))
 }
 
 impl<'a> Checker<'a> {
@@ -47,9 +55,30 @@ impl<'a> Checker<'a> {
         name: &ast::Name,
         args: Option<&[ast::Arg]>,
         span: Span,
+        wanted: Option<Type>,
     ) -> Option<Option<(hir::ExprKind, Type)>> {
-        let checked = match self.owner(path) {
+        let owner = self.owner(path);
+        let found = match owner {
+            Owner::Type(id) => {
+                let ty = self.struct_type(id);
+                self.owner_of(ty).map(|key| (key, Some(ty)))
+            }
+            Owner::Template(id) => {
+                let template = &self.templates[id.0];
+                Some(((template.module, &*template.declaration.name().text), None))
+            }
+            _ => None,
+        };
+        if let Some((key, ty)) = found {
+            if let Some(member) = self.type_member(key, ty, name, args, span, wanted) {
+                return Some(member);
+            }
+        }
+        let checked = match owner {
             Owner::NotAType => return None,
+            Owner::Template(id) => {
+                return Some(self.template_variant(id, name, args, span, wanted));
+            }
             Owner::Invalid => None,
             Owner::Type(id) => self.variant_index(id, name).map(|index| (id, index)),
         };
@@ -57,7 +86,34 @@ impl<'a> Checker<'a> {
             self.unused_arguments(args.unwrap_or_default());
             return Some(None);
         };
-        Some(self.create_variant(id, index, args, span))
+        Some(self.create_variant(id, index, args, None, span))
+    }
+
+    /// Checks `Maybe[int].None`, where `ty` is what is before the last dot, if it is right.
+    pub(super) fn variant_of(
+        &mut self,
+        ty: Option<Type>,
+        name: &ast::Name,
+        args: Option<&[ast::Arg]>,
+        span: Span,
+        wanted: Option<Type>,
+    ) -> Option<(hir::ExprKind, Type)> {
+        if let Some(key) = ty.and_then(|ty| self.owner_of(ty)) {
+            if let Some(member) = self.type_member(key, ty, name, args, span, wanted) {
+                return member;
+            }
+        }
+        let found = match ty {
+            Some(Type::Struct(id) | Type::Class(id)) => {
+                self.variant_index(id, name).map(|index| (id, index))
+            }
+            _ => None,
+        };
+        let Some((id, index)) = found else {
+            self.unused_arguments(args.unwrap_or_default());
+            return None;
+        };
+        self.create_variant(id, index, args, None, span)
     }
 
     fn owner(&mut self, path: &[&ast::Name]) -> Owner {
@@ -79,14 +135,18 @@ impl<'a> Checker<'a> {
         };
         match item {
             Some(Item::Struct(id)) => Owner::Type(id),
+            Some(Item::Template(id)) => Owner::Template(id),
             _ => Owner::NotAType,
         }
     }
 
-    fn variant_index(&mut self, id: StructId, name: &ast::Name) -> Option<usize> {
+    pub(super) fn variant_index(&mut self, id: StructId, name: &ast::Name) -> Option<usize> {
         let shown = self.show(Type::Struct(id));
+        let noun = self.structs[id.0].noun();
         let Some(variants) = &self.structs[id.0].variants else {
-            self.error(name.span, format!("struct `{shown}` has no variants"));
+            let text = &name.text;
+            let message = format!("{noun} `{shown}` has no function or constant `{text}`");
+            self.error(name.span, message);
             return None;
         };
         let index = variants
@@ -111,7 +171,7 @@ impl<'a> Checker<'a> {
         info.fields[values].iter().map(|field| field.ty).collect()
     }
 
-    /// The name of a variant and, as an example, how to write its values.
+    /// The name of a variant and those of its values.
     fn variant_names(&self, id: StructId, index: usize) -> (String, String) {
         let info = &self.structs[id.0];
         let Some(variant) = info.variants.as_ref().map(|variants| &variants[index]) else {
@@ -121,9 +181,7 @@ impl<'a> Checker<'a> {
             .iter()
             .map(|field| field.name.text.as_str())
             .collect();
-        let name = variant.name.text.clone();
-        let example = format!("{name}({})", values.join(", "));
-        (name, example)
+        (variant.name.text.clone(), values.join(", "))
     }
 
     /// Where a variant's values start among the fields of the HIR struct.
@@ -132,26 +190,23 @@ impl<'a> Checker<'a> {
         1 + variants.map_or(0, |variants| variants[index].values.start)
     }
 
-    fn create_variant(
+    /// `checked` has the values of the arguments if finding the types of the enum has
+    /// already checked them.
+    pub(super) fn create_variant(
         &mut self,
         id: StructId,
         index: usize,
         args: Option<&[ast::Arg]>,
+        checked: Option<Vec<Option<hir::Expr>>>,
         span: Span,
     ) -> Option<(hir::ExprKind, Type)> {
         let ty = Type::Struct(id);
         let shown = self.show(ty);
         let types = self.variant_types(id, index);
-        let (name, example) = self.variant_names(id, index);
+        let (name, values) = self.variant_names(id, index);
         let args = match args {
             None if !types.is_empty() => {
-                self.diagnostics.push(
-                    Diagnostic::error(
-                        span,
-                        format!("variant `{name}` of `{shown}` needs its values"),
-                    )
-                    .with_help(format!("write them, as in `{example}`")),
-                );
+                self.needs_values(&name, &shown, &values, span);
                 return None;
             }
             Some(args) if types.is_empty() => {
@@ -161,7 +216,14 @@ impl<'a> Checker<'a> {
             }
             args => args.unwrap_or_default(),
         };
-        let values = self.typed_arguments(&name, args, &types, span)?;
+        let values = match checked {
+            None => self.typed_arguments(&name, args, &types, span)?,
+            Some(checked) => {
+                let values = checked.into_iter().zip(types);
+                let values: Vec<_> = values.map(|(value, ty)| self.expect(value, ty)).collect();
+                values.into_iter().collect::<Option<Vec<_>>>()?
+            }
+        };
         let first = self.first_value(id, index);
         let tag = hir::Expr {
             kind: hir::ExprKind::Int(index as i128),
@@ -178,7 +240,17 @@ impl<'a> Checker<'a> {
         Some((hir::ExprKind::Struct(fields), ty))
     }
 
-    fn no_values(&mut self, name: &str, shown: &str, span: Span) {
+    pub(super) fn needs_values(&mut self, name: &str, shown: &str, values: &str, span: Span) {
+        self.diagnostics.push(
+            Diagnostic::error(
+                span,
+                format!("variant `{name}` of `{shown}` needs its values"),
+            )
+            .with_help(format!("write them, as in `{name}({values})`")),
+        );
+    }
+
+    pub(super) fn no_values(&mut self, name: &str, shown: &str, span: Span) {
         self.diagnostics.push(
             Diagnostic::error(
                 span,
@@ -226,6 +298,28 @@ impl<'a> Checker<'a> {
             for pattern in &case.patterns {
                 let is_only = case.patterns.len() == 1;
                 let before = self.diagnostics.len();
+                let is_any = kept.is_some_and(|kept| tells_types(kept.ty));
+                let alone;
+                let written = match pattern {
+                    ast::Pattern::Type { ty, name } => Some((ty, name.as_ref())),
+                    ast::Pattern::Variant { name, values: None } if is_any => {
+                        alone = ast::TypeRef::named(name.clone());
+                        Some((&alone, None))
+                    }
+                    _ => None,
+                };
+                if let Some((ty, name)) = written {
+                    let ty = self.type_pattern(kept, ty, &mut covered);
+                    if let Some(name) = name {
+                        if !self.is_declared(&name.text) {
+                            declared.push(name.text.as_str());
+                        }
+                        body.extend(self.name_value(kept.zip(ty), name, is_only));
+                    }
+                    conditions.extend(kept.zip(ty).map(|(kept, ty)| self.has_type(kept, ty)));
+                    patterns_are_valid &= self.diagnostics.len() == before;
+                    continue;
+                }
                 conditions.extend(match pattern {
                     ast::Pattern::Variant { name, values } => {
                         if let Some(Type::Struct(id)) = kept.map(|kept| kept.ty) {
@@ -236,7 +330,7 @@ impl<'a> Checker<'a> {
                         let values = values.as_deref();
                         let index = self.variant_pattern(kept, name, values, &mut covered);
                         for (i, name) in values.unwrap_or_default().iter().enumerate() {
-                            if !self.scope.contains_key(name.text.as_str()) {
+                            if !self.is_declared(&name.text) {
                                 declared.push(name.text.as_str());
                             }
                             body.extend(self.pattern_name(kept.zip(index), i, name, is_only));
@@ -244,6 +338,7 @@ impl<'a> Checker<'a> {
                         kept.zip(index)
                             .map(|(kept, index)| variant_condition(kept, index, name.span))
                     }
+                    ast::Pattern::Type { .. } => unreachable!("handled above"),
                     ast::Pattern::Literal(literal) => {
                         self.literal_pattern(kept, literal, &mut covered)
                     }
@@ -252,7 +347,7 @@ impl<'a> Checker<'a> {
             }
             let statements = self.branch(&case.body, &mut paths);
             for name in declared {
-                self.scope.remove(name);
+                self.leave(name);
             }
             body.extend(statements);
             branches.extend(any_of(conditions).map(|condition| (condition, body)));
@@ -286,11 +381,17 @@ impl<'a> Checker<'a> {
     }
 
     fn matchable(&mut self, value: Option<hir::Expr>) -> Option<hir::Expr> {
-        let value = value?;
+        let value = self.not_null(value?);
         let is_allowed = match value.ty {
-            Type::Int(_) | Type::Bool | Type::String => true,
+            Type::Int(_)
+            | Type::Bool
+            | Type::String
+            | Type::Any
+            | Type::Interface(_)
+            | Type::Class(_) => true,
             Type::Struct(id) => self.structs[id.0].variants.is_some(),
             Type::Float(_)
+            | Type::Optional(_)
             | Type::List(_)
             | Type::Map(_)
             | Type::Pointer(_)
@@ -304,7 +405,7 @@ impl<'a> Checker<'a> {
             let ty = self.show(value.ty);
             self.diagnostics.push(
                 Diagnostic::error(value.span, format!("a `match` cannot be on `{ty}`"))
-                    .with_help("it works on enums, integers, `bool` and `string`"),
+                    .with_help("it works on enums, integers, `bool`, `string` and `any`"),
             );
             return None;
         }
@@ -372,10 +473,7 @@ impl<'a> Checker<'a> {
             return None;
         }
         if !is_only {
-            self.diagnostics.push(
-                Diagnostic::error(name.span, "a case with several patterns cannot name values")
-                    .with_help("use `_`, or split the case"),
-            );
+            self.several_patterns(name.span);
         }
         let value = variant.and_then(|(kept, index)| {
             let Type::Struct(id) = kept.ty else {
@@ -394,6 +492,87 @@ impl<'a> Checker<'a> {
         })
     }
 
+    /// Checks a type as the pattern of a `match` on an `any`.
+    fn type_pattern(
+        &mut self,
+        kept: Option<Subject>,
+        written: &ast::TypeRef,
+        covered: &mut HashSet<Covered>,
+    ) -> Option<Type> {
+        let ty = self.value_type(written);
+        let span = written.name.span;
+        let kept = kept?;
+        let is_object = matches!(kept.ty, Type::Class(_));
+        let is_always =
+            is_object && ty.is_some_and(|ty| ty == kept.ty || self.fits_in(kept.ty, ty));
+        if !tells_types(kept.ty) || is_always {
+            let shown = self.show(ty.filter(|_| is_always).unwrap_or(kept.ty));
+            let message = format!("this value is always `{shown}`, so its type is no pattern");
+            self.error(span, message);
+            return None;
+        }
+        let ty = ty?;
+        if kept.ty != Type::Any && !self.fits_in(ty, kept.ty) {
+            let (shown, interface) = (self.show(ty), self.show(kept.ty));
+            self.error(span, format!("a `{interface}` is never `{shown}`"));
+            return None;
+        }
+        if ty == Type::Any {
+            self.diagnostics.push(
+                Diagnostic::error(span, "the value in an `any` has a type of its own")
+                    .with_help("use `else` for the types that are left"),
+            );
+            return None;
+        }
+        let shown = self.show(ty);
+        self.cover(covered, Covered::Type(ty), &shown, span);
+        Some(ty)
+    }
+
+    /// Whether the value in an `any` has this type.
+    fn has_type(&mut self, kept: Subject, ty: Type) -> hir::Expr {
+        if let Type::Class(id) = ty {
+            return self.is_instance(kept.local, id);
+        }
+        let Type::List(list) = self.list_of(ty) else {
+            unreachable!("it makes lists");
+        };
+        hir::Expr {
+            kind: hir::ExprKind::IsError(kept.local, list),
+            ty: Type::Bool,
+            span: Span::new(0, 0),
+        }
+    }
+
+    /// Gives a name to the value in an `any`, once its type is known.
+    fn name_value(
+        &mut self,
+        value: Option<(Subject, Type)>,
+        name: &'a ast::Name,
+        is_only: bool,
+    ) -> Option<hir::Stmt> {
+        if name.text == "_" {
+            return None;
+        }
+        if !is_only {
+            self.several_patterns(name.span);
+        }
+        let local = self.declare(name, LocalKind::Pattern, value.map(|(_, ty)| ty))?;
+        let (kept, ty) = value?;
+        Some(hir::Stmt::Store {
+            local,
+            path: Vec::new(),
+            value: self.unboxed(kept.local, kept.ty, ty, name.span),
+        })
+    }
+
+    fn several_patterns(&mut self, span: Span) {
+        self.diagnostics.push(
+            Diagnostic::error(span, "a case with several patterns cannot name values")
+                .with_help("use `_`, or split the case"),
+        );
+    }
+
     fn literal_pattern(
         &mut self,
         kept: Option<Subject>,
@@ -401,6 +580,15 @@ impl<'a> Checker<'a> {
         covered: &mut HashSet<Covered>,
     ) -> Option<hir::Expr> {
         let kept = kept?;
+        if tells_types(kept.ty) {
+            let shown = self.show(kept.ty);
+            let message = format!("a `match` on `{shown}` tells types apart");
+            self.diagnostics.push(
+                Diagnostic::error(literal.span, message)
+                    .with_help("write a type, as in `int as n`, and look at the value inside"),
+            );
+            return None;
+        }
         let is_literal = match &literal.kind {
             ast::ExprKind::Unary {
                 op: ast::UnaryOp::Neg,

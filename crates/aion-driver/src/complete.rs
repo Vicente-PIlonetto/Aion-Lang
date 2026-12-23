@@ -141,6 +141,9 @@ impl<'a> Place<'a> {
             | TokenKind::Var
             | TokenKind::Struct
             | TokenKind::Enum
+            | TokenKind::Interface
+            | TokenKind::Class
+            | TokenKind::Const
             | TokenKind::For
             | TokenKind::Namespace => true,
             _ => false,
@@ -208,14 +211,21 @@ impl<'a> Place<'a> {
         let mut words = Vec::new();
         if starts_statement {
             match self.block {
-                TokenKind::Struct => return vec!["private", "public"],
-                TokenKind::Enum | TokenKind::Import => return words,
+                TokenKind::Struct => return vec!["const", "fn", "private", "public"],
+                TokenKind::Class => {
+                    return vec!["abstract", "const", "fn", "private", "protected", "public"];
+                }
+                TokenKind::Enum => return vec!["const", "fn", "private", "public"],
+                TokenKind::Import => return words,
                 TokenKind::Match => return vec!["else", "false", "true"],
                 _ => {}
             }
             if *self.block == TokenKind::Eof {
                 words.extend([
+                    "abstract",
+                    "class",
                     "enum",
+                    "interface",
                     "fn",
                     "import",
                     "namespace",
@@ -243,18 +253,19 @@ impl<'a> Place<'a> {
             }
         }
         if starts_statement || !found.is_empty() && !is_type_list(found) {
-            words.extend(["false", "true"]);
+            words.extend(["false", "null", "true"]);
             words.extend(is_high.then_some("not"));
-            words.extend((self.level == Level::Low).then_some("null"));
         }
         if starts_statement || !found.is_empty() {
             return words;
         }
         match previous {
             TokenKind::Public | TokenKind::Private => {
-                words.extend(["enum", "fn", "struct"]);
+                words.extend(["class", "enum", "fn", "interface", "struct"]);
                 words.extend((self.level == Level::Low).then_some("extern"));
             }
+            TokenKind::Protected => words.extend(["abstract", "const", "fn"]),
+            TokenKind::Abstract => words.extend(["class", "fn"]),
             TokenKind::Else => words.extend((!is_high).then_some("if")),
             TokenKind::Ident(_) if *self.previous(2) == TokenKind::For => words.push("in"),
             TokenKind::RParen if !is_high && self.is_after_parameters() => words.push("throws"),
@@ -319,6 +330,8 @@ fn block_around(tokens: &[Token]) -> &TokenKind {
         match token.kind {
             TokenKind::Struct
             | TokenKind::Enum
+            | TokenKind::Interface
+            | TokenKind::Class
             | TokenKind::Match
             | TokenKind::Import
             | TokenKind::Fn => return &token.kind,
@@ -334,7 +347,10 @@ fn block_around(tokens: &[Token]) -> &TokenKind {
 fn modules(root: &Path, path: &[&str], input: &Path) -> Vec<Completion> {
     let module = |name: &str| Completion::new(name, "module", "");
     if let ["std", rest @ ..] = path {
-        let library = load::LIBRARY.iter().map(|(name, _)| &name["std.".len()..]);
+        let library = load::LIBRARY
+            .iter()
+            .filter(|(name, _)| *name != aion_sema::BUILTINS)
+            .map(|(name, _)| &name["std.".len()..]);
         return if rest.is_empty() {
             library.map(module).collect()
         } else {

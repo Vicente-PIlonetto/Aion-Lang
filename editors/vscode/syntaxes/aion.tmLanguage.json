@@ -58,6 +58,9 @@
           "include": "#string"
         },
         {
+          "include": "#string-single"
+        },
+        {
           "match": "\\b(levelDefine|level_define|LevelDefine|defineLevel|define_level|DefineLevel)\\s*(:)\\s*<?\\s*(high|medium|low)\\b",
           "captures": {
             "1": {
@@ -83,7 +86,7 @@
           }
         },
         {
-          "match": "\\b(struct|enum)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)",
+          "match": "\\b(struct|class|enum|interface)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)",
           "captures": {
             "1": {
               "name": "storage.type.aion"
@@ -95,11 +98,11 @@
         },
         {
           "name": "storage.modifier.aion",
-          "match": "\\b(public|private|extern)\\b"
+          "match": "\\b(public|private|protected|abstract|extern)\\b"
         },
         {
           "name": "storage.type.aion",
-          "match": "\\b(let|var|fn|struct|enum)\\b"
+          "match": "\\b(let|var|const|fn|struct|class|enum|interface)\\b"
         },
         {
           "name": "keyword.other.aion",
@@ -119,7 +122,7 @@
         },
         {
           "name": "support.type.aion",
-          "match": "\\b(int|uint|[iu](8|16|32|64|128)|float|f32|f64|bool|string|void|list|map)\\b"
+          "match": "\\b(int|uint|[iu](8|16|32|64|128)|float|f32|f64|bool|string|void|any|list|map)\\b"
         },
         {
           "name": "constant.numeric.aion",
@@ -167,7 +170,7 @@
       "patterns": [
         {
           "name": "constant.character.escape.aion",
-          "match": "\\\\(u\\{[0-9a-fA-F]+\\}|[nrt0\\\\\"{}])"
+          "match": "\\\\(u\\{[0-9a-fA-F]+\\}|[nrt0\\\\\"'{}])"
         },
         {
           "name": "invalid.illegal.escape.aion",
@@ -182,7 +185,42 @@
       "patterns": [
         {
           "name": "constant.character.escape.aion",
-          "match": "\\\\(u\\{[0-9a-fA-F]+\\}|[nrt0\\\\\"{}])"
+          "match": "\\\\(u\\{[0-9a-fA-F]+\\}|[nrt0\\\\\"'{}])"
+        },
+        {
+          "name": "invalid.illegal.escape.aion",
+          "match": "\\\\."
+        },
+        {
+          "name": "meta.embedded.aion",
+          "begin": "\\{",
+          "end": "\\}|(?=$)",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.section.embedded.begin.aion"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.section.embedded.end.aion"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#code"
+            }
+          ]
+        }
+      ]
+    },
+    "string-single": {
+      "name": "string.quoted.single.aion",
+      "begin": "'",
+      "end": "'|$",
+      "patterns": [
+        {
+          "name": "constant.character.escape.aion",
+          "match": "\\\\(u\\{[0-9a-fA-F]+\\}|[nrt0\\\\\"'{}])"
         },
         {
           "name": "invalid.illegal.escape.aion",

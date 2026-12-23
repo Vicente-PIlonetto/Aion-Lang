@@ -18,6 +18,9 @@ Strings at this level come from this library. Import it with `import std.string`
 | `string.trim(text)` | `string` | The text without the spaces and line breaks around it |
 | `string.upper(text)` | `string` | The text in upper case |
 | `string.lower(text)` | `string` | The text in lower case |
+| `string.repeat(text, times)` | `string` | The text so many times |
+| `string.code(text)` | `int` | The number of the first character in Unicode, or `-1` |
+| `string.from_code(code)` | `string` | The character with this number, or an empty text |
 
 None of them can fail.
 

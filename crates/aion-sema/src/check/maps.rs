@@ -19,15 +19,26 @@ impl Checker<'_> {
 
     /// Reports a type that cannot be the one of keys.
     pub(super) fn valid_key(&mut self, ty: Type, span: Span) -> Option<Type> {
-        if matches!(ty, Type::Int(_) | Type::Bool | Type::String) {
+        if self.can_be_key(ty) {
             return Some(ty);
         }
         let ty = self.show(ty);
         self.diagnostics.push(
             Diagnostic::error(span, format!("the keys of a map cannot be `{ty}`"))
-                .with_help("they can be integers, `bool` or `string`"),
+                .with_help("they can be integers, `bool`, `string`, or tuples of these"),
         );
         None
+    }
+
+    fn can_be_key(&self, ty: Type) -> bool {
+        match ty {
+            Type::Int(_) | Type::Bool | Type::String => true,
+            Type::Struct(id) if self.structs[id.0].is_tuple() => {
+                let types = &self.structs[id.0].arguments;
+                types.iter().all(|ty| self.can_be_key(*ty))
+            }
+            _ => false,
+        }
     }
 
     /// Checks a map between braces.
@@ -110,6 +121,11 @@ impl Checker<'_> {
                 };
                 Some((kind, value))
             }
+            "items" if self.is_high() => {
+                self.typed_arguments(&name.text, args, &[], span)?;
+                let call = self.library_call("entries", vec![*map], span)?;
+                Some((call.kind, call.ty))
+            }
             "keys" | "values" => {
                 self.typed_arguments(&name.text, args, &[], span)?;
                 let (part, ty) = if name.text == "keys" {
@@ -171,6 +187,10 @@ impl Checker<'_> {
                 key == Type::String || self.has_strings(value)
             }
             Type::List(id) => self.has_strings(self.lists[id.0]),
+            Type::Struct(id) if self.structs[id.0].is_tuple() => {
+                let types = &self.structs[id.0].arguments;
+                types.iter().any(|ty| self.has_strings(*ty))
+            }
             _ => ty == Type::String,
         }
     }

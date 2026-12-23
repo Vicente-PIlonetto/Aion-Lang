@@ -19,6 +19,7 @@ The final grade is 8.0
 ```
 
 - Statements outside functions run from top to bottom. No `main` is needed.
+- Functions read the variables outside them, and write `global` before they [give them another value](variables.md#outside-functions).
 - Variables are created by assigning to them, and the type of a result is found from its `return`.
 - A parameter with a type takes only that type. [Without one](functions.md), it takes any that works.
 - `println` writes a value and ends the line, and `print` leaves it open. `{ }` inside a string shows a value.
@@ -170,7 +171,7 @@ From the one that binds tightest to the loosest:
 | `-a` | Negative |
 | `*`, `/`, `//`, `%` | Multiply, divide, divide and round down, remainder |
 | `+`, `-` | Add or join strings, subtract |
-| `==`, `!=`, `<`, `<=`, `>`, `>=` | Compare. They cannot be chained |
+| `==`, `!=`, `<`, `<=`, `>`, `>=` | Compare numbers or strings, also in a chain such as `0 <= x < 10` |
 | `not` | Not |
 | `and` | And |
 | `or` | Or |
@@ -213,4 +214,4 @@ A comment goes from `#` to the end of the line.
 
 ## Names
 
-Names use letters of any alphabet, digits and `_`, and cannot start with a digit. `snake_case`, `camelCase` and `PascalCase` all work for every name. These pages use `snake_case` for variables and functions, and `PascalCase` for types. Some words are reserved for features to come, such as `class`, `trait` and `async`. Using one is an error today.
+Names use letters of any alphabet, digits and `_`, and cannot start with a digit. `snake_case`, `camelCase` and `PascalCase` all work for every name. These pages use `snake_case` for variables and functions, and `PascalCase` for types. Some words are reserved for features to come, such as `trait`, `macro` and `async`. Using one is an error today.

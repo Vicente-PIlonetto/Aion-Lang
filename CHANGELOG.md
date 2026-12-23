@@ -4,6 +4,69 @@
 
 ### Added
 
+- `a, b = b, a + b` in high-level files gives values to several variables at once. All values are
+  evaluated before any variable changes.
+- `for i: i32 = 0; i < 10; i += 1 { }` below high level, also with `var`, several variables or parentheses.
+- `i++` and `i--` as statements below high level.
+- The operators `&`, `|`, `^`, `~`, `<<` and `>>` on integers, and `&=` and the like, at all levels.
+- `var x: i32` without a value. The compiler makes sure that it has one before it is read.
+- `fn i32 f(n: i32);` declares a function that the file defines later, as in C.
+- `var n: i32 = io.input("? ").parse()`: `parse` finds the type, also at medium level.
+- `for key, value in map`, and `for index, item in items`, which high-level files write as
+  `for index, item in enumerate(items)`.
+- `Node?` is a `Node` or `null`, for classes at all levels. Fields of such a type need no value, and using a
+  `null` as an object ends the program with its place (ADR 0041).
+- Tuples, as in `(1, "a")`, of the type `(int, string)`, at all levels. A function can give several values:
+  `return low, high` and `low, high = f(items)` in high-level files, `let (low, high) = f(items)` below.
+  They are compared and sorted by their first value, then the next (ADR 0043).
+- `for (a, b) in pairs`, `for i, (a, b) in enumerate(pairs)`, and in high-level files `for a, b, c in items`.
+- `enumerate`, `zip` and `ages.items()` give lists of tuples, and lists have `index` and `count`, in high-level files.
+- Classes that take types can extend others and be `abstract`, as in `class Stack[T](Container[T])`. Interfaces
+  can take types, as in `interface Comparable[T]` (ADR 0044).
+- `fn largest[T: Comparable[T]](items: list[T])` says what a type has to be. `+` asks for several interfaces.
+- Tuples can be the keys of maps, as in `grid[(x, y)]`.
+- Objects that lead back to themselves, such as a parent and its child, are freed and their `drop` runs. A
+  collector looks for them on the way and at the end of the program (ADR 0045).
+- `while true` without a `break` needs no `return` after it.
+- `examples/algorithms`: sorting, graphs, trees, text, dynamic programming and more, all tested.
+- `fn init(self, ...)` of a class gives a new object its values, as in `Account("ana")`. The compiler makes sure
+  that it gives all of them, and that `super.init(...)` runs. If it fails, only the parts that were finished
+  are dropped (ADR 0042).
+- Fields can have a default, as in `log: list[string] = []`. Each value gets its own.
+- Functions of a type, without `self`, as in `Account.open("ana")`, and constants, as in `const LIMIT = 10`.
+- `private` in a type is for that type alone, `protected` for the classes that extend it too, and without a word
+  the whole file can use a member. Before, `private` was the same as no word.
+- `abstract class` and `abstract fn`, for classes that leave methods to those that extend them.
+- Variables outside functions in medium- and high-level files, which all functions of the file share. In a
+  high-level file, a function writes `global count` before it gives one another value. Using one before it
+  has a value is an error (ADR 0040).
+- `a if condition else b`, `[x * x for x in items if x > 0]` and `{k: v for ...}` at all levels.
+- `text[0]`, `text[1..3]`, `len(text)`, `for letter in text` and `"a" < "b"`.
+- `a ** b` at the high and medium levels.
+- In high-level files: `0 <= x < 10`, `items[::-1]`, `[0] * 3`, `println(a, b)`, `while items:`, `int` and `float`
+  in one operation, and the functions `abs`, `chr`, `list`, `max`, `min`, `ord`, `reversed`, `round`, `sorted`,
+  `sum`, `enumerate` and `zip` (ADR 0039).
+- `code`, `from_code` and `repeat` in `std.string`.
+- Objects as errors: `raise NotFound(what: "x")`.
+- `x in items` and `x not in items` in high-level files, for lists, maps and strings.
+- High-level files pass their integers to other levels without converting them. A number that does not
+  fit is a panic.
+- `fn drop(self)` in a class runs by itself once nothing leads to an object, as to close what it has open.
+- Classes, at all levels. Variables share an object instead of copying it, and methods can change it:
+  `self.count += 1`. A class can extend another one, replace its methods and call them with `super`,
+  and have interfaces: `class Dog(Animal, Named)`.
+- Interfaces: methods that several types have. A struct or enum names its interfaces, as in
+  `struct Circle(Shape)`, and a `list[Shape]` holds values of all of them.
+- Methods: functions inside a struct or enum that take `self`, at all levels, as in
+  `fn area(self) -> float` and `fn float area(self)`. They are called with `circle.area()`.
+- `any`, a type that holds a value of any other type, at all levels: `fn any pick(n: int)`,
+  `list[any]`. A `match` finds out what is in it, as in `int as n => ...`.
+- Structs, enums and functions that take types, at all levels: `struct Box[T]`, `enum Maybe[T]` and
+  `fn first[T](items: list[T]) -> T`. Calls seldom write the types, as the values tell them, and
+  can: `first[int](items)`, `Maybe[int].None`.
+- High-level files take more of what Python has: `range(10)`, `range(2, 5)` and `range(10, 0, -1)`
+  in a `for`, `str(x)`, text in single quotes, and the functions of `std.string` as methods, as in
+  `name.upper()` and `", ".join(items)`, without an import.
 - Activities on the site, under Learn, with questions that the page checks, hints and solutions.
 - More programs in `examples`, for each level. The site shows them all, and runs them when it is
   built.

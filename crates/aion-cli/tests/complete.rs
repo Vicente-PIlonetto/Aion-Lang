@@ -325,8 +325,8 @@ fn offers_the_keywords_that_fit() {
     );
     has(
         "levelDefine: medium\nstruct A {\n    |\n}",
-        &["public"],
-        &["let", "fn"],
+        &["public", "fn", "const"],
+        &["let", "protected"],
     );
     has(
         "levelDefine: medium\nstruct A { x: int }\nfn main() {\n    A(x: 1).|\n}",
@@ -440,6 +440,32 @@ fn offers_what_only_the_low_level_has() {
     has(
         "levelDefine: medium\nfn main() {\n|\n}",
         &["let"],
-        &["defer", "unsafe", "null"],
+        &["defer", "unsafe"],
     );
+}
+
+#[test]
+fn offers_the_names_of_what_takes_types() {
+    let dir = workdir("takes_types");
+    let own_in = |text: &str| {
+        let start = "enum Maybe[T]:\n    Some(value: T)\n    None\nstruct Box[T]:\n    item: T\n\n";
+        own(&dir, &format!("{start}{text}\n"))
+    };
+    assert_eq!(own_in("m = Maybe.|"), ["None", "Some: Some(value: T)"]);
+    assert_eq!(
+        own_in("m = Maybe[int].|"),
+        ["None", "Some: Some(value: int)"]
+    );
+    assert_eq!(own_in("b = Box(item: 1)\nprintln(b.|)"), ["item: int"]);
+    let found = own_in("m: |");
+    assert!(
+        found.contains(&"Box: struct Box[T]".to_string()),
+        "{found:?}"
+    );
+    assert!(
+        found.contains(&"Maybe: enum Maybe[T]".to_string()),
+        "{found:?}"
+    );
+    let lines = lines_at(&dir, "fn first[T](item: |):\n    return item\n");
+    assert!(lines.iter().any(|line| line.contains("\"T\"")), "{lines:?}");
 }

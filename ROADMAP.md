@@ -14,8 +14,8 @@ No version has been released yet: 0.1.0-dev has all of what is marked as done be
 | 0.3 | Modules, data and levels | Done |
 | 0.4 | Memory and C | Done |
 | 0.5 | Systems | Done |
-| **0.6** | Objects | **Next** |
-| 0.7 | Runtime | Planned |
+| 0.6 | Objects | Done |
+| **0.7** | Runtime | **Next** |
 | 0.8 | Library | Planned |
 | 0.9 | Ecosystem | Planned |
 | **First stable** | Stable | Named after its year, as in 27.0 |
@@ -33,6 +33,9 @@ objects, 0.5 for memory and 0.6 for systems.
   gives back, and calls between AION, C and Rust.
 - **Systems**, at the low level: programs without an operating system for x86-64 and 64-bit ARM,
   with `asm` and access to devices. Small kernels start in QEMU.
+- **Objects**, at all levels: classes with constructors, destructors, private and protected members
+  and abstract methods, interfaces, generics with bounds, `any`, tuples, and `Node?` for an
+  object or `null`. A collector frees objects that lead back to themselves.
 - **Library**: `std.io` for the keyboard and files, `std.string` for text, and `std.env` for the
   arguments of a program.
 - **Tools**: `aion build`, `run` and `check`, installers, a VS Code extension, and this
@@ -43,11 +46,6 @@ objects, 0.5 for memory and 0.6 for systems.
 ### Left from 0.1
 
 - Continuous fuzzing.
-
-### 0.6 Objects
-
-- Generics, then traits and interfaces, then classes and inheritance.
-- Destructors, and ownership that the compiler checks.
 
 ### 0.7 Runtime
 
@@ -70,6 +68,8 @@ objects, 0.5 for memory and 0.6 for systems.
 ### After the first stable version
 
 - Generated bindings and more languages.
+- Ownership that the compiler checks, for pointers at the low level. References are counted, so programs
+  do not need it to free memory.
 - [Vytra UI](https://github.com/Vicente-PIlonetto/VytraUI) as a module that comes with AION, for
   programs with windows on Windows, Linux and macOS.
 - `aionWeb`, a library that brings AION and Vytra UI to the web.

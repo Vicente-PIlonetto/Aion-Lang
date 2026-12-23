@@ -40,11 +40,17 @@ pub struct Program {
     pub namespace: Option<Path>,
     pub imports: Vec<Import>,
     pub structs: Vec<Struct>,
+    /// Those of all types.
+    pub constants: Vec<Constant>,
     pub enums: Vec<Enum>,
+    pub interfaces: Vec<Interface>,
     pub links: Vec<Link>,
-    /// The `let` and `var` outside functions, which only low-level files have.
+    /// The `let` and `var` outside the functions of a low-level file. Those of other files
+    /// are in the function with `is_script`.
     pub variables: Vec<Stmt>,
     pub functions: Vec<Function>,
+    /// Functions without a body, which say what one that comes later looks like.
+    pub prototypes: Vec<Function>,
 }
 
 /// A name together with where it was written.
@@ -88,15 +94,46 @@ pub enum ImportKind {
     Items(Vec<Name>),
 }
 
+/// Where a member of a type can be used.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Access {
+    /// In its file, if nothing is written.
+    #[default]
+    File,
+    Public,
+    /// In its class and those that extend it.
+    Protected,
+    /// In its own type.
+    Private,
+}
+
+/// What a type that something takes has to be, as in `T: Named`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Bound {
+    /// The name of the type it takes.
+    pub name: Name,
+    /// An interface that it has, or a class that it is or extends.
+    pub wanted: TypeRef,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Function {
     /// Whether other files may use it.
     pub is_public: bool,
+    /// For what is inside a type, where it can be used.
+    pub access: Access,
+    /// Whether it is an `abstract fn`, which has no body.
+    pub is_abstract: bool,
     /// Whether calls need an `unsafe` block, which its own body then is.
     pub is_unsafe: bool,
+    /// The struct, class or enum it is in, if any. It is a method if its first parameter is
+    /// `self`. The types that the struct takes come before its own.
+    pub owner: Option<Name>,
     pub name: Name,
-    /// The names of the types it takes, as in `fn alloc<T>`. Only in the library.
+    /// The names of the types it takes, as in `fn first[T]`. The library writes `<T>`.
     pub types: Vec<Name>,
+    /// What those have to be. The ones of its struct are not here.
+    pub bounds: Vec<Bound>,
     pub params: Vec<Param>,
     /// The type after `->`, if written.
     pub result: Option<TypeRef>,
@@ -110,6 +147,14 @@ pub struct Function {
     pub section: Option<Link>,
     /// Whether this is the `main` made of the statements outside functions.
     pub is_script: bool,
+}
+
+impl Function {
+    /// Whether it is a method, called on a value.
+    pub fn takes_self(&self) -> bool {
+        let first = self.params.first();
+        self.owner.is_some() && first.is_some_and(|param| param.name.text == "self")
+    }
 }
 
 /// How a function is called and by what name.
@@ -141,20 +186,55 @@ pub struct Param {
     pub default: Option<Expr>,
 }
 
+/// Methods that several types have.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Interface {
+    /// Whether other files may use it.
+    pub is_public: bool,
+    pub name: Name,
+    /// The names of the types it takes, as in `interface Comparable[T]`.
+    pub types: Vec<Name>,
+    pub bounds: Vec<Bound>,
+    /// Their bodies are empty and mean nothing. Each takes `self`, as a value of the
+    /// interface.
+    pub methods: Vec<Function>,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Struct {
     /// Whether other files may use it.
     pub is_public: bool,
+    /// Whether it is a `class`, whose values are objects that variables share.
+    pub is_class: bool,
+    /// Whether it is an `abstract class`, which has no objects of its own.
+    pub is_abstract: bool,
     pub name: Name,
+    /// The names of the types it takes, as in `struct Box[T]`.
+    pub types: Vec<Name>,
+    pub bounds: Vec<Bound>,
+    /// The interfaces whose methods it says it has. For a class, also the one it extends.
+    pub interfaces: Vec<TypeRef>,
     pub fields: Vec<Field>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Field {
-    /// Whether other files may use it.
-    pub is_public: bool,
+    pub access: Access,
     pub name: Name,
     pub ty: TypeRef,
+    /// The value it has if nothing else is given.
+    pub default: Option<Expr>,
+}
+
+/// A constant of a type, as in `const MAX = 10`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Constant {
+    pub access: Access,
+    /// The struct, class or enum it is in.
+    pub owner: Name,
+    pub name: Name,
+    pub ty: Option<TypeRef>,
+    pub value: Expr,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -162,6 +242,11 @@ pub struct Enum {
     /// Whether other files may use it.
     pub is_public: bool,
     pub name: Name,
+    /// The names of the types it takes, as in `enum Maybe[T]`.
+    pub types: Vec<Name>,
+    pub bounds: Vec<Bound>,
+    /// The interfaces whose methods it says it has.
+    pub interfaces: Vec<TypeRef>,
     pub variants: Vec<Variant>,
 }
 
@@ -185,14 +270,15 @@ pub struct TypeRef {
     pub pointers: usize,
     pub module: Option<Name>,
     pub name: Name,
-    /// The first of two types in brackets, as in `map[string, int]`.
-    pub key: Option<Box<TypeRef>>,
-    /// The only or last type in brackets after the name, or that of the elements of an
-    /// array or a view.
+    /// The types in brackets after the name, as in `map[string, int]`.
+    pub args: Vec<TypeRef>,
+    /// The type of the elements of an array or a view, or of the result of a function.
     pub element: Option<Box<TypeRef>>,
     pub shape: Shape,
     /// The types of the parameters of a function.
     pub params: Vec<TypeRef>,
+    /// Whether a `?` after it allows `null`.
+    pub is_optional: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -206,7 +292,12 @@ pub enum Shape {
     /// `fn T(A, B)`, a pointer to a function. The name is empty, and the element is the type
     /// of the result, if there is one.
     Function,
+    /// `(A, B)`, several values together. The name is empty, and there are at least two `args`.
+    Tuple,
 }
+
+/// How many values a tuple can have.
+pub const MAX_TUPLE: usize = 16;
 
 impl std::fmt::Display for TypeRef {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -223,18 +314,87 @@ impl std::fmt::Display for TypeRef {
             let params: Vec<_> = self.params.iter().map(TypeRef::to_string).collect();
             return write!(f, "({})", params.join(", "));
         }
+        if self.shape == Shape::Tuple {
+            let args: Vec<_> = self.args.iter().map(TypeRef::to_string).collect();
+            return write!(f, "({})", args.join(", "));
+        }
         if let Some(element) = &self.element {
             match self.shape {
-                Shape::Named | Shape::Function => {}
+                Shape::Named | Shape::Function | Shape::Tuple => {}
                 Shape::Array(length) => return write!(f, "[{element}; {length}]"),
                 Shape::View => return write!(f, "[]{element}"),
             }
         }
-        match (&self.key, &self.element) {
-            (Some(key), Some(element)) => write!(f, "[{key}, {element}]"),
-            (_, Some(element)) => write!(f, "[{element}]"),
-            (_, None) => Ok(()),
+        if !self.args.is_empty() {
+            let args: Vec<_> = self.args.iter().map(TypeRef::to_string).collect();
+            write!(f, "[{}]", args.join(", "))?;
         }
+        f.write_str(if self.is_optional { "?" } else { "" })
+    }
+}
+
+impl TypeRef {
+    /// A type that is only a name.
+    pub fn named(name: Name) -> Self {
+        Self {
+            pointers: 0,
+            module: None,
+            name,
+            args: Vec::new(),
+            element: None,
+            shape: Shape::Named,
+            params: Vec::new(),
+            is_optional: false,
+        }
+    }
+
+    /// The type that an expression such as `Box[int]` or `geometry.Point` names, if it can
+    /// name one. Until its names are known, `Box[int]` looks like an element of a list.
+    pub fn from_expr(expr: &Expr) -> Option<Self> {
+        let named = |text: &String| Name {
+            text: text.clone(),
+            span: expr.span,
+        };
+        Some(match &expr.kind {
+            ExprKind::Name(text) => Self::named(named(text)),
+            ExprKind::Field { base, name } => match &base.kind {
+                ExprKind::Name(module) => Self {
+                    module: Some(Name {
+                        text: module.clone(),
+                        span: base.span,
+                    }),
+                    ..Self::named(name.clone())
+                },
+                _ => return None,
+            },
+            ExprKind::Index { base, index } => {
+                let ty = Self::from_expr(base)?;
+                if ty.pointers > 0 || !ty.args.is_empty() {
+                    return None;
+                }
+                let args = match &index.kind {
+                    ExprKind::Types(types) => types.clone(),
+                    _ => vec![Self::from_expr(index)?],
+                };
+                Self { args, ..ty }
+            }
+            ExprKind::Tuple(values) => Self {
+                shape: Shape::Tuple,
+                args: values.iter().map(Self::from_expr).collect::<Option<_>>()?,
+                ..Self::named(named(&String::new()))
+            },
+            ExprKind::Unary {
+                op: UnaryOp::Deref,
+                operand,
+            } => {
+                let ty = Self::from_expr(operand)?;
+                Self {
+                    pointers: ty.pointers + 1,
+                    ..ty
+                }
+            }
+            _ => return None,
+        })
     }
 }
 
@@ -254,11 +414,34 @@ pub enum Stmt {
         ty: Option<TypeRef>,
         value: Expr,
     },
+    /// `var x: i32`, which gets its value later.
+    Declare {
+        name: Name,
+        ty: TypeRef,
+    },
+    /// `for i = 0; i < 10; i += 1 { }`
+    ForSteps {
+        first: Vec<Stmt>,
+        condition: Option<Expr>,
+        step: Vec<Stmt>,
+        body: Block,
+    },
     Assign {
         target: Place,
         /// The operator of a compound assignment such as `+=`.
         op: Option<BinaryOp>,
         value: Expr,
+    },
+    /// `a, b = b, a`: at least two `Assign` without operators, whose values are all
+    /// evaluated before any variable changes. Only in high-level files.
+    Together(Vec<Stmt>),
+    /// `a, b = f()` and `let (a, b) = f()`. Each part gives one of the values of a tuple to
+    /// a variable, and has a `Part` as its value.
+    Unpack {
+        parts: Vec<Stmt>,
+        value: Expr,
+        /// Whether it is at the start of a `for (a, b) in items`.
+        is_loop: bool,
     },
     Return {
         /// The `return` keyword.
@@ -288,6 +471,9 @@ pub enum Stmt {
     /// `for name in list`.
     ForEach {
         name: Name,
+        /// The variable for the values of a map, or for the elements of a list, whose
+        /// position `name` then has.
+        second: Option<Name>,
         list: Expr,
         body: Block,
     },
@@ -311,6 +497,9 @@ pub enum Stmt {
     },
     Break(Span),
     Continue(Span),
+    /// `global count`: the function changes these variables outside it. Only in high-level
+    /// files.
+    Global(Vec<Name>),
     /// A block that can use what pointers point to.
     Unsafe(Block),
     /// Runs the block when the one around the statement ends.
@@ -348,6 +537,9 @@ pub enum Pattern {
     },
     /// Any expression that is not just a name. Type checking accepts literals.
     Literal(Expr),
+    /// A type that a value of type `any` can have, as in `int as n`. A type that is only a
+    /// name and gives none to the value is a `Variant`.
+    Type { ty: TypeRef, name: Option<Name> },
 }
 
 /// What an assignment changes: a variable, or a field such as `line.start.x`.
@@ -402,12 +594,15 @@ pub enum ExprKind {
         lhs: Box<Expr>,
         rhs: Box<Expr>,
     },
+    /// Types in the brackets of an `Index`, if they cannot be an expression, as in
+    /// `Pair[int, string]`.
+    Types(Vec<TypeRef>),
     Call {
         /// The names before `callee`, such as `math` in `math.square(2)`. There
         /// are at most two.
         path: Vec<Name>,
         callee: Name,
-        /// The types given to it, as in `alloc::<u8>(4)`.
+        /// The types given to it, as in `first[int](items)` or `alloc::<u8>(4)`.
         types: Vec<TypeRef>,
         args: Vec<Arg>,
     },
@@ -417,6 +612,10 @@ pub enum ExprKind {
     },
     /// `[1, 2]`
     List(Vec<Expr>),
+    /// `(1, "a")`, with at least two values.
+    Tuple(Vec<Expr>),
+    /// The value with this index of the tuple that the `Unpack` around it takes apart.
+    Part(usize),
     /// `[0; 64]`
     Repeat {
         value: Box<Expr>,
@@ -438,11 +637,31 @@ pub enum ExprKind {
         ty: TypeRef,
         is_parse: bool,
     },
-    /// `base[start..end]`, where each end is optional.
+    /// `base[start..end]`, where each end is optional. High-level files can add how far
+    /// each element is from the next, as in `base[::2]`.
     Slice {
         base: Box<Expr>,
         start: Option<Box<Expr>>,
         end: Option<Box<Expr>>,
+        step: Option<Box<Expr>>,
+    },
+    /// `value if condition else otherwise`
+    Conditional {
+        condition: Box<Expr>,
+        value: Box<Expr>,
+        otherwise: Box<Expr>,
+    },
+    /// `0 <= x < 10`, which is true if each comparison with the one before is.
+    Chain {
+        first: Box<Expr>,
+        rest: Vec<(BinaryOp, Expr)>,
+    },
+    /// `[value for x in items if condition]`, or a map if there is a key.
+    Comprehension {
+        key: Option<Box<Expr>>,
+        value: Box<Expr>,
+        /// Never empty. Each runs for every round of the one before.
+        clauses: Vec<Clause>,
     },
     /// A call after an expression that is more than one or two names, such as
     /// `grid[0].append(1)`. `Call` stands for all others.
@@ -451,6 +670,19 @@ pub enum ExprKind {
         name: Name,
         args: Vec<Arg>,
     },
+}
+
+/// `for x in items if condition`, in a list or map that a loop makes.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Clause {
+    pub name: Name,
+    /// As in `Stmt::ForEach`.
+    pub second: Option<Name>,
+    pub list: Expr,
+    /// The end of a range such as `0..10`, whose start is `list`, and whether it belongs to
+    /// the range.
+    pub end: Option<(Expr, bool)>,
+    pub conditions: Vec<Expr>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -474,6 +706,8 @@ pub enum UnaryOp {
     Deref,
     /// `&x`, a pointer to a variable or to a part of one.
     Address,
+    /// `~x`, which changes every bit.
+    Flip,
 }
 
 impl UnaryOp {
@@ -483,6 +717,7 @@ impl UnaryOp {
             UnaryOp::Not => "!",
             UnaryOp::Deref => "*",
             UnaryOp::Address => "&",
+            UnaryOp::Flip => "~",
         }
     }
 }
@@ -504,12 +739,25 @@ pub enum BinaryOp {
     Ge,
     And,
     Or,
+    BitAnd,
+    BitOr,
+    BitXor,
+    ShiftLeft,
+    ShiftRight,
+    /// `**`, only at the high and medium levels.
+    Pow,
 }
 
 impl BinaryOp {
     pub fn symbol(self) -> &'static str {
         match self {
             BinaryOp::Add => "+",
+            BinaryOp::Pow => "**",
+            BinaryOp::BitAnd => "&",
+            BinaryOp::BitOr => "|",
+            BinaryOp::BitXor => "^",
+            BinaryOp::ShiftLeft => "<<",
+            BinaryOp::ShiftRight => ">>",
             BinaryOp::Sub => "-",
             BinaryOp::Mul => "*",
             BinaryOp::Div => "/",
