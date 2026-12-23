@@ -207,6 +207,8 @@ pub struct Struct {
     pub is_ordered: bool,
     /// What to call before an object of this class is freed, in this order.
     pub drops: Vec<Drop>,
+    /// Whether an object of this class can lead back to itself.
+    pub is_cyclic: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]

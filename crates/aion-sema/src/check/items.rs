@@ -129,6 +129,7 @@ impl Struct<'_> {
             fields.push(Type::Bool);
         }
         hir::Struct {
+            is_cyclic: false,
             fields,
             shapes: match &self.variants {
                 Some(variants) => variants

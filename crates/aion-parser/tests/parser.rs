@@ -765,7 +765,8 @@ fn malformed_matches_are_explained() {
         ]
     );
     let deep = format!("fn main() {{ {} }}", "match a { else => ".repeat(5000));
-    assert_eq!(errors(&deep)[0], "blocks are nested too deeply");
+    let found = with_large_stack(move || errors(&deep));
+    assert_eq!(found[0], "blocks are nested too deeply");
 }
 
 fn parse_high(text: &str) -> Result<Program, Vec<Diagnostic>> {
@@ -887,7 +888,8 @@ fn not_binds_looser_than_comparisons_only_in_high_level_files() {
         ["expected an expression, found `not`"]
     );
     let deep = "not ".repeat(5000) + "a";
-    assert_eq!(high_errors(&deep), ["expression is too complex"]);
+    let found = with_large_stack(move || high_errors(&deep));
+    assert_eq!(found, ["expression is too complex"]);
 }
 
 #[test]
@@ -986,7 +988,8 @@ fn deep_high_level_blocks_are_an_error() {
     }
     text += &" ".repeat(300);
     text += "b()\n";
-    assert_eq!(high_errors(&text)[0], "blocks are nested too deeply");
+    let found = with_large_stack(move || high_errors(&text));
+    assert_eq!(found[0], "blocks are nested too deeply");
 }
 
 #[test]
@@ -1090,7 +1093,8 @@ fn deep_try_blocks_are_an_error() {
     }
     text += &" ".repeat(300);
     text += "b()\n";
-    assert_eq!(high_errors(&text)[0], "blocks are nested too deeply");
+    let found = with_large_stack(move || high_errors(&text));
+    assert_eq!(found[0], "blocks are nested too deeply");
 }
 
 #[test]

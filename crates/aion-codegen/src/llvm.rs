@@ -49,6 +49,7 @@ declare ptr @aion_rt_string_quote(ptr)
 declare void @aion_rt_list_retain(ptr)
 declare void @aion_rt_list_release(ptr)
 declare void @aion_rt_drop(ptr, i64, ptr, ptr)
+declare void @aion_rt_track(ptr)
 declare ptr @aion_rt_list_own(ptr)
 declare void @aion_rt_list_open(ptr, i64)
 declare void @aion_rt_list_close(ptr, i64)
@@ -498,6 +499,11 @@ fn is_object(program: &Program, ty: Type) -> bool {
     matches!(ty, Type::Struct(id) if program.structs[id.0].is_class)
 }
 
+/// Whether the elements of a list are the fields of objects that can lead back to themselves.
+fn is_tracked(program: &Program, types: &[Type]) -> bool {
+    matches!(types, [Type::Struct(id)] if program.structs[id.0].is_cyclic)
+}
+
 /// Emits an `AionElement` called `name`. `whole` is the LLVM type of the element, which
 /// is either a value of the only one of `types`, or a struct with one of each.
 fn describe(
@@ -633,6 +639,7 @@ fn describe(
         _ => "null".to_string(),
     };
     let [retain, release] = change;
+    let is_tracked = i32::from(is_tracked(module.program, types));
     let offset =
         |path: &str| format!("ptrtoint (ptr getelementptr ({whole}, ptr null, {path}) to i64)");
     let (key_size, value_offset) = match types {
@@ -648,9 +655,9 @@ fn describe(
     };
     let _ = writeln!(
         code,
-        "\n{name} = private constant {{ i64, ptr, ptr, ptr, i64, ptr, i64, i64, ptr }} {{ \
+        "\n{name} = private constant {{ i64, ptr, ptr, ptr, i64, ptr, i64, i64, ptr, i64 }} {{ \
          i64 {}, ptr {retain}, ptr {release}, ptr {text}, i64 {kind}, ptr {equal}, \
-         i64 {key_size}, i64 {value_offset}, ptr {before} }}",
+         i64 {key_size}, i64 {value_offset}, ptr {before}, i64 {is_tracked} }}",
         offset("i64 1")
     );
     code
@@ -2546,6 +2553,10 @@ impl<'m, 'a> Body<'m, 'a> {
                     self.keep(&new, value.ty, &slot);
                     // Always up to date, in case an error releases the list.
                     self.set_length(&list, &(index + 1).to_string());
+                }
+                let element = [values[0].ty];
+                if is_tracked(self.module.program, &element) {
+                    self.line(&format!("call void @aion_rt_track(ptr {list})"));
                 }
                 list
             }

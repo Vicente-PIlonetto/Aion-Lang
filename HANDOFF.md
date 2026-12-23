@@ -50,6 +50,11 @@ Recorded as ADRs, linked from `ARCHITECTURE.md`. In addition:
 - An object is a list too, with the struct of its fields alone (`Type::Class`, ADR 0036). `Deref` leads
   from it to the fields, and never copies it. Those of the class it extends come first. A method that
   another class replaces has a second function, made in `check/classes.rs`, which picks one.
+- What a class extends is in `bases`, by module and name, and each version finds its own `base`
+  (ADR 0044). `method_by_name` looks in both. `Param` finds the types that the creation of an object leaves out.
+- The collector in `aion_rt.c` calls the `release` of an element with `visit` set to learn what it leads to
+  (ADR 0045). So `release` must only release, apart from `aion_rt_drop`, and every reference
+  that the program holds must be counted when an object is created.
 - Releasing a value can run code of the program: the `drop` of an object (`aion_rt_drop`). So release
   only once lists, maps and variables are in a valid state. `Expr::has_call` is true for objects made in
   an expression, for the same reason.
@@ -102,4 +107,4 @@ Recorded as ADRs, linked from `ARCHITECTURE.md`. In addition:
 ## Next
 
 The owner wants everything up to 0.6 finished, with one pull request for each finished version.
-0.4 and 0.5 are finished; 0.6 is next. Harpia Linux will use AION later. Fuzzing is left from 0.1. See `ROADMAP.md` and `TASKS.md`.
+0.4, 0.5 and 0.6 are finished; 0.7 Runtime is next, after the pages of 0.6 on the site. Harpia Linux will use AION later. Fuzzing is left from 0.1. See `ROADMAP.md` and `TASKS.md`.

@@ -48,8 +48,9 @@ objects, 0.5 for memory and 0.6 for systems.
 
 - Generics, `any`, methods, interfaces and classes are done.
 - Destructors, objects as errors, the `for` of C and operators on bits are done.
-- Constructors, private and protected members, abstract classes, and functions of a class.
-- Variables outside functions at all levels.
+- Constructors, private and protected members, abstract classes, and functions of a class are done.
+- Variables outside functions at all levels, tuples, and objects that can be `null` are done.
+- Interfaces that take types, bounds, and a collector for objects that lead back to themselves are done.
 - What common algorithms need, each tested at the levels where people write it.
 
 ### 0.7 Runtime

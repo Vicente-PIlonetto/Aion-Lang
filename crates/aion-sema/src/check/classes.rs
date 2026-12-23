@@ -743,4 +743,40 @@ impl<'a> Checker<'a> {
         };
         ExprKind::ToAny(Box::new(list))
     }
+
+    /// Whether an object of this class can lead back to itself, judging by the types of its
+    /// fields. Other objects are freed without looking for that.
+    pub(super) fn is_cyclic(&self, id: StructId) -> bool {
+        if !self.structs[id.0].is_class {
+            return false;
+        }
+        let mut seen = HashSet::from([id]);
+        let mut open = vec![id];
+        while let Some(next) = open.pop() {
+            let fields = self.structs[next.0].fields.iter();
+            let mut types: Vec<Type> = fields.filter_map(|field| field.ty).collect();
+            while let Some(ty) = types.pop() {
+                let found = match ty {
+                    // These can hold an object of any class.
+                    Type::Any | Type::Interface(_) | Type::Error => return true,
+                    Type::Class(found) | Type::Optional(found) => self.descendants(found),
+                    Type::Struct(found) => vec![found],
+                    Type::List(list) => {
+                        types.push(self.lists[list.0]);
+                        continue;
+                    }
+                    Type::Map(map) => {
+                        types.push(self.maps[map.0].1);
+                        continue;
+                    }
+                    _ => continue,
+                };
+                if found.contains(&id) {
+                    return true;
+                }
+                open.extend(found.into_iter().filter(|found| seen.insert(*found)));
+            }
+        }
+        false
+    }
 }

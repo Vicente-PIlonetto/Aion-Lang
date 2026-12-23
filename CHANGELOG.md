@@ -24,6 +24,8 @@
 - Classes that take types can extend others and be `abstract`, as in `class Stack[T](Container[T])`. Interfaces
   can take types, as in `interface Comparable[T]` (ADR 0044).
 - `fn largest[T: Comparable[T]](items: list[T])` says what a type has to be. `+` asks for several interfaces.
+- Objects that lead back to themselves, such as a parent and its child, are freed and their `drop` runs. A
+  collector looks for them on the way and at the end of the program (ADR 0045).
 - `while true` without a `break` needs no `return` after it.
 - `examples/algorithms`: sorting, graphs, trees, text, dynamic programming and more, all tested.
 - `fn init(self, ...)` of a class gives a new object its values, as in `Account("ana")`. The compiler makes sure

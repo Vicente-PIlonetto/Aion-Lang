@@ -7504,3 +7504,272 @@ fn mistakes_with_bounds_are_explained() {
         assert!(output.contains(message), "{text}: {output}");
     }
 }
+
+#[test]
+fn objects_that_lead_back_to_themselves_are_freed() {
+    let program = r#"levelDefine: high
+class Node:
+    name: string
+    next: Node?
+    others: list[Node] = []
+    by_name: map[string, Node] = {}
+    extra: any = 0
+    fn drop(self): println("drop {self.name}")
+
+fn ring(names: list[string]):
+    nodes = [Node(name: name) for name in names]
+    for i in range(len(nodes)):
+        nodes[i].next = nodes[(i + 1) % len(nodes)]
+
+fn itself():
+    a = Node(name: "list")
+    a.others.append(a)
+    b = Node(name: "map")
+    b.by_name["me"] = b
+    c = Node(name: "any")
+    c.extra = c
+    d = Node(name: "inside")
+    d.extra = [d]
+
+class Parent:
+    children: list[Child] = []
+class Child:
+    parent: Parent?
+    leaf: Leaf
+class Leaf:
+    text: string
+    fn drop(self): println("leaf {self.text}")
+
+fn family():
+    p = Parent()
+    for i in range(3): p.children.append(Child(parent: p, leaf: Leaf(text: "{i}")))
+
+ring(["a", "b", "c"])
+itself()
+family()
+kept = Node(name: "kept")
+kept.next = kept
+shared = [Node(name: "shared")]
+shared[0].others = shared
+println("end")
+"#;
+    assert_eq!(
+        output_without_leaks("ways_back", program),
+        r#"end
+drop a
+drop b
+drop c
+drop list
+drop map
+drop any
+drop inside
+drop kept
+drop shared
+leaf 0
+leaf 1
+leaf 2
+"#
+    );
+    let program = r#"levelDefine: high
+# Many cycles: the collector has to run on the way.
+class Counter:
+    dropped: int = 0
+    most: int = 0
+    made: int = 0
+class Node:
+    counter: Counter
+    next: Node?
+    data: list[int] = []
+    fn drop(self): self.counter.dropped += 1
+counter = Counter()
+live = Node(counter: counter)
+at = live
+for i in range(2000):
+    n = Node(counter: counter)
+    at.next = n
+    at = n
+at.next = live
+for i in range(100000):
+    a = Node(counter: counter)
+    b = Node(counter: counter, next: a)
+    a.next = b
+    a.data = [i, i + 1]
+    counter.made += 2
+    counter.most = max(counter.most, counter.made - counter.dropped)
+println(counter.made, counter.most < 60000, counter.dropped > 100000)
+count = 1
+at = live.next
+while at != live:
+    count += 1
+    at = at.next
+println(count)
+"#;
+    assert_eq!(
+        output_without_leaks("many_cycles", program),
+        r#"200000 true true
+2001
+"#
+    );
+    let program = r#"levelDefine: high
+# What a `drop` does while its cycle is taken apart.
+class Log:
+    lines: list[string] = []
+class Node:
+    name: string
+    log: Log
+    peer: Node?
+    fn drop(self):
+        other = self.peer
+        if other != null:
+            self.log.lines.append("{self.name} saw {other.name}")
+            other.peer = null
+        if len(self.name) < 3:
+            extra = Node(name: self.name + "+", log: self.log)
+            extra.peer = extra
+fn make(log: Log):
+    a = Node(name: "a", log: log)
+    b = Node(name: "b", log: log, peer: a)
+    a.peer = b
+class Base:
+    me: Base?
+    fn drop(self): println("base")
+class Sub(Base):
+    text: string = "sub"
+    fn init(self, fails: bool):
+        self.me = self
+        if fails: raise "no"
+    fn drop(self): println(self.text)
+log = Log()
+make(log)
+Sub(false)
+try: Sub(true)
+except e: println(e)
+println(log.lines)
+"#;
+    assert_eq!(
+        output_without_leaks("drops_in_cycles", program),
+        r#"no
+[]
+sub
+base
+base
+"#
+    );
+    let program = r#"levelDefine: medium
+import std.string
+interface Item { fn string name(self) }
+class Holder(Item) {
+    items: list[Item] = []
+    failed: any = 0
+    fn string name(self) { return "holder" }
+    fn void drop(self) { println("dropped {len(self.items)}") }
+}
+class Tree[T] {
+    value: T
+    parent: Tree[T]?
+    children: list[Tree[T]] = []
+    fn Tree[T] add(self, value: T) {
+        let child = Tree(value: value, parent: self)
+        self.children.append(child)
+        return child
+    }
+}
+enum Link { None; To(holder: Holder, name: string) }
+class Chain { link: Link; fn void drop(self) { println("chain") } }
+class Odd(Holder) { chain: Chain? }
+fn void deep(tree: Tree[string], depth: int) {
+    if depth == 0 { return }
+    for i in 0..3 { deep(tree.add("n{depth}{i}"), depth - 1) }
+}
+fn main() {
+    let holder = Holder()
+    holder.items.append(holder)
+    let odd = Odd()
+    odd.chain = Chain(link: Link.To(odd, "x"))
+    let tree = Tree[string](value: "root")
+    deep(tree, 7)
+    var long = Tree(value: 0)
+    for i in 0..30000 { long = long.add(i) }
+    println("{len(tree.children)} {long.value}")
+    for i in 0..3 {
+        let round = Holder()
+        round.failed = round
+        println("round {i}")
+    }
+    println("end")
+}
+"#;
+    assert_eq!(
+        output_without_leaks("cycles_through_types", program),
+        r#"3 29999
+round 0
+round 1
+round 2
+end
+dropped 1
+dropped 0
+chain
+dropped 0
+dropped 0
+dropped 0
+"#
+    );
+    let program = r#"levelDefine: high
+# The parts of a cycle that something else still uses stay.
+class Node:
+    name: string
+    next: Node?
+    items: list[Node] = []
+    fn drop(self): println("drop {self.name}")
+class Big:
+    node: Node?
+    fn drop(self): println("big")
+fn part():
+    a = Node(name: "a")
+    b = Node(name: "b", next: a)
+    a.next = b
+    a.items = [a, b]
+    return a.items
+fn fill():
+    for i in range(12000):
+        n = Quiet()
+        n.me = n
+class Quiet:
+    me: Quiet?
+items = part()
+fill()
+println(len(items), items[0].name, items[1].next.name)
+items = []
+fill()
+println("after")
+"#;
+    assert_eq!(
+        output_without_leaks("cycles_in_use", program),
+        r#"2 a a
+drop a
+drop b
+after
+"#
+    );
+    let kept = r#"levelDefine: high
+class Log:
+    nodes: list[Node] = []
+class Node:
+    log: Log
+    next: Node?
+    fn drop(self): self.log.nodes.append(self)
+fn make(log: Log):
+    a = Node(log: log)
+    b = Node(log: log, next: a)
+    a.next = b
+log = Log()
+for i in range(6000): make(log)
+println("end")
+"#;
+    let out = with_files("kept_from_a_cycle", &[("t.aion", kept)], &["run", "t.aion"]);
+    assert_eq!(
+        stderr(&out),
+        "panic: an object was kept by its own `drop`\n"
+    );
+    assert_eq!(out.status.code(), Some(101));
+}

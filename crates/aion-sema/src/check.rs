@@ -118,6 +118,7 @@ fn check_items(modules: &[Module]) -> (hir::Program, Vec<(usize, Diagnostic)>) {
     let structs = checker.structs.iter().enumerate();
     let structs = structs.map(|(index, found)| hir::Struct {
         is_ordered: checker.is_ordered_tuple(Type::Struct(StructId(index))),
+        is_cyclic: checker.is_cyclic(StructId(index)),
         ..found.lower()
     });
     let structs = structs.collect();

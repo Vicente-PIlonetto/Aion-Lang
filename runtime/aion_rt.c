@@ -406,6 +406,11 @@ typedef struct {
 /* Far below the address space, so that sizes can be added and doubled safely. */
 static const int64_t MAX_STRING_LENGTH = PTRDIFF_MAX / 4;
 
+/* Set while the collector looks for objects that lead back to themselves. Releasing a value
+ * then only shows what it leads to. */
+struct AionList;
+static void (*visit)(struct AionList *) = NULL;
+
 #ifdef AION_RT_CHECK_LEAKS
 /* How many strings and lists are allocated. Tests check that it ends at zero. */
 static int64_t objects_in_use = 0;
@@ -446,7 +451,7 @@ void aion_rt_string_retain(AionString *string) {
 
 /* Accepts NULL, which variables also hold before their first value. */
 void aion_rt_string_release(AionString *string) {
-    if (string == NULL || string->references < 0) {
+    if (string == NULL || string->references < 0 || visit != NULL) {
         return;
     }
     if (--string->references == 0) {
@@ -660,6 +665,8 @@ typedef struct {
     int64_t value_offset;
     /* Whether the left one comes before the right one. Only for `KIND_TUPLE`. */
     int32_t (*before)(const char *left, const char *right);
+    /* Whether these are the fields of objects that can lead back to themselves. */
+    int64_t is_tracked;
 } AionElement;
 
 /* How elements are compared. The compiler knows these numbers. */
@@ -694,6 +701,33 @@ _Static_assert(sizeof(AionList) % 16 == 0, "elements must be aligned");
 /* All lists without elements begin as this one, which never changes. */
 AionList aion_rt_empty_list = {-1, 0, {0}, NULL};
 
+/* What is before each list whose elements are tracked: its neighbors in the ring of all such
+ * objects, or NULL while it is not in there. */
+typedef struct AionLinks {
+    struct AionLinks *previous;
+    struct AionLinks *next;
+} AionLinks;
+
+_Static_assert(sizeof(AionLinks) % 16 == 0, "lists must be aligned");
+
+static AionLinks tracked = {&tracked, &tracked};
+static int64_t tracked_count = 0;
+
+static void untrack(AionList *list) {
+    AionLinks *links = (AionLinks *)list - 1;
+    if (links->next != NULL) {
+        links->previous->next = links->next;
+        links->next->previous = links->previous;
+        links->next = links->previous = NULL;
+        tracked_count--;
+    }
+}
+
+static void free_list(AionList *list) {
+    COUNT_OBJECT(-1);
+    free(list->element->is_tracked ? (void *)((AionLinks *)list - 1) : (void *)list);
+}
+
 static char *element_at(const AionList *list, int64_t index) {
     return (char *)(list + 1) + index * list->element->size;
 }
@@ -716,8 +750,18 @@ void aion_rt_unhandled(AionList *error);
 
 /* Accepts NULL, like for strings. */
 void aion_rt_list_release(AionList *list) {
-    if (list == NULL || list->references < 0 || --list->references > 0) {
+    if (list == NULL || list->references < 0) {
         return;
+    }
+    if (visit != NULL) {
+        visit(list);
+        return;
+    }
+    if (--list->references > 0) {
+        return;
+    }
+    if (list->element->is_tracked) {
+        untrack(list);
     }
     if (list->u.capacity < 0) {
         list->references = list->u.capacity;
@@ -736,10 +780,21 @@ void aion_rt_list_release(AionList *list) {
                 current->element->release(element_at(current, i));
             }
         }
-        COUNT_OBJECT(-1);
-        free(current);
+        free_list(current);
     }
     is_freeing = 0;
+}
+
+/* The object whose fields the collector releases, whose `drop` has run already. */
+static AionList *cleared = NULL;
+
+/* Whether the collector only wants `drop` to run, and whether it did. */
+static _Bool runs_drops = 0;
+static _Bool has_dropped = 0;
+
+static _Noreturn void kept_by_drop(void) {
+    static const char message[] = "an object was kept by its own `drop`";
+    aion_rt_panic(message, sizeof message - 1);
 }
 
 /* Runs the `drop` of the object at `slot`, which is about to be freed. It is `drop`, or
@@ -749,35 +804,47 @@ void aion_rt_drop(const char *slot, int64_t bases, void (*drop)(AionList *),
                   AionList *(*failing)(AionList *)) {
     static int depth = 0;
     AionList *object = (AionList *)slot - 1;
-    int64_t unfinished = object->references;
-    if (unfinished < 0 && bases >= -1 - unfinished) {
+    if (object == cleared || (visit != NULL && !runs_drops)) {
         return;
     }
+    int64_t unfinished = object->references;
+    /* The collector finds it with its references, and this still where `init` left it. */
+    int64_t made = visit == NULL ? unfinished : object->u.capacity;
+    if (made < 0 && bases >= -1 - made) {
+        return;
+    }
+    void (*visitor)(AionList *) = visit;
+    visit = NULL;
     AionList *others = waiting;
     const char *place = raised_at;
     int64_t place_length = raised_at_length;
     /* What it releases is freed at once, unless that led to too many of these calls. */
     int is_deep = depth >= 100;
+    int was_freeing = is_freeing;
     if (!is_deep) {
         waiting = NULL;
         is_freeing = 0;
     }
     depth++;
-    object->references = 2;
+    /* Others can still lead to an object that the collector found, and change that. */
+    object->references = visitor == NULL ? 2 : unfinished + 1;
     if (failing != NULL) {
         aion_rt_unhandled(failing(object));
     } else {
         drop(object);
     }
-    if (object->references != 1) {
-        static const char message[] = "an object was kept by its own `drop`";
-        aion_rt_panic(message, sizeof message - 1);
+    has_dropped |= visitor != NULL;
+    if (visitor == NULL) {
+        if (object->references != 1) {
+            kept_by_drop();
+        }
+        object->references = unfinished;
     }
-    object->references = unfinished;
+    visit = visitor;
     depth--;
     if (!is_deep) {
         waiting = others;
-        is_freeing = 1;
+        is_freeing = was_freeing;
     }
     raised_at = place;
     raised_at_length = place_length;
@@ -789,13 +856,259 @@ static AionList *allocate_list(AionList *list, const AionElement *element, int64
         static const char message[] = "list is too long";
         aion_rt_panic(message, sizeof message - 1);
     }
-    AionList *result = realloc(list, sizeof(AionList) + (size_t)(capacity * element->size));
-    if (result == NULL) {
+    size_t before = element->is_tracked ? sizeof(AionLinks) : 0;
+    char *block = list == NULL ? NULL : (char *)list - before;
+    block = realloc(block, before + sizeof(AionList) + (size_t)(capacity * element->size));
+    if (block == NULL) {
         static const char message[] = "out of memory";
         aion_rt_panic(message, sizeof message - 1);
     }
+    if (list == NULL) {
+        memset(block, 0, before);
+    }
+    AionList *result = (AionList *)(block + before);
     result->u.capacity = capacity;
     return result;
+}
+
+/* The collector of objects that lead back to themselves. Counting references never frees
+ * them, as each keeps the next. It counts how many references the tracked objects and what
+ * they lead to have from each other. What has more than those is still in use, and so is all
+ * it leads to. The rest is freed. */
+
+typedef struct {
+    AionList *list;
+    /* How many references it has from the others here. */
+    int64_t inner;
+    _Bool is_used;
+} Node;
+
+static Node *nodes = NULL;
+static int64_t node_count = 0;
+static int64_t node_room = 0;
+/* A table with the places in `nodes`, plus one, of those that are not tracked. While the
+ * collector looks at a tracked object, its link to the previous one holds its place instead,
+ * as an odd number. */
+static int64_t *places = NULL;
+static int64_t place_count = 0;
+static int64_t place_room = 0;
+/* Those that are in use and whose parts have not been looked at. */
+static int64_t *open_nodes = NULL;
+static int64_t open_length = 0;
+
+static _Bool is_collecting = 0;
+
+/* How many tracked objects there are before the collector runs. */
+enum { FIRST_COLLECTION = 10000 };
+static int64_t next_collection = FIRST_COLLECTION;
+
+/* Where the place of a list is in the table, or would be. */
+static int64_t *find_place(const AionList *list) {
+    uint64_t mask = (uint64_t)place_room - 1;
+    uint64_t at = ((uint64_t)(uintptr_t)list >> 4) * UINT64_C(0x9E3779B97F4A7C15);
+    at ^= at >> 32;
+    while (places[at & mask] != 0 && nodes[places[at & mask] - 1].list != list) {
+        at++;
+    }
+    return &places[at & mask];
+}
+
+static void *needs(void *memory) {
+    if (memory == NULL) {
+        static const char message[] = "out of memory";
+        aion_rt_panic(message, sizeof message - 1);
+    }
+    return memory;
+}
+
+static void grow_places(void) {
+    int64_t *old = places;
+    int64_t old_room = place_room;
+    place_room = old_room == 0 ? 1024 : old_room * 2;
+    places = needs(calloc((size_t)place_room, sizeof *places));
+    for (int64_t i = 0; i < old_room; i++) {
+        if (old[i] != 0) {
+            *find_place(nodes[old[i] - 1].list) = old[i];
+        }
+    }
+    free(old);
+}
+
+static Node *node_of(AionList *list) {
+    AionLinks *links = list->element != NULL && list->element->is_tracked
+        ? (AionLinks *)list - 1 : NULL;
+    int64_t *place = NULL;
+    if (links != NULL && links->next != NULL) {
+        uintptr_t previous = (uintptr_t)links->previous;
+        if (previous & 1) {
+            return &nodes[previous >> 1];
+        }
+    } else {
+        if (place_count * 2 >= place_room) {
+            grow_places();
+        }
+        place = find_place(list);
+        if (*place != 0) {
+            return &nodes[*place - 1];
+        }
+    }
+    if (node_count == node_room) {
+        node_room = node_room == 0 ? 1024 : node_room * 2;
+        nodes = needs(realloc(nodes, (size_t)node_room * sizeof *nodes));
+    }
+    nodes[node_count] = (Node){list, 0, 0};
+    if (place == NULL) {
+        links->previous = (AionLinks *)((uintptr_t)node_count << 1 | 1);
+    } else {
+        *place = node_count + 1;
+        place_count++;
+    }
+    return &nodes[node_count++];
+}
+
+static void count_inner(AionList *list) {
+    node_of(list)->inner++;
+}
+
+static void mark_used(AionList *list) {
+    Node *node = node_of(list);
+    if (!node->is_used) {
+        node->is_used = 1;
+        open_nodes[open_length++] = node - nodes;
+    }
+}
+
+static void ignore(AionList *list) {
+    (void)list;
+}
+
+/* Calls `visit` for each list that this one leads to. */
+static void visit_parts(AionList *list) {
+    const AionElement *element = list->element;
+    if (element == NULL || element->release == NULL || element->kind == KIND_STRING) {
+        return;
+    }
+    for (int64_t i = 0; i < list->length; i++) {
+        element->release(element_at(list, i));
+    }
+}
+
+/* Finds out which of the first `count` nodes and of what they lead to are in use. Each of the
+ * first has `extra` references that do not count. */
+static void find_used(int64_t count, int64_t extra) {
+    visit = count_inner;
+    for (int64_t i = 0; i < node_count; i++) {
+        visit_parts(nodes[i].list);
+    }
+    open_nodes = needs(malloc((size_t)(node_count + 1) * sizeof *open_nodes));
+    open_length = 0;
+    for (int64_t i = 0; i < node_count; i++) {
+        int64_t outside = nodes[i].list->references - (i < count ? extra : 0);
+        if (outside > nodes[i].inner) {
+            mark_used(nodes[i].list);
+        }
+    }
+    visit = mark_used;
+    while (open_length > 0) {
+        visit_parts(nodes[open_nodes[--open_length]].list);
+    }
+    visit = NULL;
+    free(open_nodes);
+    open_nodes = NULL;
+}
+
+/* Puts the links back too. */
+static void forget_nodes(void) {
+    AionLinks *previous = &tracked;
+    for (AionLinks *links = tracked.next; links != &tracked; links = links->next) {
+        links->previous = previous;
+        previous = links;
+    }
+    tracked.previous = previous;
+    free(nodes);
+    free(places);
+    nodes = NULL;
+    places = NULL;
+    node_count = node_room = place_count = place_room = 0;
+}
+
+/* Frees the objects that only lead to each other. Returns whether there were any. */
+static _Bool collect(void) {
+    if (is_collecting || tracked_count == 0) {
+        return 0;
+    }
+    is_collecting = 1;
+    has_dropped = 0;
+    for (AionLinks *links = tracked.next; links != &tracked; links = links->next) {
+        node_of((AionList *)(links + 1));
+    }
+    int64_t count = node_count;
+    find_used(count, 0);
+    AionList **unused = needs(malloc((size_t)count * sizeof *unused));
+    int64_t unused_count = 0;
+    for (int64_t i = 0; i < count; i++) {
+        if (!nodes[i].is_used) {
+            unused[unused_count++] = nodes[i].list;
+        }
+    }
+    forget_nodes();
+
+    /* This keeps them until all are done. */
+    for (int64_t i = 0; i < unused_count; i++) {
+        unused[i]->references++;
+    }
+    for (int64_t i = 0; i < unused_count; i++) {
+        visit = ignore;
+        runs_drops = 1;
+        visit_parts(unused[i]);
+        runs_drops = 0;
+        visit = NULL;
+    }
+    if (has_dropped) {
+        /* A `drop` can have made something lead to one of them. */
+        for (int64_t i = 0; i < unused_count; i++) {
+            node_of(unused[i]);
+        }
+        find_used(unused_count, 1);
+        for (int64_t i = 0; i < unused_count; i++) {
+            if (nodes[i].is_used) {
+                kept_by_drop();
+            }
+        }
+        forget_nodes();
+    }
+    for (int64_t i = 0; i < unused_count; i++) {
+        AionList *outer = cleared;
+        cleared = unused[i];
+        visit_parts(unused[i]);
+        cleared = outer;
+        /* Whatever still leads to it is about to be freed too. */
+        unused[i]->length = 0;
+    }
+    for (int64_t i = 0; i < unused_count; i++) {
+        aion_rt_list_release(unused[i]);
+    }
+    free(unused);
+    /* A multiple of what is left, so that the time for each new object stays the same. Where
+     * there is little to find, it looks less often. */
+    int64_t left = tracked_count;
+    int64_t next = left * (unused_count < left / 4 ? 4 : 2);
+    next_collection = next > FIRST_COLLECTION ? next : FIRST_COLLECTION;
+    is_collecting = 0;
+    return unused_count > 0;
+}
+
+/* Lets the collector know a new object, which has all its fields. */
+void aion_rt_track(AionList *list) {
+    if (tracked_count >= next_collection) {
+        collect();
+    }
+    AionLinks *links = (AionLinks *)list - 1;
+    links->next = &tracked;
+    links->previous = tracked.previous;
+    tracked.previous->next = links;
+    tracked.previous = links;
+    tracked_count++;
 }
 
 static AionList *copy_list(AionList *list, const AionElement *element, int64_t capacity) {
@@ -1707,7 +2020,7 @@ static AionString *quote_element(const char *slot) {
 }
 
 static const AionElement STRING_ELEMENT = {sizeof(AionString *), retain_element, release_element,
-                                           quote_element, KIND_STRING, NULL, 0, 0, NULL};
+                                           quote_element, KIND_STRING, NULL, 0, 0, NULL, 0};
 
 /* An error is a list with a single element, whose `AionElement` tells the type. */
 AionList *aion_rt_error(AionString *text) {
@@ -2563,6 +2876,9 @@ void aion_rt_start(int32_t count, char **values) {
 /* Returns the exit status of a program whose `main` returned. Output that
  * could not be written, for example to a full disk, is a failure. */
 int32_t aion_rt_finish(void) {
+    /* What a `drop` makes can lead back to itself too, but not forever. */
+    for (int i = 0; i < 10 && collect(); i++) {
+    }
 #ifdef AION_RT_CHECK_LEAKS
     fprintf(stderr, "objects still in use: %" PRId64 "\n", objects_in_use);
 #endif
