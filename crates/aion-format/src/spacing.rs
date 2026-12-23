@@ -213,7 +213,11 @@ impl State {
             // In `for ;; {`, it does not follow a value.
             TokenKind::Semicolon if context.last == Some(&TokenKind::For) => sides(Free, Free),
             TokenKind::Semicolon => sides(Tight, Free),
-            TokenKind::Colon if context.next == Some(&TokenKind::Lt) => sides(Tight, Tight),
+            TokenKind::Colon if context.next == Some(&TokenKind::Lt) => {
+                // The two were apart, as in `parse: :<int>`.
+                self.in_types = self.level == Level::Low && context.last == Some(kind);
+                sides(Tight, Tight)
+            }
             TokenKind::Colon if next_is(kind) && self.level == Level::Low => {
                 self.second = Some(sides(Tight, Tight));
                 self.in_types = true;

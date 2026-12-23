@@ -83,6 +83,16 @@ fn operators_have_spaces_only_with_two_sides() {
 }
 
 #[test]
+fn the_types_of_a_call_are_tight_however_they_were_written() {
+    for text in ["\"1\".parse: :<f64>()", "\"1\".parse : : < f64 > ()"] {
+        becomes(
+            &format!("levelDefine: low\n\nfn main() {{\n    println({text});\n}}\n"),
+            "levelDefine: low\n\nfn main() {\n    println(\"1\".parse::<f64>());\n}\n",
+        );
+    }
+}
+
+#[test]
 fn a_counting_loop_has_a_block() {
     becomes(
         "levelDefine: low\nfn f() {\nfor i:i64=0;i<9;i++{g(i);}\nfor ;; { i --; }\n}\n",
