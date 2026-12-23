@@ -1,12 +1,12 @@
 # Working on AION
 
-Instructions for every contributor and coding agent. `CLAUDE.md` points here so
-there is a single source of truth.
+Instructions for coding agents, and the rules that `CONTRIBUTING.md` sums up for people.
+Both this file and `CLAUDE.md`, which points here, stay at the root, where tools look for them.
 
 ## Start here
 
-1. Read `HANDOFF.md` for the current state and `TASKS.md` for what is next.
-2. Read `ARCHITECTURE.md` before changing how stages interact.
+1. Read `docs/HANDOFF.md` for the current state and `docs/TASKS.md` for what is next.
+2. Read `docs/ARCHITECTURE.md` before changing how stages interact.
 
 ## Commands
 
@@ -31,7 +31,7 @@ All of them must pass before a change is done.
   rewrites the expected outputs; read what it changed.
 - Change the grammar file together with the lexer or parser.
 - Record architectural decisions as ADRs in `docs/architecture/adr/`.
-- Update `CHANGELOG.md`, `TASKS.md` and `HANDOFF.md` with the change.
+- Update `CHANGELOG.md`, `docs/TASKS.md` and `docs/HANDOFF.md` with the change.
 
 ## Git
 

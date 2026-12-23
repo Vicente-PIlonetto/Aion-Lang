@@ -2,22 +2,25 @@ levelDefine: low
 
 // Quicksort through a pointer, binary search, a CRC and a search tree.
 
+// `fib(93)` is the last that fits. A larger one ends the program with an overflow.
 fn u64 fib(n: u32) {
-    var a: u64 = 0;
-    var b: u64 = 1;
-    for i: u32 = 0; i < n; i++ {
-        let next: u64 = a + b;
-        a = b;
-        b = next;
+    if n == 0 { return 0; }
+    var before: u64 = 0;
+    var last: u64 = 1;
+    for i: u32 = 1; i < n; i++ {
+        let next: u64 = before + last;
+        before = last;
+        last = next;
     }
-    return a;
+    return last;
 }
 
+// Who calls it answers for `items` having every place from `low` to `high`.
 fn void quicksort(items: *i32, low: i64, high: i64) {
     if low >= high { return; }
+    var i: i64 = low;
     unsafe {
         let pivot: i32 = items[high];
-        var i: i64 = low;
         for j: i64 = low; j < high; j++ {
             if items[j] < pivot {
                 let old: i32 = items[i];
@@ -28,14 +31,14 @@ fn void quicksort(items: *i32, low: i64, high: i64) {
         }
         items[high] = items[i];
         items[i] = pivot;
-        quicksort(items, low, i - 1);
-        quicksort(items, i + 1, high);
     }
+    quicksort(items, low, i - 1);
+    quicksort(items, i + 1, high);
 }
 
-fn i64 search(items: [i32; 8], wanted: i32) {
+fn i64 search(items: []i32, wanted: i32) {
     var low: i64 = 0;
-    var high: i64 = 7;
+    var high: i64 = len(items) - 1;
     while low <= high {
         let middle: i64 = low + (high - low) / 2;
         if items[middle] == wanted { return middle; }
@@ -60,10 +63,11 @@ class Tree {
     left: Tree?
     right: Tree?
     fn init(self, key: i32) { self.key = key; }
+    // A key that is there stays as it is.
     fn void add(self, key: i32) {
         if key < self.key {
             if self.left == null { self.left = Tree(key); } else { self.left.add(key); }
-        } else {
+        } else if key > self.key {
             if self.right == null { self.right = Tree(key); } else { self.right.add(key); }
         }
     }
@@ -76,18 +80,24 @@ class Tree {
     }
 }
 
-fn i32 gcd(a: i32, b: i32) { return a if b == 0 else gcd(b, a % b); }
+fn i32 gcd(a: i32, b: i32) {
+    if b != 0 { return gcd(b, a % b); }
+    return -a if a < 0 else a;
+}
 
 fn main() {
     println(fib(90));
+    println(fib(93));
     var items: [i32; 8] = [5, 2, 9, 1, 7, 3, 8, 6];
     quicksort(&items[0], 0, 7);
     println(items);
-    println(search(items, 7));
-    println(search(items, 4));
+    unsafe {
+        println(search(items[..], 7));
+        println(search(items[..], 4));
+    }
     println(crc(b"123456789"));
     let tree: Tree = Tree(5);
-    for key in [3, 8, 1, 4, 9, 10] { tree.add(key); }
+    for key in [3, 8, 1, 4, 9, 10, 8] { tree.add(key); }
     println(tree.depth());
-    println(gcd(48, 36));
+    println(gcd(-48, 36));
 }

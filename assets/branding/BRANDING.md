@@ -5,7 +5,7 @@ One language. Every level.
 The emblem joins a serpent, the letter A and a crossbar inspired by the sign of infinity. It
 stands for the cyclical time of [Aion](https://vicente-pilonetto.github.io/Aion-Lang/name.html),
 and its colors are those of [Vytra UI](https://github.com/Vicente-PIlonetto/VytraUI). All files
-are in [`assets/branding`](assets/branding).
+are in [`assets/branding`](.).
 
 ## Which file to use
 

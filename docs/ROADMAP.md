@@ -1,7 +1,7 @@
 # Roadmap
 
 A direction, not a promise. ADRs may refine it. [Tasks](TASKS.md) has the details, and the
-[changelog](CHANGELOG.md) what each change brought.
+[changelog](../CHANGELOG.md) what each change brought.
 
 ## Where it stands
 
@@ -99,7 +99,7 @@ It comes when it is solid, not on a date. Besides the versions before it:
 AION should work alongside existing languages in one project, not replace them. C and Rust come
 before the first stable version, which does not wait for any other. The rest follow after it: C++, Swift, Fortran,
 assembly, Go, C#, Python, Java, Kotlin, JavaScript, TypeScript and WebAssembly.
-[ADR 0014](docs/architecture/adr/0014-interoperability.md) has the plan. None of it works yet.
+[ADR 0014](architecture/adr/0014-interoperability.md) has the plan. None of it works yet.
 
 ## Platforms
 

@@ -106,7 +106,7 @@ impl Look {
     }
 
     /// The colors of Vytra UI, or the nearest ones that the terminal has. The emblem is
-    /// dark on light backgrounds, as `BRANDING.md` asks.
+    /// dark on light backgrounds, as `assets/branding/BRANDING.md` asks.
     fn paint(self, role: Role, text: &str) -> String {
         let [rgb, indexed, basic] = match (role, self.is_light) {
             (Role::Plain, _) => return text.to_string(),
