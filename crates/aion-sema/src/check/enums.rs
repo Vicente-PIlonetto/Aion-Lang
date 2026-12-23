@@ -283,7 +283,7 @@ impl<'a> Checker<'a> {
                 if let Some((ty, name)) = written {
                     let ty = self.type_pattern(kept, ty, &mut covered);
                     if let Some(name) = name {
-                        if !self.scope.contains_key(name.text.as_str()) {
+                        if !self.is_declared(&name.text) {
                             declared.push(name.text.as_str());
                         }
                         body.extend(self.name_value(kept.zip(ty), name, is_only));
@@ -302,7 +302,7 @@ impl<'a> Checker<'a> {
                         let values = values.as_deref();
                         let index = self.variant_pattern(kept, name, values, &mut covered);
                         for (i, name) in values.unwrap_or_default().iter().enumerate() {
-                            if !self.scope.contains_key(name.text.as_str()) {
+                            if !self.is_declared(&name.text) {
                                 declared.push(name.text.as_str());
                             }
                             body.extend(self.pattern_name(kept.zip(index), i, name, is_only));
@@ -319,7 +319,7 @@ impl<'a> Checker<'a> {
             }
             let statements = self.branch(&case.body, &mut paths);
             for name in declared {
-                self.scope.remove(name);
+                self.leave(name);
             }
             body.extend(statements);
             branches.extend(any_of(conditions).map(|condition| (condition, body)));

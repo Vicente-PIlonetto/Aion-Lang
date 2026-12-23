@@ -13,7 +13,18 @@ pub fn check_bare(program: &Program) -> Vec<(usize, Diagnostic)> {
     };
     for global in &program.globals {
         finder.module = global.module;
-        finder.expr(&global.value);
+        if let Some(value) = &global.value {
+            finder.expr(value);
+        }
+    }
+    for id in &program.starts {
+        let function = &program.functions[id.0];
+        finder.module = function.module;
+        finder.report(
+            function.name_span,
+            "variables outside functions that are not in a low-level file",
+            "move them to one, where their values are known while compiling",
+        );
     }
     for function in &program.functions {
         finder.function(function);

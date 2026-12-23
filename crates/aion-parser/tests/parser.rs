@@ -140,6 +140,10 @@ fn show_block(block: &Block) -> String {
 
 fn show_stmt(s: &Stmt) -> String {
     match s {
+        Stmt::Global(names) => {
+            let names: Vec<_> = names.iter().map(|name| name.text.as_str()).collect();
+            format!("(global {})", names.join(" "))
+        }
         Stmt::Declare { .. } | Stmt::ForSteps { .. } => unreachable!("no test shows these"),
         Stmt::Let {
             name,
@@ -767,6 +771,12 @@ fn script(text: &str) -> Vec<String> {
     assert!(main.is_script);
     assert_eq!(main.name.text, "main");
     main.body.statements.iter().map(show_stmt).collect()
+}
+
+#[test]
+fn global_is_a_word_like_others_where_it_names_nothing() {
+    let shown = script("global = 1\nglobal a, b\nglobal\nprint(1)");
+    assert_eq!(shown[..3], ["global = 1", "(global a b)", "global"]);
 }
 
 #[test]

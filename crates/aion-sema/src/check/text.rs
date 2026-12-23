@@ -174,11 +174,11 @@ impl<'a> Checker<'a> {
                 format!("a range with a step cannot be of type `{found}`"),
             );
         }
-        let is_new = !self.scope.contains_key(name.text.as_str());
+        let is_new = !self.is_declared(&name.text);
         let variable = self.declare(name, LocalKind::Loop, ty);
         let body = body(self);
         if is_new {
-            self.scope.remove(name.text.as_str());
+            self.leave(name.text.as_str());
         }
         let (start, end, step, ty, variable) = (start?, end?, step?, ty?, variable?);
 

@@ -292,6 +292,7 @@ fn main() {
 fn c_uses_a_shared_library_of_aion() {
     let text = r#"levelDefine: low
 import std.string
+import count
 
 public extern "C" fn i64 fib(n: i64) {
     if n < 2 { return n; }
@@ -299,7 +300,7 @@ public extern "C" fn i64 fib(n: i64) {
 }
 
 public extern "C" fn greet(times: i32) {
-    for i in 0..times { println("hello {i}"); }
+    for i in 0..times { println("hello {i} {count.next()}"); }
 }
 
 fn unused() {}
@@ -310,7 +311,15 @@ int64_t fib(int64_t);
 void greet(int32_t);
 int main(void) { greet(2); return fib(10) == 55 ? 0 : 1; }
 "#;
-    let dir = folder("shared", &[("lib.aion", text), ("host.c", c)]);
+    let count = r#"levelDefine: medium
+var made = [7]
+public fn int next() {
+    made.append(len(made))
+    return made[len(made) - 1] + made[0]
+}
+"#;
+    let files = [("lib.aion", text), ("count.aion", count), ("host.c", c)];
+    let dir = folder("shared", &files);
     let library = if cfg!(windows) {
         "lib.dll"
     } else {
@@ -331,7 +340,7 @@ int main(void) { greet(2); return fib(10) == 55 ? 0 : 1; }
     path.push(linked);
     succeed(command.arg(path));
     let out = Command::new(&exe).current_dir(&dir).output().unwrap();
-    assert_eq!(output(&out), "hello 0\nhello 1\n");
+    assert_eq!(output(&out), "hello 0 8\nhello 1 9\n");
 
     let empty = "levelDefine: low\nfn main() {}\n";
     fs::write(dir.join("empty.aion"), empty).unwrap();

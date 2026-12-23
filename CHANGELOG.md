@@ -14,6 +14,9 @@
 - `var n: i32 = io.input("? ").parse()`: `parse` finds the type, also at medium level.
 - `for key, value in map`, and `for index, item in items`, which high-level files write as
   `for index, item in enumerate(items)`.
+- Variables outside functions in medium- and high-level files, which all functions of the file share. In a
+  high-level file, a function writes `global count` before it gives one another value. Using one before it
+  has a value is an error (ADR 0040).
 - `a if condition else b`, `[x * x for x in items if x > 0]` and `{k: v for ...}` at all levels.
 - `text[0]`, `text[1..3]`, `len(text)`, `for letter in text` and `"a" < "b"`.
 - `a ** b` at the high and medium levels.

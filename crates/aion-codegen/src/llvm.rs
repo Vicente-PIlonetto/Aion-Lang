@@ -145,7 +145,15 @@ pub fn generate(program: &Program, sources: &[SourceFile], target: Target) -> St
     let is_exported = |function: &&Function| function.is_exported;
     let exported = program.functions.iter().filter(is_exported);
     for (index, global) in program.globals.iter().enumerate() {
-        let value = known_value(&mut module, &global.value);
+        let Some(value) = &global.value else {
+            let (name, ty) = (global_name(program, index), llvm_type(global.ty));
+            let _ = writeln!(
+                functions,
+                "@\"{name}\" = internal global {ty} zeroinitializer"
+            );
+            continue;
+        };
+        let value = known_value(&mut module, value);
         let kind = if global.is_mutable {
             "global"
         } else {
@@ -157,7 +165,7 @@ pub fn generate(program: &Program, sources: &[SourceFile], target: Target) -> St
             functions,
             "@\"{name}\" = internal {kind} {} {value}\n\
              @\"{name}.at\" = internal constant ptr @\"{name}\"",
-            llvm_type(global.value.ty)
+            llvm_type(global.ty)
         );
     }
     let mut names: BTreeSet<_> = exported.map(|function| &function.name).collect();
@@ -167,8 +175,11 @@ pub fn generate(program: &Program, sources: &[SourceFile], target: Target) -> St
         }
         functions.push_str(&define(&mut module, index));
     }
+    if !program.starts.is_empty() || program.globals.iter().any(|global| global.value.is_none()) {
+        functions.push_str(&define_end(&mut module));
+    }
     let main = program.main.map(|main| define_main(program, main));
-    let main = main.unwrap_or_default();
+    let main = main.unwrap_or_else(|| define_start(program));
     let intrinsics: String = module.intrinsics.into_iter().collect();
     format!(
         "{PRELUDE}{structs}{intrinsics}\n{}{functions}\n{main}{}",
@@ -179,19 +190,74 @@ pub fn generate(program: &Program, sources: &[SourceFile], target: Target) -> St
 
 /// Emits the function that C starts a program with.
 fn define_main(program: &Program, main: FunctionId) -> String {
-    let main = &program.functions[main.0];
-    let call = if main.throws {
-        format!(
-            "%error = call ptr {}()\n  call void @aion_rt_unhandled(ptr %error)",
-            symbol(program, main)
-        )
-    } else {
-        format!("call void {}()", symbol(program, main))
-    };
+    let mut calls = start_calls(program, program.starts.iter().chain([&main]));
+    if program.globals.iter().any(|global| global.value.is_none()) {
+        calls.push_str("  call void @aion.end()\n");
+    }
     format!(
         "define i32 @main(i32 %count, ptr %args) {{\nentry:\n  \
-         call void @aion_rt_start(i32 %count, ptr %args)\n  {call}\n  \
+         call void @aion_rt_start(i32 %count, ptr %args)\n{calls}  \
          %status = call i32 @aion_rt_finish()\n  ret i32 %status\n}}\n"
+    )
+}
+
+/// Calls functions whose errors nothing handles.
+fn start_calls<'a>(program: &Program, functions: impl Iterator<Item = &'a FunctionId>) -> String {
+    let mut calls = String::new();
+    for (index, id) in functions.enumerate() {
+        let function = &program.functions[id.0];
+        let name = symbol(program, function);
+        let _ = if function.throws {
+            writeln!(
+                calls,
+                "  %error{index} = call ptr {name}()\n  \
+                 call void @aion_rt_unhandled(ptr %error{index})"
+            )
+        } else {
+            writeln!(calls, "  call void {name}()")
+        };
+    }
+    calls
+}
+
+/// What a library does when it is loaded, as it has no `main` that would do it.
+fn define_start(program: &Program) -> String {
+    if program.starts.is_empty() {
+        return String::new();
+    }
+    format!(
+        "@llvm.global_ctors = appending global [1 x {{ i32, ptr, ptr }}] \
+         [{{ i32, ptr, ptr }} {{ i32 65535, ptr @aion.begin, ptr null }}]\n\n\
+         define internal void @aion.begin() {{\nentry:\n{}  ret void\n}}\n",
+        start_calls(program, program.starts.iter())
+    )
+}
+
+/// Emits the function that releases what variables outside functions have, the last first.
+fn define_end(module: &mut Module) -> String {
+    let program = module.program;
+    let mut body = Body::new(module);
+    for (index, global) in program.globals.iter().enumerate().rev() {
+        if global.value.is_some() {
+            continue;
+        }
+        let name = global_name(program, index);
+        for (path, kind) in references(program, global.ty).into_iter().rev() {
+            let ty = llvm_type(global.ty);
+            let mut place = format!("getelementptr inbounds {ty}, ptr @\"{name}\", i32 0");
+            for index in &path {
+                let _ = write!(place, ", i32 {index}");
+            }
+            let slot = body.assign(&place);
+            let held = body.assign(&format!("load ptr, ptr {slot}"));
+            body.line(&format!("store ptr null, ptr {slot}"));
+            body.release(&held, kind);
+        }
+    }
+    body.line("ret void");
+    format!(
+        "\ndefine internal void @aion.end() {{\nentry:\n{}{}}}\n",
+        body.slots, body.code
     )
 }
 
@@ -228,6 +294,10 @@ fn define(module: &mut Module, index: usize) -> String {
     body.function = index;
     body.file = function.module;
     for (index, local) in function.locals.iter().enumerate() {
+        if local.global.is_some() {
+            // It outlives the function.
+            continue;
+        }
         for (path, kind) in references(body.module.program, local.ty) {
             let place = Place {
                 local: index,
@@ -241,10 +311,12 @@ fn define(module: &mut Module, index: usize) -> String {
     // optimizes. All are reserved on entry, so none is reserved repeatedly.
     for (index, local) in function.locals.iter().enumerate() {
         body.line(&match local.global {
-            Some(global) => format!(
-                "%v{index} = getelementptr i8, ptr @\"{}.at\", i64 0",
-                global_name(body.module.program, global)
-            ),
+            Some(global) => {
+                let name = global_name(body.module.program, global);
+                let is_known = body.module.program.globals[global].value.is_some();
+                let at = if is_known { ".at" } else { "" };
+                format!("%v{index} = getelementptr i8, ptr @\"{name}{at}\", i64 0")
+            }
             None => format!("%v{index} = alloca {}", llvm_type(local.ty)),
         });
     }
@@ -2236,8 +2308,11 @@ impl<'m, 'a> Body<'m, 'a> {
                     .path
                     .iter()
                     .any(|step| !matches!(step, StepRef::Field(_)));
-                // `rest` could move the first string elsewhere before it is read.
-                if is_same && !(has_index && (rest.has_change() || rest.has_call())) {
+                let function = &self.module.program.functions[self.function];
+                let is_shared = function.locals[part.local.0].global.is_some();
+                // `rest` could move or change the first string before it is read.
+                if is_same && !((has_index || is_shared) && (rest.has_change() || rest.has_call()))
+                {
                     // Appending to a variable hands over its own reference. If
                     // there is no other, the runtime can grow the string in place.
                     let rest = self.value(rest);

@@ -230,6 +230,9 @@ pub struct Program {
     pub callables: Vec<(Vec<Type>, Type)>,
     /// The variables outside functions.
     pub globals: Vec<Global>,
+    /// The functions that give those their first values, in the order in which they run
+    /// before `main`.
+    pub starts: Vec<FunctionId>,
     pub functions: Vec<Function>,
     /// Only absent from what is not a program of its own.
     pub main: Option<FunctionId>,
@@ -242,8 +245,10 @@ pub struct Global {
     pub name: String,
     pub is_mutable: bool,
     /// Known while compiling: a literal, `Null`, `Bytes`, `FunctionAddress`, one of these
-    /// converted to a pointer, or an `Array`, `Repeat` or `Struct` of them.
-    pub value: Expr,
+    /// converted to a pointer, or an `Array`, `Repeat` or `Struct` of them. `None` if the
+    /// program gives it a value while it runs, before anything reads it.
+    pub value: Option<Expr>,
+    pub ty: Type,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -287,8 +292,8 @@ pub struct Local {
     pub name: String,
     /// Never `Void`.
     pub ty: Type,
-    /// If this always holds the address of a variable outside functions, its index. Nothing
-    /// stores to it.
+    /// The index of the variable outside functions that this stands for, if any. If that one
+    /// has a value known while compiling, this holds its address, and nothing stores to it.
     pub global: Option<usize>,
 }
 

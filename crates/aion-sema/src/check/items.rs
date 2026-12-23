@@ -155,6 +155,8 @@ impl<'a> Checker<'a> {
     /// Returns the `main` function of the program.
     pub(super) fn items(&mut self) -> Option<FunctionId> {
         self.for_each_module(Self::declare_items);
+        self.for_each_module(Self::declare_shared);
+        self.order_starts();
         let main = match self.names[0].items.get(MAIN) {
             Some(Item::Function(id)) => Some(*id),
             // The error about its parameters is enough.
@@ -221,12 +223,16 @@ impl<'a> Checker<'a> {
                 self.declare_method(owner, &function.name, item);
                 continue;
             }
+            if let (true, Item::Function(id)) = (self.starts_file(function), item) {
+                self.starts.push(id);
+                continue;
+            }
             items.push((&function.name, item));
             if function.is_script && self.module != 0 {
                 self.diagnostics.push(
                     Diagnostic::error(
                         function.name.span,
-                        "only the main file can have statements outside functions",
+                        "only the main file can have statements other than `name = value` outside functions",
                     )
                     .with_help("move them into a function"),
                 );

@@ -260,13 +260,13 @@ impl<'a> Checker<'a> {
         paths: &mut Branches<'a>,
         set: impl FnOnce(LocalId) -> Option<(LocalId, LocalId)>,
     ) -> Vec<Stmt> {
-        let is_new = name.is_some_and(|name| !self.scope.contains_key(name.text.as_str()));
+        let is_new = name.is_some_and(|name| !self.is_declared(&name.text));
         if let Some(local) = name.and_then(|name| self.declare(name, LocalKind::Error, ty)) {
             self.errors.extend(set(local));
         }
         let body = self.branch(body, paths);
         if let Some(name) = name.filter(|_| is_new) {
-            self.scope.remove(name.text.as_str());
+            self.leave(name.text.as_str());
         }
         body
     }
@@ -324,7 +324,13 @@ impl<'a> Checker<'a> {
             }
             errors.sort_by_key(|(span, ..)| span.start);
             for (span, message, is_partial) in errors {
-                let help = if is_partial { more } else { help };
+                let help = if self.bodies[index].function.is_script {
+                    "call it in a function that handles the error, such as `main`"
+                } else if is_partial {
+                    more
+                } else {
+                    help
+                };
                 let error = Diagnostic::error(span, message).with_help(help);
                 self.reported.push((function.module, error));
             }

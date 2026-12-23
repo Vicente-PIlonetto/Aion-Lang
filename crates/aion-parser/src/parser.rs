@@ -231,18 +231,32 @@ impl<'a> Parser<'a> {
             }
         }
         if let Some(span) = script_start {
-            self.add_script(&mut program, script, span);
+            self.add_script(&mut program, "main", script, span);
+        } else if let (Level::Medium, Some(first)) = (self.level, program.variables.first()) {
+            let Stmt::Let { name, .. } = first else {
+                unreachable!("nothing else is a variable outside functions");
+            };
+            let span = name.span;
+            let variables = std::mem::take(&mut program.variables);
+            // No function can have this name.
+            self.add_script(&mut program, "variables$", variables, span);
         }
         program.level = self.level;
         program
     }
 
-    /// Makes a `main` function of the statements outside functions.
-    fn add_script(&mut self, program: &mut Program, statements: Vec<Stmt>, start: Span) {
+    /// Makes a function of the statements outside functions.
+    fn add_script(
+        &mut self,
+        program: &mut Program,
+        name: &str,
+        statements: Vec<Stmt>,
+        start: Span,
+    ) {
         let main = program
             .functions
             .iter()
-            .find(|f| f.name.text == "main" && f.owner.is_none());
+            .find(|f| f.name.text == name && f.owner.is_none());
         if let Some(main) = main {
             self.diagnostics.push(
                 Diagnostic::error(
@@ -258,7 +272,7 @@ impl<'a> Parser<'a> {
             owner: None,
             types: Vec::new(),
             name: Name {
-                text: "main".to_string(),
+                text: name.to_string(),
                 span: start,
             },
             params: Vec::new(),
@@ -344,9 +358,13 @@ impl<'a> Parser<'a> {
             }
             TokenKind::Extern => self.external(program)?,
             TokenKind::Let | TokenKind::Var => {
-                self.low_only(token.span, "variables outside functions exist")?;
                 let variable = self.declaration(token.kind == TokenKind::Var)?;
                 self.end_of_line()?;
+                if let Stmt::Declare { name, .. } = variable {
+                    let message = format!("`{}` needs a first value", name.text);
+                    return Err(Diagnostic::error(name.span, message)
+                        .with_help("any function could use it before it gets one"));
+                }
                 program.variables.push(variable);
             }
             _ if self.at_level() => return Err(misplaced_level(token.span)),
@@ -1285,10 +1303,30 @@ impl<'a> Parser<'a> {
             TokenKind::Throw | TokenKind::Raise => self.throw_statement(),
             TokenKind::Unsafe => self.unsafe_statement(),
             TokenKind::Defer => self.defer_statement(),
+            _ if self.at_global() => self.global_statement(),
             _ => self.assignment_or_expression(),
         };
         statements.push(statement?);
         Ok(())
+    }
+
+    /// Whether `global` comes next with a name after it. It is no keyword elsewhere.
+    fn at_global(&self) -> bool {
+        let next = &self.tokens[self.pos + 1..];
+        self.is_high()
+            && matches!(&self.peek().kind, TokenKind::Ident(name) if name == "global")
+            && next.first().is_some_and(|next| {
+                matches!(next.kind, TokenKind::Ident(_)) && !next.newline_before
+            })
+    }
+
+    fn global_statement(&mut self) -> Parse<Stmt> {
+        self.bump();
+        let mut names = vec![self.name("a variable name")?];
+        while self.eat(&TokenKind::Comma) {
+            names.push(self.name("a variable name")?);
+        }
+        Ok(Stmt::Global(names))
     }
 
     // Blocks nest through `unended_statement`, so what each statement needs on the

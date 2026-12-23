@@ -105,7 +105,7 @@ ADR 0029 describes it.
 - [ ] Algorithms at every level as tests and examples: sorting, graphs, text, numbers, dynamic
       programming, and trees up to B-trees. High-level files still need `T?` with `null` and defaults for
       fields. Several values as one, as in `return a, b`, is open
-- [ ] Variables outside functions at all levels, apart from those of a function
+- [x] Variables outside functions at all levels, apart from those of a function (ADR 0040)
 - [ ] The rest of classes: constructors, `private` and `protected`, `abstract`, functions of a class without
       `self` (for factories), and constants of a class
 - [ ] Free objects that lead back to themselves

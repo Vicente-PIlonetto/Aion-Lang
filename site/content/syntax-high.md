@@ -19,6 +19,7 @@ The final grade is 8.0
 ```
 
 - Statements outside functions run from top to bottom. No `main` is needed.
+- Functions read the variables outside them, and write `global` before they [give them another value](variables.md#outside-functions).
 - Variables are created by assigning to them, and the type of a result is found from its `return`.
 - A parameter with a type takes only that type. [Without one](functions.md), it takes any that works.
 - `println` writes a value and ends the line, and `print` leaves it open. `{ }` inside a string shows a value.

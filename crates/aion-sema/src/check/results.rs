@@ -84,6 +84,10 @@ impl Checker<'_> {
             }
         }
         self.check_drop_results();
+        let has_errors = errors.iter().any(|(_, found)| !found.is_empty());
+        if !has_errors && self.empty_lists.hidden.is_empty() {
+            errors.extend(self.untyped_shared());
+        }
         errors.sort_by_key(|(place, _)| *place);
         for ((module, _), found) in errors {
             self.reported
@@ -100,6 +104,8 @@ impl Checker<'_> {
         let has_versions = !self.generics.is_empty();
         // By function: those that need its result type.
         let mut waiting: HashMap<FunctionId, BTreeSet<Work>> = HashMap::new();
+        // Those that use a variable outside functions whose type is not known yet.
+        let mut waiting_for_shared: BTreeSet<Work> = BTreeSet::new();
         let mut stack: Vec<Work> = (0..self.generics.len())
             .map(|index| Work::Generic(GenericId(index)))
             .collect();
@@ -112,11 +118,19 @@ impl Checker<'_> {
             while let Some(work) = stack.pop() {
                 let pending = match work {
                     Work::Function(id) if self.signatures[id.0].is_pending => Some(id),
+                    Work::Function(id) if self.lacks_shared(self.bodies[id.0]) => None,
                     _ if has_versions => None,
                     _ => continue,
                 };
+                let known = self.count_shared();
                 let needed = self.try_work(work);
-                if let Some(id) = pending {
+                if self.misses_shared {
+                    waiting_for_shared.insert(work);
+                }
+                if self.count_shared() > known {
+                    stack.extend(std::mem::take(&mut waiting_for_shared));
+                }
+                if let Some(id) = pending.filter(|_| !self.misses_shared) {
                     if needed.is_empty() {
                         // Without a type here, the body has an error.
                         self.signatures[id.0].is_pending = false;
@@ -152,7 +166,14 @@ impl Checker<'_> {
                 }
             }
             self.decides_late = false;
-            if decided.is_empty() && added == self.bodies.len() {
+            let is_done = decided.is_empty() && added == self.bodies.len();
+            if is_done && !waiting_for_shared.is_empty() {
+                // What gives those variables a value has an error.
+                self.ignores_shared = true;
+                stack.extend(std::mem::take(&mut waiting_for_shared));
+                continue;
+            }
+            if is_done {
                 // They may need versions of the methods they call.
                 self.try_dispatchers();
                 self.find_drops();
@@ -189,6 +210,7 @@ impl Checker<'_> {
     /// whose result type was missing.
     fn try_work(&mut self, work: Work) -> Vec<FunctionId> {
         self.waits_for.clear();
+        self.misses_shared = false;
         self.check_work(work);
         self.diagnostics.clear();
         std::mem::take(&mut self.waits_for)

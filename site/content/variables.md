@@ -370,11 +370,100 @@ Heat for 3 hours
 
 <!-- all -->
 
+## Outside functions
+
+<!-- high -->
+
+A variable that gets its value outside functions is there for all functions of the file. They can read it and change what is in it. To give it another value, a function says `global` first; without that, the name is a variable of its own, which ends with the function:
+
+```aion
+count = 0
+names: list[string] = []
+
+fn enter(name):
+    global count
+    count += 1
+    names.append(name)
+
+fn guess():
+    count = 100
+    return count
+
+enter("Ana")
+enter("Leo")
+println(count, names)
+println(guess(), count)
+```
+
+```output
+2 ["Ana", "Leo"]
+100 2
+```
+
+<!-- medium -->
+
+A `let` or `var` outside functions is there for all functions of the file and lasts as long as the program. One inside a function ends with it, and can have the same name:
+
+```aion
+levelDefine: medium
+
+let limit = 2
+var count = 0
+
+fn enter() {
+    count += 1
+}
+
+fn main() {
+    let limit = 5
+    for i in 0..limit {
+        enter()
+    }
+    println(count)
+    println(limit)
+}
+```
+
+```output
+5
+5
+```
+
+<!-- low -->
+
+A `let` or `var` outside functions is there for all functions of the file. Its value must be known while compiling, and using a `var` needs `unsafe`, as [Pointers](pointers.md#variables-outside-functions) explains:
+
+```aion
+levelDefine: low
+
+var count: i32 = 0
+
+fn enter() {
+    unsafe { count += 1 }
+}
+
+fn main() {
+    enter()
+    enter()
+    unsafe { println(count) }
+}
+```
+
+```output
+2
+```
+
+<!-- high medium -->
+
+The values are set from top to bottom before anything uses them. A call that would use one too early is an error. Other files cannot see these variables, but can call functions that use them.
+
+<!-- all -->
+
 ## Inside functions
 
 <!-- high -->
 
-Functions do not see the variables outside them. Pass what they need as [parameters](functions.md).
+Functions do not see the variables of other functions. Pass what they need as [parameters](functions.md).
 
 To declare variables that cannot change, use the [medium or low level](levels.md).
 

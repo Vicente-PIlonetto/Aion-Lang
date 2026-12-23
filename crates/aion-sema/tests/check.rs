@@ -1252,7 +1252,7 @@ fn statements_outside_functions_are_checked() {
         high(
             "total = 1\nfn f(): return total\nfn g(a: int):\n    a += 1\n    for i in 0..2: i = 3\n"
         ),
-        ["unknown name `total`", "loop variable `i` cannot change"]
+        ["loop variable `i` cannot change"]
     );
     let errors = check_modules(&[
         ("main", "levelDefine: high\nimport a\na.f()"),
@@ -1267,7 +1267,7 @@ fn statements_outside_functions_are_checked() {
         errors,
         [(
             1,
-            "only the main file can have statements outside functions"
+            "only the main file can have statements other than `name = value` outside functions"
         )]
     );
     assert_eq!(high("fn f(): pass"), ["program has no `main` function"]);

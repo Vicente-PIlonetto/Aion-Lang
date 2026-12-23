@@ -1175,7 +1175,7 @@ fn errors_from_every_file_are_reported() {
             "import a\nimport b.c\nimport gone.away\nfn main() {}",
         ),
         ("a.aion", "fn f( {}"),
-        ("b/c.aion", "namespace b.d\nlet"),
+        ("b/c.aion", "namespace b.d\nlett"),
         ("t.aion", "import u\nfn main() { x }"),
         ("u.aion", "public fn f() { y }"),
     ];
@@ -5909,5 +5909,254 @@ b
             &["run", "t.aion"],
         );
         assert!(stderr(&out).contains(message), "{line}: {}", stderr(&out));
+    }
+}
+
+#[test]
+fn functions_share_the_variables_outside_them() {
+    assert_eq!(
+        output_without_leaks(
+            "shared_high",
+            r#"levelDefine: high
+
+count = 0
+memo: map[int, int] = {}
+names = ["a"]
+title = "T"
+
+class Thing:
+    name: string
+
+    fn drop(self):
+        println("drop", self.name)
+
+thing = Thing(name: "global")
+
+fn fib(n):
+    if n < 2: return n
+    if n in memo: return memo[n]
+    memo[n] = fib(n - 1) + fib(n - 2)
+    return memo[n]
+
+fn next():
+    global count
+    count += 1
+    return count
+
+fn local():
+    count = 100
+    return count
+
+fn grow(word):
+    global title
+    names.append(word)
+    title += word
+    return title
+
+fn reset():
+    global title, names, thing
+    title = "new"
+    names = []
+    thing = Thing(name: "second")
+    return "!"
+
+fn show():
+    for name in names:
+        reset()
+        print(name, "")
+    println(title, len(names), thing.name)
+
+println(fib(80), len(memo))
+println(next(), next(), local(), count)
+println(grow("b"), grow("c"), names)
+title += reset()
+println(title)
+names = ["x", "y"]
+show()
+if count == 2:
+    count = 7
+println(next())
+total = next() * 2
+println(total)
+"#
+        ),
+        r#"23416728348467685 79
+1 2 100 2
+Tb Tbc ["a", "b", "c"]
+drop global
+Tbc!
+drop second
+x drop second
+y new 0 second
+8
+18
+drop second
+"#
+    );
+    let files = [
+        (
+            "t.aion",
+            r#"levelDefine: medium
+
+import std.string
+import limits
+import config
+
+let limit = 3
+var calls = 0
+var log: list[string] = []
+let start = limits.double(limit)
+
+fn int hit(name: string) {
+    calls += 1
+    log.append(name)
+    let limit = 50
+    return calls + limit
+}
+
+fn main() {
+    println(hit("a"))
+    println(hit("b"))
+    println(log)
+    println(limit)
+    println(start)
+    println(config.greeting("you"))
+    for calls in 0..2 { print(calls); }
+    println(calls)
+}
+"#,
+        ),
+        (
+            "limits.aion",
+            r#"levelDefine: medium
+
+var uses = 10
+
+public fn int double(x: int) {
+    uses += 1
+    return x * 2 + uses
+}
+"#,
+        ),
+        (
+            "config.aion",
+            r#"levelDefine: high
+
+import limits
+word = "hello"
+base = limits.double(1)
+
+public fn greeting(name: string):
+    return "{word} {name} {base}"
+"#,
+        ),
+    ];
+    let out = with_files("shared_medium", &files, &["run", "t.aion"]);
+    assert_eq!(
+        stdout(&out),
+        r#"51
+52
+["a", "b"]
+3
+18
+hello you 13
+012
+"#,
+        "{}",
+        stderr(&out)
+    );
+    let text = "levelDefine: high\nglobal = 3\nglobal += 1\nprintln(global)\n\
+        alive = 0\nclass A:\n    n: int\n    fn drop(self):\n        global alive\n        \
+        alive -= 1\n        println(alive)\nfn make():\n    global alive\n    alive += 1\n    \
+        return A(n: 1)\na = make()\nb = make()\n";
+    assert_eq!(output_without_leaks("shared_drop", text), "4\n1\n0\n");
+    let cases = [
+        (
+            "high",
+            "n = 1\nfn f():\n    n += 1\nf()",
+            "to use the one outside, write `global n` first",
+        ),
+        (
+            "high",
+            "n = 1\nfn f():\n    println(n)\n    n = 2\nf()",
+            "unknown name `n`",
+        ),
+        (
+            "high",
+            "fn f():\n    return names[0]\nprintln(f())\nnames = [1]",
+            "`f` uses `names`, which has no value here yet",
+        ),
+        (
+            "high",
+            "fn f(): return g()\nfn g(): return x\nif true:\n    f()\nx = 1",
+            "`f` uses `x`, which has no value here yet",
+        ),
+        (
+            "high",
+            "fn f(): return x + 1\nx = f()",
+            "the type of `x` depends on itself",
+        ),
+        (
+            "high",
+            "if true:\n    x = 1\nfn f(): return x\nprintln(f())",
+            "if it gets its first value outside of blocks",
+        ),
+        ("high", "x = 1\nglobal x", "`global` is only for functions"),
+        (
+            "high",
+            "fn f():\n    global y\n    y = 1\nf()",
+            "there is no variable `y` outside functions",
+        ),
+        (
+            "high",
+            "x = 1\nfn f(x):\n    global x\nf(2)",
+            "`x` is also a parameter of this function",
+        ),
+        (
+            "high",
+            "x = 1\nfn f():\n    global x\n    x = \"a\"\nf()",
+            "expected `int`, found `string`",
+        ),
+        (
+            "high",
+            "log = [1]\nclass A:\n    n: int\n    fn drop(self): println(len(log))\na = A(n: 1)",
+            "`drop` uses `log`, which may be gone by then",
+        ),
+        (
+            "medium",
+            "let a = 1\nfn main() { a = 2 }",
+            "`a` is declared with `let` and cannot change",
+        ),
+        (
+            "medium",
+            "var a: int\nfn main() { }",
+            "`a` needs a first value",
+        ),
+        (
+            "low",
+            "var a: i32\nfn main() { }",
+            "`a` needs a first value",
+        ),
+        (
+            "medium",
+            "let a = f()\nlet b = 2\nfn int f() { return b; }\nfn main() { }",
+            "`f` uses `b`, which has no value here yet",
+        ),
+        (
+            "medium",
+            "let a = 1\nlet a = 2\nfn main() { }",
+            "`a` is already declared",
+        ),
+        (
+            "medium",
+            "fn int f() throws { throw \"bad\"; }\nlet a = f()\nfn main() { }",
+            "call it in a function that handles the error",
+        ),
+    ];
+    for (index, (level, text, message)) in cases.into_iter().enumerate() {
+        let text = format!("levelDefine: {level}\n{text}\n");
+        let test = format!("shared_{index}");
+        let out = with_files(&test, &[("t.aion", &text)], &["check", "t.aion"]);
+        assert!(stderr(&out).contains(message), "{text}\n{}", stderr(&out));
     }
 }

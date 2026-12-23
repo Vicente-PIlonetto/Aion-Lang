@@ -481,16 +481,14 @@ fn wrong_variables_outside_functions_are_errors() {
         let shown = errors(&format!("global_{index}"), &format!("{text}\n"), &[]);
         assert!(shown.contains(message), "{text}\n{shown}");
     }
-    let dir = folder("global_medium", "");
-    fs::write(
-        dir.join("t.aion"),
-        "levelDefine: medium\nvar x: int = 1\nfn main() {}\n",
-    )
-    .unwrap();
-    let out = aion(&dir, &["check", "t.aion"]);
+    let main = "import count\npublic extern \"C\" fn start() { count.next(); }\n";
+    let dir = folder("global_medium", main);
+    let count = "levelDefine: medium\nvar x = 1\npublic fn next() { x += 1; }\n";
+    fs::write(dir.join("count.aion"), count).unwrap();
+    let out = aion(&dir, &["check", "t.aion", "--target", "x86_64-none"]);
     let shown = text_of(&out.stderr);
     assert!(
-        shown.contains("variables outside functions exist only in low-level files"),
+        shown.contains("that are not in a low-level file need an operating system"),
         "{shown}"
     );
 }

@@ -17,6 +17,7 @@ mod memory;
 mod methods;
 mod pointers;
 mod results;
+mod shared;
 mod structs;
 mod templates;
 mod text;
@@ -106,6 +107,7 @@ fn check_items(modules: &[Module]) -> (hir::Program, Vec<(usize, Diagnostic)>) {
     let globals = checker.check_globals();
     let mut functions = checker.check_functions();
     checker.check_failures(&mut functions);
+    let globals = checker.finish_shared(globals, &mut functions);
 
     let structs = checker.structs.iter().map(Struct::lower).collect();
     let mut errors = checker.reported;
@@ -132,6 +134,7 @@ fn check_items(modules: &[Module]) -> (hir::Program, Vec<(usize, Diagnostic)>) {
         views: checker.views,
         callables: checker.callables,
         globals,
+        starts: checker.starts,
         functions,
         main,
     };
@@ -192,6 +195,15 @@ struct GlobalInfo<'a> {
     ty: Option<Type>,
 }
 
+/// A variable outside the functions of a medium- or high-level file.
+struct Shared<'a> {
+    module: usize,
+    name: &'a ast::Name,
+    is_mutable: bool,
+    /// `None` until it is found, or if it is wrong.
+    ty: Option<Type>,
+}
+
 /// A function that C knows by name.
 #[derive(PartialEq)]
 struct InC {
@@ -223,6 +235,10 @@ struct Checker<'a> {
     views: Vec<Type>,
     callables: Vec<(Vec<Type>, Type)>,
     globals: Vec<GlobalInfo<'a>>,
+    /// They come after `globals` in the checked program.
+    shared: Vec<Shared<'a>>,
+    /// The functions that give them their first values, apart from `main`.
+    starts: Vec<FunctionId>,
     /// The functions that C knows by name.
     in_c: HashMap<&'a str, InC>,
     /// Whether the types of all fields are known.
@@ -262,6 +278,14 @@ struct Checker<'a> {
     // State of the function being checked.
     /// Every visible variable.
     scope: HashMap<&'a str, Binding>,
+    /// What the names of variables outside the function mean where it has none of its own.
+    outside: HashMap<&'a str, Binding>,
+    /// Whether the type of one of those is not known yet.
+    misses_shared: bool,
+    /// Whether the types that are not known yet never will be.
+    ignores_shared: bool,
+    /// Whether this is what a file has outside its functions.
+    is_script: bool,
     /// The names added to `scope` in the blocks around the current statement, in
     /// order. Some may have left it already.
     declared: Vec<&'a str>,
@@ -324,6 +348,8 @@ impl<'a> Checker<'a> {
             views: Vec::new(),
             callables: Vec::new(),
             globals: Vec::new(),
+            shared: Vec::new(),
+            starts: Vec::new(),
             in_c: HashMap::new(),
             has_fields: false,
             unchecked_pointers: Vec::new(),
@@ -344,6 +370,10 @@ impl<'a> Checker<'a> {
             reported: Vec::new(),
             diagnostics: Vec::new(),
             scope: HashMap::new(),
+            outside: HashMap::new(),
+            misses_shared: false,
+            ignores_shared: false,
+            is_script: false,
             declared: Vec::new(),
             known: HashMap::new(),
             locals: Vec::new(),
@@ -472,6 +502,8 @@ impl<'a> Checker<'a> {
             return self.chooser(function, class, own);
         }
         self.scope.clear();
+        self.outside.clear();
+        self.is_script = function.is_script;
         self.declared.clear();
         self.known.clear();
         self.locals.clear();
@@ -488,6 +520,7 @@ impl<'a> Checker<'a> {
             self.declare(&param.name, kind, *ty);
         }
         self.add_globals();
+        self.add_shared(function);
 
         self.function = &function.name.text;
         self.result = signature.result;
@@ -588,8 +621,8 @@ impl<'a> Checker<'a> {
         }
         self.reachable = block_reachable;
         let mut variables = HashSet::new();
-        for name in self.declared.drain(outer..) {
-            if self.scope.remove(name).is_some() {
+        for name in self.declared.split_off(outer) {
+            if self.leave(name) {
                 variables.insert(name);
             }
         }
@@ -781,6 +814,7 @@ impl<'a> Checker<'a> {
             ast::Stmt::Let { .. }
             | ast::Stmt::Declare { .. }
             | ast::Stmt::Assign { .. }
+            | ast::Stmt::Global(_)
             | ast::Stmt::Together(_)
             | ast::Stmt::Expr(_) => (self.simple_statement(statement), true),
         }
@@ -819,8 +853,8 @@ impl<'a> Checker<'a> {
         let step = step.iter();
         let step = step.filter_map(|statement| self.simple_statement(statement));
         let step = step.collect();
-        for name in self.declared.drain(outer..) {
-            self.scope.remove(name);
+        for name in self.declared.split_off(outer) {
+            self.leave(name);
         }
         let completes = !is_endless || has_break;
         let condition = match condition {
@@ -846,11 +880,11 @@ impl<'a> Checker<'a> {
     ) -> Option<hir::Stmt> {
         let (start, end) = self.bounds(start, end);
         let ty = start.as_ref().map(|start| start.ty);
-        let is_new = !self.scope.contains_key(name.text.as_str());
+        let is_new = !self.is_declared(&name.text);
         let variable = self.declare(name, LocalKind::Loop, ty);
         let body = body(self);
         if is_new {
-            self.scope.remove(name.text.as_str());
+            self.leave(name.text.as_str());
         }
         let parts = variable.zip(start.zip(end));
         parts.map(|(variable, (start, end))| hir::Stmt::For {
@@ -1044,6 +1078,10 @@ impl<'a> Checker<'a> {
                 Some(hir::Stmt::Block(before))
             }
             ast::Stmt::Together(statements) => self.together(statements),
+            ast::Stmt::Global(names) => {
+                self.global_statement(names);
+                Some(hir::Stmt::Block(Vec::new()))
+            }
             ast::Stmt::Return { span, value: None } => match self.result_of_bare_return()? {
                 Type::Void => Some(hir::Stmt::Return(None)),
                 ty => {
@@ -1103,7 +1141,7 @@ impl<'a> Checker<'a> {
         }
         if Type::from_name(&name.text).is_some() {
             self.type_name_reused(name);
-        } else if self.scope.contains_key(name.text.as_str()) {
+        } else if self.is_declared(&name.text) {
             let name_text = &name.text;
             self.error(name.span, format!("`{name_text}` is already declared"));
             return None;
@@ -1126,10 +1164,11 @@ impl<'a> Checker<'a> {
         let local = known.filter(|_| is_kept).or_else(|| {
             ty.map(|ty| {
                 let id = LocalId(self.locals.len());
+                let global = self.gives_shared(&name.text, kind, ty);
                 self.locals.push(Local {
                     name: name.text.clone(),
                     ty,
-                    global: None,
+                    global,
                 });
                 (id, ty)
             })
@@ -1164,25 +1203,8 @@ impl<'a> Checker<'a> {
             );
             return;
         }
-        let functions = &self.modules[self.module].program.functions;
-        let is_outside = functions.iter().any(|function| {
-            function.is_script
-                && function
-                    .body
-                    .statements
-                    .iter()
-                    .any(|statement| match statement {
-                        ast::Stmt::Together(all) => {
-                            all.iter().any(|one| variable_of(one).text == name)
-                        }
-                        ast::Stmt::Assign { .. } | ast::Stmt::Let { .. } => {
-                            variable_of(statement).text == name
-                        }
-                        _ => false,
-                    })
-        });
-        let help = if is_outside && self.function != MAIN {
-            Some("functions do not see the variables outside them; pass it as a parameter".into())
+        let help = if let Some(help) = self.help_with_shared(name) {
+            Some(help)
         } else if matches!(name, "True" | "False") {
             Some(format!("it is written `{}`", name.to_lowercase()))
         } else {

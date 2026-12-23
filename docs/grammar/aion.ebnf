@@ -24,7 +24,7 @@ path           = identifier, { ".", identifier } ;
 function       = [ visibility ], [ "extern", '"C"', [ "section", string ] ], [ "unsafe" ], "fn", [ type ], identifier, [ type names ],
                  "(", [ parameters ], ")", [ "throws" ], block ;
 
-variable       = declaration, terminator ;                 (* only at the low level *)
+variable       = declaration, terminator ;
 
 (* "extern" only at the low level. The strings after "from" name files and libraries. *)
 extern block   = "extern", '"C"', [ "from", string, { ",", string } ],
@@ -156,7 +156,7 @@ block          = ":", indent, { statement, { ";" } }, dedent
                | ":", simple statement, { ";", simple statement } ;
 statement      = ( simple statement | if | while | loop | for | match | try ), terminator ;
 simple statement = declaration | assignment | return | throw | "break" | "continue" | "pass"
-               | expression ;
+               | "global", identifier, { ",", identifier } | expression ;
 throw          = "raise", expression ;
 catch          = "except", [ identifier | type, [ "as", identifier ] ], block ;
 declaration    = identifier, ":", type, "=", expression ;
@@ -241,7 +241,7 @@ escape         = "\", ( "n" | "r" | "t" | "0" | "\" | '"' | "'" | "{" | "}" )
 (* - Modules follow docs/architecture/adr/0010-modules.md.
    - A program needs a function named "main" without parameters. Its result is
      "void", written or not. In a high-level main file, statements outside functions
-     take its place.
+     take its place. In other high-level files, only assignments can be outside.
    - Levels follow docs/architecture/adr/0013-levels.md. At the low level, a
      declaration needs its type.
    - The types are "i8", "i16", "i32", "i64" (or "int"), "i128", "u8", "u16", "u32",

@@ -486,14 +486,14 @@ impl<'a> Checker<'a> {
         };
         let outer: Vec<_> = [first, second]
             .iter()
-            .filter(|name| !self.scope.contains_key(name.text.as_str()))
+            .filter(|name| !self.is_declared(&name.text))
             .map(|name| name.text.as_str())
             .collect();
         let key = self.declare(first, LocalKind::Loop, types.map(|(key, _)| key));
         let value = self.declare(second, LocalKind::Loop, types.map(|(_, value)| value));
         let body = body(self);
         for name in outer {
-            self.scope.remove(name);
+            self.leave(name);
         }
         let (list, (key_type, value_type), key, value) = (list?, types?, key?, value?);
         let other = match other {
@@ -773,11 +773,11 @@ impl<'a> Checker<'a> {
                 self.diagnostics.push(error);
             }
         }
-        let is_new = !self.scope.contains_key(name.text.as_str());
+        let is_new = !self.is_declared(&name.text);
         let variable = self.declare(name, LocalKind::Loop, element);
         let body = body(self);
         if is_new {
-            self.scope.remove(name.text.as_str());
+            self.leave(name.text.as_str());
         }
         let (list, element, variable) = (list?, element?, variable?);
 

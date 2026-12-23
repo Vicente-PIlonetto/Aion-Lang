@@ -43,7 +43,8 @@ pub struct Program {
     pub enums: Vec<Enum>,
     pub interfaces: Vec<Interface>,
     pub links: Vec<Link>,
-    /// The `let` and `var` outside functions, which only low-level files have.
+    /// The `let` and `var` outside the functions of a low-level file. Those of other files
+    /// are in the function with `is_script`.
     pub variables: Vec<Stmt>,
     pub functions: Vec<Function>,
     /// Functions without a body, which say what one that comes later looks like.
@@ -414,6 +415,9 @@ pub enum Stmt {
     },
     Break(Span),
     Continue(Span),
+    /// `global count`: the function changes these variables outside it. Only in high-level
+    /// files.
+    Global(Vec<Name>),
     /// A block that can use what pointers point to.
     Unsafe(Block),
     /// Runs the block when the one around the statement ends.
