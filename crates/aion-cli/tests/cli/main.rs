@@ -153,7 +153,15 @@ fn output_without_leaks(test: &str, text: &str) -> String {
         ])
         .arg("-o")
         .arg(&exe)
-        .args(if cfg!(windows) { &[][..] } else { &["-lm"] })
+        // The same as the driver.
+        .args(
+            match std::env::consts::OS {
+                "windows" => "",
+                "macos" => "-lm -framework Security -framework CoreFoundation",
+                _ => "-lm -ldl",
+            }
+            .split_whitespace(),
+        )
         .output()
         .unwrap();
     assert!(built.status.success(), "{}", stderr(&built));
