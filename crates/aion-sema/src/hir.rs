@@ -345,7 +345,8 @@ pub enum Stmt {
     Loop {
         condition: Option<Expr>,
         body: Vec<Stmt>,
-        /// Runs after each round, also after one that `continue` ended.
+        /// Runs after each round, also after one that `continue` ended. A `Break` in it
+        /// leaves the loop.
         step: Vec<Stmt>,
     },
     /// Runs the body with the variable set to each integer from `start` up to
@@ -394,10 +395,10 @@ pub enum Stmt {
     /// that extends no other. If it is freed before all have (`None`), the `drop` of the
     /// others does not run.
     Finished(LocalId, Option<usize>),
-    /// Leaves the innermost loop.
-    Break,
-    /// Starts the next round of the innermost loop.
-    Continue,
+    /// Leaves a loop: the innermost one for 0, the one around that for 1, and so on.
+    Break(usize),
+    /// Goes on with the next round of a loop, counted in the same way.
+    Continue(usize),
     Expr(Expr),
 }
 
@@ -696,8 +697,8 @@ impl Stmt {
             | Stmt::Declare(_)
             | Stmt::Release(_)
             | Stmt::Finished(..)
-            | Stmt::Break
-            | Stmt::Continue => Vec::new(),
+            | Stmt::Break(_)
+            | Stmt::Continue(_) => Vec::new(),
         }
     }
 

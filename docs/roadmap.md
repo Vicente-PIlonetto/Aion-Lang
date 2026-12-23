@@ -17,10 +17,10 @@ No version has been released yet: 0.1.0-dev has all of what is marked as done be
 | 0.6 | Objects | Done |
 | 0.7 | Runtime | Done |
 | 0.8 | Library | Time, folders, processes and networks are done. Reflection waits |
-| **Now** | Stabilization | **In progress** |
-| Now | Performance | In progress |
+| 0.8 | Stabilization and performance | Done, and measured again with each version |
 | 0.9 | Ecosystem | Planned |
-| **First stable** | Stable | Named after its year, as in 27.0 |
+| After 0.9 | Performance II, other languages, VytraUI, platforms | Planned |
+| **27.1** | First stable version | Planned |
 
 Memory and systems used to come after objects. They moved ahead because calling C, and later
 Harpia Linux, depend on them and not on classes. In older documents, 0.4 stands for
@@ -61,7 +61,7 @@ joined with the program, and lists that move instead of being copied. [ADR 0051]
 added cheaper objects, maps and indexes. Next, in the order that the measurements suggest:
 
 - Cheaper checks of the stack and fewer counted references, with an analysis of whole programs. This waits for a
-  representation between HIR and LLVM IR, after the first stable version.
+  representation between HIR and LLVM IR, after 0.9.
 - Smaller tables for maps, and cheaper short strings.
 - Builds for size, by profile (PGO), and of only the files that changed.
 
@@ -80,21 +80,34 @@ Checks of overflow, indexes and `null` stay in every build.
 - A language server, a formatter and a test runner.
 - Information for debuggers.
 
+### After 0.9, before the first stable version
+
+In this order. Each part ends with programs that prove it and with a page that says what works.
+
+1. **Performance II.** A representation between HIR and LLVM IR (MIR), added in steps, for analyses that need all
+   paths of a function: fewer counted references, fewer checks where they are proven useless, objects on the stack.
+   Profiles for speed and for size, PGO, compiling only what changed, and more benchmarks, also against C++ and Zig.
+2. **Other languages.** One way to use code of other languages in a project, whatever connects them: the C ABI,
+   generated bindings, an embedded runtime or another process. Python, JavaScript and TypeScript come first.
+3. **[VytraUI](https://github.com/Vicente-PIlonetto/VytraUI)** as the official way to make programs with windows on
+   Windows, Linux and macOS. What it draws with is decided after a review of what it has; Qt is one option.
+4. **Platforms.** First parts of `aionWeb` for servers and browsers, and a design for Android and iOS.
+5. **Towards a compiler written in AION**: a specification, tests of conformance, and a list of what is missing. The
+   compiler in Rust stays the one to trust until the other is proven. LLVM stays.
+
 ### After the first stable version
 
-- Generated bindings and more languages.
+- More languages and platforms, as they are ready.
 - Ownership that the compiler checks, for pointers at the low level. References are counted, so programs
   do not need it to free memory.
-- [Vytra UI](https://github.com/Vicente-PIlonetto/VytraUI) as a module that comes with AION, for
-  programs with windows on Windows, Linux and macOS.
-- `aionWeb`, a library that brings AION and Vytra UI to the web.
-- Later, the compiler written in AION.
+- More of `aionWeb`, with VytraUI on the web.
+- The compiler written in AION, part by part: lexer and parser, types, optimizations, and at last itself.
 
 ## Version numbers
 
 Until the language is stable, versions are 0.x. Stable versions are named after the year they
-come out, as cars are: the first of 2027 would be 27.0, and the next one of that year 27.1. The
-year only names a version. It is not a promise of a date.
+come out, as cars are: the first one is 27.1, and the next of that year would be 27.2. The
+year only names a version. It is not a promise of a date, and there will be no 1.0.
 
 ## What the first stable version requires
 
@@ -109,14 +122,17 @@ It comes when it is solid, not on a date. Besides the versions before it:
 - A review of all `unsafe` parts and of the runtime.
 - Linux, macOS and Windows required in CI, as they are now.
 - Calls to and from C, and to Rust through the C ABI, tested on each supported platform.
+- A table of what works with each language and platform: stable, experimental or planned.
+- Python, JavaScript and TypeScript used from AION, programs with windows through VytraUI, and first parts of
+  `aionWeb`, each proven by an example.
 - Real programs written in AION, including first parts of
   [Harpia Linux](https://github.com/Vicente-PIlonetto/harpia-linux).
 
 ## Other languages
 
 AION should work alongside existing languages in one project, not replace them. C and Rust come
-before the first stable version, which does not wait for any other. The rest follow after it: C++, Swift, Fortran,
-assembly, Go, C#, Python, Java, Kotlin, JavaScript, TypeScript and WebAssembly.
+first, then Python, JavaScript and TypeScript, which the first stable version needs. The others follow as they are
+ready: C++, Zig, Swift, Fortran, assembly, Go, C#, Java, Kotlin, PHP and WebAssembly.
 [ADR 0014](decisions/0014-interoperability.md) has the plan. Calls to and from C work today, as do those to Rust libraries with the C ABI. The rest is planned.
 
 ## Platforms

@@ -4,6 +4,10 @@
 
 ### Added
 
+- `switch` at all levels, `do` with its `while` at the end, and names for loops that `break` and `continue` can use
+  (ADR 0052).
+- Cases take ranges, as in `1..=9`, and conditions, as in `n if n > 9`. `match` can stand where a value goes.
+- `else` after a `for`, `while` or `do` of high-level files runs unless a `break` ended the loop.
 - `--release` for `aion build` and `aion run` optimizes the program together with the runtime. All checks stay
   (ADR 0050).
 - [Benchmarks](benchmarks/README.md) against C, Rust, Go and Python, and limits for them in CI.

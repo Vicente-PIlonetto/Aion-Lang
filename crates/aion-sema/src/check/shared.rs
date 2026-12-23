@@ -383,8 +383,17 @@ impl<'a> Names<'a> {
             }
             ast::Stmt::While { body, .. }
             | ast::Stmt::Loop { body }
+            | ast::Stmt::DoWhile { body, .. }
             | ast::Stmt::Unsafe(body)
             | ast::Stmt::Defer(body) => self.block(body),
+            ast::Stmt::Labeled { statement, .. } => self.statement(statement),
+            ast::Stmt::LoopElse {
+                statement,
+                otherwise,
+            } => {
+                self.statement(statement);
+                self.block(otherwise);
+            }
             ast::Stmt::For { name, body, .. } => {
                 self.assigned.insert(&name.text);
                 self.block(body);
@@ -421,8 +430,8 @@ impl<'a> Names<'a> {
             }
             ast::Stmt::Return { .. }
             | ast::Stmt::Throw { .. }
-            | ast::Stmt::Break(_)
-            | ast::Stmt::Continue(_)
+            | ast::Stmt::Break(..)
+            | ast::Stmt::Continue(..)
             | ast::Stmt::Expr(_) => {}
         }
     }
@@ -579,8 +588,8 @@ pub(super) fn visit(statement: &Stmt, depth: usize, tell: &mut dyn FnMut(Found))
         | Stmt::Declare(_)
         | Stmt::Release(_)
         | Stmt::Finished(..)
-        | Stmt::Break
-        | Stmt::Continue => {}
+        | Stmt::Break(_)
+        | Stmt::Continue(_) => {}
     }
 }
 

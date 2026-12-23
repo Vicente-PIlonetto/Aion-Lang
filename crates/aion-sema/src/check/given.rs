@@ -283,13 +283,13 @@ impl<'m> Finder<'m> {
             }
             Stmt::Block(statements) => self.statements(statements),
             Stmt::Release(_) | Stmt::Finished(..) => {}
-            Stmt::Break => {
+            Stmt::Break(depth) => {
                 let missing = self.missing.take();
-                if let Some(breaks) = self.breaks.last_mut() {
+                if let Some(breaks) = self.breaks.iter_mut().rev().nth(*depth) {
                     *breaks = either(breaks.take(), missing);
                 }
             }
-            Stmt::Continue => self.missing = None,
+            Stmt::Continue(_) => self.missing = None,
             Stmt::Expr(expr) => self.expr(expr),
         }
     }

@@ -636,8 +636,22 @@ enum Exit {
     End,
     Error,
     Return,
-    Break,
-    Continue,
+    /// The loop with this index in `loops`.
+    Break(usize),
+    Continue(usize),
+}
+
+impl Exit {
+    /// The number that stands for it while the last block runs.
+    fn number(self) -> usize {
+        match self {
+            Exit::End => 0,
+            Exit::Error => 1,
+            Exit::Return => 2,
+            Exit::Break(target) => 3 + 2 * target,
+            Exit::Continue(target) => 4 + 2 * target,
+        }
+    }
 }
 
 struct LoopLabels {
@@ -692,12 +706,6 @@ impl<'m, 'a> Body<'m, 'a> {
         let _ = writeln!(self.code, "{label}:");
         self.block = label;
         self.terminated = false;
-    }
-
-    fn innermost_loop(&mut self) -> &mut LoopLabels {
-        self.loops
-            .last_mut()
-            .expect("type checking rejects `break` and `continue` outside of loops")
     }
 
     fn is_stack_over(&mut self) -> String {

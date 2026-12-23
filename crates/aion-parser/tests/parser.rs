@@ -1,6 +1,6 @@
 use aion_ast::{
-    Access, Block, Expr, ExprKind, ImportKind, Level, Pattern, Program, Step, Stmt, TemplatePart,
-    TypeRef,
+    Access, Block, Case, Expr, ExprKind, ImportKind, Level, Pattern, Program, Step, Stmt,
+    TemplatePart, TypeRef,
 };
 use aion_diagnostics::Diagnostic;
 
@@ -27,6 +27,15 @@ fn show(e: &Expr) -> String {
             show(value),
             show(condition),
             show(otherwise)
+        ),
+        ExprKind::Match {
+            subject,
+            cases,
+            otherwise,
+        } => format!(
+            "(match {} {{{}}})",
+            show(subject),
+            show_cases(cases, otherwise.as_ref())
         ),
         ExprKind::Chain { first, rest } => {
             let rest = rest
@@ -132,11 +141,34 @@ fn show_pattern(pattern: &Pattern) -> String {
             format!("{}({})", name.text, values.join(" "))
         }
         Pattern::Literal(value) => show(value),
+        Pattern::Range {
+            start,
+            end,
+            inclusive,
+        } => {
+            let dots = if *inclusive { "..=" } else { ".." };
+            format!("{}{dots}{}", show(start), show(end))
+        }
         Pattern::Type { ty, name } => match name {
             Some(name) => format!("{ty} as {}", name.text),
             None => ty.to_string(),
         },
     }
+}
+
+fn show_cases(cases: &[Case], otherwise: Option<&Block>) -> String {
+    let cases = cases.iter().map(|case| {
+        let patterns: Vec<_> = case.patterns.iter().map(show_pattern).collect();
+        let guard = case.guard.as_ref();
+        let guard = guard.map_or(String::new(), |guard| format!(" if {}", show(guard)));
+        format!(
+            "{}{guard} => {}",
+            patterns.join(", "),
+            show_block(&case.body)
+        )
+    });
+    let last = otherwise.map(|body| format!("else => {}", show_block(body)));
+    cases.chain(last).collect::<Vec<_>>().join("; ")
 }
 
 fn show_block(block: &Block) -> String {
@@ -215,19 +247,20 @@ fn show_stmt(s: &Stmt) -> String {
             subject,
             cases,
             otherwise,
+            is_switch,
         } => {
-            let mut parts: Vec<String> = cases
-                .iter()
-                .map(|case| {
-                    let patterns: Vec<_> = case.patterns.iter().map(show_pattern).collect();
-                    format!("{} => {}", patterns.join(", "), show_block(&case.body))
-                })
-                .collect();
-            if let Some(body) = otherwise {
-                parts.push(format!("else => {}", show_block(body)));
-            }
-            format!("match {} {{{}}}", show(subject), parts.join("; "))
+            let keyword = if *is_switch { "switch" } else { "match" };
+            let cases = show_cases(cases, otherwise.as_ref());
+            format!("{keyword} {} {{{cases}}}", show(subject))
         }
+        Stmt::DoWhile { body, condition } => {
+            format!("do {} while {}", show_block(body), show(condition))
+        }
+        Stmt::Labeled { label, statement } => format!("{}: {}", label.text, show_stmt(statement)),
+        Stmt::LoopElse {
+            statement,
+            otherwise,
+        } => format!("{} else {}", show_stmt(statement), show_block(otherwise)),
         Stmt::Throw { error, .. } => format!("throw {}", show(error)),
         Stmt::Try {
             body,
@@ -260,8 +293,10 @@ fn show_stmt(s: &Stmt) -> String {
                 show_block(body)
             )
         }
-        Stmt::Break(_) => "break".to_string(),
-        Stmt::Continue(_) => "continue".to_string(),
+        Stmt::Break(_, None) => "break".to_string(),
+        Stmt::Break(_, Some(label)) => format!("break {}", label.text),
+        Stmt::Continue(_, None) => "continue".to_string(),
+        Stmt::Continue(_, Some(label)) => format!("continue {}", label.text),
     }
 }
 
@@ -544,7 +579,7 @@ fn an_error_in_control_flow_does_not_spread() {
         [
             "expected an expression, found `{`",
             "pointers exist only in low-level files",
-            "expected an expression, found `else`",
+            "only high-level files have an `else` after a loop",
             "expected a line break or `;`, found name `c`",
         ]
     );
@@ -1325,5 +1360,26 @@ fn lock_is_a_word_only_before_a_name_and_in() {
     assert_eq!(
         body("lock n in total { n = 1 }; lock = 2; lock(n)"),
         ["lock n in total {n = 1}", "lock = 2", "lock[n]"]
+    );
+}
+
+#[test]
+fn words_of_switch_and_do_are_names_elsewhere() {
+    let text = "switch(x)\nswitch (x) { case 1, 2..=4 if x > 1: break; default: f(); }\n\
+                default: for i in 0..2 { break default }\n\
+                do { case = 1; } while do < 2\nlet y = match x { 1 => 2, else => 3 } + 1";
+    let shown = body(text);
+    assert_eq!(shown.len(), 5, "{shown:?}");
+    assert_eq!(shown[0], "switch[x]");
+    assert_eq!(
+        shown[1],
+        "switch x {1, 2..=4 if (> x 1) => {}; else => {f[]}}"
+    );
+    assert!(shown[2].starts_with("default: for i"), "{shown:?}");
+    assert!(shown[2].contains("break default"), "{shown:?}");
+    assert!(shown[3].ends_with("while (< do 2)"), "{shown:?}");
+    assert!(
+        shown[4].contains("(match x {1 => {2}; else => {3}})"),
+        "{shown:?}"
     );
 }

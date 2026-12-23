@@ -34,7 +34,7 @@ pub(super) fn is_builtin(name: &str) -> bool {
 static NAMES: LazyLock<Mutex<Names>> = LazyLock::new(Mutex::default);
 type Names = HashMap<(String, usize, usize), &'static ast::Name>;
 
-fn kept(name: &ast::Name) -> &'static ast::Name {
+pub(super) fn kept(name: &ast::Name) -> &'static ast::Name {
     let mut names = NAMES.lock().unwrap_or_else(|error| error.into_inner());
     names
         .entry((name.text.clone(), name.span.start, name.span.end))

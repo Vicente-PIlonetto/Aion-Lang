@@ -460,6 +460,22 @@ pub enum Stmt {
     Loop {
         body: Block,
     },
+    /// Runs the body once, and again while the condition is true.
+    DoWhile {
+        body: Block,
+        condition: Expr,
+    },
+    /// `outer: for ...`, a loop or `switch` that `break` and `continue` can name.
+    Labeled {
+        label: Name,
+        statement: Box<Stmt>,
+    },
+    /// A loop with an `else`, which runs unless a `break` left the loop. Only in high-level
+    /// files.
+    LoopElse {
+        statement: Box<Stmt>,
+        otherwise: Block,
+    },
     /// `for name in start..end`, or `start..=end` if `inclusive`.
     For {
         name: Name,
@@ -481,6 +497,8 @@ pub enum Stmt {
         subject: Expr,
         cases: Vec<Case>,
         otherwise: Option<Block>,
+        /// Whether it is a `switch`, which can leave values out and which `break` leaves.
+        is_switch: bool,
     },
     /// Ends the function with an error, unless a `Try` around it handles it.
     Throw {
@@ -495,8 +513,9 @@ pub enum Stmt {
         /// The block of `finally`.
         last: Option<Block>,
     },
-    Break(Span),
-    Continue(Span),
+    /// With the label of what to leave, if it is not the innermost one.
+    Break(Span, Option<Name>),
+    Continue(Span, Option<Name>),
     /// `global count`: the function changes these variables outside it. Only in high-level
     /// files.
     Global(Vec<Name>),
@@ -531,6 +550,8 @@ pub struct Handler {
 pub struct Case {
     /// Never empty.
     pub patterns: Vec<Pattern>,
+    /// The condition after `if`, which can use the names in the pattern.
+    pub guard: Option<Expr>,
     pub body: Block,
 }
 
@@ -546,6 +567,12 @@ pub enum Pattern {
     /// A type that a value of type `any` can have, as in `int as n`. A type that is only a
     /// name and gives none to the value is a `Variant`.
     Type { ty: TypeRef, name: Option<Name> },
+    /// `1..10`, or `1..=9` if `inclusive`.
+    Range {
+        start: Expr,
+        end: Expr,
+        inclusive: bool,
+    },
 }
 
 /// What an assignment changes: a variable, or a field such as `line.start.x`.
@@ -656,6 +683,12 @@ pub enum ExprKind {
         condition: Box<Expr>,
         value: Box<Expr>,
         otherwise: Box<Expr>,
+    },
+    /// `match x: ...` as a value. The body of each case is only an expression.
+    Match {
+        subject: Box<Expr>,
+        cases: Vec<Case>,
+        otherwise: Option<Block>,
     },
     /// `0 <= x < 10`, which is true if each comparison with the one before is.
     Chain {

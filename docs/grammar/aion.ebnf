@@ -63,8 +63,10 @@ enum           = [ visibility ], "enum", identifier, [ type names ], [ interface
 variant        = identifier, [ "(", value, { ",", value }, [ "," ], ")" ] ;
 value          = identifier, ":", type ;
 block          = "{", { ";" }, { statement, { ";" } }, "}" ;
-statement      = ( declaration | assignment | return | if | while | loop
-                 | for | match | try | throw | lock | unsafe | defer | "break" | "continue" | expression ), terminator ;
+statement      = ( declaration | assignment | return | if | [ label ], ( while | loop | do | for | switch )
+                 | match | try | throw | lock | unsafe | defer | jump | expression ), terminator ;
+label          = identifier, ":" ;
+jump           = ( "break" | "continue" ), [ identifier ] ;   (* the name is a label around it *)
 lock           = "lock", identifier, "in", expression, block ;   (* "lock" is a name elsewhere *)
 unsafe         = "unsafe", block ;                         (* only at the low level *)
 defer          = "defer", ( block | statement without its terminator ) ;   (* same *)
@@ -86,6 +88,7 @@ if             = "if", expression, block, { "else", "if", expression, block },
 target         = identifier | "(", target, ",", target, { ",", target }, [ "," ], ")" ;
 while          = "while", expression, block ;
 loop           = "loop", block ;
+do             = "do", block, "while", expression ;        (* "do", "switch", "case" and "default" are names elsewhere *)
 for            = "for", target, "in", expression, [ ( ".." | "..=" ), expression ], block
                | "for", target, ",", target, "in", expression, block
                | "for", steps, block | "for", "(", steps, ")", block ;
@@ -95,11 +98,16 @@ step           = assignment | expression ;                 (* `i++` and `i--` ar
 
 match          = "match", expression, "{", { ";" }, { case, field end, { ";" } },
                  [ "else", case body, field end, { ";" } ], "}" ;
-case           = pattern, { ",", pattern }, case body ;
+switch         = "switch", expression, "{", { ";" }, { "case", patterns, ":", { statement } },
+                 [ "default", ":", { statement } ], "}" ;
+match value    = "match", expression, "{", { patterns, "=>", expression, field end },
+                 [ "else", "=>", expression, field end ], "}" ;
+case           = patterns, case body ;
+patterns       = pattern, { ",", pattern }, [ "if", or ] ;
 case body      = "=>", ( block | statement without its terminator ) ;
 pattern        = identifier, [ "(", [ identifier, { ",", identifier }, [ "," ] ], ")" ]
-               | expression
-               | type, [ "as", identifier ] ;      (* only literals pass type checking *)
+               | or, [ ( ".." | "..=" ), or ]              (* only literals pass type checking *)
+               | type, [ "as", identifier ] ;
 
 (* A terminator is a ";", or a line break before the next token. It may be
    omitted before "}" and at the end of the file. *)
@@ -125,7 +133,7 @@ postfix        = primary, { ".", identifier, [ arguments ] | parse | "[", ( expr
 slice          = [ expression ], "..", [ expression ] ;
 parse          = ".", "parse", ":", ":", "<", type, ">", "(", ")" ;   (* only at the low level *)
 primary        = integer | float | string | bytes | "true" | "false" | "null" | identifier | call
-               | "(", expression, ")" | tuple | list | map ;
+               | "(", expression, ")" | tuple | list | map | match value ;
 tuple          = "(", expression, ",", expression, { ",", expression }, [ "," ], ")" ;    (* up to 16 values *)
 list           = "[", [ expression, { ",", expression }, [ "," ] ], "]"
                | "[", expression, ";", integer, "]" ;     (* an array, only at the low level *)
@@ -169,8 +177,9 @@ values         = expression, { ",", expression } ;       (* several are a tuple 
 return         = "return", [ values ] ;
 block          = ":", indent, { statement, { ";" } }, dedent
                | ":", simple statement, { ";", simple statement } ;
-statement      = ( simple statement | if | while | loop | for | match | try | lock ), terminator ;
-simple statement = declaration | assignment | return | throw | "break" | "continue" | "pass"
+statement      = ( simple statement | if | [ label ], ( ( while | do | for ), [ "else", block ] | loop | switch )
+                 | match | try | lock ), terminator ;
+simple statement = declaration | assignment | return | throw | jump | "pass"
                | "global", identifier, { ",", identifier } | expression ;
 throw          = "raise", expression ;
 catch          = "except", [ identifier | type, [ "as", identifier ] ], block ;
@@ -178,7 +187,10 @@ declaration    = identifier, ":", type, "=", expression ;
 if             = "if", expression, block, { "elif", expression, block }, [ "else", block ] ;
 match          = "match", expression, ":", indent, { case, field end, { ";" } },
                  [ "else", block, field end, { ";" } ], dedent ;
-case           = pattern, { ",", pattern }, block ;
+switch         = "switch", expression, ":", indent, { "case", patterns, block }, [ "default", block ], dedent ;
+match value    = "match", expression, ":", indent, { patterns, ":", expression, field end },
+                 [ "else", ":", expression, field end ], dedent ;
+case           = patterns, block ;
 terminator     = ";" | ? line break, dedent or end of file ? ;
 or             = and, { "or", and } ;
 and            = not, { "and", not } ;
