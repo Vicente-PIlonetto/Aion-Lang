@@ -8,6 +8,7 @@ use super::constants::Constant;
 use super::items::{Item, Signature};
 use super::lists::parts;
 use super::objects::{INIT, OwnerKey};
+use super::reflection::{FIELD_NAME, FIELD_VALUE, FIELDS, TYPE_NAME};
 use super::templates::{Declaration, TemplateId};
 use super::threads::SYNC_METHODS;
 use super::{Checker, LEN, LocalKind, Module, PRINT, PRINTLN, SELF};
@@ -16,6 +17,9 @@ use aion_ast as ast;
 
 /// The name that stands for what is being written.
 pub const MARKER: &str = "aion__completes__this";
+
+/// What is said about `fields`, which only goes after the `in` of a `for`.
+pub const FIELDS_DETAIL: &str = "The fields of a value, for a `for`";
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Completion {
@@ -131,6 +135,8 @@ impl<'a> Checker<'a> {
             (PRINT, "Writes a value"),
             (PRINTLN, "Writes a value and ends the line"),
             (LEN, "How many elements a list has"),
+            (TYPE_NAME, "The name of the type of a value"),
+            (FIELDS, FIELDS_DETAIL),
         ] {
             if is_new(&found, name) {
                 found.push(Completion::new(name, "function", detail).called(true));
@@ -239,6 +245,16 @@ impl<'a> Checker<'a> {
     pub(super) fn complete_member(&mut self, base: &ast::Expr) {
         if self.completions.is_none() {
             return;
+        }
+        if let ast::ExprKind::Name(name) = &base.kind {
+            if let Some(field) = self.field_named(name) {
+                let ty = self.type_of_field(field);
+                let ty = ty.map(|ty| self.show(ty)).unwrap_or_default();
+                return self.offer(vec![
+                    Completion::new(FIELD_NAME, "field", "string"),
+                    Completion::new(FIELD_VALUE, "field", ty),
+                ]);
+            }
         }
         // A variable hides a module or type of the same name.
         let item = match &base.kind {

@@ -13,7 +13,7 @@ const APPEND: &str = "append";
 /// use of the variable. The body is then checked once more with that type.
 #[derive(Default)]
 pub(super) struct EmptyLists {
-    /// The types found, by variable.
+    /// The types found, by variable, as `name_in_round` names them.
     found: Vec<(String, Type)>,
     /// The variables without a type and where they are created. The type is not
     /// missed where another error, or a type not known yet, may have hidden it.
@@ -227,7 +227,7 @@ impl<'a> Checker<'a> {
         };
         let name = variable.text.as_str();
         let binding = self.scope.get(name).copied()?;
-        if steps.is_empty() && binding.local.is_none() {
+        if steps.is_empty() && binding.local.is_none() && self.field_named(name).is_none() {
             let value = self.arguments(args, &[]).into_iter().next().flatten();
             let ty = value.map(|value| self.list_of(value.ty));
             self.settle(name, ty);
@@ -434,6 +434,13 @@ impl<'a> Checker<'a> {
         body: Rounds<'_, 'a>,
     ) -> Option<hir::Stmt> {
         let span = list.span;
+        if self.fields_call(list).is_some() {
+            self.diagnostics.push(
+                Diagnostic::error(second.span, "`fields` gives one name in each round")
+                    .with_help("it has both, as in `field.name` and `field.value`"),
+            );
+            return None;
+        }
         let mut is_counted = !self.is_high();
         let mut whole = list;
         let mut zipped = None;
@@ -718,7 +725,8 @@ impl<'a> Checker<'a> {
             return None;
         };
         let binding = self.scope.get(variable.text.as_str()).copied();
-        if steps.is_empty() && binding.is_some_and(|binding| binding.local.is_none()) {
+        let is_field = self.field_named(&variable.text).is_some();
+        if steps.is_empty() && !is_field && binding.is_some_and(|binding| binding.local.is_none()) {
             let mut values = self.arguments(args, &[]);
             if text == "insert" && values.len() == 2 {
                 let ty = values.remove(1).map(|value| self.list_of(value.ty));
@@ -928,11 +936,12 @@ impl<'a> Checker<'a> {
     /// The type a variable created as an empty list was found to have. Without
     /// one, uses of the variable are watched from here on.
     pub(super) fn empty_list(&mut self, name: &str, value: &ast::Expr) -> Option<Type> {
-        let found = self.empty_lists.type_of(name);
+        let name = self.name_in_round(name);
+        let found = self.empty_lists.type_of(&name);
         let untyped = &mut self.empty_lists.untyped;
         if found.is_none() && !untyped.iter().any(|known| known.name == name) {
             untyped.push(Untyped {
-                name: name.to_string(),
+                name,
                 span: value.span,
                 is_missed: true,
                 is_map: matches!(value.kind, ast::ExprKind::Map { .. }),
@@ -943,6 +952,7 @@ impl<'a> Checker<'a> {
 
     /// Whether a variable without a type yet was created as `{}`.
     pub(super) fn is_untyped_map(&self, name: &str) -> bool {
+        let name = self.name_in_round(name);
         let untyped = &self.empty_lists.untyped;
         untyped
             .iter()
@@ -952,15 +962,16 @@ impl<'a> Checker<'a> {
     /// Notes what a use of a variable tells about its type. `None` if the type
     /// there is itself unknown.
     pub(super) fn settle(&mut self, name: &str, ty: Option<Type>) {
+        let name = self.name_in_round(name);
         let lists = &mut self.empty_lists;
         let Some(entry) = lists.untyped.iter_mut().find(|known| known.name == name) else {
             return;
         };
         match ty {
             Some(ty @ (Type::List(_) | Type::Map(_)))
-                if lists.found.iter().all(|(known, _)| known != name) =>
+                if lists.found.iter().all(|(known, _)| *known != name) =>
             {
-                lists.found.push((name.to_string(), ty));
+                lists.found.push((name, ty));
             }
             Some(_) => {}
             None => entry.is_missed = false,
@@ -978,7 +989,7 @@ impl<'a> Checker<'a> {
             return true;
         }
         for known in untyped {
-            let what = format!("`{}`", known.name);
+            let what = format!("`{}`", super::reflection::without_round(&known.name));
             let error = if known.is_map {
                 unknown_types(known.span, &what)
             } else {

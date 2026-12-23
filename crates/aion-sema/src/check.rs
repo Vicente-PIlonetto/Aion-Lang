@@ -18,6 +18,7 @@ mod memory;
 mod methods;
 mod objects;
 mod pointers;
+mod reflection;
 mod results;
 mod run;
 mod shared;
@@ -27,6 +28,7 @@ mod text;
 mod threads;
 mod tuples;
 
+use reflection::{FIELDS, TYPE_NAME};
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use crate::hir::{
@@ -42,7 +44,7 @@ use results::Body;
 use structs::StepRef;
 use templates::{Arguments, Template};
 
-pub use complete::{Completion, MARKER, complete};
+pub use complete::{Completion, FIELDS_DETAIL, MARKER, complete};
 pub use text::STRING_METHODS;
 
 /// The module of the library that lets a file below the high level use strings.
@@ -175,6 +177,8 @@ enum LocalKind {
     Pattern,
     /// The error in the handler of a `try`.
     Error,
+    /// Stands for a field, in a round of `for field in fields(...)`. It has no local.
+    Field(reflection::FieldOf),
     /// Outside functions. The local is a pointer to it.
     Global {
         is_mutable: bool,
@@ -404,12 +408,14 @@ struct Checker<'a> {
     reachable: bool,
     empty_lists: EmptyLists,
     /// In high-level files, the variables without a written type that something gives `null`,
-    /// with the class of their other values.
-    nullable: HashMap<&'a str, StructId>,
+    /// with the class of their other values. By the names that `name_in_round` gives.
+    nullable: HashMap<String, StructId>,
     /// Whether one was added since the body was last checked.
     found_nullable: bool,
     /// The variables whose type comes from their first value.
-    untyped: HashSet<&'a str>,
+    untyped: HashSet<String>,
+    /// The rounds of `for field in fields(...)` around the current statement.
+    rounds: Vec<reflection::Round<'a>>,
     /// For each variable with the text of an error, the one with the error itself.
     errors: Vec<(LocalId, LocalId)>,
     /// What could stand in place of `MARKER`, if that is asked for.
@@ -473,6 +479,7 @@ impl<'a> Checker<'a> {
             nullable: HashMap::new(),
             found_nullable: false,
             untyped: HashSet::new(),
+            rounds: Vec::new(),
             errors: Vec::new(),
             reported: Vec::new(),
             diagnostics: Vec::new(),
@@ -906,7 +913,11 @@ impl<'a> Checker<'a> {
                 name, list, body, ..
             } => {
                 let mut rounds = |checker: &mut Self| checker.loop_body(body).0;
-                (self.for_each(name, list, &mut rounds), true)
+                let statement = match self.fields_call(list) {
+                    Some(args) => self.for_fields(name, args, list.span, &mut rounds),
+                    None => self.for_each(name, list, &mut rounds),
+                };
+                (statement, true)
             }
             ast::Stmt::ForSteps {
                 first,
@@ -1323,8 +1334,9 @@ impl<'a> Checker<'a> {
                 if self.gives_null(&name.text, value, wanted) {
                     return None;
                 }
-                self.untyped.insert(&name.text);
-                if let Some(id) = self.nullable.get(name.text.as_str()) {
+                let key = self.name_in_round(&name.text);
+                self.untyped.insert(key.clone());
+                if let Some(id) = self.nullable.get(&key) {
                     wanted = Some(Type::Optional(*id));
                 } else if let (None, ast::ExprKind::Null) = (wanted, &value.kind) {
                     self.expr(value, None);
@@ -1353,7 +1365,8 @@ impl<'a> Checker<'a> {
             }
             ast::Stmt::Assign { target, op, value } => {
                 let name = target.variable.text.as_str();
-                let is_untyped = self.scope.get(name).is_some_and(|b| b.local.is_none());
+                let is_untyped = self.scope.get(name).is_some_and(|b| b.local.is_none())
+                    && self.field_named(name).is_none();
                 if op.is_none() && target.steps.is_empty() {
                     let binding = self.scope.get(name).and_then(|binding| binding.local);
                     let ty = binding.map(|(_, ty)| ty);
@@ -1574,8 +1587,9 @@ impl<'a> Checker<'a> {
 
     /// Whether an assignment shows that a variable without a written type can be `null`, so
     /// that the function has to be checked again with that type. `ty` is the one it has so far.
-    fn gives_null(&mut self, name: &'a str, value: &ast::Expr, ty: Option<Type>) -> bool {
-        if !self.untyped.contains(name) || self.nullable.contains_key(name) {
+    fn gives_null(&mut self, name: &str, value: &ast::Expr, ty: Option<Type>) -> bool {
+        let key = self.name_in_round(name);
+        if !self.untyped.contains(&key) || self.nullable.contains_key(&key) {
             return false;
         }
         let class = match ty {
@@ -1602,7 +1616,7 @@ impl<'a> Checker<'a> {
             }
             _ => return false,
         };
-        self.nullable.insert(name, class);
+        self.nullable.insert(key, class);
         self.found_nullable = true;
         true
     }
@@ -1685,6 +1699,10 @@ impl<'a> Checker<'a> {
                 } else {
                     "copy it into a `var`, or use `while` to control the steps"
                 },
+            ),
+            LocalKind::Field(_) => (
+                format!("`{name}` cannot change"),
+                "a field changes through its own name, as in `item.count = 1`",
             ),
             LocalKind::Error => {
                 let keyword = if is_high { "except" } else { "catch" };
@@ -1859,6 +1877,10 @@ impl<'a> Checker<'a> {
             }
             ast::ExprKind::Name(name) => {
                 if let Some(binding) = self.scope.get(name.as_str()).copied() {
+                    if let LocalKind::Field(_) = binding.kind {
+                        self.field_alone(name, expr.span);
+                        return None;
+                    }
                     if binding.local.is_none() && wanted.is_some() {
                         self.settle(name, wanted);
                     }
@@ -2513,6 +2535,11 @@ impl<'a> Checker<'a> {
             return self.call_pointer(function, args, span);
         }
         if let Some(binding) = self.scope.get(name).copied() {
+            if let LocalKind::Field(_) = binding.kind {
+                self.field_alone(name, callee.span);
+                self.unused_arguments(args);
+                return None;
+            }
             if binding.local.is_none() {
                 // Its type is not known, so it may be a function.
                 self.unused_arguments(args);
@@ -2536,6 +2563,17 @@ impl<'a> Checker<'a> {
         }
         if self.is_high() && choices::is_builtin(name) {
             return self.builtin(callee, args, span, wanted);
+        }
+        if name == TYPE_NAME {
+            return self.type_name(args, span);
+        }
+        if name == FIELDS {
+            self.diagnostics.push(
+                Diagnostic::error(callee.span, "`fields` is only for a `for` with a block")
+                    .with_help("go through it, as in `for field in fields(item)`"),
+            );
+            self.unused_arguments(args);
+            return None;
         }
         if name == RANGE && self.is_high() {
             self.diagnostics.push(

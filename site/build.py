@@ -49,7 +49,7 @@ ADRS = sorted((ROOT / "docs/decisions").glob("*.md"))
 LEVELS = ["high", "medium", "low"]
 LESSONS = ["first-program", "variables", "numbers", "strings", "functions", "control-flow", "constants",
            "lists", "maps", "tuples", "structs", "enums", "classes", "inheritance", "interfaces",
-           "generics", "any", "modules", "errors", "threads"]
+           "generics", "any", "reflection", "modules", "errors", "threads"]
 DOCS = [
     ("Start here", ["install", "levels"]),
     ("Reference", ["command-line", "grammar"]),

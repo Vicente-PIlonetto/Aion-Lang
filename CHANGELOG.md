@@ -7,6 +7,8 @@
 - `switch` at all levels, `do` with its `while` at the end, and names for loops that `break` and `continue` can use
   (ADR 0052).
 - Cases take ranges, as in `1..=9`, and conditions, as in `n if n > 9`. `match` can stand where a value goes.
+- `for field in fields(item)` goes through the fields of a struct or object, with `field.name` and `field.value`, and
+  `type_name(value)` gives the name of a type. The compiler resolves both (ADR 0054).
 - `const` outside types, and `const fn` for functions that can also run while compiling. The program has only the
   result (ADR 0053). A constant can be the length of an array and a pattern of `match` and `switch`.
 - `else` after a `for`, `while` or `do` of high-level files runs unless a `break` ended the loop.
@@ -204,6 +206,8 @@
 
 ### Changed
 
+- Lists and arrays whose values are all written in the program are part of the executable, and are no longer made each
+  time they are used.
 - `items = change(items)` no longer copies the list, and neither does returning a variable.
 - Building takes about a third of the time, as the compiled runtime is kept.
 - Maps find keys faster, and hold at most 2^31 of them.

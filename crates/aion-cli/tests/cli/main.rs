@@ -20,6 +20,7 @@ mod memory;
 mod modules;
 mod numbers;
 mod projects;
+mod reflection;
 mod strings;
 mod structs;
 mod threads;

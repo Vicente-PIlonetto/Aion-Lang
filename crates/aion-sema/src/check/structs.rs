@@ -228,6 +228,11 @@ impl Checker<'_> {
         if name.text == MARKER {
             self.complete_member(base);
         }
+        if let ast::ExprKind::Name(variable) = &base.kind {
+            if let Some(field) = self.field_named(variable) {
+                return self.part_of_field(field, name, span);
+            }
+        }
         if let Some(ty) = self.type_before(base) {
             return self.variant_of(ty, name, None, span, wanted);
         }

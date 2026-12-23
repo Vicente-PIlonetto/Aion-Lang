@@ -48,7 +48,12 @@ fn own(dir: &Path, text: &str) -> Vec<String> {
     lines_at(dir, text)
         .iter()
         .filter(|line| !matches!(part(line, "kind"), "keyword" | "type"))
-        .filter(|line| !matches!(part(line, "label"), "len" | "print" | "println"))
+        .filter(|line| {
+            !matches!(
+                part(line, "label"),
+                "len" | "print" | "println" | "type_name"
+            )
+        })
         .map(|line| {
             let detail = part(line, "detail");
             let label = part(line, "label");
@@ -531,4 +536,17 @@ fn offers_constants() {
     has("levelDefine: medium\npublic |", &["const"], &[]);
     has("levelDefine: medium\nconst |", &["fn"], &["const"]);
     has("levelDefine: high\nfn f():\n    |", &["for"], &["const"]);
+}
+
+#[test]
+fn offers_the_parts_of_a_field() {
+    let text = "levelDefine: high\nstruct P:\n    x: int\np = P(x: 1)\n";
+    let dir = workdir("fields");
+    let found = own(
+        &dir,
+        &format!("{text}for f in fields(p):\n    println(f.|)\n"),
+    );
+    assert_eq!(found, ["name: string", "value: int"]);
+    has(&format!("{text}x = |\n"), &["type_name"], &["fields"]);
+    has(&format!("{text}for f in |\n"), &["fields"], &[]);
 }

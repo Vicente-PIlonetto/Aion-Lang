@@ -74,6 +74,9 @@ pub fn complete(
         // Only a function can give nothing.
         found.retain(|item| item.label != "void");
     }
+    if *place.previous(1) != TokenKind::In {
+        found.retain(|item| item.detail != aion_sema::FIELDS_DETAIL);
+    }
     for word in place.keywords(&found) {
         found.push(keyword(word));
     }
