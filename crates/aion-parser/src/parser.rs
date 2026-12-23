@@ -1,8 +1,8 @@
 use aion_ast::{
-    Access, Arg, BinaryOp, Block, Branch, Case, Clause, Constant, Enum, Expr, ExprKind, Field,
-    Function, Handler, Import, ImportKind, Interface, Level, Link, Linkage, MAX_TUPLE, Name, Param,
-    Path, Pattern, Place, Program, Shape, Step, Stmt, Struct, TemplatePart, TypeRef, UnaryOp,
-    Variant, VariantValue,
+    Access, Arg, BinaryOp, Block, Bound, Branch, Case, Clause, Constant, Enum, Expr, ExprKind,
+    Field, Function, Handler, Import, ImportKind, Interface, Level, Link, Linkage, MAX_TUPLE, Name,
+    Param, Path, Pattern, Place, Program, Shape, Step, Stmt, Struct, TemplatePart, TypeRef,
+    UnaryOp, Variant, VariantValue,
 };
 use aion_diagnostics::{Diagnostic, Span};
 use aion_lexer::{Token, TokenKind};
@@ -294,6 +294,7 @@ impl<'a> Parser<'a> {
             is_unsafe: false,
             owner: None,
             types: Vec::new(),
+            bounds: Vec::new(),
             name: Name {
                 text: name.to_string(),
                 span: start,
@@ -704,7 +705,7 @@ impl<'a> Parser<'a> {
         } else {
             "a struct name"
         })?;
-        let types = self.type_names()?;
+        let (types, bounds) = self.type_names()?;
         let interfaces = self.interfaces()?;
         let owner = owner_type(&name, &types);
         let has_only_pass = is_class
@@ -729,23 +730,38 @@ impl<'a> Parser<'a> {
             is_abstract,
             name,
             types,
+            bounds,
             interfaces,
             fields,
         })
     }
 
-    /// Parses the names of the types that something takes, as in `[K, V]`.
-    fn type_names(&mut self) -> Parse<Vec<Name>> {
+    /// Parses the names of the types that something takes, as in `[K, V: Named]`.
+    fn type_names(&mut self) -> Parse<(Vec<Name>, Vec<Bound>)> {
         let mut names = Vec::new();
+        let mut bounds = Vec::new();
         if self.at(&TokenKind::LBracket) && !self.peek().newline_before {
             self.bump();
-            names.push(self.name("a name for a type")?);
-            while self.eat(&TokenKind::Comma) {
-                names.push(self.name("a name for a type")?);
+            loop {
+                let name = self.name("a name for a type")?;
+                if self.eat(&TokenKind::Colon) {
+                    loop {
+                        let name = name.clone();
+                        let wanted = self.type_ref()?;
+                        bounds.push(Bound { name, wanted });
+                        if !self.eat(&TokenKind::Plus) {
+                            break;
+                        }
+                    }
+                }
+                names.push(name);
+                if !self.eat(&TokenKind::Comma) {
+                    break;
+                }
             }
             self.expect(&TokenKind::RBracket)?;
         }
-        Ok(names)
+        Ok((names, bounds))
     }
 
     /// Parses the interfaces in parentheses after the name of a type, if there are any.
@@ -760,11 +776,8 @@ impl<'a> Parser<'a> {
         let is_public = self.visibility()?;
         self.expect(&TokenKind::Interface)?;
         let name = self.name("an interface name")?;
-        if self.at(&TokenKind::LBracket) {
-            let message = "interfaces that take types are not supported yet";
-            return Err(Diagnostic::error(self.peek().span, message));
-        }
-        let owner = owner_type(&name, &[]);
+        let (types, bounds) = self.type_names()?;
+        let owner = owner_type(&name, &types);
         self.in_interface = true;
         let methods = self.in_block(|parser, _| parser.interface_methods(&owner));
         self.in_interface = false;
@@ -780,6 +793,8 @@ impl<'a> Parser<'a> {
         Ok(Interface {
             is_public,
             name,
+            types,
+            bounds,
             methods,
         })
     }
@@ -939,7 +954,7 @@ impl<'a> Parser<'a> {
         let is_public = self.visibility()?;
         self.expect(&TokenKind::Enum)?;
         let name = self.name("an enum name")?;
-        let types = self.type_names()?;
+        let (types, bounds) = self.type_names()?;
         let interfaces = self.interfaces()?;
         let owner = owner_type(&name, &types);
         let variants = self.in_block(|parser, _| parser.variants(&owner))?;
@@ -947,6 +962,7 @@ impl<'a> Parser<'a> {
             is_public,
             name,
             types,
+            bounds,
             interfaces,
             variants,
         })
@@ -1187,7 +1203,8 @@ impl<'a> Parser<'a> {
         if let Some(owner) = &self.owner {
             types.extend(owner.args.iter().map(|ty| ty.name.clone()));
         }
-        types.extend(self.type_names()?);
+        let (own_types, bounds) = self.type_names()?;
+        types.extend(own_types);
         if self.is_library && self.eat(&TokenKind::Lt) {
             types.push(self.name("the name of a type")?);
             self.expect(&TokenKind::Gt)?;
@@ -1276,6 +1293,7 @@ impl<'a> Parser<'a> {
             owner: self.owner.as_ref().map(|owner| owner.name.clone()),
             name,
             types,
+            bounds,
             params,
             result,
             throws,

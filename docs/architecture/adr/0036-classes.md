@@ -36,5 +36,5 @@ parts of a program change, or a tree whose nodes grow. High-level files should d
 - An object is freed when nothing leads to it. Objects that lead back to themselves are never freed.
   Writing one ends the program with a panic about the stack.
 - Programs without an operating system cannot use classes, as objects need memory from the runtime.
-- Not yet: classes that both take types and extend others, objects as errors, and assigning to a field
-  of what a call gives, as in `make().x = 1`. They are rejected.
+- Since ADR 0044, classes can both take types and extend others, and objects can be errors.
+- Not yet: assigning to a field of what a call gives, as in `make().x = 1`. It is rejected.

@@ -80,7 +80,7 @@ impl Checker<'_> {
             params: function
                 .params
                 .iter()
-                .map(|param| param.ty.as_ref())
+                .map(|param| param.ty.as_ref().map(Into::into))
                 .collect(),
             given: match given {
                 // Those of its struct come first, and its own can be left out.
@@ -139,6 +139,12 @@ impl Checker<'_> {
         if let Some(&version) = generic.versions.get(&types) {
             return Some(version);
         }
+        let body = generic.body;
+        let function = body.function;
+        let name = &function.name.text;
+        let names = &function.types;
+        self.have_bounds(body.module, name, names, &function.bounds, &arguments, span)?;
+        let generic = &self.generics[id.0];
         let number = generic.versions.len();
         if number == MAX_VERSIONS {
             // Once is enough, as each version would repeat it.
@@ -161,6 +167,11 @@ impl Checker<'_> {
         self.signatures.push(generic.signature.clone());
         self.generics[id.0].versions.insert(types, version);
         self.resolve_version(version, arguments, left_out);
+        if self.interface_methods.contains(&id) {
+            if let Some(Some(Type::Interface(own))) = self.signatures[version.0].params.first() {
+                self.dispatchers.insert(version, *own);
+            }
+        }
         Some(version)
     }
 

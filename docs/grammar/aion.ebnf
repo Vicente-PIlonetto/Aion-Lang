@@ -46,13 +46,14 @@ plain type     = [ identifier, "." ], identifier, [ types ], [ "?" ]    (* "?" o
                | "fn", [ type ], "(", [ type, { ",", type }, [ "," ] ], ")" ;    (* same *)
 struct         = [ visibility ], ( "struct" | [ "abstract" ], "class" ), identifier, [ type names ], [ interfaces ],
                  "{", { ";" }, { ( ( field | constant ), field end | method | abstract method ), { ";" } }, "}" ;
-type names     = "[", identifier, { ",", identifier }, "]" ;    (* of the types it takes *)
+type names     = "[", type name, { ",", type name }, "]" ;    (* of the types it takes *)
+type name      = identifier, [ ":", type, { "+", type } ] ;    (* the interfaces it has, or the class it extends *)
 types          = "[", type, { ",", type }, "]" ;
 field          = [ access ], identifier, ":", type, [ default ] ;    (* or a list or map of such values *)
 constant       = [ access ], "const", identifier, [ ":", type ], default ;    (* at the low level with its type *)
 field end      = "," | terminator ;
 interfaces     = "(", type, { ",", type }, [ "," ], ")" ;
-interface      = [ visibility ], "interface", identifier, "{", { ";" },
+interface      = [ visibility ], "interface", identifier, [ type names ], "{", { ";" },
                  { method without its block, terminator, { ";" } }, "}" ;
 method         = function ;    (* with "access" for its visibility. If its first parameter is "self", with no
                                   type, it is called on a value, and else on the type, as in "Point.origin()" *)

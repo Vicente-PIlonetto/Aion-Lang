@@ -76,6 +76,10 @@ pub(super) struct Struct<'a> {
     pub is_abstract: bool,
     /// The class that this one extends, whose fields come first.
     pub base: Option<StructId>,
+    /// Whether `fields` has those of that class too.
+    pub has_inherited: bool,
+    /// Those that it names itself.
+    pub interfaces: Vec<InterfaceId>,
     /// Its own `drop` and those that it inherits.
     pub drops: Vec<hir::Drop>,
     /// Set for a version of a struct that takes types, with those types.
@@ -204,7 +208,6 @@ impl<'a> Checker<'a> {
                 next += 1;
             }
         });
-        self.inherit_fields();
         self.finish_structs();
         for index in 0..self.bodies.len() {
             self.signatures[index] = self.resolve_signature(self.bodies[index]);
@@ -218,7 +221,7 @@ impl<'a> Checker<'a> {
         self.for_each_module(Self::check_field_defaults);
         self.for_each_module(Self::check_constants);
         self.find_replaced();
-        self.choose_abstract();
+        self.make_choosers();
         self.check_extended();
         self.check_drops();
         main
@@ -265,10 +268,6 @@ impl<'a> Checker<'a> {
             }
         }
         for declaration in &module.program.structs {
-            if declaration.is_abstract && !declaration.types.is_empty() {
-                let message = "a class that takes types cannot be `abstract` yet";
-                self.error(declaration.name.span, message);
-            }
             let item = if declaration.types.is_empty() {
                 let item = self.declare_type(declaration.is_public, &declaration.name, None);
                 if let Some(found) = self.structs.last_mut() {
@@ -291,7 +290,13 @@ impl<'a> Checker<'a> {
             items.push((&declaration.name, item));
         }
         for declaration in &module.program.interfaces {
-            items.push((&declaration.name, self.declare_interface(declaration)));
+            let item = if declaration.types.is_empty() {
+                self.declare_interface(declaration)
+            } else {
+                self.declare_template(Declaration::Interface(declaration))
+            };
+            self.declare_interface_methods(declaration, item);
+            items.push((&declaration.name, item));
         }
         // Of two items with one name, the second is the mistake.
         items.sort_by_key(|(name, _)| name.span.start);
@@ -328,6 +333,8 @@ impl<'a> Checker<'a> {
             is_class: false,
             is_abstract: false,
             base: None,
+            has_inherited: false,
+            interfaces: Vec::new(),
             drops: Vec::new(),
             template: None,
             arguments: Vec::new(),
@@ -673,6 +680,7 @@ impl<'a> Checker<'a> {
                 self.reject_private(result, written, &user);
             }
         }
+        self.check_bounds(&function.bounds);
         self.type_arguments.clear();
         if function.linkage != ast::Linkage::Aion && !function.types.is_empty() {
             let message = "a function that takes types has no name for C";
@@ -947,12 +955,16 @@ impl<'a> Checker<'a> {
             Type::Any => "any".to_string(),
             Type::Interface(id) => {
                 let found = &self.interfaces[id.0];
-                let name = &found.declaration.name.text;
-                if found.module == self.module {
-                    name.clone()
-                } else {
-                    format!("{}.{name}", self.modules[found.module].name)
+                let mut shown = found.declaration.name.text.clone();
+                if found.module != self.module {
+                    shown = format!("{}.{shown}", self.modules[found.module].name);
                 }
+                if !found.arguments.is_empty() {
+                    let types = found.arguments.iter().map(|ty| self.show(*ty));
+                    let types: Vec<_> = types.collect();
+                    shown = format!("{shown}[{}]", types.join(", "));
+                }
+                shown
             }
             Type::Void => "void".to_string(),
             Type::List(id) => format!("{LIST}[{}]", self.show(self.lists[id.0])),

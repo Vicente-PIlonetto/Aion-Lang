@@ -30,4 +30,5 @@ make a version for each type, so they cannot mix types in one list.
 
 - Programs without an operating system cannot use interfaces yet, as values need memory from the
   runtime.
-- Interfaces take no types, extend no other interface and have no bodies yet. They are rejected.
+- Interfaces extend no other interface and have no bodies yet. Both are rejected. Since ADR 0044 they take
+  types.

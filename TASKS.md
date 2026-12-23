@@ -93,13 +93,13 @@ ADR 0029 describes it.
       cores or slow frames, for people who ask for less motion, and by a button
       The scrollbars of Vytra go with it; they are ready in the local branch `feat/site-scrollbars`
 - [x] Interfaces (ADR 0035)
-- [ ] Interfaces that take types, and bounds on the types that functions take
+- [x] Interfaces that take types, and bounds on the types that functions take (ADR 0044)
 - [x] Classes and inheritance (ADR 0036)
 - [x] Objects as errors, and `in` and `not in` in high-level files
 - [x] `for` as in C, `++` and `--`, operators on bits, variables that get their value later, functions
       declared before they are defined, `text.parse()`, and `for` with two variables (ADR 0038)
 - [x] High-level files pass their integers to functions of the other levels
-- [ ] Classes that take types and extend others
+- [x] Classes that take types and extend others (ADR 0044)
 - [x] Values made by choices and loops, powers, text by position, and the built-in functions of Python in
       high-level files (ADR 0039)
 - [ ] Algorithms at every level as tests and examples: sorting, graphs, text, numbers, dynamic

@@ -620,7 +620,7 @@ fn describe(
             let mut body = Body::new(module);
             let left = body.load("%left", *ty);
             let right = body.load("%right", *ty);
-            let before = body.goes_before(&left, &right, *ty);
+            let before = body.goes_before(&left, &right, *ty, true);
             let wide = body.assign(&format!("zext i1 {before} to i32"));
             body.line(&format!("ret i32 {wide}"));
             let _ = write!(
@@ -2820,9 +2820,9 @@ impl<'m, 'a> Body<'m, 'a> {
                     // `a <= b` is the opposite of `b < a`.
                     let is_swapped = matches!(op, CompareOp::Gt | CompareOp::Le);
                     let mut result = if is_swapped {
-                        self.goes_before(&rhs, &lhs, ty)
+                        self.goes_before(&rhs, &lhs, ty, false)
                     } else {
-                        self.goes_before(&lhs, &rhs, ty)
+                        self.goes_before(&lhs, &rhs, ty, false)
                     };
                     if matches!(op, CompareOp::Le | CompareOp::Ge) {
                         result = self.assign(&format!("xor i1 {result}, true"));
@@ -3263,8 +3263,8 @@ impl<'m, 'a> Body<'m, 'a> {
     }
 
     /// Whether a value comes before another one. For tuples the first values that differ
-    /// decide. Takes over neither.
-    fn goes_before(&mut self, left: &str, right: &str, ty: Type) -> String {
+    /// decide. Takes over neither. To sort, NaN comes last, while `<` is false for it.
+    fn goes_before(&mut self, left: &str, right: &str, ty: Type, sorts: bool) -> String {
         let id = match ty {
             Type::Struct(id) => id,
             Type::String => {
@@ -3273,6 +3273,14 @@ impl<'m, 'a> Body<'m, 'a> {
                 ));
                 return self.compare(CompareOp::Lt, Type::signed(32), &order, "0");
             }
+            Type::Float(_) if sorts => {
+                let ty = llvm_type(ty);
+                let is_less = self.assign(&format!("fcmp olt {ty} {left}, {right}"));
+                let is_number = self.assign(&format!("fcmp ord {ty} {left}, {left}"));
+                let is_nan = self.assign(&format!("fcmp uno {ty} {right}, {right}"));
+                let is_last = self.assign(&format!("and i1 {is_number}, {is_nan}"));
+                return self.assign(&format!("or i1 {is_less}, {is_last}"));
+            }
             _ => return self.compare(CompareOp::Lt, ty, left, right),
         };
         let fields = self.module.program.structs[id.0].fields.clone();
@@ -3280,12 +3288,42 @@ impl<'m, 'a> Body<'m, 'a> {
         for (index, field) in fields.into_iter().enumerate().rev() {
             let a = self.extract(left, ty, &[index]);
             let b = self.extract(right, ty, &[index]);
-            let is_less = self.goes_before(&a, &b, field);
-            let is_equal = self.equals(&a, &b, field);
+            let is_less = self.goes_before(&a, &b, field, sorts);
+            let is_equal = if sorts {
+                self.sorts_alike(&a, &b, field)
+            } else {
+                self.equals(&a, &b, field)
+            };
             let rest = self.assign(&format!("and i1 {is_equal}, {result}"));
             result = self.assign(&format!("or i1 {is_less}, {rest}"));
         }
         result
+    }
+
+    /// Whether two values have the same place in a sorted list, which all NaN share.
+    fn sorts_alike(&mut self, left: &str, right: &str, ty: Type) -> String {
+        match ty {
+            Type::Float(_) => {
+                let equal = self.compare(CompareOp::Eq, ty, left, right);
+                let ty = llvm_type(ty);
+                let left = self.assign(&format!("fcmp uno {ty} {left}, {left}"));
+                let right = self.assign(&format!("fcmp uno {ty} {right}, {right}"));
+                let are_nan = self.assign(&format!("and i1 {left}, {right}"));
+                self.assign(&format!("or i1 {equal}, {are_nan}"))
+            }
+            Type::Struct(id) => {
+                let fields = self.module.program.structs[id.0].fields.clone();
+                let mut result = "true".to_string();
+                for (index, field) in fields.into_iter().enumerate() {
+                    let a = self.extract(left, ty, &[index]);
+                    let b = self.extract(right, ty, &[index]);
+                    let alike = self.sorts_alike(&a, &b, field);
+                    result = self.assign(&format!("and i1 {result}, {alike}"));
+                }
+                result
+            }
+            _ => self.equals(left, right, ty),
+        }
     }
 
     fn compare(&mut self, op: CompareOp, ty: Type, lhs: &str, rhs: &str) -> String {

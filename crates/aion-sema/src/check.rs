@@ -271,10 +271,19 @@ struct Checker<'a> {
     tuples: HashMap<Vec<Type>, StructId>,
     /// What the `Unpack` being checked takes apart.
     unpacked: Option<tuples::Unpacked>,
-    /// The interfaces of each struct and enum, by its module and name.
-    has_interfaces: HashMap<(usize, &'a str), Vec<InterfaceId>>,
+    /// The class that each one extends, in the same way.
+    bases: HashMap<objects::OwnerKey<'a>, classes::Base<'a>>,
+    /// The methods that another class replaces, by the class that declares them and their name.
+    is_replaced: HashSet<(objects::OwnerKey<'a>, &'a str)>,
     /// Indexed by `InterfaceId`.
     interfaces: Vec<interfaces::Interface<'a>>,
+    /// The methods of interfaces that take types.
+    interface_methods: HashSet<GenericId>,
+    /// Versions whose types have to be checked once all interfaces are known, with the module
+    /// and place.
+    unchecked_bounds: Vec<(usize, Span, templates::TemplateId, Vec<Type>)>,
+    /// The versions whose types are being checked, as a bound can name what it is for.
+    open_bounds: Vec<(templates::TemplateId, Vec<Type>)>,
     /// The functions that stand for the methods of interfaces.
     dispatchers: HashMap<FunctionId, InterfaceId>,
     /// The types whose values became values of an interface.
@@ -388,7 +397,11 @@ impl<'a> Checker<'a> {
             receivers: Vec::new(),
             tuples: HashMap::new(),
             unpacked: None,
-            has_interfaces: HashMap::new(),
+            bases: HashMap::new(),
+            is_replaced: HashSet::new(),
+            interface_methods: HashSet::new(),
+            unchecked_bounds: Vec::new(),
+            open_bounds: Vec::new(),
             interfaces: Vec::new(),
             dispatchers: HashMap::new(),
             boxed_types: BTreeSet::new(),
@@ -534,10 +547,14 @@ impl<'a> Checker<'a> {
         let function = body.function;
         self.module = body.module;
         if let Some(interface) = id.and_then(|id| self.dispatchers.get(&id)) {
-            return self.dispatcher(function, *interface, signature);
+            let made = self.dispatcher(function, *interface, signature);
+            let version = body.version.map(|(_, number)| number);
+            return hir::Function { version, ..made };
         }
         if let Some(&(class, own)) = id.and_then(|id| self.choosers.get(&id)) {
-            return self.chooser(function, class, own);
+            let made = self.chooser(function, class, own);
+            let version = body.version.map(|(_, number)| number);
+            return hir::Function { version, ..made };
         }
         let owner = function.owner.as_ref();
         self.owner = owner.map(|owner| (body.module, owner.text.as_str()));
@@ -578,7 +595,10 @@ impl<'a> Checker<'a> {
         self.finish_result(function);
         let result = self.result.unwrap_or(Type::Void);
         let is_foreign = matches!(function.linkage, ast::Linkage::Foreign { .. });
-        let has_body = !function.is_native && !function.is_abstract && !is_foreign;
+        let has_body = !function.is_native
+            && !function.is_abstract
+            && !is_foreign
+            && !self.is_dispatcher(function);
         if result != Type::Void && completes && has_body {
             let name = self.function;
             let result = self.show(result);
@@ -2156,11 +2176,7 @@ impl<'a> Checker<'a> {
             Item::Memory(module, position) => self.call_memory(module, position, None, args, span),
             Item::Struct(id) => self.construct(id, args, None, span),
             Item::Interface(_) => {
-                self.unused_arguments(args);
-                self.diagnostics.push(
-                    Diagnostic::error(span, format!("`{name}` is an interface, not a value"))
-                        .with_help("make a value of a type that has it"),
-                );
+                self.not_a_value(name, args, span);
                 None
             }
             Item::Template(id) => self.construct_template(id, args, span, wanted),
@@ -2189,6 +2205,9 @@ impl<'a> Checker<'a> {
                     return self.call_generic(id, name, given, args, span, wanted);
                 }
                 None
+            }
+            Some(item @ Item::Template(id)) if self.is_interface(item) => {
+                return self.construct_template(id, args, span, wanted);
             }
             Some(Item::Template(id)) => {
                 let names = self.templates[id.0].declaration.types();

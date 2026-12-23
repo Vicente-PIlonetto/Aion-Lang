@@ -47,6 +47,8 @@ impl<'a> Checker<'a> {
             is_class: false,
             is_abstract: false,
             base: None,
+            has_inherited: false,
+            interfaces: Vec::new(),
             drops: Vec::new(),
             template: None,
             arguments: types.clone(),

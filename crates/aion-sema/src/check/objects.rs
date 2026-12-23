@@ -14,6 +14,9 @@ use aion_diagnostics::{Diagnostic, Span};
 /// The method that gives a new object its values.
 pub(super) const INIT: &str = "init";
 
+/// A place where nothing is declared, for the way through all classes that one extends.
+pub(super) const NOWHERE: OwnerKey = (usize::MAX, "");
+
 /// A constant of a type.
 pub(super) struct Constant<'a> {
     pub declaration: &'a ast::Constant,
@@ -56,10 +59,7 @@ impl<'a> Checker<'a> {
     }
 
     pub(super) fn base_key(&self, class: OwnerKey) -> Option<OwnerKey<'a>> {
-        let Some(Item::Struct(id)) = self.names[class.0].items.get(class.1) else {
-            return None;
-        };
-        self.owner_of(self.base_of(self.struct_type(*id))?)
+        self.bases.get(&class).map(|base| base.key)
     }
 
     /// The type that declares a method or function of a type.
@@ -200,7 +200,7 @@ impl<'a> Checker<'a> {
         }
         let item = match ty {
             Some(ty) => self.method_of(ty, text),
-            None => self.methods.get(&owner)?.get(text).copied(),
+            None => self.method_by_name(owner, text),
         }?;
         let function = self.function_of(item);
         if function.takes_self() {
@@ -227,8 +227,8 @@ impl<'a> Checker<'a> {
             );
             return Some(None);
         };
-        if let (Some(Type::Struct(id) | Type::Class(id)), Item::Generic(generic)) = (ty, item) {
-            let arguments = self.structs[id.0].arguments.clone();
+        if let (Some(ty), Item::Generic(generic)) = (ty, item) {
+            let arguments = self.types_of(self.declaring(ty, item));
             if !arguments.is_empty() {
                 return Some(self.call_generic(generic, text, Some(arguments), args, span, wanted));
             }
@@ -334,7 +334,7 @@ impl<'a> Checker<'a> {
         if !self.fits_method(function, &shown, args, span) {
             return None;
         }
-        let arguments = self.structs[id.0].arguments.clone();
+        let arguments = self.types_of(self.declaring(ty, item));
         if function.types.len() != arguments.len() {
             // Reported where it is declared.
             self.unused_arguments(args);
@@ -391,12 +391,28 @@ impl<'a> Checker<'a> {
                 path: Vec::new(),
                 value: expr(object, ty),
             },
-            Stmt::Finished(local, Some(0)),
+            Stmt::Finished(local, Some(self.made_by_defaults(id))),
             Stmt::Expr(expr(ExprKind::Call(init, values), result)),
             Stmt::Finished(local, None),
         ];
         let taken = Box::new(expr(ExprKind::Take(local), ty));
         Some((ExprKind::Do(statements, taken), ty))
+    }
+
+    /// How many classes, from the last one that a class extends, have all their values before
+    /// any `init` runs, as they have none and every field has a default.
+    fn made_by_defaults(&self, id: StructId) -> usize {
+        let mut line = Vec::new();
+        let mut current = self.structs[id.0].base;
+        while let Some(class) = current {
+            line.push(class);
+            current = self.structs[class.0].base;
+        }
+        let is_made = |class: &StructId| {
+            let mut fields = self.structs[class.0].fields.iter();
+            self.init_of(*class).is_none() && fields.all(|field| field.can_be_left_out())
+        };
+        line.iter().rev().take_while(|class| is_made(class)).count()
     }
 
     /// Whether a method gets as many values as it takes. Reports it if not.
@@ -555,21 +571,23 @@ impl<'a> Checker<'a> {
     /// Checks that each class has the methods that those it extends leave to it, and an
     /// `init` if it needs one.
     pub(super) fn check_extended(&mut self) {
-        for index in 0..self.structs.len() {
-            let id = StructId(index);
-            let Some(base) = self.structs[index].base else {
+        for (own, declaration) in self.classes() {
+            let Some(base) = self.base_key(own) else {
                 continue;
             };
-            let name = self.structs[index].name;
-            let module = self.structs[index].module;
-            let Some(owner) = self.owner_of(Type::Class(id)) else {
-                continue;
-            };
-            let outside = std::mem::replace(&mut self.module, module);
-            if !self.structs[index].is_abstract {
-                for (class, method) in self.unwritten(id) {
-                    let class = self.show(Type::Class(class));
-                    let own = &name.text;
+            let (module, name) = (own.0, &declaration.name);
+            for base in self.path_to(own, NOWHERE) {
+                for field in &declaration.fields {
+                    let text = &field.name.text;
+                    if base.fields.iter().any(|other| other.name.text == *text) {
+                        let message = format!("`{}` already has a field `{text}`", base.key.1);
+                        self.report_once(module, Diagnostic::error(field.name.span, message));
+                    }
+                }
+            }
+            if !declaration.is_abstract {
+                for (class, method) in self.unwritten(own) {
+                    let (own, class) = (own.1, class.1);
                     let message =
                         format!("`{own}` has no method `{method}`, which `{class}` leaves to it");
                     let error = Diagnostic::error(name.span, message)
@@ -579,14 +597,13 @@ impl<'a> Checker<'a> {
             }
             let has_own = self
                 .methods
-                .get(&owner)
+                .get(&own)
                 .is_some_and(|methods| methods.contains_key(INIT));
-            if !has_own && self.init_of(base).is_some() {
-                let mut fields = self.structs[index].fields.iter();
-                let missing = fields.find(|field| field.owner == owner && !field.can_be_left_out());
+            if !has_own && self.method_by_name(base, INIT).is_some() {
+                let mut fields = declaration.fields.iter();
+                let missing = fields.find(|field| field.default.is_none() && !field.ty.is_optional);
                 if let Some(field) = missing {
-                    let (own, field) = (&name.text, &field.name.text);
-                    let base = self.show(Type::Class(base));
+                    let (own, base, field) = (own.1, base.1, &field.name.text);
                     let message = format!(
                         "`{own}` needs an `init`, as that of `{base}` gives `{field}` no value"
                     );
@@ -595,25 +612,22 @@ impl<'a> Checker<'a> {
                     self.reported.push((module, error));
                 }
             }
-            self.module = outside;
         }
     }
 
     /// The abstract methods that a class does not write, with the class that has each.
-    fn unwritten(&self, id: StructId) -> Vec<(StructId, &'a str)> {
+    fn unwritten(&self, own: OwnerKey<'a>) -> Vec<(OwnerKey<'a>, &'a str)> {
         let mut found = Vec::new();
-        let mut current = self.structs[id.0].base;
+        let mut current = self.base_key(own);
         while let Some(class) = current {
-            let owner = self.owner_of(Type::Class(class));
-            let methods = owner.and_then(|owner| self.methods.get(&owner));
-            for (name, item) in methods.into_iter().flatten() {
-                let own = self.method_of(Type::Class(id), name);
-                let is_left = own.is_some_and(|own| self.function_of(own).is_abstract);
+            for (name, item) in self.methods.get(&class).into_iter().flatten() {
+                let written = self.method_by_name(own, name);
+                let is_left = written.is_some_and(|own| self.function_of(own).is_abstract);
                 if self.function_of(*item).is_abstract && is_left {
                     found.push((class, *name));
                 }
             }
-            current = self.structs[class.0].base;
+            current = self.base_key(class);
         }
         found.sort_unstable_by_key(|(_, name)| *name);
         found.dedup_by_key(|(_, name)| *name);

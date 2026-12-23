@@ -2,9 +2,11 @@
 //! finds that type out and calls the method it has.
 
 use super::classes::DROP;
+use super::generics::{Generic, GenericId};
 use super::items::{Item, Signature};
-use super::objects::INIT;
+use super::objects::{INIT, OwnerKey};
 use super::results::Body;
+use super::templates::Declaration;
 use super::{Checker, Module};
 use crate::hir::{self, ExprKind, FunctionId, InterfaceId, Local, LocalId, Stmt, StructId, Type};
 use aion_ast as ast;
@@ -13,6 +15,10 @@ use aion_diagnostics::{Diagnostic, Span};
 pub(super) struct Interface<'a> {
     pub module: usize,
     pub declaration: &'a ast::Interface,
+    /// For a version of one that takes types, those types.
+    pub arguments: Vec<Type>,
+    /// How many names of types it has in it.
+    pub weight: usize,
 }
 
 impl<'a> Checker<'a> {
@@ -21,7 +27,18 @@ impl<'a> Checker<'a> {
         self.interfaces.push(Interface {
             module: self.module,
             declaration,
+            arguments: Vec::new(),
+            weight: 1,
         });
+        Item::Interface(id)
+    }
+
+    /// Declares the methods of an interface of the current module.
+    pub(super) fn declare_interface_methods(
+        &mut self,
+        declaration: &'a ast::Interface,
+        item: Item,
+    ) {
         for method in &declaration.methods {
             let mut is_complete = true;
             for param in method.params.iter().filter(|param| param.ty.is_none()) {
@@ -32,7 +49,7 @@ impl<'a> Checker<'a> {
                 );
                 is_complete = false;
             }
-            if let Some(name) = method.types.first() {
+            if let Some(name) = method.types.get(declaration.types.len()) {
                 self.error(name.span, "a method of an interface cannot take types");
                 is_complete = false;
             }
@@ -49,16 +66,26 @@ impl<'a> Checker<'a> {
             if !is_complete {
                 continue;
             }
-            let function = FunctionId(self.bodies.len());
-            self.bodies.push(Body {
+            let body = Body {
                 module: self.module,
                 position: 0,
                 function: method,
                 version: None,
-            });
-            self.signatures.push(Signature::default());
-            self.dispatchers.insert(function, id);
-            self.declare_method(&declaration.name, &method.name, Item::Function(function));
+            };
+            let own = if let Item::Interface(id) = item {
+                let function = FunctionId(self.bodies.len());
+                self.bodies.push(body);
+                self.signatures.push(Signature::default());
+                self.dispatchers.insert(function, id);
+                Item::Function(function)
+            } else {
+                // Each version gets a function of its own.
+                let function = GenericId(self.generics.len());
+                self.generics.push(Generic::new(body));
+                self.interface_methods.insert(function);
+                Item::Generic(function)
+            };
+            self.declare_method(&declaration.name, &method.name, own);
         }
         if declaration.methods.is_empty() {
             self.error(
@@ -66,95 +93,162 @@ impl<'a> Checker<'a> {
                 "an interface needs at least one method",
             );
         }
-        Item::Interface(id)
+    }
+
+    pub(super) fn is_interface(&self, item: Item) -> bool {
+        match item {
+            Item::Interface(_) => true,
+            Item::Template(id) => self.templates[id.0].declaration.noun() == "interface",
+            _ => false,
+        }
+    }
+
+    /// Reports a call of an interface.
+    pub(super) fn not_a_value(&mut self, name: &str, args: &[ast::Arg], span: Span) {
+        self.unused_arguments(args);
+        self.diagnostics.push(
+            Diagnostic::error(span, format!("`{name}` is an interface, not a value"))
+                .with_help("make a value of a type that has it"),
+        );
     }
 
     /// Whether a function is the method of an interface, which has no body.
     pub(super) fn is_dispatcher(&self, function: &ast::Function) -> bool {
-        self.dispatchers
-            .keys()
-            .any(|id| std::ptr::eq(self.bodies[id.0].function, function))
+        let mut plain = self.dispatchers.keys().map(|id| self.bodies[id.0]);
+        let mut others = self.interface_methods.iter();
+        plain.any(|body| std::ptr::eq(body.function, function))
+            || others.any(|id| std::ptr::eq(self.generics[id.0].body.function, function))
     }
 
     /// Finds the interfaces that the structs and enums of a module say they have.
     pub(super) fn resolve_interfaces(&mut self, module: &'a Module) {
-        for (name, written) in declarations(module) {
+        for (name, types, written) in declarations(module) {
+            // What they stand for is not known yet.
+            let types = types.iter().map(|name| (name.text.as_str(), None));
+            self.type_arguments = types.collect();
             let mut found = Vec::new();
+            let mut seen = Vec::new();
             let mut has_base = false;
             for ty in written {
-                match self.resolve_type(ty) {
-                    Some(Type::Class(base)) => {
-                        if has_base {
-                            self.error(ty.name.span, "a class can extend only one other");
-                        } else {
-                            self.extend(name, base, ty);
-                        }
-                        has_base = true;
+                if let Some(base) = self.class_named(ty) {
+                    if has_base {
+                        self.error(ty.name.span, "a class can extend only one other");
+                    } else {
+                        self.extend(name, base, ty);
                     }
-                    Some(Type::Interface(id)) if found.contains(&id) => {
-                        let message = format!("`{}` is named twice", ty.name.text);
-                        self.error(ty.name.span, message);
-                    }
-                    Some(Type::Interface(id)) => found.push(id),
-                    Some(other) => {
-                        let shown = self.show(other);
-                        self.error(ty.name.span, format!("`{shown}` is not an interface"));
-                    }
-                    None => {}
+                    has_base = true;
+                    continue;
                 }
+                let errors = self.diagnostics.len();
+                let resolved = self.resolve_type(ty);
+                if self.diagnostics.len() > errors {
+                    continue;
+                }
+                let key = self.interface_written(ty).map(|(key, _)| key);
+                if key.is_none() {
+                    let shown = resolved.map_or(ty.to_string(), |ty| self.show(ty));
+                    self.error(ty.name.span, format!("`{shown}` is not an interface"));
+                } else if seen.contains(&key) {
+                    let message = format!("`{}` is named twice", ty.name.text);
+                    self.error(ty.name.span, message);
+                } else if let Some(Type::Interface(id)) = resolved {
+                    found.push(id);
+                }
+                seen.push(key);
             }
-            self.has_interfaces.insert((self.module, &name.text), found);
+            // The versions of those that take types find their own.
+            if let Some(Item::Struct(id)) = self.names[self.module].items.get(name.text.as_str()) {
+                self.structs[id.0].interfaces = found;
+            }
         }
+        self.type_arguments.clear();
+    }
+
+    /// The interface that a type as written names, also if the types it takes are not known,
+    /// by its module and name.
+    fn interface_written(
+        &self,
+        written: &ast::TypeRef,
+    ) -> Option<(OwnerKey<'a>, &'a ast::Interface)> {
+        let (module, declaration) = match self.item_written(written)? {
+            Item::Interface(id) => {
+                let found = &self.interfaces[id.0];
+                (found.module, found.declaration)
+            }
+            Item::Template(id) => match self.templates[id.0].declaration {
+                Declaration::Interface(declaration) => (self.templates[id.0].module, declaration),
+                _ => return None,
+            },
+            _ => return None,
+        };
+        Some(((module, &declaration.name.text), declaration))
     }
 
     /// Checks that the structs and enums of a module have the methods of their interfaces.
     pub(super) fn check_interfaces(&mut self, module: &'a Module) {
-        for (name, written) in declarations(module) {
+        for (name, types, written) in declarations(module) {
             let owner = (self.module, name.text.as_str());
-            let found = self.has_interfaces.get(&owner).cloned().unwrap_or_default();
-            let own_type = match self.names[self.module].items.get(name.text.as_str()) {
-                Some(Item::Struct(id)) => Some(self.struct_type(*id)),
-                _ => None,
-            };
-            for id in found {
-                let span = self.interfaces[id.0].declaration.name.text.as_str();
-                let written = written.iter().find(|ty| ty.name.text == span);
-                let written = written.map_or(name, |ty| &ty.name);
-                let interface = self.interfaces[id.0].declaration;
+            for written in written {
+                let taken = types.iter().map(|name| (name.text.as_str(), None));
+                self.type_arguments = taken.collect();
+                let found = self.interface_written(written);
+                self.type_arguments.clear();
+                let Some((key, interface)) = found else {
+                    continue;
+                };
                 for wanted in &interface.methods {
-                    let ty = Type::Interface(id);
-                    if wanted.name.text == DROP {
+                    let text = &wanted.name.text;
+                    if text == DROP {
                         // Reported where the interface is.
                         continue;
                     }
-                    let Some(Item::Function(function)) = self.method_of(ty, &wanted.name.text)
-                    else {
+                    let Some(function) = self.method_by_name(key, text) else {
                         continue;
                     };
-                    let method = match own_type {
-                        Some(ty) => self.method_of(ty, &wanted.name.text),
-                        None => {
-                            let methods = self.methods.get(&owner);
-                            methods.and_then(|all| all.get(wanted.name.text.as_str()).copied())
-                        }
-                    };
+                    let method = self.method_by_name(owner, text);
                     let method = method.filter(|method| self.function_of(*method).takes_self());
                     if let Some(method) = method {
+                        let function = self.exact_method(owner, key, function);
                         self.compare_methods(method, function, &interface.name.text);
                     } else {
                         let (own, method) = (&name.text, &wanted.name.text);
-                        let interface = &written.text;
+                        let interface = &written.name.text;
                         let message =
                             format!("`{own}` has no method `{method}`, which `{interface}` needs");
-                        self.error(written.span, message);
+                        let mut error = Diagnostic::error(written.name.span, message);
+                        let mut classes = module.program.structs.iter();
+                        if classes.any(|class| class.is_abstract && class.name.span == name.span) {
+                            let help = format!(
+                                "write it, or leave it to others as `abstract fn {method}`"
+                            );
+                            error = error.with_help(help);
+                        }
+                        self.diagnostics.push(error);
                     }
                 }
             }
         }
     }
 
+    /// The method of an interface with the types that `owner` names it with, if they are known.
+    fn exact_method(&mut self, owner: OwnerKey<'a>, interface: OwnerKey, method: Item) -> Item {
+        let (Item::Generic(generic), Some(Item::Struct(id))) =
+            (method, self.names[owner.0].items.get(owner.1))
+        else {
+            return method;
+        };
+        let mut found = self.structs[id.0].interfaces.iter();
+        let found = found.find(|id| self.owner_of(Type::Interface(**id)) == Some(interface));
+        let Some(types) = found.map(|id| self.interfaces[id.0].arguments.clone()) else {
+            return method;
+        };
+        let span = self.function_of(method).name.span;
+        let version = self.version(generic, types, Vec::new(), span);
+        version.map_or(method, Item::Function)
+    }
+
     /// Checks that a method can stand for the one of an interface.
-    pub(super) fn compare_methods(&mut self, method: Item, wanted: FunctionId, interface: &str) {
+    pub(super) fn compare_methods(&mut self, method: Item, wanted: Item, interface: &str) {
         let (body, signature) = match method {
             Item::Function(id) => (self.bodies[id.0], self.signatures[id.0].clone()),
             Item::Generic(id) => {
@@ -165,8 +259,12 @@ impl<'a> Checker<'a> {
         };
         let function = body.function;
         let name = &function.name.text;
-        let expected = self.signatures[wanted.0].clone();
-        let declared = self.bodies[wanted.0].function;
+        let expected = match wanted {
+            Item::Function(id) => self.signatures[id.0].clone(),
+            Item::Generic(id) => self.generics[id.0].signature.clone(),
+            _ => unreachable!("methods are functions"),
+        };
+        let declared = self.function_of(wanted);
         let own_types = function.types.len() - self.owner_types(function);
         if own_types > 0 || function.is_unsafe {
             let what = if function.is_unsafe {
@@ -213,13 +311,13 @@ impl<'a> Checker<'a> {
     }
 
     /// How many of the types that a method takes are those of its struct.
-    fn owner_types(&self, method: &ast::Function) -> usize {
+    pub(super) fn owner_types(&self, method: &ast::Function) -> usize {
         let ty = method.params.first().and_then(|param| param.ty.as_ref());
         ty.map_or(0, |ty| ty.args.len())
     }
 
-    fn is_level_high(&self, function: FunctionId) -> bool {
-        let module = self.bodies[function.0].module;
+    fn is_level_high(&self, function: Item) -> bool {
+        let module = self.module_of(function);
         self.modules[module].program.level == ast::Level::High
     }
 
@@ -249,10 +347,9 @@ impl<'a> Checker<'a> {
         }
         match wanted {
             Type::Any => !matches!(ty, Type::Any | Type::Void),
-            Type::Interface(id) => match (ty, self.owner_of(ty)) {
-                (Type::Struct(_) | Type::Class(_), Some(owner)) => {
-                    let found = self.has_interfaces.get(&owner);
-                    found.is_some_and(|found| found.contains(&id))
+            Type::Interface(id) => match ty {
+                Type::Struct(own) | Type::Class(own) => {
+                    self.structs[own.0].interfaces.contains(&id)
                 }
                 _ => false,
             },
@@ -262,7 +359,7 @@ impl<'a> Checker<'a> {
 
     /// How to give a struct or enum an interface.
     pub(super) fn lacks_interface(&self, interface: InterfaceId, ty: Type) -> String {
-        let interface = &self.interfaces[interface.0].declaration.name.text;
+        let interface = self.show(Type::Interface(interface));
         let (Type::Struct(id) | Type::Class(id)) = ty else {
             unreachable!("only structs and enums have interfaces");
         };
@@ -331,12 +428,12 @@ impl<'a> Checker<'a> {
     pub(super) fn call_own(
         &mut self,
         ty: Type,
-        wanted: &ast::Function,
+        wanted_function: &ast::Function,
         params: &[Type],
         result: Type,
     ) -> Option<hir::Expr> {
-        let span = wanted.name.span;
-        let name = &wanted.name.text;
+        let span = wanted_function.name.span;
+        let name = &wanted_function.name.text;
         let id = match self.method_of(ty, name)? {
             Item::Function(id) => id,
             Item::Generic(id) => {
@@ -347,10 +444,7 @@ impl<'a> Checker<'a> {
                 let left_out = function.params.iter().zip(params);
                 let left_out = left_out.filter(|(param, _)| param.ty.is_none());
                 let left_out = left_out.map(|(_, ty)| *ty).collect();
-                let (Type::Struct(owner) | Type::Class(owner)) = ty else {
-                    return None;
-                };
-                let arguments = self.structs[owner.0].arguments.clone();
+                let arguments = self.types_of(self.declaring(ty, Item::Generic(id)));
                 if arguments.len() != function.types.len() {
                     return None;
                 }
@@ -361,7 +455,10 @@ impl<'a> Checker<'a> {
         let method = self.bodies[id.0].function;
         let found = self.result_of(id, name, span)?;
         if found != result {
-            let interface = wanted.owner.as_ref().map_or("", |owner| &owner.text);
+            let interface = wanted_function
+                .owner
+                .as_ref()
+                .map_or("", |owner| &owner.text);
             let module = std::mem::replace(&mut self.module, self.bodies[id.0].module);
             let (own, wanted) = (self.show(found), self.show(result));
             let message = format!("`{name}` gives `{own}`, but `{wanted}` in `{interface}`");
@@ -375,6 +472,24 @@ impl<'a> Checker<'a> {
         }
         // The one it inherits takes an object of the class it is from.
         let own = self.signatures[id.0].params.first().copied().flatten()?;
+        let types = self.signatures[id.0].params.clone();
+        for (index, (own, wanted)) in types.into_iter().zip(params).enumerate().skip(1) {
+            if own? != *wanted {
+                let interface = wanted_function
+                    .owner
+                    .as_ref()
+                    .map_or("", |owner| &owner.text);
+                let param = &method.params[index];
+                let place = param.ty.as_ref().map_or(param.name.span, |ty| ty.name.span);
+                let module = std::mem::replace(&mut self.module, self.bodies[id.0].module);
+                let (own, wanted) = (self.show(own?), self.show(*wanted));
+                let module = std::mem::replace(&mut self.module, module);
+                let name = &param.name.text;
+                let message = format!("`{name}` is `{own}` here, but `{wanted}` in `{interface}`");
+                self.report_once(module, Diagnostic::error(place, message));
+                return None;
+            }
+        }
         let args = params.iter().enumerate().map(|(index, param)| {
             if index == 0 {
                 self.unboxed(LocalId(0), params[0], own, span)
@@ -424,11 +539,13 @@ pub(super) fn answer(call: hir::Expr) -> Vec<Stmt> {
     }
 }
 
-/// The structs and enums of a module, with the interfaces they name.
-fn declarations(module: &Module) -> impl Iterator<Item = (&ast::Name, &[ast::TypeRef])> {
+/// The structs and enums of a module, with the types they take and the interfaces they name.
+fn declarations(
+    module: &Module,
+) -> impl Iterator<Item = (&ast::Name, &[ast::Name], &[ast::TypeRef])> {
     let program = &module.program;
     let structs = program.structs.iter();
-    let structs = structs.map(|found| (&found.name, found.interfaces.as_slice()));
+    let structs = structs.map(|found| (&found.name, &found.types[..], &found.interfaces[..]));
     let enums = program.enums.iter();
-    structs.chain(enums.map(|found| (&found.name, found.interfaces.as_slice())))
+    structs.chain(enums.map(|found| (&found.name, &found.types[..], &found.interfaces[..])))
 }

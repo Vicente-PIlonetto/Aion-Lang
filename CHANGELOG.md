@@ -21,6 +21,9 @@
   They are compared and sorted by their first value, then the next (ADR 0043).
 - `for (a, b) in pairs`, `for i, (a, b) in enumerate(pairs)`, and in high-level files `for a, b, c in items`.
 - `enumerate`, `zip` and `ages.items()` give lists of tuples, and lists have `index` and `count`, in high-level files.
+- Classes that take types can extend others and be `abstract`, as in `class Stack[T](Container[T])`. Interfaces
+  can take types, as in `interface Comparable[T]` (ADR 0044).
+- `fn largest[T: Comparable[T]](items: list[T])` says what a type has to be. `+` asks for several interfaces.
 - `while true` without a `break` needs no `return` after it.
 - `examples/algorithms`: sorting, graphs, trees, text, dynamic programming and more, all tested.
 - `fn init(self, ...)` of a class gives a new object its values, as in `Account("ana")`. The compiler makes sure

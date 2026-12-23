@@ -485,7 +485,7 @@ impl<'a> Checker<'a> {
                 let types: Vec<_> = types.collect();
                 let detail = format!("{noun} {name}[{}]", types.join(", "));
                 let item = Completion::new(name, noun, detail);
-                return if noun != "enum" {
+                return if noun != "enum" && noun != "interface" {
                     item.called(true)
                 } else {
                     item

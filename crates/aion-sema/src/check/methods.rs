@@ -4,7 +4,7 @@
 use super::classes::DROP;
 use super::items::Item;
 use super::lists::parts;
-use super::objects::{INIT, hidden_as};
+use super::objects::{INIT, OwnerKey, hidden_as};
 use super::{Checker, Type};
 use crate::hir;
 use aion_ast as ast;
@@ -45,9 +45,42 @@ impl<'a> Checker<'a> {
     }
 
     pub(super) fn method_of(&self, ty: Type, name: &str) -> Option<Item> {
-        let methods = self.methods.get(&self.owner_of(ty)?);
-        let own = methods.and_then(|methods| methods.get(name).copied());
-        own.or_else(|| self.method_of(self.base_of(ty)?, name))
+        self.method_by_name(self.owner_of(ty)?, name)
+    }
+
+    /// The method that a type has, by its module and name. It can be of a class it extends.
+    pub(super) fn method_by_name(&self, owner: OwnerKey<'a>, name: &str) -> Option<Item> {
+        let mut current = Some(owner);
+        while let Some(owner) = current {
+            let methods = self.methods.get(&owner);
+            if let Some(item) = methods.and_then(|methods| methods.get(name)) {
+                return Some(*item);
+            }
+            current = self.base_key(owner);
+        }
+        None
+    }
+
+    /// The type that declares a method which `ty` has: itself or a class it extends.
+    pub(super) fn declaring(&self, ty: Type, method: Item) -> Type {
+        let declarer = self.declarer(method);
+        let mut current = ty;
+        while self.owner_of(current) != Some(declarer) {
+            let Some(base) = self.base_of(current) else {
+                return ty;
+            };
+            current = base;
+        }
+        current
+    }
+
+    /// The types that a version of a struct, enum or class is for.
+    pub(super) fn types_of(&self, ty: Type) -> Vec<Type> {
+        match ty {
+            Type::Struct(id) | Type::Class(id) => self.structs[id.0].arguments.clone(),
+            Type::Interface(id) => self.interfaces[id.0].arguments.clone(),
+            _ => Vec::new(),
+        }
     }
 
     /// Checks a call of a method that the program declares. The outer `None` means that
@@ -176,8 +209,8 @@ impl<'a> Checker<'a> {
         let mut called = self.call_item(item, text, &all, span, wanted);
         if let (Some((hir::ExprKind::Call(id, _), _)), false) = (&mut called, is_super) {
             // The object can be of a class that has its own.
-            if let Some(chooser) = self.replaced.get(id) {
-                *id = *chooser;
+            if let Some(chooser) = self.chooser_of(owner, item, *id) {
+                *id = chooser;
             }
         }
         self.receivers.truncate(waiting);

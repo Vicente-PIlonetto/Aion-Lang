@@ -107,6 +107,15 @@ pub enum Access {
     Private,
 }
 
+/// What a type that something takes has to be, as in `T: Named`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Bound {
+    /// The name of the type it takes.
+    pub name: Name,
+    /// An interface that it has, or a class that it is or extends.
+    pub wanted: TypeRef,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Function {
     /// Whether other files may use it.
@@ -123,6 +132,8 @@ pub struct Function {
     pub name: Name,
     /// The names of the types it takes, as in `fn first[T]`. The library writes `<T>`.
     pub types: Vec<Name>,
+    /// What those have to be. The ones of its struct are not here.
+    pub bounds: Vec<Bound>,
     pub params: Vec<Param>,
     /// The type after `->`, if written.
     pub result: Option<TypeRef>,
@@ -181,6 +192,9 @@ pub struct Interface {
     /// Whether other files may use it.
     pub is_public: bool,
     pub name: Name,
+    /// The names of the types it takes, as in `interface Comparable[T]`.
+    pub types: Vec<Name>,
+    pub bounds: Vec<Bound>,
     /// Their bodies are empty and mean nothing. Each takes `self`, as a value of the
     /// interface.
     pub methods: Vec<Function>,
@@ -197,6 +211,7 @@ pub struct Struct {
     pub name: Name,
     /// The names of the types it takes, as in `struct Box[T]`.
     pub types: Vec<Name>,
+    pub bounds: Vec<Bound>,
     /// The interfaces whose methods it says it has. For a class, also the one it extends.
     pub interfaces: Vec<TypeRef>,
     pub fields: Vec<Field>,
@@ -229,6 +244,7 @@ pub struct Enum {
     pub name: Name,
     /// The names of the types it takes, as in `enum Maybe[T]`.
     pub types: Vec<Name>,
+    pub bounds: Vec<Bound>,
     /// The interfaces whose methods it says it has.
     pub interfaces: Vec<TypeRef>,
     pub variants: Vec<Variant>,

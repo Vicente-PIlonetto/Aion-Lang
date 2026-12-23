@@ -4,10 +4,12 @@
 
 use std::collections::HashMap;
 
+use super::classes::Base;
+use super::interfaces::Interface;
 use super::items::{Item, Size, Struct};
-use super::objects::INIT;
+use super::objects::{INIT, NOWHERE};
 use super::{Checker, literal_type};
-use crate::hir::{self, StructId, Type};
+use crate::hir::{self, InterfaceId, StructId, Type};
 use aion_ast as ast;
 use aion_diagnostics::{Diagnostic, Span};
 
@@ -17,6 +19,9 @@ const MAX_VERSIONS: usize = 1000;
 /// How many names of types a type can have in it, for the same reason.
 const MAX_NAMES: usize = 1000;
 
+/// How many versions can wait for the bounds of others to be checked, for the same reason.
+const MAX_BOUNDS: usize = 50;
+
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub(super) struct TemplateId(pub usize);
 
@@ -24,6 +29,7 @@ pub(super) struct TemplateId(pub usize);
 pub(super) enum Declaration<'a> {
     Struct(&'a ast::Struct),
     Enum(&'a ast::Enum),
+    Interface(&'a ast::Interface),
 }
 
 impl<'a> Declaration<'a> {
@@ -31,6 +37,7 @@ impl<'a> Declaration<'a> {
         match self {
             Self::Struct(declaration) => &declaration.name,
             Self::Enum(declaration) => &declaration.name,
+            Self::Interface(declaration) => &declaration.name,
         }
     }
 
@@ -38,6 +45,15 @@ impl<'a> Declaration<'a> {
         match self {
             Self::Struct(declaration) => &declaration.types,
             Self::Enum(declaration) => &declaration.types,
+            Self::Interface(declaration) => &declaration.types,
+        }
+    }
+
+    pub fn bounds(self) -> &'a [ast::Bound] {
+        match self {
+            Self::Struct(declaration) => &declaration.bounds,
+            Self::Enum(declaration) => &declaration.bounds,
+            Self::Interface(declaration) => &declaration.bounds,
         }
     }
 
@@ -45,7 +61,12 @@ impl<'a> Declaration<'a> {
         match self {
             Self::Struct(declaration) => declaration.is_public,
             Self::Enum(declaration) => declaration.is_public,
+            Self::Interface(declaration) => declaration.is_public,
         }
+    }
+
+    pub fn is_abstract(self) -> bool {
+        matches!(self, Self::Struct(declaration) if declaration.is_abstract)
     }
 
     pub fn noun(self) -> &'static str {
@@ -53,6 +74,7 @@ impl<'a> Declaration<'a> {
             Self::Struct(declaration) if declaration.is_class => "class",
             Self::Struct(_) => "struct",
             Self::Enum(_) => "enum",
+            Self::Interface(_) => "interface",
         }
     }
 }
@@ -60,7 +82,7 @@ impl<'a> Declaration<'a> {
 pub(super) struct Template<'a> {
     pub module: usize,
     pub declaration: Declaration<'a>,
-    versions: HashMap<Vec<Type>, StructId>,
+    versions: HashMap<Vec<Type>, Type>,
     has_too_many: bool,
 }
 
@@ -74,13 +96,30 @@ pub(super) struct Inferred {
     pub values: Vec<Option<hir::Expr>>,
 }
 
+/// The type of a value of a call, as written.
+#[derive(Clone)]
+pub(super) struct Param<'a> {
+    pub written: &'a ast::TypeRef,
+    /// The classes that lead to the one where it is written, if it is inherited.
+    pub path: Vec<Base<'a>>,
+}
+
+impl<'a> From<&'a ast::TypeRef> for Param<'a> {
+    fn from(written: &'a ast::TypeRef) -> Self {
+        Self {
+            written,
+            path: Vec::new(),
+        }
+    }
+}
+
 /// Something that takes types, for a call that leaves them out.
 pub(super) struct Taker<'a, 'w> {
     pub module: usize,
     pub name: &'w str,
     pub types: &'a [ast::Name],
     /// The type of each value of the call, `None` if it is left out.
-    pub params: Vec<Option<&'a ast::TypeRef>>,
+    pub params: Vec<Option<Param<'a>>>,
     /// The types that are known, if any.
     pub given: Vec<Option<Type>>,
     /// Those that the place of the call calls for. They only decide what the values do not.
@@ -125,7 +164,9 @@ impl<'a> Checker<'a> {
             match declaration {
                 Declaration::Struct(declaration) => drop(self.fields(declaration)),
                 Declaration::Enum(declaration) => drop(self.variants(declaration)),
+                Declaration::Interface(_) => {}
             }
+            self.check_bounds(declaration.bounds());
             self.type_arguments.clear();
             let errors = self.diagnostics.drain(..);
             self.reported.extend(errors.map(|error| (module, error)));
@@ -139,9 +180,13 @@ impl<'a> Checker<'a> {
         types: Vec<Type>,
         span: Span,
     ) -> Option<Type> {
+        if self.has_fields {
+            // Also for a version that exists, as the bound itself can have made it.
+            self.fits_bounds(id, &types, span)?;
+        }
         let template = &self.templates[id.0];
         if let Some(&version) = template.versions.get(&types) {
-            return Some(self.struct_type(version));
+            return Some(version);
         }
         let weight = types
             .iter()
@@ -157,6 +202,22 @@ impl<'a> Checker<'a> {
             }
             return None;
         }
+        if !self.has_fields {
+            let waiting = (self.module, span, id, types.clone());
+            self.unchecked_bounds.push(waiting);
+        }
+        let template = &self.templates[id.0];
+        if let Declaration::Interface(declaration) = template.declaration {
+            let version = Type::Interface(InterfaceId(self.interfaces.len()));
+            self.interfaces.push(Interface {
+                module: template.module,
+                declaration,
+                arguments: types.clone(),
+                weight,
+            });
+            self.templates[id.0].versions.insert(types, version);
+            return Some(version);
+        }
         let version = StructId(self.structs.len());
         self.structs.push(Struct {
             module: template.module,
@@ -166,20 +227,122 @@ impl<'a> Checker<'a> {
             variants: matches!(template.declaration, Declaration::Enum(_)).then(Vec::new),
             size: Size::Unknown,
             is_class: template.declaration.noun() == "class",
-            is_abstract: false,
+            is_abstract: template.declaration.is_abstract(),
             base: None,
+            has_inherited: false,
+            interfaces: Vec::new(),
             drops: Vec::new(),
             template: Some(id),
             arguments: types.clone(),
             weight,
         });
-        self.templates[id.0].versions.insert(types, version);
+        let ty = self.struct_type(version);
+        self.templates[id.0].versions.insert(types, ty);
         self.unresolved.push(version);
         // Until all items are declared, and while others are resolved, it has to wait.
         if self.has_fields {
             self.finish_structs();
         }
-        Some(self.struct_type(version))
+        Some(ty)
+    }
+
+    /// Checks what the types that something takes have to be, as far as they are known.
+    pub(super) fn check_bounds(&mut self, bounds: &'a [ast::Bound]) {
+        for bound in bounds {
+            let written = &bound.wanted;
+            let found = self.resolve_type(written);
+            let is_template = self
+                .item_written(written)
+                .is_some_and(|item| self.is_interface(item) || self.class_named(written).is_some());
+            if matches!(found, Some(Type::Interface(_) | Type::Class(_)))
+                || found.is_none() && is_template
+            {
+                continue;
+            }
+            let name = &written.name.text;
+            let is_taken = self.type_arguments.iter().any(|(other, _)| other == name);
+            if found.is_some() || is_taken {
+                let message = format!("`{}` has to be an interface or a class here", written);
+                self.diagnostics.push(
+                    Diagnostic::error(written.name.span, message)
+                        .with_help("name what the type has to have, as in `[T: Named]`"),
+                );
+            }
+        }
+    }
+
+    /// Whether the types for a version of a template are what it asks for. Reports it if not.
+    fn fits_bounds(&mut self, id: TemplateId, types: &[Type], span: Span) -> Option<()> {
+        let Template {
+            module,
+            declaration,
+            ..
+        } = self.templates[id.0];
+        let version = (id, types.to_vec());
+        if declaration.bounds().is_empty() || self.open_bounds.contains(&version) {
+            return Some(());
+        }
+        if self.open_bounds.len() == MAX_BOUNDS {
+            let name = &declaration.name().text;
+            let message = format!("the types that `{name}` takes need others without end");
+            let error = Diagnostic::error(declaration.bounds()[0].wanted.name.span, message);
+            self.report_once(module, error);
+            return None;
+        }
+        self.open_bounds.push(version);
+        let name = &declaration.name().text;
+        let names = declaration.types();
+        let found = self.have_bounds(module, name, names, declaration.bounds(), types, span);
+        self.open_bounds.pop();
+        found
+    }
+
+    /// The same for anything that takes types.
+    pub(super) fn have_bounds(
+        &mut self,
+        module: usize,
+        name: &str,
+        names: &'a [ast::Name],
+        bounds: &'a [ast::Bound],
+        types: &[Type],
+        span: Span,
+    ) -> Option<()> {
+        for bound in bounds {
+            let known = names.iter().zip(types);
+            let known = known.map(|(name, ty)| (name.text.as_str(), Some(*ty)));
+            let known: Arguments = known.collect();
+            let mut given = names.iter().zip(types);
+            let given = given.find(|(name, _)| name.text == bound.name.text);
+            // What is wrong was reported where it is declared.
+            let (_, &ty) = given?;
+            let wanted = self.type_in(module, known, &bound.wanted)?;
+            if ty == wanted || self.fits_in(ty, wanted) {
+                continue;
+            }
+            let (own, wanted_name) = (self.show(ty), self.show(wanted));
+            let taken = &bound.name.text;
+            let error = if let Type::Interface(interface) = wanted {
+                let message = format!(
+                    "`{own}` does not have the interface `{wanted_name}`, which `{taken}` of `{name}` needs"
+                );
+                let error = Diagnostic::error(span, message);
+                match ty {
+                    Type::Struct(id) if self.structs[id.0].is_tuple() => error,
+                    Type::Struct(_) | Type::Class(_) => {
+                        error.with_help(self.lacks_interface(interface, ty))
+                    }
+                    _ => error,
+                }
+            } else {
+                let message = format!(
+                    "`{own}` does not extend the class `{wanted_name}`, which `{taken}` of `{name}` needs"
+                );
+                Diagnostic::error(span, message)
+            };
+            self.diagnostics.push(error);
+            return None;
+        }
+        Some(())
     }
 
     /// How many names of types a type has in it.
@@ -188,6 +351,7 @@ impl<'a> Checker<'a> {
             Type::Struct(id) | Type::Class(id) | Type::Optional(id) => {
                 return self.structs[id.0].weight;
             }
+            Type::Interface(id) => return self.interfaces[id.0].weight,
             Type::Map(id) => self.maps[id.0].1,
             Type::List(id) => self.lists[id.0],
             Type::Pointer(id) => self.pointers[id.0],
@@ -223,22 +387,33 @@ impl<'a> Checker<'a> {
             match declaration {
                 Declaration::Struct(declaration) => {
                     self.structs[id.0].fields = self.fields(declaration);
+                    self.extend_version(id, &declaration.interfaces);
                 }
                 Declaration::Enum(declaration) => {
                     let (fields, variants) = self.variants(declaration);
                     self.structs[id.0].fields = fields;
                     self.structs[id.0].variants = Some(variants);
+                    self.extend_version(id, &declaration.interfaces);
                 }
+                Declaration::Interface(_) => {}
             }
             for error in std::mem::take(&mut self.diagnostics) {
                 self.report_in_struct(id, error);
             }
         }
         self.type_arguments.clear();
+        self.inherit_fields();
         for index in 0..self.structs.len() {
             self.size_of(StructId(index), 0);
         }
         self.has_fields = true;
+        for (module, span, id, types) in std::mem::take(&mut self.unchecked_bounds) {
+            self.module = module;
+            self.fits_bounds(id, &types, span);
+            for error in std::mem::take(&mut self.diagnostics) {
+                self.report_once(module, error);
+            }
+        }
         for (module, span, ty) in std::mem::take(&mut self.unchecked_pointers) {
             self.module = module;
             self.check_pointee(ty, span);
@@ -379,15 +554,14 @@ impl<'a> Checker<'a> {
                 if is_late[index] != late {
                     continue;
                 }
-                let written = params.get(index).copied().flatten();
-                let wanted = written.and_then(|written| {
+                let param = params.get(index).and_then(Option::as_ref);
+                let wanted = param.and_then(|param| {
                     let known = found.iter().zip(&hints).map(|(ty, hint)| ty.or(*hint));
-                    let names = types.iter().map(|name| name.text.as_str());
-                    self.type_in(module, names.zip(known).collect(), written)
+                    self.type_of_param(module, types, known.collect(), param)
                 });
                 let value = self.expr(arg, wanted);
-                if let (Some(written), Some(value)) = (written, &value) {
-                    self.unify(types, written, written.pointers, value.ty, &mut found);
+                if let (Some(param), Some(value)) = (param, &value) {
+                    self.learn(types, &param.path, param.written, value.ty, &mut found);
                 }
                 values[index] = value;
             }
@@ -414,6 +588,51 @@ impl<'a> Checker<'a> {
         }
         let types = found.into_iter().collect::<Option<Vec<_>>>()?;
         Some(Inferred { types, values })
+    }
+
+    /// The type of a value of a call, with what is known about the types it takes.
+    fn type_of_param(
+        &mut self,
+        mut module: usize,
+        types: &'a [ast::Name],
+        mut known: Vec<Option<Type>>,
+        param: &Param<'a>,
+    ) -> Option<Type> {
+        let arguments = |types: &'a [ast::Name], known: Vec<Option<Type>>| {
+            let names = types.iter().map(|name| name.text.as_str());
+            names.zip(known).collect::<Arguments>()
+        };
+        let mut names = types;
+        for base in &param.path {
+            let given = base.written.args.iter();
+            known = given
+                .map(|written| self.type_in(module, arguments(names, known.clone()), written))
+                .collect();
+            (module, names) = (base.key.0, base.types);
+        }
+        self.type_in(module, arguments(names, known), param.written)
+    }
+
+    /// Like `unify`, for a type that is written in a class which `path` leads to.
+    fn learn(
+        &self,
+        names: &[ast::Name],
+        path: &[Base],
+        written: &ast::TypeRef,
+        ty: Type,
+        found: &mut [Option<Type>],
+    ) {
+        let [base, rest @ ..] = path else {
+            self.unify(names, written, written.pointers, ty, found);
+            return;
+        };
+        let mut inner = vec![None; base.types.len()];
+        self.learn(base.types, rest, written, ty, &mut inner);
+        for (written, ty) in base.written.args.iter().zip(inner) {
+            if let Some(ty) = ty {
+                self.unify(names, written, written.pointers, ty, found);
+            }
+        }
     }
 
     /// Learns what names of types stand for, from a type as written and what it is.
@@ -469,13 +688,36 @@ impl<'a> Checker<'a> {
             (ast::Shape::Named, Type::List(id)) => {
                 (written.args.iter().collect(), vec![self.lists[id.0]])
             }
+            (ast::Shape::Named, Type::Interface(id))
+                if self.interfaces[id.0].declaration.name.text == written.name.text =>
+            {
+                let types = self.interfaces[id.0].arguments.clone();
+                (written.args.iter().collect(), types)
+            }
             (ast::Shape::Named, Type::Map(id)) => {
                 let (key, value) = self.maps[id.0];
                 (written.args.iter().collect(), vec![key, value])
             }
-            (ast::Shape::Named, Type::Struct(id) | Type::Class(id) | Type::Optional(id))
-                if self.structs[id.0].name.text == written.name.text =>
-            {
+            (ast::Shape::Named, Type::Struct(id) | Type::Class(id) | Type::Optional(id)) => {
+                // An object also is one of the classes that its own extends.
+                let mut current = Some(id);
+                while let Some(id) = current {
+                    if self.structs[id.0].name.text == written.name.text {
+                        break;
+                    }
+                    for interface in &self.structs[id.0].interfaces {
+                        let one = &self.interfaces[interface.0];
+                        if one.declaration.name.text == written.name.text {
+                            let ty = Type::Interface(*interface);
+                            self.unify(names, written, pointers, ty, found);
+                            return;
+                        }
+                    }
+                    current = self.structs[id.0].base;
+                }
+                let Some(id) = current else {
+                    return;
+                };
                 let types = self.structs[id.0].arguments.clone();
                 (written.args.iter().collect(), types)
             }
@@ -523,11 +765,20 @@ impl<'a> Checker<'a> {
                 self.needs_variant(shown, example, args, span);
                 return None;
             }
+            Declaration::Interface(_) => {
+                self.not_a_value(shown, args, span);
+                return None;
+            }
         };
         let owner = (module, shown.as_str());
-        let init = self.methods.get(&owner).and_then(|found| found.get(INIT));
-        if let Some(function) = init.map(|init| self.function_of(*init)) {
-            if function.types.len() != declaration.types.len()
+        let is_class = declaration.is_class;
+        if let Some(init) = self.method_by_name(owner, INIT).filter(|_| is_class) {
+            let function = self.function_of(init);
+            let path = self.path_to(owner, self.declarer(init));
+            let taken = path
+                .last()
+                .map_or(&declaration.types[..], |base| base.types);
+            if function.types.len() != taken.len()
                 || !function.takes_self()
                 || !self.fits_method(function, shown, args, span)
                 || args.iter().any(|arg| arg.name.is_some())
@@ -541,34 +792,52 @@ impl<'a> Checker<'a> {
             return self.construct_inferred(
                 id,
                 &declaration.types,
-                params.map(|param| param.ty.as_ref()).collect(),
+                params
+                    .map(|param| {
+                        let written = param.ty.as_ref()?;
+                        let path = path.clone();
+                        Some(Param { written, path })
+                    })
+                    .collect(),
                 args,
                 span,
             );
         }
+        // Those of the classes that it extends come first.
+        let mut fields: Vec<(&ast::Field, Vec<Base>)> = Vec::new();
+        let mut path = self.path_to(owner, NOWHERE);
+        while let Some(base) = path.last() {
+            let inherited = base.fields.iter().map(|field| (field, path.clone()));
+            fields.extend(inherited);
+            path.pop();
+        }
+        fields.extend(declaration.fields.iter().map(|field| (field, Vec::new())));
         let mut params = Vec::new();
         for arg in args {
             let Some(name) = &arg.name else {
-                let first = declaration.fields.first();
-                let example = first.map_or("name", |field| &field.name.text);
+                let first = fields.first();
+                let example = first.map_or("name", |(field, _)| &field.name.text);
                 self.needs_field_name(shown, example, arg.value.span);
                 self.unused_arguments(args);
                 return None;
             };
-            let field = declaration.fields.iter().find(|f| f.name.text == name.text);
+            let field = fields.iter().find(|(f, _)| f.name.text == name.text);
             if field.is_none() {
                 self.no_field(self.templates[id.0].declaration.noun(), shown, name);
             }
-            params.push(field.map(|field| &field.ty));
+            params.push(field.map(|(field, path)| Param {
+                written: &field.ty,
+                path: path.clone(),
+            }));
         }
-        let missing = declaration.fields.iter().filter(|field| {
+        let missing = fields.iter().filter(|(field, _)| {
             let mut names = args.iter().filter_map(|arg| arg.name.as_ref());
             !names.any(|name| name.text == field.name.text)
                 && field.default.is_none()
                 && !field.ty.is_optional
         });
-        let missing: Vec<_> = missing.map(|field| field.name.text.as_str()).collect();
-        let is_unknown = params.contains(&None);
+        let missing: Vec<_> = missing.map(|(field, _)| field.name.text.as_str()).collect();
+        let is_unknown = params.iter().any(Option::is_none);
         if !missing.is_empty() || is_unknown {
             if !is_unknown {
                 self.missing_fields(shown, &missing, span);
@@ -584,7 +853,7 @@ impl<'a> Checker<'a> {
         &mut self,
         id: TemplateId,
         types: &'a [ast::Name],
-        params: Vec<Option<&'a ast::TypeRef>>,
+        params: Vec<Option<Param<'a>>>,
         args: &[ast::Arg],
         span: Span,
     ) -> Option<(hir::ExprKind, Type)> {
@@ -656,7 +925,11 @@ impl<'a> Checker<'a> {
             module,
             name: shown,
             types: &declaration.types,
-            params: variant.values.iter().map(|value| Some(&value.ty)).collect(),
+            params: variant
+                .values
+                .iter()
+                .map(|v| Some((&v.ty).into()))
+                .collect(),
             given: vec![None; declaration.types.len()],
             hints: vec![None; declaration.types.len()],
         };

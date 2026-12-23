@@ -42,6 +42,18 @@ wall of 12.0
 door of 8.0, open
 ```
 
+## Containers
+
+Classes that take types and extend another one, and a bound on what those types can do.
+
+```aion from=examples/containers.aion
+```
+
+```output
+["1.2", "2.0", "1.9"]
+["2.0", "1.9", "1.2"]
+```
+
 ## Guess the number
 
 A game that reads from the keyboard and survives answers that are no numbers.

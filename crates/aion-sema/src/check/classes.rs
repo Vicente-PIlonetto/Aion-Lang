@@ -2,12 +2,12 @@
 //! class. The fields of the class that another one extends come first, which lets the same
 //! code read them in objects of both.
 
-use std::collections::hash_map::Entry;
 use std::collections::{BTreeSet, HashSet};
 
 use super::interfaces::{answer, choose, never};
 use super::items::{Item, Signature};
-use super::objects::{INIT, hidden_as};
+use super::objects::{INIT, NOWHERE, OwnerKey, hidden_as};
+use super::templates::Arguments;
 use super::{Checker, SELF};
 use crate::hir::{self, ExprKind, FunctionId, Local, LocalId, StructId, Type};
 use aion_ast::{self as ast, Access};
@@ -15,6 +15,19 @@ use aion_diagnostics::{Diagnostic, Span};
 
 /// The method that runs before an object is freed.
 pub(super) const DROP: &str = "drop";
+
+/// The class that another one extends.
+#[derive(Clone, Copy)]
+pub(super) struct Base<'a> {
+    /// Its module and name.
+    pub key: OwnerKey<'a>,
+    /// The names of the types it takes.
+    pub types: &'a [ast::Name],
+    /// Those that it declares itself.
+    pub fields: &'a [ast::Field],
+    /// How the other class names it, with those types.
+    pub written: &'a ast::TypeRef,
+}
 
 impl<'a> Checker<'a> {
     /// The type of the values of a struct, enum or class.
@@ -52,55 +65,172 @@ impl<'a> Checker<'a> {
             .collect()
     }
 
+    /// The classes that the program declares, with their module and name.
+    pub(super) fn classes(&self) -> Vec<(OwnerKey<'a>, &'a ast::Struct)> {
+        let mut found = Vec::new();
+        for (index, module) in self.modules.iter().enumerate() {
+            for declaration in &module.program.structs {
+                let name = &declaration.name;
+                // Of two items with one name, only the first counts.
+                let is_it = match self.names[index].items.get(name.text.as_str()) {
+                    Some(Item::Struct(id)) => self.structs[id.0].name.span == name.span,
+                    Some(Item::Template(id)) => {
+                        self.templates[id.0].declaration.name().span == name.span
+                    }
+                    _ => false,
+                };
+                if declaration.is_class && is_it {
+                    found.push(((index, name.text.as_str()), declaration));
+                }
+            }
+        }
+        found
+    }
+
+    /// The struct, class, enum or interface that a type as written names, also if the types
+    /// that it takes are not known.
+    pub(super) fn item_written(&self, written: &ast::TypeRef) -> Option<Item> {
+        if written.shape != ast::Shape::Named || written.pointers > 0 || written.is_optional {
+            return None;
+        }
+        let name = written.name.text.as_str();
+        match &written.module {
+            Some(module) => {
+                let module = self.module_named(&module.text)?;
+                self.names[module].items.get(name).copied()
+            }
+            None if self.type_arguments.iter().any(|(other, _)| *other == name) => None,
+            None => self.item_named(name),
+        }
+    }
+
+    /// The class that a type as written names, also if the types it takes are not known.
+    pub(super) fn class_named(&self, written: &ast::TypeRef) -> Option<Item> {
+        let item = self.item_written(written)?;
+        let is_class = match item {
+            Item::Struct(id) => self.structs[id.0].is_class,
+            Item::Template(id) => self.templates[id.0].declaration.noun() == "class",
+            _ => false,
+        };
+        is_class.then_some(item)
+    }
+
     /// Makes a class of the current module extend another one.
-    pub(super) fn extend(&mut self, name: &ast::Name, base: StructId, written: &ast::TypeRef) {
+    pub(super) fn extend(&mut self, name: &'a ast::Name, base: Item, written: &'a ast::TypeRef) {
         let span = written.name.span;
-        let shown = self.show(Type::Class(base));
-        let id = match self.names[self.module].items.get(name.text.as_str()) {
-            Some(Item::Struct(id)) if self.structs[id.0].name.span == name.span => *id,
-            Some(Item::Template(_)) => {
-                self.error(
-                    span,
-                    "a class that takes types cannot extend another one yet",
-                );
-                return;
+        let errors = self.diagnostics.len();
+        let ty = self.resolve_type(written);
+        if self.diagnostics.len() > errors {
+            return;
+        }
+        let (key, is_public) = match base {
+            Item::Struct(id) => {
+                let found = &self.structs[id.0];
+                ((found.module, found.name.text.as_str()), found.is_public)
+            }
+            Item::Template(id) => {
+                let found = &self.templates[id.0];
+                let declaration = found.declaration;
+                let name = declaration.name().text.as_str();
+                ((found.module, name), declaration.is_public())
             }
             _ => return,
         };
-        if !self.structs[id.0].is_class {
-            let noun = self.structs[id.0].noun();
-            let article = if noun == "enum" { "an" } else { "a" };
-            let message = format!("{article} {noun} cannot extend the class `{shown}`");
-            self.error(span, message);
-        } else if self.structs[base.0].template.is_some() {
-            self.error(span, "a class that takes types cannot be extended yet");
-        } else if self.descendants(id).contains(&base) {
-            self.error(span, format!("class `{}` extends itself", name.text));
-        } else {
-            if self.structs[id.0].is_public && !self.structs[base.0].is_public {
-                let message = format!("`{shown}` is not public, but `{}` is", name.text);
-                self.diagnostics.push(
-                    Diagnostic::error(span, message)
-                        .with_help(format!("declare it as `public class {shown}`")),
-                );
+        let own = (self.module, name.text.as_str());
+        let classes = self.classes();
+        let declaration = |key| classes.iter().find(|(own, _)| *own == key);
+        let Some((_, declared)) = declaration(key) else {
+            return;
+        };
+        let shown = key.1;
+        let Some((_, declaration)) = declaration(own).filter(|(_, own)| own.name.span == name.span)
+        else {
+            let noun = match self.names[self.module].items.get(name.text.as_str()) {
+                Some(Item::Struct(id)) => self.structs[id.0].noun(),
+                Some(Item::Template(id)) => self.templates[id.0].declaration.noun(),
+                _ => return,
+            };
+            if noun != "class" {
+                let article = if noun == "enum" { "an" } else { "a" };
+                let message = format!("{article} {noun} cannot extend the class `{shown}`");
+                self.error(span, message);
             }
+            return;
+        };
+        let mut current = Some(key);
+        while let Some(class) = current {
+            if class == own {
+                self.error(span, format!("class `{}` extends itself", name.text));
+                return;
+            }
+            current = self.base_key(class);
+        }
+        if declaration.is_public && !is_public {
+            let message = format!("`{shown}` is not public, but `{}` is", name.text);
+            self.diagnostics.push(
+                Diagnostic::error(span, message)
+                    .with_help(format!("declare it as `public class {shown}`")),
+            );
+        }
+        let base = Base {
+            key,
+            types: &declared.types,
+            fields: &declared.fields,
+            written,
+        };
+        self.bases.insert(own, base);
+        if let (Some(Item::Struct(id)), Some(Type::Class(base))) =
+            (self.names[self.module].items.get(own.1), ty)
+        {
             self.structs[id.0].base = Some(base);
         }
     }
 
+    /// Finds the class that a version of a type extends, and its interfaces.
+    pub(super) fn extend_version(&mut self, id: StructId, written: &'a [ast::TypeRef]) {
+        for written in written {
+            match self.resolve_type(written) {
+                Some(Type::Interface(interface)) => {
+                    self.structs[id.0].interfaces.push(interface);
+                }
+                Some(Type::Class(base)) if self.structs[id.0].is_class => {
+                    let owner = self.owner_of(Type::Class(id));
+                    // Without it, extending that one was an error.
+                    let declared = owner.and_then(|owner| self.bases.get(&owner));
+                    if declared.is_some_and(|base| std::ptr::eq(base.written, written)) {
+                        self.structs[id.0].base = Some(base);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// The classes that lead from one to another that it extends, or to the last.
+    pub(super) fn path_to(&self, from: OwnerKey<'a>, to: OwnerKey) -> Vec<Base<'a>> {
+        let mut path = Vec::new();
+        let mut current = from;
+        while let Some(base) = self.bases.get(&current).filter(|_| current != to) {
+            path.push(*base);
+            current = base.key;
+        }
+        path
+    }
+
     /// Puts the fields of the classes that others extend before their own.
     pub(super) fn inherit_fields(&mut self) {
-        let mut is_done = HashSet::new();
         for index in 0..self.structs.len() {
             let mut line = vec![StructId(index)];
             while let Some(base) = self.structs[line[line.len() - 1].0].base {
                 line.push(base);
             }
             for id in line.into_iter().rev() {
-                let base = self.structs[id.0].base;
-                let Some(base) = base.filter(|_| is_done.insert(id)) else {
+                let Some(base) = self.structs[id.0].base else {
                     continue;
                 };
+                if std::mem::replace(&mut self.structs[id.0].has_inherited, true) {
+                    continue;
+                }
                 let mut fields = self.structs[base.0].fields.clone();
                 let own = std::mem::take(&mut self.structs[id.0].fields);
                 let base_name = self.structs[base.0].name.text.clone();
@@ -115,7 +245,7 @@ impl<'a> Checker<'a> {
                         continue;
                     };
                     let error = Diagnostic::error(field.name.span, message);
-                    self.reported.push((field.module, error));
+                    self.report_once(field.module, error);
                 }
                 self.structs[id.0].fields = fields;
             }
@@ -126,21 +256,18 @@ impl<'a> Checker<'a> {
     /// the class of the object.
     pub(super) fn find_replaced(&mut self) {
         // Those that others extend come first, as their methods give types to the others.
-        let mut classes: Vec<_> = (0..self.structs.len()).map(StructId).collect();
-        classes.sort_by_key(|id| self.depth(*id));
-        for id in classes {
-            let Some(base) = self.structs[id.0].base else {
+        let mut classes = self.classes();
+        classes.sort_by_key(|(own, _)| self.path_to(*own, NOWHERE).len());
+        for (own, _) in classes {
+            let Some(base) = self.base_key(own) else {
                 continue;
             };
-            let Some(owner) = self.owner_of(Type::Class(id)) else {
-                continue;
-            };
-            let methods = self.methods.get(&owner).cloned().unwrap_or_default();
+            let methods = self.methods.get(&own).cloned().unwrap_or_default();
             let mut methods: Vec<_> = methods.into_iter().collect();
             methods.sort_unstable_by_key(|(name, _)| *name);
-            self.module = owner.0;
+            self.module = own.0;
             for (name, method) in methods {
-                self.replace_field(id, base, name, method);
+                self.replace_field(own, name, method);
                 if name == INIT {
                     continue;
                 }
@@ -148,19 +275,19 @@ impl<'a> Checker<'a> {
                     self.replace_function(base, name, method);
                     continue;
                 }
-                let method = self.with_types(base, name, method);
-                if let Some(methods) = self.methods.get_mut(&owner) {
+                let method = self.with_types(own, name, method);
+                if let Some(methods) = self.methods.get_mut(&own) {
                     methods.insert(name, method);
                 }
                 let mut current = Some(base);
                 while let Some(class) = current {
                     self.replace_method(class, name, method);
-                    current = self.structs[class.0].base;
+                    current = self.base_key(class);
                 }
             }
             let errors = std::mem::take(&mut self.diagnostics);
             for error in errors {
-                self.report_once(owner.0, error);
+                self.report_once(own.0, error);
             }
         }
     }
@@ -181,10 +308,8 @@ impl<'a> Checker<'a> {
             };
             let function = self.function_of(method);
             let gives = |ty: &ast::TypeRef| ty.name.text != "void";
-            let is_interface = matches!(
-                self.names[module].items.get(owner),
-                Some(Item::Interface(_))
-            );
+            let item = self.names[module].items.get(owner);
+            let is_interface = item.is_some_and(|item| self.is_interface(*item));
             let message = if is_interface {
                 "an interface cannot have a `drop`, as nothing calls it"
             } else if !is_class {
@@ -269,16 +394,36 @@ impl<'a> Checker<'a> {
         depth
     }
 
-    /// A method whose parameters without a type have those of the method it replaces.
-    fn with_types(&mut self, base: StructId, name: &str, method: Item) -> Item {
-        let Item::Generic(generic) = method else {
+    /// A method whose parameters without a type have those of the method it replaces. In a
+    /// class that takes types, each version finds them by itself.
+    fn with_types(&mut self, own: OwnerKey<'a>, name: &str, method: Item) -> Item {
+        let (Item::Generic(generic), Some(Item::Struct(id))) =
+            (method, self.names[own.0].items.get(own.1).copied())
+        else {
             return method;
         };
         let function = self.function_of(method);
-        let Some(Item::Function(replaced)) = self.method_of(Type::Class(base), name) else {
+        let Some(base) = self.base_of(self.struct_type(id)) else {
             return method;
         };
-        let params = self.signatures[replaced.0].params.clone();
+        let Some(replaced) = self.method_of(base, name) else {
+            return method;
+        };
+        let params = match replaced {
+            Item::Function(id) => self.signatures[id.0].params.clone(),
+            _ => {
+                let written = self.function_of(replaced);
+                let types = self.types_of(self.declaring(base, replaced));
+                let names = written.types.iter().map(|name| name.text.as_str());
+                let names: Arguments = names.zip(types.into_iter().map(Some)).collect();
+                let module = self.module_of(replaced);
+                let params = written.params.iter().map(|param| {
+                    let written = param.ty.as_ref()?;
+                    self.type_in(module, names.clone(), written)
+                });
+                params.collect()
+            }
+        };
         if !function.types.is_empty() || params.len() != function.params.len() {
             return method;
         }
@@ -291,23 +436,21 @@ impl<'a> Checker<'a> {
     }
 
     /// Reports a method with the name of a field that the class inherits.
-    fn replace_field(&mut self, id: StructId, base: StructId, name: &str, method: Item) {
-        let mut fields = self.structs[base.0].fields.iter();
-        if fields.any(|field| field.name.text == name) {
-            let base = self.show(Type::Class(base));
-            let span = self.function_of(method).name.span;
-            let message = format!("`{base}` already has a field `{name}`");
-            let own = self.structs[id.0].module;
-            self.reported.push((own, Diagnostic::error(span, message)));
+    fn replace_field(&mut self, own: OwnerKey<'a>, name: &str, method: Item) {
+        for base in self.path_to(own, NOWHERE) {
+            if base.fields.iter().any(|field| field.name.text == name) {
+                let span = self.function_of(method).name.span;
+                let message = format!("`{}` already has a field `{name}`", base.key.1);
+                self.reported
+                    .push((own.0, Diagnostic::error(span, message)));
+                return;
+            }
         }
     }
 
     /// Notes that a method stands for the one of the same name that a class declares.
-    fn replace_method(&mut self, class: StructId, name: &str, method: Item) {
-        let Some(owner) = self.owner_of(Type::Class(class)) else {
-            return;
-        };
-        let base = self.methods.get(&owner);
+    fn replace_method(&mut self, class: OwnerKey<'a>, name: &'a str, method: Item) {
+        let base = self.methods.get(&class);
         let Some(&base) = base.and_then(|methods| methods.get(name)) else {
             return;
         };
@@ -315,7 +458,7 @@ impl<'a> Checker<'a> {
             // Both run.
             return;
         }
-        let shown = self.show(Type::Class(class));
+        let shown = class.1;
         let (access, own) = (self.function_of(base).access, self.function_of(method));
         let message = if !self.function_of(base).takes_self() {
             Some(format!(
@@ -340,67 +483,87 @@ impl<'a> Checker<'a> {
             self.error(own.name.span, message);
             return;
         }
-        let Item::Function(id) = base else {
-            let span = self.function_of(method).name.span;
+        let function = self.function_of(base);
+        if matches!(base, Item::Generic(_))
+            && (function.types.len() > self.owner_types(function)
+                || function.params.iter().any(|param| param.ty.is_none()))
+        {
+            let span = own.name.span;
             let message = format!("`{name}` of `{shown}` cannot be replaced");
             self.diagnostics.push(
                 Diagnostic::error(span, message)
                     .with_help("write the types of the parameters of that one"),
             );
             return;
-        };
-        self.compare_methods(method, id, &shown);
-        if self.function_of(base).is_unsafe {
-            let span = self.function_of(method).name.span;
-            self.error(span, "an `unsafe` method cannot be replaced");
         }
-        self.add_chooser(class, id);
+        self.compare_methods(method, base, shown);
+        if function.is_unsafe {
+            self.error(own.name.span, "an `unsafe` method cannot be replaced");
+        }
+        self.is_replaced.insert((class, name));
     }
 
     /// Reports a function of a class with the name of a method that it inherits.
-    fn replace_function(&mut self, base: StructId, name: &str, function: Item) {
-        let Some(found) = self.method_of(Type::Class(base), name) else {
+    fn replace_function(&mut self, base: OwnerKey<'a>, name: &str, function: Item) {
+        let Some(found) = self.method_by_name(base, name) else {
             return;
         };
         if self.function_of(found).takes_self() {
-            let shown = self.show(Type::Class(base));
+            let shown = base.1;
             let span = self.function_of(function).name.span;
             let message = format!("`{name}` is a method of `{shown}`, so here it takes `self` too");
             self.error(span, message);
         }
     }
 
-    /// Makes the functions that stand for the abstract methods, which nothing else is.
-    pub(super) fn choose_abstract(&mut self) {
-        for index in 0..self.structs.len() {
-            let Some(owner) = self.owner_of(self.struct_type(StructId(index))) else {
+    /// Makes those functions for the methods that have one version. The others get theirs
+    /// with each version.
+    pub(super) fn make_choosers(&mut self) {
+        let mut found = Vec::new();
+        for (own, _) in self.classes() {
+            let Some(Item::Struct(id)) = self.names[own.0].items.get(own.1).copied() else {
                 continue;
             };
-            let methods = self.methods.get(&owner).into_iter().flatten();
-            let mut found: Vec<_> = methods
-                .filter_map(|(_, item)| match item {
-                    Item::Function(id) if self.function_of(*item).is_abstract => Some(*id),
-                    _ => None,
-                })
-                .collect();
-            found.sort_unstable();
-            for id in found {
-                self.add_chooser(StructId(index), id);
+            for item in self.methods.get(&own).into_iter().flatten() {
+                if let Item::Function(method) = item.1 {
+                    found.push((*method, id));
+                }
             }
+        }
+        found.sort_unstable_by_key(|(method, _)| *method);
+        for (method, class) in found {
+            self.chooser_of(Type::Class(class), Item::Function(method), method);
         }
     }
 
-    fn add_chooser(&mut self, class: StructId, id: FunctionId) {
-        if let Entry::Vacant(entry) = self.replaced.entry(id) {
-            let chooser = FunctionId(self.bodies.len());
-            entry.insert(chooser);
-            self.bodies.push(self.bodies[id.0]);
-            self.signatures.push(Signature {
-                is_pending: false,
-                ..self.signatures[id.0].clone()
-            });
-            self.choosers.insert(chooser, (class, id));
+    /// The function that finds out which method to call for an object of a class, if there
+    /// can be several. `id` is the one that the class itself has.
+    pub(super) fn chooser_of(
+        &mut self,
+        ty: Type,
+        method: Item,
+        id: FunctionId,
+    ) -> Option<FunctionId> {
+        if let Some(&chooser) = self.replaced.get(&id) {
+            return Some(chooser);
         }
+        let Type::Class(class) = self.declaring(ty, method) else {
+            return None;
+        };
+        let function = self.function_of(method);
+        let place = (self.declarer(method), function.name.text.as_str());
+        if !function.is_abstract && !self.is_replaced.contains(&place) {
+            return None;
+        }
+        let chooser = FunctionId(self.bodies.len());
+        self.replaced.insert(id, chooser);
+        self.bodies.push(self.bodies[id.0]);
+        self.signatures.push(Signature {
+            is_pending: false,
+            ..self.signatures[id.0].clone()
+        });
+        self.choosers.insert(chooser, (class, id));
+        Some(chooser)
     }
 
     /// The declaration of a method.
@@ -445,12 +608,13 @@ impl<'a> Checker<'a> {
         let mut branches = Vec::new();
         for id in self.descendants(class) {
             let method = self.method_of(Type::Class(id), &function.name.text);
-            if matches!(method, Some(Item::Function(found)) if found == own)
-                || method.is_some_and(|method| self.function_of(method).is_abstract)
-            {
+            if method.is_some_and(|method| self.function_of(method).is_abstract) {
                 continue;
             }
-            if let Some(call) = self.call_own(Type::Class(id), function, &params, result) {
+            let call = self.call_own(Type::Class(id), function, &params, result);
+            if let Some(call) =
+                call.filter(|call| !matches!(call.kind, ExprKind::Call(id, _) if id == own))
+            {
                 branches.push((self.is_exactly(LocalId(0), id), answer(call)));
             }
         }
@@ -544,6 +708,15 @@ impl<'a> Checker<'a> {
 
     /// The object of the current method as one of the class that its own extends.
     pub(super) fn super_value(&mut self, span: Span) -> Option<hir::Expr> {
+        if self.scope.get(SELF).is_some_and(|own| own.local.is_none()) {
+            // Its type depends on the types that its class takes.
+            if self
+                .owner
+                .is_some_and(|owner| self.bases.contains_key(&owner))
+            {
+                return None;
+            }
+        }
         let binding = self.scope.get(SELF).and_then(|binding| binding.local);
         let base = binding.and_then(|(local, ty)| Some((local, ty, self.base_of(ty)?)));
         let Some((local, ty, base)) = base else {

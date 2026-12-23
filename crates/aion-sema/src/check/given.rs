@@ -159,9 +159,13 @@ impl<'m> Finder<'m> {
         let (Some(making), ExprKind::Call(id, args)) = (self.making, &expr.kind) else {
             return false;
         };
-        let is_object = args.first().is_some_and(|object| match &object.kind {
-            ExprKind::ToAny(object) => matches!(object.kind, ExprKind::Local(OBJECT)),
-            _ => false,
+        let is_object = args.first().is_some_and(|object| {
+            let mut found = object;
+            // Once for each class on the way to the one that has the `init`.
+            while let ExprKind::ToAny(object) = &found.kind {
+                found = object;
+            }
+            !std::ptr::eq(found, object) && matches!(found.kind, ExprKind::Local(OBJECT))
         });
         let Some(uses_whole) = is_object.then(|| (making.uses_whole)(*id)).flatten() else {
             return false;

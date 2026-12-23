@@ -4761,7 +4761,10 @@ struct B(Shape):
             "interface D:\n    fn f(self, x)",
             "the parameters of an interface need a type",
         ),
-        ("interface D[T]:\n    fn f(self)", "not supported yet"),
+        (
+            "interface D[T]:\n    fn f[U](self)",
+            "a method of an interface cannot take types",
+        ),
         ("Shape()", "`Shape` is an interface, not a value"),
         ("s: Shape = B(x: 1)\ns.x()", "`Shape` has no `x`"),
         ("s: Shape = B(x: 1)\nprintln(s.x)", "`Shape` has no fields"),
@@ -5024,10 +5027,7 @@ b = B(x: 1, y: 2)
             "a struct cannot extend the class `A`",
         ),
         ("class C(S):\n    z: int", "`S` is not an interface"),
-        (
-            "class C[T](A):\n    z: T",
-            "a class that takes types cannot extend",
-        ),
+        ("class C[T](A):\n    x: T", "`A` already has a field `x`"),
         ("b.z = 1", "class `B` has no field `z`"),
         ("b.x = 'a'", "expected `int`, found `string`"),
         (
@@ -7033,4 +7033,474 @@ fn algorithms_give_the_right_answers() {
         count += 1;
     }
     assert!(count >= 9, "only {count} programs were found");
+}
+
+#[test]
+fn classes_that_take_types_extend_others() {
+    let high = r#"levelDefine: high
+abstract class Container[T]:
+    protected items: list[T] = []
+    label: string
+
+    fn init(self, label: string):
+        self.label = label
+
+    abstract fn put(self, item: T)
+    abstract fn take(self) -> T
+
+    fn size(self) -> int:
+        return len(self.items)
+
+    fn put_all(self, items: list[T]):
+        for item in items:
+            self.put(item)
+
+    fn describe(self) -> string:
+        return "{self.label} with {self.size()}"
+
+class Stack[T](Container[T]):
+    fn put(self, item: T):
+        self.items.append(item)
+
+    fn take(self) -> T:
+        return self.items.pop()
+
+class Loud[T](Stack[T]):
+    count: int = 0
+
+    fn init(self, label: string, start: T):
+        super.init(label + "!")
+        self.put(start)
+
+    fn put(self, item: T):
+        self.count += 1
+        super.put(item)
+
+    fn drop(self):
+        println("bye {self.label}")
+
+class Words(Loud[string]):
+    fn describe(self) -> string:
+        return "words: " + super.describe()
+
+    fn put(self, item):
+        super.put(item.upper())
+
+fn drain[T](from: Container[T]) -> list[T]:
+    out: list[T] = []
+    while from.size() > 0:
+        out.append(from.take())
+    return out
+
+numbers = Stack[int]("numbers")
+numbers.put_all([1, 2, 3])
+println(numbers.describe())
+println(drain(numbers))
+
+loud = Loud("loud", 1.5)
+loud.put(2.5)
+println(loud.count, loud.describe(), drain(loud))
+
+words = Words("w", "a")
+words.put_all(["b", "c"])
+println(words.describe(), words.count)
+all: list[Container[string]] = [words, Stack[string]("plain")]
+all[1].put("z")
+for one in all:
+    println(one.describe(), drain(one))
+match all[0]:
+    Words as found:
+        println("found", found.count)
+    else:
+        println("other")
+"#;
+    assert_eq!(
+        output_without_leaks("generic_classes_extend_high", high),
+        r#"numbers with 3
+[3, 2, 1]
+2 loud! with 2 [2.5, 1.5]
+words: w! with 3 3
+words: w! with 3 ["C", "B", "A"]
+plain with 1 ["z"]
+found 3
+bye w!
+bye loud!
+"#
+    );
+    let medium = r#"levelDefine: medium
+import std.string
+
+class Box[T] {
+    value: T
+    fn T get(self) { return self.value }
+    fn void set(self, value: T) { self.value = value }
+    fn T twice(self) { self.set(self.get()); return self.get() }
+    fn Box[T] of(value: T) { return Box(value: value) }
+}
+
+class Pair[A, B](Box[A]) {
+    other: B
+    fn Pair[B, A] swap(self) { return Pair(value: self.other, other: self.value) }
+}
+
+class Counted[T](Pair[T, int]) {
+    fn T get(self) { self.other += 1; return super.get() }
+}
+
+class Named(Box[string]) {
+    name: string
+    fn void set(self, value: string) { super.set(self.name + value) }
+}
+
+class Animal {
+    name: string
+    fn string speak(self) { return "..." }
+    fn string intro(self) { return self.name + " says " + self.speak() }
+}
+
+class Echo[T](Animal) {
+    sound: T
+    fn string speak(self) { return "{self.sound}" }
+}
+
+fn T open[T](box: Box[T]) { return box.get() }
+
+fn main() {
+    let pair = Pair(value: "a", other: 2)
+    println("{pair.get()} {pair.other} {pair.swap().get()} {open(pair)} {open(pair.swap())}")
+    let counted = Counted(value: 1.5, other: 0)
+    println("{open(counted)} {counted.twice()} {counted.other}")
+    let named = Named(value: "x", name: "n:")
+    named.set("y")
+    println("{named.get()} {named.twice()}")
+    let box = Named.of("made")
+    println(box.get())
+    let animals: list[Animal] = [Echo(name: "one", sound: 1), Echo(name: "two", sound: true), Animal(name: "none")]
+    for animal in animals { println(animal.intro()) }
+    let any_box: Box[string] = named
+    println("{any_box == named}")
+}
+"#;
+    assert_eq!(
+        output_without_leaks("generic_classes_extend_medium", medium),
+        r"a 2 2 a 2
+1.5 1.5 3
+n:y n:n:y
+made
+one says 1
+two says true
+none says ...
+true
+"
+    );
+    let grandparent = "levelDefine: high
+class A:
+    n: int
+    fn init(self, n): self.n = n
+class B(A):
+    fn hi(self): return self.n
+class C(B):
+    fn init(self): super.init(4)
+println(C().hi())
+";
+    assert_eq!(output_without_leaks("inherited_init", grandparent), "4\n");
+}
+
+#[test]
+fn mistakes_with_classes_that_take_types_are_explained() {
+    let base = "levelDefine: high\nclass A[T]:\n    x: T\n    fn get(self) -> T: return self.x\n    fn set(self, x: T): self.x = x\n";
+    for (text, message) in [
+        ("class B(A): pass", "`A` needs the type for `T`"),
+        (
+            "class B[T](A[T, int]): pass",
+            "`A` takes 1 type, but 2 were given",
+        ),
+        ("class B[T](B[T]): pass", "class `B` extends itself"),
+        ("class B[T](A[T]):\n    x: T", "`A` already has a field `x`"),
+        (
+            "struct B[T](A[T]):\n    y: T",
+            "a struct cannot extend the class `A`",
+        ),
+        (
+            "class B(A[int]):\n    fn get(self) -> string: return 'a'\na: A[int] = B(x: 1)\nprintln(a.get())",
+            "`get` gives `string`, but `int` in `A`",
+        ),
+        (
+            "class B(A[int]):\n    fn set(self, x: string): pass\na: A[int] = B(x: 1)\na.set(2)",
+            "`x` is `string` here, but `int` in `A`",
+        ),
+        (
+            "abstract class C[T]:\n    abstract fn f(self) -> T\nclass B[T](C[T]):\n    y: T",
+            "`B` has no method `f`, which `C` leaves to it",
+        ),
+        (
+            "class C:\n    y: int\nclass B[T](C):\n    all: list[T] = []\nb = B(y: 1)",
+            "nothing tells the type `T` of `B`",
+        ),
+        (
+            "class B[T](A[T]):\n    y: T\na: A[string] = B(x: 1, y: 2)",
+            "expected `A[string]`, found `B[int]`",
+        ),
+    ] {
+        let program = format!("{base}{text}\n");
+        let output = errors_with_files("generic_class_mistakes", &[("t.aion", &program)], "t.aion");
+        assert!(output.contains(message), "{text}: {output}");
+    }
+}
+
+#[test]
+fn a_failed_init_drops_what_was_made_and_sorted_tuples_end_with_nan() {
+    let high = r#"levelDefine: high
+class Root:
+    a: string = "root"
+    fn drop(self): println("root {self.a}")
+class Base(Root):
+    name: string = "ready"
+    fn drop(self): println("base {self.name}")
+class Child(Base):
+    n: int
+    fn init(self, n):
+        self.name = "set"
+        if n > 1: raise "stop"
+        self.n = n
+    fn drop(self): println("child {self.n}")
+class Last(Child):
+    fn init(self): super.init(2)
+    fn drop(self): println("last")
+class Open:
+    name: string
+    fn drop(self): println("open {self.name}")
+class Closed(Open):
+    fn init(self): raise "none"
+try: Child(2)
+except e: println(e)
+try: Last()
+except e: println(e)
+try: Closed()
+except e: println(e)
+Child(1)
+n = 0.0 / 0.0
+pairs = [(n, 3), (1.0, 2), (n, 1), (0.5, 9)]
+pairs.sort()
+println(pairs)
+deep = [((n, 'b'), 1), ((n, 'a'), 2), ((2.0, 'c'), 3)]
+deep.sort()
+println(deep)
+println((n, 1) < (1.0, 2), (n, 1) == (n, 1), (1.0, n) < (2.0, n))
+"#;
+    assert_eq!(
+        output_without_leaks("made_by_defaults", high),
+        r#"stop
+stop
+none
+child 1
+base set
+root root
+[(0.5, 9), (1.0, 2), (nan, 1), (nan, 3)]
+[((2.0, "c"), 3), ((nan, "a"), 2), ((nan, "b"), 1)]
+false false true
+base set
+root root
+base set
+root root
+"#
+    );
+}
+
+#[test]
+fn interfaces_take_types_and_bounds_name_them() {
+    let high = r#"levelDefine: high
+interface Comparable[T]:
+    fn compare(self, other: T) -> int
+
+interface Named:
+    fn name(self) -> string
+
+interface Source[T]:
+    fn next(self) -> T
+    fn done(self) -> bool
+
+struct Version(Comparable[Version], Named):
+    major: int
+    minor: int
+    fn compare(self, other: Version) -> int:
+        if self.major != other.major: return self.major - other.major
+        return self.minor - other.minor
+    fn name(self): return "{self.major}.{self.minor}"
+
+fn largest[T: Comparable[T]](items: list[T]) -> T:
+    best = items[0]
+    for item in items:
+        if item.compare(best) > 0: best = item
+    return best
+
+fn label[T: Named + Comparable[T]](a: T, b: T) -> string:
+    if a.compare(b) == 0: return a.name() + " is the same"
+    return a.name() + " and " + b.name()
+
+class Numbers(Source[int]):
+    n: int = 0
+    fn next(self):
+        self.n += 1
+        return self.n
+    fn done(self): return self.n >= 3
+
+class Items[T](Source[T]):
+    items: list[T]
+    at: int = 0
+    fn next(self) -> T:
+        self.at += 1
+        return self.items[self.at - 1]
+    fn done(self) -> bool: return self.at == len(self.items)
+
+fn collect[T](source: Source[T]) -> list[T]:
+    out: list[T] = []
+    while not source.done(): out.append(source.next())
+    return out
+
+class Sorted[T: Comparable[T]]:
+    items: list[T] = []
+    fn add(self, item: T):
+        at = 0
+        while at < len(self.items) and self.items[at].compare(item) < 0: at += 1
+        self.items.insert(at, item)
+
+abstract class Animal(Named):
+    abstract fn name(self) -> string
+    abstract fn legs(self) -> int
+class Dog(Animal):
+    fn name(self): return "dog"
+    fn legs(self): return 4
+fn walk[A: Animal](animals: list[A]): return [a.legs() for a in animals]
+
+versions = [Version(major: 1, minor: 2), Version(major: 2, minor: 0), Version(major: 1, minor: 9)]
+println(largest(versions).name())
+println(label(versions[0], versions[1]), label(versions[0], versions[0]))
+println(collect(Numbers()), collect(Items(items: ["a", "b"])))
+sources: list[Source[int]] = [Numbers(), Items(items: [7, 8])]
+for s in sources: println(collect(s))
+s = Sorted[Version]()
+for v in versions: s.add(v)
+println([v.name() for v in s.items])
+println(walk([Dog(), Dog()]))
+c: Comparable[Version] = versions[1]
+println(c.compare(versions[0]))
+"#;
+    assert_eq!(
+        output_without_leaks("generic_interfaces_high", high),
+        r#"2.0
+1.2 and 2.0 1.2 is the same
+[1, 2, 3] ["a", "b"]
+[1, 2, 3]
+[7, 8]
+["1.2", "1.9", "2.0"]
+[4, 4]
+1
+"#
+    );
+    let low = r#"levelDefine: low
+import std.io
+
+interface Shape[N] {
+    fn N area(self);
+}
+struct Square(Shape[i32]) {
+    side: i32
+    fn i32 area(self) { return self.side * self.side }
+}
+struct Circle(Shape[f64]) {
+    radius: f64
+    fn f64 area(self) { return self.radius * self.radius * 3.0 }
+}
+enum Maybe[T](Shape[T]) {
+    Some(value: T)
+    fn T area(self) { match self { Some(value) => return value } }
+}
+fn N twice[N, S: Shape[N]](shape: S, zero: N) { return shape.area() + shape.area() + zero }
+fn N one[N](shape: Shape[N]) { return shape.area() }
+fn void main() {
+    println("{twice(Square(side: 3), 0 as i32)} {twice(Circle(radius: 1.0), 0.5)}")
+    println("{one(Square(side: 3))} {one(Maybe.Some(2.5))}")
+    let shape: Shape[i32] = Maybe[i32].Some(4)
+    println("{shape.area()}")
+}
+"#;
+    assert_eq!(
+        output_without_leaks("generic_interfaces_low", low),
+        r#"18 6.5
+9 2.5
+4
+"#
+    );
+    let out = aion(&repo_root(), &["run", "examples/containers.aion"]);
+    assert_eq!(
+        stdout(&out),
+        r#"["1.2", "2.0", "1.9"]
+["2.0", "1.9", "1.2"]
+"#
+    );
+}
+
+#[test]
+fn mistakes_with_bounds_are_explained() {
+    let start = "levelDefine: high\ninterface Named:\n    fn name(self) -> string\ninterface C[T]:\n    fn compare(self, other: T) -> int\nstruct P(C[P]):\n    x: int\n    fn compare(self, other: P) -> int: return self.x - other.x\nfn largest[T: C[T]](items: list[T]) -> T: return items[0]\n";
+    for (text, message) in [
+        (
+            "println(largest([1]))",
+            "`int` does not have the interface `C[int]`, which `T` of `largest` needs",
+        ),
+        (
+            "struct Q:\n    y: int\nlargest([Q(y: 1)])",
+            "to give it the interface, declare it as `struct Q(C[Q])`",
+        ),
+        (
+            "struct Box[T: Named]:\n    v: T\nstruct W:\n    b: Box[P]",
+            "`P` does not have the interface `Named`, which `T` of `Box` needs",
+        ),
+        (
+            "class A:\n    x: int\nfn f[T: A](x: T): pass\nf(3)",
+            "`int` does not extend the class `A`, which `T` of `f` needs",
+        ),
+        (
+            "fn f[T: int](x: T): pass",
+            "`int` has to be an interface or a class here",
+        ),
+        (
+            "fn f[T: T](x: T): pass",
+            "`T` has to be an interface or a class here",
+        ),
+        ("fn f[T: Nope](x: T): pass", "unknown type `Nope`"),
+        ("fn f[T: C](x: T): pass", "`C` needs the type for `T`"),
+        (
+            "class A[T: A[T]]:\n    x: int\na: list[A[int]] = []",
+            "`int` does not extend the class `A[int]`",
+        ),
+        (
+            "class A[T: A[list[T]]]:\n    x: int\na: list[A[int]] = []",
+            "the types that `A` takes need others without end",
+        ),
+        (
+            "struct R(C[R]):\n    x: int",
+            "`R` has no method `compare`, which `C` needs",
+        ),
+        (
+            "struct R(C[int]):\n    x: int\n    fn compare(self, other: string) -> int: return 1",
+            "`other` is `string` here, but `int` in `C`",
+        ),
+        (
+            "struct R[T](C[T]):\n    x: T\n    fn compare(self, other: string) -> int: return 1\nr: C[int] = R(x: 1)\nr.compare(1)",
+            "`other` is `string` here, but `int` in `C`",
+        ),
+        ("struct R[T](T):\n    x: T", "`T` is not an interface"),
+        ("x = C[int]()", "`C` is an interface, not a value"),
+        ("c: C[int] = P(x: 1)", "expected `C[int]`, found `P`"),
+        (
+            "abstract class A(Named):\n    abstract fn f(self)",
+            "write it, or leave it to others as `abstract fn name`",
+        ),
+    ] {
+        let program = format!("{start}{text}\nprintln(1)\n");
+        let output = errors_with_files("bound_mistakes", &[("t.aion", &program)], "t.aion");
+        assert!(output.contains(message), "{text}: {output}");
+    }
 }
