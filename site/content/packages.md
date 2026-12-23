@@ -101,7 +101,7 @@ libraries = ["m"]
 | --- | --- |
 | `sources` | The C and assembly files to build. `*` stands for anything in the name of a file |
 | `include` | Folders where `#include` looks |
-| `libraries` | Libraries installed in the system |
+| `libraries` | Libraries installed in the system. `m` works on Windows too, where it is part of the C library |
 
 A low-level file declares the functions in a block `extern "C"` without `from`, and [calls them](c-and-rust.md) as any other. This program has all its parts:
 

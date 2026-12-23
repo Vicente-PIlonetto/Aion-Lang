@@ -49,7 +49,7 @@ impl Resolved {
         // Linkers look for names in what comes after.
         for unit in &self.units {
             for name in &unit.manifest.c.libraries {
-                links.push(library(name)?);
+                links.extend(library(name)?);
             }
         }
         Ok(links)

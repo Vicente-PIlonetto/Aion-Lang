@@ -65,7 +65,8 @@ pub fn links(
         let folder = folder.unwrap_or(Path::new(""));
         for link in &module.program.links {
             match argument(&link.name, folder) {
-                Ok(argument) => {
+                Ok(None) => {}
+                Ok(Some(argument)) => {
                     let real = fs::canonicalize(&argument);
                     if known.insert(real.map_or_else(|_| argument.clone(), Into::into)) {
                         found.push(argument);
@@ -83,7 +84,7 @@ pub fn links(
     }
 }
 
-fn argument(name: &str, folder: &Path) -> Result<OsString, String> {
+fn argument(name: &str, folder: &Path) -> Result<Option<OsString>, String> {
     let extension = Path::new(name).extension().and_then(|e| e.to_str());
     let is_file = name.contains(['/', '\\'])
         || matches!(
@@ -108,16 +109,18 @@ fn argument(name: &str, folder: &Path) -> Result<OsString, String> {
     }
     // An absolute path cannot be mistaken for an option.
     let path = std::path::absolute(path).map_err(|e| format!("invalid path `{name}`: {e}"))?;
-    Ok(path.into_os_string())
+    Ok(Some(path.into_os_string()))
 }
 
-/// How the linker takes a library of the system.
-pub fn library(name: &str) -> Result<OsString, String> {
+/// How the linker takes a library of the system. Nothing if it is part of another one there.
+pub fn library(name: &str) -> Result<Option<OsString>, String> {
     let is_part = |c: char| c.is_ascii_alphanumeric() || "_-+.".contains(c);
     if !name.starts_with(|c: char| c.is_ascii_alphanumeric()) || !name.chars().all(is_part) {
         return Err(format!("`{name}` is not the name of a library"));
     }
-    Ok(format!("-l{name}").into())
+    // On Windows the functions of `m` are in the C library, and there is no `m.lib`.
+    let is_included = cfg!(windows) && name == "m";
+    Ok((!is_included).then(|| format!("-l{name}").into()))
 }
 
 /// The C compiler, and the options for the C files that are linked with a program.
