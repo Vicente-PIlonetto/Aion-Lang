@@ -74,6 +74,22 @@ jobs:
       - run: cargo test -p aion-cli --locked
         env:
           AION_CLANG: clang-18
+      - name: The same programs with --release
+        run: cargo test -p aion-cli --test cli --test foreign --locked
+        env:
+          AION_CLANG: clang-18
+          AION_TEST_RELEASE: 1
+
+  # Whether programs got much slower next to the same ones in Rust, or larger.
+  performance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: cargo build --release --locked
+      - run: python3 benchmarks/run.py --check
 
   # Starts the kernels of examples/kernel in QEMU.
   kernel:

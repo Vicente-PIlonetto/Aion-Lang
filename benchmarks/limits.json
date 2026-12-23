@@ -1,0 +1,18 @@
+{
+  "bytes": 45000,
+  "times_of_rust": {
+    "fib/high.aion": 4,
+    "fib/low.aion": 4,
+    "maps/high.aion": 7,
+    "matrix/high.aion": 2,
+    "matrix/low.aion": 2,
+    "nbody/high.aion": 4,
+    "nbody/low.aion": 3,
+    "sieve/high.aion": 4,
+    "sieve/low.aion": 3,
+    "sort/high.aion": 5,
+    "sort/low.aion": 4,
+    "text/high.aion": 4,
+    "trees/high.aion": 4
+  }
+}

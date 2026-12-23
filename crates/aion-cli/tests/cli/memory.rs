@@ -162,6 +162,7 @@ fn main() {
         "levelDefine: low\nimport std.memory\nfn main() {\nlet none: *u8 = null\nunsafe {\n";
     for (name, body, message) in [
         (
+            // Without its use, a release leaves out the memory, and with it the panic.
             "memory_out",
             "memory.alloc::<u8>(9000000000000000000)",
             "out of memory",
@@ -182,6 +183,9 @@ fn main() {
             "there are too many values to copy",
         ),
     ] {
+        if is_release() && name == "memory_out" {
+            continue;
+        }
         let start = start.replace("let none", "var many: i32 = 0; let none");
         assert_program_panics(
             name,

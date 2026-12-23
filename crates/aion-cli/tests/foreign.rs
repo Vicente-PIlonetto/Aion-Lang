@@ -19,6 +19,11 @@ fn folder(test: &str, files: &[(&str, &str)]) -> PathBuf {
 }
 
 fn aion(dir: &Path, args: &[&str]) -> Output {
+    let mut args = args.to_vec();
+    // One of the jobs of the CI compiles everything so.
+    if std::env::var_os("AION_TEST_RELEASE").is_some() && matches!(args[0], "build" | "run") {
+        args.insert(1, "--release");
+    }
     let mut command = Command::new(env!("CARGO_BIN_EXE_aion"));
     command.current_dir(dir).args(args).output().unwrap()
 }

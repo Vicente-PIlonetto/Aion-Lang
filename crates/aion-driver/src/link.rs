@@ -123,8 +123,9 @@ pub fn link(
     let program = temp.write("program.ll", ir)?;
     let clang = std::env::var_os("AION_CLANG").unwrap_or_else(|| OsString::from("clang"));
     let options = compile_options(settings);
+    let is_joined = target == Target::Host && settings.profile == Profile::Release;
     let runtime = if target == Target::Host {
-        compiled_runtime(&clang, &options, temp)?
+        compiled_runtime(&clang, &options, is_joined, temp)?
     } else {
         temp.write("aion_rt.c", BARE_RUNTIME)?
     };
@@ -134,12 +135,18 @@ pub fn link(
         .args(&options)
         // The module names no target, so clang fills in the host's.
         .arg("-Wno-override-module")
-        .args([&program, &runtime])
+        .arg(&program)
         .arg("-o")
         // An absolute path cannot be mistaken for an option.
         .arg(std::path::absolute(output).map_err(|e| {
             Error::Environment(format!("invalid output path `{}`: {e}", output.display()))
         })?);
+    if is_joined {
+        // Takes what the program needs of it, before optimizing both as one. Other ways to do
+        // so need a linker that knows LLVM.
+        command.args(["-Xclang", "-mlink-builtin-bitcode", "-Xclang"]);
+    }
+    command.arg(&runtime);
     // After what uses them, as linkers look for names in that order.
     for link in links {
         // Says where in memory each part goes.
@@ -202,8 +209,13 @@ fn compile_options(settings: Settings) -> Vec<&'static str> {
     options
 }
 
-/// The object file of the runtime, which is only compiled the first time.
-fn compiled_runtime(clang: &OsString, options: &[&str], temp: &TempDir) -> Result<PathBuf, Error> {
+/// The runtime as an object file, or as the bitcode of LLVM, compiled only the first time.
+fn compiled_runtime(
+    clang: &OsString,
+    options: &[&str],
+    is_bitcode: bool,
+    temp: &TempDir,
+) -> Result<PathBuf, Error> {
     // Any other clang could be a script that does something else each time.
     let place = match std::env::var_os("AION_CLANG") {
         None => cache::place(clang, RUNTIME, options),
@@ -215,6 +227,9 @@ fn compiled_runtime(clang: &OsString, options: &[&str], temp: &TempDir) -> Resul
     let source = temp.write("aion_rt.c", RUNTIME)?;
     let object = temp.path().join("aion_rt.o");
     let mut command = Command::new(clang);
+    if is_bitcode {
+        command.arg("-emit-llvm");
+    }
     command
         .args(options)
         .arg("-c")

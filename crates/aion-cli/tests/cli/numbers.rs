@@ -351,3 +351,14 @@ fn low_files_convert_like_rust() {
         "panic: value does not fit in `u8` at a.aion:13:13\n"
     );
 }
+
+#[test]
+fn the_first_and_last_integers_become_text() {
+    let text = "\
+let most: u64 = 18446744073709551615
+for n in [-9223372036854775808, -10, -1, 0, 9, 10, 9223372036854775807] { println(\"<{n}>\" + \"\") }
+println(\"<{most}>\" + \"\")";
+    let expected = "<-9223372036854775808>\n<-10>\n<-1>\n<0>\n<9>\n<10>\n<9223372036854775807>\n\
+                    <18446744073709551615>\n";
+    assert_eq!(output_of("texts_of_integers", text), expected);
+}
