@@ -42,8 +42,8 @@ objects, 0.5 for memory and 0.6 for systems.
   arguments of a program, `std.math`, `std.time`, `std.random`, `std.path`, `std.process` for other
   programs, and `std.net` for connections.
 - **Runtime**: threads with `async` and `await`, values that they share with `Shared`, and channels between them.
-- **Tools**: `aion build`, `run` and `check`, installers, a VS Code extension, and this
-  documentation, whose examples are tested.
+- **Tools**: `aion build`, `run`, `check`, `test` and `fmt`, a language server for editors, installers, a VS Code
+  extension, and this documentation, whose examples are tested.
 
 ## What comes, in order
 
@@ -72,7 +72,7 @@ Checks of overflow, indexes and `null` stay in every build.
 - Packaged releases, so that installing needs no Rust, with a graphical installer for Windows
   made with Inno Setup.
 - Packages, and a build system that also builds the C and Rust code of a project.
-- A language server. The formatter, `aion fmt`, and the test runner, `aion test`, are done.
+- Done: the language server, `aion lsp`, the formatter, `aion fmt`, and the test runner, `aion test`.
 - Information for debuggers.
 
 ### After 0.9, before the first stable version

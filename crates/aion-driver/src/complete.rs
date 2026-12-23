@@ -65,8 +65,8 @@ pub fn complete(
     });
     let mut found = Vec::new();
     for text in std::iter::once(whole.clone()).chain(finished) {
-        let (_, modules) = load::load_partly(input, root, text, open);
-        found = aion_sema::complete(&modules);
+        let (_, loaded) = load::load_partly(input, root, text, open);
+        found = aion_sema::complete(&loaded.modules);
         if !found.is_empty() {
             break;
         }

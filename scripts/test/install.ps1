@@ -22,7 +22,14 @@ try {
     ./install.ps1 -NoPath
     Assert ((Get-RawPath) -eq $start) "-NoPath must not change PATH"
     ./install.ps1
+
+    # An editor keeps the language server running, also while there is a new version.
+    $info = New-Object System.Diagnostics.ProcessStartInfo (Join-Path $bin "aion.exe"), "lsp"
+    $info.UseShellExecute = $false
+    $info.RedirectStandardInput = $true
+    $server = [System.Diagnostics.Process]::Start($info)
     ./install.ps1
+    Assert (-not $server.HasExited) "the server must go on"
     Assert ((Get-RawPath) -eq "$bin;$start") "PATH must gain one entry and keep the rest"
 
     $output = & (Join-Path $bin "aion.exe") run examples/hello.aion
@@ -43,6 +50,10 @@ try {
     Assert ($LASTEXITCODE -eq 0) "it must update"
     Assert ("$(& $aion update)" -like "*up to date*") "it must know that it is up to date"
     Assert ("$(& $aion run examples/hello.aion)" -eq "Hello, AION!") "the new aion must work"
+
+    Assert (-not $server.HasExited) "the server must go on after the update"
+    $server.StandardInput.Close()
+    $server.WaitForExit()
 
     ./install.ps1 -Uninstall
     Assert ((Get-RawPath) -eq $start) "uninstalling must restore PATH"

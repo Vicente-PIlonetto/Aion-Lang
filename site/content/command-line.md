@@ -18,6 +18,7 @@
 | `aion test` | Runs the [tests](testing-high.md) of the project |
 | `aion test shapes.aion` | Runs those of a file, or of the files in a folder |
 | `aion fmt` | Writes the files of the project with the [usual spaces](#format-code) |
+| `aion lsp` | Starts the language server, which [editors](editors.md) talk to |
 | `aion complete main.aion --at 3:14` | Lists what could be written at line 3, column 14, for editors |
 | `aion` | Shows the version, your system and the commands |
 | `aion update` | Gets the [newest version](install.md#update) and installs it |

@@ -9,6 +9,8 @@
 - `aion test` runs the functions whose names start with `test_`, each in a process of its own.
 - `aion fmt` writes files with the usual spaces and indentation, and `aion fmt --check` finds those that need it
   (ADR 0057). The VS Code extension uses it for *Format Document*.
+- `aion lsp`, a language server for any editor: errors, suggestions, types on hover, definitions, references, an
+  outline and formatting (ADR 0058). The VS Code extension now uses it for all of these.
 - `switch` at all levels, `do` with its `while` at the end, and names for loops that `break` and `continue` can use
   (ADR 0052).
 - Cases take ranges, as in `1..=9`, and conditions, as in `n if n > 9`. `match` can stand where a value goes.
@@ -226,6 +228,8 @@
 
 ### Fixed
 
+- A file that ends right after `case 6` of a `switch`, or after the comma of `for a: i32 = 0,`, is an error. It ended
+  the compiler without a message.
 - A default that needs itself, as in `fn f(x = f())`, is an error. It ended the compiler without a message.
 - `let (a, b) = f()` outside functions works in medium-level files, and is a clear error in low-level ones. Both
   ended the compiler.

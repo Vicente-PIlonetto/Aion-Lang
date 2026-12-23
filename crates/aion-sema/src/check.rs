@@ -28,10 +28,12 @@ mod templates;
 mod text;
 mod threads;
 mod tuples;
+mod uses;
 
 use assert::ASSERT;
 use reflection::{FIELDS, TYPE_NAME};
 use std::collections::{BTreeSet, HashMap, HashSet};
+use uses::Meaning;
 
 use crate::hir::{
     self, ArithOp, CompareOp, FunctionId, IntType, InterfaceId, Local, LocalId, StructId, Type,
@@ -49,6 +51,7 @@ use templates::{Arguments, Template};
 pub use assert::{TEST_PREFIX, check_tests, tests};
 pub use complete::{Completion, FIELDS_DETAIL, MARKER, complete};
 pub use text::STRING_METHODS;
+pub use uses::{Use, uses};
 
 /// The module of the library that lets a file below the high level use strings.
 /// The module with the functions of strings.
@@ -195,6 +198,8 @@ struct Binding {
     kind: LocalKind,
     /// `None` if the type is unknown because of an error already reported.
     local: Option<(LocalId, Type)>,
+    /// Where the file declares it. `None` for what the compiler adds.
+    defined: Option<Span>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -424,6 +429,10 @@ struct Checker<'a> {
     errors: Vec<(LocalId, LocalId)>,
     /// What could stand in place of `MARKER`, if that is asked for.
     completions: Option<Vec<Completion>>,
+    /// What the names mean, if that is asked for.
+    uses: Option<uses::Uses<'a>>,
+    /// Where the variables of a high-level function get their first value.
+    firsts: HashMap<&'a str, Span>,
 }
 
 /// Checks what runs in each round of a loop.
@@ -513,6 +522,8 @@ impl<'a> Checker<'a> {
             has_finally: false,
             reachable: true,
             completions: None,
+            uses: None,
+            firsts: HashMap::new(),
         }
     }
 
@@ -635,6 +646,10 @@ impl<'a> Checker<'a> {
         self.is_script = function.is_script;
         self.declared.clear();
         self.known.clear();
+        self.firsts.clear();
+        if let Some(uses) = &mut self.uses {
+            uses.function = id;
+        }
         self.untyped.clear();
         self.locals.clear();
         self.errors.clear();
@@ -786,8 +801,12 @@ impl<'a> Checker<'a> {
         if self.is_high() {
             for name in variables {
                 if let Some(local) = self.known.get(name).copied() {
-                    let kind = LocalKind::Var;
-                    self.scope.insert(name, Binding { kind, local });
+                    let binding = Binding {
+                        kind: LocalKind::Var,
+                        local,
+                        defined: self.firsts.get(name).copied(),
+                    };
+                    self.scope.insert(name, binding);
                     self.declared.push(name);
                 }
             }
@@ -1428,6 +1447,9 @@ impl<'a> Checker<'a> {
             } => self.unpack(parts, value, *is_loop),
             ast::Stmt::Global(names) => {
                 self.global_statement(names);
+                for name in names {
+                    self.means_variable(&name.text, name.span);
+                }
                 Some(hir::Stmt::Block(Vec::new()))
             }
             ast::Stmt::Return { span, value: None } => match self.result_of_bare_return()? {
@@ -1530,7 +1552,18 @@ impl<'a> Checker<'a> {
                 (id, ty)
             })
         });
-        self.scope.insert(&name.text, Binding { kind, local });
+        let defined = if is_kept {
+            *self.firsts.entry(&name.text).or_insert(name.span)
+        } else {
+            name.span
+        };
+        let binding = Binding {
+            kind,
+            local,
+            defined: Some(defined),
+        };
+        self.scope.insert(&name.text, binding);
+        self.means_variable(&name.text, name.span);
         self.declared.push(&name.text);
         if is_kept {
             self.known.insert(&name.text, local);
@@ -1888,6 +1921,7 @@ impl<'a> Checker<'a> {
                     if binding.local.is_none() && wanted.is_some() {
                         self.settle(name, wanted);
                     }
+                    self.means_variable(name, expr.span);
                     let (id, ty) = binding.local?;
                     if let LocalKind::Global { is_mutable } = binding.kind {
                         return self.read_global(name, id, ty, is_mutable, expr.span);
@@ -2440,6 +2474,7 @@ impl<'a> Checker<'a> {
             return None;
         }
         let item = if let Some(target) = self.module_named(name) {
+            self.means(module.span, Meaning::Module(target));
             self.item_of(target, callee)
         } else {
             self.unknown_module(module);
@@ -2485,6 +2520,7 @@ impl<'a> Checker<'a> {
     ) -> Option<(hir::ExprKind, Type)> {
         let name = &callee.text;
         if let (None, Some(kind), [ty]) = (item, self.sync_named(name), types) {
+            self.means_known(name, callee.span);
             return self.new_sync(kind, Some(ty), args, wanted, span);
         }
         let given = match item {
@@ -2557,8 +2593,10 @@ impl<'a> Checker<'a> {
             return None;
         }
         if let Some(item) = self.item_named(name) {
+            self.means(callee.span, Meaning::Item(item));
             return self.call_item(item, name, args, span, wanted);
         }
+        self.means_known(name, callee.span);
         if let Some(kind) = self.sync_named(name) {
             return self.new_sync(kind, None, args, wanted, span);
         }

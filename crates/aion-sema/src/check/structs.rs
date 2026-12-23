@@ -1,6 +1,7 @@
 //! Creating structs and using their fields.
 
 use super::objects::hidden_as;
+use super::uses::Meaning;
 use super::{Checker, LocalKind, MARKER, SELF};
 use crate::hir::{self, LocalId, Step, StructId, Type};
 use aion_ast as ast;
@@ -239,6 +240,7 @@ impl Checker<'_> {
         if let ast::ExprKind::Name(module) = &base.kind {
             let target = self.module_named(module);
             if let Some(target) = target.filter(|_| !self.scope.contains_key(module.as_str())) {
+                self.means(base.span, Meaning::Module(target));
                 if let Some(found) = self.module_constant(target, name) {
                     return found;
                 }
@@ -361,6 +363,9 @@ impl Checker<'_> {
             let noun = self.structs[id.0].noun();
             self.no_field(noun, &shown, name);
         }
+        if let Some(index) = index {
+            self.means(name.span, Meaning::Field(id, index));
+        }
         index
     }
 
@@ -371,6 +376,7 @@ impl Checker<'_> {
         steps: impl IntoIterator<Item = StepRef<'e>>,
     ) -> Option<Place> {
         let steps: Vec<_> = steps.into_iter().collect();
+        self.means_variable(&variable.text, variable.span);
         let binding = self.scope.get(variable.text.as_str()).copied();
         // What a pointer leads to can change, even if the pointer cannot.
         let is_global = binding.is_some_and(|b| matches!(b.kind, LocalKind::Global { .. }));

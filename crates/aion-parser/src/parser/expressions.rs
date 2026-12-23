@@ -114,8 +114,7 @@ impl Parser<'_> {
             if token.newline_before && self.parens == 0 {
                 return Ok(lhs);
             }
-            let is_not_in =
-                token.kind == TokenKind::Not && self.tokens[self.pos + 1].kind == TokenKind::In;
+            let is_not_in = token.kind == TokenKind::Not && *self.kind_after(1) == TokenKind::In;
             let is_in = self.is_high() && (is_not_in || token.kind == TokenKind::In);
             if self.at_increment() {
                 return Ok(lhs);
@@ -318,7 +317,7 @@ impl Parser<'_> {
     pub(super) fn at_power(&self) -> bool {
         self.level != Level::Low
             && self.continues_with(&TokenKind::Star)
-            && self.tokens[self.pos + 1].kind == TokenKind::Star
+            && *self.kind_after(1) == TokenKind::Star
             && self.peek().span.end == self.tokens[self.pos + 1].span.start
     }
 
@@ -703,9 +702,9 @@ impl Parser<'_> {
         let mut args = Vec::new();
         while !self.at(&TokenKind::RParen) {
             let is_named = matches!(self.peek().kind, TokenKind::Ident(_))
-                && self.tokens[self.pos + 1].kind == TokenKind::Colon
+                && *self.kind_after(1) == TokenKind::Colon
                 // Not `size_of::<u8>()`.
-                && self.tokens[self.pos + 2].kind != TokenKind::Colon;
+                && *self.kind_after(2) != TokenKind::Colon;
             let name = if is_named {
                 let name = self.name("a field name")?;
                 self.bump();

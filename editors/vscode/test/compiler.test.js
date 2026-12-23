@@ -5,15 +5,8 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const { test } = require("node:test");
-const {
-  findCompiler,
-  check,
-  complete,
-  format,
-  editorColumn,
-  compilerColumn,
-  levelOf,
-} = require("../compiler");
+const { pathToFileURL } = require("url");
+const { findCompiler, connect, levelOf } = require("../compiler");
 
 const EXE = process.platform === "win32" ? "aion.exe" : "aion";
 const BUILT = path.join(__dirname, "../../../target/debug", EXE);
@@ -41,76 +34,79 @@ test("finds the compiler in PATH, then where the installer puts it", () => {
   assert.strictEqual(findCompiler("aion", env, home), null);
 });
 
-test("reports the errors of text that is not saved", async () => {
-  const directory = folder({ "lib.aion": "public fn f(): return 1\n" });
-  const file = path.join(directory, "main.aion");
-  const errors = await check(BUILT, file, "import lib\nx = lib.f() + \"a\"\nprint(y)\n").result;
-  assert.deepStrictEqual(errors.map((error) => [error.line, error.column]), [[2, 5], [3, 7]]);
-  assert.strictEqual(errors[0].file, file);
-  assert.deepStrictEqual(await check(BUILT, file, "fn helper(): pass\n").result, []);
+/// Starts the language server, and collects what it tells without being asked.
+function start(compiler, args) {
+  const notices = [];
+  const waiting = [];
+  let ended;
+  const end = new Promise((resolve) => (ended = resolve));
+  const server = connect(compiler, {
+    args,
+    onNotice(method, params) {
+      notices.push({ method, params });
+      waiting.splice(0).forEach((check) => check());
+    },
+    onEnd: ended,
+  });
+  /// Waits for a notice that fits, which can have come already.
+  const notice = (fits) =>
+    new Promise((resolve) => {
+      const check = () => {
+        const found = notices.find(fits);
+        found ? resolve(found) : waiting.push(check);
+      };
+      check();
+    });
+  return { server, notice, end };
+}
+
+const documentOf = (file, text) => ({
+  textDocument: { uri: pathToFileURL(file).href, languageId: "aion", version: 1, text },
 });
 
-test("sees the text of other open files", async () => {
-  const directory = folder({ "lib.aion": "public fn old(): return 1\n" });
-  const [file, lib] = ["main.aion", "lib.aion"].map((name) => path.join(directory, name));
-  const main = "import lib\nprint(lib.new())\n";
-  const open = [[lib, "public fn new(): return 'é🦀'\n"]];
-  assert.strictEqual((await check(BUILT, file, main).result).length, 1);
-  assert.deepStrictEqual(await check(BUILT, file, main, open).result, []);
-  const found = await complete(BUILT, file, "import lib\nprint(lib.", 2, 11, open).result;
-  assert.deepStrictEqual(found.map((item) => item.label), ["new"]);
-});
-
-test("works with a compiler that only takes one file", { skip: process.platform === "win32" }, async () => {
-  const old = path.join(
-    folder({
-      aion: `#!/bin/sh
-case "$*" in *--open-files*) echo 'error: unknown option \`--open-files\`' >&2; exit 2;; esac
-exec "${BUILT}" "$@"
-`,
-    }),
-    "aion",
-  );
-  const file = path.join(folder(), "main.aion");
-  assert.strictEqual((await check(old, file, "print(y)\n", [[file + "x", ""]]).result).length, 1);
-});
-
-test("lists what fits at a place", async () => {
+test("talks to the language server", async () => {
   const directory = folder({ "lib.aion": "public fn twice(x: int): return x * 2\n" });
   const file = path.join(directory, "main.aion");
-  const found = await complete(BUILT, file, "import lib\nprint(lib.", 2, 11).result;
-  assert.deepStrictEqual(found, [
-    { label: "twice", kind: "function", detail: "fn twice(x: int) -> int", takesValues: true },
-  ]);
-  const stopped = complete(BUILT, file, "", 1, 1);
-  stopped.cancel();
-  assert.strictEqual(await stopped.result, null);
+  const { server, notice, end } = start(BUILT);
+  const { capabilities } = await server.request("initialize", { capabilities: {} }).result;
+  assert.strictEqual(capabilities.hoverProvider, true);
+  server.notify("initialized", {});
+  const document = documentOf(file, "import lib\nx = 'é🦀' + lib.twice(1)\n");
+  server.notify("textDocument/didOpen", document);
+  const { params } = await notice(({ params }) => params.diagnostics.length > 0);
+  assert.strictEqual(params.uri, document.textDocument.uri);
+  assert.deepStrictEqual(params.diagnostics[0].range.start, { line: 1, character: 4 });
+  const place = { ...document, position: { line: 1, character: 18 } };
+  const found = await server.request("textDocument/hover", place).result;
+  assert.match(found.contents.value, /fn twice\(x: int\) -> int/);
+
+  // One that is cancelled has no answer, whether or not the server was faster.
+  const cancelled = server.request("textDocument/hover", place);
+  cancelled.cancel();
+  assert.strictEqual(await cancelled.result, null);
+  await assert.rejects(server.request("no/such", {}).result, /unknown method/);
+  await server.stop();
+  assert.strictEqual(await end, null);
 });
 
-test("formats text that is not saved", async () => {
-  const file = path.join(folder(), "main.aion");
-  const text = "if  true:\n  println( 'é🦀' )\n";
-  assert.strictEqual(await format(BUILT, file, text).result, "if true:\n    println('é🦀')\n");
-  await assert.rejects(format(BUILT, file, "x = (").result, /expected/);
+test("a compiler that has no server is an error", { skip: process.platform === "win32" }, async () => {
+  const old = path.join(
+    folder({ aion: "#!/bin/sh\necho 'error: unknown command `lsp`' >&2\nexit 2\n" }),
+    "aion",
+  );
+  const { server, end } = start(old);
+  await assert.rejects(server.request("initialize", {}).result, /unknown command/);
+  assert.match((await end).message, /unknown command/);
 });
 
-test("a check can be cancelled", async () => {
-  const running = check(BUILT, path.join(folder(), "a.aion"), "x = 1\n");
-  running.cancel();
-  assert.strictEqual(await running.result, null);
-});
-
-test("a compiler that fails is an error", async () => {
-  await assert.rejects(check(process.execPath, path.join(folder(), "a.aion"), "").result);
-  await assert.rejects(check(path.join(folder(), "none"), __filename, "").result);
-});
-
-test("columns count what the editor counts", () => {
-  assert.strictEqual(editorColumn('x = "é🦀" + 1', 1), 0);
-  assert.strictEqual(editorColumn('x = "é🦀" + 1', 9), 9);
-  assert.strictEqual(editorColumn("ab", 9), 2);
-  assert.strictEqual(compilerColumn('x = "é🦀" + 1', 9), 9);
-  assert.strictEqual(compilerColumn("ab", 0), 1);
+test("a program that cannot start is an error", async () => {
+  const { server, end } = start(path.join(folder(), "none"));
+  await assert.rejects(server.request("initialize", {}).result);
+  assert.ok((await end) instanceof Error);
+  // Nothing more reaches it.
+  await assert.rejects(server.request("shutdown", null).result);
+  server.notify("exit", null);
+  await server.stop();
 });
 
 test("knows the level of a file", () => {

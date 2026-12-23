@@ -4,7 +4,7 @@
 
 use std::path::Path;
 
-use aion_driver::{Error, Kind, OpenFiles, emit_llvm, format};
+use aion_driver::{Error, Kind, OpenFiles, emit_llvm, format, outline, symbols};
 
 /// The compiler has a thread with this much stack too.
 const STACK_SIZE: usize = 64 << 20;
@@ -43,6 +43,12 @@ pub unsafe extern "C" fn LLVMFuzzerTestOneInput(data: *const u8, size: usize) ->
                 }
                 Ok(None) | Err(Error::Program(_)) => {}
                 Err(Error::Environment(message)) => panic!("{message}"),
+            }
+            // Editors ask about files that are not finished.
+            outline(path, &open).expect("the text is there");
+            let names = symbols(path, None, &open).expect("the text is there");
+            for found in names.uses() {
+                names.comment(found);
             }
             // Errors are a fine answer.
             let _ = emit_llvm(path, &open, Kind::Program);

@@ -1,0 +1,49 @@
+# Editors
+
+`aion lsp` tells an editor what the compiler knows about your code. Any editor that speaks the [Language Server Protocol](https://microsoft.github.io/language-server-protocol/) can use it.
+
+## What works
+
+| Feature | What it does |
+| --- | --- |
+| Errors | Shows the errors of the compiler as you type, also in files that import what you change |
+| Suggestions | Lists the names, fields, methods, types and keywords that fit where you are |
+| Hover | Shows the type of a variable or how a function is declared, and the comment right above it |
+| Go to definition | Goes to where a name is declared, in any file |
+| Find references | Finds a name in the whole [project](command-line.md#projects), or in the open files outside one |
+| Outline | Lists the types, functions, constants and variables of a file |
+| Format | Writes the file as [`aion fmt`](command-line.md#format-code) does |
+
+The text in the editor counts, even if it is not saved.
+
+There are limits:
+
+- The standard library is inside the compiler, so hovering explains its names but there is no file to go to.
+- A function without types of parameters is only understood through its calls. If nothing calls it, less is known about what is in it.
+- Renaming is not there yet.
+
+## VS Code
+
+The extension also colors the code and adds a button that runs the open file. [Install it](install.md#set-up-vs-code) from the repository.
+
+It looks for the compiler in `PATH` and in `~/.aion/bin`. After an `aion update`, reload the window to use the new version.
+
+## Neovim
+
+With Neovim 0.11 or newer, add this to `init.lua`:
+
+```lua
+vim.filetype.add({ extension = { aion = "aion" } })
+vim.lsp.config("aion", {
+  cmd = { "aion", "lsp" },
+  filetypes = { "aion" },
+  root_markers = { "aion.toml", ".git" },
+})
+vim.lsp.enable("aion")
+```
+
+## Other editors
+
+Tell the editor to start `aion lsp` for files that end in `.aion`. It talks through standard input and output, and needs no options.
+
+It has been tried with VS Code and Neovim. If it does not work in yours, [open an issue](https://github.com/Vicente-PIlonetto/Aion-Lang/issues).

@@ -29,103 +29,125 @@ function isProgram(file) {
   }
 }
 
-/// Starts checking a file whose text is `text`. `open` has the path and text of the other files
-/// that are open, which it may import. `result` gives the errors found, or `null` if `cancel`
-/// was called first.
-function check(compiler, file, text, open = []) {
-  return start(compiler, ["check", "--json", "--module", file], file, text, open);
-}
+/// How long a server has to end by itself, in milliseconds.
+const PATIENCE = 2000;
 
-/// Starts listing what could be written at a line and column, both as the compiler counts
-/// them. `result` gives them, or `null` if `cancel` was called first.
-function complete(compiler, file, text, line, column, open = []) {
-  return start(compiler, ["complete", "--at", `${line}:${column}`, file], file, text, open);
-}
+/// Starts the language server of the compiler. `onNotice(method, params)` gets what it tells
+/// without being asked. `onEnd(error)` runs once it ends, with `null` if `stop` was called.
+function connect(compiler, { args = ["lsp"], onNotice, onEnd }) {
+  const child = spawn(compiler, args, { cwd: os.homedir(), windowsHide: true });
+  /// By number: what waits for an answer.
+  const waiting = new Map();
+  let next = 0;
+  let isStopping = false;
+  let failure = null;
+  let trouble = "";
 
-/// Starts formatting the text of a file. `result` gives the new text, or `null` if `cancel` was
-/// called first.
-function format(compiler, file, text) {
-  return launch(compiler, ["fmt", "--stdin"], file, text, (output) => output);
-}
-
-/// Runs the compiler with the open files. One from before 0.8 only takes the text of `file`.
-function start(compiler, args, file, text, open) {
-  const files = [[file, text], ...open.filter(([path]) => path !== file)];
-  const input = files.map(([path, text]) => `${Buffer.byteLength(text)} ${path}\n${text}`).join("");
-  let running = launch(compiler, [...args, "--open-files"], file, input);
-  let cancelled = false;
-  const result = running.result.catch((error) => {
-    if (cancelled || !error.message.includes("unknown option `--open-files`")) {
-      throw error;
-    }
-    running = launch(compiler, [...args, "--stdin"], file, text);
-    return running.result;
-  });
-  return {
-    result,
-    cancel() {
-      cancelled = true;
-      running.cancel();
-    },
-  };
-}
-
-/// Runs the compiler, which prints a line of JSON for each thing it finds unless `read` says
-/// otherwise.
-function launch(compiler, args, file, text, read = parseLines) {
-  const child = spawn(compiler, args, {
-    cwd: path.dirname(file),
-    windowsHide: true,
-  });
-  let cancelled = false;
-  const result = new Promise((resolve, reject) => {
-    let output = "";
-    let trouble = "";
-    child.stdout.setEncoding("utf8").on("data", (data) => (output += data));
-    child.stderr.setEncoding("utf8").on("data", (data) => (trouble += data));
-    // The compiler may end before it reads everything.
-    child.stdin.on("error", () => {});
-    child.on("error", reject);
+  const end = new Promise((resolve) => {
+    const finish = (error) => {
+      if (failure) {
+        return;
+      }
+      failure = error;
+      waiting.forEach(({ reject }) => reject(error));
+      waiting.clear();
+      onEnd(isStopping ? null : error);
+      resolve();
+    };
+    child.on("error", finish);
     child.on("close", (code) => {
-      if (cancelled) {
-        resolve(null);
-      } else if (code === 0 || (code === 1 && output)) {
-        try {
-          resolve(read(output));
-        } catch (error) {
-          reject(error);
-        }
+      finish(new Error(trouble.trim() || `aion ended with code ${code}`));
+    });
+  });
+  // It may end before it reads everything.
+  child.stdin.on("error", () => {});
+  // Only the last of it can tell why the server ended.
+  child.stderr.setEncoding("utf8").on("data", (data) => {
+    trouble = (trouble + data).slice(-2000);
+  });
+  readMessages(child.stdout, ({ id, method, params, result, error }) => {
+    if (method) {
+      onNotice(method, params);
+      return;
+    }
+    const request = waiting.get(id);
+    waiting.delete(id);
+    if (request && error) {
+      request.reject(new Error(error.message));
+    } else if (request) {
+      request.resolve(result);
+    }
+  });
+
+  function send(message) {
+    if (!failure) {
+      const content = JSON.stringify({ jsonrpc: "2.0", ...message });
+      child.stdin.write(`Content-Length: ${Buffer.byteLength(content)}\r\n\r\n${content}`);
+    }
+  }
+
+  /// `result` gives the answer, or `null` if `cancel` was called first.
+  function request(method, params) {
+    const id = ++next;
+    const result = new Promise((resolve, reject) => {
+      if (failure) {
+        reject(failure);
       } else {
-        reject(new Error(trouble.trim() || `aion ended with code ${code}`));
+        waiting.set(id, { resolve, reject });
+        send({ id, method, params });
       }
     });
-    child.stdin.end(text);
+    return {
+      result,
+      cancel() {
+        const waits = waiting.get(id);
+        if (waits) {
+          waiting.delete(id);
+          waits.resolve(null);
+          send({ method: "$/cancelRequest", params: { id } });
+        }
+      },
+    };
+  }
+
+  function notify(method, params) {
+    send({ method, params });
+  }
+
+  /// Ends the server, and waits for that.
+  async function stop() {
+    isStopping = true;
+    request("shutdown", null).result.catch(() => {});
+    notify("exit", null);
+    const timer = setTimeout(() => child.kill(), PATIENCE);
+    await end;
+    clearTimeout(timer);
+  }
+
+  return { request, notify, stop };
+}
+
+/// Gives each message of a stream, which has a header with its size in bytes.
+function readMessages(stream, give) {
+  let data = Buffer.alloc(0);
+  stream.on("data", (more) => {
+    data = Buffer.concat([data, more]);
+    for (;;) {
+      const start = data.indexOf("\r\n\r\n");
+      if (start < 0) {
+        return;
+      }
+      const size = Number(/^Content-Length: (\d+)/im.exec(data.toString("latin1", 0, start))?.[1]);
+      const content = start + 4;
+      // Without a size, there is no way to go on.
+      if (!(data.length >= content + size)) {
+        return;
+      }
+      const message = data.toString("utf8", content, content + size);
+      data = data.subarray(content + size);
+      give(JSON.parse(message));
+    }
   });
-  return {
-    result,
-    cancel() {
-      cancelled = true;
-      child.kill();
-    },
-  };
-}
-
-function parseLines(output) {
-  return output
-    .split("\n")
-    .filter((line) => line)
-    .map((line) => JSON.parse(line));
-}
-
-/// Turns a column of the compiler, which counts characters from 1, into one of
-/// the editor, which counts UTF-16 units from 0.
-function editorColumn(line, column) {
-  return Array.from(line).slice(0, column - 1).join("").length;
-}
-
-/// The opposite: a column of the compiler for one of the editor.
-function compilerColumn(line, column) {
-  return Array.from(line.slice(0, column)).length + 1;
 }
 
 /// The level a file declares. The compiler decides; this only picks the comments
@@ -168,12 +190,4 @@ function afterComments(text) {
   return at;
 }
 
-module.exports = {
-  findCompiler,
-  check,
-  complete,
-  format,
-  editorColumn,
-  compilerColumn,
-  levelOf,
-};
+module.exports = { findCompiler, connect, levelOf };

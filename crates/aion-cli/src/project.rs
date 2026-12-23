@@ -55,6 +55,21 @@ pub fn root_for(file: &Path) -> Option<PathBuf> {
     (is_in(project.source()) || is_in(&project.tests())).then(|| project.source().to_path_buf())
 }
 
+/// The source files and tests of the project that a file belongs to. Empty if there is no
+/// project, or if its folders cannot be read.
+pub fn files_for(file: &Path) -> Vec<PathBuf> {
+    let project = std::path::absolute(file)
+        .ok()
+        .and_then(|file| find_from(file.parent()?).ok()?);
+    let Some(project) = project else {
+        return Vec::new();
+    };
+    let mut paths = vec![project.source().to_path_buf(), project.tests()];
+    paths.retain(|path| path.as_os_str().is_empty() || path.exists());
+    let found = crate::files::find(&paths).unwrap_or_default();
+    found.into_iter().collect()
+}
+
 /// Finds the project of the current folder, which can be inside it.
 pub fn find() -> Result<Option<Project>, String> {
     let here = std::env::current_dir().map_err(|e| format!("cannot find this folder: {e}"))?;

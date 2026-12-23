@@ -104,6 +104,7 @@ impl Checker<'_> {
             self.unused_arguments(args);
             return None;
         };
+        self.means_method(map.ty, &name.text, name.span);
         let (key, value) = self.maps[id.0];
         let map = Box::new(map);
         match name.text.as_str() {
@@ -158,6 +159,7 @@ impl Checker<'_> {
         args: &[ast::Arg],
         span: Span,
     ) -> Option<(hir::ExprKind, Type)> {
+        self.means_method(place.ty(), &name.text, name.span);
         let change = match name.text.as_str() {
             "remove" => {
                 let mut args = self.typed_arguments(&name.text, args, &[Some(key)], span)?;

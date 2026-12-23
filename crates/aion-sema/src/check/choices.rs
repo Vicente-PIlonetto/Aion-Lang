@@ -432,6 +432,7 @@ impl<'a> Checker<'a> {
             let binding = super::Binding {
                 kind: LocalKind::Loop,
                 local: Some((local, ty)),
+                defined: None,
             };
             let outer = self.scope.insert(&name.text, binding);
             names.push((name.text.as_str(), outer));

@@ -57,12 +57,17 @@ pub struct Loaded {
 }
 
 /// The texts of files that are open in an editor, which count instead of what the disk has.
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct OpenFiles(HashMap<PathBuf, String>);
 
 impl OpenFiles {
     pub fn add(&mut self, path: &Path, text: String) {
         self.0.insert(whole_path(path), text);
+    }
+
+    /// Forgets a file that was closed.
+    pub fn remove(&mut self, path: &Path) {
+        self.0.remove(&whole_path(path));
     }
 
     fn get(&self, path: &Path) -> Option<&String> {
@@ -79,7 +84,7 @@ impl OpenFiles {
 }
 
 /// The same path for each way to lead to a file, which may not exist.
-fn whole_path(path: &Path) -> PathBuf {
+pub fn whole_path(path: &Path) -> PathBuf {
     path.canonicalize()
         .or_else(|_| {
             // The folder may be reached through a link.
@@ -123,9 +128,9 @@ pub fn load_partly(
     root: Option<&Path>,
     text: String,
     open: &OpenFiles,
-) -> (PathBuf, Vec<Module>) {
+) -> (PathBuf, Loaded) {
     let loader = load_all(input, root, text, open, true);
-    (loader.root, loader.loaded.modules)
+    (loader.root, loader.loaded)
 }
 
 /// Reads the main file of a program.

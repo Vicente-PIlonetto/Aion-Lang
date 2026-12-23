@@ -4,6 +4,7 @@ mod cache;
 mod complete;
 mod link;
 mod load;
+mod symbols;
 mod testing;
 
 use std::ffi::OsString;
@@ -15,10 +16,11 @@ use aion_sema::{Module, hir};
 
 pub use aion_codegen::Target;
 pub use aion_diagnostics::json_string;
-pub use aion_sema::Completion;
+pub use aion_sema::{Completion, Use};
 pub use complete::complete;
 pub use link::{Kind, Profile};
-pub use load::OpenFiles;
+pub use load::{OpenFiles, whole_path};
+pub use symbols::{Place, Symbol, Symbols, mentions, outline, symbols};
 pub use testing::{TestResult, run_tests, test_names};
 
 /// Why a command failed, ready to show to the user.
@@ -41,6 +43,22 @@ impl Problem {
     /// The error as text for people.
     pub fn render(&self) -> String {
         self.diagnostic.render(&self.source)
+    }
+
+    /// What is wrong, and how to put it right if that is known.
+    pub fn message(&self) -> (&str, Option<&str>) {
+        (&self.diagnostic.message, self.diagnostic.help.as_deref())
+    }
+
+    /// Where it is.
+    pub fn place(&self) -> Place<'_> {
+        Place {
+            file: Path::new(self.source.name()),
+            text: self.source.text(),
+            start: self.diagnostic.span.start,
+            end: self.diagnostic.span.end,
+            is_library: false,
+        }
     }
 
     /// The error as a JSON object, for tools.
