@@ -106,7 +106,9 @@ impl<'a> Checker<'a> {
     pub(super) fn check_constants(&mut self, module: &'a Module) {
         for declaration in &module.program.constants {
             let ty = declaration.ty.as_ref().map(|ty| self.value_type(ty));
-            let value = if is_plain(&declaration.value) {
+            // Those of a module are only in the library.
+            let is_ours = declaration.owner.text.is_empty();
+            let value = if is_ours || is_plain(&declaration.value) {
                 match ty {
                     Some(None) => None,
                     Some(ty) => {
@@ -166,6 +168,32 @@ impl<'a> Checker<'a> {
             let message = format!("`{name}` is a function of `{shown}`, not of its values");
             Diagnostic::error(here, message).with_help(format!("call it as `{shown}.{name}(...)`"))
         })
+    }
+
+    /// The value of a constant of a module, as in `math.PI`. The outer `None` means that it has
+    /// none of this name.
+    pub(super) fn module_constant(
+        &mut self,
+        module: usize,
+        name: &ast::Name,
+    ) -> Option<Option<(ExprKind, Type)>> {
+        let known = self.constants.get(&(module, ""))?;
+        let text = name.text.as_str();
+        let found = known
+            .iter()
+            .find(|found| found.declaration.name.text.eq_ignore_ascii_case(text))?;
+        let right = &found.declaration.name.text;
+        if right != text {
+            let path = &self.modules[module].name;
+            let short = path.rsplit('.').next().unwrap_or(path);
+            let help = format!("write `{short}.{right}`");
+            let message = format!("module `{path}` has no `{text}`");
+            self.diagnostics
+                .push(Diagnostic::error(name.span, message).with_help(help));
+            return Some(None);
+        }
+        let value = found.value.clone();
+        Some(value.map(|value| (value.kind, value.ty)))
     }
 
     // Functions of a type

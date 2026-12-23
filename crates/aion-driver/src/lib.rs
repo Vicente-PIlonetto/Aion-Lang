@@ -109,7 +109,14 @@ pub fn build(input: &Path, output: &Path, kind: Kind) -> Result<(), Error> {
             Error::Environment(format!("cannot create `{}`: {e}", parent.display()))
         })?;
     }
-    link::link(&ir, &links, kind, output, &link::TempDir::new()?)
+    link::link(
+        &ir,
+        &links,
+        kind,
+        program.has_threads(),
+        output,
+        &link::TempDir::new()?,
+    )
 }
 
 /// Compiles a source file to a temporary executable, runs it and returns its
@@ -118,11 +125,12 @@ pub fn run(input: &Path, args: &[String]) -> Result<i32, Error> {
     let (sources, modules, program) = front_end(input, Kind::Program)?;
     let links = link::links(&modules, &sources)?;
     let ir = aion_codegen::generate(&program, &sources, Target::Host);
+    let has_threads = program.has_threads();
     let temp = link::TempDir::new()?;
     let program = temp
         .path()
         .join(format!("program{}", std::env::consts::EXE_SUFFIX));
-    link::link(&ir, &links, Kind::Program, &program, &temp)?;
+    link::link(&ir, &links, Kind::Program, has_threads, &program, &temp)?;
     let status = std::process::Command::new(&program)
         .args(args)
         .status()

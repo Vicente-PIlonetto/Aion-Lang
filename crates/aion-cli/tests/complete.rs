@@ -204,7 +204,7 @@ fn offers_modules_and_what_they_share() {
     assert_eq!(own(&dir, "import |"), ["shapes", "std", "tools"]);
     assert_eq!(
         own(&dir, "import std.|\nprint(1)\n"),
-        ["env", "io", "memory", "string"]
+        ["env", "io", "math", "memory", "string"]
     );
     assert_eq!(own(&dir, "import shapes.|"), ["round"]);
     assert_eq!(own(&dir, "import shapes.round.|"), ["circle"]);
@@ -468,4 +468,43 @@ fn offers_the_names_of_what_takes_types() {
     );
     let lines = lines_at(&dir, "fn first[T](item: |):\n    return item\n");
     assert!(lines.iter().any(|line| line.contains("\"T\"")), "{lines:?}");
+}
+
+#[test]
+fn offers_what_threads_need() {
+    let dir = workdir("threads");
+    let own_in = |text: &str| {
+        own(
+            &dir,
+            &format!("total = Shared(0)\nc = Channel[string]()\n{text}\n"),
+        )
+    };
+    assert_eq!(
+        own_in("total.|"),
+        ["get: get() -> int", "set: set(value: int)"]
+    );
+    assert_eq!(
+        own_in("c.|"),
+        [
+            "close: close()",
+            "receive: receive() -> string",
+            "send: send(value: string)"
+        ]
+    );
+    let labels = |text: &str| -> Vec<String> {
+        let lines = lines_at(&dir, text);
+        lines
+            .iter()
+            .map(|line| part(line, "label").to_string())
+            .collect()
+    };
+    let statement = labels("x = 1\n|\n");
+    for word in ["async", "await", "lock", "Shared", "Channel"] {
+        assert!(
+            statement.iter().any(|label| label == word),
+            "{word}: {statement:?}"
+        );
+    }
+    let types = labels("fn f(task: |): pass\n");
+    assert!(types.iter().any(|label| label == "Task"), "{types:?}");
 }

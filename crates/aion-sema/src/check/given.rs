@@ -385,6 +385,9 @@ impl<'m> Finder<'m> {
         for child in expr.children() {
             self.expr(child);
         }
+        if let ExprKind::Next(local, _) = &expr.kind {
+            self.gives(*local);
+        }
         if let ExprKind::Change { local, path, .. } = &expr.kind {
             self.changes(*local, path, expr.span);
         }

@@ -1,0 +1,127 @@
+levelDefine: low
+
+// The functions of `std.math`. Those without a body are defined by the runtime, with the prefix
+// `aion_rt_math_`. Document each change in `site/content/std-math-*.md`, one page for each level.
+//
+// As everywhere, numbers with a fraction never panic: a result that does not exist is NaN.
+
+public const PI: f64 = 3.141592653589793;
+// A whole turn in radians, `2 * PI`.
+public const TAU: f64 = 6.283185307179586;
+public const E: f64 = 2.718281828459045;
+public const INFINITY: f64 = 1.0 / 0.0;
+
+public fn f64 sqrt(x: f64);
+
+public fn f64 cbrt(x: f64);
+
+public fn f64 pow(base: f64, exponent: f64);
+
+public fn f64 exp(x: f64);
+
+public fn f64 log(x: f64, base: f64 = 2.718281828459045);
+
+// More exact than `log` with these bases.
+public fn f64 log2(x: f64);
+
+public fn f64 log10(x: f64);
+
+// The longest side of a triangle with a right angle, from the other two.
+public fn f64 hypot(x: f64, y: f64);
+
+// Angles are in radians.
+public fn f64 sin(x: f64);
+
+public fn f64 cos(x: f64);
+
+public fn f64 tan(x: f64);
+
+public fn f64 asin(x: f64);
+
+public fn f64 acos(x: f64);
+
+public fn f64 atan(x: f64);
+
+// The angle of the point `(x, y)`.
+public fn f64 atan2(y: f64, x: f64);
+
+public fn f64 sinh(x: f64);
+
+public fn f64 cosh(x: f64);
+
+public fn f64 tanh(x: f64);
+
+public fn f64 degrees(radians: f64) { return radians * (180.0 / 3.141592653589793); }
+
+public fn f64 radians(degrees: f64) { return degrees * (3.141592653589793 / 180.0); }
+
+public fn bool is_nan(x: f64) { return x != x; }
+
+// Neither infinite nor NaN.
+public fn bool is_finite(x: f64) { return x - x == 0.0; }
+
+// These give a whole number, and panic if it does not fit.
+
+fn f64 lower(x: f64);
+
+// Down to a whole number.
+public fn i64 floor(x: f64) { return lower(x) as i64; }
+
+// Up to a whole number.
+public fn i64 ceil(x: f64) { return -lower(-x) as i64; }
+
+// Without the fraction.
+public fn i64 trunc(x: f64) { return x as i64; }
+
+fn f64 nearest(x: f64);
+
+// Halves go to the even neighbor, as in the `round` of high-level files.
+public fn i64 round(x: f64) { return nearest(x) as i64; }
+
+public fn T abs[T](x: T) {
+    if x < 0 { return -x; }
+    return x;
+}
+
+public fn T min[T](a: T, b: T) {
+    if b < a { return b; }
+    return a;
+}
+
+public fn T max[T](a: T, b: T) {
+    if a < b { return b; }
+    return a;
+}
+
+// `x`, or the limit that it is past.
+public fn T clamp[T](x: T, low: T, high: T) {
+    if x < low { return low; }
+    if high < x { return high; }
+    return x;
+}
+
+// The largest number that divides both.
+public fn i64 gcd(a: i64, b: i64) {
+    var x: i64 = a;
+    var y: i64 = b;
+    while y != 0 {
+        // The rest of a division by -1 is 0, but the smallest number has no quotient for it.
+        let rest: i64 = 0 if y == -1 else x % y;
+        x = y;
+        y = rest;
+    }
+    return abs(x);
+}
+
+// The smallest number that both divide.
+public fn i64 lcm(a: i64, b: i64) {
+    if a == 0 || b == 0 { return 0; }
+    return abs(a / gcd(a, b) * b);
+}
+
+public fn i64 factorial(n: i64) throws {
+    if n < 0 { throw "`factorial` needs a number that is not negative"; }
+    var result: i64 = 1;
+    for i in 2..n + 1 { result *= i; }
+    return result;
+}

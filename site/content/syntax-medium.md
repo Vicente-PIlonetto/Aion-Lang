@@ -235,6 +235,34 @@ Sorry: the number is odd
 
 A function that can fail says so with `throws`. [Errors and panics](errors.md) explains them.
 
+## Threads
+
+```aion
+levelDefine: medium
+
+fn int double(n: int) { return n * 2 }
+
+fn main() throws {
+    let task = async double(21)
+    let result = await task
+    let total = Shared(0)
+    lock n in total { n += result }
+    println(total.get())
+
+    let numbers = Channel[int]()
+    numbers.send(1)
+    numbers.close()
+    for n in numbers { println(n) }
+}
+```
+
+```output
+42
+1
+```
+
+`async` runs a call in another thread, and `await` gives its result or its error. [Threads](threads.md) says more.
+
 ## Operators
 
 From the one that binds tightest to the loosest:

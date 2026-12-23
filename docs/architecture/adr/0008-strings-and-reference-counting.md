@@ -34,8 +34,7 @@ Status: accepted, 2026-12-22
   It must be revisited before destructors exist.
 - Copying a string variable costs one increment. Removing needless ones is left for the
   MIR.
-- Counts are not atomic. That must change, or strings must not be shared, once there are
-  threads.
+- Counts are not atomic. Threads get copies instead of sharing strings (ADR 0047).
 - Objects that refer to each other in a cycle would leak. Strings cannot, but classes
   can, so weak references are needed by then.
 - A panic frees nothing, as the process ends.

@@ -1,0 +1,36 @@
+# Which number below the limit takes the most steps to reach 1? Halve it if it is even,
+# otherwise multiply it by 3 and add 1. Several threads look for it at once.
+
+LIMIT = 100000
+WORKERS = 4
+
+starts = Channel[int]()
+best = Shared((0, 0))
+
+fn steps_from(n):
+    steps = 0
+    while n != 1:
+        if n % 2 == 0: n = n // 2
+        else: n = 3 * n + 1
+        steps += 1
+    return steps
+
+fn work():
+    checked = 0
+    # Each start goes to whoever is free, so no worker has less to do than another.
+    for start in starts:
+        for n in range(start, start + 1000):
+            steps = steps_from(n)
+            checked += 1
+            lock found in best:
+                if steps > found[0]: found = (steps, n)
+    return checked
+
+workers = [async work() for i in range(WORKERS)]
+for start in range(1, LIMIT, 1000): starts.send(start)
+starts.close()
+
+checked = 0
+for worker in workers: checked += await worker
+steps, n = best.get()
+println("{n} takes {steps} steps, the most of {checked} numbers")

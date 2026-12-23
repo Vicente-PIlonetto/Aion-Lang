@@ -80,6 +80,7 @@ impl Finder<'_> {
                 self.report(span, "objects of classes", "use a struct")
             }
             Type::Interface(_) => self.report(span, "interfaces", "write the type"),
+            Type::Sync(_) => self.report(span, "threads", "call the function without `async`"),
             Type::Any => self.report(span, "values of type `any`", "write the type"),
             Type::Error => self.report(span, "errors", "return a number that says what happened"),
             Type::Float(_) => {
@@ -189,6 +190,10 @@ impl Finder<'_> {
     fn expr(&mut self, expr: &Expr) {
         let write = "write to a device, with `asm` or `memory.write_volatile`";
         match &expr.kind {
+            ExprKind::Async(..) => {
+                let help = "call the function without `async`";
+                return self.report(expr.span, "threads", help);
+            }
             ExprKind::Print(..) => return self.report(expr.span, "`print` and `println`", write),
             ExprKind::Memory(
                 Memory::Alloc | Memory::TryAlloc | Memory::Free | Memory::Resize,

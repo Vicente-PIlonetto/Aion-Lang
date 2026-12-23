@@ -110,7 +110,7 @@
         },
         {
           "name": "keyword.control.aion",
-          "match": "\\b(return|if|elif|else|while|loop|for|in|break|continue|match|pass|try|catch|throw|throws|except|raise|finally|unsafe|defer)\\b"
+          "match": "\\b(return|if|elif|else|while|loop|for|in|break|continue|match|pass|try|catch|throw|throws|except|raise|finally|unsafe|defer|async|await|lock(?=\\s+\\w+\\s+in\\b))\\b"
         },
         {
           "name": "keyword.operator.logical.aion",

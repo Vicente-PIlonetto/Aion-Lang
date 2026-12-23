@@ -317,6 +317,15 @@ impl<'a> Parser<'a> {
     }
 
     fn item(&mut self, program: &mut Program) -> Parse<()> {
+        // Constants of a module, which only those of the library can have.
+        if self.is_library && *self.after_access() == TokenKind::Const {
+            let nothing = Name {
+                text: String::new(),
+                span: self.peek().span,
+            };
+            self.constant(&nothing)?;
+            return Ok(());
+        }
         let token = self.peek();
         // What is declared comes after `public` or `private`.
         let kind = match token.kind {
@@ -874,7 +883,7 @@ impl<'a> Parser<'a> {
     }
 
     /// Parses a constant of a type if there is one here.
-    fn constant(&mut self, owner: &TypeRef) -> Parse<bool> {
+    fn constant(&mut self, owner: &Name) -> Parse<bool> {
         if *self.after_access() != TokenKind::Const {
             return Ok(false);
         }
@@ -897,7 +906,7 @@ impl<'a> Parser<'a> {
         let value = self.whole_expr()?;
         self.constants.push(Constant {
             access,
-            owner: owner.name.clone(),
+            owner: owner.clone(),
             name,
             ty,
             value,
@@ -919,7 +928,7 @@ impl<'a> Parser<'a> {
                 self.end_of_line()?;
                 continue;
             }
-            if self.method(owner)? || self.constant(owner)? {
+            if self.method(owner)? || self.constant(&owner.name)? {
                 continue;
             }
             let access = self.access()?;
@@ -979,7 +988,7 @@ impl<'a> Parser<'a> {
                 self.bump();
                 return Ok(variants);
             }
-            if self.method(owner)? || self.constant(owner)? {
+            if self.method(owner)? || self.constant(&owner.name)? {
                 continue;
             }
             let name = self.name("a variant name")?;
@@ -1491,6 +1500,7 @@ impl<'a> Parser<'a> {
             TokenKind::Unsafe => self.unsafe_statement(),
             TokenKind::Defer => self.defer_statement(),
             _ if self.at_global() => self.global_statement(),
+            _ if self.at_lock() => self.lock_statement(),
             _ => self.assignment_or_expression(),
         };
         statements.push(statement?);
@@ -1505,6 +1515,29 @@ impl<'a> Parser<'a> {
             && next.first().is_some_and(|next| {
                 matches!(next.kind, TokenKind::Ident(_)) && !next.newline_before
             })
+    }
+
+    /// Whether `lock value in` comes next. `lock` is no keyword elsewhere.
+    fn at_lock(&self) -> bool {
+        matches!(
+            &self.tokens[self.pos..],
+            [lock, name, after, ..]
+                if matches!(&lock.kind, TokenKind::Ident(word) if word == "lock")
+                    && matches!(name.kind, TokenKind::Ident(_))
+                    && !name.newline_before
+                    && after.kind == TokenKind::In
+        )
+    }
+
+    fn lock_statement(&mut self) -> Parse<Stmt> {
+        self.bump();
+        let name = self.name("a variable name")?;
+        self.expect(&TokenKind::In)?;
+        Ok(Stmt::Lock {
+            name,
+            shared: self.head()?,
+            body: self.block()?,
+        })
     }
 
     fn global_statement(&mut self) -> Parse<Stmt> {
@@ -2652,7 +2685,7 @@ impl<'a> Parser<'a> {
                 }
             }
             None => {
-                let base = self.postfix()?;
+                let base = self.threaded()?;
                 if self.at_power() {
                     self.pos += 2;
                     // `2 ** 3 ** 2` is `2 ** (3 ** 2)`, and `-2 ** 2` is `-(2 ** 2)`.
@@ -2664,6 +2697,38 @@ impl<'a> Parser<'a> {
             }
         };
         self.nesting -= 1;
+        Ok(expr)
+    }
+
+    /// Parses `async f(x)` and `await task`, which bind tighter than every operator but
+    /// those of `postfix`.
+    fn threaded(&mut self) -> Parse<Expr> {
+        let mut words = Vec::new();
+        loop {
+            let token = self.peek();
+            let op = match token.kind {
+                TokenKind::Async => UnaryOp::Async,
+                TokenKind::Await => UnaryOp::Await,
+                _ => break,
+            };
+            // Each adds a level to the tree, like an operator.
+            self.operators += 1;
+            if self.operators > MAX_OPERATORS {
+                return Err(too_complex(token.span));
+            }
+            words.push((op, token.span));
+            self.bump();
+        }
+        let mut expr = self.postfix()?;
+        for (op, span) in words.into_iter().rev() {
+            expr = Expr {
+                span: span.to(expr.span),
+                kind: ExprKind::Unary {
+                    op,
+                    operand: Box::new(expr),
+                },
+            };
+        }
         Ok(expr)
     }
 

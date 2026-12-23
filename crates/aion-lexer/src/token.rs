@@ -119,6 +119,8 @@ pub enum TokenKind {
     Unsafe,
     Defer,
     Extern,
+    Async,
+    Await,
 
     /// Only in high-level files: more indentation than the line before.
     Indent,
@@ -130,8 +132,6 @@ pub enum TokenKind {
 /// Keywords set aside now so that adding their features later does not break
 /// programs that used them as names.
 const RESERVED: &[&str] = &[
-    "async",
-    "await",
     "borrow",
     "comptime",
     "constructor",
@@ -208,6 +208,8 @@ impl TokenKind {
             "unsafe" => TokenKind::Unsafe,
             "defer" => TokenKind::Defer,
             "extern" => TokenKind::Extern,
+            "async" => TokenKind::Async,
+            "await" => TokenKind::Await,
             _ => match RESERVED.iter().find(|r| **r == word) {
                 Some(reserved) => TokenKind::Reserved(reserved),
                 None => TokenKind::Ident(word.to_string()),
@@ -299,6 +301,8 @@ impl TokenKind {
             TokenKind::Unsafe => "unsafe",
             TokenKind::Defer => "defer",
             TokenKind::Extern => "extern",
+            TokenKind::Async => "async",
+            TokenKind::Await => "await",
             TokenKind::LParen => "(",
             TokenKind::RParen => ")",
             TokenKind::LBracket => "[",

@@ -64,7 +64,8 @@ variant        = identifier, [ "(", value, { ",", value }, [ "," ], ")" ] ;
 value          = identifier, ":", type ;
 block          = "{", { ";" }, { statement, { ";" } }, "}" ;
 statement      = ( declaration | assignment | return | if | while | loop
-                 | for | match | try | throw | unsafe | defer | "break" | "continue" | expression ), terminator ;
+                 | for | match | try | throw | lock | unsafe | defer | "break" | "continue" | expression ), terminator ;
+lock           = "lock", identifier, "in", expression, block ;   (* "lock" is a name elsewhere *)
 unsafe         = "unsafe", block ;                         (* only at the low level *)
 defer          = "defer", ( block | statement without its terminator ) ;   (* same *)
 throw          = "throw", expression ;
@@ -116,7 +117,7 @@ shift          = sum, { ( "<<" | ">>" ), sum } ;
 sum            = product, { ( "+" | "-" ), product } ;
 product        = converted, { ( "*" | "/" | "%" ), converted } ;
 converted      = unary, { "as", type } ;                  (* "as" only at the low level *)
-unary          = { "-" | "!" | "~" | "*" | "&" }, postfix, [ "**", unary ] ;   (* "**" not at the low level *)
+unary          = { "-" | "!" | "~" | "*" | "&" }, { "async" | "await" }, postfix, [ "**", unary ] ;   (* "**" not at the low level *)
                                                              (* "*" and "&" only at the low level *)
 postfix        = primary, { ".", identifier, [ arguments ] | parse | "[", ( expression | slice ), "]"
                  | types, [ arguments ] } ;    (* as in "Maybe[int].None"; types only after the name of
@@ -168,7 +169,7 @@ values         = expression, { ",", expression } ;       (* several are a tuple 
 return         = "return", [ values ] ;
 block          = ":", indent, { statement, { ";" } }, dedent
                | ":", simple statement, { ";", simple statement } ;
-statement      = ( simple statement | if | while | loop | for | match | try ), terminator ;
+statement      = ( simple statement | if | while | loop | for | match | try | lock ), terminator ;
 simple statement = declaration | assignment | return | throw | "break" | "continue" | "pass"
                | "global", identifier, { ",", identifier } | expression ;
 throw          = "raise", expression ;
@@ -215,10 +216,11 @@ keyword        = "namespace" | "import" | "as" | "public" | "private" | "fn" | "
                | "and" | "or" | "not" | "elif" | "pass"
                | "try" | "catch" | "throw" | "throws" | "except" | "raise"
                | "finally"
-               | "null" | "unsafe" | "defer" | "extern" ;
+               | "null" | "unsafe" | "defer" | "extern"
+               | "async" | "await" ;
 
 (* Reserved for later versions; using one is an error today. *)
-reserved word  = "async" | "await" | "borrow" | "comptime" | "constructor"
+reserved word  = "borrow" | "comptime" | "constructor"
                | "destructor" | "export" | "file" | "include" | "internal"
                | "macro" | "move" | "never" | "static" | "trait" | "type" | "union" ;
 

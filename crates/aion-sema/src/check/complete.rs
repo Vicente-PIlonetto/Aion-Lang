@@ -8,6 +8,7 @@ use super::items::{Item, Signature};
 use super::lists::parts;
 use super::objects::{INIT, OwnerKey};
 use super::templates::{Declaration, TemplateId};
+use super::threads::SYNC_METHODS;
 use super::{Checker, LEN, LocalKind, Module, PRINT, PRINTLN, SELF};
 use crate::hir::{StructId, Type};
 use aion_ast as ast;
@@ -124,6 +125,14 @@ impl<'a> Checker<'a> {
                 found.push(Completion::new(name, "function", detail).called(true));
             }
         }
+        for (name, detail) in [
+            ("Shared", "Holds a value that threads use one at a time"),
+            ("Channel", "Takes values from one thread to another"),
+        ] {
+            if is_new(&found, name) {
+                found.push(Completion::new(name, "type", detail).called(true));
+            }
+        }
         if !self.is_low() {
             for name in NUMBERS.iter().chain(SHORT_NUMBERS).chain(&["string"]) {
                 let detail = format!("Converts to `{name}`");
@@ -150,6 +159,11 @@ impl<'a> Checker<'a> {
         }
         for name in ["bool", "string", "void", "any", "list", "map"] {
             found.push(Completion::new(name, "type", ""));
+        }
+        for name in ["Task", "Shared", "Channel"] {
+            if self.sync_named(name).is_some() {
+                found.push(Completion::new(name, "type", ""));
+            }
         }
         self.offer(found);
     }
@@ -189,7 +203,13 @@ impl<'a> Checker<'a> {
 
     /// Offers what other modules can use of a module.
     pub(super) fn complete_module(&mut self, target: usize) {
-        let found = self.public_items(target);
+        let mut found = self.public_items(target);
+        let constants = self.constants.get(&(target, "")).into_iter().flatten();
+        found.extend(constants.map(|found| {
+            let ty = found.value.as_ref().map(|value| self.show(value.ty));
+            let name = &found.declaration.name.text;
+            Completion::new(name, "constant", ty.unwrap_or_default())
+        }));
         self.offer(found);
     }
 
@@ -311,6 +331,23 @@ impl<'a> Checker<'a> {
                     .map(|(name, detail, takes_values)| {
                         self.method_named(name, detail, *takes_values)
                     });
+                let methods = methods.collect();
+                self.offer(methods);
+            }
+            Type::Sync(id) => {
+                let (kind, value) = self.syncs[id.0];
+                let value = self.show(value);
+                let methods = SYNC_METHODS.iter().filter(|(owner, ..)| *owner == kind);
+                let methods = methods.map(|(_, name, _, takes_value, gives_value)| {
+                    let params = if *takes_value {
+                        format!("(value: {value})")
+                    } else {
+                        "()".to_string()
+                    };
+                    let result = gives_value.then_some(value.as_str());
+                    let detail = self.declared(name, &params, result);
+                    Completion::new(*name, "method", detail).called(*takes_value)
+                });
                 let methods = methods.collect();
                 self.offer(methods);
             }

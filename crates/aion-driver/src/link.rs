@@ -100,10 +100,13 @@ pub fn link(
     ir: &str,
     links: &[OsString],
     kind: Kind,
+    has_threads: bool,
     output: &Path,
     temp: &TempDir,
 ) -> Result<(), Error> {
     let program = temp.write("program.ll", ir)?;
+    // Only a program with threads pays for them.
+    let has_threads = has_threads && kind.target() == Target::Host;
     let target = kind.target();
     let runtime = temp.write(
         "aion_rt.c",
@@ -118,6 +121,12 @@ pub fn link(
     let mut command = Command::new(&clang);
     if target != Target::Host {
         command.args(bare_options(target));
+    }
+    if has_threads {
+        command.arg("-DAION_RT_THREADS");
+        if !cfg!(windows) {
+            command.arg("-pthread");
+        }
     }
     command
         // The module names no target, so clang fills in the host's.

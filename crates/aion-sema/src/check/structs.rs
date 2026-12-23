@@ -231,6 +231,21 @@ impl Checker<'_> {
         if let Some(ty) = self.type_before(base) {
             return self.variant_of(ty, name, None, span, wanted);
         }
+        if let ast::ExprKind::Name(module) = &base.kind {
+            let target = self.module_named(module);
+            if let Some(target) = target.filter(|_| !self.scope.contains_key(module.as_str())) {
+                if let Some(found) = self.module_constant(target, name) {
+                    return found;
+                }
+                if name.text != MARKER && self.constants.contains_key(&(target, "")) {
+                    if self.item_of(target, name).is_some() {
+                        let message = format!("function `{}` must be called", name.text);
+                        self.error(name.span, message);
+                    }
+                    return None;
+                }
+            }
+        }
         let path = match &base.kind {
             ast::ExprKind::Name(text) => Some((None, text)),
             ast::ExprKind::Field { base, name } => match &base.kind {

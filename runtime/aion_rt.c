@@ -31,6 +31,19 @@
 #include <unistd.h>
 #endif
 
+/* The driver sets this for programs that use threads. Then each thread has its own of what
+ * is below, and so counts references without waiting for others. */
+#ifdef AION_RT_THREADS
+#ifdef _WIN32
+#include <process.h>
+#else
+#include <pthread.h>
+#endif
+#define PER_THREAD _Thread_local
+#else
+#define PER_THREAD
+#endif
+
 #ifdef _WIN32
 /* The code page of the console before the program, or 0 if it was not changed. */
 static UINT old_code_page = 0;
@@ -57,6 +70,30 @@ static void restore_console(void) {
 }
 #endif
 
+#ifdef AION_RT_THREADS
+#ifdef _WIN32
+typedef SRWLOCK Mutex;
+typedef CONDITION_VARIABLE Condition;
+#define NEW_MUTEX SRWLOCK_INIT
+#define NEW_CONDITION CONDITION_VARIABLE_INIT
+#define LOCK(mutex) AcquireSRWLockExclusive(&(mutex))
+#define UNLOCK(mutex) ReleaseSRWLockExclusive(&(mutex))
+#else
+typedef pthread_mutex_t Mutex;
+typedef pthread_cond_t Condition;
+#define NEW_MUTEX PTHREAD_MUTEX_INITIALIZER
+#define NEW_CONDITION PTHREAD_COND_INITIALIZER
+#define LOCK(mutex) ((void)pthread_mutex_lock(&(mutex)))
+#define UNLOCK(mutex) ((void)pthread_mutex_unlock(&(mutex)))
+#endif
+/* For the table of open files, and for who reads the input. */
+static Mutex files_mutex = NEW_MUTEX;
+static Mutex input_mutex = NEW_MUTEX;
+#else
+#define LOCK(mutex) ((void)0)
+#define UNLOCK(mutex) ((void)0)
+#endif
+
 /* Called after what `println` writes. */
 void aion_rt_end_line(void) {
     putchar('\n');
@@ -65,7 +102,7 @@ void aion_rt_end_line(void) {
 /* Called after what `print` writes. A terminal shows text only once its line ends or
  * the buffer is written out, so that happens here. */
 void aion_rt_show(void) {
-    static int is_terminal = -1;
+    static PER_THREAD int is_terminal = -1;
     if (is_terminal < 0) {
 #ifdef _WIN32
         is_terminal = _isatty(_fileno(stdout)) != 0;
@@ -381,6 +418,48 @@ double aion_rt_float_power(double base, double exponent) {
     return pow(base, exponent);
 }
 
+/* The functions of `std.math` that the C library has. */
+
+#define MATH(name) \
+    double aion_rt_math_##name(double x) { return name(x); }
+
+MATH(sqrt)
+MATH(exp)
+MATH(log2)
+MATH(log10)
+MATH(sin)
+MATH(cos)
+MATH(tan)
+MATH(asin)
+MATH(acos)
+MATH(atan)
+MATH(sinh)
+MATH(cosh)
+MATH(tanh)
+
+double aion_rt_math_cbrt(double x) {
+    double root = cbrt(x);
+    /* Some C libraries miss the last digit, even of the root of 27. */
+    double whole = nearbyint(root);
+    return whole * whole * whole == x ? whole : root;
+}
+
+double aion_rt_math_lower(double x) { return floor(x); }
+
+/* Unless C code changed the way of rounding, halves go to the even neighbor. */
+double aion_rt_math_nearest(double x) { return nearbyint(x); }
+
+double aion_rt_math_pow(double base, double exponent) { return pow(base, exponent); }
+
+double aion_rt_math_hypot(double x, double y) { return hypot(x, y); }
+
+double aion_rt_math_atan2(double y, double x) { return atan2(y, x); }
+
+double aion_rt_math_log(double x, double base) {
+    /* The logarithm of the closest number to e is exactly 1. */
+    return log(x) / log(base);
+}
+
 double aion_rt_floor_rem(double left, double right) {
     double rest = fmod(left, right);
     if (rest == 0) {
@@ -409,11 +488,41 @@ double aion_rt_floor_div(double left, double right) {
     return quotient - whole > 0.5 ? whole + 1 : whole;
 }
 
+/* Keeps other threads from writing until `aion_rt_unlock_output`, so that what one `print`
+ * writes stays together. */
+void aion_rt_lock_output(void) {
+#ifdef _WIN32
+    _lock_file(stdout);
+#else
+    flockfile(stdout);
+#endif
+}
+
+void aion_rt_unlock_output(void) {
+#ifdef _WIN32
+    _unlock_file(stdout);
+#else
+    funlockfile(stdout);
+#endif
+}
+
+/* Two threads can fail at once. Only the first tells, as the program ends with it. */
+static void lock_errors(void) {
+#ifdef _WIN32
+    _lock_file(stderr);
+#else
+    flockfile(stderr);
+#endif
+}
+
 _Noreturn void aion_rt_panic(const char *message, int64_t length) {
+    lock_errors();
     fflush(stdout);
     fputs("panic: ", stderr);
     fwrite(message, 1, (size_t)length, stderr);
     fputc('\n', stderr);
+    /* `_Exit` leaves behind what waits in a buffer, which Windows can have for a pipe. */
+    fflush(stderr);
 #ifdef _WIN32
     restore_console();
 #endif
@@ -423,7 +532,7 @@ _Noreturn void aion_rt_panic(const char *message, int64_t length) {
 
 /* An immutable string, shared by counted references. The compiler lays out
  * literals the same way, in read-only memory and with a negative count.
- * Counts are not atomic, as the language has no threads yet. */
+ * Counts are not atomic, as each belongs to one thread. */
 typedef struct {
     int64_t references;
     int64_t length;
@@ -438,12 +547,12 @@ static const int64_t MAX_STRING_LENGTH = PTRDIFF_MAX / 4;
 /* Set while the collector looks for objects that lead back to themselves. Releasing a value
  * then only shows what it leads to. */
 struct AionList;
-static void (*visit)(struct AionList *) = NULL;
+static PER_THREAD void (*visit)(struct AionList *) = NULL;
 
 #ifdef AION_RT_CHECK_LEAKS
 /* How many strings and lists are allocated. Tests check that it ends at zero. */
 static int64_t objects_in_use = 0;
-#define COUNT_OBJECT(change) (objects_in_use += (change))
+#define COUNT_OBJECT(change) ((void)__atomic_fetch_add(&objects_in_use, change, __ATOMIC_RELAXED))
 #else
 #define COUNT_OBJECT(change) ((void)0)
 #endif
@@ -636,8 +745,8 @@ void aion_rt_print_string(AionString *string) {
 
 /* Where the last error was raised. No code runs between that and the end of a
  * program that does not handle it, so it is always the place of that one. */
-static const char *raised_at = NULL;
-static int64_t raised_at_length = 0;
+static PER_THREAD const char *raised_at = NULL;
+static PER_THREAD int64_t raised_at_length = 0;
 
 void aion_rt_raised(const char *place, int64_t length) {
     raised_at = place;
@@ -699,6 +808,9 @@ typedef struct {
     /* For a map whose keys are tuples: how many parts a key has, and then where each starts and
      * its size, which is 0 for a string. NULL for others. */
     const int64_t *key_parts;
+    /* Makes each reference in one belong to nobody else, so that it can go to another thread.
+     * Only in programs with threads. */
+    void (*move)(char *slot);
 } AionElement;
 
 /* How elements are compared. The compiler knows these numbers. */
@@ -742,8 +854,9 @@ typedef struct AionLinks {
 
 _Static_assert(sizeof(AionLinks) % 16 == 0, "lists must be aligned");
 
-static AionLinks tracked = {&tracked, &tracked};
-static int64_t tracked_count = 0;
+/* The ring starts with the first object, as the address is not known before. */
+static PER_THREAD AionLinks tracked = {NULL, NULL};
+static PER_THREAD int64_t tracked_count = 0;
 
 static void untrack(AionList *list) {
     AionLinks *links = (AionLinks *)list - 1;
@@ -775,8 +888,8 @@ void aion_rt_list_retain(AionList *list) {
 
 /* Lists can be nested without limit, so the ones inside wait here instead of
  * being freed by recursion. */
-static AionList *waiting = NULL;
-static int is_freeing = 0;
+static PER_THREAD AionList *waiting = NULL;
+static PER_THREAD int is_freeing = 0;
 
 void aion_rt_unhandled(AionList *error);
 
@@ -818,11 +931,11 @@ void aion_rt_list_release(AionList *list) {
 }
 
 /* The object whose fields the collector releases, whose `drop` has run already. */
-static AionList *cleared = NULL;
+static PER_THREAD AionList *cleared = NULL;
 
 /* Whether the collector only wants `drop` to run, and whether it did. */
-static _Bool runs_drops = 0;
-static _Bool has_dropped = 0;
+static PER_THREAD _Bool runs_drops = 0;
+static PER_THREAD _Bool has_dropped = 0;
 
 static _Noreturn void kept_by_drop(void) {
     static const char message[] = "an object was kept by its own `drop`";
@@ -834,7 +947,7 @@ static _Noreturn void kept_by_drop(void) {
  * one that has it extends, which tells whether its part of the object was ever finished. */
 void aion_rt_drop(const char *slot, int64_t bases, void (*drop)(AionList *),
                   AionList *(*failing)(AionList *)) {
-    static int depth = 0;
+    static PER_THREAD int depth = 0;
     AionList *object = (AionList *)slot - 1;
     if (object == cleared || (visit != NULL && !runs_drops)) {
         return;
@@ -915,24 +1028,24 @@ typedef struct {
     _Bool is_used;
 } Node;
 
-static Node *nodes = NULL;
-static int64_t node_count = 0;
-static int64_t node_room = 0;
+static PER_THREAD Node *nodes = NULL;
+static PER_THREAD int64_t node_count = 0;
+static PER_THREAD int64_t node_room = 0;
 /* A table with the places in `nodes`, plus one, of those that are not tracked. While the
  * collector looks at a tracked object, its link to the previous one holds its place instead,
  * as an odd number. */
-static int64_t *places = NULL;
-static int64_t place_count = 0;
-static int64_t place_room = 0;
+static PER_THREAD int64_t *places = NULL;
+static PER_THREAD int64_t place_count = 0;
+static PER_THREAD int64_t place_room = 0;
 /* Those that are in use and whose parts have not been looked at. */
-static int64_t *open_nodes = NULL;
-static int64_t open_length = 0;
+static PER_THREAD int64_t *open_nodes = NULL;
+static PER_THREAD int64_t open_length = 0;
 
-static _Bool is_collecting = 0;
+static PER_THREAD _Bool is_collecting = 0;
 
 /* How many tracked objects there are before the collector runs. */
 enum { FIRST_COLLECTION = 10000 };
-static int64_t next_collection = FIRST_COLLECTION;
+static PER_THREAD int64_t next_collection = FIRST_COLLECTION;
 
 /* Where the place of a list is in the table, or would be. */
 static int64_t *find_place(const AionList *list) {
@@ -1130,16 +1243,27 @@ static _Bool collect(void) {
     return unused_count > 0;
 }
 
+static void start_ring(AionLinks *ring) {
+    if (ring->next == NULL) {
+        ring->next = ring->previous = ring;
+    }
+}
+
+static void add_to_ring(AionLinks *ring, AionList *list) {
+    AionLinks *links = (AionLinks *)list - 1;
+    links->next = ring;
+    links->previous = ring->previous;
+    ring->previous->next = links;
+    ring->previous = links;
+}
+
 /* Lets the collector know a new object, which has all its fields. */
 void aion_rt_track(AionList *list) {
+    start_ring(&tracked);
     if (tracked_count >= next_collection) {
         collect();
     }
-    AionLinks *links = (AionLinks *)list - 1;
-    links->next = &tracked;
-    links->previous = tracked.previous;
-    tracked.previous->next = links;
-    tracked.previous = links;
+    add_to_ring(&tracked, list);
     tracked_count++;
 }
 
@@ -1555,7 +1679,7 @@ AionList *aion_rt_map_own(AionList *map) {
 }
 
 /* Where `aion_rt_map_add` left the entry. */
-int64_t aion_rt_map_position = 0;
+PER_THREAD int64_t aion_rt_map_position = 0;
 
 /* Makes sure that a map has a key, whose reference it takes over. The value of a new
  * entry is all zero. Returns a map that nothing else shares. */
@@ -1713,7 +1837,7 @@ AionString *aion_rt_string_from_map(AionList *map) {
 
 /* Errors of the runtime. A function that failed leaves its error here, and the
  * program takes it right after the call. The result then has no references. */
-static AionString *failure = NULL;
+static PER_THREAD AionString *failure = NULL;
 
 AionList *aion_rt_error(AionString *text);
 
@@ -1954,10 +2078,12 @@ AionString *aion_rt_io_read_line(void) {
     fflush(stdout);
     AionString *line = new_string("", 0, 64);
     int byte;
+    LOCK(input_mutex);
     while ((byte = next_byte()) != EOF && byte != '\n') {
         line = grow(line);
         line->bytes[line->length++] = (char)byte;
     }
+    UNLOCK(input_mutex);
     const char *problem = NULL;
     if (byte == EOF && ferror(stdin)) {
         problem = "cannot read the input";
@@ -2083,13 +2209,24 @@ static void release_element(const char *slot) {
     aion_rt_string_release(*(AionString *const *)slot);
 }
 
+#ifdef AION_RT_THREADS
+void aion_rt_string_move(AionString **slot);
+
+static void move_element(char *slot) {
+    aion_rt_string_move((AionString **)(void *)slot);
+}
+#else
+#define move_element NULL
+#endif
+
 static AionString *quote_element(const char *slot) {
     retain_element(slot);
     return aion_rt_string_quote(*(AionString *const *)slot);
 }
 
 static const AionElement STRING_ELEMENT = {sizeof(AionString *), retain_element, release_element,
-                                           quote_element, KIND_STRING, NULL, 0, 0, NULL, 0, NULL};
+                                           quote_element, KIND_STRING, NULL, 0, 0, NULL, 0, NULL,
+                                           move_element};
 
 /* An error is a list with a single element, whose `AionElement` tells the type. */
 AionList *aion_rt_error(AionString *text) {
@@ -2128,11 +2265,13 @@ void aion_rt_unhandled(AionList *error) {
         return;
     }
     AionString *text = aion_rt_string_from_error(error);
+    lock_errors();
     fflush(stdout);
     fputs("unhandled error: ", stderr);
     fwrite(text->bytes, 1, (size_t)text->length, stderr);
     fwrite(raised_at, 1, (size_t)raised_at_length, stderr);
     fputc('\n', stderr);
+    fflush(stderr);
     _Exit(101);
 }
 
@@ -2201,6 +2340,10 @@ void aion_rt_io_append_file(AionString *path, AionString *text) {
 typedef struct {
     int64_t id;
     FILE *file;
+    /* How many threads are reading or writing it now. */
+    int64_t users;
+    /* Whether it was closed meanwhile, so that the last of them has to do it. */
+    _Bool is_closed;
 } ProgramFile;
 
 enum { STDIN_ID, STDOUT_ID, FIRST_FILE_ID };
@@ -2220,6 +2363,13 @@ int64_t aion_rt_io_stdout(void) {
 static int64_t add_file(const char *action, AionString *path, const char *mode) {
     static int64_t next_id = FIRST_FILE_ID;
     const char *reason = NULL;
+    FILE *file = open_file(path, mode, &reason);
+    if (file == NULL) {
+        fail_with_file(action, path, reason);
+        return 0;
+    }
+    aion_rt_string_release(path);
+    LOCK(files_mutex);
     if (open_count == open_room) {
         size_t room = open_room == 0 ? 8 : open_room * 2;
         ProgramFile *larger = realloc(open_files, room * sizeof *larger);
@@ -2230,14 +2380,10 @@ static int64_t add_file(const char *action, AionString *path, const char *mode) 
         open_files = larger;
         open_room = room;
     }
-    FILE *file = open_file(path, mode, &reason);
-    if (file == NULL) {
-        fail_with_file(action, path, reason);
-        return 0;
-    }
-    aion_rt_string_release(path);
-    open_files[open_count++] = (ProgramFile){next_id, file};
-    return next_id++;
+    int64_t id = next_id++;
+    open_files[open_count++] = (ProgramFile){id, file, 0, 0};
+    UNLOCK(files_mutex);
+    return id;
 }
 
 int64_t aion_rt_io_open(AionString *path) {
@@ -2252,15 +2398,47 @@ int64_t aion_rt_io_append(AionString *path) {
     return add_file("cannot open ", path, "ab");
 }
 
-/* Where an open file is among the others. Fails if it was closed. */
+/* Where an open file is among the others, or NULL. */
 static ProgramFile *find_file(int64_t id) {
     for (size_t i = open_count; i > 0; i--) {
         if (open_files[i - 1].id == id) {
             return &open_files[i - 1];
         }
     }
-    failure = text_of(id < FIRST_FILE_ID ? "this file cannot do that" : "the file is closed");
     return NULL;
+}
+
+static void fail_as_closed(int64_t id) {
+    failure = text_of(id < FIRST_FILE_ID ? "this file cannot do that" : "the file is closed");
+}
+
+/* An open file to read or write, which stays open until `end_use`. Fails if it was closed. */
+static FILE *begin_use(int64_t id) {
+    LOCK(files_mutex);
+    ProgramFile *open = find_file(id);
+    FILE *file = open != NULL && !open->is_closed ? open->file : NULL;
+    if (file != NULL) {
+        open->users++;
+    }
+    UNLOCK(files_mutex);
+    if (file == NULL) {
+        fail_as_closed(id);
+    }
+    return file;
+}
+
+static void end_use(int64_t id) {
+    LOCK(files_mutex);
+    ProgramFile *open = find_file(id);
+    FILE *file = NULL;
+    if (--open->users == 0 && open->is_closed) {
+        file = open->file;
+        *open = open_files[--open_count];
+    }
+    UNLOCK(files_mutex);
+    if (file != NULL) {
+        fclose(file);
+    }
 }
 
 /* Fails with `cannot read the file: reason`. */
@@ -2275,23 +2453,26 @@ int64_t aion_rt_io_read(int64_t id, char *into, int64_t room) {
         fflush(stdout);
         int64_t count = 0;
         int byte = 0;
+        LOCK(input_mutex);
         while (count < room && byte != '\n' && (byte = next_byte()) != EOF) {
             into[count++] = (char)byte;
         }
+        UNLOCK(input_mutex);
         if (count == 0 && ferror(stdin)) {
             failure = text_of("cannot read the input");
         }
         return count;
     }
-    ProgramFile *open = find_file(id);
-    if (open == NULL) {
+    FILE *file = begin_use(id);
+    if (file == NULL) {
         return 0;
     }
-    size_t count = fread(into, 1, (size_t)room, open->file);
-    if (count == 0 && ferror(open->file)) {
+    size_t count = fread(into, 1, (size_t)room, file);
+    if (count == 0 && ferror(file)) {
         fail_with_open_file("cannot read the file: ");
-        clearerr(open->file);
+        clearerr(file);
     }
+    end_use(id);
     return (int64_t)count;
 }
 
@@ -2301,22 +2482,34 @@ void aion_rt_io_write(int64_t id, const char *from, int64_t length) {
         aion_rt_show();
         return;
     }
-    ProgramFile *open = find_file(id);
-    if (open != NULL && fwrite(from, 1, (size_t)length, open->file) != (size_t)length) {
-        fail_with_open_file("cannot write the file: ");
-        clearerr(open->file);
+    FILE *file = begin_use(id);
+    if (file == NULL) {
+        return;
     }
+    if (fwrite(from, 1, (size_t)length, file) != (size_t)length) {
+        fail_with_open_file("cannot write the file: ");
+        clearerr(file);
+    }
+    end_use(id);
 }
 
 void aion_rt_io_close(int64_t id) {
+    LOCK(files_mutex);
     ProgramFile *open = find_file(id);
-    if (open == NULL) {
-        return;
+    _Bool is_open = open != NULL && !open->is_closed;
+    FILE *file = NULL;
+    if (is_open && open->users > 0) {
+        open->is_closed = 1;
+    } else if (is_open) {
+        file = open->file;
+        *open = open_files[--open_count];
     }
-    FILE *file = open->file;
-    *open = open_files[--open_count];
+    UNLOCK(files_mutex);
+    if (!is_open) {
+        fail_as_closed(id);
+    }
     /* A full disk may be noticed only here. */
-    if (fclose(file) != 0) {
+    if (file != NULL && fclose(file) != 0) {
         fail_with_open_file("cannot write the file: ");
     }
 }
@@ -2850,9 +3043,8 @@ AionString *aion_rt_string_lower(AionString *text) {
     return map_letters(text, 'A', TO_LOWER, sizeof TO_LOWER / sizeof *TO_LOWER);
 }
 
-/* The lowest address a function's frame may reach. Every function checks it on
- * entry. With threads, each will need its own. */
-char *aion_rt_stack_limit = NULL;
+/* The lowest address a function's frame may reach. Every function checks it on entry. */
+PER_THREAD char *aion_rt_stack_limit = NULL;
 
 /* How much stack the operating system lets the program use from here on. */
 static size_t available_stack(const char *here) {
@@ -2913,6 +3105,670 @@ AionList *aion_rt_env_args(void) {
     return list;
 }
 
+/* How much stack is left for the functions of this file and of the C library. */
+enum { STACK_RESERVE = 128 << 10 };
+
+#ifdef AION_RT_THREADS
+
+/* Threads. Each has its own objects and counts references to them without waiting. A value
+ * goes to another thread as a parcel: nobody else has a reference to any part of it. What had
+ * a single reference moves there as it is, and the rest is copied. */
+
+/* The tracked objects of a parcel, which are in no thread's own ring. */
+typedef struct {
+    AionLinks links;
+    int64_t count;
+} Ring;
+
+/* What was copied for the parcel being made and where the copy is. It keeps a reference to
+ * the original, so that its address stays its own. */
+typedef struct {
+    void *from;
+    void *to;
+    _Bool is_string;
+} Moved;
+
+static PER_THREAD Moved *moved = NULL;
+static PER_THREAD int64_t moved_count = 0;
+static PER_THREAD int64_t moved_room = 0;
+/* Lists whose elements still have to move. */
+static PER_THREAD AionList **unmoved = NULL;
+static PER_THREAD int64_t unmoved_count = 0;
+static PER_THREAD int64_t unmoved_room = 0;
+static PER_THREAD Ring *parcel = NULL;
+
+/* Where something is among what was moved, or would be. There is room. */
+static Moved *moved_place(const void *from) {
+    uint64_t mask = (uint64_t)moved_room - 1;
+    uint64_t at = ((uint64_t)(uintptr_t)from >> 4) * UINT64_C(0x9E3779B97F4A7C15);
+    at ^= at >> 32;
+    while (moved[at & mask].from != NULL && moved[at & mask].from != from) {
+        at++;
+    }
+    return &moved[at & mask];
+}
+
+/* The copy of something, or NULL if there is none. */
+static void *copy_of(const void *from) {
+    return moved_count == 0 ? NULL : moved_place(from)->to;
+}
+
+static void remember_copy(void *from, void *to, _Bool is_string) {
+    if (moved_count * 2 >= moved_room) {
+        Moved *old = moved;
+        int64_t old_room = moved_room;
+        moved_room = old_room == 0 ? 64 : old_room * 2;
+        moved = needs(calloc((size_t)moved_room, sizeof *moved));
+        for (int64_t i = 0; i < old_room; i++) {
+            if (old[i].from != NULL) {
+                *moved_place(old[i].from) = old[i];
+            }
+        }
+        free(old);
+    }
+    *moved_place(from) = (Moved){from, to, is_string};
+    moved_count++;
+}
+
+/* These replace the reference in a slot by one that belongs to the parcel alone. */
+
+void aion_rt_string_move(AionString **slot) {
+    AionString *string = *slot;
+    if (string == NULL || string->references <= 1) {
+        /* Nobody writes to a literal, which has a negative count. */
+        return;
+    }
+    AionString *copy = copy_of(string);
+    if (copy != NULL) {
+        copy->references++;
+        string->references--;
+    } else {
+        copy = new_string(string->bytes, string->length, string->length);
+        remember_copy(string, copy, 1);
+    }
+    *slot = copy;
+}
+
+void aion_rt_list_move(AionList **slot) {
+    AionList *list = *slot;
+    if (list == NULL || list->references < 0) {
+        return;
+    }
+    const AionElement *element = list->element;
+    if (list->references == 1) {
+        if (element->is_tracked) {
+            untrack(list);
+        }
+    } else {
+        AionList *copy = copy_of(list);
+        if (copy != NULL) {
+            copy->references++;
+            list->references--;
+            *slot = copy;
+            return;
+        }
+        if (list->length == 0) {
+            list->references--;
+            *slot = &aion_rt_empty_list;
+            return;
+        }
+        /* Both functions release the original, but the table keeps a reference. */
+        list->references++;
+        /* Only maps have values after their keys. */
+        copy = element->value_offset > 0 ? remake_map(list, element, list->u.capacity)
+                                         : copy_list(list, element, list->length);
+        remember_copy(list, copy, 0);
+        *slot = list = copy;
+    }
+    if (element->is_tracked) {
+        add_to_ring(&parcel->links, list);
+        parcel->count++;
+    }
+    if (element->move != NULL) {
+        if (unmoved_count == unmoved_room) {
+            unmoved_room = unmoved_room == 0 ? 64 : unmoved_room * 2;
+            unmoved = needs(realloc(unmoved, (size_t)unmoved_room * sizeof *unmoved));
+        }
+        unmoved[unmoved_count++] = list;
+    }
+}
+
+/* In place of the above for the fields of an object that cannot. */
+_Noreturn void aion_rt_cannot_move(void) {
+    static const char message[] =
+        "an object whose class has `drop` cannot go to another thread";
+    aion_rt_panic(message, sizeof message - 1);
+}
+
+/* Makes a parcel of the value in a slot, with `ring` for its tracked objects. */
+static void pack(char *slot, void (*move)(char *), Ring *ring) {
+    ring->links.next = ring->links.previous = &ring->links;
+    ring->count = 0;
+    if (move == NULL) {
+        return;
+    }
+    parcel = ring;
+    move(slot);
+    while (unmoved_count > 0) {
+        AionList *list = unmoved[--unmoved_count];
+        for (int64_t i = 0; i < list->length; i++) {
+            list->element->move(element_at(list, i));
+        }
+    }
+    parcel = NULL;
+    Moved *copies = moved;
+    int64_t room = moved_room;
+    moved = NULL;
+    moved_count = moved_room = 0;
+    for (int64_t i = 0; i < room; i++) {
+        if (copies[i].from != NULL && copies[i].is_string) {
+            aion_rt_string_release(copies[i].from);
+        } else if (copies[i].from != NULL) {
+            aion_rt_list_release(copies[i].from);
+        }
+    }
+    free(copies);
+    free(unmoved);
+    unmoved = NULL;
+    unmoved_room = 0;
+}
+
+/* Makes the tracked objects of a parcel those of this thread, which now has its value. */
+static void adopt(Ring *ring) {
+    if (ring->count == 0) {
+        return;
+    }
+    start_ring(&tracked);
+    AionLinks *first = ring->links.next, *last = ring->links.previous;
+    first->previous = tracked.previous;
+    tracked.previous->next = first;
+    last->next = &tracked;
+    tracked.previous = last;
+    tracked_count += ring->count;
+    ring->links.next = ring->links.previous = &ring->links;
+    ring->count = 0;
+}
+
+static void move_error(char *slot) {
+    aion_rt_list_move((AionList **)(void *)slot);
+}
+
+enum HandleKind { HANDLE_TASK, HANDLE_SHARED, HANDLE_CHANNEL };
+
+/* A value on its way through a channel. */
+typedef struct Item {
+    struct Item *next;
+    Ring ring;
+    _Alignas(16) char value[];
+} Item;
+
+/* What a `Task`, `Shared` or `Channel` refers to. Threads share it, so its count is atomic,
+ * and `state_mutex` guards the rest. */
+typedef struct {
+    int64_t references;
+    int64_t kind;
+    /* Of the value. NULL for the task of a function without a result. */
+    const AionElement *element;
+    /* How many threads wait for a change, and how many times those before were told. */
+    int64_t waiters;
+    uint64_t changes;
+    Condition changed;
+    /* Whether a thread uses the value, without holding the mutex, and which. */
+    _Bool is_locked;
+    const char *owner;
+    /* Of the value or error. */
+    Ring ring;
+
+    /* Only for tasks. */
+    _Bool is_done;
+    _Bool was_awaited;
+    AionList *error;
+    const char *place;
+    int64_t place_length;
+
+    /* Only for channels. */
+    Item *first;
+    Item *last;
+    int64_t count;
+    int64_t capacity;
+    _Bool is_closed;
+
+    _Alignas(16) char value[];
+} AionHandle;
+
+static Mutex state_mutex = NEW_MUTEX;
+/* How many threads do not wait for another one. In a library nobody counts those that call
+ * it, so there it never gets to zero. */
+static int64_t running = INT64_MAX / 2;
+/* How many tasks have not ended. */
+static int64_t task_count = 0;
+/* What the program waits for at its end. */
+static AionHandle all_tasks = {.references = 1, .changed = NEW_CONDITION};
+/* Its address tells the threads apart. */
+static PER_THREAD char this_thread;
+
+static _Noreturn void deadlock(void) {
+    static const char message[] = "deadlock: every thread waits for another one";
+    aion_rt_panic(message, sizeof message - 1);
+}
+
+/* Waits until `wake` is called for the same handle. The mutex is held. */
+static void wait_for(AionHandle *handle) {
+    uint64_t before = handle->changes;
+    handle->waiters++;
+    if (--running == 0) {
+        deadlock();
+    }
+    while (handle->changes == before) {
+#ifdef _WIN32
+        SleepConditionVariableSRW(&handle->changed, &state_mutex, INFINITE, 0);
+#else
+        pthread_cond_wait(&handle->changed, &state_mutex);
+#endif
+    }
+}
+
+/* Wakes all that wait for a handle. They count as running from here on, though they may only
+ * start later. The mutex is held. */
+static void wake(AionHandle *handle) {
+    if (handle->waiters > 0) {
+        running += handle->waiters;
+        handle->waiters = 0;
+        handle->changes++;
+#ifdef _WIN32
+        WakeAllConditionVariable(&handle->changed);
+#else
+        pthread_cond_broadcast(&handle->changed);
+#endif
+    }
+}
+
+static AionHandle *new_handle(enum HandleKind kind, const AionElement *element, int64_t size) {
+    AionHandle *handle = needs(calloc(1, sizeof *handle + (size_t)size));
+    COUNT_OBJECT(1);
+    handle->references = 1;
+    handle->kind = kind;
+    handle->element = element;
+    handle->ring.links.next = handle->ring.links.previous = &handle->ring.links;
+#ifdef _WIN32
+    InitializeConditionVariable(&handle->changed);
+#else
+    if (pthread_cond_init(&handle->changed, NULL) != 0) {
+        needs(NULL);
+    }
+#endif
+    return handle;
+}
+
+void aion_rt_handle_retain(AionHandle *handle) {
+    if (handle != NULL) {
+        __atomic_fetch_add(&handle->references, 1, __ATOMIC_RELAXED);
+    }
+}
+
+static void release_value(const AionElement *element, char *value) {
+    if (element != NULL && element->release != NULL) {
+        element->release(value);
+    }
+}
+
+/* Accepts NULL, like for strings. The collector of objects looks at none of what is in here,
+ * so an object that leads back to itself through a handle is never freed. */
+void aion_rt_handle_release(AionHandle *handle) {
+    if (handle == NULL || visit != NULL ||
+        __atomic_sub_fetch(&handle->references, 1, __ATOMIC_ACQ_REL) > 0) {
+        return;
+    }
+    adopt(&handle->ring);
+    if (handle->error != NULL) {
+        if (!handle->was_awaited) {
+            /* Nobody else would ever tell. */
+            aion_rt_raised(handle->place, handle->place_length);
+            aion_rt_unhandled(handle->error);
+        }
+        aion_rt_list_release(handle->error);
+    } else if (handle->kind != HANDLE_CHANNEL) {
+        release_value(handle->element, handle->value);
+    }
+    while (handle->first != NULL) {
+        Item *item = handle->first;
+        handle->first = item->next;
+        adopt(&item->ring);
+        release_value(handle->element, item->value);
+        free(item);
+    }
+#ifndef _WIN32
+    pthread_cond_destroy(&handle->changed);
+#endif
+    COUNT_OBJECT(-1);
+    free(handle);
+}
+
+/* A handle belongs to no thread. */
+void aion_rt_handle_move(AionHandle **slot) {
+    (void)slot;
+}
+
+static int64_t size_of_value(const AionHandle *handle) {
+    return handle->element == NULL ? 0 : handle->element->size;
+}
+
+/* Lets this thread alone use the value of a handle. The mutex is held. */
+static void take_value(AionHandle *handle) {
+    if (handle->is_locked && handle->owner == &this_thread) {
+        static const char message[] =
+            "the `lock` around this already has the value, so use its variable";
+        aion_rt_panic(message, sizeof message - 1);
+    }
+    while (handle->is_locked) {
+        wait_for(handle);
+    }
+    handle->is_locked = 1;
+    handle->owner = &this_thread;
+}
+
+static void give_value_back(AionHandle *handle) {
+    LOCK(state_mutex);
+    handle->is_locked = 0;
+    handle->owner = NULL;
+    wake(handle);
+    UNLOCK(state_mutex);
+}
+
+/* Copies a value that this thread alone can use. Everything in it has a second reference
+ * meanwhile, so nothing moves out of it. */
+static void copy_value(const AionElement *element, const char *from, char *into, Ring *ring) {
+    memcpy(into, from, (size_t)element->size);
+    if (element->retain != NULL) {
+        element->retain(into);
+    }
+    pack(into, element->move, ring);
+}
+
+/* Tasks. */
+
+typedef struct {
+    AionHandle *task;
+    /* Calls the function with its arguments, which it takes over, and leaves the result where
+     * the second part says. Returns the error. */
+    AionList *(*run)(char *arguments, char *result);
+    Ring ring;
+    _Alignas(16) char arguments[];
+} Start;
+
+/* As much as the main thread has on most systems. Only what is used takes memory. */
+enum { THREAD_STACK = 8 << 20 };
+
+static void run_task(Start *start) {
+    char here = 0;
+#ifdef _WIN32
+    size_t available = available_stack(&here);
+#else
+    /* The system keeps the variables of the thread in there too. */
+    size_t available = THREAD_STACK - STACK_RESERVE;
+#endif
+    aion_rt_stack_limit = (char *)((uintptr_t)&here - (available - STACK_RESERVE));
+
+    AionHandle *task = start->task;
+    adopt(&start->ring);
+    AionList *error = start->run(start->arguments, task->value);
+    free(start);
+    if (error != NULL) {
+        task->place = raised_at;
+        task->place_length = raised_at_length;
+        pack((char *)&error, move_error, &task->ring);
+    } else if (task->element != NULL) {
+        pack(task->value, task->element->move, &task->ring);
+    }
+    /* What is left here belongs to nobody. */
+    while (collect()) {
+    }
+
+    LOCK(state_mutex);
+    task->error = error;
+    task->is_done = 1;
+    wake(task);
+    UNLOCK(state_mutex);
+    aion_rt_handle_release(task);
+
+    LOCK(state_mutex);
+    if (--task_count == 0) {
+        wake(&all_tasks);
+    }
+    if (--running == 0) {
+        deadlock();
+    }
+    UNLOCK(state_mutex);
+}
+
+#ifdef _WIN32
+static unsigned __stdcall thread_main(void *start) {
+    run_task(start);
+    return 0;
+}
+#else
+static void *thread_main(void *start) {
+    run_task(start);
+    return NULL;
+}
+#endif
+
+static _Bool start_thread(Start *start) {
+#ifdef _WIN32
+    uintptr_t thread = _beginthreadex(NULL, THREAD_STACK, thread_main, start,
+                                      STACK_SIZE_PARAM_IS_A_RESERVATION, NULL);
+    if (thread == 0) {
+        return 0;
+    }
+    CloseHandle((HANDLE)thread);
+    return 1;
+#else
+    pthread_attr_t attributes;
+    if (pthread_attr_init(&attributes) != 0) {
+        return 0;
+    }
+    pthread_t thread;
+    _Bool is_started = pthread_attr_setstacksize(&attributes, THREAD_STACK) == 0 &&
+                       pthread_attr_setdetachstate(&attributes, PTHREAD_CREATE_DETACHED) == 0 &&
+                       pthread_create(&thread, &attributes, thread_main, start) == 0;
+    pthread_attr_destroy(&attributes);
+    return is_started;
+#endif
+}
+
+/* Runs a function in a new thread. Takes over the arguments, whose `size` bytes it copies. */
+AionHandle *aion_rt_task_start(const char *arguments, int64_t size, void (*move)(char *),
+                               AionList *(*run)(char *, char *), const AionElement *element) {
+    AionHandle *task = new_handle(HANDLE_TASK, element, element == NULL ? 0 : element->size);
+    task->references = 2;
+    Start *start = needs(malloc(sizeof *start + (size_t)size));
+    start->task = task;
+    start->run = run;
+    if (size > 0) {
+        memcpy(start->arguments, arguments, (size_t)size);
+    }
+    pack(start->arguments, move, &start->ring);
+    LOCK(state_mutex);
+    task_count++;
+    running++;
+    UNLOCK(state_mutex);
+    if (!start_thread(start)) {
+        static const char message[] = "cannot start another thread";
+        aion_rt_panic(message, sizeof message - 1);
+    }
+    return task;
+}
+
+/* Waits for a task, and leaves its result in `into` or returns its error. */
+AionList *aion_rt_task_await(AionHandle *task, char *into) {
+    LOCK(state_mutex);
+    while (!task->is_done) {
+        wait_for(task);
+    }
+    task->was_awaited = 1;
+    take_value(task);
+    UNLOCK(state_mutex);
+    aion_rt_raised(task->place, task->place_length);
+    AionList *error = task->error;
+    size_t size = (size_t)size_of_value(task);
+    if (__atomic_load_n(&task->references, __ATOMIC_ACQUIRE) == 1) {
+        /* Nobody else can ask for it again. */
+        adopt(&task->ring);
+        if (error == NULL && size > 0) {
+            memcpy(into, task->value, size);
+            memset(task->value, 0, size);
+        }
+        task->error = NULL;
+    } else {
+        Ring ring = {{NULL, NULL}, 0};
+        if (error != NULL) {
+            aion_rt_list_retain(error);
+            pack((char *)&error, move_error, &ring);
+        } else if (size > 0) {
+            copy_value(task->element, task->value, into, &ring);
+        }
+        adopt(&ring);
+    }
+    give_value_back(task);
+    aion_rt_handle_release(task);
+    return error;
+}
+
+/* Waits for all tasks, at the end of the program. */
+void aion_rt_task_finish(void) {
+    LOCK(state_mutex);
+    while (task_count > 0) {
+        wait_for(&all_tasks);
+    }
+    UNLOCK(state_mutex);
+}
+
+/* `Shared`. Its value is always a parcel, but for the time that a `lock` has it. */
+
+AionHandle *aion_rt_shared_new(const char *value, const AionElement *element) {
+    AionHandle *shared = new_handle(HANDLE_SHARED, element, element->size);
+    memcpy(shared->value, value, (size_t)element->size);
+    pack(shared->value, element->move, &shared->ring);
+    return shared;
+}
+
+void aion_rt_shared_get(AionHandle *shared, char *into) {
+    Ring ring;
+    LOCK(state_mutex);
+    take_value(shared);
+    UNLOCK(state_mutex);
+    copy_value(shared->element, shared->value, into, &ring);
+    give_value_back(shared);
+    adopt(&ring);
+    aion_rt_handle_release(shared);
+}
+
+/* Takes the value out until `aion_rt_shared_unlock`. */
+void aion_rt_shared_lock(AionHandle *shared, char *into) {
+    LOCK(state_mutex);
+    take_value(shared);
+    UNLOCK(state_mutex);
+    memcpy(into, shared->value, (size_t)shared->element->size);
+    memset(shared->value, 0, (size_t)shared->element->size);
+    adopt(&shared->ring);
+    aion_rt_handle_release(shared);
+}
+
+void aion_rt_shared_unlock(AionHandle *shared, const char *value) {
+    memcpy(shared->value, value, (size_t)shared->element->size);
+    pack(shared->value, shared->element->move, &shared->ring);
+    give_value_back(shared);
+    aion_rt_handle_release(shared);
+}
+
+void aion_rt_shared_set(AionHandle *shared, const char *value) {
+    const AionElement *element = shared->element;
+    char *old = needs(malloc((size_t)element->size));
+    aion_rt_handle_retain(shared);
+    aion_rt_shared_lock(shared, old);
+    aion_rt_shared_unlock(shared, value);
+    release_value(element, old);
+    free(old);
+}
+
+/* Channels. `capacity` is how many values can wait in one, or -1 without a limit. */
+
+AionHandle *aion_rt_channel_new(int64_t capacity, const AionElement *element) {
+    if (capacity == 0 || capacity < -1) {
+        static const char message[] = "a channel needs room for at least one value";
+        aion_rt_panic(message, sizeof message - 1);
+    }
+    AionHandle *channel = new_handle(HANDLE_CHANNEL, element, 0);
+    channel->capacity = capacity;
+    return channel;
+}
+
+void aion_rt_channel_send(AionHandle *channel, const char *value) {
+    const AionElement *element = channel->element;
+    Item *item = needs(malloc(sizeof *item + (size_t)element->size));
+    memcpy(item->value, value, (size_t)element->size);
+    pack(item->value, element->move, &item->ring);
+    item->next = NULL;
+    LOCK(state_mutex);
+    while (!channel->is_closed && channel->count == channel->capacity) {
+        wait_for(channel);
+    }
+    if (channel->is_closed) {
+        static const char message[] = "cannot send to a closed channel";
+        aion_rt_panic(message, sizeof message - 1);
+    }
+    if (channel->last == NULL) {
+        channel->first = item;
+    } else {
+        channel->last->next = item;
+    }
+    channel->last = item;
+    channel->count++;
+    wake(channel);
+    UNLOCK(state_mutex);
+    aion_rt_handle_release(channel);
+}
+
+/* Waits for a value. Returns whether there is one, as a closed channel may have none. */
+int32_t aion_rt_channel_next(AionHandle *channel, char *into) {
+    LOCK(state_mutex);
+    while (channel->count == 0 && !channel->is_closed) {
+        wait_for(channel);
+    }
+    Item *item = channel->first;
+    if (item != NULL) {
+        channel->first = item->next;
+        if (item->next == NULL) {
+            channel->last = NULL;
+        }
+        channel->count--;
+        wake(channel);
+    }
+    UNLOCK(state_mutex);
+    if (item != NULL) {
+        memcpy(into, item->value, (size_t)channel->element->size);
+        adopt(&item->ring);
+        free(item);
+    }
+    aion_rt_handle_release(channel);
+    return item != NULL;
+}
+
+AionList *aion_rt_channel_receive(AionHandle *channel, char *into) {
+    return aion_rt_channel_next(channel, into) ? NULL
+                                               : aion_rt_error(text_of("the channel is closed"));
+}
+
+void aion_rt_channel_close(AionHandle *channel) {
+    LOCK(state_mutex);
+    channel->is_closed = 1;
+    wake(channel);
+    UNLOCK(state_mutex);
+    aion_rt_handle_release(channel);
+}
+
+#endif
+
 /* Runs before the program's `main`. */
 void aion_rt_start(int32_t count, char **values) {
 #ifdef _WIN32
@@ -2936,12 +3792,14 @@ void aion_rt_start(int32_t count, char **values) {
 #endif
     char here = 0;
     size_t available = available_stack(&here);
-    /* Left for the functions of this file and of the C library. */
-    size_t reserve = (size_t)128 << 10;
+    size_t reserve = STACK_RESERVE;
     if (reserve > available / 2) {
         reserve = available / 2;
     }
     aion_rt_stack_limit = (char *)((uintptr_t)&here - (available - reserve));
+#ifdef AION_RT_THREADS
+    running = 1;
+#endif
 }
 
 /* Returns the exit status of a program whose `main` returned. Output that

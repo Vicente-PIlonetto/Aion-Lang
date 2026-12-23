@@ -398,6 +398,7 @@ impl<'a> Checker<'a> {
             | Type::Array(_)
             | Type::View(_)
             | Type::Function(_)
+            | Type::Sync(_)
             | Type::Error
             | Type::Void => false,
         };

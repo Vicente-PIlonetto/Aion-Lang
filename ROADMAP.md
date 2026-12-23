@@ -38,6 +38,7 @@ objects, 0.5 for memory and 0.6 for systems.
   object or `null`. A collector frees objects that lead back to themselves.
 - **Library**: `std.io` for the keyboard and files, `std.string` for text, and `std.env` for the
   arguments of a program.
+- **Runtime**: threads with `async` and `await`, values that they share with `Shared`, and channels between them. `std.math`.
 - **Tools**: `aion build`, `run` and `check`, installers, a VS Code extension, and this
   documentation, whose examples are tested.
 
@@ -47,14 +48,9 @@ objects, 0.5 for memory and 0.6 for systems.
 
 - Continuous fuzzing.
 
-### 0.7 Runtime
-
-- Threads, and values that can be shared between them.
-- `async` and `await`.
-
 ### 0.8 Library
 
-- Time, mathematics, random numbers, directories, processes and networks.
+- Time, random numbers, directories, processes and networks.
 - Reflection, and code that runs while compiling.
 
 ### 0.9 Ecosystem

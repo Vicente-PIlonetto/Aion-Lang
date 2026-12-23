@@ -38,4 +38,4 @@ parent and its child or the nodes of a ring, never got there: their memory leake
   the machine where this was written, without optimization. Other programs only pay for a check of `visit` in each release.
 - Nothing is collected when a panic or `exit` ends the program, nor at the end of a program in C that uses a
   library written in AION.
-- Threads will need the collector to stop the others, or one for each.
+- Each thread has its own collector, as no object is in two threads (ADR 0047).

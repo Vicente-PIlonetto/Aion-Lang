@@ -95,6 +95,9 @@ impl Checker<'_> {
         args: &[ast::Arg],
         span: Span,
     ) -> Option<(hir::ExprKind, Type)> {
+        if matches!(map.ty, Type::Sync(_)) {
+            return self.sync_method(map, name, args, span);
+        }
         let Type::Map(id) = map.ty else {
             let ty = self.show(map.ty);
             self.error(name.span, format!("`{ty}` has no `{}`", name.text));

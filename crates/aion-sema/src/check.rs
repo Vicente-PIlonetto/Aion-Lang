@@ -22,6 +22,7 @@ mod shared;
 mod structs;
 mod templates;
 mod text;
+mod threads;
 mod tuples;
 
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -113,6 +114,7 @@ fn check_items(modules: &[Module]) -> (hir::Program, Vec<(usize, Diagnostic)>) {
     if checker.reported.is_empty() {
         // Before, statements with errors are missing.
         checker.check_inits(&functions);
+        checker.check_threads(&functions, &globals);
     }
 
     let structs = checker.structs.iter().enumerate();
@@ -144,6 +146,7 @@ fn check_items(modules: &[Module]) -> (hir::Program, Vec<(usize, Diagnostic)>) {
         pointers: checker.pointers,
         arrays: checker.arrays,
         views: checker.views,
+        syncs: checker.syncs,
         callables: checker.callables,
         globals,
         starts: checker.starts,
@@ -245,6 +248,8 @@ struct Checker<'a> {
     pointers: Vec<Type>,
     arrays: Vec<(Type, u64)>,
     views: Vec<Type>,
+    /// The types of handles, as in `hir::Program`.
+    syncs: Vec<(hir::SyncKind, Type)>,
     callables: Vec<(Vec<Type>, Type)>,
     globals: Vec<GlobalInfo<'a>>,
     /// They come after `globals` in the checked program.
@@ -384,6 +389,7 @@ impl<'a> Checker<'a> {
             pointers: Vec::new(),
             arrays: Vec::new(),
             views: Vec::new(),
+            syncs: Vec::new(),
             callables: Vec::new(),
             globals: Vec::new(),
             shared: Vec::new(),
@@ -737,6 +743,7 @@ impl<'a> Checker<'a> {
                 | ast::Stmt::ForSteps { .. }
                 | ast::Stmt::Match { .. }
                 | ast::Stmt::Try { .. }
+                | ast::Stmt::Lock { .. }
                 | ast::Stmt::Unsafe(_)
         );
         let first = self.locals.len();
@@ -872,6 +879,7 @@ impl<'a> Checker<'a> {
                 self.in_unsafe = outside;
                 (Some(hir::Stmt::Block(statements)), completes)
             }
+            ast::Stmt::Lock { name, shared, body } => self.lock_statement(name, shared, body),
             // Only the block around it knows what comes before.
             ast::Stmt::Defer(_) => unreachable!("handled with the block it is in"),
             ast::Stmt::Let { .. }
@@ -1310,6 +1318,11 @@ impl<'a> Checker<'a> {
                 Diagnostic::error(span, format!("`{name}` may have no value here"))
                     .with_help("give it a value before, so that every path to this line sets it"),
             );
+            return;
+        }
+        if self.module_named(name).is_some() {
+            // Only an assignment leads here.
+            self.error(span, format!("what module `{name}` has cannot change"));
             return;
         }
         let help = if let Some(help) = self.help_with_shared(name) {
@@ -1846,6 +1859,11 @@ impl<'a> Checker<'a> {
             return self.int_literal(*magnitude, true, wanted, span);
         }
 
+        match op {
+            UnaryOp::Async => return self.async_call(operand, wanted),
+            UnaryOp::Await => return self.await_task(operand, wanted),
+            _ => {}
+        }
         if op == UnaryOp::Address {
             return self.address(operand, span);
         }
@@ -2197,6 +2215,9 @@ impl<'a> Checker<'a> {
         wanted: Option<Type>,
     ) -> Option<(hir::ExprKind, Type)> {
         let name = &callee.text;
+        if let (None, Some(kind), [ty]) = (item, self.sync_named(name), types) {
+            return self.new_sync(kind, Some(ty), args, wanted, span);
+        }
         let given = match item {
             Some(Item::Memory(module, position)) if types.len() == 1 => {
                 return self.call_memory(module, position, types.first(), args, span);
@@ -2263,6 +2284,9 @@ impl<'a> Checker<'a> {
         }
         if let Some(item) = self.item_named(name) {
             return self.call_item(item, name, args, span, wanted);
+        }
+        if let Some(kind) = self.sync_named(name) {
+            return self.new_sync(kind, None, args, wanted, span);
         }
         if name == LEN {
             return self.length(args, span);
@@ -2331,7 +2355,12 @@ impl<'a> Checker<'a> {
         let arg = checked.into_iter().next()??;
         if !self.has_text(arg.ty) {
             let ty = self.show(arg.ty);
-            self.error(arg.span, format!("cannot print a value of type `{ty}`"));
+            let message = format!("cannot print a value of type `{ty}`");
+            let mut error = Diagnostic::error(arg.span, message);
+            if let Some(help) = self.help_with_sync(arg.ty) {
+                error = error.with_help(help);
+            }
+            self.diagnostics.push(error);
             return None;
         }
         let arg = if matches!(
@@ -2390,7 +2419,12 @@ impl<'a> Checker<'a> {
         }
         if !self.has_text(value.ty) {
             let ty = self.show(value.ty);
-            self.error(span, format!("cannot convert `{ty}` to `string`"));
+            let message = format!("cannot convert `{ty}` to `string`");
+            let mut error = Diagnostic::error(span, message);
+            if let Some(help) = self.help_with_sync(value.ty) {
+                error = error.with_help(help);
+            }
+            self.diagnostics.push(error);
             return None;
         }
         Some(hir::Expr {
@@ -2603,7 +2637,8 @@ impl<'a> Checker<'a> {
 
     /// Whether `print` and `string(...)` accept values of a type.
     fn has_text(&self, ty: Type) -> bool {
-        self.innermost(ty) != Type::Void
+        // The text of a task would hide that an `await` is missing.
+        !matches!(self.innermost(ty), Type::Void | Type::Sync(_))
     }
 
     /// Whether one side is a string and the other could be written inside it.

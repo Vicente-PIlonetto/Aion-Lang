@@ -186,6 +186,29 @@ Sorry: 7 is odd
 
 [Errors and panics](errors.md) explains them.
 
+## Threads
+
+```aion
+fn double(n): return n * 2
+
+task = async double(21)
+total = Shared(0)
+lock n in total: n += await task
+println(total.get())
+
+words = Channel[string]()
+words.send("one")
+words.close()
+for word in words: println(word)
+```
+
+```output
+42
+one
+```
+
+`async` runs a call in another thread, and `await` gives its result. [Threads](threads.md) says more.
+
 ## Operators
 
 From the one that binds tightest to the loosest:
@@ -239,4 +262,4 @@ A comment goes from `#` to the end of the line.
 
 ## Names
 
-Names use letters of any alphabet, digits and `_`, and cannot start with a digit. `snake_case`, `camelCase` and `PascalCase` all work for every name. These pages use `snake_case` for variables and functions, and `PascalCase` for types. Some words are reserved for features to come, such as `trait`, `macro` and `async`. Using one is an error today.
+Names use letters of any alphabet, digits and `_`, and cannot start with a digit. `snake_case`, `camelCase` and `PascalCase` all work for every name. These pages use `snake_case` for variables and functions, and `PascalCase` for types. Some words are reserved for features to come, such as `trait` and `macro`. Using one is an error today.

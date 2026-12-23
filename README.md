@@ -92,7 +92,8 @@ stop the program with a location too, instead of giving a wrong result.
 | **Operators** | `+ - * / %`, comparisons, `&& \|\| !`, joining and interpolating strings, slices of lists, `==` on any type | |
 | **Statements** | `let`, `var`, assignment, `return`, `if`, `while`, `loop`, `for` over ranges, lists and maps, `match`, `try` with types of errors and `finally` | |
 | **Modules** | One per file, `import`, `public` functions and types | Packages |
-| **Library** | `print`, `println`, `std.io` for the keyboard and files, `std.string` for text, `std.env` for arguments | Everything else, such as time, math and networks |
+| **Library** | `print`, `println`, `std.io` for the keyboard and files, `std.string` for text, `std.env` for arguments, `std.math` | Everything else, such as time and networks |
+| **Threads** | `async`, `await`, `Shared`, `Channel` | Waiting for many connections at once |
 | **Platforms** | x86_64 Linux; macOS and Windows in CI | Everything else is untested |
 
 The compiler rejects what is missing with an error. Executables are still built without
