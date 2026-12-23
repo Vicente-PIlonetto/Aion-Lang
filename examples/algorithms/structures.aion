@@ -1,0 +1,143 @@
+levelDefine: high
+
+# Trees, a heap, a B-tree, a linked list, a trie and disjoint sets.
+
+class Tree:
+    value: int
+    left: Tree?
+    right: Tree?
+    fn insert(self, value: int):
+        if value < self.value:
+            if self.left == null: self.left = Tree(value: value)
+            else: self.left.insert(value)
+        else:
+            if self.right == null: self.right = Tree(value: value)
+            else: self.right.insert(value)
+    fn walk(self) -> list[int]:
+        items = []
+        if self.left != null: items = self.left.walk()
+        items.append(self.value)
+        if self.right != null: items += self.right.walk()
+        return items
+root = Tree(value: 5)
+for x in [3, 8, 1, 4, 9]: root.insert(x)
+println(root.walk())
+class Heap:
+    items: list[int]
+    fn push(self, value: int):
+        self.items.append(value)
+        i = len(self.items) - 1
+        while i > 0 and self.items[(i - 1) // 2] > self.items[i]:
+            parent = (i - 1) // 2
+            self.items[i], self.items[parent] = self.items[parent], self.items[i]
+            i = parent
+    fn pop(self):
+        top = self.items[0]
+        last = self.items.pop()
+        if len(self.items) == 0: return top
+        self.items[0] = last
+        i = 0
+        while true:
+            smallest = i
+            for child in [2 * i + 1, 2 * i + 2]:
+                if child < len(self.items) and self.items[child] < self.items[smallest]: smallest = child
+            if smallest == i: break
+            self.items[i], self.items[smallest] = self.items[smallest], self.items[i]
+            i = smallest
+        return top
+h = Heap(items: [])
+for x in [5, 2, 8, 1, 9]: h.push(x)
+println([h.pop() for _ in range(5)])
+class BNode:
+    keys: list[int] = []
+    children: list[BNode] = []
+    fn is_leaf(self): return len(self.children) == 0
+class BTree:
+    root: BNode
+    order: int = 3
+    fn contains(self, key: int) -> bool:
+        node = self.root
+        while true:
+            i = 0
+            while i < len(node.keys) and key > node.keys[i]: i += 1
+            if i < len(node.keys) and node.keys[i] == key: return true
+            if node.is_leaf(): return false
+            node = node.children[i]
+    fn split(self, parent: BNode, i: int):
+        full = parent.children[i]
+        middle = self.order - 1
+        right = BNode(keys: full.keys[middle + 1:], children: full.children[middle + 1:])
+        parent.keys.insert(i, full.keys[middle])
+        parent.children.insert(i + 1, right)
+        full.keys = full.keys[:middle]
+        full.children = full.children[:middle + 1]
+    fn insert(self, key: int):
+        if len(self.root.keys) == 2 * self.order - 1:
+            old = self.root
+            self.root = BNode(keys: [], children: [old])
+            self.split(self.root, 0)
+        node = self.root
+        while not node.is_leaf():
+            i = 0
+            while i < len(node.keys) and key > node.keys[i]: i += 1
+            if len(node.children[i].keys) == 2 * self.order - 1:
+                self.split(node, i)
+                if key > node.keys[i]: i += 1
+            node = node.children[i]
+        i = 0
+        while i < len(node.keys) and key > node.keys[i]: i += 1
+        node.keys.insert(i, key)
+    fn walk(self, node: BNode) -> list[int]:
+        if node.is_leaf(): return node.keys
+        result = []
+        for i, key in enumerate(node.keys): result += self.walk(node.children[i]) + [key]
+        return result + self.walk(node.children[-1])
+tree = BTree(root: BNode())
+for i in range(40): tree.insert(i * 17 % 41)
+println(tree.walk(tree.root))
+println(tree.contains(17), tree.contains(41))
+class Link:
+    value: int
+    next: Link?
+head: Link? = null
+for x in [1, 2, 3]: head = Link(value: x, next: head)
+previous: Link? = null
+while head != null:
+    after = head.next
+    head.next = previous
+    previous = head
+    head = after
+node = previous
+while node != null:
+    print('{node.value} ')
+    node = node.next
+println('')
+class Trie:
+    children: map[string, Trie] = {}
+    ends: bool = false
+    fn add(self, word: string):
+        node = self
+        for c in word:
+            if c not in node.children: node.children[c] = Trie()
+            node = node.children[c]
+        node.ends = true
+    fn has(self, word: string) -> bool:
+        node = self
+        for c in word:
+            if c not in node.children: return false
+            node = node.children[c]
+        return node.ends
+t = Trie()
+t.add('car')
+t.add('cart')
+println(t.has('car'), t.has('ca'))
+class Sets:
+    parent: list[int]
+    fn find(self, x: int) -> int:
+        while self.parent[x] != x: x = self.parent[x]
+        return x
+    fn join(self, a: int, b: int): self.parent[self.find(a)] = self.find(b)
+sets = Sets(parent: list(range(5)))
+sets.join(0, 1)
+sets.join(3, 4)
+println(sets.find(0) == sets.find(1), sets.find(1) == sets.find(3))

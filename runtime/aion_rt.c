@@ -652,16 +652,27 @@ typedef struct {
     void (*release)(const char *slot);
     AionString *(*text)(const char *slot);
     int64_t kind;
-    /* Whether two are equal. Only for `KIND_OTHER`. */
+    /* Whether two are equal. Only for `KIND_OTHER` and `KIND_TUPLE`. */
     int32_t (*equal)(const char *left, const char *right);
     /* Only for the entries of maps, which hold a key and then a value. `equal` compares
      * their values. The size of the key is 0 if it is a string. */
     int64_t key_size;
     int64_t value_offset;
+    /* Whether the left one comes before the right one. Only for `KIND_TUPLE`. */
+    int32_t (*before)(const char *left, const char *right);
 } AionElement;
 
 /* How elements are compared. The compiler knows these numbers. */
-enum AionKind { KIND_OTHER, KIND_SIGNED, KIND_UNSIGNED, KIND_FLOAT, KIND_STRING, KIND_LIST, KIND_MAP };
+enum AionKind {
+    KIND_OTHER,
+    KIND_SIGNED,
+    KIND_UNSIGNED,
+    KIND_FLOAT,
+    KIND_STRING,
+    KIND_LIST,
+    KIND_MAP,
+    KIND_TUPLE
+};
 
 /* A list, shared by counted references like a string. The compiler knows this
  * layout. The elements follow, aligned to 16 bytes, which is enough for all. */
@@ -885,6 +896,7 @@ static _Bool same_elements(const AionElement *element, const char *left, const c
     case KIND_MAP:
         return aion_rt_map_equals(*(AionList *const *)left, *(AionList *const *)right);
     case KIND_OTHER:
+    case KIND_TUPLE:
         return element->equal(left, right) != 0;
     default:
         return memcmp(left, right, (size_t)element->size) == 0;
@@ -919,6 +931,8 @@ int32_t aion_rt_any_equals(const AionList *left, const AionList *right) {
 /* Whether an element comes before another one. NaN comes last. */
 static _Bool goes_before(const AionElement *element, const char *left, const char *right) {
     switch (element->kind) {
+    case KIND_TUPLE:
+        return element->before(left, right) != 0;
     case KIND_FLOAT: {
         double a = float_at(element, left), b = float_at(element, right);
         return a < b || (b != b && a == a);
@@ -1693,7 +1707,7 @@ static AionString *quote_element(const char *slot) {
 }
 
 static const AionElement STRING_ELEMENT = {sizeof(AionString *), retain_element, release_element,
-                                           quote_element, KIND_STRING, NULL, 0, 0};
+                                           quote_element, KIND_STRING, NULL, 0, 0, NULL};
 
 /* An error is a list with a single element, whose `AionElement` tells the type. */
 AionList *aion_rt_error(AionString *text) {

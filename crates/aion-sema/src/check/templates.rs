@@ -183,7 +183,7 @@ impl<'a> Checker<'a> {
     }
 
     /// How many names of types a type has in it.
-    fn weight(&self, ty: Type) -> usize {
+    pub(super) fn weight(&self, ty: Type) -> usize {
         let inner = match ty {
             Type::Struct(id) | Type::Class(id) | Type::Optional(id) => {
                 return self.structs[id.0].weight;
@@ -459,6 +459,13 @@ impl<'a> Checker<'a> {
                     types.collect(),
                 )
             }
+            (ast::Shape::Tuple, Type::Struct(id)) if self.structs[id.0].is_tuple() => {
+                let types = self.structs[id.0].arguments.clone();
+                if types.len() != written.args.len() {
+                    return;
+                }
+                (written.args.iter().collect(), types)
+            }
             (ast::Shape::Named, Type::List(id)) => {
                 (written.args.iter().collect(), vec![self.lists[id.0]])
             }
@@ -718,7 +725,9 @@ impl<'a> Checker<'a> {
 /// Whether a value takes the type its place calls for, so that it tells little itself.
 fn adapts(value: &ast::Expr, is_high: bool) -> bool {
     match &value.kind {
-        ast::ExprKind::List(elements) => elements.iter().all(|value| adapts(value, is_high)),
+        ast::ExprKind::List(elements) | ast::ExprKind::Tuple(elements) => {
+            elements.iter().all(|value| adapts(value, is_high))
+        }
         ast::ExprKind::Map { values, .. } => values.iter().all(|value| adapts(value, is_high)),
         ast::ExprKind::Null => true,
         _ => literal_type(value, is_high).is_some(),

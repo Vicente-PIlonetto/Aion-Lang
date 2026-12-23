@@ -311,10 +311,11 @@ fn calls_builtins(text: &str) -> bool {
             }
             tokens[0].kind == TokenKind::RBracket && colons >= 2
                 || matches!(
-                    [&tokens[0].kind, &tokens[1].kind],
-                    [TokenKind::Ident(name), TokenKind::LParen]
-                        if aion_sema::BUILTIN_FUNCTIONS.contains(&name.as_str())
-                )
+                                   [&tokens[0].kind, &tokens[1].kind],
+                                   [TokenKind::Ident(name), TokenKind::LParen]
+                                       if matches!(name.as_str(), "count" | "index" | "items")
+                || aion_sema::BUILTIN_FUNCTIONS.contains(&name.as_str())
+                               )
         })
 }
 

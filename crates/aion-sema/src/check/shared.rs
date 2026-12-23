@@ -14,7 +14,7 @@ impl<'a> Checker<'a> {
     /// Whether a function only gives the variables of a file their first values.
     pub(super) fn starts_file(&self, function: &ast::Function) -> bool {
         let only_assigns = |statement: &ast::Stmt| match statement {
-            ast::Stmt::Let { .. } => true,
+            ast::Stmt::Let { .. } | ast::Stmt::Together(_) | ast::Stmt::Unpack { .. } => true,
             ast::Stmt::Assign { target, op, .. } => target.steps.is_empty() && op.is_none(),
             _ => false,
         };
@@ -27,7 +27,7 @@ impl<'a> Checker<'a> {
         let scripts = module.program.functions.iter().filter(|f| f.is_script);
         for statement in scripts.flat_map(|script| &script.body.statements) {
             let all = match statement {
-                ast::Stmt::Together(all) => all.as_slice(),
+                ast::Stmt::Together(all) | ast::Stmt::Unpack { parts: all, .. } => all.as_slice(),
                 _ => std::slice::from_ref(statement),
             };
             for statement in all {
@@ -358,7 +358,9 @@ impl<'a> Names<'a> {
                     self.assigned.insert(&target.variable.text);
                 }
             }
-            ast::Stmt::Together(all) => all.iter().for_each(|one| self.statement(one)),
+            ast::Stmt::Together(all) | ast::Stmt::Unpack { parts: all, .. } => {
+                all.iter().for_each(|one| self.statement(one))
+            }
             ast::Stmt::Global(names) => {
                 self.global
                     .extend(names.iter().map(|name| name.text.as_str()));

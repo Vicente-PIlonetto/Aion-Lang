@@ -301,11 +301,17 @@ impl Checker<'_> {
             }
         }
         let id = match ty {
-            Type::Struct(id) if self.structs[id.0].variants.is_none() => id,
+            Type::Struct(id)
+                if self.structs[id.0].variants.is_none() && !self.structs[id.0].is_tuple() =>
+            {
+                id
+            }
             _ => {
                 let mut diagnostic =
                     Diagnostic::error(name.span, format!("`{shown}` has no fields"));
-                if matches!(ty, Type::Struct(_)) {
+                if self.is_tuple(ty) {
+                    diagnostic = diagnostic.with_help("its values are `[0]`, `[1]` and so on");
+                } else if matches!(ty, Type::Struct(_)) {
                     diagnostic = diagnostic.with_help("use `match` to get the values of an enum");
                 }
                 self.diagnostics.push(diagnostic);
@@ -407,6 +413,10 @@ impl Checker<'_> {
                     let (key, value) = self.maps[id.0];
                     let found = self.key(index, key);
                     ((Step::Key(found?), value), index.span)
+                }
+                StepRef::Index(index) if self.is_tuple(place.ty()) => {
+                    let (field, ty) = self.tuple_index(place.ty(), index)?;
+                    ((Step::Field(field), ty), index.span)
                 }
                 StepRef::Index(index) => {
                     let ty = self.element_of(place.ty(), place.span);

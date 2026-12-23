@@ -39,6 +39,42 @@ public fn list[T] reversed[T](items: list[T]) {
     return result
 }
 
+public fn list[(int, T)] enumerate[T](items: list[T]) {
+    var result: list[(int, T)] = []
+    for i, item in items { result.append((i, item)) }
+    return result
+}
+
+public fn list[(A, B)] zip[A, B](left: list[A], right: list[B]) {
+    var result: list[(A, B)] = []
+    for i, item in left {
+        if i == len(right) { return result }
+        result.append((item, right[i]))
+    }
+    return result
+}
+
+// `items.index(item)`
+public fn int index_of[T](items: list[T], item: T) throws {
+    let found = items.find(item)
+    if found < 0 { throw "the list does not have this value" }
+    return found
+}
+
+// `items.count(item)`
+public fn int count_of[T](items: list[T], item: T) {
+    var count = 0
+    for other in items { if other == item { count += 1 } }
+    return count
+}
+
+// `ages.items()` of a map.
+public fn list[(K, V)] entries[K, V](all: map[K, V]) {
+    var result: list[(K, V)] = []
+    for key, value in all { result.append((key, value)) }
+    return result
+}
+
 // The elements of `items[::step]`.
 public fn list[T] every[T](items: list[T], step: int) throws {
     if step == 0 { throw "a part of a list cannot go on by 0" }

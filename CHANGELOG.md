@@ -16,6 +16,13 @@
   `for index, item in enumerate(items)`.
 - `Node?` is a `Node` or `null`, for classes at all levels. Fields of such a type need no value, and using a
   `null` as an object ends the program with its place (ADR 0041).
+- Tuples, as in `(1, "a")`, of the type `(int, string)`, at all levels. A function can give several values:
+  `return low, high` and `low, high = f(items)` in high-level files, `let (low, high) = f(items)` below.
+  They are compared and sorted by their first value, then the next (ADR 0043).
+- `for (a, b) in pairs`, `for i, (a, b) in enumerate(pairs)`, and in high-level files `for a, b, c in items`.
+- `enumerate`, `zip` and `ages.items()` give lists of tuples, and lists have `index` and `count`, in high-level files.
+- `while true` without a `break` needs no `return` after it.
+- `examples/algorithms`: sorting, graphs, trees, text, dynamic programming and more, all tested.
 - `fn init(self, ...)` of a class gives a new object its values, as in `Account("ana")`. The compiler makes sure
   that it gives all of them, and that `super.init(...)` runs. If it fails, only the parts that were finished
   are dropped (ADR 0042).

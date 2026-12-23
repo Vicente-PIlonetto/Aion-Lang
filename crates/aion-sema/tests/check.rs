@@ -398,7 +398,8 @@ fn every_path_must_return() {
     let ok = "fn main() {}
         fn int a(b: bool) { if b { return 1 } else if !b { return 2 } else { return 3 } }
         fn int c() { loop { if true { return 1 } } }
-        fn int d() { loop { while true { break }; return 1 } }";
+        fn int d() { loop { while true { break }; return 1 } }
+        fn int e(b: bool) { while true { if b { return 1 } } }";
     assert!(check(ok).is_ok(), "{:?}", check(ok));
     assert_eq!(
         errors(
@@ -406,13 +407,15 @@ fn every_path_must_return() {
             fn int no_else(b: bool) { if b { return 1 } }
             fn int one_path(b: bool) { if b { return 1 } else { println(1) } }
             fn int may_skip(b: bool) { while b { return 1 } }
-            fn int breaks() { loop { break } }"
+            fn int breaks() { loop { break } }
+            fn int leaves() { while true { break } }"
         ),
         [
             "function `no_else` can end without returning `int`",
             "function `one_path` can end without returning `int`",
             "function `may_skip` can end without returning `int`",
             "function `breaks` can end without returning `int`",
+            "function `leaves` can end without returning `int`",
         ]
     );
 }

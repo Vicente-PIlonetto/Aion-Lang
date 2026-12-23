@@ -92,6 +92,11 @@ pub(super) struct Variant<'a> {
 }
 
 impl Struct<'_> {
+    /// Whether it holds the values of a tuple, whose types are `arguments`.
+    pub fn is_tuple(&self) -> bool {
+        self.name.text.is_empty()
+    }
+
     pub fn noun(&self) -> &'static str {
         if self.variants.is_some() {
             "enum"
@@ -130,6 +135,7 @@ impl Struct<'_> {
             },
             is_enum: tag.is_some(),
             is_class: self.is_class,
+            is_ordered: false,
             drops: self.drops.clone(),
         }
     }
@@ -799,6 +805,10 @@ impl<'a> Checker<'a> {
         if ty.shape == ast::Shape::Function {
             return self.function_type(ty);
         }
+        if ty.shape == ast::Shape::Tuple {
+            let types: Vec<_> = ty.args.iter().map(|ty| self.value_type(ty)).collect();
+            return Some(self.tuple_of(types.into_iter().collect::<Option<_>>()?));
+        }
         if let (Some(element), true) = (&ty.element, ty.shape != ast::Shape::Named) {
             let found = self.value_type(element)?;
             let ty = match ty.shape {
@@ -966,6 +976,11 @@ impl<'a> Checker<'a> {
                 format!("fn{result}({})", params.join(", "))
             }
             Type::Optional(id) => format!("{}?", self.show(Type::Class(id))),
+            Type::Struct(id) if self.structs[id.0].is_tuple() => {
+                let types = self.structs[id.0].arguments.iter();
+                let types: Vec<_> = types.map(|ty| self.show(*ty)).collect();
+                format!("({})", types.join(", "))
+            }
             Type::Struct(id) | Type::Class(id) => {
                 let found = &self.structs[id.0];
                 let mut shown = found.name.text.clone();

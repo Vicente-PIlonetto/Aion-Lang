@@ -702,7 +702,9 @@ impl<'a> Checker<'a> {
 /// Whether a value needs nothing to run, so that it can be written outside functions.
 pub(super) fn is_plain(value: &ast::Expr) -> bool {
     match &value.kind {
-        ast::ExprKind::List(elements) => elements.iter().all(is_plain),
+        ast::ExprKind::List(elements) | ast::ExprKind::Tuple(elements) => {
+            elements.iter().all(is_plain)
+        }
         ast::ExprKind::Map { keys, values } => keys.iter().chain(values).all(is_plain),
         _ => super::items::is_literal(value),
     }

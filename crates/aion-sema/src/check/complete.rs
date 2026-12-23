@@ -90,6 +90,10 @@ impl<'a> Checker<'a> {
     pub(super) fn complete_names(&mut self) {
         let mut found = Vec::new();
         for (name, binding) in &self.scope {
+            // Those of the compiler begin with a space.
+            if name.starts_with(' ') {
+                continue;
+            }
             let is_global = matches!(binding.kind, LocalKind::Global { .. });
             let ty = binding.local.map(|(_, ty)| match ty {
                 ty if is_global => self.show(self.innermost_pointee(ty)),
@@ -250,6 +254,8 @@ impl<'a> Checker<'a> {
     /// can change.
     pub(super) fn complete_value(&mut self, ty: Type, can_change: bool) {
         match ty {
+            // The program names none of its values.
+            _ if self.is_tuple(ty) => {}
             Type::Struct(id) if self.structs[id.0].variants.is_none() => self.complete_fields(id),
             Type::Class(id) | Type::Optional(id) => self.complete_fields(id),
             Type::Struct(_) | Type::Interface(_) => self.complete_methods(ty),
@@ -267,10 +273,15 @@ impl<'a> Checker<'a> {
                     ("remove", format!("(value: {shown})"), true),
                     ("reverse", "()".to_string(), false),
                 ];
-                if element.is_number() || element == Type::String {
+                if self.is_high() {
+                    methods.push(("count", format!("(value: {shown}) -> {index}"), true));
+                    methods.push(("index", format!("(value: {shown}) -> {index}"), true));
+                }
+                if self.is_ordered(element) {
                     methods.push(("sort", "()".to_string(), false));
                 }
-                methods.retain(|(name, ..)| can_change || matches!(*name, "contains" | "find"));
+                let reads = ["contains", "count", "find", "index"];
+                methods.retain(|(name, ..)| can_change || reads.contains(name));
                 let methods = methods.iter().map(|(name, detail, takes_values)| {
                     self.method_named(name, detail, *takes_values)
                 });

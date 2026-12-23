@@ -110,6 +110,11 @@ impl Checker<'_> {
                 };
                 Some((kind, value))
             }
+            "items" if self.is_high() => {
+                self.typed_arguments(&name.text, args, &[], span)?;
+                let call = self.library_call("entries", vec![*map], span)?;
+                Some((call.kind, call.ty))
+            }
             "keys" | "values" => {
                 self.typed_arguments(&name.text, args, &[], span)?;
                 let (part, ty) = if name.text == "keys" {
@@ -171,6 +176,10 @@ impl Checker<'_> {
                 key == Type::String || self.has_strings(value)
             }
             Type::List(id) => self.has_strings(self.lists[id.0]),
+            Type::Struct(id) if self.structs[id.0].is_tuple() => {
+                let types = &self.structs[id.0].arguments;
+                types.iter().any(|ty| self.has_strings(*ty))
+            }
             _ => ty == Type::String,
         }
     }

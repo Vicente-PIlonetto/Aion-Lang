@@ -1,8 +1,8 @@
 use aion_ast::{
     Access, Arg, BinaryOp, Block, Branch, Case, Clause, Constant, Enum, Expr, ExprKind, Field,
-    Function, Handler, Import, ImportKind, Interface, Level, Link, Linkage, Name, Param, Path,
-    Pattern, Place, Program, Shape, Step, Stmt, Struct, TemplatePart, TypeRef, UnaryOp, Variant,
-    VariantValue,
+    Function, Handler, Import, ImportKind, Interface, Level, Link, Linkage, MAX_TUPLE, Name, Param,
+    Path, Pattern, Place, Program, Shape, Step, Stmt, Struct, TemplatePart, TypeRef, UnaryOp,
+    Variant, VariantValue,
 };
 use aion_diagnostics::{Diagnostic, Span};
 use aion_lexer::{Token, TokenKind};
@@ -477,6 +477,9 @@ impl<'a> Parser<'a> {
         if self.at(&TokenKind::Fn) {
             return self.function_type();
         }
+        if self.at(&TokenKind::LParen) {
+            return self.tuple_type();
+        }
         let mut name = self.name("a type")?;
         let mut module = None;
         if self.at(&TokenKind::Dot) && !self.peek().newline_before {
@@ -502,6 +505,27 @@ impl<'a> Parser<'a> {
             args,
             is_optional: self.eat(&TokenKind::Question),
             ..TypeRef::named(name)
+        })
+    }
+
+    /// Parses `(A, B)`.
+    fn tuple_type(&mut self) -> Parse<TypeRef> {
+        let start = self.bump().span;
+        if self.nesting == MAX_NESTING {
+            return Err(too_complex(start));
+        }
+        self.nesting += 1;
+        let args = self.list_after(Vec::new(), Self::type_ref)?;
+        self.nesting -= 1;
+        let span = start.to(self.tokens[self.pos - 1].span);
+        fits_tuple(args.len(), span)?;
+        Ok(TypeRef {
+            args,
+            shape: Shape::Tuple,
+            ..TypeRef::named(Name {
+                text: String::new(),
+                span,
+            })
         })
     }
 
@@ -1076,6 +1100,9 @@ impl<'a> Parser<'a> {
         let next = &self.tokens[(self.pos + 1).min(self.tokens.len() - 1)].kind;
         self.at(&TokenKind::Star)
             || self.at(&TokenKind::LBracket)
+            || self.at(&TokenKind::LParen)
+                && !self.is_high()
+                && self.at_parens_before(&|kind| matches!(kind, TokenKind::Ident(_)))
             || self.at(&TokenKind::Fn)
             || matches!(self.peek().kind, TokenKind::Ident(_))
                 && !self.at_name_with_types()
@@ -1086,6 +1113,24 @@ impl<'a> Parser<'a> {
                         | TokenKind::LBracket
                         | TokenKind::Question
                 )
+    }
+
+    /// Whether parentheses come next, with something in them, and then a token like this.
+    fn at_parens_before(&self, wanted: &dyn Fn(&TokenKind) -> bool) -> bool {
+        let mut depth = 0;
+        for (index, token) in self.tokens[self.pos..].iter().enumerate() {
+            match token.kind {
+                TokenKind::LParen => depth += 1,
+                TokenKind::RParen => depth -= 1,
+                TokenKind::Eof => return false,
+                _ if index == 0 => return false,
+                _ => {}
+            }
+            if depth == 0 {
+                return index > 1 && wanted(&self.tokens[self.pos + index + 1].kind);
+            }
+        }
+        false
     }
 
     /// Whether the name of a function and the types it takes come next, as in `first[T](`.
@@ -1506,11 +1551,7 @@ impl<'a> Parser<'a> {
             );
         Ok(Stmt::Return {
             span,
-            value: if is_bare {
-                None
-            } else {
-                Some(self.expression()?)
-            },
+            value: if is_bare { None } else { Some(self.values()?) },
         })
     }
 
@@ -1724,6 +1765,9 @@ impl<'a> Parser<'a> {
     /// Parses the rest of a statement that starts with `let` or `var`.
     fn declaration(&mut self, mutable: bool) -> Parse<Stmt> {
         self.bump();
+        if self.at(&TokenKind::LParen) {
+            return self.unpacking_declaration(mutable);
+        }
         let name = self.name("a variable name")?;
         let ty = if self.eat(&TokenKind::Colon) {
             Some(self.type_ref()?)
@@ -1753,8 +1797,55 @@ impl<'a> Parser<'a> {
         })
     }
 
+    /// Parses the rest of `let (a, b) = f()`, or `let (a: i32, b: i32) = f()`.
+    fn unpacking_declaration(&mut self, mutable: bool) -> Parse<Stmt> {
+        let start = self.bump().span;
+        let mut parts = Vec::new();
+        while !self.at(&TokenKind::RParen) {
+            let name = self.name("a variable name")?;
+            let ty = if self.eat(&TokenKind::Colon) {
+                Some(self.type_ref()?)
+            } else {
+                None
+            };
+            parts.push(Stmt::Let {
+                value: part(parts.len(), name.span),
+                name,
+                mutable,
+                ty,
+            });
+            if !self.eat(&TokenKind::Comma) {
+                break;
+            }
+        }
+        let close = self.expect(&TokenKind::RParen)?.span;
+        fits_tuple(parts.len(), start.to(close))?;
+        self.expect(&TokenKind::Assign)?;
+        Ok(Stmt::Unpack {
+            parts,
+            value: self.expression()?,
+            is_loop: false,
+        })
+    }
+
+    /// Parses an expression, or in high-level files several with commas, which are a tuple.
+    fn values(&mut self) -> Parse<Expr> {
+        let first = self.expression()?;
+        if !self.is_high() || !self.at(&TokenKind::Comma) || self.peek().newline_before {
+            return Ok(first);
+        }
+        let mut values = vec![first];
+        while self.eat(&TokenKind::Comma) {
+            values.push(self.expression()?);
+        }
+        tuple(values)
+    }
+
     /// Whether `for` is followed by what it does first, as in C, and not by `in`.
     fn at_steps(&self) -> bool {
+        if self.at_parens_before(&|kind| *kind == TokenKind::In) {
+            return false;
+        }
         let next = |after: usize| self.tokens.get(self.pos + after).map(|token| &token.kind);
         match next(0) {
             Some(TokenKind::Var | TokenKind::Let | TokenKind::Semicolon | TokenKind::LParen) => {
@@ -1883,13 +1974,11 @@ impl<'a> Parser<'a> {
     /// Parses the rest of `a, b = b, a`, after the first variable.
     fn together(&mut self, first: Place) -> Parse<Stmt> {
         let comma = self.peek().span;
-        if !self.is_high() {
-            return Err(Diagnostic::error(
-                comma,
-                "several variables get values at once only in high-level files",
-            )
-            .with_help("write one assignment for each"));
-        }
+        let only_high = Diagnostic::error(
+            comma,
+            "several variables get values at once only in high-level files",
+        )
+        .with_help("write one assignment for each");
         let mut targets = vec![first];
         while self.eat(&TokenKind::Comma) {
             let starts_with_name = matches!(self.peek().kind, TokenKind::Ident(_));
@@ -1900,8 +1989,24 @@ impl<'a> Parser<'a> {
         }
         self.bump();
         let mut values = vec![self.expression()?];
+        if !self.is_high() && self.at(&TokenKind::Comma) {
+            return Err(only_high);
+        }
         while self.eat(&TokenKind::Comma) {
             values.push(self.expression()?);
+        }
+        if let ([_], None) = (values.as_slice(), literal_of(&values[0])) {
+            let parts = targets.into_iter().enumerate();
+            let parts = parts.map(|(index, target)| Stmt::Assign {
+                op: None,
+                value: part(index, target.variable.span),
+                target,
+            });
+            return Ok(Stmt::Unpack {
+                parts: parts.collect(),
+                value: values.remove(0),
+                is_loop: false,
+            });
         }
         if targets.len() != values.len() {
             let span = values[0].span.to(values[values.len() - 1].span);
@@ -1983,11 +2088,12 @@ impl<'a> Parser<'a> {
         };
         let target = assigned(expr, starts_with_name)?;
         self.pos += length;
-        Ok(Stmt::Assign {
-            target,
-            op,
-            value: self.expression()?,
-        })
+        let value = if op.is_none() {
+            self.values()?
+        } else {
+            self.expression()?
+        };
+        Ok(Stmt::Assign { target, op, value })
     }
 
     /// Parses a `for` statement.
@@ -1996,11 +2102,26 @@ impl<'a> Parser<'a> {
         if !self.is_high() && self.at_steps() {
             return self.for_steps();
         }
-        let name = self.name("a variable name")?;
-        let second = if self.eat(&TokenKind::Comma) {
-            Some(self.name("a variable name")?)
-        } else {
-            None
+        let start = self.peek().span;
+        let mut names = vec![self.target()?];
+        while self.eat(&TokenKind::Comma) {
+            names.push(self.target()?);
+        }
+        if names.len() > 2 {
+            let span = start.to(self.tokens[self.pos - 1].span);
+            if !self.is_high() {
+                let message = "a `for` has one or two variables";
+                return Err(Diagnostic::error(span, message)
+                    .with_help("to take tuples apart, write `for (a, b, c) in items`"));
+            }
+            fits_tuple(names.len(), span)?;
+            names = vec![Target::Tuple(names, span)];
+        }
+        let mut unpacks = Vec::new();
+        let mut names = names.into_iter();
+        let mut next = || Some(self.named(names.next()?, &mut unpacks));
+        let (Some(name), second) = (next(), next()) else {
+            unreachable!("there is at least one");
         };
         if self.is_high() && self.at(&TokenKind::Assign) {
             return Err(self
@@ -2015,7 +2136,7 @@ impl<'a> Parser<'a> {
                 name,
                 second,
                 list: start,
-                body: self.block()?,
+                body: self.unpacking_block(unpacks)?,
             });
         }
         self.bump();
@@ -2024,8 +2145,79 @@ impl<'a> Parser<'a> {
             start,
             end: self.expression()?,
             inclusive,
-            body: self.block()?,
+            body: self.unpacking_block(unpacks)?,
         })
+    }
+
+    fn unpacking_block(&mut self, mut statements: Vec<Stmt>) -> Parse<Block> {
+        let mut body = self.block()?;
+        statements.append(&mut body.statements);
+        body.statements = statements;
+        Ok(body)
+    }
+
+    /// Parses a name, or `(a, b)` for the values of a tuple.
+    fn target(&mut self) -> Parse<Target> {
+        if !self.at(&TokenKind::LParen) {
+            return Ok(Target::Name(self.name("a variable name")?));
+        }
+        let start = self.bump().span;
+        if self.nesting == MAX_NESTING {
+            return Err(too_complex(start));
+        }
+        self.nesting += 1;
+        let parts = self.list_after(Vec::new(), Self::target)?;
+        self.nesting -= 1;
+        let span = start.to(self.tokens[self.pos - 1].span);
+        fits_tuple(parts.len(), span)?;
+        Ok(Target::Tuple(parts, span))
+    }
+
+    /// The variable for a pattern. For a tuple it is one that the program cannot name, and
+    /// `unpacks` gets the statements that take it apart.
+    fn named(&self, pattern: Target, unpacks: &mut Vec<Stmt>) -> Name {
+        let (parts, span) = match pattern {
+            Target::Name(name) => return name,
+            Target::Tuple(parts, span) => (parts, span),
+        };
+        let hidden = |span: Span| Name {
+            text: format!(" {}", span.start),
+            span,
+        };
+        let mut inner = Vec::new();
+        let names = parts.into_iter().map(|part| self.named(part, &mut inner));
+        let names: Vec<_> = names.collect();
+        let parts = names.into_iter().enumerate().map(|(index, name)| {
+            let value = part(index, name.span);
+            if self.is_high() {
+                let target = Place {
+                    variable: name,
+                    steps: Vec::new(),
+                };
+                return Stmt::Assign {
+                    target,
+                    op: None,
+                    value,
+                };
+            }
+            Stmt::Let {
+                name,
+                mutable: false,
+                ty: None,
+                value,
+            }
+        });
+        let name = hidden(span);
+        unpacks.push(Stmt::Unpack {
+            parts: parts.collect(),
+            value: Expr {
+                kind: ExprKind::Name(name.text.clone()),
+                span,
+            },
+            is_loop: true,
+        });
+        unpacks.append(&mut inner);
+        name
     }
 
     /// Checks that a statement or declaration may end here.
@@ -2453,6 +2645,12 @@ impl<'a> Parser<'a> {
                 self.bump();
                 self.parens += 1;
                 let inner = self.whole_expr()?;
+                if self.at(&TokenKind::Comma) {
+                    let values = self.list_after(vec![inner], Self::whole_expr)?;
+                    self.parens -= 1;
+                    let span = token.span.to(self.tokens[self.pos - 1].span);
+                    return tuple(values).map(|value| Expr { span, ..value });
+                }
                 let close = self.expect(&TokenKind::RParen)?;
                 self.parens -= 1;
                 return Ok(Expr {
@@ -2810,6 +3008,47 @@ impl<'a> Parser<'a> {
         self.parens -= 1;
         Ok((args, close.span))
     }
+}
+
+/// What a `for` gives the values of each round to.
+enum Target {
+    Name(Name),
+    Tuple(Vec<Target>, Span),
+}
+
+/// The value of a part of an `Unpack`.
+fn part(index: usize, span: Span) -> Expr {
+    Expr {
+        kind: ExprKind::Part(index),
+        span,
+    }
+}
+
+/// Whether so many values can be a tuple.
+fn fits_tuple(count: usize, span: Span) -> Parse<()> {
+    if (2..=MAX_TUPLE).contains(&count) {
+        return Ok(());
+    }
+    let message = format!("a tuple has from 2 to {MAX_TUPLE} values");
+    Err(Diagnostic::error(span, message))
+}
+
+fn tuple(values: Vec<Expr>) -> Parse<Expr> {
+    let span = values[0].span.to(values[values.len() - 1].span);
+    fits_tuple(values.len(), span)?;
+    Ok(Expr {
+        kind: ExprKind::Tuple(values),
+        span,
+    })
+}
+
+/// A value that is surely no tuple, which tells of a mistake early.
+fn literal_of(expr: &Expr) -> Option<()> {
+    matches!(
+        expr.kind,
+        ExprKind::Int(_) | ExprKind::Float(_) | ExprKind::Bool(_) | ExprKind::Str(_)
+    )
+    .then_some(())
 }
 
 /// The names in an expression such as `a` or `a.b`, if it is only one or two.

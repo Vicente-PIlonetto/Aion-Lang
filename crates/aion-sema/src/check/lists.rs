@@ -140,6 +140,14 @@ impl<'a> Checker<'a> {
         index: &ast::Expr,
     ) -> Option<(hir::ExprKind, Type)> {
         let base = self.expr(base, None);
+        if let Some(ty) = base
+            .as_ref()
+            .map(|base| base.ty)
+            .filter(|ty| self.is_tuple(*ty))
+        {
+            let (index, ty) = self.tuple_index(ty, index)?;
+            return Some((hir::ExprKind::Field(Box::new(base?), index), ty));
+        }
         if let Some(Type::Map(id)) = base.as_ref().map(|base| base.ty) {
             let (key, value) = self.maps[id.0];
             let key = Box::new(self.key(index, key)?);
@@ -330,7 +338,10 @@ impl<'a> Checker<'a> {
         let text = name.text.as_str();
         match text {
             "contains" | "find" => return self.search(base, name, args, span),
-            "get" | "keys" | "values" => {
+            "count" | "index" if self.is_high() => {
+                return self.search_as_in_python(base, name, args, span);
+            }
+            "get" | "items" | "keys" | "values" => {
                 match (name.text.as_str(), &base.kind, args) {
                     ("get", ast::ExprKind::Name(map), [key, other]) if self.is_untyped_map(map) => {
                         self.settle_map(map, &key.value, &other.value);
@@ -454,6 +465,7 @@ impl<'a> Checker<'a> {
             other = Some(right);
         }
         let ty = list.as_ref().map(|list| list.ty);
+        let mut pair = None;
         let types = match ty {
             Some(left) if other.is_some() => {
                 let right = other.as_ref().and_then(|right| right.as_ref());
@@ -469,6 +481,13 @@ impl<'a> Checker<'a> {
             Some(Type::Map(id)) => Some(self.maps[id.0]),
             Some(ty) => match self.elements_of(ty) {
                 Some(element) if is_counted => Some((Type::INT, element)),
+                Some(element @ Type::Struct(id))
+                    if self.is_tuple(element) && self.structs[id.0].arguments.len() == 2 =>
+                {
+                    pair = Some(element);
+                    let types = &self.structs[id.0].arguments;
+                    Some((types[0], types[1]))
+                }
                 Some(_) => {
                     self.diagnostics.push(
                         Diagnostic::error(span, "a list gives one value at a time")
@@ -547,8 +566,21 @@ impl<'a> Checker<'a> {
             rounds = vec![set(key, expr(hir::ExprKind::Local(position), Type::INT))];
         }
         let read = || Box::new(expr(hir::ExprKind::Local(values.0), values.1));
-        let next = expr(hir::ExprKind::Element(read(), place()), value_type);
-        rounds.push(set(value, next));
+        if let Some(ty) = pair {
+            let (pair, ty_of_pair) = (self.hidden(ty), ty);
+            let part = |index, ty| {
+                let pair = Box::new(expr(hir::ExprKind::Local(pair), ty_of_pair));
+                expr(hir::ExprKind::Field(pair, index), ty)
+            };
+            rounds = vec![
+                set(pair, expr(hir::ExprKind::Element(read(), place()), ty)),
+                set(key, part(0, key_type)),
+                set(value, part(1, value_type)),
+            ];
+        } else {
+            let next = expr(hir::ExprKind::Element(read(), place()), value_type);
+            rounds.push(set(value, next));
+        }
         rounds.extend(body);
         let mut end = expr(hir::ExprKind::Length(read()), Type::INT);
         if let Some((keys, ty)) = keys_of {
@@ -581,6 +613,29 @@ impl<'a> Checker<'a> {
 
     fn is_item(&self, name: &str) -> bool {
         self.item_named(name).is_some() || self.scope.contains_key(name)
+    }
+
+    /// Checks `items.count(x)`, and `items.index(x)`, which fails if there is none.
+    fn search_as_in_python(
+        &mut self,
+        base: &ast::Expr,
+        name: &ast::Name,
+        args: &[ast::Arg],
+        span: Span,
+    ) -> Option<(hir::ExprKind, Type)> {
+        let list = self.expr(base, None);
+        if let Some(true) = list.as_ref().map(|list| list.ty == Type::String) {
+            return self.text_method(list?, name, args, span);
+        }
+        let element = list.as_ref().map(|list| self.elements_for(list.ty, name));
+        let Some(Some(element)) = element else {
+            self.unused_arguments(args);
+            return None;
+        };
+        let mut values = self.typed_arguments(&name.text, args, &[Some(element)], span)?;
+        values.insert(0, list?);
+        let call = self.library_call(&format!("{}_of", name.text), values, span)?;
+        Some((call.kind, call.ty))
     }
 
     /// Checks `items.contains(x)` and `items.find(x)`.
@@ -710,14 +765,14 @@ impl<'a> Checker<'a> {
             _ => {
                 self.typed_arguments(text, args, &[], span)?;
                 match text {
-                    "sort" if !element.is_number() && element != Type::String => {
+                    "sort" if !self.is_ordered(element) => {
                         let shown = self.show(element);
                         self.diagnostics.push(
                             Diagnostic::error(
                                 name.span,
                                 format!("cannot sort values of type `{shown}`"),
                             )
-                            .with_help("only numbers and strings have an order"),
+                            .with_help("only numbers, strings and tuples of them have an order"),
                         );
                         return None;
                     }

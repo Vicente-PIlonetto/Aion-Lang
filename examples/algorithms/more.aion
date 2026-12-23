@@ -1,0 +1,106 @@
+levelDefine: high
+
+# A cache, text search, permutations, and graphs with tuples.
+
+# LRU cache
+class Cache:
+    size: int
+    private items: map[string, int] = {}
+    private order: list[string] = []
+    fn init(self, size: int): self.size = size
+    fn get(self, key: string) -> int:
+        if key not in self.items: return -1
+        self.order.remove(key)
+        self.order.append(key)
+        return self.items[key]
+    fn put(self, key: string, value: int):
+        if key in self.items: self.order.remove(key)
+        elif len(self.order) == self.size: self.items.remove(self.order.pop(0))
+        self.items[key] = value
+        self.order.append(key)
+cache = Cache(2)
+cache.put("a", 1)
+cache.put("b", 2)
+println(cache.get("a"))
+cache.put("c", 3)
+println(cache.get("b"), cache.get("c"))
+
+# KMP
+fn kmp(text: string, word: string) -> list[int]:
+    fail = [0] * len(word)
+    k = 0
+    for i in range(1, len(word)):
+        while k > 0 and word[i] != word[k]: k = fail[k - 1]
+        if word[i] == word[k]: k += 1
+        fail[i] = k
+    found = []
+    k = 0
+    for i, letter in enumerate(text):
+        while k > 0 and letter != word[k]: k = fail[k - 1]
+        if letter == word[k]: k += 1
+        if k == len(word):
+            found.append(i - k + 1)
+            k = fail[k - 1]
+    return found
+println(kmp("abababcab", "ab"))
+
+# Permutations, combinations, power set
+fn permutations(items: list[int]) -> list[list[int]]:
+    if len(items) <= 1: return [items]
+    result = []
+    for i, item in enumerate(items):
+        for rest in permutations(items[:i] + items[i + 1:]): result.append([item] + rest)
+    return result
+println(permutations([1, 2, 3]))
+fn subsets(items: list[int]) -> list[list[int]]:
+    if not items: return [[]]
+    rest = subsets(items[1:])
+    return rest + [[items[0]] + r for r in rest]
+println(subsets([1, 2, 3]))
+
+# Topological sort, Floyd-Warshall, Kruskal
+graph = {"shirt": ["tie"], "tie": ["jacket"], "pants": ["shoes", "jacket"], "shoes": [], "jacket": []}
+class Order:
+    graph: map[string, list[string]]
+    seen: map[string, bool] = {}
+    result: list[string] = []
+    fn init(self, graph: map[string, list[string]]):
+        self.graph = graph
+        for node in graph: self.visit(node)
+    fn visit(self, node: string):
+        if node in self.seen: return
+        self.seen[node] = true
+        for other in self.graph[node]: self.visit(other)
+        self.result.insert(0, node)
+println(Order(graph).result)
+
+# The shortest network, by Kruskal
+edges = [(4, "a", "b"), (1, "b", "c"), (3, "a", "c"), (2, "c", "d"), (7, "b", "d")]
+group = {name: name for name in ["a", "b", "c", "d"]}
+total = 0
+for (cost, left, right) in sorted(edges):
+    if group[left] != group[right]:
+        old = group[right]
+        for name in group:
+            if group[name] == old: group[name] = group[left]
+        total += cost
+println(total)
+
+# All shortest ways, by Floyd and Warshall
+far = 1000
+ways = [[0, 3, far], [far, 0, 1], [2, far, 0]]
+for k in range(3):
+    for i in range(3):
+        for j in range(3): ways[i][j] = min(ways[i][j], ways[i][k] + ways[k][j])
+println(ways)
+
+
+fn divmod(a: int, b: int): return a // b, a % b
+q, r = divmod(17, 5)
+println(q, r)
+fn minmax(items: list[int]):
+    low, high = items[0], items[0]
+    for x in items:
+        low, high = min(low, x), max(high, x)
+    return low, high
+println(minmax([3, 1, 4]))

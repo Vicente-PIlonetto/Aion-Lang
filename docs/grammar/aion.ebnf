@@ -42,6 +42,7 @@ default        = "=", expression ;    (* a number, "true", "false" or a string *
 type           = { "*" }, plain type ;                     (* "*" only at the low level *)
 plain type     = [ identifier, "." ], identifier, [ types ], [ "?" ]    (* "?" only for classes *)
                | "[", type, ";", integer, "]" | "[", "]", type    (* only at the low level *)
+               | "(", type, ",", type, { ",", type }, [ "," ], ")"    (* a tuple *)
                | "fn", [ type ], "(", [ type, { ",", type }, [ "," ] ], ")" ;    (* same *)
 struct         = [ visibility ], ( "struct" | [ "abstract" ], "class" ), identifier, [ type names ], [ interfaces ],
                  "{", { ";" }, { ( ( field | constant ), field end | method | abstract method ), { ";" } }, "}" ;
@@ -70,17 +71,21 @@ try            = "try", block,
                  ( catch, { catch }, [ "finally", block ] | "finally", block ) ;
 catch          = "catch", [ identifier | type, [ "as", identifier ] ], block ;
 declaration    = ( "let" | "var" ), identifier, [ ":", type ], "=", expression
+               | ( "let" | "var" ), "(", part, ",", part, { ",", part }, [ "," ], ")", "=", expression
                | "var", identifier, ":", type ;            (* gets its value later *)
-assignment     = place, ( "=" | "+=" | "-=" | "*=" | "/=" | "%=" ), expression ;
+part           = identifier, [ ":", type ] ;
+assignment     = place, ( "=" | "+=" | "-=" | "*=" | "/=" | "%=" ), expression
+               | place, ",", place, { ",", place }, "=", expression ;    (* takes a tuple apart *)
 place          = identifier, { ".", identifier | "[", expression, "]" } ;
                                      (* and at the low level also "*" and "(" *p ")" *)
 return         = "return", [ expression ] ;
 if             = "if", expression, block, { "else", "if", expression, block },
                  [ "else", block ] ;
+target         = identifier | "(", target, ",", target, { ",", target }, [ "," ], ")" ;
 while          = "while", expression, block ;
 loop           = "loop", block ;
-for            = "for", identifier, "in", expression, [ ( ".." | "..=" ), expression ], block
-               | "for", identifier, ",", identifier, "in", expression, block
+for            = "for", target, "in", expression, [ ( ".." | "..=" ), expression ], block
+               | "for", target, ",", target, "in", expression, block
                | "for", steps, block | "for", "(", steps, ")", block ;   (* not at the high level *)
 steps          = [ first, { ",", first } ], ";", [ expression ], ";", [ step, { ",", step } ] ;
 first          = [ "var" ], identifier, [ ":", type ], "=", expression ;
@@ -118,7 +123,8 @@ postfix        = primary, { ".", identifier, [ arguments ] | parse | "[", ( expr
 slice          = [ expression ], "..", [ expression ] ;
 parse          = ".", "parse", ":", ":", "<", type, ">", "(", ")" ;   (* only at the low level *)
 primary        = integer | float | string | bytes | "true" | "false" | "null" | identifier | call
-               | "(", expression, ")" | list | map ;
+               | "(", expression, ")" | tuple | list | map ;
+tuple          = "(", expression, ",", expression, { ",", expression }, [ "," ], ")" ;    (* up to 16 values *)
 list           = "[", [ expression, { ",", expression }, [ "," ] ], "]"
                | "[", expression, ";", integer, "]" ;     (* an array, only at the low level *)
 map            = "{", [ entry, { ",", entry }, [ "," ] ], "}" ;
@@ -155,8 +161,10 @@ enum           = [ visibility ], "enum", identifier, [ type names ], [ interface
                  { ( ( variant | constant ), field end | method ), { ";" } }, dedent ;
 parameter      = identifier, [ ":", type ], [ default ] ;
 assignment     = place, ( "=" | "+=" | "-=" | "*=" | "/=" | "//=" | "%=" ), expression
-               | place, ",", place, { ",", place }, "=", expression, ",", expression,
-                 { ",", expression } ;                    (* as many values as places *)
+               | place, "=", values
+               | place, ",", place, { ",", place }, "=", values ;    (* as many as places, or a tuple *)
+values         = expression, { ",", expression } ;       (* several are a tuple *)
+return         = "return", [ values ] ;
 block          = ":", indent, { statement, { ";" } }, dedent
                | ":", simple statement, { ";", simple statement } ;
 statement      = ( simple statement | if | while | loop | for | match | try ), terminator ;

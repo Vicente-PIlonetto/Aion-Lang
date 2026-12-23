@@ -203,6 +203,8 @@ pub struct Struct {
     pub is_enum: bool,
     /// Whether it holds the fields of objects, each of which only equals itself.
     pub is_class: bool,
+    /// Whether it is a tuple whose values can be compared with `<`.
+    pub is_ordered: bool,
     /// What to call before an object of this class is freed, in this order.
     pub drops: Vec<Drop>,
 }

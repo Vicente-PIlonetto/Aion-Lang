@@ -4,14 +4,25 @@
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
 
-use super::{BUILTINS, Checker, LocalKind, Rounds, STRINGS};
+use super::{BUILTINS, Checker, ENUMERATE, LocalKind, Rounds, STRINGS, ZIP};
 use crate::hir::{self, CompareOp, ExprKind, Index, LocalId, Step, Stmt, Type};
 use aion_ast::{self as ast, BinaryOp};
 use aion_diagnostics::{Diagnostic, Span};
 
 /// The functions of `std.builtins`, and `list`.
-pub const BUILTIN_FUNCTIONS: [&str; 10] = [
-    "abs", "chr", "list", "max", "min", "ord", "reversed", "round", "sorted", "sum",
+pub const BUILTIN_FUNCTIONS: [&str; 12] = [
+    "abs",
+    "chr",
+    "enumerate",
+    "list",
+    "max",
+    "min",
+    "ord",
+    "reversed",
+    "round",
+    "sorted",
+    "sum",
+    "zip",
 ];
 
 pub(super) fn is_builtin(name: &str) -> bool {
@@ -408,7 +419,7 @@ impl<'a> Checker<'a> {
     }
 
     /// Calls a function of `std.builtins` with checked values.
-    fn library_call(
+    pub(super) fn library_call(
         &mut self,
         name: &str,
         values: Vec<hir::Expr>,
@@ -482,6 +493,18 @@ impl<'a> Checker<'a> {
             self.unused_arguments(args);
             return None;
         }
+        if matches!(name, ENUMERATE | ZIP) {
+            let takes = if name == ZIP { 2 } else { 1 };
+            self.expect_args(name, takes, args.len(), span)?;
+            let mut lists = Vec::new();
+            for arg in args {
+                let (kind, ty) = self.as_list(&arg.value, None, arg.value.span)?;
+                let span = arg.value.span;
+                lists.push(hir::Expr { kind, ty, span });
+            }
+            let call = self.library_call(name, lists, span)?;
+            return Some((call.kind, call.ty));
+        }
         if name == "list" {
             self.expect_args(name, 1, args.len(), span)?;
             return self.as_list(&args[0].value, wanted, span);
@@ -514,14 +537,13 @@ impl<'a> Checker<'a> {
         let shown = self.show(ty);
         let element = self.elements_of(ty);
         let element = element.filter(|_| matches!(ty, Type::List(_)));
-        let is_ordered = |ty: Type| ty.is_number() || ty == Type::String;
         let problem = match name {
             "abs" | "round" if !ty.is_number() => Some("a number"),
             "ord" if ty != Type::String => Some("a string"),
             "chr" if !matches!(ty, Type::Int(_)) => Some("an integer"),
             "sum" if !element.is_some_and(Type::is_number) => Some("a list of numbers"),
-            "min" | "max" | "sorted" if !element.is_some_and(is_ordered) => {
-                Some("a list of numbers or strings")
+            "min" | "max" | "sorted" if !element.is_some_and(|ty| self.is_ordered(ty)) => {
+                Some("a list of numbers, strings or tuples of them")
             }
             "reversed" if element.is_none() => Some("a list"),
             _ => None,

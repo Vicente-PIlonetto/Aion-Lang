@@ -80,6 +80,11 @@ fn show(e: &Expr) -> String {
             format!("{path}{}[{}]", callee.text, args.join(" "))
         }
         ExprKind::Field { base, name } => format!("{}.{}", show(base), name.text),
+        ExprKind::Tuple(values) => {
+            let values: Vec<_> = values.iter().map(show).collect();
+            format!("({})", values.join(", "))
+        }
+        ExprKind::Part(index) => format!("#{index}"),
         ExprKind::List(elements) => {
             let elements: Vec<_> = elements.iter().map(show).collect();
             format!("[{}]", elements.join(" "))
@@ -154,6 +159,10 @@ fn show_stmt(s: &Stmt) -> String {
         } => {
             let keyword = if *mutable { "var" } else { "let" };
             format!("{keyword} {}{} = {}", name.text, show_type(ty), show(value))
+        }
+        Stmt::Unpack { parts, value, .. } => {
+            let parts: Vec<_> = parts.iter().map(show_stmt).collect();
+            format!("{} from {}", parts.join(" & "), show(value))
         }
         Stmt::Together(all) => all.iter().map(show_stmt).collect::<Vec<_>>().join(" & "),
         Stmt::Assign { target, op, value } => {
@@ -1257,5 +1266,32 @@ fn functions_can_be_unsafe_and_take_types() {
     assert_eq!(
         errors("unsafe fn f() { }"),
         ["`unsafe` exists only in low-level files"]
+    );
+}
+
+#[test]
+fn tuples_need_parentheses_only_below_the_high_level() {
+    assert_eq!(
+        script("a, b = f()\nt = 1, 2\nu = (1, (2, 3))\nv = (1)"),
+        [
+            "a = #0 & b = #1 from f[]",
+            "t = (1, 2)",
+            "u = (1, (2, 3))",
+            "v = 1",
+        ]
+    );
+    assert_eq!(
+        high_errors("t = (1,)\nu = ()"),
+        [
+            "a tuple has from 2 to 16 values",
+            "expected an expression, found `)`",
+        ]
+    );
+    assert_eq!(
+        errors("fn main() { let (a) = f()\n a, b = b, a }"),
+        [
+            "a tuple has from 2 to 16 values",
+            "several variables get values at once only in high-level files",
+        ]
     );
 }

@@ -427,7 +427,11 @@ fn define_text(module: &mut Module, id: StructId) -> String {
         let mut before = shape.name.clone();
         let mut text: Option<String> = None;
         for (at, (field, name)) in shape.fields.iter().enumerate() {
-            let _ = write!(before, "{}{name}: ", if at == 0 { "(" } else { ", " });
+            before.push_str(if at == 0 { "(" } else { ", " });
+            // Those of tuples have none.
+            if !name.is_empty() {
+                let _ = write!(before, "{name}: ");
+            }
             let start = body.module.string(&std::mem::take(&mut before));
             let value = body.extract("%value", ty, &[*field]);
             let value = body.text_of(&value, data.fields[*field], true);
@@ -474,6 +478,7 @@ fn define_element(module: &mut Module, id: ListId) -> String {
         Type::String => 4,
         Type::List(_) => 5,
         Type::Map(_) => 6,
+        Type::Struct(id) if module.program.structs[id.0].is_ordered => 7,
         _ => 0,
     };
     let name = format!("@aion.list.{}", id.0);
@@ -610,6 +615,23 @@ fn describe(
         );
         format!("{name}.equal")
     });
+    let before = match types {
+        [ty] if kind == 7 => {
+            let mut body = Body::new(module);
+            let left = body.load("%left", *ty);
+            let right = body.load("%right", *ty);
+            let before = body.goes_before(&left, &right, *ty);
+            let wide = body.assign(&format!("zext i1 {before} to i32"));
+            body.line(&format!("ret i32 {wide}"));
+            let _ = write!(
+                code,
+                "\ndefine internal i32 {name}.before(ptr %left, ptr %right) {{\nentry:\n{}{}}}\n",
+                body.slots, body.code
+            );
+            format!("{name}.before")
+        }
+        _ => "null".to_string(),
+    };
     let [retain, release] = change;
     let offset =
         |path: &str| format!("ptrtoint (ptr getelementptr ({whole}, ptr null, {path}) to i64)");
@@ -626,9 +648,9 @@ fn describe(
     };
     let _ = writeln!(
         code,
-        "\n{name} = private constant {{ i64, ptr, ptr, ptr, i64, ptr, i64, i64 }} {{ \
+        "\n{name} = private constant {{ i64, ptr, ptr, ptr, i64, ptr, i64, i64, ptr }} {{ \
          i64 {}, ptr {retain}, ptr {release}, ptr {text}, i64 {kind}, ptr {equal}, \
-         i64 {key_size}, i64 {value_offset} }}",
+         i64 {key_size}, i64 {value_offset}, ptr {before} }}",
         offset("i64 1")
     );
     code
@@ -2793,6 +2815,22 @@ impl<'m, 'a> Body<'m, 'a> {
                     self.release(&rhs, Reference::String);
                     return Some(self.compare(*op, Type::signed(32), &order, "0"));
                 }
+                let is_equality = matches!(op, CompareOp::Eq | CompareOp::Ne);
+                if let (Type::Struct(_), false) = (ty, is_equality) {
+                    // `a <= b` is the opposite of `b < a`.
+                    let is_swapped = matches!(op, CompareOp::Gt | CompareOp::Le);
+                    let mut result = if is_swapped {
+                        self.goes_before(&rhs, &lhs, ty)
+                    } else {
+                        self.goes_before(&lhs, &rhs, ty)
+                    };
+                    if matches!(op, CompareOp::Le | CompareOp::Ge) {
+                        result = self.assign(&format!("xor i1 {result}, true"));
+                    }
+                    self.release_all(&lhs, ty, None);
+                    self.release_all(&rhs, ty, None);
+                    return Some(result);
+                }
                 if matches!(
                     ty,
                     Type::String
@@ -3222,6 +3260,32 @@ impl<'m, 'a> Body<'m, 'a> {
         let ty = operand_type(self.module.program, ty);
         let equal = self.assign(&format!("call i32 @{name}({ty} {left}, {ty} {right})"));
         self.assign(&format!("icmp ne i32 {equal}, 0"))
+    }
+
+    /// Whether a value comes before another one. For tuples the first values that differ
+    /// decide. Takes over neither.
+    fn goes_before(&mut self, left: &str, right: &str, ty: Type) -> String {
+        let id = match ty {
+            Type::Struct(id) => id,
+            Type::String => {
+                let order = self.assign(&format!(
+                    "call i32 @aion_rt_string_compare(ptr {left}, ptr {right})"
+                ));
+                return self.compare(CompareOp::Lt, Type::signed(32), &order, "0");
+            }
+            _ => return self.compare(CompareOp::Lt, ty, left, right),
+        };
+        let fields = self.module.program.structs[id.0].fields.clone();
+        let mut result = "false".to_string();
+        for (index, field) in fields.into_iter().enumerate().rev() {
+            let a = self.extract(left, ty, &[index]);
+            let b = self.extract(right, ty, &[index]);
+            let is_less = self.goes_before(&a, &b, field);
+            let is_equal = self.equals(&a, &b, field);
+            let rest = self.assign(&format!("and i1 {is_equal}, {result}"));
+            result = self.assign(&format!("or i1 {is_less}, {rest}"));
+        }
+        result
     }
 
     fn compare(&mut self, op: CompareOp, ty: Type, lhs: &str, rhs: &str) -> String {

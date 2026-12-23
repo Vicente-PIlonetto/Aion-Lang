@@ -108,6 +108,9 @@ ADR 0029 describes it.
 - [x] Variables outside functions at all levels, apart from those of a function (ADR 0040)
 - [x] The rest of classes: constructors, `private` and `protected`, `abstract`, functions of a type without
       `self` (for factories), constants, and defaults of fields (ADR 0042)
+- [x] Tuples and several results (ADR 0043)
+- [x] Known algorithms as tested examples (`examples/algorithms`)
+- [ ] Tuples as the keys of maps
 - [x] Objects that can be `null`, as in `Node?` (ADR 0041)
 - [ ] Free objects that lead back to themselves
 - [x] Destructors: `fn drop(self)` of a class (ADR 0037)

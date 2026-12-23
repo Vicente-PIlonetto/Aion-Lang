@@ -276,7 +276,12 @@ pub enum Shape {
     /// `fn T(A, B)`, a pointer to a function. The name is empty, and the element is the type
     /// of the result, if there is one.
     Function,
+    /// `(A, B)`, several values together. The name is empty, and there are at least two `args`.
+    Tuple,
 }
+
+/// How many values a tuple can have.
+pub const MAX_TUPLE: usize = 16;
 
 impl std::fmt::Display for TypeRef {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -293,9 +298,13 @@ impl std::fmt::Display for TypeRef {
             let params: Vec<_> = self.params.iter().map(TypeRef::to_string).collect();
             return write!(f, "({})", params.join(", "));
         }
+        if self.shape == Shape::Tuple {
+            let args: Vec<_> = self.args.iter().map(TypeRef::to_string).collect();
+            return write!(f, "({})", args.join(", "));
+        }
         if let Some(element) = &self.element {
             match self.shape {
-                Shape::Named | Shape::Function => {}
+                Shape::Named | Shape::Function | Shape::Tuple => {}
                 Shape::Array(length) => return write!(f, "[{element}; {length}]"),
                 Shape::View => return write!(f, "[]{element}"),
             }
@@ -353,6 +362,11 @@ impl TypeRef {
                 };
                 Self { args, ..ty }
             }
+            ExprKind::Tuple(values) => Self {
+                shape: Shape::Tuple,
+                args: values.iter().map(Self::from_expr).collect::<Option<_>>()?,
+                ..Self::named(named(&String::new()))
+            },
             ExprKind::Unary {
                 op: UnaryOp::Deref,
                 operand,
@@ -405,6 +419,14 @@ pub enum Stmt {
     /// `a, b = b, a`: at least two `Assign` without operators, whose values are all
     /// evaluated before any variable changes. Only in high-level files.
     Together(Vec<Stmt>),
+    /// `a, b = f()` and `let (a, b) = f()`. Each part gives one of the values of a tuple to
+    /// a variable, and has a `Part` as its value.
+    Unpack {
+        parts: Vec<Stmt>,
+        value: Expr,
+        /// Whether it is at the start of a `for (a, b) in items`.
+        is_loop: bool,
+    },
     Return {
         /// The `return` keyword.
         span: Span,
@@ -574,6 +596,10 @@ pub enum ExprKind {
     },
     /// `[1, 2]`
     List(Vec<Expr>),
+    /// `(1, "a")`, with at least two values.
+    Tuple(Vec<Expr>),
+    /// The value with this index of the tuple that the `Unpack` around it takes apart.
+    Part(usize),
     /// `[0; 64]`
     Repeat {
         value: Box<Expr>,

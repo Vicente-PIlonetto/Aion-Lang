@@ -22,6 +22,7 @@ mod shared;
 mod structs;
 mod templates;
 mod text;
+mod tuples;
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -114,7 +115,12 @@ fn check_items(modules: &[Module]) -> (hir::Program, Vec<(usize, Diagnostic)>) {
         checker.check_inits(&functions);
     }
 
-    let structs = checker.structs.iter().map(Struct::lower).collect();
+    let structs = checker.structs.iter().enumerate();
+    let structs = structs.map(|(index, found)| hir::Struct {
+        is_ordered: checker.is_ordered_tuple(Type::Struct(StructId(index))),
+        ..found.lower()
+    });
+    let structs = structs.collect();
     let mut errors = checker.reported;
     // Once for each file is enough.
     let mut without_strings = HashSet::new();
@@ -261,6 +267,10 @@ struct Checker<'a> {
     owner: Option<objects::OwnerKey<'a>>,
     /// The values before the `.` of calls of methods, already checked, innermost last.
     receivers: Vec<hir::Expr>,
+    /// The struct of each tuple of types that the program uses.
+    tuples: HashMap<Vec<Type>, StructId>,
+    /// What the `Unpack` being checked takes apart.
+    unpacked: Option<tuples::Unpacked>,
     /// The interfaces of each struct and enum, by its module and name.
     has_interfaces: HashMap<(usize, &'a str), Vec<InterfaceId>>,
     /// Indexed by `InterfaceId`.
@@ -376,6 +386,8 @@ impl<'a> Checker<'a> {
             constants: HashMap::new(),
             owner: None,
             receivers: Vec::new(),
+            tuples: HashMap::new(),
+            unpacked: None,
             has_interfaces: HashMap::new(),
             interfaces: Vec::new(),
             dispatchers: HashMap::new(),
@@ -756,6 +768,9 @@ impl<'a> Checker<'a> {
                 (Some(statement), self.join(paths))
             }
             ast::Stmt::While { condition, body } => {
+                if matches!(condition.kind, ast::ExprKind::Bool(true)) {
+                    return self.endless(body);
+                }
                 let condition = self.condition(condition);
                 let (body, _) = self.loop_body(body);
                 let statement = condition.map(|condition| hir::Stmt::Loop {
@@ -765,15 +780,7 @@ impl<'a> Checker<'a> {
                 });
                 (statement, true)
             }
-            ast::Stmt::Loop { body } => {
-                let (body, has_break) = self.loop_body(body);
-                let statement = hir::Stmt::Loop {
-                    condition: None,
-                    body,
-                    step: Vec::new(),
-                };
-                (Some(statement), has_break)
-            }
+            ast::Stmt::Loop { body } => self.endless(body),
             ast::Stmt::For {
                 name,
                 start,
@@ -851,6 +858,7 @@ impl<'a> Checker<'a> {
             | ast::Stmt::Assign { .. }
             | ast::Stmt::Global(_)
             | ast::Stmt::Together(_)
+            | ast::Stmt::Unpack { .. }
             | ast::Stmt::Expr(_) => (self.simple_statement(statement), true),
         }
     }
@@ -971,6 +979,17 @@ impl<'a> Checker<'a> {
         self.expect(condition, Some(Type::Bool))
     }
 
+    /// Checks a loop that only a `break` ends, and tells whether one can.
+    fn endless(&mut self, body: &'a ast::Block) -> (Option<hir::Stmt>, bool) {
+        let (body, has_break) = self.loop_body(body);
+        let statement = hir::Stmt::Loop {
+            condition: None,
+            body,
+            step: Vec::new(),
+        };
+        (Some(statement), has_break)
+    }
+
     /// Checks the body of a loop. Also returns whether a `break` can leave it.
     fn loop_body(&mut self, body: &'a ast::Block) -> (Vec<hir::Stmt>, bool) {
         self.loops.push(false);
@@ -1012,7 +1031,11 @@ impl<'a> Checker<'a> {
                         (value.as_ref().map(|value| value.ty), value)
                     }
                 };
-                if !written && self.is_low() {
+                let is_loop = self
+                    .unpacked
+                    .as_ref()
+                    .is_some_and(|unpacked| unpacked.is_loop);
+                if !written && self.is_low() && !is_loop {
                     let mut diagnostic =
                         Diagnostic::error(name.span, "variables need a type in low-level files");
                     if let Some(ty) = ty {
@@ -1131,6 +1154,11 @@ impl<'a> Checker<'a> {
                 Some(hir::Stmt::Block(before))
             }
             ast::Stmt::Together(statements) => self.together(statements),
+            ast::Stmt::Unpack {
+                parts,
+                value,
+                is_loop,
+            } => self.unpack(parts, value, *is_loop),
             ast::Stmt::Global(names) => {
                 self.global_statement(names);
                 Some(hir::Stmt::Block(Vec::new()))
@@ -1626,6 +1654,8 @@ impl<'a> Checker<'a> {
                 return None;
             }
             ast::ExprKind::List(elements) => self.list(elements, wanted, expr.span)?,
+            ast::ExprKind::Tuple(values) => self.tuple(values, wanted)?,
+            ast::ExprKind::Part(index) => self.part(*index, expr.span)?,
             ast::ExprKind::Map { keys, values } => self.map(keys, values, wanted, expr.span)?,
             ast::ExprKind::Index { base, index } => self.element(base, index)?,
             ast::ExprKind::Convert {
@@ -2023,9 +2053,11 @@ impl<'a> Checker<'a> {
                 arith(ArithOp::Pow, lhs, rhs)
             }
             (BinaryOp::Lt | BinaryOp::Le | BinaryOp::Gt | BinaryOp::Ge, _)
-                if is_same && ty == Type::String =>
+                if is_same && (ty == Type::String || self.is_ordered_tuple(ty)) =>
             {
-                self.uses_string(span);
+                if self.has_strings(ty) {
+                    self.uses_string(span);
+                }
                 let op = match op {
                     BinaryOp::Lt => CompareOp::Lt,
                     BinaryOp::Le => CompareOp::Le,
@@ -2216,15 +2248,10 @@ impl<'a> Checker<'a> {
         if self.is_high() && choices::is_builtin(name) {
             return self.builtin(callee, args, span, wanted);
         }
-        if (name == RANGE || name == ENUMERATE || name == ZIP) && self.is_high() {
+        if name == RANGE && self.is_high() {
             self.diagnostics.push(
-                Diagnostic::error(callee.span, format!("`{name}` is only for a `for`")).with_help(
-                    match name {
-                        ENUMERATE => "go through it, as in `for i, item in enumerate(items)`",
-                        ZIP => "go through it, as in `for a, b in zip(left, right)`",
-                        _ => "go through it, as in `for i in range(10)`",
-                    },
-                ),
+                Diagnostic::error(callee.span, format!("`{name}` is only for a `for`"))
+                    .with_help("go through it, as in `for i in range(10)`"),
             );
             self.unused_arguments(args);
             return None;
