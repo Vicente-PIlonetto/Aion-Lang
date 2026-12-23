@@ -9,6 +9,7 @@ const {
   findCompiler,
   check,
   complete,
+  format,
   editorColumn,
   compilerColumn,
   levelOf,
@@ -84,6 +85,13 @@ test("lists what fits at a place", async () => {
   const stopped = complete(BUILT, file, "", 1, 1);
   stopped.cancel();
   assert.strictEqual(await stopped.result, null);
+});
+
+test("formats text that is not saved", async () => {
+  const file = path.join(folder(), "main.aion");
+  const text = "if  true:\n  println( 'é🦀' )\n";
+  assert.strictEqual(await format(BUILT, file, text).result, "if true:\n    println('é🦀')\n");
+  await assert.rejects(format(BUILT, file, "x = (").result, /expected/);
 });
 
 test("a check can be cancelled", async () => {

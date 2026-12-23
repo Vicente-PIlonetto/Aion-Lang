@@ -10,7 +10,8 @@
       -> clang           machine code, linked with library/runtime/aion_rt.c
       -> executable
 
-`aion-driver` runs the stages and `aion-cli` is the command line on top of it.
+`aion-driver` runs the stages and `aion-cli` is the command line on top of it. `aion-format` writes source text with
+the usual spaces, and needs only the tokens.
 `aion-diagnostics` holds source files, spans and error rendering for all stages.
 Dependencies follow the pipeline; no stage knows about a later one.
 
@@ -104,3 +105,9 @@ were none.
 - [ADR 0049: How the compiler and the runtime are checked](decisions/0049-reliability.md)
 - [ADR 0050: Release builds, a runtime that is kept, and values that move](decisions/0050-performance.md)
 - [ADR 0051: Values that are only looked at, memory that is used again, and maps with part of the hash](decisions/0051-objects-and-maps.md)
+- [ADR 0052: `switch`, `do`, labels and conditions in cases](decisions/0052-switch-and-loops.md)
+- [ADR 0053: Constants, and code that runs while compiling](decisions/0053-constants-and-code-that-runs-while-compiling.md)
+- [ADR 0054: Reflection while compiling](decisions/0054-reflection.md)
+- [ADR 0055: Encrypted connections and `https`](decisions/0055-encrypted-connections.md)
+- [ADR 0056: `assert`, and tests that run apart from each other](decisions/0056-tests.md)
+- [ADR 0057: A formatter that only changes the space between tokens](decisions/0057-formatter.md)

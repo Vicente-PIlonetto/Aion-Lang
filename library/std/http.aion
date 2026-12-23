@@ -435,7 +435,7 @@ unsafe fn take_chunks(connection: net.Connection, target: *Target) throws {
 }
 
 unsafe fn take_body(connection: net.Connection, method: string, answer: Response,
-                    target: *Target) throws {
+    target: *Target) throws {
     if method == "HEAD" || answer.status == 204 || answer.status == 304 { return; }
     let encoding: string = string.lower(answer.header("content-encoding"));
     if encoding != "" && encoding != "identity" {
@@ -478,7 +478,7 @@ fn save_body(connection: net.Connection, method: string, answer: Response, path:
     try {
         write_body(connection, method, answer, output);
     } catch error {
-        try { io.close(output); } catch { }
+        try { io.close(output); } catch {}
         io.delete_file(part);
         throw error;
     }

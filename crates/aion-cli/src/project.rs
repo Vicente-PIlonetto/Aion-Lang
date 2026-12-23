@@ -30,10 +30,40 @@ pub struct Plan {
     pub uses_git: bool,
 }
 
+impl Project {
+    /// The folder with the main file, from which imports start.
+    pub fn source(&self) -> &Path {
+        self.main.parent().unwrap_or(Path::new(""))
+    }
+
+    /// The folder for files that only have tests.
+    pub fn tests(&self) -> PathBuf {
+        self.root.join("tests")
+    }
+}
+
+/// The folder from which the imports of a file start, if it is one of the source files or
+/// tests of a project. Otherwise it is the folder of the file.
+pub fn root_for(file: &Path) -> Option<PathBuf> {
+    let file = std::path::absolute(file).ok()?;
+    // What is wrong with a project is told when it is used.
+    let project = find_from(file.parent()?).ok()??;
+    let is_in = |folder: &Path| {
+        let folder = std::path::absolute(Path::new(".").join(folder));
+        folder.is_ok_and(|folder| file.starts_with(folder))
+    };
+    (is_in(project.source()) || is_in(&project.tests())).then(|| project.source().to_path_buf())
+}
+
 /// Finds the project of the current folder, which can be inside it.
 pub fn find() -> Result<Option<Project>, String> {
     let here = std::env::current_dir().map_err(|e| format!("cannot find this folder: {e}"))?;
-    for folder in here.ancestors() {
+    find_from(&here)
+}
+
+fn find_from(start: &Path) -> Result<Option<Project>, String> {
+    let here = std::env::current_dir().map_err(|e| format!("cannot find this folder: {e}"))?;
+    for folder in start.ancestors() {
         let text = match fs::read_to_string(folder.join(FILE)) {
             Ok(text) => text,
             Err(e) if e.kind() == ErrorKind::NotFound => continue,

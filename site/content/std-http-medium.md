@@ -43,7 +43,7 @@ fn void serve(server: net.Server, answers: int) throws {
     for i in 0..answers {
         let client = server.accept()
         let first = client.read_line()
-        while client.read_line() != "" { }
+        while client.read_line() != "" {}
         let text = "You asked: {first}"
         client.send("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n\r\n{text}")
         client.close()
@@ -83,7 +83,7 @@ fn void serve(server: net.Server, answers: int) throws {
     for i in 0..answers {
         let client = server.accept()
         let first = client.read_line()
-        while client.read_line() != "" { }
+        while client.read_line() != "" {}
         let text = "You asked: {first}"
         client.send("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n\r\n{text}")
         client.close()
@@ -123,7 +123,7 @@ fn void serve(server: net.Server, answers: int) throws {
     for i in 0..answers {
         let client = server.accept()
         let first = client.read_line()
-        while client.read_line() != "" { }
+        while client.read_line() != "" {}
         let text = "You asked: {first}"
         client.send("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n\r\n{text}")
         client.close()

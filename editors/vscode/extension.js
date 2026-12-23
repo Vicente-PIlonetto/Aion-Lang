@@ -6,6 +6,7 @@ const {
   findCompiler,
   check,
   complete,
+  format,
   editorColumn,
   compilerColumn,
   levelOf,
@@ -32,6 +33,10 @@ function activate(context) {
       { language: "aion", scheme: "file" },
       { provideCompletionItems },
       ".",
+    ),
+    vscode.languages.registerDocumentFormattingEditProvider(
+      { language: "aion", scheme: "file" },
+      { provideDocumentFormattingEdits },
     ),
     workspace.onDidOpenTextDocument((document) => schedule(document, 0)),
     workspace.onDidChangeTextDocument(({ document }) => {
@@ -218,6 +223,29 @@ async function provideCompletionItems(document, position, token) {
   try {
     const next = line.slice(position.character).replace(/^[\p{L}\p{N}_]+/u, "");
     return ((await running.result) || []).map((found) => completionItem(found, next));
+  } catch {
+    return [];
+  } finally {
+    cancelling.dispose();
+  }
+}
+
+/// Errors stay quiet here too: a file that has any stays as it is.
+async function provideDocumentFormattingEdits(document, options, token) {
+  const compiler = compilerOrWarn();
+  if (!compiler) {
+    return [];
+  }
+  const text = document.getText();
+  const running = format(compiler, document.fileName, text);
+  const cancelling = token.onCancellationRequested(running.cancel);
+  try {
+    const formatted = await running.result;
+    if (formatted === null || formatted === text) {
+      return [];
+    }
+    const whole = new vscode.Range(0, 0, document.lineCount, 0);
+    return [vscode.TextEdit.replace(document.validateRange(whole), formatted)];
   } catch {
     return [];
   } finally {

@@ -4,7 +4,7 @@
 
 use std::path::Path;
 
-use aion_driver::{Kind, OpenFiles, emit_llvm};
+use aion_driver::{Error, Kind, OpenFiles, emit_llvm, format};
 
 /// The compiler has a thread with this much stack too.
 const STACK_SIZE: usize = 64 << 20;
@@ -34,6 +34,16 @@ pub unsafe extern "C" fn LLVMFuzzerTestOneInput(data: *const u8, size: usize) ->
             let path = Path::new("/no/such/folder/main.aion");
             let mut open = OpenFiles::default();
             open.add(path, text);
+            // What parses can be formatted, once and for all.
+            match format(path, &open) {
+                Ok(Some(text)) => {
+                    let mut formatted = OpenFiles::default();
+                    formatted.add(path, text);
+                    assert_eq!(format(path, &formatted).expect("it still parses"), None);
+                }
+                Ok(None) | Err(Error::Program(_)) => {}
+                Err(Error::Environment(message)) => panic!("{message}"),
+            }
             // Errors are a fine answer.
             let _ = emit_llvm(path, &open, Kind::Program);
         });

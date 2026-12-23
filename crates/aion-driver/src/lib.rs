@@ -4,10 +4,11 @@ mod cache;
 mod complete;
 mod link;
 mod load;
+mod testing;
 
 use std::ffi::OsString;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use aion_diagnostics::{Diagnostic, SourceFile};
 use aion_sema::{Module, hir};
@@ -18,6 +19,7 @@ pub use aion_sema::Completion;
 pub use complete::complete;
 pub use link::{Kind, Profile};
 pub use load::OpenFiles;
+pub use testing::{TestResult, run_tests, test_names};
 
 /// Why a command failed, ready to show to the user.
 #[derive(Debug)]
@@ -51,6 +53,8 @@ impl Problem {
 #[derive(Debug, Default)]
 pub struct CheckOptions {
     pub open: OpenFiles,
+    /// The folder that imports start from, if it is not that of the file.
+    pub root: Option<PathBuf>,
     /// Whether the file is not a program of its own, so it needs no `main`.
     pub is_module: bool,
     /// The processor, if there is no operating system. Then it needs no `main` either.
@@ -59,7 +63,8 @@ pub struct CheckOptions {
 
 /// Reports whether a file and those it imports are valid.
 pub fn check(input: &Path, options: CheckOptions) -> Result<(), Error> {
-    let load::Loaded { sources, modules } = load::load(input, &options.open)?;
+    let load::Loaded { sources, modules } =
+        load::load(input, options.root.as_deref(), &options.open)?;
     let result = if let Some(target) = options.target {
         let kind = Kind::Bare(target);
         return check_modules(&modules, &sources, kind).map(|_| ());
@@ -69,6 +74,20 @@ pub fn check(input: &Path, options: CheckOptions) -> Result<(), Error> {
         aion_sema::check(&modules).map(|_| ())
     };
     result.map_err(|diagnostics| load::program_error(diagnostics, &sources))
+}
+
+/// The text of a file with the usual spaces and indentation, if that is not what it already
+/// has. The file has to be free of errors of syntax.
+pub fn format(input: &Path, open: &OpenFiles) -> Result<Option<String>, Error> {
+    let text = open.read_main(input)?;
+    load::parse_text(input, text.clone())?;
+    let formatted = aion_format::format(&text).ok_or_else(|| {
+        Error::Environment(format!(
+            "`{}` was not changed, as it would not say the same; this is a mistake of `aion fmt`",
+            input.display()
+        ))
+    })?;
+    Ok((formatted != text).then_some(formatted))
 }
 
 /// Compiles a source file to textual LLVM IR.
@@ -127,23 +146,35 @@ pub fn build(input: &Path, output: &Path, kind: Kind, profile: Profile) -> Resul
 /// exit code. The program gets `args`.
 pub fn run(input: &Path, args: &[String], profile: Profile) -> Result<i32, Error> {
     let (sources, modules, program) = front_end(input, &OpenFiles::default(), Kind::Program)?;
-    let links = link::links(&modules, &sources)?;
-    let ir = aion_codegen::generate(&program, &sources, Target::Host);
-    let settings = link::Settings {
-        kind: Kind::Program,
-        profile,
-        has_threads: program.has_threads(),
-    };
     let temp = link::TempDir::new()?;
-    let program = temp
-        .path()
-        .join(format!("program{}", std::env::consts::EXE_SUFFIX));
-    link::link(&ir, &links, settings, &program, &temp)?;
+    let program = temporary(&program, &modules, &sources, profile, &temp)?;
     let status = std::process::Command::new(&program)
         .args(args)
         .status()
         .map_err(|e| Error::Environment(format!("cannot run the compiled program: {e}")))?;
     Ok(exit_code(status))
+}
+
+/// Makes the executable of a program in a temporary folder.
+fn temporary(
+    program: &hir::Program,
+    modules: &[Module],
+    sources: &[SourceFile],
+    profile: Profile,
+    temp: &link::TempDir,
+) -> Result<PathBuf, Error> {
+    let links = link::links(modules, sources)?;
+    let ir = aion_codegen::generate(program, sources, Target::Host);
+    let settings = link::Settings {
+        kind: Kind::Program,
+        profile,
+        has_threads: program.has_threads(),
+    };
+    let path = temp
+        .path()
+        .join(format!("program{}", std::env::consts::EXE_SUFFIX));
+    link::link(&ir, &links, settings, &path, temp)?;
+    Ok(path)
 }
 
 /// Checking runs only if every file was parsed, so that one mistake does not
@@ -153,7 +184,7 @@ fn front_end(
     open: &OpenFiles,
     kind: Kind,
 ) -> Result<(Vec<SourceFile>, Vec<Module>, hir::Program), Error> {
-    let load::Loaded { sources, modules } = load::load(input, open)?;
+    let load::Loaded { sources, modules } = load::load(input, None, open)?;
     let program = check_modules(&modules, &sources, kind)?;
     Ok((sources, modules, program))
 }

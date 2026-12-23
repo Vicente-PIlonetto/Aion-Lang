@@ -1,5 +1,6 @@
 mod arrays;
 mod asm;
+mod assert;
 mod choices;
 mod classes;
 mod complete;
@@ -28,6 +29,7 @@ mod text;
 mod threads;
 mod tuples;
 
+use assert::ASSERT;
 use reflection::{FIELDS, TYPE_NAME};
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -44,6 +46,7 @@ use results::Body;
 use structs::StepRef;
 use templates::{Arguments, Template};
 
+pub use assert::{TEST_PREFIX, check_tests, tests};
 pub use complete::{Completion, FIELDS_DETAIL, MARKER, complete};
 pub use text::STRING_METHODS;
 
@@ -163,6 +166,7 @@ fn check_items(modules: &[Module]) -> (hir::Program, Vec<(usize, Diagnostic)>) {
         functions,
         left_out,
         main,
+        tests: Vec::new(),
     };
     (program, errors)
 }
@@ -2563,6 +2567,9 @@ impl<'a> Checker<'a> {
         }
         if self.is_high() && choices::is_builtin(name) {
             return self.builtin(callee, args, span, wanted);
+        }
+        if name == ASSERT {
+            return self.assert(args, span);
         }
         if name == TYPE_NAME {
             return self.type_name(args, span);

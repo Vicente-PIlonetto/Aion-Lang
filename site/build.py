@@ -12,6 +12,7 @@ The words after "```aion" say what an example is:
   (nothing)     a program
   error         a program the compiler must reject
   panic         a program that must panic
+  test          a file whose tests pass, and `failing` one with a test that fails
   file=NAME     one file of a program; the first is the main one. A block "```c" can be one too
   from=PATH     the program in a file of the repository. The block itself is empty
   predict       a program whose result the reader has to guess
@@ -49,7 +50,7 @@ ADRS = sorted((ROOT / "docs/decisions").glob("*.md"))
 LEVELS = ["high", "medium", "low"]
 LESSONS = ["first-program", "variables", "numbers", "strings", "functions", "control-flow", "constants",
            "lists", "maps", "tuples", "structs", "enums", "classes", "inheritance", "interfaces",
-           "generics", "any", "reflection", "modules", "errors", "threads"]
+           "generics", "any", "reflection", "modules", "errors", "testing", "threads"]
 DOCS = [
     ("Start here", ["install", "levels"]),
     ("Reference", ["command-line", "grammar"]),
@@ -98,10 +99,10 @@ def run_example(files, kind, typed, arguments):
             path = Path(directory) / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text, encoding="utf-8")
-        command = "check" if kind == "error" else "run"
+        command = {"error": "check", "test": "test", "failing": "test"}.get(kind, "run")
         result = subprocess.run([AION, command, files[0][0], *arguments], cwd=directory, text=True,
                                 encoding="utf-8", capture_output=True, timeout=60, input=typed)
-    wanted = {"error": 1, "panic": 101}.get(kind, 0)
+    wanted = {"error": 1, "failing": 1, "panic": 101}.get(kind, 0)
     printed = result.stdout + result.stderr
     if result.returncode != wanted:
         raise Failure(f"expected exit code {wanted}, got {result.returncode}:\n{printed}")
@@ -149,7 +150,7 @@ def check_examples(path, bless):
         elif kind.startswith("from="):
             code = (ROOT / kind.removeprefix("from=")).read_text(encoding="utf-8")
             files = [("main.aion", code)]
-        elif kind in ("", "error", "panic", "predict", "solution"):
+        elif kind in ("", "error", "panic", "test", "failing", "predict", "solution"):
             files = [("main.aion", code)]
         else:
             raise Failure(f"{path.name}: unknown kind of example `{kind}`")

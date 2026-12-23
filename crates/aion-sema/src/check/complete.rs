@@ -3,6 +3,7 @@
 //! The place holds the name `MARKER`. Where checking comes across it, everything that is
 //! needed to tell what else could be there is known.
 
+use super::assert::ASSERT;
 use super::classes::DROP;
 use super::constants::Constant;
 use super::items::{Item, Signature};
@@ -134,6 +135,7 @@ impl<'a> Checker<'a> {
         for (name, detail) in [
             (PRINT, "Writes a value"),
             (PRINTLN, "Writes a value and ends the line"),
+            (ASSERT, "Stops the program if a condition is false"),
             (LEN, "How many elements a list has"),
             (TYPE_NAME, "The name of the type of a value"),
             (FIELDS, FIELDS_DETAIL),

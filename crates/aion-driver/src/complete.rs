@@ -13,9 +13,10 @@ use aion_sema::{Completion, MARKER};
 use crate::{Error, OpenFiles, load};
 
 /// Lists what could be written in a file at a line and column, both counted from 1, by
-/// name. The file may have errors.
+/// name. The file may have errors. Imports start from `root`, or else from its folder.
 pub fn complete(
     input: &Path,
+    root: Option<&Path>,
     open: &OpenFiles,
     line: usize,
     column: usize,
@@ -47,8 +48,8 @@ pub fn complete(
         return Ok(Vec::new());
     }
     if let Some(path) = place.import_path() {
-        let (root, _) = load::load_partly(input, whole, open);
-        return Ok(modules(&root, &path, input));
+        let (folder, _) = load::load_partly(input, root, whole, open);
+        return Ok(modules(&folder, &path, input));
     }
 
     let rest = after.find('\n').map_or("", |end| &after[end..]);
@@ -64,7 +65,7 @@ pub fn complete(
     });
     let mut found = Vec::new();
     for text in std::iter::once(whole.clone()).chain(finished) {
-        let (_, modules) = load::load_partly(input, text, open);
+        let (_, modules) = load::load_partly(input, root, text, open);
         found = aion_sema::complete(&modules);
         if !found.is_empty() {
             break;

@@ -3,8 +3,12 @@
 use super::*;
 
 /// Emits the function that C starts a program with.
-pub(super) fn define_main(program: &Program, main: FunctionId) -> String {
-    let mut calls = start_calls(program, program.starts.iter().chain([&main]));
+pub(super) fn define_main(program: &Program) -> String {
+    let mut calls = start_calls(program, program.starts.iter().chain(&program.main));
+    let has_tests = !program.tests.is_empty();
+    if has_tests {
+        calls.push_str(&test_calls(program));
+    }
     if program.has_threads() {
         // They can still use the variables outside functions.
         calls.push_str("  call void @aion_rt_task_finish()\n");
@@ -12,10 +16,45 @@ pub(super) fn define_main(program: &Program, main: FunctionId) -> String {
     if program.globals.iter().any(|global| global.value.is_none()) {
         calls.push_str("  call void @aion.end()\n");
     }
+    // Any other code, also 0, tells that the test did not get to its end.
+    let end = if has_tests {
+        format!(
+            "  %is_good = icmp eq i32 %status, 0\n  \
+             %code = select i1 %is_good, i32 {TEST_PASSED}, i32 %status\n  ret i32 %code\n"
+        )
+    } else {
+        "  ret i32 %status\n".to_string()
+    };
     format!(
         "define i32 @main(i32 %count, ptr %args) {{\nentry:\n  \
          call void @aion_rt_start(i32 %count, ptr %args)\n{calls}  \
-         %status = call i32 @aion_rt_finish()\n  ret i32 %status\n}}\n"
+         %status = call i32 @aion_rt_finish()\n{end}}}\n"
+    )
+}
+
+/// Calls the test with the number that the program was given.
+fn test_calls(program: &Program) -> String {
+    let mut cases = String::new();
+    let mut blocks = String::new();
+    for (index, id) in program.tests.iter().enumerate() {
+        let function = &program.functions[id.0];
+        let name = symbol(program, function);
+        let _ = write!(cases, "i64 {index}, label %test{index} ");
+        let _ = writeln!(blocks, "test{index}:");
+        let _ = if function.throws {
+            writeln!(
+                blocks,
+                "  %failure{index} = call ptr {name}()\n  \
+                 call void @aion_rt_unhandled(ptr %failure{index})"
+            )
+        } else {
+            writeln!(blocks, "  call void {name}()")
+        };
+        blocks.push_str("  br label %tested\n");
+    }
+    format!(
+        "  %test = call i64 @aion_rt_test_number()\n  \
+         switch i64 %test, label %tested [ {cases}]\n{blocks}tested:\n"
     )
 }
 

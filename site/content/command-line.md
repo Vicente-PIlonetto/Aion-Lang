@@ -15,6 +15,9 @@
 | `aion build kernel.aion --target x86_64-none` | Writes a [program without a system](kernels.md) to `build/kernel.elf` |
 | `aion build main.aion --emit-llvm` | Prints the LLVM IR instead of building |
 | `aion check main.aion` | Reports errors without building |
+| `aion test` | Runs the [tests](testing-high.md) of the project |
+| `aion test shapes.aion` | Runs those of a file, or of the files in a folder |
+| `aion fmt` | Writes the files of the project with the [usual spaces](#format-code) |
 | `aion complete main.aion --at 3:14` | Lists what could be written at line 3, column 14, for editors |
 | `aion` | Shows the version, your system and the commands |
 | `aion update` | Gets the [newest version](install.md#update) and installs it |
@@ -41,7 +44,7 @@ The compiler keeps its compiled runtime in a folder of your user, so that the ne
 
 ## Projects
 
-A project is a folder with an `aion.toml`. In it and in the folders inside it, `aion run`, `aion build` and `aion check` need no file:
+A project is a folder with an `aion.toml`. In it and in the folders inside it, `aion run`, `aion build`, `aion check`, `aion test` and `aion fmt` need no file:
 
 ```bash
 aion new game
@@ -75,12 +78,23 @@ The name is also that of the executable, which `aion build` writes to `build/gam
 | `--name game` | Gives the project another name than that of the folder |
 | `--no-git` | Starts no repository |
 
+## Format code
+
+`aion fmt` writes files with the usual spaces, indentation and empty lines. It takes files and folders, and in a project it needs neither. Nothing else changes: lines break where you broke them, and comments stay. Files with errors of syntax stay as they are.
+
+| Option | What it does |
+| --- | --- |
+| `--check` | Changes nothing. Names the files that would change, and fails if there are any |
+| `--stdin` | Formats the text of standard input and prints it, for editors |
+
+In VS Code, *Format Document* does the same.
+
 ## Exit codes
 
 | Code | Meaning |
 | --- | --- |
 | 0 | Success |
-| 1 | The program has errors, or could not be built |
+| 1 | The program has errors or could not be built, a test failed, or `aion fmt --check` found something |
 | 2 | The command was not understood |
 | 101 | The program panicked |
 
