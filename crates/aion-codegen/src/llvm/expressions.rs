@@ -214,27 +214,19 @@ impl Body<'_, '_> {
                 map
             }
             ExprKind::AtKey(base, key) => {
-                let map = self.value(base);
-                self.hold(&map, base.ty);
-                let wanted = self.value(key);
-                self.waiting.pop();
+                let (map, wanted, owned) = self.look_at_both(base, key);
                 let position = self.find_key(&map, key.ty, &wanted);
                 self.needs_key(&position, key.span);
-                self.release_all(&wanted, key.ty, None);
                 let slot = self.map_value(&map, base.ty, &position);
                 let value = self.load(&slot, expr.ty);
                 self.retain_all(&value, expr.ty);
-                self.release(&map, Reference::List);
+                self.release_owned(&owned);
                 value
             }
             ExprKind::HasKey(map, key) => {
-                let held = self.value(map);
-                self.hold(&held, map.ty);
-                let wanted = self.value(key);
-                self.waiting.pop();
+                let (held, wanted, owned) = self.look_at_both(map, key);
                 let position = self.find_key(&held, key.ty, &wanted);
-                self.release_all(&wanted, key.ty, None);
-                self.release(&held, Reference::List);
+                self.release_owned(&owned);
                 self.assign(&format!("icmp sge i64 {position}, 0"))
             }
             ExprKind::Get {
@@ -242,6 +234,15 @@ impl Body<'_, '_> {
                 key,
                 otherwise,
             } => self.get(map, key, otherwise),
+            ExprKind::Times(list, count) => {
+                let value = self.value(list);
+                self.hold(&value, list.ty);
+                let count = self.value(count);
+                self.waiting.pop();
+                self.assign(&format!(
+                    "call ptr @aion_rt_list_times(ptr {value}, i64 {count})"
+                ))
+            }
             ExprKind::Entries(map, part) => {
                 let value = self.value(map);
                 let Type::List(ListId(id)) = expr.ty else {
@@ -355,16 +356,12 @@ impl Body<'_, '_> {
             }
             ExprKind::Compare(op, lhs, rhs) => {
                 let ty = lhs.ty;
-                let lhs = self.value(lhs);
-                self.hold(&lhs, ty);
-                let rhs = self.value(rhs);
-                self.waiting.pop();
+                let (lhs, rhs, owned) = self.look_at_both(lhs, rhs);
                 if ty == Type::String && !matches!(op, CompareOp::Eq | CompareOp::Ne) {
                     let order = self.assign(&format!(
                         "call i32 @aion_rt_string_compare(ptr {lhs}, ptr {rhs})"
                     ));
-                    self.release(&lhs, Reference::String);
-                    self.release(&rhs, Reference::String);
+                    self.release_owned(&owned);
                     return Some(self.compare(*op, Type::signed(32), &order, "0"));
                 }
                 let is_equality = matches!(op, CompareOp::Eq | CompareOp::Ne);
@@ -379,8 +376,7 @@ impl Body<'_, '_> {
                     if matches!(op, CompareOp::Le | CompareOp::Ge) {
                         result = self.assign(&format!("xor i1 {result}, true"));
                     }
-                    self.release_all(&lhs, ty, None);
-                    self.release_all(&rhs, ty, None);
+                    self.release_owned(&owned);
                     return Some(result);
                 }
                 if matches!(
@@ -397,8 +393,7 @@ impl Body<'_, '_> {
                         | Type::Optional(_)
                 ) {
                     let equal = self.equals(&lhs, &rhs, ty);
-                    self.release_all(&lhs, ty, None);
-                    self.release_all(&rhs, ty, None);
+                    self.release_owned(&owned);
                     if *op == CompareOp::Eq {
                         return Some(equal);
                     }
@@ -815,6 +810,46 @@ impl Body<'_, '_> {
         self.assign(&format!("icmp ne i32 {equal}, 0"))
     }
 
+    /// Evaluates two values that are only looked at. Those that stay where they are meanwhile need
+    /// no reference of their own. The others are in the last part, for `release_owned`.
+    fn look_at_both(&mut self, lhs: &Expr, rhs: &Expr) -> (String, String, Vec<(String, Type)>) {
+        let mut owned = Vec::new();
+        let looked = if is_still(rhs) {
+            self.look_at(lhs)
+        } else {
+            None
+        };
+        let left = looked.unwrap_or_else(|| {
+            let value = self.value(lhs);
+            owned.push((value.clone(), lhs.ty));
+            value
+        });
+        let count = self.waiting.len();
+        self.waiting.extend(owned.iter().cloned());
+        let right = self.look_at(rhs).unwrap_or_else(|| {
+            let value = self.value(rhs);
+            owned.push((value.clone(), rhs.ty));
+            value
+        });
+        self.waiting.truncate(count);
+        (left, right, owned)
+    }
+
+    /// Reads a part of a variable without a reference of its own.
+    fn look_at(&mut self, expr: &Expr) -> Option<String> {
+        if in_memory(self.module.program, expr.ty) || !is_still(expr) {
+            return None;
+        }
+        let slot = self.locate(&Part::of(expr)?, false);
+        Some(self.load(&slot, expr.ty))
+    }
+
+    fn release_owned(&mut self, owned: &[(String, Type)]) {
+        for (value, ty) in owned {
+            self.release_all(value, *ty, None);
+        }
+    }
+
     /// Whether a value comes before another one. For tuples the first values that differ
     /// decide. Takes over neither. To sort, NaN comes last, while `<` is false for it.
     pub(super) fn goes_before(&mut self, left: &str, right: &str, ty: Type, sorts: bool) -> String {
@@ -899,5 +934,21 @@ impl Body<'_, '_> {
         };
         let ty = llvm_type(ty);
         self.assign(&format!("{instruction} {prefix}{name} {ty} {lhs}, {rhs}"))
+    }
+}
+
+/// Whether evaluating this changes and frees nothing.
+fn is_still(expr: &Expr) -> bool {
+    match &expr.kind {
+        ExprKind::Int(_)
+        | ExprKind::Float(_)
+        | ExprKind::Bool(_)
+        | ExprKind::Str(_)
+        | ExprKind::Null
+        | ExprKind::Local(_) => true,
+        ExprKind::Field(..) | ExprKind::Deref(_) | ExprKind::Element(..) | ExprKind::AtKey(..) => {
+            expr.children().into_iter().all(is_still)
+        }
+        _ => false,
     }
 }

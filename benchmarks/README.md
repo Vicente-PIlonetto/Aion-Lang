@@ -39,53 +39,54 @@ Time in milliseconds, with the start of the program:
 
 | | AION high | AION low | C | Rust | Go | Python |
 | --- | --- | --- | --- | --- | --- | --- |
-| fib | 40 | 37 | 21 | 22 | 40 | 1044 |
-| sieve | 28 | 15 | 16 | 15 | 16 | 582 |
-| matrix | 9 | 8 | 7 | 17 | 14 | 438 |
-| nbody | 45 | 28 | 25 | 29 | 35 | 2643 |
-| sort | 55 | 49 | 38 | 53 | 58 | 2015 |
-| maps | 68 | 74 |  | 25 | 30 | 568 |
-| text | 53 |  |  | 34 | 40 | 139 |
-| trees | 74 |  | 35 | 52 | 23 | 359 |
+| fib | 42 | 42 | 22 | 25 | 47 | 1190 |
+| sieve | 21 | 15 | 16 | 16 | 15 | 623 |
+| matrix | 10 | 8 | 8 | 20 | 15 | 490 |
+| nbody | 46 | 33 | 28 | 33 | 34 | 2896 |
+| sort | 50 | 49 | 37 | 56 | 58 | 2107 |
+| maps | 49 | 49 |  | 23 | 32 | 599 |
+| text | 52 |  |  | 37 | 41 | 153 |
+| trees | 47 |  | 39 | 54 | 25 | 377 |
 | threads | 9 |  |  | 9 | 13 |  |
 
 Most memory in MB:
 
 | | AION high | AION low | C | Rust | Go | Python |
 | --- | --- | --- | --- | --- | --- | --- |
-| fib | 2.3 | 2.3 | 2.4 | 2.5 | 1.9 | 9.9 |
-| sieve | 11.8 | 6.9 | 6.8 | 7.1 | 7.0 | 48.2 |
-| matrix | 3.6 | 3.1 | 3.4 | 3.4 | 4.5 | 14.7 |
-| nbody | 2.4 | 2.4 | 2.4 | 2.5 | 1.9 | 10.3 |
-| sort | 6.3 | 6.1 | 6.1 | 6.3 | 16.4 | 29.3 |
-| maps | 10.4 | 10.3 |  | 8.8 | 8.4 | 30.5 |
-| text | 36.7 |  |  | 21.3 | 25.0 | 48.7 |
-| trees | 7.4 |  | 4.4 | 5.3 | 8.0 | 13.1 |
-| threads | 3.0 |  |  | 2.9 | 2.2 |  |
+| fib | 2.3 | 2.3 | 2.3 | 2.4 | 1.9 | 9.9 |
+| sieve | 6.9 | 6.9 | 6.9 | 7.1 | 7.2 | 48.0 |
+| matrix | 3.6 | 3.1 | 3.3 | 3.4 | 4.5 | 14.6 |
+| nbody | 2.4 | 2.4 | 2.3 | 2.4 | 1.9 | 10.2 |
+| sort | 6.2 | 6.1 | 6.1 | 6.2 | 17.5 | 29.3 |
+| maps | 10.4 | 10.4 |  | 8.9 | 8.3 | 30.4 |
+| text | 36.8 |  |  | 21.3 | 24.0 | 48.4 |
+| trees | 7.4 |  | 4.3 | 5.3 | 7.7 | 13.0 |
+| threads | 2.9 |  |  | 2.9 | 2.2 |  |
 
 Compiling, with the runtime of AION already compiled once:
 
 | | Milliseconds | Size in KB |
 | --- | --- | --- |
-| AION | 58 to 253 | 16 to 28 |
-| AION, without `--release` | 46 to 53 | 22 to 43 |
-| C | 49 to 74 | 16 to 16 |
-| Rust | 111 to 306 | 3882 to 3925 |
-| Go | 88 to 241 | 2351 to 2372 |
+| AION | 55 to 273 | 16 to 28 |
+| AION, without `--release` | 43 to 82 | 22 to 43 |
+| C | 51 to 93 | 16 to 16 |
+| Rust | 112 to 335 | 3882 to 3925 |
+| Go | 88 to 264 | 2351 to 2372 |
 
-Before this work, without `--release`, and with it, for the high level in milliseconds:
+The high level in milliseconds: before any of this work, with it but without `--release`, with the first version
+of `--release` (ADR 0050), and with what ADR 0051 added:
 
-| | Before | Now | With `--release` |
-| --- | --- | --- | --- |
-| fib | 69 | 72 | 40 |
-| sieve | 84 | 91 | 28 |
-| matrix | 42 | 43 | 9 |
-| nbody | 308 | 318 | 45 |
-| sort | over 60,000 | 221 | 55 |
-| maps | 375 | 243 | 68 |
-| text | 168 | 119 | 53 |
-| trees | 135 | 132 | 74 |
-| threads | 17 | 17 | 9 |
+| | Before | Without `--release` | First `--release` | Now |
+| --- | --- | --- | --- | --- |
+| fib | 69 | 73 | 40 | 42 |
+| sieve | 84 | 54 | 28 | 21 |
+| matrix | 42 | 41 | 9 | 10 |
+| nbody | 308 | 331 | 45 | 46 |
+| sort | over 60,000 | 202 | 55 | 50 |
+| maps | 375 | 199 | 68 | 49 |
+| text | 168 | 111 | 53 | 52 |
+| trees | 135 | 113 | 74 | 47 |
+| threads | 17 | 17 | 9 | 9 |
 
 ## What they do not say
 

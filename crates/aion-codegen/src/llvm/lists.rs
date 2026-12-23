@@ -83,11 +83,30 @@ impl Body<'_, '_> {
 
     /// The same for anything with this length.
     pub(super) fn position_in(&mut self, length: &str, index: &Index, value: &str) -> String {
-        let position = self.count_from_end(index, value, length);
         // As unsigned numbers, negative ones are larger than any length.
-        let is_outside = self.assign(&format!("icmp uge i64 {position}, {length}"));
+        let is_outside = self.assign(&format!("icmp uge i64 {value}, {length}"));
+        let is_plain = !index.from_end || !index_type(index).signed;
+        if is_plain || self.signs.is_never_negative(&index.value) {
+            self.panic_if(&is_outside, OUT_OF_RANGE, index.value.span);
+            return value.to_string();
+        }
+        // Most indexes are not negative, and need no more than this one comparison.
+        let before = self.block.clone();
+        let (outside, inside) = (self.label("outside"), self.label("inside"));
+        self.line(&format!(
+            "br i1 {is_outside}, label %{outside}, label %{inside}"
+        ));
+        self.start_block(outside);
+        // One that is not negative is too large here, and gets even larger.
+        let from_end = self.assign(&format!("add i64 {value}, {length}"));
+        let is_outside = self.assign(&format!("icmp uge i64 {from_end}, {length}"));
         self.panic_if(&is_outside, OUT_OF_RANGE, index.value.span);
-        position
+        let after = self.block.clone();
+        self.line(&format!("br label %{inside}"));
+        self.start_block(inside);
+        self.assign(&format!(
+            "phi i64 [ {value}, %{before} ], [ {from_end}, %{after} ]"
+        ))
     }
 
     /// The position between two elements, or at an end, that an evaluated index stands

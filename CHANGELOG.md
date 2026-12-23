@@ -201,6 +201,9 @@
 - `items = change(items)` no longer copies the list, and neither does returning a variable.
 - Building takes about a third of the time, as the compiled runtime is kept.
 - Maps find keys faster, and hold at most 2^31 of them.
+- Programs with many objects are faster, as comparing them counts no references and freed memory is used again.
+- `[x] * n` makes the list at once, in half the memory, and high-level indexes that are never negative cost less
+  (ADR 0051).
 
 ### Fixed
 

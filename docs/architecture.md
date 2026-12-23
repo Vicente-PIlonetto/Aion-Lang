@@ -103,3 +103,4 @@ were none.
 - [ADR 0048: The library for time, random numbers, folders, programs and networks](decisions/0048-library.md)
 - [ADR 0049: How the compiler and the runtime are checked](decisions/0049-reliability.md)
 - [ADR 0050: Release builds, a runtime that is kept, and values that move](decisions/0050-performance.md)
+- [ADR 0051: Values that are only looked at, memory that is used again, and maps with part of the hash](decisions/0051-objects-and-maps.md)

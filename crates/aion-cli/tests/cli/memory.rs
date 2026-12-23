@@ -730,3 +730,133 @@ fn main() {
 ";
     assert_eq!(output_without_leaks("pointed", text), "[1, 7]\n7\n");
 }
+
+/// Looking at a value needs no reference of its own, unless something can free it meanwhile.
+#[test]
+fn comparing_counts_no_references() {
+    let text = "\
+levelDefine: high
+class Node:
+    next: Node?
+    name: string
+fn is_last(node: Node, names: map[string, int]) -> bool:
+    if node.name in names: return false
+    return node.next == null and node.name != 'x'
+println(is_last(Node(name: 'a'), {'b': 1}))
+";
+    let code = code_of("looks", text, "is_last");
+    assert!(!code.contains("_retain("), "{code}");
+    assert_eq!(output_without_leaks("looks", text), "true\n");
+}
+
+#[test]
+fn a_value_that_is_replaced_during_a_comparison_stays_until_its_end() {
+    let text = "\
+levelDefine: high
+class Box:
+    name: string
+    names: map[string, int]
+    fn change(self) -> string:
+        self.name = 'new' + 'er'
+        self.names = {}
+        return 'ol' + 'd'
+fn work():
+    box = Box(name: 'ol' + 'd', names: {'o' + 'ld': 7})
+    println(box.name == box.change(), box.name)
+    box = Box(name: 'ol' + 'd', names: {'o' + 'ld': 7})
+    println(box.change() in box.names)
+    box = Box(name: 'ol' + 'd', names: {'o' + 'ld': 7})
+    println(box.names[box.change()], len(box.names))
+work()
+";
+    assert_eq!(
+        output_without_leaks("replaced", text),
+        "true newer\ntrue\n7 0\n"
+    );
+}
+
+/// The runtime keeps the memory of objects for the next ones.
+#[test]
+fn objects_made_after_others_were_freed_are_new() {
+    let text = "\
+levelDefine: high
+class Small:
+    next: Small?
+    count: int
+class Large:
+    next: Large?
+    a: int
+    b: string = ''
+    c: list[int] = []
+    d: float = 0.0
+fn chain(n: int) -> Small?:
+    first: Small? = null
+    for i in 0..n: first = Small(next: first, count: i)
+    return first
+fn total(node: Small?) -> int:
+    sum = 0
+    while node != null:
+        sum += node.count
+        node = node.next
+    return sum
+fn work(n: int) -> int:
+    sum = 0
+    for round in 0..3:
+        sum += total(chain(n))
+        large = Large(a: round)
+        if large.b != '' or len(large.c) != 0 or large.d != 0.0 or large.next != null: println('old')
+        large.b = 'text' + ''
+        large.c.append(round)
+        large.d = 1.5
+        large.next = large
+    return sum
+println(work(1000))
+tasks = [async work(500) for i in 0..4]
+println([await task for task in tasks])
+";
+    let expected = "1498500\n[374250, 374250, 374250, 374250]\n";
+    assert_eq!(output_without_leaks("reused", text), expected);
+}
+
+/// An index that is never negative needs no code for those that count from the end.
+#[test]
+fn only_indexes_that_can_be_negative_count_from_the_end() {
+    let text = "\
+levelDefine: high
+fn sum_up(items: list[int]) -> int:
+    total = 0
+    k = 0
+    for i in 0..len(items):
+        for j in i + 1..len(items): total += items[i] * items[j]
+        total += items[k] + items[(i * 3) % len(items)]
+        k += 1
+    return total
+fn go_down(items: list[int]) -> int:
+    total = 0
+    i = 2
+    while i >= -3:
+        total = total * 10 + items[i]
+        i -= 1
+    return total
+fn follow(items: list[int]) -> int:
+    a = 0
+    b = 0
+    for round in 0..2:
+        a = b
+        b = 0 - 1
+    return items[a]
+fn given(items: list[int], i: int) -> int:
+    return items[i]
+println(sum_up([1, 2, 3]), go_down([1, 2, 3]), follow([1, 2, 3]), given([1, 2, 3], -2))
+";
+    let code = code_of("never_negative", text, "sum_up");
+    assert!(!code.contains("outside"), "{code}");
+    for name in ["go_down", "follow", "given"] {
+        let code = code_of("never_negative", text, name);
+        assert!(code.contains("outside"), "{code}");
+    }
+    assert_eq!(
+        output_without_leaks("never_negative", text),
+        "20 321321 3 2\n"
+    );
+}
