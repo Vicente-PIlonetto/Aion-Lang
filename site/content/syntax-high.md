@@ -70,6 +70,44 @@ many
 
 `1..=4` includes the 4, and `1..4` does not. `continue` goes on with the next round.
 
+## Constants and choices
+
+```aion
+const LIMIT = square(3)
+
+const fn square(n: int) -> int:
+    return n * n
+
+switch LIMIT:
+    case 0: println("nothing")
+    case 1..=8: println("little")
+    default: println("enough")
+
+n = 0
+do:
+    n += 1
+while n < 5
+
+size = match n:
+    1..5: "small"
+    else: "large"
+println(size)
+
+search: for a in 1..10:
+    for b in 1..10:
+        if a * b == 42:
+            println(a, b)
+            break search
+```
+
+```output
+enough
+large
+6 7
+```
+
+The value of a [constant](constants.md) is found while compiling. A `case` never goes on with the next one.
+
 ## Your own types
 
 ```aion

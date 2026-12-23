@@ -1,0 +1,60 @@
+levelDefine: high
+
+# Writes structs as JSON, whatever fields they have, and finds a table while compiling.
+
+struct Address:
+    street: string
+    number: int
+
+struct User:
+    name: string
+    age: int
+    scores: list[float]
+    address: Address
+    is_admin: bool
+
+const HEX = "0123456789abcdef"
+const ESCAPES = escapes()
+
+# What to write for each of the first 32 characters.
+const fn escapes() -> list[string]:
+    found: list[string] = []
+    for code in 0..32:
+        switch code:
+            case 9: found.append("\\t")
+            case 10: found.append("\\n")
+            case 13: found.append("\\r")
+            default: found.append("\\u00" + HEX[code // 16] + HEX[code % 16])
+    return found
+
+fn quoted(text: string) -> string:
+    out = ""
+    for letter in text:
+        code = ord(letter)
+        if code < 32:
+            out += ESCAPES[code]
+        elif letter == "\"" or letter == "\\":
+            out += "\\" + letter
+        else:
+            out += letter
+    return "\"" + out + "\""
+
+fn encode(value: any) -> string:
+    match value:
+        string as text: return quoted(text)
+        int as number: return "{number}"
+        float as number: return "{number}"
+        bool as yes: return "{yes}"
+        list[float] as numbers: return "[" + ", ".join([str(n) for n in numbers]) + "]"
+        Address as address: return json(address)
+        else: raise "this type has no JSON"
+
+fn json(item) -> string:
+    parts: list[string] = []
+    for field in fields(item):
+        parts.append(quoted(field.name) + ": " + encode(field.value))
+    return "\{" + ", ".join(parts) + "\}"
+
+home = Address(street: "Rua \"A\"\n", number: 12)
+ana = User(name: "Ana", age: 31, scores: [9.5, 8.0], address: home, is_admin: true)
+println(type_name(ana), json(ana))

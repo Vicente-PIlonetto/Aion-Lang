@@ -1,0 +1,1 @@
+User {"name": "Ana", "age": 31, "scores": [9.5, 8.0], "address": {"street": "Rua \"A\"\n", "number": 12}, "is_admin": true}
