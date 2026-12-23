@@ -40,11 +40,21 @@
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <windows.h>
-/* After it, as it needs its types. */
+/* After it, as they need its types. */
 #include <bcrypt.h>
+#include <wincrypt.h>
+#define SECURITY_WIN32
+#include <security.h>
+#include <winternl.h>
+/* The structs that know TLS 1.3. */
+#define SCHANNEL_USE_BLACKLISTS
+#include <schannel.h>
+#pragma comment(lib, "crypt32")
+#pragma comment(lib, "secur32")
 #pragma comment(lib, "bcrypt")
 #pragma comment(lib, "ws2_32")
 #else
+#include <arpa/inet.h>
 #include <dirent.h>
 #include <fcntl.h>
 #include <netdb.h>
@@ -58,7 +68,11 @@
 #include <sys/stat.h>
 #include <sys/wait.h>
 #ifdef __APPLE__
+#include <Security/SecureTransport.h>
+#include <Security/Security.h>
 #include <sys/random.h>
+#else
+#include <dlfcn.h>
 #endif
 #include <unistd.h>
 #endif
@@ -110,6 +124,7 @@ typedef CONDITION_VARIABLE Condition;
 #define NEW_CONDITION CONDITION_VARIABLE_INIT
 #define LOCK(mutex) AcquireSRWLockExclusive(&(mutex))
 #define UNLOCK(mutex) ReleaseSRWLockExclusive(&(mutex))
+#define TRY_LOCK(mutex) TryAcquireSRWLockExclusive(&(mutex))
 #else
 typedef pthread_mutex_t Mutex;
 typedef pthread_cond_t Condition;
@@ -117,6 +132,7 @@ typedef pthread_cond_t Condition;
 #define NEW_CONDITION PTHREAD_COND_INITIALIZER
 #define LOCK(mutex) ((void)pthread_mutex_lock(&(mutex)))
 #define UNLOCK(mutex) ((void)pthread_mutex_unlock(&(mutex)))
+#define TRY_LOCK(mutex) (pthread_mutex_trylock(&(mutex)) == 0)
 #endif
 /* For the table of open files, and for who reads the input. */
 static Mutex files_mutex = NEW_MUTEX;
@@ -124,6 +140,7 @@ static Mutex input_mutex = NEW_MUTEX;
 #else
 #define LOCK(mutex) ((void)0)
 #define UNLOCK(mutex) ((void)0)
+#define TRY_LOCK(mutex) 1
 #endif
 
 /* Called after what `println` writes. */
@@ -160,7 +177,7 @@ void aion_rt_print_uint(uint64_t value) {
  * functions that not every system has, so that is done here. */
 typedef unsigned __int128 Wide;
 
-static Wide wide(uint64_t low, uint64_t high) {
+static Wide wide_of(uint64_t low, uint64_t high) {
     return (Wide)high << 64 | low;
 }
 
@@ -199,13 +216,13 @@ static int32_t multiply_wide(Wide *out, Wide left, Wide right) {
 }
 
 int32_t aion_rt_umul(Wide *out, uint64_t a, uint64_t b, uint64_t c, uint64_t d) {
-    return multiply_wide(out, wide(a, b), wide(c, d));
+    return multiply_wide(out, wide_of(a, b), wide_of(c, d));
 }
 
 int32_t aion_rt_smul(Wide *out, uint64_t a, uint64_t b, uint64_t c, uint64_t d) {
     _Bool left_negative, right_negative;
-    Wide left = distance_from_zero(wide(a, b), &left_negative);
-    Wide right = distance_from_zero(wide(c, d), &right_negative);
+    Wide left = distance_from_zero(wide_of(a, b), &left_negative);
+    Wide right = distance_from_zero(wide_of(c, d), &right_negative);
     int32_t is_over = multiply_wide(out, left, right);
     _Bool is_negative = left_negative != right_negative;
     is_over |= *out > ((Wide)1 << 127) - !is_negative;
@@ -217,27 +234,27 @@ int32_t aion_rt_smul(Wide *out, uint64_t a, uint64_t b, uint64_t c, uint64_t d) 
 
 int32_t aion_rt_udiv(Wide *out, uint64_t a, uint64_t b, uint64_t c, uint64_t d) {
     Wide rest;
-    *out = divide_wide(wide(a, b), wide(c, d), &rest);
+    *out = divide_wide(wide_of(a, b), wide_of(c, d), &rest);
     return 0;
 }
 
 int32_t aion_rt_urem(Wide *out, uint64_t a, uint64_t b, uint64_t c, uint64_t d) {
-    divide_wide(wide(a, b), wide(c, d), out);
+    divide_wide(wide_of(a, b), wide_of(c, d), out);
     return 0;
 }
 
 int32_t aion_rt_sdiv(Wide *out, uint64_t a, uint64_t b, uint64_t c, uint64_t d) {
     _Bool left_negative, right_negative;
-    Wide left = distance_from_zero(wide(a, b), &left_negative), rest;
-    Wide quotient = divide_wide(left, distance_from_zero(wide(c, d), &right_negative), &rest);
+    Wide left = distance_from_zero(wide_of(a, b), &left_negative), rest;
+    Wide quotient = divide_wide(left, distance_from_zero(wide_of(c, d), &right_negative), &rest);
     *out = left_negative != right_negative ? 0 - quotient : quotient;
     return 0;
 }
 
 int32_t aion_rt_srem(Wide *out, uint64_t a, uint64_t b, uint64_t c, uint64_t d) {
     _Bool left_negative, right_negative;
-    Wide left = distance_from_zero(wide(a, b), &left_negative), rest;
-    divide_wide(left, distance_from_zero(wide(c, d), &right_negative), &rest);
+    Wide left = distance_from_zero(wide_of(a, b), &left_negative), rest;
+    divide_wide(left, distance_from_zero(wide_of(c, d), &right_negative), &rest);
     *out = left_negative ? 0 - rest : rest;
     return 0;
 }
@@ -257,26 +274,26 @@ static uint64_t shorten(Wide value, int *left_out) {
 
 double aion_rt_double_from_u128(uint64_t low, uint64_t high) {
     int left_out;
-    uint64_t start = shorten(wide(low, high), &left_out);
+    uint64_t start = shorten(wide_of(low, high), &left_out);
     return ldexp((double)start, left_out);
 }
 
 double aion_rt_double_from_i128(uint64_t low, uint64_t high) {
     _Bool is_negative;
-    Wide value = distance_from_zero(wide(low, high), &is_negative);
+    Wide value = distance_from_zero(wide_of(low, high), &is_negative);
     double number = aion_rt_double_from_u128((uint64_t)value, (uint64_t)(value >> 64));
     return is_negative ? -number : number;
 }
 
 float aion_rt_float_from_u128(uint64_t low, uint64_t high) {
     int left_out;
-    uint64_t start = shorten(wide(low, high), &left_out);
+    uint64_t start = shorten(wide_of(low, high), &left_out);
     return ldexpf((float)start, left_out);
 }
 
 float aion_rt_float_from_i128(uint64_t low, uint64_t high) {
     _Bool is_negative;
-    Wide value = distance_from_zero(wide(low, high), &is_negative);
+    Wide value = distance_from_zero(wide_of(low, high), &is_negative);
     float number = aion_rt_float_from_u128((uint64_t)value, (uint64_t)(value >> 64));
     return is_negative ? -number : number;
 }
@@ -284,7 +301,7 @@ float aion_rt_float_from_i128(uint64_t low, uint64_t high) {
 /* The program has checked that these whole numbers fit. */
 int32_t aion_rt_u128_from_double(Wide *out, double value) {
     double high = floor(ldexp(value, -64));
-    *out = wide((uint64_t)(value - ldexp(high, 64)), (uint64_t)high);
+    *out = wide_of((uint64_t)(value - ldexp(high, 64)), (uint64_t)high);
     return 0;
 }
 
@@ -314,12 +331,12 @@ static int format_wide(Wide value, _Bool is_negative, char *out) {
 }
 
 static int format_u128(uint64_t low, uint64_t high, char *out) {
-    return format_wide(wide(low, high), 0, out);
+    return format_wide(wide_of(low, high), 0, out);
 }
 
 static int format_i128(uint64_t low, uint64_t high, char *out) {
     _Bool is_negative;
-    Wide value = distance_from_zero(wide(low, high), &is_negative);
+    Wide value = distance_from_zero(wide_of(low, high), &is_negative);
     return format_wide(value, is_negative, out);
 }
 
@@ -3832,6 +3849,815 @@ typedef int Socket;
 
 enum { LONGEST_LINE = 1 << 20, RECEIVE_SIZE = 1 << 14 };
 
+/* Encrypted connections. The system does the encryption: OpenSSL on Linux, which only programs
+ * that ask for it load, Schannel on Windows and Secure Transport on macOS. Each one only turns
+ * bytes into others, from `in` and to `out`, and the functions of `std.net` send and receive. */
+
+typedef enum { SECURE_DONE, SECURE_WAITS, SECURE_ENDED, SECURE_FAILED } SecureResult;
+
+typedef struct {
+    char *bytes;
+    size_t length, room;
+} Bytes;
+
+typedef struct Secure {
+    /* What arrived and what has to be sent, both encrypted. */
+    Bytes in, out;
+    /* The name or address that the certificate has to be for. */
+    char host[256];
+    /* The certificates of the authorities to trust in place of those of the system. */
+    Bytes authorities;
+    _Bool is_ready;
+#ifdef _WIN32
+    CredHandle credentials;
+    CtxtHandle context;
+    _Bool has_credentials, has_context;
+    SecPkgContext_StreamSizes sizes;
+    /* What was decrypted and did not fit. */
+    Bytes plain;
+#elif defined(__APPLE__)
+    SSLContextRef context;
+#else
+    void *ssl, *incoming, *outgoing;
+#endif
+#ifdef AION_RT_THREADS
+    Mutex lock;
+#endif
+} Secure;
+
+/* Why the last call of this thread failed. Unlike the connection, no other thread frees it. */
+static PER_THREAD char secure_problem[320];
+
+#define NOT_TRUSTED "its certificate is not from an authority that is trusted here"
+#define WRONG_NAME "its certificate is for another name"
+#define NOT_VALID_NOW "its certificate has expired or is not valid yet"
+
+static void keep_bytes(Bytes *to, const char *from, size_t length) {
+    if (to->room - to->length < length) {
+        size_t room = (to->length + length) * 2;
+        char *larger = realloc(to->bytes, room);
+        if (larger == NULL) {
+            static const char message[] = "out of memory";
+            aion_rt_panic(message, sizeof message - 1);
+        }
+        to->bytes = larger;
+        to->room = room;
+    }
+    if (length > 0) {
+        memcpy(to->bytes + to->length, from, length);
+        to->length += length;
+    }
+}
+
+/* Takes away the first bytes. */
+static void drop_bytes(Bytes *from, size_t count) {
+    from->length -= count;
+    if (from->length > 0) {
+        memmove(from->bytes, from->bytes + count, from->length);
+    }
+}
+
+static SecureResult secure_fails(const char *problem) {
+    snprintf(secure_problem, sizeof secure_problem, "%s", problem);
+    return SECURE_FAILED;
+}
+
+#if defined(_WIN32) || defined(__APPLE__)
+/* The next certificate between the lines of a file in the form PEM, in `into`. */
+static _Bool next_certificate(const char **at, Bytes *into) {
+    static const char begin[] = "-----BEGIN CERTIFICATE-----";
+    static const char digits[] =
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    const char *from = strstr(*at, begin);
+    if (from == NULL) {
+        return 0;
+    }
+    into->length = 0;
+    uint32_t bits = 0;
+    int count = 0;
+    for (from += sizeof begin - 1; *from != 0 && *from != '-'; from++) {
+        const char *digit = strchr(digits, *from);
+        if (digit != NULL) {
+            bits = bits << 6 | (uint32_t)(digit - digits);
+            count += 6;
+            if (count >= 8) {
+                count -= 8;
+                char byte = (char)(bits >> count & 255);
+                keep_bytes(into, &byte, 1);
+            }
+        }
+    }
+    *at = from;
+    return 1;
+}
+#endif
+
+#ifdef _WIN32
+
+static SecureResult schannel_fails(const char *action, SECURITY_STATUS status) {
+    snprintf(secure_problem, sizeof secure_problem, "%s failed with the code 0x%08lx", action,
+             (unsigned long)status);
+    return SECURE_FAILED;
+}
+
+static SecureResult secure_start(Secure *secure) {
+    DWORD flags = SCH_CRED_MANUAL_CRED_VALIDATION | SCH_CRED_NO_DEFAULT_CREDS | SCH_USE_STRONG_CRYPTO;
+    /* Newer systems, which know TLS 1.3. */
+    TLS_PARAMETERS without = {.grbitDisabledProtocols = SP_PROT_SSL2 | SP_PROT_SSL3 |
+                                                        SP_PROT_TLS1_0 | SP_PROT_TLS1_1};
+    SCH_CREDENTIALS wanted = {.dwVersion = SCH_CREDENTIALS_VERSION, .dwFlags = flags,
+                              .cTlsParameters = 1, .pTlsParameters = &without};
+    SECURITY_STATUS status =
+        AcquireCredentialsHandleW(NULL, (wchar_t *)UNISP_NAME_W, SECPKG_CRED_OUTBOUND, NULL,
+                                  &wanted, NULL, NULL, &secure->credentials, NULL);
+    if (status != SEC_E_OK) {
+        SCHANNEL_CRED older = {.dwVersion = SCHANNEL_CRED_VERSION, .dwFlags = flags,
+                               .grbitEnabledProtocols = SP_PROT_TLS1_2_CLIENT};
+        status = AcquireCredentialsHandleW(NULL, (wchar_t *)UNISP_NAME_W, SECPKG_CRED_OUTBOUND,
+                                           NULL, &older, NULL, NULL, &secure->credentials, NULL);
+    }
+    if (status != SEC_E_OK) {
+        return schannel_fails("starting the encryption", status);
+    }
+    secure->has_credentials = 1;
+    return SECURE_DONE;
+}
+
+/* A store with the authorities that the program gave. */
+static HCERTSTORE own_authorities(Secure *secure) {
+    HCERTSTORE store = CertOpenStore(CERT_STORE_PROV_MEMORY, 0, 0, CERT_STORE_CREATE_NEW_FLAG, NULL);
+    const char *at = secure->authorities.bytes;
+    Bytes one = {0};
+    while (store != NULL && next_certificate(&at, &one)) {
+        CertAddEncodedCertificateToStore(store, X509_ASN_ENCODING, (BYTE *)one.bytes,
+                                         (DWORD)one.length, CERT_STORE_ADD_ALWAYS, NULL);
+    }
+    free(one.bytes);
+    return store;
+}
+
+static SecureResult check_certificate(Secure *secure) {
+    PCCERT_CONTEXT found = NULL;
+    SECURITY_STATUS status =
+        QueryContextAttributesW(&secure->context, SECPKG_ATTR_REMOTE_CERT_CONTEXT, &found);
+    if (status != SEC_E_OK || found == NULL) {
+        return schannel_fails("reading its certificate", status);
+    }
+    HCERTSTORE store = NULL;
+    HCERTCHAINENGINE engine = NULL;
+    const char *problem = NULL;
+    if (secure->authorities.length > 0) {
+        store = own_authorities(secure);
+        CERT_CHAIN_ENGINE_CONFIG config = {.cbSize = sizeof config, .hExclusiveRoot = store};
+        if (store == NULL || !CertCreateCertificateChainEngine(&config, &engine)) {
+            problem = NOT_TRUSTED;
+        }
+    }
+    char *usage = (char *)szOID_PKIX_KP_SERVER_AUTH;
+    CERT_CHAIN_PARA wanted = {.cbSize = sizeof wanted};
+    wanted.RequestedUsage.dwType = USAGE_MATCH_TYPE_OR;
+    wanted.RequestedUsage.Usage.cUsageIdentifier = 1;
+    wanted.RequestedUsage.Usage.rgpszUsageIdentifier = &usage;
+    PCCERT_CHAIN_CONTEXT chain = NULL;
+    if (problem == NULL && !CertGetCertificateChain(engine, found, NULL, found->hCertStore, &wanted,
+                                                    0, NULL, &chain)) {
+        problem = NOT_TRUSTED;
+    }
+    if (problem == NULL) {
+        wchar_t name[256];
+        MultiByteToWideChar(CP_UTF8, 0, secure->host, -1, name, 256);
+        SSL_EXTRA_CERT_CHAIN_POLICY_PARA server = {.dwAuthType = AUTHTYPE_SERVER,
+                                                   .pwszServerName = name};
+        server.cbSize = sizeof server;
+        CERT_CHAIN_POLICY_PARA policy = {.cbSize = sizeof policy, .pvExtraPolicyPara = &server};
+        CERT_CHAIN_POLICY_STATUS result = {.cbSize = sizeof result};
+        if (!CertVerifyCertificateChainPolicy(CERT_CHAIN_POLICY_SSL, chain, &policy, &result)) {
+            problem = "its certificate cannot be checked";
+        } else if (result.dwError == (DWORD)CERT_E_EXPIRED) {
+            problem = NOT_VALID_NOW;
+        } else if (result.dwError == (DWORD)CERT_E_CN_NO_MATCH) {
+            problem = WRONG_NAME;
+        } else if (result.dwError == (DWORD)CERT_E_UNTRUSTEDROOT ||
+                   result.dwError == (DWORD)CERT_E_CHAINING) {
+            problem = NOT_TRUSTED;
+        } else if (result.dwError != 0) {
+            schannel_fails("checking its certificate", (SECURITY_STATUS)result.dwError);
+            problem = secure_problem;
+        } else if (chain->TrustStatus.dwErrorStatus &
+                   (CERT_TRUST_IS_PARTIAL_CHAIN | CERT_TRUST_IS_UNTRUSTED_ROOT)) {
+            /* The policy does not tell everywhere that the authority is missing. */
+            problem = NOT_TRUSTED;
+        } else if (chain->TrustStatus.dwErrorStatus != 0) {
+            schannel_fails("checking its certificate",
+                           (SECURITY_STATUS)chain->TrustStatus.dwErrorStatus);
+            problem = secure_problem;
+        }
+    }
+    if (chain != NULL) {
+        CertFreeCertificateChain(chain);
+    }
+    if (engine != NULL) {
+        CertFreeCertificateChainEngine(engine);
+    }
+    if (store != NULL) {
+        CertCloseStore(store, 0);
+    }
+    CertFreeCertificateContext(found);
+    if (problem == secure_problem) {
+        return SECURE_FAILED;
+    }
+    return problem == NULL ? SECURE_DONE : secure_fails(problem);
+}
+
+static SecureResult secure_handshake(Secure *secure) {
+    wchar_t name[256];
+    MultiByteToWideChar(CP_UTF8, 0, secure->host, -1, name, 256);
+    DWORD flags = ISC_REQ_SEQUENCE_DETECT | ISC_REQ_REPLAY_DETECT | ISC_REQ_CONFIDENTIALITY |
+                  ISC_REQ_ALLOCATE_MEMORY | ISC_REQ_STREAM | ISC_REQ_MANUAL_CRED_VALIDATION |
+                  ISC_REQ_USE_SUPPLIED_CREDS;
+    for (;;) {
+        if (secure->has_context && secure->in.length == 0) {
+            return SECURE_WAITS;
+        }
+        SecBuffer given[2] = {{(unsigned long)secure->in.length, SECBUFFER_TOKEN, secure->in.bytes},
+                              {0, SECBUFFER_EMPTY, NULL}};
+        SecBuffer made[2] = {{0, SECBUFFER_TOKEN, NULL}, {0, SECBUFFER_ALERT, NULL}};
+        SecBufferDesc in = {SECBUFFER_VERSION, 2, given};
+        SecBufferDesc out = {SECBUFFER_VERSION, 2, made};
+        DWORD got;
+        SECURITY_STATUS status = InitializeSecurityContextW(
+            &secure->credentials, secure->has_context ? &secure->context : NULL, name, flags, 0, 0,
+            secure->has_context ? &in : NULL, 0, secure->has_context ? NULL : &secure->context,
+            &out, &got, NULL);
+        for (int i = 0; i < 2; i++) {
+            if (made[i].pvBuffer != NULL) {
+                keep_bytes(&secure->out, made[i].pvBuffer, made[i].cbBuffer);
+                FreeContextBuffer(made[i].pvBuffer);
+            }
+        }
+        if (status == SEC_E_INCOMPLETE_MESSAGE) {
+            return SECURE_WAITS;
+        }
+        if (status == SEC_I_INCOMPLETE_CREDENTIALS) {
+            /* The server would like to know who this is. The next call goes on without that. */
+            continue;
+        }
+        if (status != SEC_E_OK && status != SEC_I_CONTINUE_NEEDED) {
+            return schannel_fails("agreeing on the encryption", status);
+        }
+        secure->has_context = 1;
+        size_t rest = given[1].BufferType == SECBUFFER_EXTRA ? given[1].cbBuffer : 0;
+        drop_bytes(&secure->in, secure->in.length - rest);
+        if (status == SEC_E_OK) {
+            status = QueryContextAttributesW(&secure->context, SECPKG_ATTR_STREAM_SIZES,
+                                             &secure->sizes);
+            if (status != SEC_E_OK) {
+                return schannel_fails("agreeing on the encryption", status);
+            }
+            return check_certificate(secure);
+        }
+    }
+}
+
+static SecureResult secure_read(Secure *secure, char *into, size_t room, size_t *count) {
+    while (secure->plain.length == 0) {
+        if (secure->in.length == 0) {
+            return SECURE_WAITS;
+        }
+        SecBuffer parts[4] = {{(unsigned long)secure->in.length, SECBUFFER_DATA, secure->in.bytes},
+                              {0, SECBUFFER_EMPTY, NULL},
+                              {0, SECBUFFER_EMPTY, NULL},
+                              {0, SECBUFFER_EMPTY, NULL}};
+        SecBufferDesc all = {SECBUFFER_VERSION, 4, parts};
+        SECURITY_STATUS status = DecryptMessage(&secure->context, &all, 0, NULL);
+        if (status == SEC_E_INCOMPLETE_MESSAGE) {
+            return SECURE_WAITS;
+        }
+        if (status == SEC_I_CONTEXT_EXPIRED) {
+            return SECURE_ENDED;
+        }
+        if (status != SEC_E_OK && status != SEC_I_RENEGOTIATE) {
+            return schannel_fails("reading what is encrypted", status);
+        }
+        size_t rest = 0;
+        for (int i = 1; i < 4; i++) {
+            if (parts[i].BufferType == SECBUFFER_DATA) {
+                keep_bytes(&secure->plain, parts[i].pvBuffer, parts[i].cbBuffer);
+            } else if (parts[i].BufferType == SECBUFFER_EXTRA) {
+                rest = parts[i].cbBuffer;
+            }
+        }
+        drop_bytes(&secure->in, secure->in.length - rest);
+        if (status == SEC_I_RENEGOTIATE) {
+            /* What TLS 1.3 sends after the start, such as a new key. */
+            SecureResult result = secure->in.length == 0 ? SECURE_DONE : secure_handshake(secure);
+            if (result == SECURE_WAITS) {
+                return secure_fails("the other side wants to agree on the encryption again");
+            }
+            if (result != SECURE_DONE) {
+                return result;
+            }
+        }
+    }
+    *count = secure->plain.length < room ? secure->plain.length : room;
+    memcpy(into, secure->plain.bytes, *count);
+    drop_bytes(&secure->plain, *count);
+    return SECURE_DONE;
+}
+
+static SecureResult secure_write(Secure *secure, const char *from, size_t length) {
+    size_t header = secure->sizes.cbHeader, trailer = secure->sizes.cbTrailer;
+    while (length > 0) {
+        size_t most = secure->sizes.cbMaximumMessage;
+        size_t count = length < most ? length : most;
+        char *message = malloc(header + count + trailer);
+        if (message == NULL) {
+            return secure_fails("out of memory");
+        }
+        memcpy(message + header, from, count);
+        SecBuffer parts[4] = {
+            {(unsigned long)header, SECBUFFER_STREAM_HEADER, message},
+            {(unsigned long)count, SECBUFFER_DATA, message + header},
+            {(unsigned long)trailer, SECBUFFER_STREAM_TRAILER, message + header + count},
+            {0, SECBUFFER_EMPTY, NULL}};
+        SecBufferDesc all = {SECBUFFER_VERSION, 4, parts};
+        SECURITY_STATUS status = EncryptMessage(&secure->context, 0, &all, 0);
+        if (status == SEC_E_OK) {
+            size_t whole = (size_t)parts[0].cbBuffer + parts[1].cbBuffer + parts[2].cbBuffer;
+            keep_bytes(&secure->out, message, whole);
+        }
+        free(message);
+        if (status != SEC_E_OK) {
+            return schannel_fails("encrypting", status);
+        }
+        from += count;
+        length -= count;
+    }
+    return SECURE_DONE;
+}
+
+/* Tells the other side that nothing is missing. */
+static void secure_finish(Secure *secure) {
+    DWORD kind = SCHANNEL_SHUTDOWN;
+    SecBuffer token = {sizeof kind, SECBUFFER_TOKEN, &kind};
+    SecBufferDesc all = {SECBUFFER_VERSION, 1, &token};
+    if (ApplyControlToken(&secure->context, &all) != SEC_E_OK) {
+        return;
+    }
+    SecBuffer made = {0, SECBUFFER_TOKEN, NULL};
+    SecBufferDesc out = {SECBUFFER_VERSION, 1, &made};
+    DWORD got;
+    InitializeSecurityContextW(&secure->credentials, &secure->context, NULL,
+                               ISC_REQ_ALLOCATE_MEMORY | ISC_REQ_STREAM, 0, 0, NULL, 0, NULL, &out,
+                               &got, NULL);
+    if (made.pvBuffer != NULL) {
+        keep_bytes(&secure->out, made.pvBuffer, made.cbBuffer);
+        FreeContextBuffer(made.pvBuffer);
+    }
+}
+
+static void secure_drop(Secure *secure) {
+    if (secure->has_context) {
+        DeleteSecurityContext(&secure->context);
+    }
+    if (secure->has_credentials) {
+        FreeCredentialsHandle(&secure->credentials);
+    }
+    free(secure->plain.bytes);
+}
+
+#elif defined(__APPLE__)
+
+/* Newer interfaces do not leave the sockets to the program. */
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+
+static OSStatus apple_reads(SSLConnectionRef connection, void *into, size_t *length) {
+    Secure *secure = (Secure *)connection;
+    size_t wanted = *length;
+    *length = wanted < secure->in.length ? wanted : secure->in.length;
+    if (*length > 0) {
+        memcpy(into, secure->in.bytes, *length);
+        drop_bytes(&secure->in, *length);
+    }
+    return *length < wanted ? errSSLWouldBlock : noErr;
+}
+
+static OSStatus apple_writes(SSLConnectionRef connection, const void *from, size_t *length) {
+    keep_bytes(&((Secure *)connection)->out, from, *length);
+    return noErr;
+}
+
+static SecureResult apple_fails(const char *action, OSStatus status) {
+    snprintf(secure_problem, sizeof secure_problem, "%s failed with the code %d", action,
+             (int)status);
+    return SECURE_FAILED;
+}
+
+static SecureResult secure_start(Secure *secure) {
+    secure->context = SSLCreateContext(NULL, kSSLClientSide, kSSLStreamType);
+    if (secure->context == NULL) {
+        return secure_fails("the encryption did not start");
+    }
+    OSStatus status = SSLSetIOFuncs(secure->context, apple_reads, apple_writes);
+    if (status == noErr) {
+        status = SSLSetConnection(secure->context, secure);
+    }
+    if (status == noErr) {
+        status = SSLSetPeerDomainName(secure->context, secure->host, strlen(secure->host));
+    }
+    if (status == noErr) {
+        status = SSLSetProtocolVersionMin(secure->context, kTLSProtocol12);
+    }
+    /* The certificate is checked below, as the authorities can be others. */
+    if (status == noErr) {
+        status = SSLSetSessionOption(secure->context, kSSLSessionOptionBreakOnServerAuth, true);
+    }
+    return status == noErr ? SECURE_DONE
+                           : apple_fails("starting the encryption", status);
+}
+
+static SecureResult check_certificate(Secure *secure) {
+    SecTrustRef trust = NULL;
+    OSStatus status = SSLCopyPeerTrust(secure->context, &trust);
+    if (status != noErr || trust == NULL) {
+        return apple_fails("reading its certificate", status);
+    }
+    /* Whether it is for this name is part of what is asked. */
+    CFStringRef name = CFStringCreateWithCString(NULL, secure->host, kCFStringEncodingUTF8);
+    SecPolicyRef policy = name == NULL ? NULL : SecPolicyCreateSSL(true, name);
+    status = policy == NULL ? errSecParam : SecTrustSetPolicies(trust, policy);
+    if (status == noErr && secure->authorities.length > 0) {
+        CFMutableArrayRef all = CFArrayCreateMutable(NULL, 0, &kCFTypeArrayCallBacks);
+        const char *at = secure->authorities.bytes;
+        Bytes one = {0};
+        while (all != NULL && next_certificate(&at, &one)) {
+            CFDataRef data = CFDataCreate(NULL, (const UInt8 *)one.bytes, (CFIndex)one.length);
+            SecCertificateRef made = data == NULL ? NULL : SecCertificateCreateWithData(NULL, data);
+            if (made != NULL) {
+                CFArrayAppendValue(all, made);
+                CFRelease(made);
+            }
+            if (data != NULL) {
+                CFRelease(data);
+            }
+        }
+        free(one.bytes);
+        status = all == NULL ? errSecAllocate : SecTrustSetAnchorCertificates(trust, all);
+        if (status == noErr) {
+            status = SecTrustSetAnchorCertificatesOnly(trust, true);
+        }
+        if (all != NULL) {
+            CFRelease(all);
+        }
+    }
+    SecureResult result = SECURE_DONE;
+    CFErrorRef error = NULL;
+    if (status != noErr) {
+        result = apple_fails("checking its certificate", status);
+    } else if (!SecTrustEvaluateWithError(trust, &error)) {
+        CFIndex code = error == NULL ? 0 : CFErrorGetCode(error);
+        if (code == errSecCertificateExpired || code == errSecCertificateNotValidYet) {
+            result = secure_fails(NOT_VALID_NOW);
+        } else if (code == errSecHostNameMismatch) {
+            result = secure_fails(WRONG_NAME);
+        } else if (code == errSecNotTrusted || code == errSecCreateChainFailed) {
+            result = secure_fails(NOT_TRUSTED);
+        } else {
+            result = apple_fails("checking its certificate", (OSStatus)code);
+        }
+    }
+    if (error != NULL) {
+        CFRelease(error);
+    }
+    if (policy != NULL) {
+        CFRelease(policy);
+    }
+    if (name != NULL) {
+        CFRelease(name);
+    }
+    CFRelease(trust);
+    return result;
+}
+
+static SecureResult secure_handshake(Secure *secure) {
+    _Bool is_checked = 0;
+    for (;;) {
+        OSStatus status = SSLHandshake(secure->context);
+        if (status == errSSLWouldBlock) {
+            return SECURE_WAITS;
+        }
+        if (status == errSSLPeerAuthCompleted && !is_checked) {
+            is_checked = 1;
+            SecureResult result = check_certificate(secure);
+            if (result != SECURE_DONE) {
+                return result;
+            }
+            continue;
+        }
+        return status == noErr ? SECURE_DONE
+                               : apple_fails("agreeing on the encryption", status);
+    }
+}
+
+static SecureResult secure_read(Secure *secure, char *into, size_t room, size_t *count) {
+    OSStatus status = SSLRead(secure->context, into, room, count);
+    if (*count > 0) {
+        return SECURE_DONE;
+    }
+    if (status == errSSLWouldBlock || status == noErr) {
+        return SECURE_WAITS;
+    }
+    if (status == errSSLClosedGraceful) {
+        return SECURE_ENDED;
+    }
+    return apple_fails("reading what is encrypted", status);
+}
+
+static SecureResult secure_write(Secure *secure, const char *from, size_t length) {
+    while (length > 0) {
+        size_t count = 0;
+        OSStatus status = SSLWrite(secure->context, from, length, &count);
+        if (status != noErr) {
+            return apple_fails("encrypting", status);
+        }
+        from += count;
+        length -= count;
+    }
+    return SECURE_DONE;
+}
+
+/* Tells the other side that nothing is missing. */
+static void secure_finish(Secure *secure) {
+    (void)SSLClose(secure->context);
+}
+
+static void secure_drop(Secure *secure) {
+    if (secure->context != NULL) {
+        CFRelease(secure->context);
+    }
+}
+
+#pragma clang diagnostic pop
+
+#else
+
+/* The functions of OpenSSL in use, which all versions since 1.1 have. */
+#define OPENSSL_FUNCTIONS(F)                                                                       \
+    F(const void *, TLS_client_method, (void))                                                     \
+    F(void *, SSL_CTX_new, (const void *))                                                         \
+    F(void, SSL_CTX_free, (void *))                                                                \
+    F(long, SSL_CTX_ctrl, (void *, int, long, void *))                                             \
+    F(int, SSL_CTX_set_default_verify_paths, (void *))                                             \
+    F(void, SSL_CTX_set_verify, (void *, int, void *))                                             \
+    F(void *, SSL_CTX_get_cert_store, (const void *))                                              \
+    F(void *, SSL_new, (void *))                                                                   \
+    F(void, SSL_free, (void *))                                                                    \
+    F(long, SSL_ctrl, (void *, int, long, void *))                                                 \
+    F(void, SSL_set_bio, (void *, void *, void *))                                                 \
+    F(void, SSL_set_connect_state, (void *))                                                       \
+    F(int, SSL_set1_host, (void *, const char *))                                                  \
+    F(void *, SSL_get0_param, (void *))                                                            \
+    F(int, SSL_do_handshake, (void *))                                                             \
+    F(int, SSL_read, (void *, void *, int))                                                        \
+    F(int, SSL_write, (void *, const void *, int))                                                 \
+    F(int, SSL_shutdown, (void *))                                                                 \
+    F(int, SSL_get_error, (const void *, int))                                                     \
+    F(long, SSL_get_verify_result, (const void *))                                                 \
+    F(int, X509_VERIFY_PARAM_set1_ip_asc, (void *, const char *))                                  \
+    F(const char *, X509_verify_cert_error_string, (long))                                         \
+    F(int, X509_STORE_add_cert, (void *, void *))                                                  \
+    F(void *, PEM_read_bio_X509, (void *, void *, void *, void *))                                 \
+    F(void, X509_free, (void *))                                                                   \
+    F(const void *, BIO_s_mem, (void))                                                             \
+    F(void *, BIO_new, (const void *))                                                             \
+    F(int, BIO_free, (void *))                                                                     \
+    F(int, BIO_read, (void *, void *, int))                                                        \
+    F(int, BIO_write, (void *, const void *, int))                                                 \
+    F(unsigned long, ERR_get_error, (void))                                                        \
+    F(void, ERR_clear_error, (void))                                                               \
+    F(const char *, ERR_reason_error_string, (unsigned long))
+
+static struct {
+    _Bool is_loaded;
+    /* Trusts the authorities of the system. Reading them takes long, so it is kept. */
+    void *context;
+#define DECLARE(result, name, parameters) result(*name) parameters;
+    OPENSSL_FUNCTIONS(DECLARE)
+#undef DECLARE
+} openssl;
+
+static _Bool load_openssl(void) {
+    static const char *const names[] = {"libssl.so.4", "libssl.so.3", "libssl.so.1.1"};
+    LOCK(files_mutex);
+    for (size_t i = 0; i < sizeof names / sizeof *names && !openssl.is_loaded; i++) {
+        void *library = dlopen(names[i], RTLD_NOW | RTLD_LOCAL);
+        if (library == NULL) {
+            continue;
+        }
+        openssl.is_loaded = 1;
+        void *found;
+/* POSIX promises that a pointer to a function fits there. */
+#define FIND(result, name, parameters)                                                             \
+    found = dlsym(library, #name);                                                                 \
+    memcpy(&openssl.name, &found, sizeof found);                                                   \
+    openssl.is_loaded = openssl.is_loaded && found != NULL;
+        OPENSSL_FUNCTIONS(FIND)
+#undef FIND
+        if (!openssl.is_loaded) {
+            dlclose(library);
+        }
+    }
+    _Bool is_loaded = openssl.is_loaded;
+    UNLOCK(files_mutex);
+    return is_loaded;
+}
+
+static _Bool is_address(const char *host) {
+    struct in6_addr address;
+    return inet_pton(AF_INET, host, &address) == 1 || inet_pton(AF_INET6, host, &address) == 1;
+}
+
+static void *new_context(void) {
+    enum { SET_MIN_PROTO_VERSION = 123, TLS_1_2 = 0x0303, VERIFY_PEER = 1 };
+    void *context = openssl.SSL_CTX_new(openssl.TLS_client_method());
+    if (context != NULL) {
+        openssl.SSL_CTX_ctrl(context, SET_MIN_PROTO_VERSION, TLS_1_2, NULL);
+        openssl.SSL_CTX_set_verify(context, VERIFY_PEER, NULL);
+    }
+    return context;
+}
+
+/* A context that trusts only the authorities that the program gave. */
+static void *context_of(const Bytes *authorities) {
+    void *context = new_context();
+    void *text = openssl.BIO_new(openssl.BIO_s_mem());
+    if (context != NULL && text != NULL) {
+        openssl.BIO_write(text, authorities->bytes, (int)authorities->length);
+        void *one;
+        while ((one = openssl.PEM_read_bio_X509(text, NULL, NULL, NULL)) != NULL) {
+            openssl.X509_STORE_add_cert(openssl.SSL_CTX_get_cert_store(context), one);
+            openssl.X509_free(one);
+        }
+    }
+    if (text != NULL) {
+        openssl.BIO_free(text);
+    }
+    openssl.ERR_clear_error();
+    return context;
+}
+
+static SecureResult secure_start(Secure *secure) {
+    enum { SET_HOST_NAME = 55 };
+    if (!load_openssl()) {
+        return secure_fails("encryption needs OpenSSL, which is not installed: look for "
+                                    "`openssl` or `libssl` in the packages of the system");
+    }
+    if (secure->authorities.length > 0) {
+        void *context = context_of(&secure->authorities);
+        secure->ssl = context == NULL ? NULL : openssl.SSL_new(context);
+        if (context != NULL) {
+            openssl.SSL_CTX_free(context);
+        }
+    } else {
+        LOCK(files_mutex);
+        if (openssl.context == NULL) {
+            openssl.context = new_context();
+            if (openssl.context != NULL) {
+                openssl.SSL_CTX_set_default_verify_paths(openssl.context);
+            }
+        }
+        secure->ssl = openssl.context == NULL ? NULL : openssl.SSL_new(openssl.context);
+        UNLOCK(files_mutex);
+    }
+    void *incoming = openssl.BIO_new(openssl.BIO_s_mem());
+    void *outgoing = openssl.BIO_new(openssl.BIO_s_mem());
+    _Bool is_set = secure->ssl != NULL && incoming != NULL && outgoing != NULL;
+    if (is_set) {
+        openssl.SSL_set_bio(secure->ssl, incoming, outgoing);
+        secure->incoming = incoming;
+        secure->outgoing = outgoing;
+        openssl.SSL_set_connect_state(secure->ssl);
+        /* Without this, a certificate for any other name would do. */
+        if (is_address(secure->host)) {
+            void *param = openssl.SSL_get0_param(secure->ssl);
+            is_set = openssl.X509_VERIFY_PARAM_set1_ip_asc(param, secure->host) == 1;
+        } else {
+            is_set = openssl.SSL_set1_host(secure->ssl, secure->host) == 1 &&
+                     openssl.SSL_ctrl(secure->ssl, SET_HOST_NAME, 0, secure->host) == 1;
+        }
+    } else {
+        if (incoming != NULL) {
+            openssl.BIO_free(incoming);
+        }
+        if (outgoing != NULL) {
+            openssl.BIO_free(outgoing);
+        }
+    }
+    return is_set ? SECURE_DONE : secure_fails("the encryption did not start");
+}
+
+/* Gives OpenSSL what arrived. */
+static void give_openssl(Secure *secure) {
+    openssl.ERR_clear_error();
+    while (secure->in.length > 0) {
+        int most = secure->in.length < 1 << 20 ? (int)secure->in.length : 1 << 20;
+        int count = openssl.BIO_write(secure->incoming, secure->in.bytes, most);
+        if (count <= 0) {
+            static const char message[] = "out of memory";
+            aion_rt_panic(message, sizeof message - 1);
+        }
+        drop_bytes(&secure->in, (size_t)count);
+    }
+}
+
+/* Takes what it wants to send, and tells what became of a call. */
+static SecureResult openssl_result(Secure *secure, int result) {
+    enum { WANT_READ = 2, ZERO_RETURN = 6 };
+    int error = result > 0 ? 0 : openssl.SSL_get_error(secure->ssl, result);
+    char bytes[4096];
+    int count;
+    while ((count = openssl.BIO_read(secure->outgoing, bytes, sizeof bytes)) > 0) {
+        keep_bytes(&secure->out, bytes, (size_t)count);
+    }
+    if (result > 0) {
+        return SECURE_DONE;
+    }
+    if (error == WANT_READ) {
+        return SECURE_WAITS;
+    }
+    if (error == ZERO_RETURN) {
+        return SECURE_ENDED;
+    }
+    long problem = secure->is_ready ? 0 : openssl.SSL_get_verify_result(secure->ssl);
+    switch (problem) {
+    case 0: break;
+    case 9:
+    case 10: return secure_fails(NOT_VALID_NOW);
+    case 2:
+    case 18:
+    case 19:
+    case 20:
+    case 21: return secure_fails(NOT_TRUSTED);
+    case 62:
+    case 64: return secure_fails(WRONG_NAME);
+    default:
+        snprintf(secure_problem, sizeof secure_problem, "its certificate is not good: %s",
+                 openssl.X509_verify_cert_error_string(problem));
+        return SECURE_FAILED;
+    }
+    const char *reason = openssl.ERR_reason_error_string(openssl.ERR_get_error());
+    snprintf(secure_problem, sizeof secure_problem, "the encryption failed: %s",
+             reason == NULL ? "no reason is known" : reason);
+    return SECURE_FAILED;
+}
+
+static SecureResult secure_handshake(Secure *secure) {
+    give_openssl(secure);
+    return openssl_result(secure, openssl.SSL_do_handshake(secure->ssl));
+}
+
+static SecureResult secure_read(Secure *secure, char *into, size_t room, size_t *count) {
+    give_openssl(secure);
+    int result = openssl.SSL_read(secure->ssl, into, (int)room);
+    *count = result > 0 ? (size_t)result : 0;
+    return openssl_result(secure, result);
+}
+
+static SecureResult secure_write(Secure *secure, const char *from, size_t length) {
+    openssl.ERR_clear_error();
+    SecureResult result = openssl_result(secure, openssl.SSL_write(secure->ssl, from, (int)length));
+    return result == SECURE_WAITS
+               ? secure_fails("the other side wants to agree on the encryption again")
+               : result;
+}
+
+/* Tells the other side that nothing is missing. */
+static void secure_finish(Secure *secure) {
+    openssl.ERR_clear_error();
+    (void)openssl_result(secure, openssl.SSL_shutdown(secure->ssl) >= 0);
+    openssl.ERR_clear_error();
+}
+
+static void secure_drop(Secure *secure) {
+    if (secure->ssl != NULL) {
+        openssl.SSL_free(secure->ssl);
+    }
+}
+
+#endif
+
+static void free_secure(Secure *secure) {
+    secure_drop(secure);
+#if defined(AION_RT_THREADS) && !defined(_WIN32)
+    pthread_mutex_destroy(&secure->lock);
+#endif
+    free(secure->in.bytes);
+    free(secure->out.bytes);
+    free(secure->authorities.bytes);
+    free(secure);
+}
+
 /* A connection, or a server that waits for them. The program only knows its number. */
 typedef struct {
     int64_t id;
@@ -3845,6 +4671,8 @@ typedef struct {
     /* What arrived and was not read yet: the bytes from `start` to `end`. */
     char *bytes;
     size_t start, end;
+    /* What encrypts it, or NULL. */
+    Secure *secure;
 #ifdef AION_RT_THREADS
     Mutex reading, writing;
 #endif
@@ -3990,6 +4818,15 @@ static int64_t add_socket(Socket socket, _Bool is_server) {
 }
 
 static void free_socket(NetSocket *known) {
+    if (known->secure != NULL) {
+        if (known->secure->is_ready) {
+            /* If there is room for it now. Nobody waits for the end of what was closed. */
+            secure_finish(known->secure);
+            (void)send(known->socket, known->secure->out.bytes, (int)known->secure->out.length,
+                       MSG_NOSIGNAL);
+        }
+        free_secure(known->secure);
+    }
     close_socket(known->socket);
 #if defined(AION_RT_THREADS) && !defined(_WIN32)
     pthread_mutex_destroy(&known->reading);
@@ -4079,15 +4916,15 @@ static struct addrinfo *addresses_of(const AionString *host, int64_t port, int f
     return found;
 }
 
-int64_t aion_rt_net_open(AionString *host, int64_t port, double seconds) {
-    const char *reason = NULL;
+/* Connects before the time is over, or returns `NO_SOCKET` with the reason. */
+static Socket connect_socket(const AionString *host, int64_t port, double end,
+                             const char **reason) {
     Socket connected = NO_SOCKET;
-    double end = aion_rt_time_monotonic() + seconds;
-    struct addrinfo *found = addresses_of(host, port, 0, &reason);
+    struct addrinfo *found = addresses_of(host, port, 0, reason);
     for (struct addrinfo *at = found; at != NULL && connected == NO_SOCKET; at = at->ai_next) {
         Socket new = socket(at->ai_family, at->ai_socktype, at->ai_protocol);
         if (new == NO_SOCKET) {
-            reason = strerror(socket_error());
+            *reason = strerror(socket_error());
             continue;
         }
         prepare_socket(new);
@@ -4111,13 +4948,20 @@ int64_t aion_rt_net_open(AionString *host, int64_t port, double seconds) {
         if (problem == 0) {
             connected = new;
         } else {
-            reason = strerror(problem);
+            *reason = strerror(problem);
             close_socket(new);
         }
     }
     if (found != NULL) {
         freeaddrinfo(found);
     }
+    return connected;
+}
+
+int64_t aion_rt_net_open(AionString *host, int64_t port, double seconds) {
+    const char *reason = NULL;
+    double end = aion_rt_time_monotonic() + seconds;
+    Socket connected = connect_socket(host, port, end, &reason);
     if (connected == NO_SOCKET) {
         fail_with_address("cannot connect to ", host, port, reason);
         return 0;
@@ -4244,32 +5088,76 @@ void aion_rt_net_set_limit(int64_t id, double seconds) {
     }
 }
 
+/* Sends bytes as they are. Returns why it failed, or NULL. The thread holds `writing`. */
+static const char *send_raw(NetSocket *known, const char *bytes, size_t length) {
+    while (length > 0) {
+        const char *reason = await_socket(known, 1);
+        if (reason != NULL) {
+            return reason;
+        }
+        int most = length < 1 << 30 ? (int)length : 1 << 30;
+        int64_t count = (int64_t)send(known->socket, bytes, (size_t)most, MSG_NOSIGNAL);
+        if (count >= 0) {
+            bytes += count;
+            length -= (size_t)count;
+            continue;
+        }
+        int problem = socket_error();
+        if (!must_wait(problem) && problem != EINTR) {
+            return strerror(problem);
+        }
+    }
+    return NULL;
+}
+
+/* Sends what was encrypted. The thread holds `writing`, so that nothing changes its order. */
+static const char *send_encrypted(NetSocket *known) {
+    Secure *secure = known->secure;
+    LOCK(secure->lock);
+    Bytes ready = secure->out;
+    secure->out = (Bytes){0};
+    UNLOCK(secure->lock);
+    const char *reason = send_raw(known, ready.bytes, ready.length);
+    free(ready.bytes);
+    return reason;
+}
+
+/* Encrypts and sends bytes. The thread holds `writing`. */
+static const char *send_secure(NetSocket *known, const char *bytes, size_t length) {
+    enum { MOST = 1 << 14 };
+    Secure *secure = known->secure;
+    while (length > 0) {
+        size_t count = length < MOST ? length : MOST;
+        LOCK(secure->lock);
+        SecureResult result = secure_write(secure, bytes, count);
+        UNLOCK(secure->lock);
+        const char *reason = send_encrypted(known);
+        if (reason != NULL) {
+            return reason;
+        }
+        if (result != SECURE_DONE) {
+            return result == SECURE_ENDED ? "the other side ended the connection" : secure_problem;
+        }
+        bytes += count;
+        length -= count;
+    }
+    return NULL;
+}
+
 static void send_bytes(int64_t id, const char *bytes, int64_t length) {
     NetSocket *known = use_socket(id, 0);
     if (known == NULL) {
         return;
     }
-    const char *reason = NULL;
     /* Texts of two threads do not mix. */
     LOCK(known->writing);
-    while (length > 0 && (reason = await_socket(known, 1)) == NULL) {
-        int most = length < 1 << 30 ? (int)length : 1 << 30;
-        int64_t count = (int64_t)send(known->socket, bytes, (size_t)most, MSG_NOSIGNAL);
-        if (count >= 0) {
-            bytes += count;
-            length -= count;
-            continue;
-        }
-        int problem = socket_error();
-        if (!must_wait(problem) && problem != EINTR) {
-            reason = strerror(problem);
-            break;
-        }
-    }
+    const char *reason = known->secure != NULL ? send_secure(known, bytes, (size_t)length)
+                                               : send_raw(known, bytes, (size_t)length);
+    AionString *text = reason == NULL ? NULL : text_of(reason);
     UNLOCK(known->writing);
     leave_socket(known);
-    if (reason != NULL) {
-        failure = text_of(reason);
+    if (text != NULL) {
+        failure = text;
     }
 }
 
@@ -4282,6 +5170,72 @@ void aion_rt_net_write_bytes(int64_t id, const char *from, int64_t length) {
     send_bytes(id, from, length);
 }
 
+/* Waits for bytes and takes them as they come. Returns how many, or 0 at the end of what the other
+ * side sends, or if it fails, with the reason. */
+static size_t receive_raw(NetSocket *known, char *into, const char **reason) {
+    for (;;) {
+        if ((*reason = await_socket(known, 0)) != NULL) {
+            return 0;
+        }
+        int64_t count = (int64_t)recv(known->socket, into, RECEIVE_SIZE, 0);
+        if (count >= 0) {
+            return (size_t)count;
+        }
+        int problem = socket_error();
+        if (!must_wait(problem) && problem != EINTR) {
+            *reason = strerror(problem);
+            return 0;
+        }
+    }
+}
+
+/* Gives the encryption the next bytes that arrive. Returns why it cannot, or NULL. */
+static const char *feed_secure(NetSocket *known) {
+    char bytes[RECEIVE_SIZE];
+    const char *reason;
+    size_t count = receive_raw(known, bytes, &reason);
+    if (count == 0) {
+        /* Whoever is on the way can end a connection too, but not say that all was sent. */
+        return reason != NULL ? reason
+                              : "the other side ended without saying so, and something may be missing";
+    }
+    LOCK(known->secure->lock);
+    keep_bytes(&known->secure->in, bytes, count);
+    UNLOCK(known->secure->lock);
+    return NULL;
+}
+
+/* The same as `receive_raw`, for what is encrypted. */
+static size_t receive_secure(NetSocket *known, char *into, const char **reason) {
+    Secure *secure = known->secure;
+    for (;;) {
+        size_t count = 0;
+        LOCK(secure->lock);
+        SecureResult result = secure_read(secure, into, RECEIVE_SIZE, &count);
+        _Bool has_answer = secure->out.length > 0;
+        UNLOCK(secure->lock);
+        /* An answer to the other side, such as for new keys. A thread that sends now does not
+         * have to wait for it: the next one takes it along. */
+        if (has_answer && TRY_LOCK(known->writing)) {
+            (void)send_encrypted(known);
+            UNLOCK(known->writing);
+        }
+        if (result == SECURE_DONE && count > 0) {
+            return count;
+        }
+        if (result == SECURE_ENDED) {
+            return 0;
+        }
+        if (result == SECURE_FAILED) {
+            *reason = secure_problem;
+            return 0;
+        }
+        if ((*reason = feed_secure(known)) != NULL) {
+            return 0;
+        }
+    }
+}
+
 /* Waits for bytes if none are left. Returns how many there are, or 0 at the end of what the
  * other side sends, or if it fails, with the reason. The thread holds `reading`. */
 static size_t receive(NetSocket *known, const char **reason) {
@@ -4292,25 +5246,89 @@ static size_t receive(NetSocket *known, const char **reason) {
             return 0;
         }
     }
-    while (known->start == known->end) {
-        if ((*reason = await_socket(known, 0)) != NULL) {
-            return 0;
-        }
-        int64_t count = (int64_t)recv(known->socket, known->bytes, RECEIVE_SIZE, 0);
-        if (count > 0) {
-            known->start = 0;
-            known->end = (size_t)count;
-        } else if (count == 0) {
-            return 0;
-        } else {
-            int problem = socket_error();
-            if (!must_wait(problem) && problem != EINTR) {
-                *reason = strerror(problem);
-                return 0;
-            }
-        }
+    if (known->start == known->end) {
+        size_t count = known->secure != NULL ? receive_secure(known, known->bytes, reason)
+                                             : receive_raw(known, known->bytes, reason);
+        known->start = 0;
+        known->end = count;
     }
     return known->end - known->start;
+}
+
+/* Agrees with the other side on the encryption, and checks who it is. */
+static const char *begin_secure(NetSocket *known, double end) {
+    Secure *secure = known->secure;
+    SecureResult result = secure_start(secure);
+    while (result == SECURE_DONE && !secure->is_ready) {
+        result = secure_handshake(secure);
+        known->limit = end - aion_rt_time_monotonic();
+        if (known->limit <= 0) {
+            known->limit = 1e-9;
+        }
+        /* If it failed, the other side should know why. */
+        const char *reason = send_encrypted(known);
+        if (result == SECURE_WAITS) {
+            reason = reason != NULL ? reason : feed_secure(known);
+            result = SECURE_DONE;
+        } else if (result == SECURE_DONE) {
+            secure->is_ready = 1;
+        }
+        if (result == SECURE_DONE && reason != NULL) {
+            return reason;
+        }
+    }
+    known->limit = 0;
+    if (result == SECURE_ENDED) {
+        return "the other side ended the connection";
+    }
+    return result == SECURE_DONE ? NULL : secure_problem;
+}
+
+int64_t aion_rt_net_open_secure(AionString *host, int64_t port, double seconds,
+                                AionString *authorities) {
+    double end = aion_rt_time_monotonic() + seconds;
+    Secure *secure = calloc(1, sizeof *secure);
+    if (secure == NULL) {
+        static const char message[] = "out of memory";
+        aion_rt_panic(message, sizeof message - 1);
+    }
+#ifdef AION_RT_THREADS
+#ifdef _WIN32
+    InitializeSRWLock(&secure->lock);
+#else
+    pthread_mutex_init(&secure->lock, NULL);
+#endif
+#endif
+    const char *reason = NULL;
+    if (authorities->length > 0) {
+        keep_bytes(&secure->authorities, authorities->bytes, (size_t)authorities->length);
+        keep_bytes(&secure->authorities, "", 1);
+        if (strstr(secure->authorities.bytes, "-----BEGIN CERTIFICATE-----") == NULL) {
+            reason = "there is no certificate in `authorities`";
+        }
+    }
+    aion_rt_string_release(authorities);
+    Socket connected = reason != NULL ? NO_SOCKET : connect_socket(host, port, end, &reason);
+    if (connected == NO_SOCKET) {
+        free_secure(secure);
+        fail_with_address("cannot connect to ", host, port, reason);
+        return 0;
+    }
+    /* `connect_socket` checked how long it is. */
+    memcpy(secure->host, host->bytes, (size_t)host->length);
+    int64_t id = add_socket(connected, 0);
+    NetSocket *known = use_socket(id, 0);
+    known->secure = secure;
+    reason = begin_secure(known, end);
+    if (reason != NULL) {
+        fail_with_address("cannot connect to ", host, port, reason);
+        aion_rt_net_end(id);
+        id = 0;
+    } else {
+        aion_rt_string_release(host);
+    }
+    leave_socket(known);
+    return id;
 }
 
 /* Reads until the end of a line, or until the other side ends. */
@@ -4411,6 +5429,12 @@ void aion_rt_net_end_sending(int64_t id) {
     if (known == NULL) {
         return;
     }
+    if (known->secure != NULL) {
+        /* Before TLS 1.3 the other side ends too, and not all systems can read after it. */
+        leave_socket(known);
+        failure = text_of("an encrypted connection ends in both directions at once, with `close`");
+        return;
+    }
     LOCK(known->writing);
     int problem = shutdown(known->socket, SHUT_WR) == 0 ? 0 : socket_error();
     UNLOCK(known->writing);
@@ -4418,6 +5442,13 @@ void aion_rt_net_end_sending(int64_t id) {
     if (problem != 0) {
         failure = text_of(strerror(problem));
     }
+}
+
+/* Of `std.http`, declared in library/std/http.aion. */
+int64_t aion_rt_http_byte_count(AionString *text) {
+    int64_t count = text->length;
+    aion_rt_string_release(text);
+    return count;
 }
 
 /* The rest of `std.env`. */
@@ -4598,6 +5629,14 @@ int64_t aion_rt_string_code(AionString *text) {
     }
     aion_rt_string_release(text);
     return code;
+}
+
+AionString *aion_rt_string_from_bytes(const char *bytes, int64_t length) {
+    if (!is_utf8(bytes, length)) {
+        failure = text_of("the bytes are not UTF-8 text");
+        return NULL;
+    }
+    return new_string(bytes, length, length);
 }
 
 AionString *aion_rt_string_from_code(int64_t code) {

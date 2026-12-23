@@ -20,6 +20,10 @@
 - `std.path`, which takes paths apart and joins them.
 - `std.process`, which runs other programs with their arguments as a list, and ends the program with a code.
 - `std.net`, with connections and servers over TCP.
+- `net.connect_secure` encrypts a connection with the TLS of the system, and always checks who the other side is
+  (ADR 0055).
+- `std.http`, which gets and sends over `http` and `https`, and writes files with `http.download`.
+- `string.from_bytes` at the low level gives the text of bytes.
 - `std.io` creates, renames, copies and deletes folders and files, and lists all that is in a folder with `walk`.
 - `env.get` and `env.has` read variables of the system.
 - `aion check` and `aion complete` take every file that an editor has open with `--open-files`.
