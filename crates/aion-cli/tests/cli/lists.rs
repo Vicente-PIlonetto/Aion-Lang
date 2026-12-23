@@ -326,3 +326,84 @@ fn lists_are_joined_with_a_plus() {
          [1, 2, 3, 255, 1, 2, 3]\nno1\n20\n"
     );
 }
+
+#[test]
+fn a_repeated_list_has_references_of_its_own() {
+    let text = "\
+levelDefine: high
+fn times(n) -> int:
+    println('times')
+    return n
+fn work():
+    names = ['a' + 'b', 'c'] * 3
+    names[0] = 'x'
+    println(names, len([0] * 1000), [1.5] * -2)
+    grid = [[0] * 2] * times(2)
+    grid[1][0] = 5
+    println(grid)
+    row = ['q' + 'r']
+    println(row * 1, row * 0, 2 * row, row)
+    println([true] * 3, [(1, 'z')] * 2)
+work()
+";
+    let expected = "\
+[\"x\", \"c\", \"ab\", \"c\", \"ab\", \"c\"] 1000 []
+times
+[[0, 0], [5, 0]]
+[\"qr\"] [] [\"qr\", \"qr\"] [\"qr\"]
+[true, true, true] [(1, \"z\"), (1, \"z\")]
+";
+    assert_eq!(output_without_leaks("repeated", text), expected);
+    assert_program_panics(
+        "repeated_too_often",
+        "levelDefine: high\nn = 9000000000000000000\nprintln(len([1, 2] * n))\n",
+        "",
+        "list is too long",
+    );
+}
+
+#[test]
+fn indexes_count_from_the_end_only_within_the_list() {
+    let start = "levelDefine: high\nitems = [1, 2, 3]\n";
+    let text = format!("{start}println([items[i] for i in [0, 2, -1, -3]])\n");
+    assert_eq!(output_without_leaks("from_end", &text), "[1, 3, 3, 1]\n");
+    for index in ["3", "-4", "9223372036854775807", "-9223372036854775808"] {
+        assert_program_panics(
+            "outside",
+            &format!("{start}i = {index}\nprintln(items[i])\n"),
+            "",
+            "index out of range at t.aion:4:15",
+        );
+    }
+}
+
+#[test]
+fn maps_find_every_key_while_they_grow_and_shrink() {
+    let text = "\
+levelDefine: high
+fn check(numbers: map[int, int], names: map[string, int], first: int, end: int):
+    if len(numbers) != end - first or len(names) != end - first: println('length')
+    for i in 0..end + 50:
+        is_in = i >= first and i < end
+        if (i * 65536 in numbers) != is_in or ('n{i}' in names) != is_in: println('wrong', i)
+        if is_in and (numbers[i * 65536] != i or names['n{i}'] != i): println('value', i)
+fn work():
+    numbers: map[int, int] = {}
+    names: map[string, int] = {}
+    for i in 0..600:
+        numbers[i * 65536] = i
+        names['n{i}'] = i
+        if i % 97 == 0: check(numbers, names, 0, i + 1)
+    kept = numbers
+    for i in 0..500:
+        numbers.remove(i * 65536)
+        names.remove('n{i}')
+        if i % 97 == 0: check(numbers, names, i + 1, 600)
+    println(len(kept), kept[0], len(numbers), len(names))
+work()
+";
+    assert_eq!(
+        output_without_leaks("grow_and_shrink", text),
+        "600 0 100 100\n"
+    );
+}

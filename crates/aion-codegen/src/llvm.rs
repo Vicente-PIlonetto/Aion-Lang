@@ -4,6 +4,7 @@ mod lists;
 mod moves;
 mod numbers;
 mod places;
+mod signs;
 mod statements;
 mod threads;
 mod types;
@@ -22,6 +23,7 @@ use aion_sema::hir::{
 
 use definitions::*;
 use moves::Moves;
+use signs::Signs;
 use types::*;
 
 /// Declarations of `library/runtime/aion_rt.c`.
@@ -72,6 +74,7 @@ declare i64 @aion_rt_list_find(ptr, ptr)
 declare i32 @aion_rt_list_equals(ptr, ptr)
 declare i32 @aion_rt_any_equals(ptr, ptr)
 declare ptr @aion_rt_list_join(ptr, ptr)
+declare ptr @aion_rt_list_times(ptr, i64)
 declare void @aion_rt_list_sort(ptr)
 declare void @aion_rt_list_reverse(ptr)
 declare ptr @aion_rt_list_reserve(ptr, ptr, i64)
@@ -451,6 +454,8 @@ struct Body<'m, 'a> {
     references: Vec<(Place, Reference)>,
     /// The variables of the function whose values need no copy.
     moves: Moves,
+    /// The variables of the function that are never negative.
+    signs: Signs,
 }
 
 /// The kinds of counted references, by their names in the runtime. A map is released and
@@ -662,6 +667,7 @@ impl<'m, 'a> Body<'m, 'a> {
             file: 0,
             references: Vec::new(),
             moves: Moves::default(),
+            signs: Signs::default(),
         }
     }
 

@@ -57,11 +57,12 @@ sanitizers, continuous fuzzing, and documents that agree with the code. Most of 
 
 Speed that is measured. [Benchmarks](https://github.com/Vicente-PIlonetto/Aion-Lang/blob/main/benchmarks/README.md) compare the same programs in AION, C, Rust, Go and
 Python. Done, as [ADR 0050](decisions/0050-performance.md) describes: `--release`, the runtime compiled once and
-joined with the program, lists that move instead of being copied, and faster maps. Next, in the order that the
-measurements suggest:
+joined with the program, and lists that move instead of being copied. [ADR 0051](decisions/0051-objects-and-maps.md)
+added cheaper objects, maps and indexes. Next, in the order that the measurements suggest:
 
-- Cheaper checks of the stack and counted references, with an analysis of whole programs.
-- Faster allocation of small objects, and maps that look for a key less often.
+- Cheaper checks of the stack and fewer counted references, with an analysis of whole programs. This waits for a
+  representation between HIR and LLVM IR, after the first stable version.
+- Smaller tables for maps, and cheaper short strings.
 - Builds for size, by profile (PGO), and of only the files that changed.
 
 Checks of overflow, indexes and `null` stay in every build.

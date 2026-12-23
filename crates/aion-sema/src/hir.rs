@@ -572,6 +572,8 @@ pub enum ExprKind {
     Convert(Box<Expr>),
     /// The text of a value of any type but `Void`, as `print` writes it.
     ToString(Box<Expr>),
+    /// A list with the elements of another one so many times, an `int`. None if it is negative.
+    Times(Box<Expr>, Box<Expr>),
     /// Joins two or more strings, or two lists of the same type.
     Concat(Vec<Expr>),
     /// The built-in functions `print` and `println`: writes a number, `bool` or
@@ -751,6 +753,7 @@ impl Expr {
             | ExprKind::Print(Some(operand), _) => vec![operand],
             ExprKind::Arith(_, lhs, rhs)
             | ExprKind::Quotient(lhs, rhs)
+            | ExprKind::Times(lhs, rhs)
             | ExprKind::Compare(_, lhs, rhs)
             | ExprKind::And(lhs, rhs)
             | ExprKind::Or(lhs, rhs)

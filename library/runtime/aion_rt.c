@@ -912,9 +912,58 @@ static void untrack(AionList *list) {
     }
 }
 
+/* The memory of freed objects waits here for the next ones, which is faster than to give it back
+ * and ask again. There is a chain for each size, in steps of 16 bytes. A sanitizer would not
+ * notice that a program uses a freed object, so then all goes back at once. */
+#if defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define KEEPS_SPARES 0
+#endif
+#endif
+#ifndef KEEPS_SPARES
+#define KEEPS_SPARES 1
+#endif
+enum { SPARE_SIZES = 16, MOST_SPARE_BYTES = 4 << 20 };
+typedef struct Spare {
+    struct Spare *next;
+} Spare;
+static PER_THREAD Spare *spares[SPARE_SIZES];
+static PER_THREAD int64_t spare_bytes = 0;
+
+/* How many bytes an object takes, with what is before and after its header. */
+static int64_t object_size(const AionElement *element) {
+    int64_t size = (int64_t)(sizeof(AionLinks) + sizeof(AionList)) + element->size;
+    return (size + 15) / 16 * 16;
+}
+
+static void *take_spare(int64_t size) {
+    if (size / 16 >= SPARE_SIZES || spares[size / 16] == NULL) {
+        return NULL;
+    }
+    Spare *spare = spares[size / 16];
+    spares[size / 16] = spare->next;
+    spare_bytes -= size;
+    return spare;
+}
+
+static void give_back(void *block, int64_t size) {
+    if (!KEEPS_SPARES || size / 16 >= SPARE_SIZES || spare_bytes + size > MOST_SPARE_BYTES) {
+        free(block);
+        return;
+    }
+    Spare *spare = block;
+    spare->next = spares[size / 16];
+    spares[size / 16] = spare;
+    spare_bytes += size;
+}
+
 static void free_list(AionList *list) {
     COUNT_OBJECT(-1);
-    free(list->element->is_tracked ? (void *)((AionLinks *)list - 1) : (void *)list);
+    if (list->element->is_tracked) {
+        give_back((AionLinks *)list - 1, object_size(list->element));
+    } else {
+        free(list);
+    }
 }
 
 static char *element_at(const AionList *list, int64_t index) {
@@ -1045,16 +1094,20 @@ static AionList *allocate_list(AionList *list, const AionElement *element, int64
         static const char message[] = "list is too long";
         aion_rt_panic(message, sizeof message - 1);
     }
+    /* Only objects are tracked. They are lists of one element, which never grow. */
     size_t before = element->is_tracked ? sizeof(AionLinks) : 0;
-    char *block = list == NULL ? NULL : (char *)list - before;
-    block = realloc(block, before + sizeof(AionList) + (size_t)(capacity * element->size));
+    char *block;
+    if (element->is_tracked) {
+        block = take_spare(object_size(element));
+        block = block != NULL ? block : malloc((size_t)object_size(element));
+    } else {
+        block = realloc(list, sizeof(AionList) + (size_t)(capacity * element->size));
+    }
     if (block == NULL) {
         static const char message[] = "out of memory";
         aion_rt_panic(message, sizeof message - 1);
     }
-    if (list == NULL) {
-        memset(block, 0, before);
-    }
+    memset(block, 0, before);
     AionList *result = (AionList *)(block + before);
     result->u.capacity = capacity;
     return result;
@@ -1311,7 +1364,10 @@ void aion_rt_track(AionList *list) {
     tracked_count++;
 }
 
-static AionList *copy_list(AionList *list, const AionElement *element, int64_t capacity) {
+/* Each change of a list asks whether it needs a copy, and few do. Inside of a loop, the code for
+ * it would only be in the way. */
+__attribute__((noinline)) static AionList *copy_list(AionList *list, const AionElement *element,
+                                                     int64_t capacity) {
     AionList *copy = allocate_list(NULL, element, capacity);
     COUNT_OBJECT(1);
     copy->references = 1;
@@ -1347,6 +1403,38 @@ AionList *aion_rt_list_reserve(AionList *list, const AionElement *element, int64
         list = allocate_list(list, element, needed > doubled ? needed : doubled);
     }
     return list;
+}
+
+/* A list with its elements so many times. */
+AionList *aion_rt_list_times(AionList *list, int64_t count) {
+    if (count == 1) {
+        return list;
+    }
+    AionList *result = &aion_rt_empty_list;
+    if (count > 1 && list->length > 0) {
+        const AionElement *element = list->element;
+        if (list->length > MAX_STRING_LENGTH / count) {
+            static const char message[] = "list is too long";
+            aion_rt_panic(message, sizeof message - 1);
+        }
+        result = aion_rt_list_reserve(result, element, list->length * count);
+        result->length = list->length * count;
+        int64_t part = list->length * element->size;
+        if (part == 1) {
+            memset(result + 1, *(char *)(list + 1), (size_t)count);
+        } else {
+            for (int64_t i = 0; i < count; i++) {
+                memcpy((char *)(result + 1) + i * part, list + 1, (size_t)part);
+            }
+        }
+        if (element->retain != NULL) {
+            for (int64_t i = 0; i < result->length; i++) {
+                element->retain(element_at(result, i));
+            }
+        }
+    }
+    aion_rt_list_release(list);
+    return result;
 }
 
 /* Takes both lists, so it can grow the left one in place. */
@@ -1576,8 +1664,9 @@ AionList *aion_rt_list_slice(AionList *list, int64_t start, int64_t end) {
 /* Maps are lists of entries in the order they were added, followed by a table to find
  * them: for each place, the position of an entry plus one, or 0. An entry goes in the
  * first free place from the one that its key chooses. The capacity is a power of 2, and
- * the table has twice as many places, so that it is never full. The functions for lists
- * that only release or count work for maps too. */
+ * the table has twice as many places, so that it is never full. The bits of a place that no
+ * position needs hold some of the hash of its key, which tells most other keys apart without a
+ * look at the entry. The functions for lists that only release or count work for maps too. */
 
 enum { SMALLEST_MAP = 8 };
 /* The table has 32 bits for each place, as more of it then fits in the caches. */
@@ -1637,7 +1726,7 @@ static uint64_t rotate(uint64_t bits, int by) {
     return bits << by | bits >> (64 - by);
 }
 
-static void hash_round(Hash *hash) {
+static inline __attribute__((always_inline)) void hash_round(Hash *hash) {
     hash->a += hash->b;
     hash->b = rotate(hash->b, 13) ^ hash->a;
     hash->a = rotate(hash->a, 32);
@@ -1650,7 +1739,7 @@ static void hash_round(Hash *hash) {
     hash->c = rotate(hash->c, 32);
 }
 
-static void hash_word(Hash *hash, uint64_t word) {
+static inline __attribute__((always_inline)) void hash_word(Hash *hash, uint64_t word) {
     hash->d ^= word;
     hash_round(hash);
     hash->a ^= word;
@@ -1658,13 +1747,6 @@ static void hash_word(Hash *hash, uint64_t word) {
 
 /* The size of a string is 0. */
 static void hash_part(Hash *hash, const char *key, int64_t size) {
-    if (size == 8) {
-        /* As most keys are, and a size that is known takes no call. */
-        uint64_t word;
-        memcpy(&word, key, 8);
-        hash_word(hash, word);
-        return;
-    }
     if (size > 0) {
         uint64_t halves[2] = {0, 0};
         memcpy(halves, key, (size_t)size);
@@ -1693,7 +1775,12 @@ static uint64_t hash_of(const AionElement *element, const char *key) {
     Hash hash = {secret ^ 0x736f6d6570736575u, other ^ 0x646f72616e646f6du,
                  secret ^ 0x6c7967656e657261u, other ^ 0x7465646279746573u};
     const int64_t *parts = element->key_parts;
-    if (parts == NULL) {
+    if (parts == NULL && element->key_size == 8) {
+        /* As most keys are. Here the compiler keeps all of the hash in registers. */
+        uint64_t word;
+        memcpy(&word, key, 8);
+        hash_word(&hash, word);
+    } else if (parts == NULL) {
         hash_part(&hash, key, element->key_size);
     } else {
         for (int64_t i = 0; i < parts[0]; i++) {
@@ -1708,16 +1795,13 @@ static uint64_t hash_of(const AionElement *element, const char *key) {
 }
 
 static _Bool same_parts(const char *left, const char *right, int64_t size) {
-    if (size == 8) {
-        return memcmp(left, right, 8) == 0;
-    }
     if (size > 0) {
         return memcmp(left, right, (size_t)size) == 0;
     }
     return aion_rt_string_equals(*(AionString *const *)left, *(AionString *const *)right) != 0;
 }
 
-static _Bool same_keys(const AionElement *element, const char *left, const char *right) {
+static _Bool same_other_keys(const AionElement *element, const char *left, const char *right) {
     const int64_t *parts = element->key_parts;
     if (parts == NULL) {
         return same_parts(left, right, element->key_size);
@@ -1729,6 +1813,15 @@ static _Bool same_keys(const AionElement *element, const char *left, const char 
         }
     }
     return 1;
+}
+
+/* Most keys have 8 bytes, which need no call. */
+static inline __attribute__((always_inline)) _Bool same_keys(const AionElement *element,
+                                                             const char *left, const char *right) {
+    if (element->key_size == 8 && element->key_parts == NULL) {
+        return memcmp(left, right, 8) == 0;
+    }
+    return same_other_keys(element, left, right);
 }
 
 static void release_key(const AionElement *element, const char *key) {
@@ -1743,30 +1836,69 @@ static void release_key(const AionElement *element, const char *key) {
     }
 }
 
-/* The place in the table of a key, or the free one where it would go. */
-static uint64_t place_of(const AionList *map, const char *key) {
+/* The last place of the table, which also has the bits of a position plus one. */
+static uint32_t last_place(const AionList *map) {
+    return (uint32_t)((uint64_t)map->u.capacity * 2 - 1);
+}
+
+/* What a place holds for the entry at a position, whose key has this hash. */
+static uint32_t place_for(uint64_t hash, int64_t position, uint32_t last) {
+    return ((uint32_t)(hash >> 32) & ~last) | (uint32_t)(position + 1);
+}
+
+/* The place in the table of a key with this hash, or the free one where it would go. */
+static uint32_t place_of(const AionList *map, const char *key, uint64_t hash) {
     const uint32_t *table = table_of(map);
-    uint64_t last = (uint64_t)map->u.capacity * 2 - 1;
-    uint64_t place = hash_of(map->element, key) & last;
-    while (table[place] != 0 &&
-           !same_keys(map->element, element_at(map, table[place] - 1), key)) {
-        place = (place + 1) & last;
+    uint32_t last = last_place(map);
+    uint32_t place = (uint32_t)hash & last;
+    for (; table[place] != 0; place = (place + 1) & last) {
+        uint32_t differs = (table[place] ^ (uint32_t)(hash >> 32)) & ~last;
+        if (differs == 0 &&
+            same_keys(map->element, element_at(map, (table[place] & last) - 1), key)) {
+            break;
+        }
     }
     return place;
+}
+
+/* The position in a place, or -1 if it is free. */
+static int64_t position_in(const AionList *map, uint32_t place) {
+    return (int64_t)(table_of(map)[place] & last_place(map)) - 1;
+}
+
+/* Puts an entry in the table, which has none with the same key. */
+static void add_place(AionList *map, int64_t position) {
+    uint32_t *table = table_of(map);
+    uint32_t last = last_place(map);
+    uint64_t hash = hash_of(map->element, element_at(map, position));
+    uint32_t place = (uint32_t)hash & last;
+    while (table[place] != 0) {
+        place = (place + 1) & last;
+    }
+    table[place] = place_for(hash, position, last);
 }
 
 /* The position that was found last, in any map. Programs often ask for a key several times in a
  * row, as in `if key in counts: counts[key] += 1`. */
 static PER_THREAD int64_t last_found = 0;
 
+/* The same if the entry there has this key, or -1. No other entry of the map has it, so it does
+ * not matter which map the position is from, or what happened since. */
+static int64_t last_position(const AionList *map, const char *key) {
+    _Bool is_it = last_found < map->length &&
+                  same_keys(map->element, element_at(map, last_found), key);
+    return is_it ? last_found : -1;
+}
+
 /* The position of the entry with a key, which is borrowed, or -1. */
 int64_t aion_rt_map_find(const AionList *map, const char *key) {
-    /* No other entry has the same key, so if this one has it, it does not matter which map the
-     * position is from, or what happened since. */
-    if (last_found < map->length && same_keys(map->element, element_at(map, last_found), key)) {
-        return last_found;
+    int64_t position = last_position(map, key);
+    if (position >= 0) {
+        return position;
     }
-    int64_t position = map->length == 0 ? -1 : (int64_t)table_of(map)[place_of(map, key)] - 1;
+    if (map->length > 0) {
+        position = position_in(map, place_of(map, key, hash_of(map->element, key)));
+    }
     if (position >= 0) {
         last_found = position;
     }
@@ -1797,7 +1929,7 @@ static AionList *remake_map(AionList *map, const AionElement *element, int64_t c
     } else {
         memset(table_of(copy), 0, table_size);
         for (int64_t i = 0; i < copy->length; i++) {
-            table_of(copy)[place_of(copy, element_at(copy, i))] = (uint32_t)(i + 1);
+            add_place(copy, i);
         }
     }
     if (is_moved) {
@@ -1828,19 +1960,24 @@ PER_THREAD int64_t aion_rt_map_position = 0;
 /* Makes sure that a map has a key, whose reference it takes over. The value of a new
  * entry is all zero. Returns a map that nothing else shares. */
 AionList *aion_rt_map_add(AionList *map, const AionElement *element, const char *key) {
-    int64_t position = aion_rt_map_find(map, key);
+    int64_t position = last_position(map, key);
+    uint64_t hash = position < 0 ? hash_of(element, key) : 0;
+    if (position < 0 && map->length > 0) {
+        position = position_in(map, place_of(map, key, hash));
+    }
     if (position >= 0) {
         release_key(element, key);
-        aion_rt_map_position = position;
+        last_found = aion_rt_map_position = position;
         return aion_rt_map_own(map);
     }
     int64_t capacity = map->length == 0 && map->references != 1 ? 0 : map->u.capacity;
     if (map->length == capacity) {
         map = remake_map(map, element, capacity == 0 ? SMALLEST_MAP : capacity * 2);
-    } else {
-        map = map->references == 1 ? map : remake_map(map, element, capacity);
+    } else if (map->references != 1) {
+        /* With the same capacity, the table stays as it is. */
+        map = remake_map(map, element, capacity);
     }
-    table_of(map)[place_of(map, key)] = (uint32_t)(map->length + 1);
+    table_of(map)[place_of(map, key, hash)] = place_for(hash, map->length, last_place(map));
     char *entry = element_at(map, map->length);
     memset(entry, 0, (size_t)element->size);
     memcpy(entry, key, element->key_size == 0 ? sizeof(AionString *) : (size_t)element->key_size);
@@ -1854,11 +1991,11 @@ void aion_rt_map_remove(AionList *map, int64_t position) {
     const AionElement *element = map->element;
     char *entry = element_at(map, position);
     uint32_t *table = table_of(map);
-    uint64_t last = (uint64_t)map->u.capacity * 2 - 1;
-    uint64_t gap = place_of(map, entry);
+    uint32_t last = last_place(map);
+    uint32_t gap = place_of(map, entry, hash_of(element, entry));
     /* Entries after the gap move back to it, unless the place they want is after it. */
-    for (uint64_t next = (gap + 1) & last; table[next] != 0; next = (next + 1) & last) {
-        uint64_t wanted = hash_of(element, element_at(map, table[next] - 1)) & last;
+    for (uint32_t next = (gap + 1) & last; table[next] != 0; next = (next + 1) & last) {
+        uint32_t wanted = (uint32_t)hash_of(element, element_at(map, position_in(map, next))) & last;
         if (((next - wanted) & last) >= ((next - gap) & last)) {
             table[gap] = table[next];
             gap = next;
@@ -1868,7 +2005,7 @@ void aion_rt_map_remove(AionList *map, int64_t position) {
     map->length--;
     if (position < map->length) {
         for (uint64_t place = 0; place <= last; place++) {
-            table[place] -= table[place] > position + 1;
+            table[place] -= (table[place] & last) > position + 1;
         }
     }
     AionList *removed = NULL;
@@ -5388,6 +5525,11 @@ static void run_task(Start *start) {
     wake(task);
     UNLOCK(state_mutex);
     aion_rt_handle_release(task);
+    for (int i = 0; i < SPARE_SIZES; i++) {
+        for (void *spare; (spare = take_spare(i * 16)) != NULL;) {
+            free(spare);
+        }
+    }
 
     LOCK(state_mutex);
     if (--task_count == 0) {

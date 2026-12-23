@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
 
 use super::{BUILTINS, Checker, ENUMERATE, LocalKind, Rounds, STRINGS, ZIP};
-use crate::hir::{self, CompareOp, ExprKind, Index, LocalId, Step, Stmt, Type};
+use crate::hir::{self, CompareOp, ExprKind, LocalId, Step, Stmt, Type};
 use aion_ast::{self as ast, BinaryOp};
 use aion_diagnostics::{Diagnostic, Span};
 
@@ -317,45 +317,28 @@ impl<'a> Checker<'a> {
         if ty == Type::String {
             self.uses_string(span);
         }
+        let times = super::as_number(times, Type::INT);
+        if self.elements_of(ty).is_some() {
+            return Some((ExprKind::Times(Box::new(value), Box::new(times)), ty));
+        }
         let (first, value) = self.keep(value);
-        let (second, times) = self.keep(super::as_number(times, Type::INT));
+        let (second, times) = self.keep(times);
         let result = self.hidden(ty);
         let round = self.hidden(Type::INT);
         let expr = |kind, ty| hir::Expr { kind, ty, span };
         let read = || expr(ExprKind::Local(result), ty);
-        let count = |variable, end, body| Stmt::For {
-            variable,
-            start: expr(ExprKind::Int(0), Type::INT),
-            end,
-            inclusive: false,
-            body,
-        };
-        let (empty, body) = if let Some(element) = self.elements_of(ty) {
-            let position = self.hidden(Type::INT);
-            let index = Index {
-                value: Box::new(expr(ExprKind::Local(position), Type::INT)),
-                from_end: false,
-            };
-            let next = ExprKind::Element(Box::new(value.clone()), index);
-            let add = Stmt::Append {
-                local: result,
-                path: Vec::new(),
-                value: expr(next, element),
-            };
-            let length = expr(ExprKind::Length(Box::new(value)), Type::INT);
-            (
-                ExprKind::List(Vec::new()),
-                count(position, length, vec![add]),
-            )
-        } else {
-            let longer = expr(ExprKind::Concat(vec![read(), value]), ty);
-            (ExprKind::Str(String::new()), set(result, longer))
-        };
+        let longer = expr(ExprKind::Concat(vec![read(), value]), ty);
         let statements = vec![
             first,
             second,
-            set(result, expr(empty, ty)),
-            count(round, times, vec![body]),
+            set(result, expr(ExprKind::Str(String::new()), ty)),
+            Stmt::For {
+                variable: round,
+                start: expr(ExprKind::Int(0), Type::INT),
+                end: times,
+                inclusive: false,
+                body: vec![set(result, longer)],
+            },
         ];
         Some((ExprKind::Do(statements, Box::new(read())), ty))
     }

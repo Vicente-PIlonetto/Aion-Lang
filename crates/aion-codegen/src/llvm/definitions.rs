@@ -115,6 +115,7 @@ pub(super) fn define(module: &mut Module, index: usize) -> String {
     body.function = index;
     body.file = function.module;
     body.moves = Moves::of(body.module.program, function);
+    body.signs = Signs::of(function);
     for (index, local) in function.locals.iter().enumerate() {
         if local.global.is_some() {
             // It outlives the function.
