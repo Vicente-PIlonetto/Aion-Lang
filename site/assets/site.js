@@ -45,119 +45,174 @@ document.querySelector(".theme").addEventListener("focusout", (event) => {
 });
 showTheme();
 
+// The light version, which theme.js chooses before the page is drawn
+
+const light = document.getElementById("light");
+const setEffects = (effects) => {
+  root.dataset.effects = effects;
+  light.setAttribute("aria-pressed", effects === "light");
+};
+setEffects(root.dataset.effects);
+light.addEventListener("click", () => {
+  setEffects(root.dataset.effects === "light" ? "full" : "light");
+  try {
+    localStorage.setItem("effects", root.dataset.effects);
+  } catch {
+    // The choice lasts for this page only.
+  }
+});
+
+// While someone scrolls for the first time, this measures how long a frame takes.
+addEventListener("scroll", () => {
+  const frames = [];
+  let last;
+  const step = (now) => {
+    if (last) frames.push(now - last);
+    last = now;
+    if (frames.length < 40) return requestAnimationFrame(step);
+    const middle = frames.sort((a, b) => a - b)[20];
+    if (middle < 45 || root.dataset.effects === "light") return;
+    try {
+      if (localStorage.getItem("effects")) return;
+      sessionStorage.setItem("effects", "light");
+    } catch {
+      // The next page measures again.
+    }
+    setEffects("light");
+  };
+  requestAnimationFrame(step);
+}, { once: true, passive: true });
+
 // The list of pages is closed on small screens, where it would push the text away.
 
-const pages = document.querySelector(".pages details");
-if (pages) {
-  const wide = matchMedia("(min-width: 60rem)");
-  const fit = () => { pages.open = wide.matches; };
-  wide.addEventListener("change", fit);
+const wide = matchMedia("(min-width: 60rem)");
+function fit() {
+  const pages = document.querySelector(".pages details");
+  if (pages) pages.open = wide.matches;
+}
+wide.addEventListener("change", fit);
+
+/** Shows the current page in its list, if it is out of sight. */
+function showCurrent() {
+  const pages = document.querySelector(".pages details");
+  const item = pages?.querySelector("[aria-current]")?.getBoundingClientRect();
+  if (!item) return;
+  const list = pages.getBoundingClientRect();
+  if (item.top < list.top || item.bottom > list.bottom) {
+    pages.scrollTop += item.top - list.top - list.height / 2;
+  }
+}
+
+/** Prepares the content of a page, which changes without the header. */
+function start() {
   fit();
-}
 
-// Copy buttons
+  // Copy buttons
 
-for (const block of document.querySelectorAll(".code")) {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = "copy vytra-btn";
-  button.textContent = "Copy";
-  button.addEventListener("click", async () => {
-    try {
-      await navigator.clipboard.writeText(block.querySelector("pre").textContent);
-      button.textContent = "Copied";
-    } catch {
-      button.textContent = "Select the text to copy it";
-    }
-    setTimeout(() => { button.textContent = "Copy"; }, 2000);
-  });
-  block.append(button);
-}
-
-// Activities: one for each section of a page that has a question or a solution. What is
-// done stays in this browser.
-
-const article = document.querySelector("article");
-const activities = new Map();
-for (const part of article?.querySelectorAll(".predict, .solution") ?? []) {
-  let heading = part;
-  while (heading && heading.tagName !== "H2") heading = heading.previousElementSibling;
-  if (heading) activities.set(heading.id, { heading, part });
-}
-if (activities.size) {
-  const key = `practice:${location.pathname.split("/").pop().replace(".html", "")}`;
-  let done = new Set();
-  try {
-    done = new Set(JSON.parse(localStorage.getItem(key)) ?? []);
-  } catch {
-    // Without storage, this page starts over each time.
+  for (const block of document.querySelectorAll(".code")) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "copy vytra-btn";
+    button.textContent = "Copy";
+    button.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(block.querySelector("pre").textContent);
+        button.textContent = "Copied";
+      } catch {
+        button.textContent = "Select the text to copy it";
+      }
+      setTimeout(() => { button.textContent = "Copy"; }, 2000);
+    });
+    block.append(button);
   }
 
-  const progress = document.createElement("div");
-  progress.className = "progress";
-  progress.innerHTML = "<span></span><progress></progress>";
-  article.querySelector("h1").after(progress);
-  const show = () => {
-    let count = 0;
-    for (const [id, { heading, button }] of activities) {
-      const isDone = done.has(id);
-      count += isDone;
-      heading.classList.toggle("done", isDone);
-      if (button) {
-        button.setAttribute("aria-pressed", isDone);
-        button.textContent = isDone ? "Done" : "Mark as done";
+  // Activities: one for each section of a page that has a question or a solution. What is
+  // done stays in this browser.
+
+  const article = document.querySelector("article");
+  const activities = new Map();
+  for (const part of article?.querySelectorAll(".predict, .solution") ?? []) {
+    let heading = part;
+    while (heading && heading.tagName !== "H2") heading = heading.previousElementSibling;
+    if (heading) activities.set(heading.id, { heading, part });
+  }
+  if (activities.size) {
+    const key = `practice:${location.pathname.split("/").pop().replace(".html", "")}`;
+    let done = new Set();
+    try {
+      done = new Set(JSON.parse(localStorage.getItem(key)) ?? []);
+    } catch {
+      // Without storage, this page starts over each time.
+    }
+
+    const progress = document.createElement("div");
+    progress.className = "progress";
+    progress.innerHTML = "<span></span><progress></progress>";
+    article.querySelector("h1").after(progress);
+    const show = () => {
+      let count = 0;
+      for (const [id, { heading, button }] of activities) {
+        const isDone = done.has(id);
+        count += isDone;
+        heading.classList.toggle("done", isDone);
+        if (button) {
+          button.setAttribute("aria-pressed", isDone);
+          button.textContent = isDone ? "Done" : "Mark as done";
+        }
+      }
+      const bar = progress.lastChild;
+      bar.max = activities.size;
+      bar.value = count;
+      bar.setAttribute("aria-label", "Activities done");
+      progress.firstChild.textContent = `${count} of ${activities.size} done`;
+    };
+    const mark = (id, isDone) => {
+      if (isDone) done.add(id);
+      else done.delete(id);
+      try {
+        localStorage.setItem(key, JSON.stringify([...done]));
+      } catch {
+        // It counts for this visit only.
+      }
+      show();
+    };
+
+    // Spaces at the end of a line cannot be seen, so they do not count.
+    const clean = (text) => text.split("\n").map((line) => line.trimEnd()).join("\n").trim();
+    for (const [id, activity] of activities) {
+      const { part } = activity;
+      if (part.classList.contains("predict")) {
+        const answer = part.nextElementSibling;
+        const status = part.querySelector("[role=status]");
+        part.hidden = false;
+        part.addEventListener("submit", (event) => {
+          event.preventDefault();
+          const typed = clean(part.querySelector("textarea").value);
+          if (!typed) {
+            status.textContent = "Write what you think it prints.";
+            return;
+          }
+          const isRight = typed === clean(answer.querySelector("pre").textContent);
+          status.textContent = isRight ? "Right!" : "Not quite. Follow the program line by line and try again.";
+          if (isRight) {
+            answer.open = true;
+            mark(id, true);
+          }
+        });
+      } else {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "finish vytra-btn";
+        button.addEventListener("click", () => mark(id, !done.has(id)));
+        activity.button = button;
+        part.after(button);
       }
     }
-    const bar = progress.lastChild;
-    bar.max = activities.size;
-    bar.value = count;
-    bar.setAttribute("aria-label", "Activities done");
-    progress.firstChild.textContent = `${count} of ${activities.size} done`;
-  };
-  const mark = (id, isDone) => {
-    if (isDone) done.add(id);
-    else done.delete(id);
-    try {
-      localStorage.setItem(key, JSON.stringify([...done]));
-    } catch {
-      // It counts for this visit only.
-    }
     show();
-  };
-
-  // Spaces at the end of a line cannot be seen, so they do not count.
-  const clean = (text) => text.split("\n").map((line) => line.trimEnd()).join("\n").trim();
-  for (const [id, activity] of activities) {
-    const { part } = activity;
-    if (part.classList.contains("predict")) {
-      const answer = part.nextElementSibling;
-      const status = part.querySelector("[role=status]");
-      part.hidden = false;
-      part.addEventListener("submit", (event) => {
-        event.preventDefault();
-        const typed = clean(part.querySelector("textarea").value);
-        if (!typed) {
-          status.textContent = "Write what you think it prints.";
-          return;
-        }
-        const isRight = typed === clean(answer.querySelector("pre").textContent);
-        status.textContent = isRight ? "Right!" : "Not quite. Follow the program line by line and try again.";
-        if (isRight) {
-          answer.open = true;
-          mark(id, true);
-        }
-      });
-    } else {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "finish vytra-btn";
-      button.addEventListener("click", () => mark(id, !done.has(id)));
-      activity.button = button;
-      part.after(button);
-    }
   }
-  show();
 }
+start();
+showCurrent();
 
 // Search
 
@@ -274,3 +329,146 @@ document.addEventListener("keydown", (event) => {
     input.focus();
   }
 });
+
+// Links between pages change only what is below the header, so that it can move. Where this
+// does not work, such as in files opened without a server, they are ordinary links.
+
+const header = document.querySelector(".top");
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+const canMove = () => root.dataset.effects !== "light" && !calm.matches;
+const motion = { duration: 240, easing: "cubic-bezier(.2, .7, .3, 1)" };
+const folder = new URL(".", location.href).pathname;
+const nameOf = (url) => url.pathname.slice(folder.length) || "index.html";
+let shown = nameOf(location);
+let visit;
+
+/** Which tab, level and item of the list is the current one, and where. */
+function marks() {
+  return [".top nav", ".levels"].map((list) => {
+    const links = [...document.querySelectorAll(`${list} > a`)];
+    const index = links.findIndex((link) => link.hasAttribute("aria-current"));
+    return { index, link: links[index], box: links[index]?.getBoundingClientRect() };
+  });
+}
+
+/** Moves the marks from where they were, and lets the text come in from that side. */
+function animate(before) {
+  if (!canMove()) return;
+  let side = 0;
+  marks().forEach(({ index, link, box }, list) => {
+    const old = before[list];
+    if (!link || !old.link || index === old.index) return;
+    side ||= Math.sign(index - old.index);
+    link.animate([
+      { transform: `translateX(${old.box.left - box.left}px) scaleX(${old.box.width / box.width})` },
+      { transform: "none" },
+    ], { ...motion, pseudoElement: "::before" });
+    link.animate([{ color: "var(--vytra-muted)" }, {}], motion);
+  });
+  const from = side ? `translateX(${side * 24}px)` : "translateY(10px)";
+  for (const part of document.querySelectorAll("#main, .contents")) {
+    part.animate([{ opacity: 0, transform: from }, { opacity: 1, transform: "none" }], motion);
+  }
+}
+
+/** The shape of a page, for when the next one takes a while. */
+function showBones() {
+  const bones = document.createElement("div");
+  bones.className = "bones";
+  for (const kind of ["title", "", "", "short", "block", "", "short", "block"]) {
+    const bone = document.createElement("div");
+    bone.className = `vytra-skeleton ${kind}`;
+    bones.append(bone);
+  }
+  const main = document.getElementById("main");
+  main.setAttribute("aria-busy", "true");
+  main.replaceChildren(bones);
+  document.querySelector(".contents")?.replaceChildren();
+  scrollTo(0, 0);
+}
+
+/** Remembers how far this page was scrolled, for the way back. */
+function keepPlace() {
+  if (!visit) history.replaceState({ y: scrollY }, "");
+}
+
+async function go(url, { y, isBack = false } = {}) {
+  keepPlace();
+  visit?.abort();
+  const mine = visit = new AbortController();
+  const slow = setTimeout(showBones, 150);
+  let next;
+  try {
+    const response = await fetch(url, { signal: mine.signal });
+    if (!response.ok) throw new Error(response.statusText);
+    next = new DOMParser().parseFromString(await response.text(), "text/html");
+    if (!next.getElementById("main")) throw new Error("not a page of this site");
+  } catch {
+    clearTimeout(slow);
+    if (mine.signal.aborted) return;
+    if (isBack) location.reload();
+    else location.assign(url);
+    return;
+  }
+  clearTimeout(slow);
+  if (mine.signal.aborted) return;
+  visit = undefined;
+
+  const before = marks();
+  const scrolled = document.querySelector(".pages details")?.scrollTop ?? 0;
+  if (!isBack) history.pushState({ y: 0 }, "", url);
+  shown = nameOf(location);
+  document.title = next.title;
+  document.querySelector("meta[name=description]").content =
+    next.querySelector("meta[name=description]").content;
+  document.body.className = next.body.className;
+  document.body.dataset.level = next.body.dataset.level;
+  const tabs = next.querySelectorAll(".top nav > a");
+  header.querySelectorAll("nav > a").forEach((tab, index) => tab.replaceWith(tabs[index]));
+  header.nextElementSibling.replaceWith(next.querySelector(".top").nextElementSibling);
+  start();
+
+  const list = document.querySelector(".pages details");
+  if (list) list.scrollTop = scrolled;
+  showCurrent();
+  const target = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1)));
+  if (y !== undefined || !target) scrollTo(0, y ?? 0);
+  else target.scrollIntoView();
+  animate(before);
+  // Whoever uses a keyboard or a screen reader goes on from the new text.
+  const main = document.getElementById("main");
+  main.tabIndex = -1;
+  main.focus({ preventScroll: true });
+}
+
+if (location.protocol.startsWith("http")) {
+  history.scrollRestoration = "manual";
+  if (history.state?.y) scrollTo(0, history.state.y);
+  keepPlace();
+
+  let wait;
+  addEventListener("scroll", () => {
+    clearTimeout(wait);
+    wait = setTimeout(keepPlace, 200);
+  }, { passive: true });
+
+  document.addEventListener("click", (event) => {
+    const link = event.target.closest?.("a[href]");
+    const isPlain = !event.button && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
+    if (!link || !isPlain || event.defaultPrevented || link.target) return;
+    const url = new URL(link.href);
+    const isHere = url.origin === location.origin && url.pathname.startsWith(folder);
+    if (!isHere || !/^[^/]+\.html$/.test(nameOf(url))) return;
+    if (nameOf(url) === shown && url.hash && !visit) return;
+    event.preventDefault();
+    input.value = "";
+    close();
+    if (nameOf(url) === shown && !visit) scrollTo(0, 0);
+    else go(url.href);
+  });
+
+  addEventListener("popstate", (event) => {
+    if (nameOf(location) !== shown || visit) go(location.href, { y: event.state?.y, isBack: true });
+    else if (event.state) scrollTo(0, event.state.y);
+  });
+}

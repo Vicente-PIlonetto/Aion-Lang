@@ -67,6 +67,9 @@
 - High-level files take more of what Python has: `range(10)`, `range(2, 5)` and `range(10, 0, -1)`
   in a `for`, `str(x)`, text in single quotes, and the functions of `std.string` as methods, as in
   `name.upper()` and `", ".join(items)`, without an import.
+- The site changes pages without loading them whole: the mark of the tab and level moves, the text comes in, and a
+  slow page shows its shape first. Computers with little memory or slow frames get fewer effects, which the
+  menu of themes can also turn on and off. Scrollbars have the colors of the site.
 - Lessons on the site about tuples, classes, interfaces, types that take types and `any`, for each level, and
   activities about objects.
 - Activities on the site, under Learn, with questions that the page checks, hints and solutions.

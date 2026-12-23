@@ -87,11 +87,8 @@ ADR 0029 describes it.
 - [x] `any`, with a `match` that tells the types apart (ADR 0033)
 - [x] Methods of structs and enums (ADR 0034)
 - [x] Pages about generics, `any`, methods, interfaces and classes on the site
-- [ ] After the pull request of 0.6, on the site: animations between pages, tabs and levels, placeholders
-      while a page loads, and a light version without glow, with less transparency and no animations. It is
-      chosen for computers with little memory (browsers tell at most the total, not what is free), few
-      cores or slow frames, for people who ask for less motion, and by a button
-      The scrollbars of Vytra go with it; they are ready in the local branch `feat/site-scrollbars`
+- [x] On the site: animations between pages, tabs and levels, placeholders while a page loads, and
+      fewer effects for weak computers
 - [x] Interfaces (ADR 0035)
 - [x] Interfaces that take types, and bounds on the types that functions take (ADR 0044)
 - [x] Classes and inheritance (ADR 0036)
