@@ -1,6 +1,6 @@
 # Find mistakes with a debugger
 
-A debugger stops a program at a line, shows what its variables have, and goes on step by step. `aion debug` compiles a program and opens it in [gdb](https://sourceware.org/gdb/), which you install from your system:
+A debugger stops a program at a line, shows what its variables have, and goes on step by step. On Linux, `aion debug` compiles a program and opens it in [gdb](https://sourceware.org/gdb/), which you install from your system. On Windows and macOS, use [another debugger](#other-debuggers).
 
 ```bash
 aion debug main.aion
@@ -64,7 +64,7 @@ number = 12
 
 ## Other debuggers
 
-`aion build` always writes what debuggers need, except with `--release`. The executable that it makes opens in any debugger for programs in C: gdb and lldb, or that of Visual Studio on Windows.
+`aion build` always writes what debuggers need, except with `--release`. That is DWARF on Linux and macOS, for gdb or lldb, and a `.pdb` file next to the program on Windows, for the debugger of Visual Studio or WinDbg. gdb cannot read that one.
 
 Only gdb on Linux is tested, and only there strings, lists and maps show what is in them. Elsewhere you see how they are kept in memory: a header with the `length`, and then the first item.
 

@@ -24,7 +24,7 @@ Usage:
   aion build <file> --shared      Compile to a library that C can use
   aion build <file> --emit-llvm   Print the generated LLVM IR instead
   aion run <file> [arguments]     Compile and run with these arguments
-  aion debug <file> [arguments]   Compile and open in gdb, which can stop at a line
+  aion debug <file> [arguments]   Compile and open in gdb, on Linux
   aion check <file> [options]     Report errors without compiling
   aion test [paths] [options]     Run the tests of these files and folders
   aion fmt [paths] [--check]      Write files with the usual spaces and indentation

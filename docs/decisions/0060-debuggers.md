@@ -28,5 +28,6 @@ programs in DWARF, or in CodeView on Windows, and LLVM writes both from the same
 ## Limits
 
 - Blocks inside each other are limited to 200 for each function, and columns to 65535, as LLVM takes no more.
-- Only gdb on Linux is tested. The script is for gdb alone.
+- Only gdb on Linux is tested. The script is for gdb alone, which cannot read the `.pdb` files of Windows, so
+  `aion debug` is an error on other systems.
 - Values of `any`, interfaces, errors and handles show an address.

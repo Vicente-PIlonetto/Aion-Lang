@@ -3,12 +3,14 @@
 use std::process::Command;
 
 use super::*;
+#[cfg(not(target_os = "linux"))]
+use crate::packages::fails;
 use crate::packages::{aion_in, files, works};
 
 /// Runs a program with `aion debug` and gives gdb these commands. Returns what it says.
 fn gdb(name: &str, text: &str, commands: &str) -> Option<String> {
     let found = Command::new("gdb").arg("--version").output();
-    if found.is_err() || is_release() {
+    if found.is_err() || is_release() || !cfg!(target_os = "linux") {
         // CI installs it, so that the tests cannot be left out there.
         let is_needed = std::env::var_os("AION_TEST_GDB").is_some();
         assert!(!is_needed || found.is_ok(), "gdb is missing");
@@ -191,6 +193,16 @@ info locals
     has(second, &["half = 5"]);
     has(last, &["= 1\n", "flag = true"]);
     assert!(!last.contains("half"), "{last}");
+}
+
+#[test]
+#[cfg(not(target_os = "linux"))]
+fn elsewhere_other_debuggers_open_the_program() {
+    let dir = files("debugger_elsewhere", &[("main.aion", "println(1)\n")]);
+    let error = fails(&aion_in(&dir, ".", &["debug", "main.aion"]));
+    assert!(error.contains("in another debugger"), "{error}");
+    // What debuggers for Windows read.
+    assert!(!cfg!(windows) || dir.join("build/main.pdb").is_file());
 }
 
 #[test]

@@ -40,7 +40,7 @@ pub fn works(out: &Output) -> String {
     stdout(out).replace("\r\n", "\n")
 }
 
-fn fails(out: &Output) -> String {
+pub fn fails(out: &Output) -> String {
     assert_eq!(out.status.code(), Some(1), "{}", stdout(out));
     stderr(out).replace('\\', "/")
 }

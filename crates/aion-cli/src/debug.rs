@@ -9,6 +9,14 @@ pub const SCRIPT: &str = include_str!("../../../library/debugger/gdb.py");
 
 /// Starts gdb for a program that was built.
 pub fn start(program: &Path, args: &[String]) -> Result<ExitCode, String> {
+    if !cfg!(target_os = "linux") {
+        // On Windows it cannot read what the linker writes, and it does not run on new Macs.
+        return Err(format!(
+            "`aion debug` uses gdb, which only works for AION on Linux; \
+             open `{}` in another debugger",
+            program.display()
+        ));
+    }
     let script = program.with_extension("gdb.py");
     std::fs::write(&script, SCRIPT)
         .map_err(|e| format!("cannot write `{}`: {e}", script.display()))?;

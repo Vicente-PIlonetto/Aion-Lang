@@ -10,7 +10,7 @@
 - `aion fmt` writes files with the usual spaces and indentation, and `aion fmt --check` finds those that need it
   (ADR 0057). The VS Code extension uses it for *Format Document*.
 - Debuggers can stop at the lines of a program and show its variables, unless it was built with `--release`.
-  `aion debug` opens it in gdb, where strings, lists and maps show what is in them (ADR 0060).
+  On Linux, `aion debug` opens it in gdb, where strings, lists and maps show what is in them (ADR 0060).
 - Packages: a project can use others, from folders or Git repositories, with `[dependencies]` in `aion.toml`. `aion add`
   and `aion remove` change them, `aion fetch` downloads them, and `aion.lock` keeps their commits (ADR 0059).
 - `aion new --lib` makes a library, which other projects import by its name.
