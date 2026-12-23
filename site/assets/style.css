@@ -91,6 +91,29 @@ h1, h2, h3 {
 
 img { max-width: 100%; height: auto; }
 
+/* Scrollbars, in the colors of the page and with the straight shapes of Vytra. */
+::-webkit-scrollbar { width: 12px; height: 12px; }
+
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+
+html::-webkit-scrollbar-track { background: var(--vytra-bg); }
+
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--vytra-accent) 35%, transparent);
+  background-clip: padding-box;
+  border: 3px solid transparent;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover { background-color: var(--vytra-accent); }
+
+/* Browsers without those take only colors. In the others, colors would turn them off. */
+@supports not selector(::-webkit-scrollbar) {
+  html { scrollbar-color: color-mix(in srgb, var(--vytra-accent) 45%, var(--vytra-bg)) var(--vytra-bg); }
+
+  * { scrollbar-width: thin; }
+}
+
 button { font: inherit; cursor: pointer; }
 
 .skip {
@@ -488,7 +511,7 @@ th { color: var(--vytra-muted); font-weight: 500; }
     max-height: calc(100vh - var(--top) - 2rem);
   }
 
-  .contents, .pages details { overflow-y: auto; scrollbar-width: thin; }
+  .contents, .pages details { overflow-y: auto; }
 
   /* Only the list scrolls, so that the levels stay in sight. */
   .pages { display: flex; flex-direction: column; overflow: hidden; }
