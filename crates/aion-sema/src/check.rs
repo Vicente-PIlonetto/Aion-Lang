@@ -156,6 +156,10 @@ fn check_items(modules: &[Module]) -> (hir::Program, Vec<(usize, Diagnostic)>) {
             .iter()
             .map(|module| module.program.level == ast::Level::Low)
             .collect(),
+        keeps_variables: modules
+            .iter()
+            .map(|module| module.program.level == ast::Level::High)
+            .collect(),
         structs,
         lists: checker.lists,
         maps: checker.maps,
@@ -762,6 +766,7 @@ impl<'a> Checker<'a> {
                 completes &= last_completes;
                 continue;
             }
+            statements.extend(start_of(statement).map(hir::Stmt::At));
             let (checked, statement_completes) = self.statement(statement);
             // Failed statements are dropped, which is safe because each one
             // left a diagnostic and so no program is returned.
@@ -3018,6 +3023,40 @@ fn as_number(value: hir::Expr, ty: Type) -> hir::Expr {
 }
 
 /// The variable that a declaration or assignment is about.
+/// The first place of a statement that does something, if it is known.
+fn start_of(statement: &ast::Stmt) -> Option<Span> {
+    Some(match statement {
+        ast::Stmt::Let { name, .. }
+        | ast::Stmt::Declare { name, .. }
+        | ast::Stmt::For { name, .. }
+        | ast::Stmt::ForEach { name, .. }
+        | ast::Stmt::Lock { name, .. } => name.span,
+        ast::Stmt::Assign { target, .. } => target.variable.span,
+        ast::Stmt::Return { span, .. }
+        | ast::Stmt::Throw { span, .. }
+        | ast::Stmt::Break(span, _)
+        | ast::Stmt::Continue(span, _) => *span,
+        ast::Stmt::Together(parts) | ast::Stmt::Unpack { parts, .. } => {
+            return parts.first().and_then(start_of);
+        }
+        ast::Stmt::ForSteps { first, .. } => return first.first().and_then(start_of),
+        ast::Stmt::If { branches, .. } => branches[0].condition.span,
+        ast::Stmt::While { condition, .. } => condition.span,
+        ast::Stmt::Labeled { statement, .. } | ast::Stmt::LoopElse { statement, .. } => {
+            return start_of(statement);
+        }
+        ast::Stmt::Match { subject, .. } => subject.span,
+        ast::Stmt::Expr(expr) => expr.span,
+        // These only have other statements.
+        ast::Stmt::Loop { .. }
+        | ast::Stmt::DoWhile { .. }
+        | ast::Stmt::Try { .. }
+        | ast::Stmt::Global(_)
+        | ast::Stmt::Unsafe(_)
+        | ast::Stmt::Defer(_) => return None,
+    })
+}
+
 fn variable_of(statement: &ast::Stmt) -> &ast::Name {
     match statement {
         ast::Stmt::Let { name, .. } | ast::Stmt::Declare { name, .. } => name,

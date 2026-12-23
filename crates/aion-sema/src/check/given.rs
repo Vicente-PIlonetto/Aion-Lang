@@ -282,7 +282,7 @@ impl<'m> Finder<'m> {
                     .map(|after| &after - &given);
             }
             Stmt::Block(statements) => self.statements(statements),
-            Stmt::Release(_) | Stmt::Finished(..) => {}
+            Stmt::Release(_) | Stmt::Finished(..) | Stmt::At(_) => {}
             Stmt::Break(depth) => {
                 let missing = self.missing.take();
                 if let Some(breaks) = self.breaks.iter_mut().rev().nth(*depth) {

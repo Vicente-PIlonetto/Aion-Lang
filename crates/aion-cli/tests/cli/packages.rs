@@ -4,7 +4,7 @@
 use super::*;
 
 /// A folder with these files.
-fn files(test: &str, files: &[(&str, &str)]) -> PathBuf {
+pub fn files(test: &str, files: &[(&str, &str)]) -> PathBuf {
     let dir = workdir(test);
     write_all(&dir, files);
     dir
@@ -19,9 +19,12 @@ fn write_all(dir: &Path, files: &[(&str, &str)]) {
 }
 
 /// Runs `aion` in a folder of the test. Packages that are downloaded stay in the test.
-fn aion_in(dir: &Path, folder: &str, args: &[&str]) -> Output {
+pub fn aion_in(dir: &Path, folder: &str, args: &[&str]) -> Output {
     let mut args = args.to_vec();
-    if is_release() && matches!(args.first(), Some(&"build" | &"run")) {
+    if is_release()
+        && matches!(args.first(), Some(&"build" | &"run"))
+        && !args.contains(&"--emit-llvm")
+    {
         args.insert(1, "--release");
     }
     let mut command = Command::new(env!("CARGO_BIN_EXE_aion"));
@@ -32,7 +35,7 @@ fn aion_in(dir: &Path, folder: &str, args: &[&str]) -> Output {
     command.output().unwrap()
 }
 
-fn works(out: &Output) -> String {
+pub fn works(out: &Output) -> String {
     assert!(out.status.success(), "{}{}", stdout(out), stderr(out));
     stdout(out).replace("\r\n", "\n")
 }

@@ -117,7 +117,12 @@ pub fn emit_llvm(
     kind: Kind,
 ) -> Result<String, Error> {
     let (sources, _, program) = front_end(input, imports, open, kind)?;
-    Ok(aion_codegen::generate(&program, &sources, kind.target()))
+    Ok(aion_codegen::generate(
+        &program,
+        &sources,
+        kind.target(),
+        None,
+    ))
 }
 
 /// What a program is made of, besides its main file.
@@ -146,7 +151,13 @@ pub fn build(
         )));
     }
     let links = link::links(&modules, &sources, &parts.links)?;
-    let ir = aion_codegen::generate(&program, &sources, kind.target());
+    // An optimized program no longer follows its lines, and is what others get.
+    let folder = match profile {
+        Profile::Debug => std::env::current_dir().ok(),
+        Profile::Release => None,
+    };
+    let folder = folder.as_ref().map(|folder| folder.to_string_lossy());
+    let ir = aion_codegen::generate(&program, &sources, kind.target(), folder.as_deref());
     let is_link = |link: &OsString| is_same_file(Path::new(link), output);
     if links.iter().any(is_link) {
         return Err(Error::Environment(format!(
@@ -175,6 +186,7 @@ pub fn build(
             kind,
             profile,
             has_threads: program.has_threads(),
+            has_debug: folder.is_some(),
         },
         output,
         &link::TempDir::new()?,
@@ -204,11 +216,13 @@ fn temporary(
     profile: Profile,
     temp: &link::TempDir,
 ) -> Result<PathBuf, Error> {
-    let ir = aion_codegen::generate(program, sources, Target::Host);
+    let ir = aion_codegen::generate(program, sources, Target::Host, None);
     let settings = link::Settings {
         kind: Kind::Program,
         profile,
         has_threads: program.has_threads(),
+        // It is deleted right afterwards.
+        has_debug: false,
     };
     let path = temp
         .path()

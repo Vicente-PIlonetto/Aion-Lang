@@ -1,5 +1,6 @@
 //! The `aion` command line tool.
 
+mod debug;
 mod files;
 mod format;
 mod project;
@@ -23,6 +24,7 @@ Usage:
   aion build <file> --shared      Compile to a library that C can use
   aion build <file> --emit-llvm   Print the generated LLVM IR instead
   aion run <file> [arguments]     Compile and run with these arguments
+  aion debug <file> [arguments]   Compile and open in gdb, which can stop at a line
   aion check <file> [options]     Report errors without compiling
   aion test [paths] [options]     Run the tests of these files and folders
   aion fmt [paths] [--check]      Write files with the usual spaces and indentation
@@ -49,6 +51,7 @@ Options:
   -o <path>       Where to write the executable (default: build/<name>)
   --release       For build, run and test: take longer to compile, for a program that is faster.
                   For run it goes before the file, as what follows is for the program
+  --script        For debug: only print what shows the values of AION in gdb, for editors
   --only <text>   For test: only those with this in their name
   --check         For update: only say whether there is a newer version. For fmt: only say which
                   files would change, and fail if any would
@@ -74,7 +77,7 @@ Environment:
 
 /// Commands of the planned tool. Naming them gives a better error than
 /// "unknown command".
-const PLANNED: &[&str] = &["bench", "lint", "doc", "repl", "debug", "publish"];
+const PLANNED: &[&str] = &["bench", "lint", "doc", "repl", "publish"];
 
 enum Command {
     Welcome,
@@ -85,6 +88,12 @@ enum Command {
     Help,
     Version,
     CreateProject(project::Plan),
+    Debug {
+        input: PathBuf,
+        output: PathBuf,
+        args: Vec<String>,
+    },
+    DebugScript,
     AddPackage(aion_packages::Addition),
     RemovePackage(String),
     Fetch {
@@ -262,6 +271,7 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
                 Err(message) => Command::BrokenProject(message),
             })
         }
+        "debug" => parse_debug(rest),
         "test" => parse_test(rest),
         "fmt" => parse_format(rest),
         "check" => parse_check(rest),
@@ -546,6 +556,26 @@ fn parse_complete(args: &[String]) -> Result<Command, String> {
     })
 }
 
+fn parse_debug(args: &[String]) -> Result<Command, String> {
+    if args.first().is_some_and(|first| first == "--script") {
+        return alone(&args[1..], Command::DebugScript);
+    }
+    // What follows the file is for the program.
+    let (input, args) = match args {
+        [first, args @ ..] if first == "--" => (&[][..], args),
+        _ => args.split_at(args.len().min(1)),
+    };
+    Ok(match find_input(input)? {
+        Ok(source) if source.is_library => Command::BrokenProject(no_program(&source.name)),
+        Ok(source) => Command::Debug {
+            output: default_output(&source.root, &source.name, Kind::Program),
+            input: source.input,
+            args: args.to_vec(),
+        },
+        Err(message) => Command::BrokenProject(message),
+    })
+}
+
 fn parse_build(args: &[String]) -> Result<Command, String> {
     let mut positional = Vec::new();
     let mut output = None;
@@ -738,6 +768,18 @@ fn execute(command: Command) -> ExitCode {
             eprintln!("Built {}", output.display());
             Ok(ExitCode::SUCCESS)
         }),
+        Command::Debug {
+            input,
+            output,
+            args,
+        } => {
+            let profile = Profile::Debug;
+            project::parts(&input, Start::File, Kind::Program, profile).and_then(|parts| {
+                aion_driver::build(&input, &parts, &output, Kind::Program, profile)?;
+                debug::start(&output, &args).map_err(aion_driver::Error::Environment)
+            })
+        }
+        Command::DebugScript => Ok(write_stdout(debug::SCRIPT)),
         // `ExitCode` holds one byte, and codes on Windows have four.
         Command::Run {
             input,

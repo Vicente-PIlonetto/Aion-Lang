@@ -1,0 +1,77 @@
+"""Shows the strings, lists and maps of AION programs in gdb. `aion debug` loads it."""
+
+import gdb
+import gdb.printing
+
+
+def items_of(value):
+    """The address of the first item after the header, and how many there are."""
+    object = value.dereference()
+    items = object["items"]
+    first = items.type.target().pointer()
+    return items.address.cast(first), int(object["length"])
+
+
+class Text:
+    def __init__(self, value):
+        self.value = value
+
+    def to_string(self):
+        if not self.value:
+            return "<no value>"
+        first, length = items_of(self.value)
+        return first.lazy_string("utf-8", length=length)
+
+    def display_hint(self):
+        return "string" if self.value else None
+
+
+class Items:
+    def __init__(self, value):
+        self.value = value
+
+    def to_string(self):
+        if not self.value:
+            return "<no value>"
+        length = items_of(self.value)[1]
+        return None if length else "{}"
+
+    def each(self):
+        if self.value:
+            first, length = items_of(self.value)
+            for index in range(length):
+                yield index, first[index]
+
+
+class List(Items):
+    def children(self):
+        for index, item in self.each():
+            yield str(index), item
+
+    def display_hint(self):
+        return "array"
+
+
+class Map(Items):
+    def children(self):
+        for index, entry in self.each():
+            yield f"key {index}", entry["key"]
+            yield f"value {index}", entry["value"]
+
+    def display_hint(self):
+        return "map"
+
+
+PRINTERS = {"aion.string": Text, "aion.list": List, "aion.map": Map}
+
+
+def printer_of(value):
+    kind = value.type.strip_typedefs()
+    if kind.code != gdb.TYPE_CODE_PTR:
+        return None
+    printer = PRINTERS.get(kind.target().name)
+    return printer(value) if printer else None
+
+
+printer_of.__name__ = "aion"
+gdb.printing.register_pretty_printer(None, printer_of, replace=True)

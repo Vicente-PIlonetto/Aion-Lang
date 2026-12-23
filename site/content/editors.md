@@ -24,7 +24,7 @@ There are limits:
 
 ## VS Code
 
-The extension also colors the code and adds a button that runs the open file. [Install it](install.md#set-up-vs-code) from the repository.
+The extension also colors the code, adds a button that runs the open file, and can [stop at a line](debugging.md#vs-code). [Install it](install.md#set-up-vs-code) from the repository.
 
 It looks for the compiler in `PATH` and in `~/.aion/bin`. After an `aion update`, reload the window to use the new version.
 

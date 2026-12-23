@@ -71,8 +71,7 @@ Checks of overflow, indexes and `null` stay in every build.
 
 - Packaged releases, so that installing needs no Rust, with a graphical installer for Windows
   made with Inno Setup.
-- Done: [packages](decisions/0059-packages.md) from folders and Git, and the C and Rust code of a project; the language server, `aion lsp`, the formatter, `aion fmt`, and the test runner, `aion test`.
-- Information for debuggers.
+- Done: [packages](decisions/0059-packages.md) from folders and Git, and the C and Rust code of a project; [information for debuggers](decisions/0060-debuggers.md) and `aion debug`; the language server, `aion lsp`, the formatter, `aion fmt`, and the test runner, `aion test`.
 
 ### After 0.9, before the first stable version
 
@@ -95,6 +94,8 @@ Also before the first stable version, whenever one fits the part being done:
   changes between text and fractions.
 - **Networks**: encrypted servers, UDP, and HTTP connections that stay open between requests.
 - **Editors**: renaming a name everywhere it is used.
+- **Databases**: `std.db`, one way to use SQLite, Firebird, PostgreSQL and MySQL through the drivers that exist for
+  them, with parameters, transactions and connections that can only read.
 
 ### After the first stable version
 

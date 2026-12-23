@@ -231,6 +231,9 @@ pub struct Program {
     pub modules: Vec<String>,
     /// Which modules name numbers by their size, as in `i64` for `int`.
     pub names_sizes: Vec<bool>,
+    /// In which modules a variable lasts until the end of the function, whatever block it is
+    /// in.
+    pub keeps_variables: Vec<bool>,
     pub structs: Vec<Struct>,
     /// The type of the elements of each type of list. Never `Void`.
     pub lists: Vec<Type>,
@@ -391,6 +394,8 @@ pub enum Stmt {
     /// A variable that has no value yet. Nothing reads it before it gets one, except
     /// through its address, where it is zero.
     Declare(LocalId),
+    /// Does nothing. What follows is from this place in the file, which debuggers show.
+    At(Span),
     /// Runs statements in order.
     Block(Vec<Stmt>),
     /// Releases what variables of a block have, as it ended. Some may never have had a
@@ -701,6 +706,7 @@ impl Stmt {
             Stmt::Try { .. }
             | Stmt::Finally { .. }
             | Stmt::Block(_)
+            | Stmt::At(_)
             | Stmt::PassOn(_)
             | Stmt::Declare(_)
             | Stmt::Release(_)

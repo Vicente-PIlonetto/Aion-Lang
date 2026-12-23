@@ -190,6 +190,7 @@ pub(super) fn define(module: &mut Module, index: usize) -> String {
             None => format!("%v{index} = alloca {}", llvm_type(local.ty)),
         });
     }
+    let debug = body.open_scope(function);
     body.check_stack(function);
     let mut params = Vec::new();
     if in_memory(body.module.program, function.result) {
@@ -203,6 +204,7 @@ pub(super) fn define(module: &mut Module, index: usize) -> String {
         };
         params.push(format!("{ty} %p{index}"));
         body.keep(&format!("%p{index}"), param.ty, &format!("%v{index}"));
+        body.declare_variable(LocalId(index));
     }
     // Storing to a variable releases what it held before.
     for (place, _) in body.references.clone() {
@@ -235,7 +237,7 @@ pub(super) fn define(module: &mut Module, index: usize) -> String {
     format!(
         // A call at the end stays one, so that a recursion that never ends uses up the stack and
         // panics. As a loop it would go on forever.
-        "\ndefine {}{result} {}({}){} \"disable-tail-calls\"=\"true\"{section} \
+        "\ndefine {}{result} {}({}){} \"disable-tail-calls\"=\"true\"{section}{debug} \
          {{\nentry:\n{early}{}{}}}\n",
         // Windows only shows what is marked, and the rest of a library is hidden elsewhere.
         if function.is_exported

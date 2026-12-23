@@ -14,6 +14,7 @@
 | `aion build shapes.aion --shared` | Writes a [library that C can use](c-and-rust.md#a-library-for-other-programs) to `build` |
 | `aion build kernel.aion --target x86_64-none` | Writes a [program without a system](kernels.md) to `build/kernel.elf` |
 | `aion build main.aion --emit-llvm` | Prints the LLVM IR instead of building |
+| `aion debug main.aion` | Compiles a program and opens it in a [debugger](debugging.md) |
 | `aion check main.aion` | Reports errors without building |
 | `aion test` | Runs the [tests](testing-high.md) of the project |
 | `aion test shapes.aion` | Runs those of a file, or of the files in a folder |

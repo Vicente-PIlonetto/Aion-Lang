@@ -170,6 +170,7 @@ impl Finder<'_> {
             Stmt::PassOn(_)
             | Stmt::Declare(_)
             | Stmt::Release(_)
+            | Stmt::At(_)
             | Stmt::Finished(..)
             | Stmt::Break(_)
             | Stmt::Continue(_) => {}
