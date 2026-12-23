@@ -41,9 +41,9 @@ OUT = ROOT / "build" / "site"
 AION = ROOT / "target" / "debug" / "aion"
 REPOSITORY = "https://github.com/Vicente-PIlonetto/Aion-Lang"
 # The pages that are documents of the project, whose links start from their folders.
-DOCUMENTS = {"roadmap": "docs/ROADMAP.md", "changelog": "CHANGELOG.md",
+DOCUMENTS = {"roadmap": "docs/roadmap.md", "changelog": "CHANGELOG.md",
              "branding": "assets/branding/BRANDING.md"}
-ADRS = sorted((ROOT / "docs/architecture/adr").glob("*.md"))
+ADRS = sorted((ROOT / "docs/decisions").glob("*.md"))
 
 # The pages in reading order. Titles come from the files.
 LEVELS = ["high", "medium", "low"]
@@ -643,7 +643,7 @@ def home():
 def check_all_shown():
     """Every example of the repository is on the page about them, which also runs it."""
     shown = set(re.findall(r"^```aion from=(\S+)$", (CONTENT / "examples.md").read_text(encoding="utf-8"), re.M))
-    for folder in ("examples", "examples/medium", "examples/low"):
+    for folder in ("examples", "examples/high", "examples/medium", "examples/low"):
         for path in (ROOT / folder).glob("*.aion"):
             if f"{folder}/{path.name}" not in shown:
                 raise Failure(f"{folder}/{path.name} is not in site/content/examples.md")

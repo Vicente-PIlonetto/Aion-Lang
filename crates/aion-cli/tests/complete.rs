@@ -359,7 +359,7 @@ fn offers_nothing_where_nothing_is_known() {
 
 #[test]
 fn survives_every_place_of_the_examples() {
-    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/high");
     let mut places = 0;
     for entry in fs::read_dir(&examples).unwrap() {
         let path = entry.unwrap().path();

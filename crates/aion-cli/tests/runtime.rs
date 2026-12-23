@@ -83,7 +83,7 @@ fn the_compiler_declares_the_runtime_as_it_is() {
     let clang = std::env::var_os("AION_CLANG").unwrap_or_else(|| "clang".into());
     let compiled = Command::new(clang)
         .args(["-S", "-emit-llvm", "-O0", "-DAION_RT_THREADS", "-o", "-"])
-        .arg(root.join("runtime/aion_rt.c"))
+        .arg(root.join("library/runtime/aion_rt.c"))
         .output()
         .unwrap();
     assert!(compiled.status.success());

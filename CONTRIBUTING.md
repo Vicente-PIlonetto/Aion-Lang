@@ -9,12 +9,12 @@ Bug reports, ideas and code are welcome, in English.
 
 ## Set up
 
-You need Rust 1.85, clang 15 or newer, Python 3 for the documentation, and Node.js for the VS Code extension.
+You need Rust 1.85, clang 18 or newer, Python 3 for the documentation, and Node.js for the VS Code extension.
 
     cargo build
     cargo run -- run examples/hello.aion
 
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains the stages of the compiler and links to the decisions behind them.
+[docs/architecture.md](docs/architecture.md) explains the stages of the compiler and links to the decisions behind them.
 
 ## Before a pull request
 
@@ -23,7 +23,7 @@ You need Rust 1.85, clang 15 or newer, Python 3 for the documentation, and Node.
     cargo test --workspace
     python3 site/build.py
 
-- Write a test that fails first. Most tests are whole programs in `crates/aion-cli/tests/cli.rs`, which are compiled,
+- Write a test that fails first. Most tests are whole programs in `crates/aion-cli/tests/cli`, which are compiled,
   run, and compared with what they should print. The compiler tests of each stage are in its crate.
 - Reject what is not implemented with a clear error. Do not add code that pretends to work.
 - Change the pages in `site/content` and the grammar in `docs/grammar` with the language.

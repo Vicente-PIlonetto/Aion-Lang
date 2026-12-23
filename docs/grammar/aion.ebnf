@@ -141,7 +141,7 @@ argument       = [ identifier, ":" ], expression ;
 (* The "." and "as" of a path or import must be on the same line as the token before
    them. So must a binary operator, the operator of an assignment, the "." and "(" of
    a call, the "." of a field, the "[" of an index and the value of a "return", but only outside parentheses and brackets. Inside them line
-   breaks are ignored. See docs/architecture/adr/0002-statement-termination.md.
+   breaks are ignored. See docs/decisions/0002-statement-termination.md.
 
    Limits: 256 levels of nesting and 1000 binary operators and
    fields per expression, and 128
@@ -251,11 +251,11 @@ escape         = "\", ( "n" | "r" | "t" | "0" | "\" | '"' | "'" | "{" | "}" )
 
 (* ---- Checked after parsing --------------------------------------------- *)
 
-(* - Modules follow docs/architecture/adr/0010-modules.md.
+(* - Modules follow docs/decisions/0010-modules.md.
    - A program needs a function named "main" without parameters. Its result is
      "void", written or not. In a high-level main file, statements outside functions
      take its place. In other high-level files, only assignments can be outside.
-   - Levels follow docs/architecture/adr/0013-levels.md. At the low level, a
+   - Levels follow docs/decisions/0013-levels.md. At the low level, a
      declaration needs its type.
    - The types are "i8", "i16", "i32", "i64" (or "int"), "i128", "u8", "u16", "u32",
      "u64" (or "uint"), "u128", "f32", "float" (or "f64"), "bool", "string" and, for results only, "void".
@@ -268,6 +268,6 @@ escape         = "\", ( "n" | "r" | "t" | "0" | "\" | '"' | "'" | "{" | "}" )
    - Maps follow 0024-maps.md in the directory below.
    - Calling a number type converts to it. See 0007-numeric-types.md in the directory
      below.
-   - Variables follow docs/architecture/adr/0004-variables-and-functions.md and
+   - Variables follow docs/decisions/0004-variables-and-functions.md and
      control flow follows 0005-control-flow.md and 0006-for-and-ranges.md in the
      same directory. *)

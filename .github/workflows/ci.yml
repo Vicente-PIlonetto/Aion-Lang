@@ -30,10 +30,10 @@ jobs:
       - run: cargo test --workspace --locked
       - name: Build the documentation and check its examples
         run: cargo build --locked && python3 site/build.py
-      - run: python3 scripts/test-branding.py
-      - run: python3 scripts/test-welcome.py
-      - run: shellcheck install.sh scripts/test-install.sh
-      - run: scripts/test-install.sh
+      - run: python3 scripts/test/branding.py
+      - run: python3 scripts/test/welcome.py
+      - run: shellcheck install.sh scripts/test/install.sh
+      - run: scripts/test/install.sh
       - name: Test and pack the VS Code extension
         run: |
           node --test editors/vscode/test/compiler.test.js
@@ -64,17 +64,16 @@ jobs:
 
   # The oldest clang that AION promises to work with.
   oldest-clang:
-    # Newer systems no longer have it.
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends clang-15
+      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends clang-18
       - run: cargo test -p aion-cli --locked
         env:
-          AION_CLANG: clang-15
+          AION_CLANG: clang-18
 
   # Starts the kernels of examples/kernel in QEMU.
   kernel:
@@ -85,8 +84,8 @@ jobs:
         with:
           persist-credentials: false
       - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends lld qemu-system-x86 qemu-system-arm
-      - run: shellcheck scripts/test-kernel.sh
-      - run: cargo build --locked && scripts/test-kernel.sh
+      - run: shellcheck scripts/test/kernel.sh
+      - run: cargo build --locked && scripts/test/kernel.sh
 
   # Not required yet: macOS support is still being established.
   macos:
@@ -98,8 +97,8 @@ jobs:
           persist-credentials: false
       - run: clang --version
       - run: cargo test --workspace --locked
-      - run: scripts/test-install.sh
-      - run: cargo build --locked && python3 scripts/test-welcome.py
+      - run: scripts/test/install.sh
+      - run: cargo build --locked && python3 scripts/test/welcome.py
       - name: Let macOS read the icons
         run: |
           for name in aion aion-file; do
@@ -118,14 +117,14 @@ jobs:
       - run: clang --version
       - run: cargo test --workspace --locked --no-fail-fast
       - name: Look at the welcome screen in a console
-        run: cargo build --locked; if ($?) { scripts/test-welcome.ps1 }
+        run: cargo build --locked; if ($?) { scripts/test/welcome.ps1 }
         shell: powershell
       - name: Type in a console
-        run: scripts/test-console.ps1
+        run: scripts/test/console.ps1
         shell: powershell
-      - run: scripts/test-install.ps1
+      - run: scripts/test/install.ps1
         shell: pwsh
       - name: Test the installer in Windows PowerShell 5.1
-        run: scripts/test-install.ps1
+        run: scripts/test/install.ps1
         shell: powershell
       - run: node --test editors/vscode/test/compiler.test.js

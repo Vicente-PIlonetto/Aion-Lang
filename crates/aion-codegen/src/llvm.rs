@@ -22,7 +22,7 @@ use aion_sema::hir::{
 use definitions::*;
 use types::*;
 
-/// Declarations of `runtime/aion_rt.c`.
+/// Declarations of `library/runtime/aion_rt.c`.
 const PRELUDE: &str = "\
 declare void @aion_rt_print_int(i64)
 declare void @aion_rt_print_uint(i64)
@@ -127,7 +127,7 @@ declare i32 @aion_rt_finish()
 ";
 
 /// Generates an LLVM module for a checked program. The module calls the
-/// functions defined in `runtime/aion_rt.c`.
+/// functions defined in `library/runtime/aion_rt.c`.
 ///
 /// `sources` must hold the file of each module; panic messages cite them.
 pub fn generate(program: &Program, sources: &[SourceFile], target: Target) -> String {

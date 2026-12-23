@@ -197,7 +197,8 @@
 
 - `let (a, b) = f()` outside functions works in medium-level files, and is a clear error in low-level ones. Both
   ended the compiler.
-- Programs compile again with clang 15 to 17, and on systems with an older glibc.
+- AION needs clang 18 or newer and refuses older ones, which place `i128` where C does not look for it.
+- Programs compile again on systems with an older glibc.
 - `bool` values reach the runtime as C expects them on every processor.
 - A function with large variables reports a stack overflow and no longer crashes.
 - `aion run` gives the whole code of a program on Windows.

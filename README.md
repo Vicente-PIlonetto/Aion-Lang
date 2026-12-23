@@ -23,7 +23,7 @@
   <a href="#quick-start">Quick start</a> ·
   <a href="#what-works-today">What works</a> ·
   <a href="#how-it-compiles">How it compiles</a> ·
-  <a href="docs/ROADMAP.md">Roadmap</a> ·
+  <a href="docs/roadmap.md">Roadmap</a> ·
   <a href="assets/branding/BRANDING.md">Branding</a> ·
   <a href="CONTRIBUTING.md">Contributing</a>
 </p>
@@ -52,7 +52,7 @@ work together in one program.
 
 ## Quick start
 
-You need Rust 1.85 and clang 15 or newer.
+You need Rust 1.85 and clang 18 or newer.
 
 ```bash
 git clone https://github.com/Vicente-PIlonetto/Aion-Lang.git
@@ -60,7 +60,7 @@ cd Aion-Lang
 ./install.sh                      # adds `aion` to your PATH
 
 # In a new terminal:
-aion run examples/primes.aion     # compile and run
+aion run examples/high/primes.aion     # compile and run
 aion build examples/hello.aion    # write build/hello
 aion check examples/hello.aion    # only report errors
 ```
@@ -113,9 +113,9 @@ The compiler is a Cargo workspace with no external crates and no `unsafe` code.
 | [Language guide](https://vicente-pilonetto.github.io/Aion-Lang/) | How to write AION, with tested examples |
 | [Practice](https://vicente-pilonetto.github.io/Aion-Lang/practice-basics-high.html) | Activities to learn it, with solutions |
 | [Examples](examples) | Programs to read and change |
-| [Architecture](docs/ARCHITECTURE.md) | The stages and the decisions behind them |
+| [Architecture](docs/architecture.md) | The stages and the decisions behind them |
 | [Grammar](docs/grammar/aion.ebnf) | The formal syntax |
-| [Roadmap](docs/ROADMAP.md) | From 0.1 to the first stable version and beyond |
+| [Roadmap](docs/roadmap.md) | From 0.1 to the first stable version and beyond |
 | [Changelog](CHANGELOG.md) | What changed |
 
 ## License

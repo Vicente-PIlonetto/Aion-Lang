@@ -15,17 +15,32 @@ use crate::{Error, Problem};
 
 /// The modules of the standard library, which are part of the compiler.
 pub const LIBRARY: [(&str, &str); 11] = [
-    ("std.builtins", include_str!("../../../std/builtins.aion")),
-    ("std.env", include_str!("../../../std/env.aion")),
-    ("std.io", include_str!("../../../std/io.aion")),
-    ("std.math", include_str!("../../../std/math.aion")),
-    ("std.memory", include_str!("../../../std/memory.aion")),
-    ("std.net", include_str!("../../../std/net.aion")),
-    ("std.path", include_str!("../../../std/path.aion")),
-    ("std.process", include_str!("../../../std/process.aion")),
-    ("std.random", include_str!("../../../std/random.aion")),
-    ("std.string", include_str!("../../../std/string.aion")),
-    ("std.time", include_str!("../../../std/time.aion")),
+    (
+        "std.builtins",
+        include_str!("../../../library/std/builtins.aion"),
+    ),
+    ("std.env", include_str!("../../../library/std/env.aion")),
+    ("std.io", include_str!("../../../library/std/io.aion")),
+    ("std.math", include_str!("../../../library/std/math.aion")),
+    (
+        "std.memory",
+        include_str!("../../../library/std/memory.aion"),
+    ),
+    ("std.net", include_str!("../../../library/std/net.aion")),
+    ("std.path", include_str!("../../../library/std/path.aion")),
+    (
+        "std.process",
+        include_str!("../../../library/std/process.aion"),
+    ),
+    (
+        "std.random",
+        include_str!("../../../library/std/random.aion"),
+    ),
+    (
+        "std.string",
+        include_str!("../../../library/std/string.aion"),
+    ),
+    ("std.time", include_str!("../../../library/std/time.aion")),
 ];
 
 /// Whether a path starts with `std`, the name of the standard library.

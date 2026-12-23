@@ -455,7 +455,7 @@ fn extreme_nesting_is_an_error_not_a_crash() {
 
 #[test]
 fn never_panics_on_damaged_input() {
-    let text = include_str!("../../../examples/expressions.aion");
+    let text = include_str!("../../../examples/high/expressions.aion");
     let tokens = aion_lexer::lex_at(text, Level::Medium).tokens;
     let (eof, rest) = tokens.split_last().unwrap();
     for i in 0..rest.len() {

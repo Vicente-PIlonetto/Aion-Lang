@@ -73,5 +73,5 @@ Checked at 16, 24, 32, 48, 64, 128 and 256 pixels on `#10141C` and on white:
   untouched.
 - The text versions are the same SVG files, sampled at 40 columns, or at 24 for the minimal
   emblem. `blocks` uses the half blocks of Unicode and `ascii` only ASCII.
-- `scripts/build-icons.py` makes the icons and the text versions from the SVG files. `scripts/test-branding.py`
+- `scripts/generate/icons.py` makes the icons and the text versions from the SVG files. `scripts/test/branding.py`
   checks the files, and runs in CI.

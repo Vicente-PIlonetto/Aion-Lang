@@ -1,0 +1,135 @@
+levelDefine: low
+
+import std.path.{folder, join}
+import std.string
+
+// The functions of `std.io`. They have no body because `library/runtime/aion_rt.c`
+// defines them, with the prefix `aion_rt_io_`. Document each change in
+// `site/content/std-io-*.md`, one page for each level.
+
+// Waits for a line from the keyboard and returns it without its line break.
+public fn string read_line() throws;
+
+// Writes a question, without ending the line, and waits for the answer.
+public fn string input(prompt: string = "") throws;
+
+// Returns the text of a file.
+public fn string read_file(path: string) throws;
+
+// Returns the lines of a file without their line breaks.
+public fn list[string] read_lines(path: string) throws;
+
+// Creates a file with a text, or replaces what the file held.
+public fn write_file(path: string, text: string) throws;
+
+// Adds text to the end of a file, which is created if it does not exist.
+public fn append_file(path: string, text: string) throws;
+
+// Deletes a file. It does not go to the trash.
+public fn delete_file(path: string) throws;
+
+// Returns the names of the files and folders in a folder, in order.
+public fn list[string] list_folder(path: string) throws;
+
+// What a path leads to: 0 for nothing, 1 for a file, 2 for a folder and 3 for anything else.
+fn i64 kind(path: string);
+
+// Whether a path is itself a link to another place.
+fn bool is_link(path: string);
+
+// Whether there is something with this path. A link that leads to nothing is not.
+public fn bool exists(path: string) { return kind(path) != 0; }
+
+public fn bool is_file(path: string) { return kind(path) == 1; }
+
+public fn bool is_folder(path: string) { return kind(path) == 2; }
+
+// How many bytes a file has.
+public fn i64 file_size(path: string) throws;
+
+// When a file or folder last changed, as `now` of `std.time` gives it.
+public fn f64 modified(path: string) throws;
+
+fn make_folder(path: string) throws;
+
+// Creates a folder, and those around it that are missing. Nothing happens if it is there.
+public fn create_folder(path: string) throws {
+    if is_folder(path) { return; }
+    let around: string = folder(path);
+    if around != "" && around != path && !exists(around) { create_folder(around); }
+    make_folder(path);
+}
+
+fn remove_folder(path: string) throws;
+
+// Deletes a link and not what it leads to.
+fn remove_link(path: string) throws;
+
+// Deletes a folder that is empty, or with `everything` also what is in it. Of a link, only the
+// link itself is deleted.
+public fn delete_folder(path: string, everything: bool = false) throws {
+    if everything && is_link(path) {
+        remove_link(path);
+        return;
+    }
+    if everything && is_folder(path) {
+        for name in list_folder(path) {
+            let inner: string = join(path, name);
+            if is_link(inner) { remove_link(inner); }
+            else if is_folder(inner) { delete_folder(inner, true); }
+            else { delete_file(inner); }
+        }
+    }
+    remove_folder(path);
+}
+
+// Gives a file or folder another name or place on the same disk. It replaces a file there.
+public fn rename(from: string, to: string) throws;
+
+// Copies the bytes of a file, and replaces the other if it is there.
+public fn copy_file(from: string, to: string) throws;
+
+// The paths of all files in a folder and in the folders inside, which start with `path`. A link
+// counts as a file.
+public fn list[string] walk(path: string) throws {
+    var found: list[string] = [];
+    for name in list_folder(path) {
+        let inner: string = join(path, name);
+        if is_folder(inner) && !is_link(inner) { found += walk(inner); } else { found.append(inner); }
+    }
+    return found;
+}
+
+// The folder where paths that are not absolute start.
+public fn string current_folder() throws;
+
+// A file to read or write piece by piece, in memory of the program. Only the low level can
+// make the views that `read` and `write` take. Copies of a `File` are the same open file.
+public struct File {
+    id: i64,
+}
+
+// What is typed, or sent to the program.
+public fn File stdin();
+
+// Where `print` writes.
+public fn File stdout();
+
+// Opens a file to read it from its start.
+public fn File open(path: string) throws;
+
+// Creates a file to write it, or empties the one there.
+public fn File create(path: string) throws;
+
+// Opens a file to write after its end. It is created if it does not exist.
+public fn File append(path: string) throws;
+
+// Reads the next bytes into a view and returns how many, which can be fewer than fit. Zero
+// means that the file ended.
+public fn i64 read(from: File, into: []u8) throws;
+
+// Writes all bytes of a view. They may reach the disk only when the file is closed.
+public fn write(to: File, bytes: []u8) throws;
+
+// Closes a file, which cannot be used anymore.
+public fn close(opened: File) throws;
