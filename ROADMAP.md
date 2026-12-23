@@ -34,8 +34,8 @@ objects, 0.5 for memory and 0.6 for systems.
 - **Systems**, at the low level: programs without an operating system for x86-64 and 64-bit ARM,
   with `asm` and access to devices. Small kernels start in QEMU.
 - **Objects**, at all levels: classes with constructors, destructors, private and protected members
-  and abstract methods, interfaces, generics with bounds, `any`, tuples, and `T?` for what can be
-  `null`. A collector frees objects that lead back to themselves.
+  and abstract methods, interfaces, generics with bounds, `any`, tuples, and `Node?` for an
+  object or `null`. A collector frees objects that lead back to themselves.
 - **Library**: `std.io` for the keyboard and files, `std.string` for text, and `std.env` for the
   arguments of a program.
 - **Tools**: `aion build`, `run` and `check`, installers, a VS Code extension, and this
