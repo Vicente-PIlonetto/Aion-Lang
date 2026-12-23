@@ -14,12 +14,15 @@ use aion_sema::Module;
 use crate::{Error, Problem};
 
 /// The modules of the standard library, which are part of the compiler.
-pub const LIBRARY: [(&str, &str); 8] = [
+pub const LIBRARY: [(&str, &str); 11] = [
     ("std.builtins", include_str!("../../../std/builtins.aion")),
     ("std.env", include_str!("../../../std/env.aion")),
     ("std.io", include_str!("../../../std/io.aion")),
     ("std.math", include_str!("../../../std/math.aion")),
     ("std.memory", include_str!("../../../std/memory.aion")),
+    ("std.net", include_str!("../../../std/net.aion")),
+    ("std.path", include_str!("../../../std/path.aion")),
+    ("std.process", include_str!("../../../std/process.aion")),
     ("std.random", include_str!("../../../std/random.aion")),
     ("std.string", include_str!("../../../std/string.aion")),
     ("std.time", include_str!("../../../std/time.aion")),

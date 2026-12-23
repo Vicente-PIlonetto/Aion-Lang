@@ -2436,8 +2436,8 @@ fn the_name_std_belongs_to_the_library() {
         stderr(&out).lines().next().unwrap().to_string()
     };
     assert_eq!(
-        error(&[("a.aion", "import std.net\n")]),
-        "error: the standard library has no module `std.net`"
+        error(&[("a.aion", "import std.nothing\n")]),
+        "error: the standard library has no module `std.nothing`"
     );
     assert_eq!(
         error(&[("a.aion", "import std\n"), ("std.aion", "")]),
@@ -8654,4 +8654,447 @@ println(await a != await b, await c == await d)
 ";
     let out = with_files("random_threads", &[("t.aion", text)], &["run", "t.aion"]);
     assert_eq!(stdout(&out), "true true\n", "{}", stderr(&out));
+}
+
+#[test]
+fn std_path_takes_paths_apart() {
+    let high = "import std.path
+for text in ['a/b/song.tar.gz', 'song', '/', '/song.mp3', 'a/b/', '.hidden', 'a/.', '', 'a//b', 'x.']:
+    println([path.name(text), path.folder(text), path.stem(text), path.extension(text)])
+println(path.join('a', 'b'), path.join('a/', 'b'), path.join('', 'b'), path.join('a', ''), path.join('a', '/b'))
+println(path.is_absolute('//a/b'), path.is_absolute('a'), path.is_absolute(path.absolute('a')), path.name(path.absolute('a/b')))
+";
+    let expected = r#"["song.tar.gz", "a/b", "song.tar", "gz"]
+["song", "", "song", ""]
+["", "/", "", ""]
+["song.mp3", "/", "song", "mp3"]
+["b", "a", "b", ""]
+[".hidden", "", ".hidden", ""]
+[".", "a", ".", ""]
+["", "", "", ""]
+["b", "a", "b", ""]
+["x.", "", "x", ""]
+a/b a/b b a /b
+true false true b
+"#;
+    assert_levels(
+        "std_path",
+        [
+            ("high", high, expected),
+            (
+                "medium",
+                "import std.path\nfn main() { println(path.extension(\"a/b.txt\")) }\n",
+                "txt\n",
+            ),
+            (
+                "low",
+                "import std.path\nfn main() { println(path.join(\"a\", \"b.txt\")); }\n",
+                "a/b.txt\n",
+            ),
+        ],
+    );
+}
+
+#[test]
+fn std_io_works_with_folders() {
+    let high = "import std.io
+import std.time
+io.create_folder('music/rock/old')
+io.create_folder('music/rock')
+io.write_file('music/rock/song.txt', 'la la')
+io.write_file('music/list.txt', 'one')
+println(io.exists('music'), io.is_folder('music'), io.is_file('music'), io.exists('none'), io.is_file('music/list.txt'))
+println(io.file_size('music/rock/song.txt'), time.now() - io.modified('music/list.txt') < 60)
+println(io.walk('music'), io.list_folder('music'))
+io.copy_file('music/rock/song.txt', 'music/copy.txt')
+io.rename('music/copy.txt', 'music/list.txt')
+println(io.read_file('music/list.txt'), io.exists('music/copy.txt'))
+io.rename('music/rock', 'music/pop')
+println(io.walk('music'), len(io.current_folder()) > 0)
+for attempt in range(8):
+    try:
+        if attempt == 0: io.delete_folder('music')
+        elif attempt == 1: io.file_size('none')
+        elif attempt == 2: io.copy_file('music/list.txt', 'music/../music/list.txt')
+        elif attempt == 3: io.create_folder('music/list.txt/deep')
+        elif attempt == 4: io.rename('none', 'other')
+        elif attempt == 5: io.copy_file('music/pop', 'other')
+        elif attempt == 6: io.create_folder('music/list.txt')
+        else: io.delete_folder('music/list.txt', true)
+        println('no error', attempt)
+    except error: println(str(error).split(': ')[0])
+println(io.read_file('music/list.txt'))
+io.delete_folder('music', true)
+println(io.exists('music'))
+";
+    let expected = "true true false false true\n5 true\n\
+                    [\"music/list.txt\", \"music/rock/song.txt\"] [\"list.txt\", \"rock\"]\n\
+                    la la false\n[\"music/list.txt\", \"music/pop/song.txt\"] true\n\
+                    cannot delete \"music\"\ncannot read \"none\"\n\
+                    cannot copy \"music/list.txt\"\ncannot create \"music/list.txt/deep\"\n\
+                    cannot rename \"none\"\ncannot copy \"music/pop\"\n\
+                    cannot create \"music/list.txt\"\ncannot delete \"music/list.txt\"\n\
+                    la la\nfalse\n";
+    assert_levels(
+        "std_io_folders",
+        [
+            ("high", high, expected),
+            (
+                "medium",
+                "import std.io
+fn main() throws {
+    io.create_folder(\"a/b\")
+    println(io.is_folder(\"a/b\"))
+    io.delete_folder(\"a\", true)
+    println(io.exists(\"a\"))
+}
+",
+                "true\nfalse\n",
+            ),
+            (
+                "low",
+                "import std.io
+fn main() throws {
+    io.write_file(\"a.txt\", \"four\");
+    let size: i64 = io.file_size(\"a.txt\");
+    println(size);
+}
+",
+                "4\n",
+            ),
+        ],
+    );
+}
+
+/// Deleting a folder deletes the links in it, and never what they lead to.
+#[cfg(unix)]
+#[test]
+fn deleting_a_folder_leaves_what_its_links_lead_to() {
+    let dir = workdir("delete_links");
+    fs::create_dir_all(dir.join("kept/inner")).unwrap();
+    fs::write(dir.join("kept/inner/file.txt"), "kept").unwrap();
+    fs::create_dir_all(dir.join("gone")).unwrap();
+    std::os::unix::fs::symlink("../kept", dir.join("gone/link")).unwrap();
+    std::os::unix::fs::symlink("nowhere", dir.join("gone/broken")).unwrap();
+    std::os::unix::fs::symlink("kept", dir.join("outer")).unwrap();
+    let text = "import std.io
+println(io.walk('gone'))
+io.delete_folder('gone', true)
+io.delete_folder('outer', true)
+println(io.exists('gone'), io.exists('outer'), io.read_file('kept/inner/file.txt'))
+";
+    fs::write(dir.join("t.aion"), text).unwrap();
+    let out = aion(&dir, &["run", "t.aion"]);
+    let expected = "[\"gone/broken\", \"gone/link\"]\nfalse false kept\n";
+    assert_eq!(stdout(&out), expected, "{}", stderr(&out));
+}
+
+#[test]
+fn std_env_reads_variables() {
+    let dir = workdir("env_get");
+    let text = "import std.env
+println(env.get('AION_TEST_A'), env.get('AION_TEST_B', 'other'), env.has('AION_TEST_A'), env.has('AION_TEST_B'))
+println('[' + env.get('AION_TEST_EMPTY', 'other') + ']')
+";
+    fs::write(dir.join("t.aion"), text).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_aion"))
+        .args(["run", "t.aion"])
+        .current_dir(&dir)
+        .env("AION_TEST_A", "olá")
+        .env_remove("AION_TEST_B")
+        .output()
+        .unwrap();
+    assert_eq!(
+        stdout(&out),
+        "olá other true false\n[other]\n",
+        "{}",
+        stderr(&out)
+    );
+}
+
+/// A program that does what its arguments tell, for others to start.
+const HELPER: &str = "import std.env
+import std.io
+import std.process
+args = env.args()
+if args[0] == 'args': println(args[1:])
+elif args[0] == 'echo': println('got ' + io.read_line() + '!')
+elif args[0] == 'fail':
+    print('partly')
+    process.exit(int(args[1]))
+elif args[0] == 'crash': println([1][5])
+elif args[0] == 'much':
+    for i in range(200000): println('a line of text')
+elif args[0] == 'folder': println(io.list_folder('.'))
+elif args[0] == 'forever':
+    while true: pass
+";
+
+#[test]
+fn std_process_runs_programs() {
+    let dir = workdir("std_process");
+    fs::write(dir.join("helper.aion"), HELPER).unwrap();
+    let built = aion(&dir, &["build", "helper.aion", "-o", "helper.exe"]);
+    assert!(built.status.success(), "{}", stderr(&built));
+    fs::create_dir(dir.join("inside")).unwrap();
+    fs::write(dir.join("inside/only.txt"), "").unwrap();
+    let text = r#"import std.process
+import std.path
+helper = path.absolute('helper.exe')
+strange = ['', 'a b', '"quoted"', 'back\\', 'a\\"b c\\\\', '$HOME', '%PATH%', '*', 'olá', '&& echo no']
+found = process.run(helper, ['args'] + strange)
+println(found.output == str(strange) + '\n', found.code, found.ok())
+println(process.run(helper, ['echo'], 'hello\n'))
+println(process.run(helper, ['fail', '7']))
+crash = process.run(helper, ['crash'])
+println(crash.code, crash.ok(), crash.errors.starts_with('panic: '), crash.output == '')
+println(len(process.run(helper, ['much'], 'x').output))
+println(process.run(helper, ['folder'], '', 'inside').output.trim())
+try: process.run('no-such-program-here', [])
+except error: println(str(error).split(': ')[0])
+try: process.run('some.BAT', ['x'])
+except error: println(error)
+child = process.start(helper, ['args', 'from a child'])
+println(child.wait(), child.wait(), child.is_running())
+busy = process.start(helper, ['forever'])
+println(busy.is_running())
+busy.stop()
+println(busy.wait() != 0, busy.is_running())
+busy.stop()
+println(process.id() > 0)
+print('the end')
+process.exit(3)
+"#;
+    fs::write(dir.join("t.aion"), text).unwrap();
+    let out = aion(&dir, &["run", "t.aion"]);
+    let script = if cfg!(windows) {
+        "scripts of `cmd` do not take arguments safely; start `cmd` with them"
+    } else {
+        "No such file or directory"
+    };
+    let expected = format!(
+        "true 0 true\n\
+        Output(code: 0, output: \"got hello!\\n\", errors: \"\")\n\
+        Output(code: 7, output: \"partly\", errors: \"\")\n\
+        101 false true true\n3000000\n[\"only.txt\"]\n\
+        cannot start \"no-such-program-here\"\n\
+        cannot start \"some.BAT\": {script}\n\
+        [\"from a child\"]\n0 0 false\ntrue\ntrue false\ntrue\nthe end"
+    );
+    assert_eq!(stdout(&out), expected, "{}", stderr(&out));
+    assert_eq!(out.status.code(), Some(3));
+}
+
+#[test]
+fn programs_run_from_many_threads() {
+    let dir = workdir("process_threads");
+    fs::write(dir.join("helper.aion"), HELPER).unwrap();
+    let built = aion(&dir, &["build", "helper.aion", "-o", "helper.exe"]);
+    assert!(built.status.success(), "{}", stderr(&built));
+    let text = "import std.process
+import std.path
+fn ask(helper, n):
+    return process.run(helper, ['echo'], str(n)).output.trim()
+helper = path.absolute('helper.exe')
+tasks = [async ask(helper, n) for n in range(12)]
+println([await task for task in tasks] == ['got ' + str(n) + '!' for n in range(12)])
+";
+    fs::write(dir.join("t.aion"), text).unwrap();
+    let out = aion(&dir, &["run", "t.aion"]);
+    assert_eq!(stdout(&out), "true\n", "{}", stderr(&out));
+}
+
+#[test]
+fn std_net_connects_programs() {
+    let high = "import std.net
+fn answer(client):
+    while true:
+        try: line = client.read_line()
+        except error: break
+        client.send('you said ' + line + '\\n')
+    client.close()
+fn serve(server, count):
+    tasks = []
+    for i in range(count): tasks.append(async answer(server.accept()))
+    for task in tasks: await task
+fn talk(port, name):
+    connection = net.connect('localhost', port)
+    connection.send(name + '\\r\\nsecond ' + name + '\\nrest')
+    first = connection.read_line()
+    connection.finish()
+    return first + '|' + connection.read_all()
+server = net.listen(0)
+port = server.port()
+serving = async serve(server, 5)
+tasks = [async talk(port, 'olá ' + str(n)) for n in range(5)]
+for task in tasks: println((await task).replace('\\n', '/'))
+await serving
+println(port > 0, server.address() == '127.0.0.1:' + str(port))
+server.close()
+try: net.connect('127.0.0.1', port)
+except error: println(str(error).split(': ')[0] == 'cannot connect to \"127.0.0.1:' + str(port) + '\"')
+";
+    let expected = "you said olá 0|you said second olá 0/you said rest/\n\
+                    you said olá 1|you said second olá 1/you said rest/\n\
+                    you said olá 2|you said second olá 2/you said rest/\n\
+                    you said olá 3|you said second olá 3/you said rest/\n\
+                    you said olá 4|you said second olá 4/you said rest/\n\
+                    true true\ntrue\n";
+    assert_levels(
+        "std_net",
+        [
+            ("high", high, expected),
+            (
+                "medium",
+                "import std.net
+import std.string
+fn void greet(server: net.Server) throws {
+    let client = server.accept()
+    client.send(\"hi\\n\")
+    client.close()
+}
+fn main() throws {
+    let server = net.listen(0)
+    let task = async greet(server)
+    let connection = net.connect(\"127.0.0.1\", server.port())
+    println(connection.read_line())
+    await task
+    connection.close()
+}
+",
+                "hi\n",
+            ),
+            (
+                "low",
+                "import std.net
+fn void send(server: net.Server) throws {
+    let client: net.Connection = server.accept();
+    var bytes: [u8; 4] = [0, 255, 10, 7];
+    unsafe { client.write(bytes[..]); }
+    client.close();
+}
+fn main() throws {
+    let server: net.Server = net.listen(0);
+    let task: Task[void] = async send(server);
+    let connection: net.Connection = net.connect(\"127.0.0.1\", server.port());
+    var bytes: [u8; 16] = [0; 16];
+    var total: i64 = 0;
+    while true {
+        var count: i64 = 0;
+        unsafe { count = connection.read(bytes[total..]); }
+        if count == 0 { break; }
+        total += count;
+    }
+    println(\"{total} {bytes[1]} {bytes[3]}\");
+    await task;
+}
+",
+                "4 255 7\n",
+            ),
+        ],
+    );
+}
+
+#[test]
+fn connections_fail_and_end_clearly() {
+    let text = "levelDefine: high
+import std.net
+import std.time
+fn wait_for(server): return server.accept()
+fn read(connection): return connection.read_line()
+fn attempt(what, server, connection):
+    if what == 0: net.connect('127.0.0.1', 70000)
+    elif what == 1: net.connect('no-such-host.invalid', 80)
+    elif what == 2: connection.read_line()
+    elif what == 3: connection.send('x')
+    elif what == 4: net.listen(server.port())
+    else: server.accept()
+server = net.listen(0)
+connection = net.connect('127.0.0.1', server.port())
+other = server.accept()
+connection.limit(0.05)
+start = time.monotonic()
+for what in range(3):
+    try: attempt(what, server, connection)
+    except error: println(str(error).replace(str(server.port()), 'PORT').split(': ')[0] if what != 2 else error)
+println(time.monotonic() - start >= 0.05)
+connection.limit(0)
+reading = async read(connection)
+time.sleep(0.05)
+connection.close()
+connection.close()
+try: await reading
+except error: println(error)
+try: attempt(3, server, connection)
+except error: println(error)
+try: attempt(4, server, connection)
+except error: println(str(error).replace(str(server.port()), 'PORT').split(': ')[0])
+try: println('[' + other.read_all() + ']')
+except error: println(error)
+waiting = async wait_for(server)
+time.sleep(0.05)
+server.close()
+try: await waiting
+except error: println(error)
+try: attempt(5, server, connection)
+except error: println(error)
+";
+    let out = with_files("net_fails", &[("t.aion", text)], &["run", "t.aion"]);
+    let expected = "a port is a number from 1 to 65535, not 70000\n\
+                    cannot connect to \"no-such-host.invalid:80\"\n\
+                    nothing arrived in the time that the connection waits\ntrue\n\
+                    the connection is closed\nthe connection is closed\n\
+                    cannot listen at \"127.0.0.1:PORT\"\n[]\n\
+                    the server is closed\nthe server is closed\n";
+    assert_eq!(stdout(&out), expected, "{}", stderr(&out));
+}
+
+/// Both sides send more than the system keeps, so that each has to wait for the other.
+#[test]
+fn large_texts_cross_a_connection() {
+    let text = "levelDefine: high
+import std.net
+fn serve(server):
+    client = server.accept()
+    text = client.read_all()
+    client.send(text)
+    client.close()
+    return len(text)
+server = net.listen(0)
+task = async serve(server)
+connection = net.connect('127.0.0.1', server.port())
+text = 'água ' * 1000000
+connection.send(text)
+connection.finish()
+println(connection.read_all() == text, await task)
+small = async serve(server)
+connection = net.connect('127.0.0.1', server.port())
+connection.send('x' * 2000000)
+try: connection.finish()
+except error: println(error)
+println(await small)
+try: println(len(connection.read_line()))
+except error: println(error)
+";
+    let out = with_files("net_large", &[("t.aion", text)], &["run", "t.aion"]);
+    let expected = "true 5000000\n2000000\n\
+                    a line has more than 1048576 bytes\n";
+    assert_eq!(stdout(&out), expected, "{}", stderr(&out));
+}
+
+/// What the program does not use of the library stays out of it. On macOS, the parts of a file
+/// are so large that small programs have the same size.
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn executables_have_only_the_parts_they_use() {
+    let dir = workdir("small_programs");
+    let size = |name: &str, text: &str| {
+        fs::write(dir.join("t.aion"), text).unwrap();
+        let built = aion(&dir, &["build", "t.aion", "-o", name]);
+        assert!(built.status.success(), "{}", stderr(&built));
+        fs::metadata(dir.join(name)).unwrap().len()
+    };
+    let plain = size("plain", "println('hi')");
+    let network = size("network", "import std.net\nnet.connect('localhost', 1)");
+    assert!(plain + 4000 < network, "{plain} and {network}");
 }

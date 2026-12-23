@@ -1,0 +1,70 @@
+levelDefine: low
+
+import std.string
+
+// The functions of `std.process`. Those without a body are defined by the runtime, with the
+// prefix `aion_rt_process_`. Document each change in `site/content/std-process-*.md`, one page for
+// each level.
+//
+// The arguments of a program reach it as they are. No shell reads them, so nothing in them can
+// start another program.
+
+// What a program that ended left behind.
+public struct Output {
+    // 0 if all went well. If a signal ended the program, 128 and the number of the signal.
+    public code: i64,
+    public output: string,
+    public errors: string,
+
+    public fn bool ok(self) { return self.code == 0; }
+}
+
+fn i64 begin(program: string, args: list[string], input: string, folder: string, is_kept: bool) throws;
+
+fn i64 await_end(id: i64) throws;
+
+fn bool is_alive(id: i64) throws;
+
+fn end(id: i64) throws;
+
+// What the program wrote, 1 for its output and 2 for its errors. It can only be taken once.
+fn string take(id: i64, stream: i64) throws;
+
+// Forgets a program whose output was taken.
+fn forget(id: i64);
+
+// Runs a program until it ends. It reads `input` and starts in `folder`, or in that of this
+// program if it is empty.
+public fn Output run(
+    program: string, args: list[string], input: string = "", folder: string = "",
+) throws {
+    let id: i64 = begin(program, args, input, folder, true);
+    defer forget(id);
+    let code: i64 = await_end(id);
+    return Output(code: code, output: take(id, 1), errors: take(id, 2));
+}
+
+// A program that runs beside this one. Copies are the same program.
+public struct Process {
+    id: i64,
+
+    // Waits until it ends and returns its code, as in `Output`.
+    public fn i64 wait(self) throws { return await_end(self.id); }
+
+    public fn bool is_running(self) throws { return is_alive(self.id); }
+
+    // Ends it at once, without letting it finish anything. Nothing happens if it ended before.
+    public fn stop(self) throws { end(self.id); }
+}
+
+// Starts a program that shares the keyboard and the screen with this one, and goes on.
+public fn Process start(program: string, args: list[string], folder: string = "") throws {
+    return Process(id: begin(program, args, "", folder, false));
+}
+
+// Ends this program with a code from 0 to 255, where 0 means that all went well. No `drop` and no
+// `finally` runs.
+public fn exit(code: i64 = 0);
+
+// The number that the system gave to this program.
+public fn i64 id();

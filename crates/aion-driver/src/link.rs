@@ -148,6 +148,13 @@ pub fn link(
     if target != Target::Host {
         return finish(command, &clang, output);
     }
+    // Leaves out the functions of the runtime that the program does not use.
+    command.args(["-ffunction-sections", "-fdata-sections"]);
+    if cfg!(target_os = "macos") {
+        command.arg("-Wl,-dead_strip");
+    } else if !cfg!(windows) {
+        command.arg("-Wl,--gc-sections");
+    }
     if kind == Kind::Library {
         command.arg("-shared");
         if !cfg!(windows) {

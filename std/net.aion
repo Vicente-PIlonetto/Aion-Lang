@@ -1,0 +1,103 @@
+levelDefine: low
+
+import std.string
+
+// The functions of `std.net`, which connects programs with TCP. Those without a body are defined
+// by the runtime, with the prefix `aion_rt_net_`. Document each change in
+// `site/content/std-net-*.md`, one page for each level.
+//
+// What is sent can be read by others on the way: nothing here is encrypted.
+
+fn i64 open(host: string, port: i64, seconds: f64) throws;
+
+fn i64 begin(host: string, port: i64) throws;
+
+fn i64 next(id: i64) throws;
+
+fn i64 port_of(id: i64) throws;
+
+fn string address_of(id: i64, is_other: bool) throws;
+
+fn set_limit(id: i64, seconds: f64) throws;
+
+fn send_text(id: i64, text: string) throws;
+
+fn string line(id: i64) throws;
+
+fn string rest(id: i64, most: i64) throws;
+
+fn i64 read_bytes(id: i64, into: []u8) throws;
+
+fn write_bytes(id: i64, bytes: []u8) throws;
+
+fn end_sending(id: i64) throws;
+
+fn end(id: i64);
+
+// One end of a connection. Copies are the same connection, which other threads can use too.
+public struct Connection {
+    id: i64,
+
+    // Sends a text, and waits while the other side does not take it.
+    public fn send(self, text: string) throws { send_text(self.id, text); }
+
+    // Waits for a line and returns it without its line break. Fails if the other side ended.
+    public fn string read_line(self) throws { return line(self.id); }
+
+    // Waits until the other side ends and returns all that it sent. Fails if it is more than
+    // `most` bytes.
+    public fn string read_all(self, most: i64 = 67108864) throws { return rest(self.id, most); }
+
+    // Reads the next bytes into a view and returns how many. Zero means that the other side ended.
+    public fn i64 read(self, into: []u8) throws { return read_bytes(self.id, into); }
+
+    // Sends all bytes of a view.
+    public fn write(self, bytes: []u8) throws { write_bytes(self.id, bytes); }
+
+    // Tells the other side that nothing more comes. This one can still read.
+    public fn finish(self) throws { end_sending(self.id); }
+
+    // How many seconds a call waits for the other side before it fails. 0 is without end, as at
+    // the start.
+    public fn limit(self, seconds: f64) throws { set_limit(self.id, seconds); }
+
+    // The address and port of the other side.
+    public fn string address(self) throws { return address_of(self.id, true); }
+
+    // Ends the connection. Calls that wait in other threads fail. Nothing happens the second time.
+    public fn close(self) { end(self.id); }
+}
+
+// Waits for others to connect.
+public struct Server {
+    id: i64,
+
+    // Waits for the next connection.
+    public fn Connection accept(self) throws { return Connection(id: next(self.id)); }
+
+    // The port, which the system chose if it was 0.
+    public fn i64 port(self) throws { return port_of(self.id); }
+
+    public fn string address(self) throws { return address_of(self.id, false); }
+
+    // Stops waiting. Connections that were accepted stay.
+    public fn close(self) { end(self.id); }
+}
+
+fn check_port(port: i64, least: i64) throws {
+    if port < least || port > 65535 { throw "a port is a number from {least} to 65535, not {port}"; }
+}
+
+// Connects to a program that listens, here or on another computer, and waits at most so many
+// seconds for it.
+public fn Connection connect(host: string, port: i64, seconds: f64 = 30.0) throws {
+    check_port(port, 1);
+    return Connection(id: open(host, port, seconds));
+}
+
+// Lets others connect to a port, or to one that the system chooses if it is 0. Only programs of
+// this computer can, unless `host` is `0.0.0.0` or one of its other addresses.
+public fn Server listen(port: i64, host: string = "127.0.0.1") throws {
+    check_port(port, 0);
+    return Server(id: begin(host, port));
+}

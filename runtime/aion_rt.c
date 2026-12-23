@@ -24,14 +24,29 @@
 #endif
 #include <corecrt_startup.h>
 #include <fcntl.h>
+#include <direct.h>
 #include <io.h>
+#include <sys/stat.h>
+#include <winsock2.h>
+#include <ws2tcpip.h>
 #include <windows.h>
 /* After it, as it needs its types. */
 #include <bcrypt.h>
 #pragma comment(lib, "bcrypt")
+#pragma comment(lib, "ws2_32")
 #else
 #include <dirent.h>
+#include <fcntl.h>
+#include <netdb.h>
+#include <netinet/in.h>
+#include <netinet/tcp.h>
+#include <poll.h>
+#include <signal.h>
+#include <spawn.h>
 #include <sys/resource.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
 #ifdef __APPLE__
 #include <sys/random.h>
 #endif
@@ -2246,6 +2261,10 @@ static FILE *open_file(AionString *path, const char *mode, const char **reason) 
     FILE *file = _wfopen(name, wide_mode);
 #else
     FILE *file = fopen(name, mode);
+    if (file != NULL) {
+        /* Programs that this one starts have nothing to do with it. */
+        (void)fcntl(fileno(file), F_SETFD, FD_CLOEXEC);
+    }
 #endif
     if (file == NULL) {
         *reason = strerror(errno);
@@ -2700,6 +2719,1540 @@ AionList *aion_rt_io_list_folder(AionString *path) {
     }
     aion_rt_string_release(path);
     return names;
+}
+
+/* The rest of `std.io`: folders, and what is known about files. */
+
+#ifdef _WIN32
+typedef struct _stat64 FileStatus;
+
+/* The reason why a function of Windows failed, in the words of the C library. */
+static const char *system_reason(void) {
+    switch (GetLastError()) {
+    case ERROR_FILE_NOT_FOUND:
+    case ERROR_PATH_NOT_FOUND:
+    case ERROR_INVALID_NAME:
+    case ERROR_DIRECTORY:
+        return strerror(ENOENT);
+    case ERROR_ACCESS_DENIED:
+    case ERROR_SHARING_VIOLATION:
+        return strerror(EACCES);
+    case ERROR_FILE_EXISTS:
+    case ERROR_ALREADY_EXISTS:
+        return strerror(EEXIST);
+    case ERROR_NOT_SAME_DEVICE:
+        return strerror(EXDEV);
+    case ERROR_BAD_EXE_FORMAT:
+        return strerror(ENOEXEC);
+    case ERROR_DISK_FULL:
+        return strerror(ENOSPC);
+    case ERROR_NOT_ENOUGH_MEMORY:
+        return strerror(ENOMEM);
+    default:
+        return strerror(EIO);
+    }
+}
+
+static int read_status(const PathCharacter *name, FileStatus *status) {
+    return _wstat64(name, status);
+}
+#define IS_FOLDER(status) (((status).st_mode & _S_IFMT) == _S_IFDIR)
+#define IS_FILE(status) (((status).st_mode & _S_IFMT) == _S_IFREG)
+#else
+typedef struct stat FileStatus;
+
+static int read_status(const PathCharacter *name, FileStatus *status) {
+    return stat(name, status);
+}
+#define IS_FOLDER(status) S_ISDIR((status).st_mode)
+#define IS_FILE(status) S_ISREG((status).st_mode)
+#endif
+
+/* What a path leads to. Takes it over if that fails, with the reason. */
+static _Bool status_of(AionString *path, FileStatus *status) {
+    const char *reason = NULL;
+    PathCharacter *name = system_path(path, "", &reason);
+    if (name != NULL && read_status(name, status) != 0) {
+        reason = strerror(errno);
+    }
+    free(name);
+    if (reason != NULL) {
+        fail_with_file("cannot read ", path, reason);
+        return 0;
+    }
+    return 1;
+}
+
+int64_t aion_rt_io_kind(AionString *path) {
+    const char *reason;
+    FileStatus status;
+    int64_t kind = 0;
+    PathCharacter *name = system_path(path, "", &reason);
+    if (name != NULL && read_status(name, &status) == 0) {
+        kind = IS_FILE(status) ? 1 : IS_FOLDER(status) ? 2 : 3;
+    }
+    free(name);
+    aion_rt_string_release(path);
+    return kind;
+}
+
+_Bool aion_rt_io_is_link(AionString *path) {
+    const char *reason;
+    _Bool is_link = 0;
+    PathCharacter *name = system_path(path, "", &reason);
+    if (name != NULL) {
+#ifdef _WIN32
+        /* Also a folder that stands for another, which Windows calls a junction. */
+        DWORD attributes = GetFileAttributesW(name);
+        is_link = attributes != INVALID_FILE_ATTRIBUTES &&
+                  (attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
+#else
+        struct stat status;
+        is_link = lstat(name, &status) == 0 && S_ISLNK(status.st_mode);
+#endif
+    }
+    free(name);
+    aion_rt_string_release(path);
+    return is_link;
+}
+
+int64_t aion_rt_io_file_size(AionString *path) {
+    FileStatus status;
+    if (!status_of(path, &status)) {
+        return 0;
+    }
+    if (!IS_FILE(status)) {
+        fail_with_file("cannot read ", path, "it is not a file");
+        return 0;
+    }
+    aion_rt_string_release(path);
+    return (int64_t)status.st_size;
+}
+
+double aion_rt_io_modified(AionString *path) {
+    FileStatus status;
+    if (!status_of(path, &status)) {
+        return 0;
+    }
+    aion_rt_string_release(path);
+#ifdef _WIN32
+    return (double)status.st_mtime;
+#elif defined(__APPLE__)
+    return (double)status.st_mtimespec.tv_sec + (double)status.st_mtimespec.tv_nsec / 1e9;
+#else
+    return (double)status.st_mtim.tv_sec + (double)status.st_mtim.tv_nsec / 1e9;
+#endif
+}
+
+void aion_rt_io_make_folder(AionString *path) {
+    const char *reason = NULL;
+    PathCharacter *name = system_path(path, "", &reason);
+    if (name != NULL) {
+#ifdef _WIN32
+        int result = _wmkdir(name);
+#else
+        int result = mkdir(name, 0777);
+#endif
+        int problem = errno;
+        FileStatus status;
+        /* Something else may have created it just now. */
+        if (result != 0 && !(problem == EEXIST && read_status(name, &status) == 0 &&
+                             IS_FOLDER(status))) {
+            reason = strerror(problem);
+        }
+        free(name);
+    }
+    if (reason != NULL) {
+        fail_with_file("cannot create ", path, reason);
+        return;
+    }
+    aion_rt_string_release(path);
+}
+
+/* Deletes an empty folder, or a link. */
+static void remove_entry(AionString *path, _Bool is_link) {
+    const char *reason = NULL;
+    PathCharacter *name = system_path(path, "", &reason);
+    if (name != NULL) {
+#ifdef _WIN32
+        /* A link to a folder is deleted like a folder. */
+        DWORD attributes = GetFileAttributesW(name);
+        _Bool is_folder = attributes != INVALID_FILE_ATTRIBUTES &&
+                          (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+        int result = is_link && !is_folder ? _wunlink(name) : _wrmdir(name);
+#else
+        int result = is_link ? unlink(name) : rmdir(name);
+#endif
+        if (result != 0) {
+            reason = strerror(errno);
+        }
+        free(name);
+    }
+    if (reason != NULL) {
+        fail_with_file("cannot delete ", path, reason);
+        return;
+    }
+    aion_rt_string_release(path);
+}
+
+void aion_rt_io_remove_folder(AionString *path) {
+    remove_entry(path, 0);
+}
+
+void aion_rt_io_remove_link(AionString *path) {
+    remove_entry(path, 1);
+}
+
+void aion_rt_io_rename(AionString *from, AionString *to) {
+    const char *reason = NULL;
+    PathCharacter *old = system_path(from, "", &reason);
+    PathCharacter *new = system_path(to, "", &reason);
+    if (old != NULL && new != NULL) {
+#ifdef _WIN32
+        if (!MoveFileExW(old, new, MOVEFILE_REPLACE_EXISTING)) {
+            reason = system_reason();
+        }
+#else
+        if (rename(old, new) != 0) {
+            reason = strerror(errno);
+        }
+#endif
+    }
+    free(old);
+    free(new);
+    aion_rt_string_release(to);
+    if (reason != NULL) {
+        fail_with_file("cannot rename ", from, reason);
+        return;
+    }
+    aion_rt_string_release(from);
+}
+
+/* Returns the reason why it failed, or NULL. */
+static const char *copy_bytes(const PathCharacter *from, const PathCharacter *to) {
+#ifdef _WIN32
+    return CopyFileW(from, to, FALSE) ? NULL : system_reason();
+#else
+    const char *reason = NULL;
+    struct stat source, target;
+    int input = open(from, O_RDONLY | O_CLOEXEC);
+    if (input < 0 || fstat(input, &source) != 0) {
+        reason = strerror(errno);
+    } else if (S_ISDIR(source.st_mode)) {
+        reason = strerror(EISDIR);
+    } else if (stat(to, &target) == 0 && source.st_dev == target.st_dev &&
+               source.st_ino == target.st_ino) {
+        /* Opening it to write would empty it. */
+        reason = "both paths are the same file";
+    }
+    int output = -1;
+    if (reason == NULL) {
+        output = open(to, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, source.st_mode & 0777);
+        reason = output < 0 ? strerror(errno) : NULL;
+    }
+    static const size_t size = 1 << 16;
+    char *bytes = reason == NULL ? malloc(size) : NULL;
+    if (reason == NULL && bytes == NULL) {
+        reason = strerror(ENOMEM);
+    }
+    while (reason == NULL) {
+        ssize_t count = read(input, bytes, size);
+        if (count == 0) {
+            break;
+        }
+        for (ssize_t done = 0; done < count && reason == NULL;) {
+            ssize_t written = write(output, bytes + done, (size_t)(count - done));
+            if (written >= 0) {
+                done += written;
+            } else if (errno != EINTR) {
+                reason = strerror(errno);
+            }
+        }
+        if (count < 0 && errno != EINTR) {
+            reason = strerror(errno);
+        }
+    }
+    free(bytes);
+    if (input >= 0) {
+        close(input);
+    }
+    /* A full disk may be noticed only here. */
+    if (output >= 0 && close(output) != 0 && reason == NULL) {
+        reason = strerror(errno);
+    }
+    return reason;
+#endif
+}
+
+void aion_rt_io_copy_file(AionString *from, AionString *to) {
+    const char *reason = NULL;
+    PathCharacter *source = system_path(from, "", &reason);
+    PathCharacter *target = system_path(to, "", &reason);
+    if (source != NULL && target != NULL) {
+        reason = copy_bytes(source, target);
+    }
+    free(source);
+    free(target);
+    aion_rt_string_release(to);
+    if (reason != NULL) {
+        fail_with_file("cannot copy ", from, reason);
+        return;
+    }
+    aion_rt_string_release(from);
+}
+
+/* The functions of `std.path`, declared in std/path.aion. */
+
+static AionString *part_of(AionString *text, const char *start, const char *end);
+
+AionString *aion_rt_path_current(void) {
+    AionString *path = NULL;
+#ifdef _WIN32
+    wchar_t *name = _wgetcwd(NULL, 0);
+    char text[4 * MAX_PATH];
+    if (name != NULL && WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, name, -1, text,
+                                            sizeof text, NULL, NULL) > 0) {
+        for (char *at = text; *at != 0; at++) {
+            *at = *at == '\\' ? '/' : *at;
+        }
+        path = text_of(text);
+    }
+    free(name);
+#else
+    char *name = getcwd(NULL, 0);
+    if (name != NULL && is_utf8(name, (int64_t)strlen(name))) {
+        path = text_of(name);
+    }
+    free(name);
+#endif
+    if (path == NULL) {
+        failure = text_of("cannot read the path of the current folder");
+    }
+    return path;
+}
+
+AionString *aion_rt_io_current_folder(void) {
+    return aion_rt_path_current();
+}
+
+_Bool aion_rt_path_has_disks(void) {
+#ifdef _WIN32
+    return 1;
+#else
+    return 0;
+#endif
+}
+
+static _Bool separates(char byte) {
+#ifdef _WIN32
+    return byte == '/' || byte == '\\';
+#else
+    return byte == '/';
+#endif
+}
+
+static int64_t root_of(const AionString *path) {
+    int64_t at = 0;
+#ifdef _WIN32
+    if (path->length >= 2 && path->bytes[1] == ':') {
+        at = 2;
+    }
+#endif
+    while (at < path->length && separates(path->bytes[at])) {
+        at++;
+    }
+    return at;
+}
+
+static int64_t end_of_name(const AionString *path) {
+    int64_t root = root_of(path);
+    int64_t end = path->length;
+    while (end > root && separates(path->bytes[end - 1])) {
+        end--;
+    }
+    return end;
+}
+
+static int64_t start_of_name(const AionString *path) {
+    int64_t root = root_of(path);
+    int64_t start = end_of_name(path);
+    while (start > root && !separates(path->bytes[start - 1])) {
+        start--;
+    }
+    return start;
+}
+
+int64_t aion_rt_path_root_length(AionString *path) {
+    int64_t length = root_of(path);
+    aion_rt_string_release(path);
+    return length;
+}
+
+int64_t aion_rt_path_name_start(AionString *path) {
+    int64_t start = start_of_name(path);
+    aion_rt_string_release(path);
+    return start;
+}
+
+int64_t aion_rt_path_name_end(AionString *path) {
+    int64_t end = end_of_name(path);
+    aion_rt_string_release(path);
+    return end;
+}
+
+/* The bytes from `start` to `end`. If `start` is -1, those before `end` without separators at
+ * their end, apart from the root. */
+AionString *aion_rt_path_part(AionString *path, int64_t start, int64_t end) {
+    if (start < 0) {
+        int64_t root = root_of(path);
+        start = 0;
+        while (end > root && separates(path->bytes[end - 1])) {
+            end--;
+        }
+    }
+    return part_of(path, path->bytes + start, path->bytes + end);
+}
+
+/* The functions of `std.process`, declared in std/process.aion. A program reads its input from a
+ * file without a name and writes to two others. With pipes, both programs could wait for each
+ * other forever. */
+
+#ifdef _WIN32
+typedef HANDLE ProcessId;
+typedef HANDLE Stream;
+#define NO_STREAM NULL
+#else
+typedef pid_t ProcessId;
+typedef int Stream;
+#define NO_STREAM (-1)
+extern char **environ;
+#endif
+
+typedef struct {
+    int64_t id;
+    ProcessId process;
+    /* Its output and its errors, if they are kept. */
+    Stream streams[2];
+    int64_t code;
+    _Bool has_ended;
+} ProgramProcess;
+
+static ProgramProcess *processes = NULL;
+static size_t process_count = 0;
+static size_t process_room = 0;
+
+static ProgramProcess *find_process(int64_t id) {
+    for (size_t i = 0; i < process_count; i++) {
+        if (processes[i].id == id) {
+            return &processes[i];
+        }
+    }
+    return NULL;
+}
+
+static void close_stream(Stream stream) {
+    if (stream != NO_STREAM) {
+#ifdef _WIN32
+        CloseHandle(stream);
+#else
+        close(stream);
+#endif
+    }
+}
+
+/* A file that is gone once it is closed. */
+static Stream new_stream(void) {
+#ifdef _WIN32
+    wchar_t folder[MAX_PATH + 1], name[MAX_PATH + 1];
+    if (GetTempPathW(MAX_PATH + 1, folder) == 0 || GetTempFileNameW(folder, L"ain", 0, name) == 0) {
+        return NO_STREAM;
+    }
+    HANDLE file = CreateFileW(name, GENERIC_READ | GENERIC_WRITE | DELETE,
+                              FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL,
+                              CREATE_ALWAYS, FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE,
+                              NULL);
+    return file == INVALID_HANDLE_VALUE ? NO_STREAM : file;
+#else
+    FILE *file = tmpfile();
+    if (file == NULL) {
+        return NO_STREAM;
+    }
+    int copy = fcntl(fileno(file), F_DUPFD_CLOEXEC, 3);
+    fclose(file);
+    return copy;
+#endif
+}
+
+/* Writes the text and goes back to its start. */
+static _Bool fill_stream(Stream stream, const AionString *text) {
+    int64_t done = 0;
+    while (done < text->length) {
+        int64_t rest = text->length - done;
+        size_t most = rest < 1 << 30 ? (size_t)rest : (size_t)1 << 30;
+#ifdef _WIN32
+        DWORD count = 0;
+        if (!WriteFile(stream, text->bytes + done, (DWORD)most, &count, NULL)) {
+            return 0;
+        }
+#else
+        ssize_t count = write(stream, text->bytes + done, most);
+        if (count < 0) {
+            if (errno == EINTR) {
+                continue;
+            }
+            return 0;
+        }
+#endif
+        done += (int64_t)count;
+    }
+#ifdef _WIN32
+    LARGE_INTEGER start = {.QuadPart = 0};
+    return SetFilePointerEx(stream, start, NULL, FILE_BEGIN) != 0;
+#else
+    return lseek(stream, 0, SEEK_SET) == 0;
+#endif
+}
+
+/* All that was written to a stream, or NULL. */
+static AionString *drain_stream(Stream stream) {
+#ifdef _WIN32
+    LARGE_INTEGER start = {.QuadPart = 0};
+    if (!SetFilePointerEx(stream, start, NULL, FILE_BEGIN)) {
+        return NULL;
+    }
+#else
+    if (lseek(stream, 0, SEEK_SET) != 0) {
+        return NULL;
+    }
+#endif
+    AionString *text = new_string("", 0, 4096);
+    for (;;) {
+        text = grow(text);
+        int64_t room = text->capacity - text->length;
+        size_t most = room < 1 << 30 ? (size_t)room : (size_t)1 << 30;
+#ifdef _WIN32
+        DWORD count = 0;
+        if (!ReadFile(stream, text->bytes + text->length, (DWORD)most, &count, NULL)) {
+#else
+        ssize_t count = read(stream, text->bytes + text->length, most);
+        if (count < 0) {
+            if (errno == EINTR) {
+                continue;
+            }
+#endif
+            aion_rt_string_release(text);
+            return NULL;
+        }
+        if (count == 0) {
+            return text;
+        }
+        text->length += (int64_t)count;
+    }
+}
+
+#ifdef _WIN32
+/* Adds an argument so that the program finds it as it is: Windows gives a program one text, which
+ * the program takes apart by the rules of its C library. */
+static wchar_t *add_argument(wchar_t *to, const wchar_t *from) {
+    *to++ = L'"';
+    size_t slashes = 0;
+    for (; *from != 0; from++) {
+        if (*from == L'"') {
+            /* Twice the slashes before it, and one for the quote. */
+            for (size_t i = 0; i <= slashes; i++) {
+                *to++ = L'\\';
+            }
+        }
+        slashes = *from == L'\\' ? slashes + 1 : 0;
+        *to++ = *from;
+    }
+    for (size_t i = 0; i < slashes; i++) {
+        *to++ = L'\\';
+    }
+    *to++ = L'"';
+    return to;
+}
+
+/* `cmd` reads the arguments of its scripts by other rules, with which a text could start more. */
+static _Bool is_script(const AionString *program) {
+    int64_t end = program->length;
+    while (end > 0 && (program->bytes[end - 1] == ' ' || program->bytes[end - 1] == '.')) {
+        end--;
+    }
+    return end >= 4 && (_strnicmp(program->bytes + end - 4, ".bat", 4) == 0 ||
+                        _strnicmp(program->bytes + end - 4, ".cmd", 4) == 0);
+}
+#endif
+
+/* Starts a program. Without streams it has those of this one. Returns the reason if it failed. */
+static const char *spawn(PathCharacter **names, int64_t count, const PathCharacter *folder,
+                         const Stream *streams, ProcessId *process) {
+#ifdef _WIN32
+    size_t size = 1;
+    for (int64_t i = 0; i < count; i++) {
+        size += wcslen(names[i]) * 2 + 3;
+    }
+    wchar_t *line = malloc(size * sizeof *line);
+    if (line == NULL) {
+        return strerror(ENOMEM);
+    }
+    wchar_t *end = line;
+    for (int64_t i = 0; i < count; i++) {
+        if (i > 0) {
+            *end++ = L' ';
+        }
+        end = add_argument(end, names[i]);
+    }
+    *end = 0;
+    STARTUPINFOW start = {.cb = sizeof start, .dwFlags = STARTF_USESTDHANDLES};
+    start.hStdInput = streams != NULL ? streams[0] : GetStdHandle(STD_INPUT_HANDLE);
+    start.hStdOutput = streams != NULL ? streams[1] : GetStdHandle(STD_OUTPUT_HANDLE);
+    start.hStdError = streams != NULL ? streams[2] : GetStdHandle(STD_ERROR_HANDLE);
+    for (int i = 0; streams != NULL && i < 3; i++) {
+        SetHandleInformation(streams[i], HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT);
+    }
+    PROCESS_INFORMATION started;
+    _Bool is_started = CreateProcessW(NULL, line, NULL, NULL, TRUE, 0, NULL, folder, &start,
+                                      &started) != 0;
+    const char *reason = is_started ? NULL : system_reason();
+    for (int i = 0; streams != NULL && i < 3; i++) {
+        SetHandleInformation(streams[i], HANDLE_FLAG_INHERIT, 0);
+    }
+    free(line);
+    if (is_started) {
+        CloseHandle(started.hThread);
+        *process = started.hProcess;
+    }
+    return reason;
+#else
+    (void)count;
+    posix_spawn_file_actions_t actions;
+    int problem = posix_spawn_file_actions_init(&actions);
+    if (problem != 0) {
+        return strerror(problem);
+    }
+    for (int i = 0; streams != NULL && i < 3 && problem == 0; i++) {
+        problem = posix_spawn_file_actions_adddup2(&actions, streams[i], i);
+    }
+    if (folder != NULL && problem == 0) {
+        problem = posix_spawn_file_actions_addchdir_np(&actions, folder);
+    }
+    if (problem == 0) {
+        problem = posix_spawnp(process, names[0], &actions, NULL, names, environ);
+    }
+    posix_spawn_file_actions_destroy(&actions);
+    return problem == 0 ? NULL : strerror(problem);
+#endif
+}
+
+int64_t aion_rt_process_begin(AionString *program, AionList *args, AionString *input,
+                              AionString *folder, _Bool is_kept) {
+    static int64_t next_id = 1;
+    const char *reason = NULL;
+    int64_t count = args->length + 1;
+    int64_t id = 0;
+    Stream streams[3] = {NO_STREAM, NO_STREAM, NO_STREAM};
+    ProcessId process;
+    PathCharacter *place = folder->length > 0 ? system_path(folder, "", &reason) : NULL;
+    PathCharacter **names = calloc((size_t)count + 1, sizeof *names);
+    if (names == NULL) {
+        reason = strerror(ENOMEM);
+    }
+    for (int64_t i = 0; i < count && reason == NULL; i++) {
+        AionString *text = i == 0 ? program : *(AionString **)(void *)element_at(args, i - 1);
+        if (memchr(text->bytes, 0, (size_t)text->length) != NULL) {
+            reason = "an argument cannot contain a zero byte";
+        } else {
+            names[i] = system_path(text, "", &reason);
+        }
+    }
+    if (reason == NULL && program->length == 0) {
+        reason = strerror(ENOENT);
+    }
+#ifdef _WIN32
+    if (reason == NULL && is_script(program)) {
+        reason = "scripts of `cmd` do not take arguments safely; start `cmd` with them";
+    } else if (reason == NULL && memchr(program->bytes, '"', (size_t)program->length) != NULL) {
+        reason = strerror(ENOENT);
+    }
+#endif
+    for (int i = 0; is_kept && i < 3 && reason == NULL; i++) {
+        streams[i] = new_stream();
+        if (streams[i] == NO_STREAM || (i == 0 && !fill_stream(streams[0], input))) {
+            reason = "no temporary file can be written";
+        }
+    }
+    if (reason == NULL) {
+        /* What this program wrote comes before what the other writes. */
+        fflush(stdout);
+        LOCK(files_mutex);
+        if (process_count == process_room) {
+            size_t room = process_room == 0 ? 8 : process_room * 2;
+            ProgramProcess *larger = realloc(processes, room * sizeof *larger);
+            if (larger == NULL) {
+                reason = strerror(ENOMEM);
+            } else {
+                processes = larger;
+                process_room = room;
+            }
+        }
+        if (reason == NULL) {
+            reason = spawn(names, count, place, is_kept ? streams : NULL, &process);
+        }
+        if (reason == NULL) {
+            id = next_id++;
+            processes[process_count++] =
+                (ProgramProcess){id, process, {streams[1], streams[2]}, 0, 0};
+        }
+        UNLOCK(files_mutex);
+    }
+    close_stream(streams[0]);
+    if (reason != NULL) {
+        close_stream(streams[1]);
+        close_stream(streams[2]);
+    }
+    for (int64_t i = 0; names != NULL && i < count; i++) {
+        free(names[i]);
+    }
+    free(names);
+    free(place);
+    aion_rt_list_release(args);
+    aion_rt_string_release(input);
+    aion_rt_string_release(folder);
+    if (reason != NULL) {
+        fail_with_file("cannot start ", program, reason);
+        return 0;
+    }
+    aion_rt_string_release(program);
+    return id;
+}
+
+/* Looks whether a program ended and notes its code. The table is locked. */
+static void check_process(ProgramProcess *known) {
+    if (known->has_ended) {
+        return;
+    }
+#ifdef _WIN32
+    DWORD code = 0;
+    if (WaitForSingleObject(known->process, 0) == WAIT_OBJECT_0) {
+        GetExitCodeProcess(known->process, &code);
+        CloseHandle(known->process);
+        known->code = (int64_t)code;
+        known->has_ended = 1;
+    }
+#else
+    int status = 0;
+    pid_t found = waitpid(known->process, &status, WNOHANG);
+    if (found == known->process) {
+        known->code = WIFSIGNALED(status) ? 128 + WTERMSIG(status) : WEXITSTATUS(status);
+        known->has_ended = 1;
+    } else if (found < 0 && errno == ECHILD) {
+        /* Something else asked the system for it. */
+        known->code = 255;
+        known->has_ended = 1;
+    }
+#endif
+}
+
+int64_t aion_rt_process_await_end(int64_t id) {
+    for (;;) {
+        LOCK(files_mutex);
+        ProgramProcess *known = find_process(id);
+        if (known == NULL) {
+            UNLOCK(files_mutex);
+            failure = text_of("there is no such program");
+            return 0;
+        }
+        check_process(known);
+        _Bool has_ended = known->has_ended;
+        int64_t code = known->code;
+        ProcessId process = known->process;
+#ifdef _WIN32
+        /* Another thread may close the one in the table meanwhile. */
+        HANDLE copy = NULL;
+        if (!has_ended) {
+            DuplicateHandle(GetCurrentProcess(), process, GetCurrentProcess(), &copy, SYNCHRONIZE,
+                            FALSE, 0);
+        }
+#endif
+        UNLOCK(files_mutex);
+        if (has_ended) {
+            return code;
+        }
+#ifdef _WIN32
+        WaitForSingleObject(copy, INFINITE);
+        CloseHandle(copy);
+#else
+        /* Leaves the end of the program to `check_process`, which one thread at a time calls. */
+        siginfo_t ended;
+        (void)waitid(P_PID, (id_t)process, &ended, WEXITED | WNOWAIT);
+#endif
+    }
+}
+
+_Bool aion_rt_process_is_alive(int64_t id) {
+    LOCK(files_mutex);
+    ProgramProcess *known = find_process(id);
+    if (known != NULL) {
+        check_process(known);
+    }
+    _Bool is_alive = known != NULL && !known->has_ended;
+    UNLOCK(files_mutex);
+    return is_alive;
+}
+
+void aion_rt_process_end(int64_t id) {
+    LOCK(files_mutex);
+    ProgramProcess *known = find_process(id);
+    if (known != NULL) {
+        check_process(known);
+        if (!known->has_ended) {
+#ifdef _WIN32
+            TerminateProcess(known->process, 137);
+#else
+            kill(known->process, SIGKILL);
+#endif
+        }
+    }
+    UNLOCK(files_mutex);
+}
+
+AionString *aion_rt_process_take(int64_t id, int64_t stream) {
+    LOCK(files_mutex);
+    ProgramProcess *known = find_process(id);
+    Stream from = known->streams[stream - 1];
+    known->streams[stream - 1] = NO_STREAM;
+    UNLOCK(files_mutex);
+    AionString *text = drain_stream(from);
+    close_stream(from);
+    if (text == NULL) {
+        failure = text_of("cannot read what the program wrote");
+        return NULL;
+    }
+#ifdef _WIN32
+    if (!is_utf8(text->bytes, text->length) && text->length < INT32_MAX / 4) {
+        /* Older programs write in the code page of the console. */
+        int size = MultiByteToWideChar(CP_OEMCP, 0, text->bytes, (int)text->length, NULL, 0);
+        wchar_t *wide_text = malloc((size_t)size * sizeof *wide_text);
+        if (wide_text != NULL) {
+            MultiByteToWideChar(CP_OEMCP, 0, text->bytes, (int)text->length, wide_text, size);
+            AionString *converted = new_string("", 0, (int64_t)size * 3);
+            converted->length = WideCharToMultiByte(CP_UTF8, 0, wide_text, size, converted->bytes,
+                                                    size * 3, NULL, NULL);
+            aion_rt_string_release(text);
+            text = converted;
+        }
+        free(wide_text);
+    }
+#endif
+    if (!is_utf8(text->bytes, text->length)) {
+        aion_rt_string_release(text);
+        failure = text_of("what the program wrote is not UTF-8 text");
+        return NULL;
+    }
+    return text;
+}
+
+void aion_rt_process_forget(int64_t id) {
+    LOCK(files_mutex);
+    ProgramProcess *known = find_process(id);
+    if (known != NULL) {
+        close_stream(known->streams[0]);
+        close_stream(known->streams[1]);
+        *known = processes[--process_count];
+    }
+    UNLOCK(files_mutex);
+}
+
+void aion_rt_process_exit(int64_t code) {
+    if (code < 0 || code > 255) {
+        static const char message[] = "the code of `exit` goes from 0 to 255";
+        aion_rt_panic(message, sizeof message - 1);
+    }
+    fflush(stdout);
+    fflush(stderr);
+#ifdef _WIN32
+    restore_console();
+#endif
+    /* Files that are still open are written out. Other threads may use them, so nothing else of
+     * the program ends. */
+    fflush(NULL);
+    _Exit((int)code);
+}
+
+int64_t aion_rt_process_id(void) {
+#ifdef _WIN32
+    return (int64_t)GetCurrentProcessId();
+#else
+    return (int64_t)getpid();
+#endif
+}
+
+/* The functions of `std.net`, declared in std/net.aion. */
+
+double aion_rt_time_monotonic(void);
+
+#ifdef _WIN32
+typedef SOCKET Socket;
+#define NO_SOCKET INVALID_SOCKET
+#define close_socket closesocket
+#define MSG_NOSIGNAL 0
+#define SHUT_WR SD_SEND
+#define SHUT_RDWR SD_BOTH
+#else
+typedef int Socket;
+#define NO_SOCKET (-1)
+#define close_socket close
+#ifndef MSG_NOSIGNAL
+/* `prepare_socket` does it where there is no such flag. */
+#define MSG_NOSIGNAL 0
+#endif
+#endif
+
+enum { LONGEST_LINE = 1 << 20, RECEIVE_SIZE = 1 << 14 };
+
+/* A connection, or a server that waits for them. The program only knows its number. */
+typedef struct {
+    int64_t id;
+    Socket socket;
+    _Bool is_server;
+    /* How many threads use it now. The last one frees it if it was closed. */
+    int64_t users;
+    _Bool is_closed;
+    /* How many seconds a call waits, or 0. */
+    double limit;
+    /* What arrived and was not read yet: the bytes from `start` to `end`. */
+    char *bytes;
+    size_t start, end;
+#ifdef AION_RT_THREADS
+    Mutex reading, writing;
+#endif
+} NetSocket;
+
+static NetSocket **sockets = NULL;
+static size_t socket_count = 0;
+static size_t socket_room = 0;
+
+static int socket_error(void) {
+#ifdef _WIN32
+    int code = WSAGetLastError();
+    switch (code) {
+    case WSAEWOULDBLOCK: return EWOULDBLOCK;
+    case WSAEINPROGRESS: return EINPROGRESS;
+    case WSAEINTR: return EINTR;
+    case WSAEACCES: return EACCES;
+    case WSAEADDRINUSE: return EADDRINUSE;
+    case WSAEADDRNOTAVAIL: return EADDRNOTAVAIL;
+    case WSAENETUNREACH: return ENETUNREACH;
+    case WSAEHOSTUNREACH: return EHOSTUNREACH;
+    case WSAECONNABORTED: return ECONNABORTED;
+    case WSAECONNRESET: return ECONNRESET;
+    case WSAENOTCONN: return ENOTCONN;
+    case WSAETIMEDOUT: return ETIMEDOUT;
+    case WSAECONNREFUSED: return ECONNREFUSED;
+    case WSAEMFILE: return EMFILE;
+    default: return EIO;
+    }
+#else
+    return errno;
+#endif
+}
+
+static _Bool must_wait(int problem) {
+    return problem == EWOULDBLOCK || problem == EAGAIN || problem == EINPROGRESS;
+}
+
+/* Lets the socket return at once instead of waiting, which `wait_for_socket` does. */
+static void prepare_socket(Socket socket) {
+#ifdef _WIN32
+    u_long yes = 1;
+    ioctlsocket(socket, FIONBIO, &yes);
+    SetHandleInformation((HANDLE)socket, HANDLE_FLAG_INHERIT, 0);
+#else
+    (void)fcntl(socket, F_SETFL, fcntl(socket, F_GETFL) | O_NONBLOCK);
+    (void)fcntl(socket, F_SETFD, FD_CLOEXEC);
+#endif
+    int on = 1;
+    /* Sends small texts at once. */
+    (void)setsockopt(socket, IPPROTO_TCP, TCP_NODELAY, (const char *)&on, sizeof on);
+#ifdef SO_NOSIGPIPE
+    (void)setsockopt(socket, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof on);
+#endif
+}
+
+static void start_network(void) {
+#ifdef _WIN32
+    static _Bool is_started = 0;
+    LOCK(files_mutex);
+    WSADATA data;
+    is_started = is_started || WSAStartup(MAKEWORD(2, 2), &data) == 0;
+    UNLOCK(files_mutex);
+#endif
+}
+
+/* Waits until a socket can be read, or written. Returns 0 when the time is over. */
+static _Bool wait_for_socket(Socket socket, _Bool to_write, double seconds) {
+#ifdef _WIN32
+    fd_set wanted, failed;
+    FD_ZERO(&wanted);
+    FD_ZERO(&failed);
+    FD_SET(socket, &wanted);
+    FD_SET(socket, &failed);
+    struct timeval limit = {(long)seconds, (long)((seconds - floor(seconds)) * 1e6)};
+    return select(0, to_write ? NULL : &wanted, to_write ? &wanted : NULL, &failed, &limit) != 0;
+#else
+    struct pollfd wanted = {socket, to_write ? POLLOUT : POLLIN, 0};
+    return poll(&wanted, 1, (int)ceil(seconds * 1000)) != 0;
+#endif
+}
+
+/* The same for a socket of the program, which another thread can close meanwhile. */
+static const char *await_socket(NetSocket *known, _Bool to_write) {
+    double end = known->limit > 0 ? aion_rt_time_monotonic() + known->limit : INFINITY;
+    for (;;) {
+        double rest = end - aion_rt_time_monotonic();
+        if (rest <= 0) {
+            return to_write ? "the other side took nothing in the time that the connection waits"
+                            : "nothing arrived in the time that the connection waits";
+        }
+        /* No system wakes up all that wait for a socket when it is closed. */
+        _Bool is_ready = wait_for_socket(known->socket, to_write, rest < 0.1 ? rest : 0.1);
+        LOCK(files_mutex);
+        _Bool is_closed = known->is_closed;
+        UNLOCK(files_mutex);
+        if (is_closed) {
+            return known->is_server ? "the server is closed" : "the connection is closed";
+        }
+        if (is_ready) {
+            return NULL;
+        }
+    }
+}
+
+static int64_t add_socket(Socket socket, _Bool is_server) {
+    static int64_t next_id = 1;
+    NetSocket *known = calloc(1, sizeof *known);
+    LOCK(files_mutex);
+    if (known != NULL && socket_count == socket_room) {
+        size_t room = socket_room == 0 ? 8 : socket_room * 2;
+        NetSocket **larger = realloc(sockets, room * sizeof *larger);
+        if (larger == NULL) {
+            free(known);
+            known = NULL;
+        } else {
+            sockets = larger;
+            socket_room = room;
+        }
+    }
+    if (known == NULL) {
+        static const char message[] = "out of memory";
+        aion_rt_panic(message, sizeof message - 1);
+    }
+    known->id = next_id++;
+    known->socket = socket;
+    known->is_server = is_server;
+#ifdef AION_RT_THREADS
+#ifdef _WIN32
+    InitializeSRWLock(&known->reading);
+    InitializeSRWLock(&known->writing);
+#else
+    pthread_mutex_init(&known->reading, NULL);
+    pthread_mutex_init(&known->writing, NULL);
+#endif
+#endif
+    sockets[socket_count++] = known;
+    int64_t id = known->id;
+    UNLOCK(files_mutex);
+    return id;
+}
+
+static void free_socket(NetSocket *known) {
+    close_socket(known->socket);
+#if defined(AION_RT_THREADS) && !defined(_WIN32)
+    pthread_mutex_destroy(&known->reading);
+    pthread_mutex_destroy(&known->writing);
+#endif
+    free(known->bytes);
+    free(known);
+}
+
+/* A socket that stays until `leave_socket`. Fails if it was closed. */
+static NetSocket *use_socket(int64_t id, _Bool is_server) {
+    NetSocket *known = NULL;
+    LOCK(files_mutex);
+    for (size_t i = 0; i < socket_count; i++) {
+        if (sockets[i]->id == id) {
+            known = sockets[i];
+            known->users++;
+        }
+    }
+    UNLOCK(files_mutex);
+    if (known == NULL) {
+        failure = text_of(is_server ? "the server is closed" : "the connection is closed");
+    }
+    return known;
+}
+
+static void leave_socket(NetSocket *known) {
+    LOCK(files_mutex);
+    _Bool is_last = --known->users == 0 && known->is_closed;
+    UNLOCK(files_mutex);
+    if (is_last) {
+        free_socket(known);
+    }
+}
+
+void aion_rt_net_end(int64_t id) {
+    NetSocket *found = NULL;
+    LOCK(files_mutex);
+    for (size_t i = 0; i < socket_count && found == NULL; i++) {
+        if (sockets[i]->id == id) {
+            found = sockets[i];
+            sockets[i] = sockets[--socket_count];
+            found->is_closed = 1;
+            if (found->users > 0) {
+                /* The other side notices it now, and the last thread frees it. */
+                if (!found->is_server) {
+                    (void)shutdown(found->socket, SHUT_RDWR);
+                }
+                found = NULL;
+                break;
+            }
+        }
+    }
+    UNLOCK(files_mutex);
+    if (found != NULL) {
+        free_socket(found);
+    }
+}
+
+/* Fails with `cannot connect to "host:port": reason`. Takes over the host. */
+static void fail_with_address(const char *action, AionString *host, int64_t port,
+                              const char *reason) {
+    char ending[32];
+    snprintf(ending, sizeof ending, ":%" PRId64, port);
+    fail_with_file(action, aion_rt_string_append(host, text_of(ending)), reason);
+}
+
+/* The addresses of a host. If there are none, returns NULL with the reason. */
+static struct addrinfo *addresses_of(const AionString *host, int64_t port, int flags,
+                                     const char **reason) {
+    char name[256], service[8];
+    if (host->length == 0 || host->length >= (int64_t)sizeof name ||
+        memchr(host->bytes, 0, (size_t)host->length) != NULL) {
+        *reason = "it is not the name of a computer";
+        return NULL;
+    }
+    memcpy(name, host->bytes, (size_t)host->length);
+    name[host->length] = 0;
+    snprintf(service, sizeof service, "%d", (int)port);
+    start_network();
+    struct addrinfo hints = {.ai_family = AF_UNSPEC, .ai_socktype = SOCK_STREAM, .ai_flags = flags};
+    struct addrinfo *found = NULL;
+    if (getaddrinfo(name, service, &hints, &found) != 0 || found == NULL) {
+        *reason = "no computer with this name was found";
+        return NULL;
+    }
+    return found;
+}
+
+int64_t aion_rt_net_open(AionString *host, int64_t port, double seconds) {
+    const char *reason = NULL;
+    Socket connected = NO_SOCKET;
+    double end = aion_rt_time_monotonic() + seconds;
+    struct addrinfo *found = addresses_of(host, port, 0, &reason);
+    for (struct addrinfo *at = found; at != NULL && connected == NO_SOCKET; at = at->ai_next) {
+        Socket new = socket(at->ai_family, at->ai_socktype, at->ai_protocol);
+        if (new == NO_SOCKET) {
+            reason = strerror(socket_error());
+            continue;
+        }
+        prepare_socket(new);
+        int problem = connect(new, at->ai_addr, (socklen_t)at->ai_addrlen) == 0 ? 0 : socket_error();
+        if (must_wait(problem)) {
+            double rest;
+            _Bool is_ready = 0;
+            while (!is_ready && (rest = end - aion_rt_time_monotonic()) > 0) {
+                is_ready = wait_for_socket(new, 1, rest < 1000 ? rest : 1000);
+            }
+            socklen_t size = sizeof problem;
+            problem = ETIMEDOUT;
+            if (is_ready) {
+                getsockopt(new, SOL_SOCKET, SO_ERROR, (char *)&problem, &size);
+#ifdef _WIN32
+                WSASetLastError(problem);
+                problem = problem == 0 ? 0 : socket_error();
+#endif
+            }
+        }
+        if (problem == 0) {
+            connected = new;
+        } else {
+            reason = strerror(problem);
+            close_socket(new);
+        }
+    }
+    if (found != NULL) {
+        freeaddrinfo(found);
+    }
+    if (connected == NO_SOCKET) {
+        fail_with_address("cannot connect to ", host, port, reason);
+        return 0;
+    }
+    aion_rt_string_release(host);
+    return add_socket(connected, 0);
+}
+
+int64_t aion_rt_net_begin(AionString *host, int64_t port) {
+    const char *reason = NULL;
+    Socket listening = NO_SOCKET;
+    struct addrinfo *found = addresses_of(host, port, AI_PASSIVE, &reason);
+    for (struct addrinfo *at = found; at != NULL && listening == NO_SOCKET; at = at->ai_next) {
+        Socket new = socket(at->ai_family, at->ai_socktype, at->ai_protocol);
+        if (new == NO_SOCKET) {
+            reason = strerror(socket_error());
+            continue;
+        }
+        prepare_socket(new);
+        int on = 1;
+#ifdef _WIN32
+        /* There, the other option would let a second program take the same port. */
+        (void)setsockopt(new, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, (const char *)&on, sizeof on);
+#else
+        /* A port that was in use a moment ago is free. */
+        (void)setsockopt(new, SOL_SOCKET, SO_REUSEADDR, &on, sizeof on);
+#endif
+        if (bind(new, at->ai_addr, (socklen_t)at->ai_addrlen) == 0 && listen(new, SOMAXCONN) == 0) {
+            listening = new;
+        } else {
+            reason = strerror(socket_error());
+            close_socket(new);
+        }
+    }
+    if (found != NULL) {
+        freeaddrinfo(found);
+    }
+    if (listening == NO_SOCKET) {
+        fail_with_address("cannot listen at ", host, port, reason);
+        return 0;
+    }
+    aion_rt_string_release(host);
+    return add_socket(listening, 1);
+}
+
+int64_t aion_rt_net_next(int64_t id) {
+    NetSocket *server = use_socket(id, 1);
+    if (server == NULL) {
+        return 0;
+    }
+    const char *reason = NULL;
+    Socket new = NO_SOCKET;
+    /* What the program wrote so far should not wait too. */
+    fflush(stdout);
+    while (new == NO_SOCKET && (reason = await_socket(server, 0)) == NULL) {
+        new = accept(server->socket, NULL, NULL);
+        int problem = new == NO_SOCKET ? socket_error() : 0;
+        /* Another thread was faster, or whoever wanted to connect gave up. */
+        if (problem != 0 && !must_wait(problem) && problem != EINTR && problem != ECONNABORTED) {
+            reason = strerror(problem);
+            break;
+        }
+    }
+    leave_socket(server);
+    if (new == NO_SOCKET) {
+        failure = text_of(reason);
+        return 0;
+    }
+    prepare_socket(new);
+    return add_socket(new, 0);
+}
+
+static AionString *address_text(int64_t id, _Bool is_other, int64_t *port) {
+    NetSocket *known = use_socket(id, !is_other);
+    if (known == NULL) {
+        return NULL;
+    }
+    struct sockaddr_storage address;
+    socklen_t size = sizeof address;
+    char host[64], service[8];
+    struct sockaddr *at = (struct sockaddr *)&address;
+    int result = is_other ? getpeername(known->socket, at, &size)
+                          : getsockname(known->socket, at, &size);
+    int problem = result == 0 ? 0 : socket_error();
+    if (problem == 0 && getnameinfo(at, size, host, sizeof host, service, sizeof service,
+                                    NI_NUMERICHOST | NI_NUMERICSERV) != 0) {
+        problem = EIO;
+    }
+    leave_socket(known);
+    if (problem != 0) {
+        failure = text_of(strerror(problem));
+        return NULL;
+    }
+    *port = strtol(service, NULL, 10);
+    char text[80];
+    /* An address with colons stands in brackets. */
+    snprintf(text, sizeof text, strchr(host, ':') != NULL ? "[%s]:%s" : "%s:%s", host, service);
+    return text_of(text);
+}
+
+AionString *aion_rt_net_address_of(int64_t id, _Bool is_other) {
+    int64_t port;
+    return address_text(id, is_other, &port);
+}
+
+int64_t aion_rt_net_port_of(int64_t id) {
+    int64_t port = 0;
+    AionString *text = address_text(id, 0, &port);
+    if (text != NULL) {
+        aion_rt_string_release(text);
+    }
+    return port;
+}
+
+void aion_rt_net_set_limit(int64_t id, double seconds) {
+    NetSocket *known = use_socket(id, 0);
+    if (known != NULL) {
+        LOCK(known->reading);
+        LOCK(known->writing);
+        known->limit = seconds > 0 ? seconds : 0;
+        UNLOCK(known->writing);
+        UNLOCK(known->reading);
+        leave_socket(known);
+    }
+}
+
+static void send_bytes(int64_t id, const char *bytes, int64_t length) {
+    NetSocket *known = use_socket(id, 0);
+    if (known == NULL) {
+        return;
+    }
+    const char *reason = NULL;
+    /* Texts of two threads do not mix. */
+    LOCK(known->writing);
+    while (length > 0 && (reason = await_socket(known, 1)) == NULL) {
+        int most = length < 1 << 30 ? (int)length : 1 << 30;
+        int64_t count = (int64_t)send(known->socket, bytes, (size_t)most, MSG_NOSIGNAL);
+        if (count >= 0) {
+            bytes += count;
+            length -= count;
+            continue;
+        }
+        int problem = socket_error();
+        if (!must_wait(problem) && problem != EINTR) {
+            reason = strerror(problem);
+            break;
+        }
+    }
+    UNLOCK(known->writing);
+    leave_socket(known);
+    if (reason != NULL) {
+        failure = text_of(reason);
+    }
+}
+
+void aion_rt_net_send_text(int64_t id, AionString *text) {
+    send_bytes(id, text->bytes, text->length);
+    aion_rt_string_release(text);
+}
+
+void aion_rt_net_write_bytes(int64_t id, const char *from, int64_t length) {
+    send_bytes(id, from, length);
+}
+
+/* Waits for bytes if none are left. Returns how many there are, or 0 at the end of what the
+ * other side sends, or if it fails, with the reason. The thread holds `reading`. */
+static size_t receive(NetSocket *known, const char **reason) {
+    if (known->bytes == NULL) {
+        known->bytes = malloc(RECEIVE_SIZE);
+        if (known->bytes == NULL) {
+            *reason = strerror(ENOMEM);
+            return 0;
+        }
+    }
+    while (known->start == known->end) {
+        if ((*reason = await_socket(known, 0)) != NULL) {
+            return 0;
+        }
+        int64_t count = (int64_t)recv(known->socket, known->bytes, RECEIVE_SIZE, 0);
+        if (count > 0) {
+            known->start = 0;
+            known->end = (size_t)count;
+        } else if (count == 0) {
+            return 0;
+        } else {
+            int problem = socket_error();
+            if (!must_wait(problem) && problem != EINTR) {
+                *reason = strerror(problem);
+                return 0;
+            }
+        }
+    }
+    return known->end - known->start;
+}
+
+/* Reads until the end of a line, or until the other side ends. */
+static AionString *receive_text(int64_t id, _Bool is_line, int64_t most) {
+    NetSocket *known = use_socket(id, 0);
+    if (known == NULL) {
+        return NULL;
+    }
+    fflush(stdout);
+    AionString *text = new_string("", 0, 256);
+    const char *reason = NULL;
+    _Bool has_ended = 0;
+    LOCK(known->reading);
+    while (!has_ended && reason == NULL) {
+        size_t count = receive(known, &reason);
+        if (count == 0) {
+            break;
+        }
+        const char *from = known->bytes + known->start;
+        const char *stop = is_line ? memchr(from, '\n', count) : NULL;
+        if (stop != NULL) {
+            count = (size_t)(stop - from) + 1;
+            has_ended = 1;
+        }
+        known->start += count;
+        if ((int64_t)count > most - text->length) {
+            reason = is_line ? "a line has more than 1048576 bytes"
+                             : "the other side sent more than `read_all` takes";
+            break;
+        }
+        while (text->capacity - text->length < (int64_t)count) {
+            /* `grow` makes room only when there is none. */
+            int64_t length = text->length;
+            text->length = text->capacity;
+            text = grow(text);
+            text->length = length;
+        }
+        memcpy(text->bytes + text->length, from, count);
+        text->length += (int64_t)count;
+    }
+    UNLOCK(known->reading);
+    leave_socket(known);
+    if (reason == NULL && is_line && !has_ended && text->length == 0) {
+        reason = "the other side ended the connection";
+    }
+    if (is_line && has_ended && reason == NULL) {
+        text->length--;
+        if (text->length > 0 && text->bytes[text->length - 1] == '\r') {
+            text->length--;
+        }
+    }
+    if (reason == NULL && !is_utf8(text->bytes, text->length)) {
+        reason = "what arrived is not UTF-8 text";
+    }
+    if (reason != NULL) {
+        aion_rt_string_release(text);
+        failure = text_of(reason);
+        return NULL;
+    }
+    return text;
+}
+
+AionString *aion_rt_net_line(int64_t id) {
+    return receive_text(id, 1, LONGEST_LINE);
+}
+
+AionString *aion_rt_net_rest(int64_t id, int64_t most) {
+    return receive_text(id, 0, most);
+}
+
+int64_t aion_rt_net_read_bytes(int64_t id, char *into, int64_t room) {
+    NetSocket *known = use_socket(id, 0);
+    if (known == NULL) {
+        return 0;
+    }
+    const char *reason = NULL;
+    size_t count = 0;
+    LOCK(known->reading);
+    if (room > 0) {
+        count = receive(known, &reason);
+        count = count < (size_t)room ? count : (size_t)room;
+        if (count > 0) {
+            memcpy(into, known->bytes + known->start, count);
+            known->start += count;
+        }
+    }
+    UNLOCK(known->reading);
+    leave_socket(known);
+    if (reason != NULL) {
+        failure = text_of(reason);
+    }
+    return (int64_t)count;
+}
+
+void aion_rt_net_end_sending(int64_t id) {
+    NetSocket *known = use_socket(id, 0);
+    if (known == NULL) {
+        return;
+    }
+    LOCK(known->writing);
+    int problem = shutdown(known->socket, SHUT_WR) == 0 ? 0 : socket_error();
+    UNLOCK(known->writing);
+    leave_socket(known);
+    if (problem != 0) {
+        failure = text_of(strerror(problem));
+    }
+}
+
+/* The rest of `std.env`. */
+
+/* What a variable of the system holds, or NULL. */
+static AionString *variable(AionString *name) {
+    const char *reason;
+    AionString *text = NULL;
+    _Bool is_text = 1;
+    PathCharacter *key = system_path(name, "", &reason);
+    if (key == NULL) {
+        return NULL;
+    }
+#ifdef _WIN32
+    DWORD size = GetEnvironmentVariableW(key, NULL, 0);
+    wchar_t *held = size > 0 ? malloc(size * sizeof *held) : NULL;
+    if (held != NULL && GetEnvironmentVariableW(key, held, size) < size) {
+        int length = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, held, -1, NULL, 0, NULL, NULL);
+        is_text = length > 0;
+        if (is_text) {
+            text = new_string("", 0, length);
+            WideCharToMultiByte(CP_UTF8, 0, held, -1, text->bytes, length, NULL, NULL);
+            text->length = length - 1;
+        }
+    }
+    free(held);
+#else
+    const char *held = getenv(key);
+    if (held != NULL) {
+        is_text = is_utf8(held, (int64_t)strlen(held));
+        text = is_text ? text_of(held) : NULL;
+    }
+#endif
+    free(key);
+    if (!is_text) {
+        static const char message[] = "a variable of the system is not UTF-8 text";
+        aion_rt_panic(message, sizeof message - 1);
+    }
+    return text;
+}
+
+_Bool aion_rt_env_has(AionString *name) {
+    AionString *text = variable(name);
+    _Bool has = text != NULL;
+    if (has) {
+        aion_rt_string_release(text);
+    }
+    aion_rt_string_release(name);
+    return has;
+}
+
+AionString *aion_rt_env_get(AionString *name, AionString *otherwise) {
+    AionString *text = variable(name);
+    aion_rt_string_release(name);
+    if (text == NULL) {
+        return otherwise;
+    }
+    aion_rt_string_release(otherwise);
+    return text;
 }
 
 /* The functions of `std.string`, declared in std/string.aion. Text is always valid
@@ -3717,14 +5270,15 @@ typedef struct {
 enum { THREAD_STACK = 8 << 20 };
 
 static void run_task(Start *start) {
-    char here = 0;
+    /* The address of a variable could be elsewhere, when a sanitizer looks at the program. */
+    const char *here = __builtin_frame_address(0);
 #ifdef _WIN32
-    size_t available = available_stack(&here);
+    size_t available = available_stack(here);
 #else
     /* The system keeps the variables of the thread in there too. */
     size_t available = THREAD_STACK - STACK_RESERVE;
 #endif
-    aion_rt_stack_limit = (char *)((uintptr_t)&here - (available - STACK_RESERVE));
+    aion_rt_stack_limit = (char *)((uintptr_t)here - (available - STACK_RESERVE));
 
     AionHandle *task = start->task;
     adopt(&start->ring);
@@ -4007,13 +5561,13 @@ void aion_rt_start(int32_t count, char **values) {
     use_utf8_console();
     atexit(restore_console);
 #endif
-    char here = 0;
-    size_t available = available_stack(&here);
+    const char *here = __builtin_frame_address(0);
+    size_t available = available_stack(here);
     size_t reserve = STACK_RESERVE;
     if (reserve > available / 2) {
         reserve = available / 2;
     }
-    aion_rt_stack_limit = (char *)((uintptr_t)&here - (available - reserve));
+    aion_rt_stack_limit = (char *)((uintptr_t)here - (available - reserve));
 #ifdef AION_RT_THREADS
     running = 1;
 #endif
