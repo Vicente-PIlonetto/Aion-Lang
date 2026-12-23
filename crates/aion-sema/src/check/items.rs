@@ -237,8 +237,8 @@ impl<'a> Checker<'a> {
                 function,
                 version: None,
             };
-            let is_library = module.name.starts_with("std.") && module.name != super::BUILTINS;
-            let item = if is_library && !function.types.is_empty() {
+            // The compiler itself defines those of `std.memory`.
+            let item = if module.name == "std.memory" && !function.types.is_empty() {
                 Item::Memory(self.module, position)
             } else if is_generic(function) {
                 self.check_type_names(&function.types);
@@ -452,6 +452,11 @@ impl<'a> Checker<'a> {
         let text = &name.text;
         let path = &self.modules[module].name;
         let Some(&item) = self.names[module].items.get(text.as_str()) else {
+            let mut constants = self.constants.get(&(module, "")).into_iter().flatten();
+            if constants.any(|found| found.declaration.name.text == *text) {
+                self.error(name.span, format!("`{text}` is a constant, not a function"));
+                return None;
+            }
             self.error(name.span, format!("module `{path}` has no `{text}`"));
             return None;
         };

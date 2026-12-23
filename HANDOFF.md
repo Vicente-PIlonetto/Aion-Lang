@@ -80,6 +80,8 @@ Recorded as ADRs, linked from `ARCHITECTURE.md`. In addition:
 - `std/io.aion` declares `std.io` and the runtime defines it (ADR 0019). A new module also
   goes in `LIBRARY` in `aion-driver/src/load.rs` and in `LIBRARIES` in `site/build.py`, with
   one page for each level, as the owner asked.
+- `std/math.aion` has functions with and without a body. Only the library can declare constants of a module, as
+  `public const` outside a type; `module_constant` finds them.
 - `pop` changes a variable inside an expression (ADR 0021). In the code generator, evaluate
   everything that may hold one before taking the address of a part of a variable.
 - Low-level files have no `int` or `float`, and convert with `as` and `parse` (ADR 0022).

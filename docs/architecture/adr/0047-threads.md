@@ -45,4 +45,6 @@ this, and the locks around files and output, is only compiled into programs that
   and so are functions of C.
 - Objects that lead back to themselves through a `Shared` or `Channel` are not freed, since each collector sees
   only its own thread.
+- The compiler does not follow where a pointer to a function leads. If a thread calls one, every function whose
+  address the program takes counts, so a program that is safe can be rejected.
 - Bare targets have no threads.

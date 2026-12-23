@@ -8,6 +8,8 @@
   error. Threads get copies of what they are given. `Shared(0)` holds a value that `lock n in total` gives to one
   thread at a time, and `Channel[int]()` takes values from one thread to another. The compiler rejects a thread
   that uses a variable outside functions which can change (ADR 0047).
+- `std.math`, with roots, powers, logarithms, angles, rounding, `gcd`, `factorial` and more, and constants such as
+  `math.PI`.
 - `aion init` and `aion new` make a project, with an `aion.toml`, a first program and a `.gitignore`. In a project,
   `aion run`, `build` and `check` need no file (ADR 0046).
 - `a, b = b, a + b` in high-level files gives values to several variables at once. All values are

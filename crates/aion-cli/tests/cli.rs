@@ -8420,3 +8420,70 @@ fn threads_leave_nothing_behind() {
          too many [\"a1\", \"a1\", \"a1\"]\n20\n0\n"
     );
 }
+
+#[test]
+fn std_math_works_at_every_level() {
+    let high = "levelDefine: high
+import std.math
+println(math.sqrt(16), math.PI, math.TAU == 2 * math.PI, math.log(math.E))
+println(math.floor(-2.5), math.ceil(-2.5), math.trunc(-2.5), math.round(2.5))
+println(math.gcd(12, -18), math.lcm(4, 6), math.factorial(5), math.hypot(3, 4))
+println(math.log(8, 2), math.log2(8), math.log10(1000), math.cbrt(27))
+println(math.degrees(math.PI), math.radians(180) == math.PI, math.atan2(1, 1) * 4 == math.PI)
+println(math.min(2, 1), math.max(1.5, 2.5), math.abs(-3), math.clamp(12, 0, 10))
+println(math.is_nan(math.sqrt(-1)), math.is_finite(math.INFINITY), -math.INFINITY)
+println(math.sin(0), math.cos(0), math.tan(0), math.exp(0), math.pow(2, 0.5) == math.sqrt(2))
+println(math.gcd(0, 0), math.lcm(0, 5))
+try: math.factorial(-1)
+except error: println(error)
+";
+    let expected = "4.0 3.141592653589793 true 1.0\n-3 -2 -2 2\n6 12 120 5.0\n3.0 3.0 3.0 3.0\n\
+                    180.0 true true\n1 2.5 3 10\ntrue false -inf\n0.0 1.0 0.0 1.0 true\n0 0\n\
+                    `factorial` needs a number that is not negative\n";
+    let medium = "levelDefine: medium
+import std.math
+fn main() { println(math.sqrt(2.25)) println(math.floor(2.5) + 1) println(math.max(1, 2)) }
+";
+    let low = "levelDefine: low
+import std.math
+import std.math.{sqrt}
+fn main() {
+    let small: i32 = -3;
+    let area: f64 = math.PI * 2.0;
+    println(math.abs(small));
+    println(sqrt(area * area) == area);
+}
+";
+    let medium = medium.replace(") println", ")\n println");
+    for (name, text, expected) in [
+        ("math_high", high, expected),
+        ("math_medium", &medium, "1.5\n3\n2\n"),
+        ("math_low", low, "3\ntrue\n"),
+    ] {
+        let out = with_files(name, &[("t.aion", text)], &["run", "t.aion"]);
+        assert_eq!(stdout(&out), expected, "{}", stderr(&out));
+    }
+}
+
+#[test]
+fn std_math_explains_wrong_names() {
+    for (index, (text, message)) in [
+        ("println(math.pi)", "write `math.PI`"),
+        (
+            "println(math.nothing)",
+            "module `std.math` has no `nothing`",
+        ),
+        ("println(math.PI())", "`PI` is a constant, not a function"),
+        ("println(math.sqrt)", "function `sqrt` must be called"),
+        ("math.PI = 3.0", "what module `math` has cannot change"),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let text = format!("levelDefine: high\nimport std.math\n{text}\n");
+        let test = format!("math_wrong_{index}");
+        let out = with_files(&test, &[("t.aion", &text)], &["check", "t.aion"]);
+        assert_eq!(out.status.code(), Some(1), "{text}");
+        assert!(stderr(&out).contains(message), "{text}\n{}", stderr(&out));
+    }
+}

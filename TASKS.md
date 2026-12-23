@@ -121,6 +121,7 @@ ADR 0047 describes it.
 - [x] An error for threads that use variables outside functions which can change
 - [x] An end for programs whose threads all wait
 - [x] A lesson about threads for each level
+- [x] `std.math`, with constants of a module of the library
 
 ## Tools
 

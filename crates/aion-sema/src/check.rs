@@ -1320,6 +1320,11 @@ impl<'a> Checker<'a> {
             );
             return;
         }
+        if self.module_named(name).is_some() {
+            // Only an assignment leads here.
+            self.error(span, format!("what module `{name}` has cannot change"));
+            return;
+        }
         let help = if let Some(help) = self.help_with_shared(name) {
             Some(help)
         } else if matches!(name, "True" | "False") {

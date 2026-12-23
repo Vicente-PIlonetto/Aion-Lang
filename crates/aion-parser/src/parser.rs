@@ -317,6 +317,15 @@ impl<'a> Parser<'a> {
     }
 
     fn item(&mut self, program: &mut Program) -> Parse<()> {
+        // Constants of a module, which only those of the library can have.
+        if self.is_library && *self.after_access() == TokenKind::Const {
+            let nothing = Name {
+                text: String::new(),
+                span: self.peek().span,
+            };
+            self.constant(&nothing)?;
+            return Ok(());
+        }
         let token = self.peek();
         // What is declared comes after `public` or `private`.
         let kind = match token.kind {
@@ -874,7 +883,7 @@ impl<'a> Parser<'a> {
     }
 
     /// Parses a constant of a type if there is one here.
-    fn constant(&mut self, owner: &TypeRef) -> Parse<bool> {
+    fn constant(&mut self, owner: &Name) -> Parse<bool> {
         if *self.after_access() != TokenKind::Const {
             return Ok(false);
         }
@@ -897,7 +906,7 @@ impl<'a> Parser<'a> {
         let value = self.whole_expr()?;
         self.constants.push(Constant {
             access,
-            owner: owner.name.clone(),
+            owner: owner.clone(),
             name,
             ty,
             value,
@@ -919,7 +928,7 @@ impl<'a> Parser<'a> {
                 self.end_of_line()?;
                 continue;
             }
-            if self.method(owner)? || self.constant(owner)? {
+            if self.method(owner)? || self.constant(&owner.name)? {
                 continue;
             }
             let access = self.access()?;
@@ -979,7 +988,7 @@ impl<'a> Parser<'a> {
                 self.bump();
                 return Ok(variants);
             }
-            if self.method(owner)? || self.constant(owner)? {
+            if self.method(owner)? || self.constant(&owner.name)? {
                 continue;
             }
             let name = self.name("a variant name")?;

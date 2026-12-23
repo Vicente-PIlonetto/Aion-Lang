@@ -418,6 +418,48 @@ double aion_rt_float_power(double base, double exponent) {
     return pow(base, exponent);
 }
 
+/* The functions of `std.math` that the C library has. */
+
+#define MATH(name) \
+    double aion_rt_math_##name(double x) { return name(x); }
+
+MATH(sqrt)
+MATH(exp)
+MATH(log2)
+MATH(log10)
+MATH(sin)
+MATH(cos)
+MATH(tan)
+MATH(asin)
+MATH(acos)
+MATH(atan)
+MATH(sinh)
+MATH(cosh)
+MATH(tanh)
+
+double aion_rt_math_cbrt(double x) {
+    double root = cbrt(x);
+    /* Some C libraries miss the last digit, even of the root of 27. */
+    double whole = nearbyint(root);
+    return whole * whole * whole == x ? whole : root;
+}
+
+double aion_rt_math_lower(double x) { return floor(x); }
+
+/* Unless C code changed the way of rounding, halves go to the even neighbor. */
+double aion_rt_math_nearest(double x) { return nearbyint(x); }
+
+double aion_rt_math_pow(double base, double exponent) { return pow(base, exponent); }
+
+double aion_rt_math_hypot(double x, double y) { return hypot(x, y); }
+
+double aion_rt_math_atan2(double y, double x) { return atan2(y, x); }
+
+double aion_rt_math_log(double x, double base) {
+    /* The logarithm of the closest number to e is exactly 1. */
+    return log(x) / log(base);
+}
+
 double aion_rt_floor_rem(double left, double right) {
     double rest = fmod(left, right);
     if (rest == 0) {

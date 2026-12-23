@@ -203,7 +203,13 @@ impl<'a> Checker<'a> {
 
     /// Offers what other modules can use of a module.
     pub(super) fn complete_module(&mut self, target: usize) {
-        let found = self.public_items(target);
+        let mut found = self.public_items(target);
+        let constants = self.constants.get(&(target, "")).into_iter().flatten();
+        found.extend(constants.map(|found| {
+            let ty = found.value.as_ref().map(|value| self.show(value.ty));
+            let name = &found.declaration.name.text;
+            Completion::new(name, "constant", ty.unwrap_or_default())
+        }));
         self.offer(found);
     }
 
