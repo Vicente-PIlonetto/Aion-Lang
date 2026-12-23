@@ -38,6 +38,20 @@
     color-mix(in srgb, var(--vytra-accent) 38%, transparent));
 }
 
+/* The light version: no glow, no blur, solid surfaces and nothing that moves. */
+:root[data-vytra-theme][data-effects="light"] {
+  --vytra-glass: var(--vytra-glass-solid);
+  --vytra-blur: 0px;
+  --vytra-shadow: none;
+}
+
+[data-effects="light"] *, [data-effects="light"] ::before, [data-effects="light"] ::after {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  transition: none !important;
+  animation: none !important;
+}
+
 * { box-sizing: border-box; }
 
 html {
@@ -56,7 +70,7 @@ body.vytra-root {
   line-height: 1.65;
 }
 
-[data-vytra-theme="oled"] body.vytra-root { background: var(--vytra-bg); }
+[data-vytra-theme="oled"] body.vytra-root, [data-effects="light"] body.vytra-root { background: var(--vytra-bg); }
 
 a {
   color: var(--vytra-accent);
@@ -90,6 +104,29 @@ h1, h2, h3 {
 }
 
 img { max-width: 100%; height: auto; }
+
+/* Scrollbars, in the colors of the page and with the straight shapes of Vytra. */
+::-webkit-scrollbar { width: 12px; height: 12px; }
+
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+
+html::-webkit-scrollbar-track { background: var(--vytra-bg); }
+
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--vytra-accent) 35%, transparent);
+  background-clip: padding-box;
+  border: 3px solid transparent;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover { background-color: var(--vytra-accent); }
+
+/* Browsers without those take only colors. In the others, colors would turn them off. */
+@supports not selector(::-webkit-scrollbar) {
+  html { scrollbar-color: color-mix(in srgb, var(--vytra-accent) 45%, var(--vytra-bg)) var(--vytra-bg); }
+
+  * { scrollbar-width: thin; }
+}
 
 button { font: inherit; cursor: pointer; }
 
@@ -139,6 +176,20 @@ button { font: inherit; cursor: pointer; }
   margin-left: auto;
 }
 
+/* The mark of the current tab is a part of its own, which moves to the next one. */
+.top .vytra-nav__link[aria-current="page"] { position: relative; border-bottom-color: transparent; }
+
+.top .vytra-nav__link[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  inset: auto 0 -2px;
+  height: 2px;
+  background: var(--vytra-accent);
+  transform-origin: left;
+}
+
+[data-effects="light"] .top { background: var(--vytra-glass-solid); }
+
 .theme { position: relative; margin-left: .25rem; }
 
 #theme { width: 2.25rem; min-height: 2.25rem; padding: 0; color: var(--vytra-muted); }
@@ -150,7 +201,7 @@ button { font: inherit; cursor: pointer; }
   z-index: 1;
   top: calc(100% + .5rem);
   right: 0;
-  width: 10rem;
+  width: 11rem;
   background: var(--vytra-glass-solid);
 }
 
@@ -160,7 +211,11 @@ button { font: inherit; cursor: pointer; }
 
 #themes svg { flex: none; color: var(--vytra-muted); }
 
-#themes [aria-current] svg { color: var(--vytra-accent); }
+#light { border-top: 1px solid var(--vytra-border); border-radius: 0; }
+
+#themes [aria-pressed="true"]::after { content: "✓"; margin-left: auto; color: var(--vytra-accent); }
+
+#themes [aria-current] svg, #themes [aria-pressed="true"] svg { color: var(--vytra-accent); }
 
 .search {
   position: relative;
@@ -274,6 +329,8 @@ button { font: inherit; cursor: pointer; }
 
 /* The same page at each level, above the list of pages. */
 .levels {
+  /* The mark goes behind the names of all levels while it moves. */
+  isolation: isolate;
   display: flex;
   flex: none;
   gap: .25rem;
@@ -296,7 +353,17 @@ button { font: inherit; cursor: pointer; }
 
 .levels a:hover { color: var(--vytra-text); }
 
-.levels [aria-current] { background: var(--vytra-accent); color: var(--vytra-on-accent); }
+.levels [aria-current] { position: relative; color: var(--vytra-on-accent); }
+
+.levels [aria-current]::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: var(--vytra-accent);
+  border-radius: inherit;
+  transform-origin: left;
+}
 
 .levels [aria-current]:hover { color: var(--vytra-on-accent); }
 
@@ -348,6 +415,20 @@ figcaption { color: var(--vytra-muted); font-size: .875rem; line-height: 1.5; }
 article figcaption { margin-top: .6rem; }
 
 article img { display: block; max-height: 34rem; width: auto; border-radius: 4px; }
+
+/* What shows while the next page loads. */
+
+#main:focus { outline: none; }
+
+.bones { max-width: 44rem; padding-top: 2.5rem; }
+
+.bones div { height: 1rem; margin-bottom: .75rem; border-radius: 2px; }
+
+.bones .title { width: 45%; height: 2.5rem; margin-bottom: 1.5rem; }
+
+.bones .short { width: 60%; margin-bottom: 1.5rem; }
+
+.bones .block { height: 11rem; margin-bottom: 1.5rem; border-radius: 4px; }
 
 /* Activities */
 
@@ -488,7 +569,7 @@ th { color: var(--vytra-muted); font-weight: 500; }
     max-height: calc(100vh - var(--top) - 2rem);
   }
 
-  .contents, .pages details { overflow-y: auto; scrollbar-width: thin; }
+  .contents, .pages details { overflow-y: auto; }
 
   /* Only the list scrolls, so that the levels stay in sight. */
   .pages { display: flex; flex-direction: column; overflow: hidden; }
