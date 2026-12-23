@@ -234,6 +234,8 @@
 
 ### Fixed
 
+- A `const fn` that uses something with an error, such as a constant of an unknown type, only shows that error. It ended
+  the compiler when a constant called it.
 - A file that ends right after `case 6` of a `switch`, or after the comma of `for a: i32 = 0,`, is an error. It ended
   the compiler without a message.
 - A default that needs itself, as in `fn f(x = f())`, is an error. It ended the compiler without a message.

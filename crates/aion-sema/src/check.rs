@@ -321,6 +321,9 @@ struct Checker<'a> {
     constants: HashMap<objects::OwnerKey<'a>, Vec<constants::Constant<'a>>>,
     /// Whether what was checked needs a constant whose value is not known yet.
     misses_constant: bool,
+    /// Whether something wrong was left out of what was checked. The error can be elsewhere, as
+    /// where a constant that it uses is declared.
+    leaves_out: bool,
     /// The constants whose value cannot be found because of an error elsewhere.
     unknown_constants: Vec<(usize, Diagnostic)>,
     /// The functions that ran while compiling, and those being checked for that.
@@ -470,6 +473,7 @@ impl<'a> Checker<'a> {
             methods: HashMap::new(),
             constants: HashMap::new(),
             misses_constant: false,
+            leaves_out: false,
             unknown_constants: Vec::new(),
             known_functions: HashMap::new(),
             open_functions: Vec::new(),
@@ -839,6 +843,7 @@ impl<'a> Checker<'a> {
         );
         let first = self.locals.len();
         let (checked, completes) = self.any_statement(statement);
+        self.leaves_out |= checked.is_none();
         match (checked, self.release_from(first)) {
             (Some(checked), Some(release)) if has_blocks => {
                 (Some(hir::Stmt::Block(vec![checked, release])), completes)
@@ -1265,7 +1270,9 @@ impl<'a> Checker<'a> {
     fn condition(&mut self, condition: &ast::Expr) -> Option<hir::Expr> {
         let condition = self.expr(condition, None);
         let condition = self.truth(condition);
-        self.expect(condition, Some(Type::Bool))
+        let condition = self.expect(condition, Some(Type::Bool));
+        self.leaves_out |= condition.is_none();
+        condition
     }
 
     /// Checks a loop that only a `break` ends, and tells whether one can.
