@@ -564,3 +564,165 @@ fn the_size_of_an_array_counts_the_space_between_fields() {
     let shown = errors_with_files("array_padding", &[("t.aion", text)], "t.aion");
     assert!(shown.contains("takes more than 262144 bytes"), "{shown}");
 }
+
+/// The code of a function in the LLVM IR of a program.
+fn code_of(test: &str, text: &str, function: &str) -> String {
+    let out = with_files(
+        test,
+        &[("t.aion", text)],
+        &["build", "t.aion", "--emit-llvm"],
+    );
+    assert!(out.status.success(), "{}", stderr(&out));
+    let ir = stdout(&out);
+    let start = ir.find(&format!("@\"aion.{function}\"(")).unwrap();
+    let start = ir[..start].rfind("\ndefine").unwrap();
+    ir[start..].split("\n}\n").next().unwrap().to_string()
+}
+
+/// In `items = change(items)` the list goes to the function and comes back, so that nothing
+/// shares it and it is changed in place.
+#[test]
+fn a_list_given_to_what_replaces_it_is_not_copied() {
+    let text = "\
+levelDefine: medium
+fn list[int] change(items: list[int], at: int) { var own = items; own[at] += 1; return own }
+fn main() {
+    var items = [1, 2, 3]
+    for i in 0..3 { items = change(items, i) }
+    items = change(items, 2 - 1)
+    println(items)
+}
+";
+    // The one that is left is for `println`.
+    for (function, count) in [("main", 1), ("change", 0)] {
+        let code = code_of("moved", text, function);
+        let found = code.matches("@aion_rt_list_retain").count();
+        assert_eq!(found, count, "{code}");
+    }
+    assert_eq!(output_without_leaks("moved", text), "[2, 4, 4]\n");
+}
+
+#[test]
+fn a_list_that_is_still_needed_is_copied() {
+    let text = "\
+levelDefine: high
+struct Both:
+    names: list[string]
+    count: int
+fn change(items: list[int], at: int) -> list[int]:
+    items[at] += 1
+    return items
+fn join(left: list[int], right: list[int]) -> list[int]:
+    left[0] = 9
+    return left + right
+fn fail(items: list[int]) -> list[int]:
+    items[0] = 7
+    if len(items) > 1: raise 'no'
+    return items
+fn check(value: int) -> int:
+    if value > 1: raise 'no'
+    return value
+fn more(both: Both) -> Both:
+    both.names.append('b')
+    both.count += 1
+    return both
+fn twice(text: string) -> string: return text + text
+shared = [1, 2]
+fn with_shared(items: list[int]) -> list[int]:
+    items[0] = 5
+    return items + shared
+fn finish(items: list[int]) -> list[int]:
+    try: return items
+    finally: println('last', items)
+fn rounds(items: list[int]):
+    for i in 0..2:
+        own = items
+        own[0] += 10
+        println(own)
+fn work():
+    items = [1, 2, 3]
+    other = items
+    items = change(items, 0)
+    println(items, other)
+    items = join(items, items)
+    println(items)
+    try: items = fail(items)
+    except e: println('failed', items)
+    try: items = change(items, check(5))
+    except e: println('failed', items)
+    try: items = change(items, int('x'))
+    except e: println('failed', items)
+    items = finish(items)
+    rounds(items)
+    println(items)
+    both = Both(names: ['a'], count: 0)
+    before = both
+    both = more(both)
+    both = more(both)
+    println(both.names, both.count, before.names, before.count)
+    text = 'a'
+    for i in 0..3: text = twice(text)
+    println(text)
+work()
+shared = with_shared(shared)
+println(shared)
+";
+    let expected = "\
+[2, 2, 3] [1, 2, 3]
+[9, 2, 3, 2, 2, 3]
+failed [9, 2, 3, 2, 2, 3]
+failed [9, 2, 3, 2, 2, 3]
+failed [9, 2, 3, 2, 2, 3]
+last [9, 2, 3, 2, 2, 3]
+[19, 2, 3, 2, 2, 3]
+[19, 2, 3, 2, 2, 3]
+[9, 2, 3, 2, 2, 3]
+[\"a\", \"b\", \"b\"] 2 [\"a\"] 0
+aaaaaaaa
+[5, 2, 1, 2]
+";
+    assert_eq!(output_without_leaks("still_needed", text), expected);
+}
+
+/// `drop` runs when the variable gets its new value, not in the function.
+#[test]
+fn objects_are_dropped_as_late_as_before() {
+    let text = "\
+levelDefine: high
+class File:
+    id: int
+    fn drop(self): println('drop', self.id)
+fn renew(it: File) -> File:
+    it = File(id: it.id + 1)
+    println('renewed')
+    return it
+fn work():
+    it = File(id: 1)
+    it = renew(it)
+    println('end')
+work()
+";
+    let expected = "renewed\ndrop 1\nend\ndrop 2\n";
+    assert_eq!(output_without_leaks("late_drop", text), expected);
+}
+
+#[test]
+fn a_value_with_a_pointer_into_it_stays_in_its_variable() {
+    let text = "\
+levelDefine: low
+struct Both { names: list[i64], count: i64 }
+fn Both change(both: Both, at: *i64) {
+    var own: Both = both;
+    unsafe { own.names.append(*at); }
+    return own;
+}
+fn main() {
+    var both: Both = Both(names: [1], count: 7);
+    let at: *i64 = &both.count;
+    both = change(both, at);
+    println(both.names);
+    println(both.count);
+}
+";
+    assert_eq!(output_without_leaks("pointed", text), "[1, 7]\n7\n");
+}

@@ -12,6 +12,12 @@ impl Body<'_, '_> {
     /// Emits an expression and returns its value as an LLVM operand of type
     /// `llvm_type(expr.ty)`, or `None` if it is `void`.
     pub(super) fn expr(&mut self, expr: &Expr) -> Option<String> {
+        match expr.kind {
+            ExprKind::Local(local) if self.moves.is_read_once(local) => {
+                return Some(self.take_out(local, expr.ty));
+            }
+            _ => {}
+        }
         if let Some(part) = Part::of(expr) {
             return Some(self.read(&part, expr.ty));
         }
