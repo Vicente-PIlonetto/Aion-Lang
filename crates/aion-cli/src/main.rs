@@ -1,8 +1,10 @@
 //! The `aion` command line tool.
 
+mod project;
 mod update;
 mod welcome;
 
+use std::ffi::{OsStr, OsString};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -18,16 +20,24 @@ Usage:
   aion build <file> --emit-llvm   Print the generated LLVM IR instead
   aion run <file> [arguments]     Compile and run with these arguments
   aion check <file> [options]     Report errors without compiling
+  aion init [folder]              Make a project here, or in this folder
+  aion new <folder>               Make a project in a new folder
   aion complete <file> --at <line>:<column> [--stdin]
                                   List what fits there, for editors
   aion update [--check]           Get the newest version, or only look for one
   aion about                      Show the version, system and links
+
+In a project, `build`, `run` and `check` need no file. To pass arguments to its program, write
+them after `--`, as in `aion run -- one two`.
 
 Options:
   --target <name> For build and check: a machine without an operating system, which is
                   x86_64-none or aarch64-none
   -o <path>       Where to write the executable (default: build/<name>)
   --check         For update: only say whether there is a newer version
+  --level <name>  For init and new: high, medium or low (default: high)
+  --name <name>   For init and new: the name of the project (default: that of the folder)
+  --no-git        For init and new: do not start a Git repository
   --module        For check: the file needs no `main`
   --stdin         For check and complete: read the text of the file from standard input
   --json          For check: print each error as a line of JSON
@@ -42,8 +52,7 @@ Environment:
 /// Commands of the planned tool. Naming them gives a better error than
 /// "unknown command".
 const PLANNED: &[&str] = &[
-    "new", "init", "test", "bench", "fmt", "lint", "add", "remove", "doc", "repl", "debug",
-    "publish", "clean",
+    "test", "bench", "fmt", "lint", "add", "remove", "doc", "repl", "debug", "publish", "clean",
 ];
 
 enum Command {
@@ -54,6 +63,9 @@ enum Command {
     },
     Help,
     Version,
+    CreateProject(project::Plan),
+    /// The project of this folder cannot be used, for this reason.
+    BrokenProject(String),
     Build {
         input: PathBuf,
         output: PathBuf,
@@ -132,14 +144,22 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
         "build" => parse_build(rest),
         "run" => {
             // What follows the file is for the program.
-            let (input, args) = rest.split_at(rest.len().min(1));
-            Ok(Command::Run {
-                input: only_input(input)?,
-                args: args.to_vec(),
+            let (input, args) = match rest {
+                [first, args @ ..] if first == "--" => (&[][..], args),
+                _ => rest.split_at(rest.len().min(1)),
+            };
+            Ok(match find_input(input)? {
+                Ok(source) => Command::Run {
+                    input: source.input,
+                    args: args.to_vec(),
+                },
+                Err(message) => Command::BrokenProject(message),
             })
         }
         "check" => parse_check(rest),
         "complete" => parse_complete(rest),
+        "init" => parse_project(rest, false),
+        "new" => parse_project(rest, true),
         "update" => match rest {
             [] => Ok(Command::Update { only_check: false }),
             [option] if option == "--check" => Ok(Command::Update { only_check: true }),
@@ -170,13 +190,48 @@ fn parse_check(args: &[String]) -> Result<Command, String> {
             _ => positional.push(arg.clone()),
         }
     }
-    Ok(Command::Check {
-        input: only_input(&positional)?,
-        is_module,
-        uses_stdin,
-        is_json,
-        target,
+    Ok(match find_input(&positional)? {
+        Ok(source) => Command::Check {
+            input: source.input,
+            is_module,
+            uses_stdin,
+            is_json,
+            target,
+        },
+        Err(message) => Command::BrokenProject(message),
     })
+}
+
+fn parse_project(args: &[String], is_new: bool) -> Result<Command, String> {
+    let mut plan = project::Plan {
+        folder: PathBuf::from("."),
+        is_new,
+        name: None,
+        level: "high".to_string(),
+        uses_git: true,
+    };
+    let mut positional = Vec::new();
+    let mut args = args.iter();
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--name" => plan.name = Some(args.next().ok_or("`--name` needs a name")?.clone()),
+            "--level" => {
+                let level = args.next().map_or("", String::as_str);
+                if !["high", "medium", "low"].contains(&level) {
+                    return Err("`--level` needs `high`, `medium` or `low`".to_string());
+                }
+                plan.level = level.to_string();
+            }
+            "--no-git" => plan.uses_git = false,
+            _ => positional.push(arg.clone()),
+        }
+    }
+    if !positional.is_empty() {
+        plan.folder = only_input(&positional)?;
+    } else if is_new {
+        return Err("`aion new` needs the name of a folder".to_string());
+    }
+    Ok(Command::CreateProject(plan))
 }
 
 fn parse_target(name: Option<&String>) -> Result<Target, String> {
@@ -242,7 +297,11 @@ fn parse_build(args: &[String]) -> Result<Command, String> {
             _ => positional.push(arg.clone()),
         }
     }
-    let input = only_input(&positional)?;
+    let source = match find_input(&positional)? {
+        Ok(source) => source,
+        Err(message) => return Ok(Command::BrokenProject(message)),
+    };
+    let input = source.input;
     let kind = match (is_shared, target) {
         (true, Some(_)) => return Err("`--shared` cannot be combined with `--target`".to_string()),
         (true, None) if emit_llvm => {
@@ -256,10 +315,42 @@ fn parse_build(args: &[String]) -> Result<Command, String> {
         (true, Some(_)) => Err("`-o` cannot be combined with `--emit-llvm`".to_string()),
         (true, None) => Ok(Command::EmitLlvm { input, kind }),
         (false, output) => Ok(Command::Build {
-            output: output.unwrap_or_else(|| default_output(&input, kind)),
+            output: output.unwrap_or_else(|| default_output(&source.root, &source.name, kind)),
             input,
             kind,
         }),
+    }
+}
+
+/// The main file of a program, and where and by which name to build it.
+struct Source {
+    input: PathBuf,
+    root: PathBuf,
+    name: OsString,
+}
+
+/// The file that was given or, without one, that of the project. The inner error is for a
+/// project that cannot be used.
+fn find_input(args: &[String]) -> Result<Result<Source, String>, String> {
+    if !args.is_empty() {
+        let input = only_input(args)?;
+        return Ok(Ok(Source {
+            root: PathBuf::new(),
+            name: input.file_stem().unwrap_or_default().to_os_string(),
+            input,
+        }));
+    }
+    match project::find() {
+        Ok(Some(found)) => Ok(Ok(Source {
+            input: found.main,
+            root: found.root,
+            name: found.name.into(),
+        })),
+        Ok(None) => Err(
+            "missing source file, and this folder is not in a project (`aion init` makes one)"
+                .to_string(),
+        ),
+        Err(message) => Ok(Err(message)),
     }
 }
 
@@ -274,16 +365,16 @@ fn only_input(args: &[String]) -> Result<PathBuf, String> {
     }
 }
 
-fn default_output(input: &Path, kind: Kind) -> PathBuf {
+fn default_output(root: &Path, stem: &OsStr, kind: Kind) -> PathBuf {
     let (prefix, suffix) = match kind {
         Kind::Program => ("", std::env::consts::EXE_SUFFIX),
         Kind::Library => (std::env::consts::DLL_PREFIX, std::env::consts::DLL_SUFFIX),
         Kind::Bare(_) => ("", ".elf"),
     };
-    let mut name = std::ffi::OsString::from(prefix);
-    name.push(input.file_stem().unwrap_or_default());
+    let mut name = OsString::from(prefix);
+    name.push(stem);
     name.push(suffix);
-    Path::new("build").join(name)
+    root.join("build").join(name)
 }
 
 fn execute(command: Command) -> ExitCode {
@@ -293,6 +384,10 @@ fn execute(command: Command) -> ExitCode {
         Command::Update { only_check } => update::update(only_check)
             .map(|()| ExitCode::SUCCESS)
             .map_err(aion_driver::Error::Environment),
+        Command::CreateProject(plan) => project::create(&plan)
+            .map(|text| write_stdout(&text))
+            .map_err(aion_driver::Error::Environment),
+        Command::BrokenProject(message) => Err(aion_driver::Error::Environment(message)),
         Command::Help => Ok(write_stdout(HELP)),
         Command::Version => Ok(write_stdout(concat!(
             "aion ",

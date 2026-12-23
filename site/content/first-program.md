@@ -48,6 +48,8 @@ Run it:
 aion run hello.aion
 ```
 
+For something larger, `aion new` makes a folder with all that a [project](command-line.md#projects) needs.
+
 <!-- high -->
 
 The statements of a file run from top to bottom. `println` writes one value and ends the line. `print` does the same without ending it.

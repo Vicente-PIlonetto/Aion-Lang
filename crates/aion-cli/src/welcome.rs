@@ -14,6 +14,7 @@ const DEFAULT_WIDTH: usize = 80;
 
 /// The commands that work, as `parse_args` accepts them.
 const COMMANDS: &[(&str, &str)] = &[
+    ("init", "Make a project in this folder"),
     ("run <file>", "Compile and run a program"),
     ("build <file>", "Compile to a native executable"),
     ("check <file>", "Report errors without compiling"),
