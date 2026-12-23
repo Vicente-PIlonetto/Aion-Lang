@@ -33,6 +33,9 @@ declare void @aion_rt_string_retain(ptr)
 declare void @aion_rt_string_release(ptr)
 declare ptr @aion_rt_string_append(ptr, ptr)
 declare i32 @aion_rt_string_equals(ptr, ptr)
+declare i32 @aion_rt_string_compare(ptr, ptr)
+declare i64 @aion_rt_string_count(ptr)
+declare ptr @aion_rt_string_part(ptr, i64, i64)
 declare ptr @aion_rt_string_from_int(i64)
 declare ptr @aion_rt_string_from_uint(i64)
 declare ptr @aion_rt_string_from_float(double)
@@ -68,6 +71,9 @@ declare ptr @aion_rt_map_values(ptr, ptr)
 declare i32 @aion_rt_map_equals(ptr, ptr)
 declare double @aion_rt_floor_div(double, double)
 declare double @aion_rt_floor_rem(double, double)
+declare double @aion_rt_float_power(double, double)
+declare i64 @aion_rt_power(i64, i64)
+declare i32 @aion_rt_power_fits(i64, i64)
 declare void @aion_rt_panic(ptr, i64) noreturn
 declare void @aion_rt_raised(ptr, i64)
 declare ptr @aion_rt_take_error()
@@ -867,6 +873,7 @@ impl<'e> Part<'e> {
                     expr = base;
                 }
                 // The list has to be read before such an index changes it.
+                ExprKind::Element(base, _) if base.ty == Type::String => return None,
                 ExprKind::Element(_, index) if index.value.has_change() => return None,
                 ExprKind::Element(base, index)
                     if (matches!(base.ty, Type::Pointer(_) | Type::View(_))
@@ -2028,7 +2035,12 @@ impl<'m, 'a> Body<'m, 'a> {
         let start = start.map(|start| (start, self.index(start)));
         let end = end.map(|end| (end, self.index(end)));
         self.waiting.pop();
-        let length = self.length(&value);
+        let is_text = list.ty == Type::String;
+        let length = if is_text {
+            self.assign(&format!("call i64 @aion_rt_string_count(ptr {value})"))
+        } else {
+            self.length(&value)
+        };
         let first = match &start {
             Some((index, value)) => self.boundary(&length, index, value),
             None => "0".to_string(),
@@ -2040,6 +2052,13 @@ impl<'m, 'a> Body<'m, 'a> {
         if let Some((index, _)) = start.filter(|(index, _)| !index.from_end) {
             let is_backwards = self.assign(&format!("icmp ugt i64 {first}, {last}"));
             self.panic_if(&is_backwards, OUT_OF_RANGE, index.value.span);
+        }
+        if is_text {
+            let part = self.assign(&format!(
+                "call ptr @aion_rt_string_part(ptr {value}, i64 {first}, i64 {last})"
+            ));
+            self.release(&value, Reference::String);
+            return part;
         }
         self.assign(&format!(
             "call ptr @aion_rt_list_slice(ptr {value}, i64 {first}, i64 {last})"
@@ -2447,6 +2466,30 @@ impl<'m, 'a> Body<'m, 'a> {
                     &places,
                 )
             }
+            ExprKind::Do(statements, value) => {
+                self.statements(statements);
+                return self.expr(value);
+            }
+            ExprKind::Element(base, index) if base.ty == Type::String => {
+                let text = self.value(base);
+                self.hold(&text, base.ty);
+                let value = self.index(index);
+                self.waiting.pop();
+                let length = self.assign(&format!("call i64 @aion_rt_string_count(ptr {text})"));
+                let start = self.position_in(&length, index, &value);
+                let end = self.assign(&format!("add i64 {start}, 1"));
+                let part = self.assign(&format!(
+                    "call ptr @aion_rt_string_part(ptr {text}, i64 {start}, i64 {end})"
+                ));
+                self.release(&text, Reference::String);
+                part
+            }
+            ExprKind::Length(text) if text.ty == Type::String => {
+                let value = self.value(text);
+                let length = self.assign(&format!("call i64 @aion_rt_string_count(ptr {value})"));
+                self.release(&value, Reference::String);
+                length
+            }
             ExprKind::Element(base, index) if matches!(base.ty, Type::Pointer(_)) => {
                 let pointer = self.value(base);
                 let places = self.index(index);
@@ -2599,6 +2642,7 @@ impl<'m, 'a> Body<'m, 'a> {
                         let instruction = match op {
                             ArithOp::FloorDiv => "call double @aion_rt_floor_div(",
                             ArithOp::FloorRem => "call double @aion_rt_floor_rem(",
+                            ArithOp::Pow => "call double @aion_rt_float_power(",
                             ArithOp::Add => "fadd",
                             ArithOp::Sub => "fsub",
                             ArithOp::Mul => "fmul",
@@ -2634,6 +2678,14 @@ impl<'m, 'a> Body<'m, 'a> {
                 self.hold(&lhs, ty);
                 let rhs = self.value(rhs);
                 self.waiting.pop();
+                if ty == Type::String && !matches!(op, CompareOp::Eq | CompareOp::Ne) {
+                    let order = self.assign(&format!(
+                        "call i32 @aion_rt_string_compare(ptr {lhs}, ptr {rhs})"
+                    ));
+                    self.release(&lhs, Reference::String);
+                    self.release(&rhs, Reference::String);
+                    return Some(self.compare(*op, Type::signed(32), &order, "0"));
+                }
                 if matches!(
                     ty,
                     Type::String
@@ -3106,6 +3158,17 @@ impl<'m, 'a> Body<'m, 'a> {
                 let is_wrong = self.assign(&format!("icmp uge {ty} {rhs}, {bits}"));
                 self.panic_if(&is_wrong, "shift by more bits than the number has", span);
                 self.assign(&format!("{name} {ty} {lhs}, {rhs}"))
+            }
+            ArithOp::Pow => {
+                let is_negative = self.assign(&format!("icmp slt i64 {rhs}, 0"));
+                let message = "an integer to a negative power; use a `float`";
+                self.panic_if(&is_negative, message, span);
+                let fits = self.assign(&format!(
+                    "call i32 @aion_rt_power_fits(i64 {lhs}, i64 {rhs})"
+                ));
+                let overflows = self.assign(&format!("icmp eq i32 {fits}, 0"));
+                self.panic_if(&overflows, "integer overflow", span);
+                self.assign(&format!("call i64 @aion_rt_power(i64 {lhs}, i64 {rhs})"))
             }
             ArithOp::FloorDiv | ArithOp::FloorRem => {
                 let ty_name = llvm_type(Type::Int(ty));

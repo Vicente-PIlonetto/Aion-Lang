@@ -324,6 +324,37 @@ void aion_rt_print_bool(int32_t value) {
 }
 
 /* The remainder that goes with rounding down, with the sign of `right`. */
+/* Whether a power of integers fits. `exponent` is not negative. */
+static _Bool power(int64_t base, int64_t exponent, int64_t *result) {
+    int64_t product = 1;
+    while (exponent > 0) {
+        if ((exponent & 1) != 0 && __builtin_mul_overflow(product, base, &product)) {
+            return 0;
+        }
+        exponent >>= 1;
+        if (exponent > 0 && __builtin_mul_overflow(base, base, &base)) {
+            return 0;
+        }
+    }
+    *result = product;
+    return 1;
+}
+
+int64_t aion_rt_power(int64_t base, int64_t exponent) {
+    int64_t result = 0;
+    power(base, exponent, &result);
+    return result;
+}
+
+int32_t aion_rt_power_fits(int64_t base, int64_t exponent) {
+    int64_t result;
+    return power(base, exponent, &result);
+}
+
+double aion_rt_float_power(double base, double exponent) {
+    return pow(base, exponent);
+}
+
 double aion_rt_floor_rem(double left, double right) {
     double rest = fmod(left, right);
     if (rest == 0) {
@@ -457,6 +488,16 @@ int32_t aion_rt_string_equals(const AionString *left, const AionString *right) {
     }
     return left->length == right->length &&
            memcmp(left->bytes, right->bytes, (size_t)left->length) == 0;
+}
+
+/* Below zero if the left one comes first. Borrows both. UTF-8 sorts as its characters do. */
+int32_t aion_rt_string_compare(const AionString *left, const AionString *right) {
+    int64_t shorter = left->length < right->length ? left->length : right->length;
+    int order = memcmp(left->bytes, right->bytes, (size_t)shorter);
+    if (order != 0) {
+        return order;
+    }
+    return (left->length > right->length) - (left->length < right->length);
 }
 
 AionString *aion_rt_string_from_int(int64_t value) {
@@ -2072,6 +2113,63 @@ AionString *aion_rt_string_slice(AionString *text, int64_t start, int64_t end) {
         position++;
     }
     return part_of(text, first < last ? first : last, last);
+}
+
+/* For `len`, an element and a part of a string. These borrow it. */
+int64_t aion_rt_string_count(const AionString *text) {
+    return count_characters(text->bytes, text->bytes + text->length);
+}
+
+AionString *aion_rt_string_part(AionString *text, int64_t start, int64_t end) {
+    aion_rt_string_retain(text);
+    return aion_rt_string_slice(text, start, end);
+}
+
+int64_t aion_rt_string_code(AionString *text) {
+    const unsigned char *bytes = (const unsigned char *)text->bytes;
+    int64_t code = -1;
+    if (text->length > 0) {
+        int more = bytes[0] < 0x80 ? 0 : bytes[0] < 0xE0 ? 1 : bytes[0] < 0xF0 ? 2 : 3;
+        code = more == 0 ? bytes[0] : bytes[0] & (0x3F >> more);
+        for (int i = 1; i <= more && i < text->length; i++) {
+            code = code << 6 | (bytes[i] & 0x3F);
+        }
+    }
+    aion_rt_string_release(text);
+    return code;
+}
+
+AionString *aion_rt_string_from_code(int64_t code) {
+    char bytes[4];
+    int64_t length = 0;
+    if (code < 0 || code > 0x10FFFF || (code >= 0xD800 && code < 0xE000)) {
+        return new_string(bytes, 0, 0);
+    }
+    if (code < 0x80) {
+        bytes[length++] = (char)code;
+    } else {
+        int more = code < 0x800 ? 1 : code < 0x10000 ? 2 : 3;
+        bytes[length++] = (char)((0xFF00 >> (more + 1) & 0xFF) | code >> 6 * more);
+        while (more-- > 0) {
+            bytes[length++] = (char)(0x80 | (code >> 6 * more & 0x3F));
+        }
+    }
+    return new_string(bytes, length, length);
+}
+
+AionString *aion_rt_string_repeat(AionString *text, int64_t times) {
+    int64_t length = 0;
+    if (times > 0 && __builtin_mul_overflow(text->length, times, &length)) {
+        static const char message[] = "out of memory";
+        aion_rt_panic(message, sizeof message - 1);
+    }
+    AionString *result = new_string(text->bytes, length > 0 ? text->length : 0, length);
+    while (result->length < length) {
+        memcpy(result->bytes + result->length, text->bytes, (size_t)text->length);
+        result->length += text->length;
+    }
+    aion_rt_string_release(text);
+    return result;
 }
 
 AionList *aion_rt_string_split(AionString *text, AionString *separator) {

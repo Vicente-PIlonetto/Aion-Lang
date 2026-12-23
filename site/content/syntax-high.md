@@ -170,7 +170,7 @@ From the one that binds tightest to the loosest:
 | `-a` | Negative |
 | `*`, `/`, `//`, `%` | Multiply, divide, divide and round down, remainder |
 | `+`, `-` | Add or join strings, subtract |
-| `==`, `!=`, `<`, `<=`, `>`, `>=` | Compare. They cannot be chained |
+| `==`, `!=`, `<`, `<=`, `>`, `>=` | Compare numbers or strings, also in a chain such as `0 <= x < 10` |
 | `not` | Not |
 | `and` | And |
 | `or` | Or |

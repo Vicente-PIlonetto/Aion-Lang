@@ -132,14 +132,13 @@ fn print_rejects_void() {
 #[test]
 fn operators_check_their_operands() {
     assert_eq!(
-        errors_in_main("1 + true\n!1\n-\"a\"\n1 && true\n1 == true\n\"a\" < \"b\"\ntrue < false"),
+        errors_in_main("1 + true\n!1\n-\"a\"\n1 && true\n1 == true\ntrue < false"),
         [
             "operator `+` cannot be applied to `int` and `bool`",
             "operator `!` cannot be applied to `int`",
             "operator `-` cannot be applied to `string`",
             "operator `&&` cannot be applied to `int` and `bool`",
             "operator `==` cannot be applied to `int` and `bool`",
-            "operator `<` cannot be applied to `string` and `string`",
             "operator `<` cannot be applied to `bool` and `bool`",
         ]
     );
@@ -613,7 +612,6 @@ fn strings_never_mix_with_other_types() {
             println(\"a\" + 1)
             println(true + \"a\")
             println(\"a\" == 1)
-            println(\"a\" < \"b\")
             println(\"a\" - \"b\")
             var s = \"a\"
             s += 1
@@ -630,7 +628,6 @@ fn strings_never_mix_with_other_types() {
             "operator `+` cannot be applied to `string` and `int`",
             "operator `+` cannot be applied to `bool` and `string`",
             "operator `==` cannot be applied to `string` and `int`",
-            "operator `<` cannot be applied to `string` and `string`",
             "operator `-` cannot be applied to `string` and `string`",
             "operator `+` cannot be applied to `string` and `int`",
             "expected `string`, found `int`",
@@ -642,9 +639,7 @@ fn strings_never_mix_with_other_types() {
     let helped: Vec<_> = diagnostics.iter().map(|d| d.help.is_some()).collect();
     assert_eq!(
         helped,
-        [
-            true, true, false, false, false, true, true, false, false, false
-        ]
+        [true, true, false, false, true, true, false, false, false]
     );
 }
 
@@ -1461,10 +1456,7 @@ fn lists_have_elements_of_one_type() {
             "a = []\na.sort()",
             "nothing tells the type of the elements of `a`",
         ),
-        (
-            "a = \"b\"\nprintln(a[1:])",
-            "cannot take a part of `string`",
-        ),
+        ("a = 1\nprintln(a[1:])", "cannot take a part of `int`"),
         (
             "a = [1]\nprintln(a[1.5:])",
             "expected an integer, found `float`",
@@ -1480,7 +1472,10 @@ fn lists_have_elements_of_one_type() {
             "operator `==` cannot be applied to `list[int]` and `list[bool]`",
         ),
         ("for i in 3: println(i)", "cannot go through `int`"),
-        ("println(len(3))", "`len` takes a list or map, found `int`"),
+        (
+            "println(len(3))",
+            "`len` takes a list, a map or a string, found `int`",
+        ),
     ] {
         assert_eq!(high(text), [error], "{text}");
     }

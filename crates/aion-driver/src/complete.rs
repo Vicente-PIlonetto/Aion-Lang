@@ -340,7 +340,10 @@ fn block_around(tokens: &[Token]) -> &TokenKind {
 fn modules(root: &Path, path: &[&str], input: &Path) -> Vec<Completion> {
     let module = |name: &str| Completion::new(name, "module", "");
     if let ["std", rest @ ..] = path {
-        let library = load::LIBRARY.iter().map(|(name, _)| &name["std.".len()..]);
+        let library = load::LIBRARY
+            .iter()
+            .filter(|(name, _)| *name != aion_sema::BUILTINS)
+            .map(|(name, _)| &name["std.".len()..]);
         return if rest.is_empty() {
             library.map(module).collect()
         } else {

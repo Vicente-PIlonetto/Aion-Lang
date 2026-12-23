@@ -87,6 +87,11 @@ ADR 0029 describes it.
 - [x] `any`, with a `match` that tells the types apart (ADR 0033)
 - [x] Methods of structs and enums (ADR 0034)
 - [ ] Pages about generics, `any`, methods, interfaces and classes on the site
+- [ ] After the pull request of 0.6, on the site: animations between pages, tabs and levels, placeholders
+      while a page loads, and a light version without glow, with less transparency and no animations. It is
+      chosen for computers with little memory (browsers tell at most the total, not what is free), few
+      cores or slow frames, for people who ask for less motion, and by a button
+      The scrollbars of Vytra go with it; they are ready in the local branch `feat/site-scrollbars`
 - [x] Interfaces (ADR 0035)
 - [ ] Interfaces that take types, and bounds on the types that functions take
 - [x] Classes and inheritance (ADR 0036)
@@ -95,11 +100,11 @@ ADR 0029 describes it.
       declared before they are defined, `text.parse()`, and `for` with two variables (ADR 0038)
 - [x] High-level files pass their integers to functions of the other levels
 - [ ] Classes that take types and extend others
+- [x] Values made by choices and loops, powers, text by position, and the built-in functions of Python in
+      high-level files (ADR 0039)
 - [ ] Algorithms at every level as tests and examples: sorting, graphs, text, numbers, dynamic
-      programming, and trees up to B-trees. What they need and high-level files do not have yet:
-      `[f(x) for x in items if ...]`, `a if c else b`, `**`, `a < b < c`, `T?` with `null`, `min`, `max`,
-      `abs`, `sum`, `sorted`, `round`, `ord`, `chr` and `zip`, the letters of a string, lists as conditions,
-      defaults for fields, and `println` with several values
+      programming, and trees up to B-trees. High-level files still need `T?` with `null` and defaults for
+      fields. Several values as one, as in `return a, b`, is open
 - [ ] Variables outside functions at all levels, apart from those of a function
 - [ ] The rest of classes: constructors, `private` and `protected`, `abstract`, functions of a class without
       `self` (for factories), and constants of a class

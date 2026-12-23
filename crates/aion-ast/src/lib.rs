@@ -547,11 +547,31 @@ pub enum ExprKind {
         ty: TypeRef,
         is_parse: bool,
     },
-    /// `base[start..end]`, where each end is optional.
+    /// `base[start..end]`, where each end is optional. High-level files can add how far
+    /// each element is from the next, as in `base[::2]`.
     Slice {
         base: Box<Expr>,
         start: Option<Box<Expr>>,
         end: Option<Box<Expr>>,
+        step: Option<Box<Expr>>,
+    },
+    /// `value if condition else otherwise`
+    Conditional {
+        condition: Box<Expr>,
+        value: Box<Expr>,
+        otherwise: Box<Expr>,
+    },
+    /// `0 <= x < 10`, which is true if each comparison with the one before is.
+    Chain {
+        first: Box<Expr>,
+        rest: Vec<(BinaryOp, Expr)>,
+    },
+    /// `[value for x in items if condition]`, or a map if there is a key.
+    Comprehension {
+        key: Option<Box<Expr>>,
+        value: Box<Expr>,
+        /// Never empty. Each runs for every round of the one before.
+        clauses: Vec<Clause>,
     },
     /// A call after an expression that is more than one or two names, such as
     /// `grid[0].append(1)`. `Call` stands for all others.
@@ -560,6 +580,19 @@ pub enum ExprKind {
         name: Name,
         args: Vec<Arg>,
     },
+}
+
+/// `for x in items if condition`, in a list or map that a loop makes.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Clause {
+    pub name: Name,
+    /// As in `Stmt::ForEach`.
+    pub second: Option<Name>,
+    pub list: Expr,
+    /// The end of a range such as `0..10`, whose start is `list`, and whether it belongs to
+    /// the range.
+    pub end: Option<(Expr, bool)>,
+    pub conditions: Vec<Expr>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -621,12 +654,15 @@ pub enum BinaryOp {
     BitXor,
     ShiftLeft,
     ShiftRight,
+    /// `**`, only at the high and medium levels.
+    Pow,
 }
 
 impl BinaryOp {
     pub fn symbol(self) -> &'static str {
         match self {
             BinaryOp::Add => "+",
+            BinaryOp::Pow => "**",
             BinaryOp::BitAnd => "&",
             BinaryOp::BitOr => "|",
             BinaryOp::BitXor => "^",

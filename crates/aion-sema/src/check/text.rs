@@ -1,19 +1,21 @@
 //! What high-level files write as Python does: methods of strings and `range`.
 
 use super::items::Item;
-use super::{Checker, LocalKind, RANGE, STRINGS};
+use super::{Checker, LocalKind, RANGE, Rounds, STRINGS};
 use crate::hir::{self, ArithOp, CompareOp, ExprKind, Stmt, Type};
 use aion_ast as ast;
 use aion_diagnostics::{Diagnostic, Span};
 
 /// The functions of `std.string`, which strings have as methods.
-pub const STRING_METHODS: [&str; 12] = [
+pub const STRING_METHODS: [&str; 14] = [
+    "code",
     "contains",
     "ends_with",
     "find",
     "join",
     "length",
     "lower",
+    "repeat",
     "replace",
     "slice",
     "split",
@@ -52,12 +54,7 @@ impl<'a> Checker<'a> {
             self.unused_arguments(args);
             return None;
         }
-        let module = self
-            .modules
-            .iter()
-            .position(|module| module.name == STRINGS);
-        let item = module.and_then(|module| self.names[module].items.get(text).copied());
-        let Some(Item::Function(id)) = item else {
+        let Some(Item::Function(id)) = self.library_item(STRINGS, text) else {
             // The loader adds it to files that call methods of strings.
             self.error(
                 name.span,
@@ -74,6 +71,32 @@ impl<'a> Checker<'a> {
         values.insert(position, base);
         let result = self.signatures[id.0].result?;
         Some((ExprKind::Call(id, values), result))
+    }
+
+    /// Something in a module of the library, if it is loaded.
+    pub(super) fn library_item(&self, module: &str, name: &str) -> Option<Item> {
+        let module = self.modules.iter().position(|found| found.name == module)?;
+        self.names[module].items.get(name).copied()
+    }
+
+    /// The characters of a text, each as a string.
+    pub(super) fn letters(&mut self, text: hir::Expr) -> Option<hir::Expr> {
+        let span = text.span;
+        self.uses_string(span);
+        let Some(Item::Function(id)) = self.library_item(STRINGS, "split") else {
+            self.error(span, "going through text needs `import std.string` here");
+            return None;
+        };
+        let empty = hir::Expr {
+            kind: ExprKind::Str(String::new()),
+            ty: Type::String,
+            span,
+        };
+        Some(hir::Expr {
+            kind: ExprKind::Call(id, vec![text, empty]),
+            ty: self.list_of(Type::String),
+            span,
+        })
     }
 
     /// The arguments of `range(...)`, unless the program has a `range` of its own.
@@ -99,7 +122,7 @@ impl<'a> Checker<'a> {
         name: &'a ast::Name,
         args: &[ast::Arg],
         span: Span,
-        body: &'a ast::Block,
+        body: Rounds<'_, 'a>,
     ) -> Option<Stmt> {
         if let Some(named) = args.iter().find_map(|arg| arg.name.as_ref()) {
             self.error(named.span, "the arguments of `range` have no names");
@@ -131,7 +154,7 @@ impl<'a> Checker<'a> {
         name: &'a ast::Name,
         [start, end, step]: [&ast::Arg; 3],
         span: Span,
-        body: &'a ast::Block,
+        body: Rounds<'_, 'a>,
     ) -> Option<Stmt> {
         let (start, end) = self.bounds(&start.value, &end.value);
         let ty = start.as_ref().map(|start| start.ty);
@@ -153,7 +176,7 @@ impl<'a> Checker<'a> {
         }
         let is_new = !self.scope.contains_key(name.text.as_str());
         let variable = self.declare(name, LocalKind::Loop, ty);
-        let (body, _) = self.loop_body(body);
+        let body = body(self);
         if is_new {
             self.scope.remove(name.text.as_str());
         }

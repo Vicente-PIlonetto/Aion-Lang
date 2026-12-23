@@ -5786,3 +5786,128 @@ fn variables_need_a_value_before_they_are_read() {
     assert!(shown.contains("`f` is defined in another way"), "{shown}");
     assert!(shown.contains("nothing defines it"), "{shown}");
 }
+
+#[test]
+fn values_made_by_choices_and_loops() {
+    assert_eq!(
+        output_without_leaks(
+            "choices_x1",
+            r#"levelDefine: high
+n = 5
+println('big' if n > 3 else 'small', 1 if n > 9 else 2.5)
+println(0 <= n < 10, 0 <= n < 5, 1 < 2 < 3 < 3)
+println(2 ** 10, 2 ** 3 ** 2, -2 ** 2, 2.0 ** 0.5, n ** 2)
+println([x * x for x in range(5) if x % 2], [x + y for x in [1, 2] for y in [10, 20]])
+println({name: len(name) for name in ['ana', 'jo']})
+println([c for c in 'ação'], len('ação'), 'ação'[-1], 'ação'[1:3], 'ação'[::-1])
+println([1, 2, 3, 4, 5][::2], [1, 2, 3, 4, 5][1:4][::-1], [1, 2, 3][::9223372036854775807])
+println(min(3, 1, 2), max([1.5, 2.5]), min('b', 'a'), sum(x for x in range(4)), abs(-3), abs(-2.5))
+println(sorted(['b', 'a']), reversed([1, 2]), round(2.5), round(3.14159, 2), round(7), round(-1.6))
+println(ord('é'), chr(233), chr(128512), ord('a') < ord('b'), 'a' < 'b' <= 'b')
+println([0] * 3, 'ab' * 2, 2 * [1, 2], '-' * 0, 'x'.repeat(3))
+println(list('abc'), list(range(3)), list({'k': 1}))
+if 'a' and [1] and n: println('truth')
+for a, b in zip([1, 2, 3], 'xy'): print(a, b, '')
+println('')
+for i, c in enumerate('hi'): print('{i}{c} ')
+println('')
+x = 1.5
+println(x * n, n < x, n + 0.5)
+grid = [[0] * 2 for _ in range(2)]
+grid[0][1] = 7
+println(grid)
+x = 9
+println([x for x in 1..=3], x)
+"#
+        ),
+        r#"big 2.5
+true false false
+1024 512 -4 1.4142135623730951 25
+[1, 9] [11, 21, 12, 22]
+{"ana": 3, "jo": 2}
+["a", "ç", "ã", "o"] 4 o çã oãça
+[1, 3, 5] [4, 3, 2] [1]
+1 2.5 a 6 3 2.5
+["a", "b"] [2, 1] 2 3.14 7 -2
+233 é 😀 true true
+[0, 0, 0] abab [1, 2, 1, 2]  xxx
+["a", "b", "c"] [0, 1, 2] ["k"]
+truth
+1 x 2 y 
+0h 1i 
+7.5 false 5.5
+[[0, 7], [0, 0]]
+[1, 2, 3] 9.0
+"#
+    );
+    assert_eq!(
+        output_without_leaks(
+            "choices_x2",
+            r#"levelDefine: medium
+import std.string
+fn main() {
+    let items = [3, 1, 2]
+    let best = items[0] if items[0] > items[1] else items[1]
+    println(best)
+    println([x * 2 for x in items if x > 1])
+    println([i for i in 0..3])
+    println("abc"[1])
+    println(len("olá"))
+    println("b" > "a")
+    println(2 ** 5)
+    for c in "ab" { println(c) }
+    println("ação"[1..3])
+    println(string.code("A"))
+}
+"#
+        ),
+        r#"3
+[6, 4]
+[0, 1, 2]
+b
+3
+true
+32
+a
+b
+çã
+65
+"#
+    );
+    for (index, (line, message)) in [
+        ("println('abc'[3])", "panic: index out of range at"),
+        ("println(2 ** -1)", "to a negative power"),
+        ("println(3 ** 50)", "panic: integer overflow"),
+        (
+            "x: list[int] = []; println(max(x))",
+            "`max` needs at least one value",
+        ),
+        ("println(chr(-1))", "no character has this number"),
+        ("println([1, 2][::0])", "cannot go on by 0"),
+        (
+            "println(max(['a'], ['b']))",
+            "`max` takes a list of numbers or strings",
+        ),
+        (
+            "println(sum(['a']))",
+            "`sum` takes a list of numbers, found `list[string]`",
+        ),
+        ("x = 5 if true", "expected `else`"),
+        ("println([1][1:2:-1])", "takes the whole list"),
+        ("x = zip([1], [2])", "`zip` is only for a `for`"),
+        ("println([y for x in [1]])", "unknown name `y`"),
+        ("println([x for x in [1]]); println(x)", "unknown name `x`"),
+        ("import std.builtins", "has no module `std.builtins`"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let text = format!("levelDefine: high\n{line}\n");
+        let out = with_files(
+            &format!("choices_{index}"),
+            &[("t.aion", &text)],
+            &["run", "t.aion"],
+        );
+        assert!(stderr(&out).contains(message), "{line}: {}", stderr(&out));
+    }
+}

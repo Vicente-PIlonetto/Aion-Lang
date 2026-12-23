@@ -201,6 +201,9 @@ impl Finder<'_> {
         if self.is_missing(expr.ty, expr.span) {
             return;
         }
+        if let ExprKind::Do(statements, _) = &expr.kind {
+            self.block(statements);
+        }
         for child in expr.children() {
             self.expr(child);
         }

@@ -205,7 +205,7 @@ impl<'a> Checker<'a> {
                 function,
                 version: None,
             };
-            let is_library = module.name.starts_with("std.");
+            let is_library = module.name.starts_with("std.") && module.name != super::BUILTINS;
             let item = if is_library && !function.types.is_empty() {
                 Item::Memory(self.module, position)
             } else if is_generic(function) {

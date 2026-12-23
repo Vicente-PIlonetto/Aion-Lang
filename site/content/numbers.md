@@ -151,7 +151,7 @@ Dividing by a whole number that is zero stops the program too. Dividing by a num
 
 <!-- high -->
 
-Both sides of an operator must have the same type. Only `/` takes any two numbers.
+Whole numbers and fractions mix. The result has a fraction:
 
 <!-- medium low -->
 
@@ -159,19 +159,14 @@ Both sides of an operator must have the same type.
 
 <!-- high -->
 
-```aion error
+```aion
 items = 3
 price = 2.5
 println(items * price)
 ```
 
 ```output
-error: operator `*` cannot be applied to `int` and `float`
- --> main.aion:3:9
-  |
-3 | println(items * price)
-  |         ^^^^^^^^^^^^^
-  = help: convert one side, as in `int(...)`
+7.5
 ```
 
 <!-- medium -->
@@ -216,7 +211,11 @@ error: operator `*` cannot be applied to `i32` and `f64`
   = help: convert one side, as in `x as i32`
 ```
 
-<!-- high medium -->
+<!-- high -->
+
+Convert a value by using the type like a function:
+
+<!-- medium -->
 
 Convert one side by using the type like a function:
 

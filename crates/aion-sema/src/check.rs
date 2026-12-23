@@ -1,5 +1,6 @@
 mod arrays;
 mod asm;
+mod choices;
 mod classes;
 mod complete;
 mod enums;
@@ -27,6 +28,7 @@ use crate::hir::{
 };
 use aion_ast::{self as ast, BinaryOp, UnaryOp};
 use aion_diagnostics::{Diagnostic, Span};
+pub use choices::BUILTIN_FUNCTIONS;
 use generics::{Generic, GenericId};
 use items::{Item, Names, Signature, Struct};
 use lists::EmptyLists;
@@ -43,8 +45,12 @@ pub const STRINGS: &str = "std.string";
 const NEEDS_STRINGS: &str = "strings need `import std.string` at this level";
 const PRINT: &str = "print";
 const PRINTLN: &str = "println";
+/// The functions that high-level files have without an import. This module is written in AION.
+pub const BUILTINS: &str = "std.builtins";
 const LEN: &str = "len";
 const FIND_TYPE: &str = "find out the type of an `any` with `match`, as in `int as n`";
+const ENUMERATE: &str = "enumerate";
+const ZIP: &str = "zip";
 const RANGE: &str = "range";
 const MAIN: &str = "main";
 const SELF: &str = "self";
@@ -296,6 +302,9 @@ struct Checker<'a> {
     /// What could stand in place of `MARKER`, if that is asked for.
     completions: Option<Vec<Completion>>,
 }
+
+/// Checks what runs in each round of a loop.
+type Rounds<'r, 'a> = &'r mut dyn FnMut(&mut Checker<'a>) -> Vec<hir::Stmt>;
 
 impl<'a> Checker<'a> {
     fn new(modules: &'a [Module]) -> Self {
@@ -704,7 +713,8 @@ impl<'a> Checker<'a> {
                 inclusive,
                 body,
             } => {
-                let statement = self.count(name, (start, end), *inclusive, body);
+                let mut rounds = |checker: &mut Self| checker.loop_body(body).0;
+                let statement = self.count(name, (start, end), *inclusive, &mut rounds);
                 // The range may be empty.
                 (statement, true)
             }
@@ -713,10 +723,16 @@ impl<'a> Checker<'a> {
                 second: Some(second),
                 list,
                 body,
-            } => (self.for_pairs((name, second), list, body), true),
+            } => {
+                let mut rounds = |checker: &mut Self| checker.loop_body(body).0;
+                (self.for_pairs((name, second), list, &mut rounds), true)
+            }
             ast::Stmt::ForEach {
                 name, list, body, ..
-            } => (self.for_each(name, list, body), true),
+            } => {
+                let mut rounds = |checker: &mut Self| checker.loop_body(body).0;
+                (self.for_each(name, list, &mut rounds), true)
+            }
             ast::Stmt::ForSteps {
                 first,
                 condition,
@@ -826,13 +842,13 @@ impl<'a> Checker<'a> {
         name: &'a ast::Name,
         (start, end): (&ast::Expr, &ast::Expr),
         inclusive: bool,
-        body: &'a ast::Block,
+        body: Rounds<'_, 'a>,
     ) -> Option<hir::Stmt> {
         let (start, end) = self.bounds(start, end);
         let ty = start.as_ref().map(|start| start.ty);
         let is_new = !self.scope.contains_key(name.text.as_str());
         let variable = self.declare(name, LocalKind::Loop, ty);
-        let (body, _) = self.loop_body(body);
+        let body = body(self);
         if is_new {
             self.scope.remove(name.text.as_str());
         }
@@ -882,6 +898,7 @@ impl<'a> Checker<'a> {
 
     fn condition(&mut self, condition: &ast::Expr) -> Option<hir::Expr> {
         let condition = self.expr(condition, None);
+        let condition = self.truth(condition);
         self.expect(condition, Some(Type::Bool))
     }
 
@@ -1279,9 +1296,14 @@ impl<'a> Checker<'a> {
         if self.fits_in(value.ty, wanted) {
             return Some(self.boxed(value, wanted));
         }
-        if self.is_high() && matches!((value.ty, wanted), (Type::Int(_), Type::Int(_))) {
-            // It panics if the number does not fit.
-            return Some(as_integer(value, wanted));
+        if self.is_high()
+            && matches!(
+                (value.ty, wanted),
+                (Type::Int(_), Type::Int(_) | Type::Float(_)) | (Type::Float(_), Type::Float(_))
+            )
+        {
+            // It panics if an integer does not fit in another one.
+            return Some(as_number(value, wanted));
         }
         if value.ty != wanted {
             let found = value.ty;
@@ -1468,9 +1490,26 @@ impl<'a> Checker<'a> {
                 ty,
                 is_parse,
             } => self.low_conversion(value, ty, *is_parse)?,
-            ast::ExprKind::Slice { base, start, end } => {
-                self.slice(base, start.as_deref(), end.as_deref(), expr.span)?
-            }
+            ast::ExprKind::Slice {
+                base,
+                start,
+                end,
+                step: None,
+            } => self.slice(base, start.as_deref(), end.as_deref(), expr.span)?,
+            ast::ExprKind::Slice {
+                step: Some(step), ..
+            } => self.slice_with_step(expr, step)?,
+            ast::ExprKind::Conditional {
+                condition,
+                value,
+                otherwise,
+            } => self.conditional(condition, value, otherwise, wanted)?,
+            ast::ExprKind::Chain { first, rest } => self.chain(first, rest, expr.span)?,
+            ast::ExprKind::Comprehension {
+                key,
+                value,
+                clauses,
+            } => self.comprehension(key.as_deref(), value, clauses, wanted, expr.span)?,
             ast::ExprKind::Method { base, name, args } => {
                 self.method(base, name, args, expr.span, wanted)?
             }
@@ -1620,7 +1659,10 @@ impl<'a> Checker<'a> {
             return Some((hir::ExprKind::Deref(Box::new(operand)), ty));
         }
 
-        let operand = self.expr(operand, wanted)?;
+        let mut operand = self.expr(operand, wanted)?;
+        if op == UnaryOp::Not {
+            operand = self.truth(Some(operand))?;
+        }
         match (op, operand.ty) {
             // Variables outside functions need a literal, and this is one to the reader.
             (UnaryOp::Neg, ty @ Type::Float(_))
@@ -1683,6 +1725,7 @@ impl<'a> Checker<'a> {
                 | BinaryOp::BitXor
                 | BinaryOp::ShiftLeft
                 | BinaryOp::ShiftRight
+                | BinaryOp::Pow
         );
         if op == BinaryOp::Div && self.is_high() {
             // Any two numbers divide, so neither side adapts to the other, except to keep
@@ -1704,6 +1747,11 @@ impl<'a> Checker<'a> {
                 let rhs = self.expr(rhs, wanted);
                 (left, rhs)
             };
+            return self.operation(op, lhs?, rhs?, span);
+        }
+        if matches!(op, BinaryOp::And | BinaryOp::Or) {
+            let (lhs, rhs) = (self.expr(lhs, None), self.expr(rhs, None));
+            let (lhs, rhs) = (self.truth(lhs), self.truth(rhs));
             return self.operation(op, lhs?, rhs?, span);
         }
         // The operands of a comparison are unrelated to its `bool` result.
@@ -1737,7 +1785,26 @@ impl<'a> Checker<'a> {
             (_, ty) if is_equality && ty.is_boxed() => (self.expect(Some(lhs), Some(ty))?, rhs),
             // At the high level there is one kind of integer, whatever other files use.
             (left @ Type::Int(_), right @ Type::Int(_)) if left != right && self.is_high() => {
-                (as_integer(lhs, Type::INT), as_integer(rhs, Type::INT))
+                (as_number(lhs, Type::INT), as_number(rhs, Type::INT))
+            }
+            (left, right)
+                if left != right
+                    && op != BinaryOp::Div
+                    && left.is_number()
+                    && right.is_number()
+                    && self.is_high() =>
+            {
+                (as_number(lhs, Type::FLOAT), as_number(rhs, Type::FLOAT))
+            }
+            (Type::List(_) | Type::String, Type::Int(_))
+                if op == BinaryOp::Mul && self.is_high() =>
+            {
+                return self.times(lhs, rhs, span);
+            }
+            (Type::Int(_), Type::List(_) | Type::String)
+                if op == BinaryOp::Mul && self.is_high() =>
+            {
+                return self.times(rhs, lhs, span);
             }
             _ => (lhs, rhs),
         };
@@ -1785,6 +1852,21 @@ impl<'a> Checker<'a> {
             (BinaryOp::ShiftRight, _) if integers => arith(ArithOp::ShiftRight, lhs, rhs),
             (BinaryOp::Eq, _) if comparable => compare(CompareOp::Eq, lhs, rhs),
             (BinaryOp::Ne, _) if comparable => compare(CompareOp::Ne, lhs, rhs),
+            (BinaryOp::Pow, (Type::INT | Type::FLOAT, _)) if is_same => {
+                arith(ArithOp::Pow, lhs, rhs)
+            }
+            (BinaryOp::Lt | BinaryOp::Le | BinaryOp::Gt | BinaryOp::Ge, _)
+                if is_same && ty == Type::String =>
+            {
+                self.uses_string(span);
+                let op = match op {
+                    BinaryOp::Lt => CompareOp::Lt,
+                    BinaryOp::Le => CompareOp::Le,
+                    BinaryOp::Gt => CompareOp::Gt,
+                    _ => CompareOp::Ge,
+                };
+                compare(op, lhs, rhs)
+            }
             (BinaryOp::Lt, _) if numbers => compare(CompareOp::Lt, lhs, rhs),
             (BinaryOp::Le, _) if numbers => compare(CompareOp::Le, lhs, rhs),
             (BinaryOp::Gt, _) if numbers => compare(CompareOp::Gt, lhs, rhs),
@@ -1964,10 +2046,18 @@ impl<'a> Checker<'a> {
         if name == LEN {
             return self.length(args, span);
         }
-        if name == RANGE && self.is_high() {
+        if self.is_high() && choices::is_builtin(name) {
+            return self.builtin(callee, args, span, wanted);
+        }
+        if (name == RANGE || name == ENUMERATE || name == ZIP) && self.is_high() {
             self.diagnostics.push(
-                Diagnostic::error(callee.span, "`range` is only for a `for`")
-                    .with_help("go through it, as in `for i in range(10)`"),
+                Diagnostic::error(callee.span, format!("`{name}` is only for a `for`")).with_help(
+                    match name {
+                        ENUMERATE => "go through it, as in `for i, item in enumerate(items)`",
+                        ZIP => "go through it, as in `for a, b in zip(left, right)`",
+                        _ => "go through it, as in `for i in range(10)`",
+                    },
+                ),
             );
             self.unused_arguments(args);
             return None;
@@ -1991,6 +2081,20 @@ impl<'a> Checker<'a> {
             );
             self.unused_arguments(args);
             return None;
+        }
+
+        if let (true, true, [first, rest @ ..]) = (is_print(name), self.is_high(), args) {
+            if !rest.is_empty() {
+                // As in Python, with spaces between them.
+                let mut parts = vec![ast::TemplatePart::Value(first.value.clone())];
+                for arg in rest {
+                    parts.push(ast::TemplatePart::Text(" ".to_string()));
+                    parts.push(ast::TemplatePart::Value(arg.value.clone()));
+                }
+                let kind = ast::ExprKind::Template(parts);
+                let value = ast::Expr { kind, span };
+                return self.call(callee, &[ast::Arg { name: None, value }], span, wanted);
+            }
         }
 
         let wanted = match args {
@@ -2321,8 +2425,8 @@ fn fits(magnitude: u128, negative: bool, ty: Type) -> bool {
     magnitude <= limit
 }
 
-/// The same integer as another type of integer.
-fn as_integer(value: hir::Expr, ty: Type) -> hir::Expr {
+/// The same number as another type of number.
+fn as_number(value: hir::Expr, ty: Type) -> hir::Expr {
     if value.ty == ty {
         return value;
     }
@@ -2364,7 +2468,8 @@ fn literal_type(expr: &ast::Expr, is_high: bool) -> Option<Type> {
                 | BinaryOp::BitOr
                 | BinaryOp::BitXor
                 | BinaryOp::ShiftLeft
-                | BinaryOp::ShiftRight),
+                | BinaryOp::ShiftRight
+                | BinaryOp::Pow),
             lhs,
             rhs,
         } => match (literal_type(lhs, is_high)?, literal_type(rhs, is_high)?) {

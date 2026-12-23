@@ -472,6 +472,9 @@ impl Failures {
     }
 
     fn expr(&mut self, expr: &Expr) {
+        if let ExprKind::Do(statements, _) = &expr.kind {
+            self.statements(statements);
+        }
         for child in expr.children() {
             self.expr(child);
         }

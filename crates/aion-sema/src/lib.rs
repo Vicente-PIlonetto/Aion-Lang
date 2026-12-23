@@ -6,5 +6,6 @@ pub mod hir;
 
 pub use bare::check_bare;
 pub use check::{
-    Completion, MARKER, Module, STRING_METHODS, STRINGS, check, check_library, complete,
+    BUILTIN_FUNCTIONS, BUILTINS, Completion, MARKER, Module, STRING_METHODS, STRINGS, check,
+    check_library, complete,
 };

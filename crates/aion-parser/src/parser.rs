@@ -1,7 +1,7 @@
 use aion_ast::{
-    Arg, BinaryOp, Block, Branch, Case, Enum, Expr, ExprKind, Field, Function, Handler, Import,
-    ImportKind, Interface, Level, Link, Linkage, Name, Param, Path, Pattern, Place, Program, Shape,
-    Step, Stmt, Struct, TemplatePart, TypeRef, UnaryOp, Variant, VariantValue,
+    Arg, BinaryOp, Block, Branch, Case, Clause, Enum, Expr, ExprKind, Field, Function, Handler,
+    Import, ImportKind, Interface, Level, Link, Linkage, Name, Param, Path, Pattern, Place,
+    Program, Shape, Step, Stmt, Struct, TemplatePart, TypeRef, UnaryOp, Variant, VariantValue,
 };
 use aion_diagnostics::{Diagnostic, Span};
 use aion_lexer::{Token, TokenKind};
@@ -899,7 +899,7 @@ impl<'a> Parser<'a> {
 
     fn default(&mut self) -> Parse<Option<Expr>> {
         if self.eat(&TokenKind::Assign) {
-            self.expr(0).map(Some)
+            self.whole_expr().map(Some)
         } else {
             Ok(None)
         }
@@ -1965,7 +1965,79 @@ impl<'a> Parser<'a> {
         self.nesting = 0;
         self.operators = 0;
         self.parens = 0;
-        self.expr(0)
+        self.whole_expr()
+    }
+
+    /// Parses an expression with the `if` and `else` that may follow it.
+    fn whole_expr(&mut self) -> Parse<Expr> {
+        let value = self.expr(0)?;
+        if self.continues_with(&TokenKind::If) {
+            // On its own, so that nested expressions without it take less stack.
+            return self.conditional(value);
+        }
+        Ok(value)
+    }
+
+    fn conditional(&mut self, value: Expr) -> Parse<Expr> {
+        self.operators += 1;
+        if self.operators > MAX_OPERATORS {
+            return Err(too_complex(self.peek().span));
+        }
+        self.bump();
+        let condition = self.expr(0)?;
+        if !self.continues_with(&TokenKind::Else) {
+            return Err(self.unexpected("`else`").with_help(
+                "a value chosen with `if` needs one for both cases, as in `a if ready else b`",
+            ));
+        }
+        self.bump();
+        let otherwise = self.whole_expr()?;
+        Ok(Expr {
+            span: value.span.to(otherwise.span),
+            kind: ExprKind::Conditional {
+                condition: Box::new(condition),
+                value: Box::new(value),
+                otherwise: Box::new(otherwise),
+            },
+        })
+    }
+
+    /// Parses what follows the value in `[value for x in items if condition]`.
+    fn clauses(&mut self) -> Parse<Vec<Clause>> {
+        let mut clauses = Vec::new();
+        while self.eat(&TokenKind::For) {
+            self.operators += 1;
+            if self.operators > MAX_OPERATORS {
+                return Err(too_complex(self.peek().span));
+            }
+            let name = self.name("a variable name")?;
+            let second = if self.eat(&TokenKind::Comma) {
+                Some(self.name("a variable name")?)
+            } else {
+                None
+            };
+            self.expect(&TokenKind::In)?;
+            let list = self.expr(0)?;
+            let end = match self.peek().kind {
+                TokenKind::DotDot | TokenKind::DotDotEq => {
+                    let is_inclusive = self.bump().kind == TokenKind::DotDotEq;
+                    Some((self.expr(0)?, is_inclusive))
+                }
+                _ => None,
+            };
+            let mut conditions = Vec::new();
+            while self.eat(&TokenKind::If) {
+                conditions.push(self.expr(0)?);
+            }
+            clauses.push(Clause {
+                name,
+                second,
+                list,
+                end,
+                conditions,
+            });
+        }
+        Ok(clauses)
     }
 
     /// Parses `not` and its operand, which reaches to the next `and` or `or`.
@@ -2012,15 +2084,14 @@ impl<'a> Parser<'a> {
             if power < min {
                 return Ok(lhs);
             }
+            if power == COMPARISON && after_comparison && self.is_high() && !is_in {
+                if let Some(chained) = self.chain(&mut lhs, op, length)? {
+                    lhs = chained;
+                    continue;
+                }
+            }
             if power == COMPARISON && after_comparison {
-                return Err(Diagnostic::error(
-                    token.span,
-                    "comparison operators cannot be chained",
-                )
-                .with_help(format!(
-                    "group them with parentheses or join them with {}",
-                    if self.is_high() { "`and`" } else { "`&&`" }
-                )));
+                return Err(self.not_a_chain());
             }
             after_comparison = power == COMPARISON;
 
@@ -2031,28 +2102,42 @@ impl<'a> Parser<'a> {
             let operator = token.span;
             self.pos += if is_not_in { 2 } else { length };
             let rhs = self.expr(power + 1)?;
-            if is_in {
-                lhs = contains(lhs, rhs, operator);
-                if is_not_in {
-                    lhs = Expr {
-                        span: lhs.span,
-                        kind: ExprKind::Unary {
-                            op: UnaryOp::Not,
-                            operand: Box::new(lhs),
-                        },
-                    };
-                }
-                continue;
-            }
-            lhs = Expr {
-                span: lhs.span.to(rhs.span),
-                kind: ExprKind::Binary {
-                    op,
-                    lhs: Box::new(lhs),
-                    rhs: Box::new(rhs),
-                },
+            lhs = if is_in {
+                is_in_list(lhs, rhs, operator, is_not_in)
+            } else {
+                binary(op, lhs, rhs)
             };
         }
+    }
+
+    fn not_a_chain(&self) -> Diagnostic {
+        Diagnostic::error(self.peek().span, "comparison operators cannot be chained").with_help(
+            format!(
+                "group them with parentheses or join them with {}",
+                if self.is_high() { "`and`" } else { "`&&`" }
+            ),
+        )
+    }
+
+    /// Adds a comparison to the one before, as in `0 <= x < 10`.
+    fn chain(&mut self, before: &mut Expr, op: BinaryOp, length: usize) -> Parse<Option<Expr>> {
+        let span = before.span;
+        let (first, mut rest) = match &before.kind {
+            ExprKind::Binary { op, lhs, rhs } => (lhs.clone(), vec![(*op, (**rhs).clone())]),
+            ExprKind::Chain { first, rest } => (first.clone(), rest.clone()),
+            // After `in`.
+            _ => return Ok(None),
+        };
+        self.operators += 1;
+        if self.operators > MAX_OPERATORS {
+            return Err(too_complex(self.peek().span));
+        }
+        self.pos += length;
+        rest.push((op, self.expr(COMPARISON + 1)?));
+        Ok(Some(Expr {
+            span: span.to(self.tokens[self.pos - 1].span),
+            kind: ExprKind::Chain { first, rest },
+        }))
     }
 
     /// Parses an operand with the `as` conversions after it, which bind tighter than
@@ -2133,10 +2218,28 @@ impl<'a> Parser<'a> {
                     },
                 }
             }
-            None => self.postfix()?,
+            None => {
+                let base = self.postfix()?;
+                if self.at_power() {
+                    self.pos += 2;
+                    // `2 ** 3 ** 2` is `2 ** (3 ** 2)`, and `-2 ** 2` is `-(2 ** 2)`.
+                    let exponent = self.unary()?;
+                    binary(BinaryOp::Pow, base, exponent)
+                } else {
+                    base
+                }
+            }
         };
         self.nesting -= 1;
         Ok(expr)
+    }
+
+    /// Whether `**` comes next. At the low level, it follows pointers.
+    fn at_power(&self) -> bool {
+        self.level != Level::Low
+            && self.continues_with(&TokenKind::Star)
+            && self.tokens[self.pos + 1].kind == TokenKind::Star
+            && self.peek().span.end == self.tokens[self.pos + 1].span.start
     }
 
     fn template(&mut self) -> Parse<Expr> {
@@ -2160,7 +2263,7 @@ impl<'a> Parser<'a> {
                     span,
                 });
             }
-            parts.push(TemplatePart::Value(self.expr(0)?));
+            parts.push(TemplatePart::Value(self.whole_expr()?));
         }
     }
 
@@ -2185,7 +2288,7 @@ impl<'a> Parser<'a> {
             TokenKind::LParen => {
                 self.bump();
                 self.parens += 1;
-                let inner = self.expr(0)?;
+                let inner = self.whole_expr()?;
                 let close = self.expect(&TokenKind::RParen)?;
                 self.parens -= 1;
                 return Ok(Expr {
@@ -2307,18 +2410,31 @@ impl<'a> Parser<'a> {
         let start = if self.at_slice() {
             None
         } else {
-            Some(Box::new(self.expr(0)?))
+            Some(Box::new(self.whole_expr()?))
         };
         let base = Box::new(base);
         let start_span = base.span;
         let kind = if self.at_slice() {
             self.bump();
-            let end = if self.at(&TokenKind::RBracket) {
+            let is_end = |parser: &Self| {
+                parser.at(&TokenKind::RBracket) || parser.is_high() && parser.at(&TokenKind::Colon)
+            };
+            let end = if is_end(self) {
                 None
             } else {
-                Some(Box::new(self.expr(0)?))
+                Some(Box::new(self.whole_expr()?))
             };
-            ExprKind::Slice { base, start, end }
+            let step = if self.is_high() && self.eat(&TokenKind::Colon) && !is_end(self) {
+                Some(Box::new(self.whole_expr()?))
+            } else {
+                None
+            };
+            ExprKind::Slice {
+                base,
+                start,
+                end,
+                step,
+            }
         } else {
             let index = start.expect("only a slice may have no start");
             ExprKind::Index { base, index }
@@ -2402,7 +2518,23 @@ impl<'a> Parser<'a> {
         self.parens += 1;
         let mut elements = Vec::new();
         while !self.at(&TokenKind::RBracket) {
-            elements.push(self.expr(0)?);
+            elements.push(self.whole_expr()?);
+            if elements.len() == 1 && self.at(&TokenKind::For) {
+                let clauses = self.clauses()?;
+                if !self.at(&TokenKind::RBracket) {
+                    return Err(self.unexpected("`for`, `if` or `]`"));
+                }
+                let close = self.bump().span;
+                self.parens -= 1;
+                return Ok(Expr {
+                    span: open.to(close),
+                    kind: ExprKind::Comprehension {
+                        key: None,
+                        value: Box::new(elements.remove(0)),
+                        clauses,
+                    },
+                });
+            }
             if elements.len() == 1 && self.at(&TokenKind::Semicolon) {
                 let semicolon = self.bump().span;
                 let allowed = self.low_only(semicolon, "arrays exist");
@@ -2439,11 +2571,27 @@ impl<'a> Parser<'a> {
         self.parens += 1;
         let (mut keys, mut values) = (Vec::new(), Vec::new());
         while !self.at(&TokenKind::RBrace) {
-            keys.push(self.expr(0)?);
+            keys.push(self.whole_expr()?);
             if !self.eat(&TokenKind::Colon) {
                 return Err(self.unexpected("`:` and the value of this key"));
             }
-            values.push(self.expr(0)?);
+            values.push(self.whole_expr()?);
+            if values.len() == 1 && self.at(&TokenKind::For) {
+                let clauses = self.clauses()?;
+                if !self.at(&TokenKind::RBrace) {
+                    return Err(self.unexpected("`for`, `if` or `}`"));
+                }
+                let close = self.bump().span;
+                self.parens -= 1;
+                return Ok(Expr {
+                    span: open.to(close),
+                    kind: ExprKind::Comprehension {
+                        key: Some(Box::new(keys.remove(0))),
+                        value: Box::new(values.remove(0)),
+                        clauses,
+                    },
+                });
+            }
             if !self.eat(&TokenKind::Comma) {
                 break;
             }
@@ -2476,7 +2624,19 @@ impl<'a> Parser<'a> {
             } else {
                 None
             };
-            let value = self.expr(0)?;
+            let mut value = self.whole_expr()?;
+            if self.at(&TokenKind::For) {
+                // `sum(x * x for x in items)`
+                let clauses = self.clauses()?;
+                value = Expr {
+                    span: value.span.to(self.tokens[self.pos - 1].span),
+                    kind: ExprKind::Comprehension {
+                        key: None,
+                        value: Box::new(value),
+                        clauses,
+                    },
+                };
+            }
             args.push(Arg { name, value });
             if !self.eat(&TokenKind::Comma) {
                 break;
@@ -2596,6 +2756,32 @@ fn assignment_operator(token: &Token) -> Option<Option<BinaryOp>> {
 
 /// Binary operators and how tightly they bind. All associate to the left,
 /// except comparisons, which do not associate.
+fn binary(op: BinaryOp, lhs: Expr, rhs: Expr) -> Expr {
+    Expr {
+        span: lhs.span.to(rhs.span),
+        kind: ExprKind::Binary {
+            op,
+            lhs: Box::new(lhs),
+            rhs: Box::new(rhs),
+        },
+    }
+}
+
+/// `value in list`, or `value not in list`.
+fn is_in_list(value: Expr, list: Expr, operator: Span, is_not: bool) -> Expr {
+    let found = contains(value, list, operator);
+    if !is_not {
+        return found;
+    }
+    Expr {
+        span: found.span,
+        kind: ExprKind::Unary {
+            op: UnaryOp::Not,
+            operand: Box::new(found),
+        },
+    }
+}
+
 fn binary_op(kind: &TokenKind) -> Option<(BinaryOp, u8)> {
     Some(match kind {
         TokenKind::OrOr | TokenKind::Or => (BinaryOp::Or, 1),

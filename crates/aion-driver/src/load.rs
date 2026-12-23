@@ -14,7 +14,8 @@ use aion_sema::Module;
 use crate::{Error, Problem};
 
 /// The modules of the standard library, which are part of the compiler.
-pub const LIBRARY: [(&str, &str); 4] = [
+pub const LIBRARY: [(&str, &str); 5] = [
+    ("std.builtins", include_str!("../../../std/builtins.aion")),
     ("std.env", include_str!("../../../std/env.aion")),
     ("std.io", include_str!("../../../std/io.aion")),
     ("std.memory", include_str!("../../../std/memory.aion")),
@@ -71,6 +72,7 @@ fn load_all(input: &Path, text: String, skips_errors: bool) -> Loader {
         },
         indices: HashMap::new(),
         uses_methods: HashSet::new(),
+        uses_builtins: HashSet::new(),
         diagnostics: Vec::new(),
     };
     loader.add_main(input, text);
@@ -94,6 +96,9 @@ fn load_all(input: &Path, text: String, skips_errors: bool) -> Loader {
         if loader.uses_methods.contains(&next) {
             let index = loader.add_library(aion_sema::STRINGS);
             loader.loaded.modules[next].imports.push(index);
+        }
+        if loader.uses_builtins.contains(&next) {
+            loader.add_library(aion_sema::BUILTINS);
         }
         next += 1;
     }
@@ -125,6 +130,8 @@ struct Loader {
     indices: HashMap<String, usize>,
     /// The high-level files that seem to call methods of strings.
     uses_methods: HashSet<usize>,
+    /// The high-level files that seem to call built-in functions written in AION.
+    uses_builtins: HashSet<usize>,
     diagnostics: Vec<(usize, Diagnostic)>,
 }
 
@@ -197,9 +204,13 @@ impl Loader {
             return Ok(*index);
         }
         if is_library(path) {
-            let Some(&(name, text)) = LIBRARY.iter().find(|(known, _)| *known == name) else {
+            let Some(&(name, text)) = LIBRARY
+                .iter()
+                .find(|(known, _)| *known == name && name != aion_sema::BUILTINS)
+            else {
                 let known: Vec<_> = LIBRARY
                     .iter()
+                    .filter(|(name, _)| *name != aion_sema::BUILTINS)
                     .map(|(name, _)| format!("`{name}`"))
                     .collect();
                 return Err(Diagnostic::error(
@@ -271,6 +282,9 @@ impl Loader {
         if !is_library && calls_methods(source.text()) {
             self.uses_methods.insert(index);
         }
+        if !is_library && calls_builtins(source.text()) {
+            self.uses_builtins.insert(index);
+        }
         self.loaded.sources.push(source);
         self.loaded.modules.push(Module {
             name,
@@ -281,15 +295,35 @@ impl Loader {
     }
 }
 
-/// Whether a file is at the high level and has something like `text.upper()` or
-/// `part in text`.
+/// Whether a file is at the high level and has something like `text.upper()`,
+/// `part in text` or `for letter in text`.
+/// Whether a file is at the high level and has something like `max(a, b)` or `items[::2]`.
+fn calls_builtins(text: &str) -> bool {
+    let lexed = aion_lexer::lex(text);
+    let mut colons = 0;
+    lexed.level == Level::High
+        && lexed.tokens.windows(2).any(|tokens| {
+            // Two colons in the same brackets are a step, or else it does not matter.
+            match tokens[0].kind {
+                TokenKind::LBracket => colons = 0,
+                TokenKind::Colon => colons += 1,
+                _ => {}
+            }
+            tokens[0].kind == TokenKind::RBracket && colons >= 2
+                || matches!(
+                    [&tokens[0].kind, &tokens[1].kind],
+                    [TokenKind::Ident(name), TokenKind::LParen]
+                        if aion_sema::BUILTIN_FUNCTIONS.contains(&name.as_str())
+                )
+        })
+}
+
 fn calls_methods(text: &str) -> bool {
     let lexed = aion_lexer::lex(text);
     lexed.level == Level::High
         && lexed.tokens.windows(3).any(|tokens| {
-            let is_for = matches!(tokens[0].kind, TokenKind::For | TokenKind::Comma)
-                && matches!(tokens[1].kind, TokenKind::Ident(_));
-            tokens[2].kind == TokenKind::In && !is_for
+            tokens[2].kind == TokenKind::In
+                || tokens[2].kind == TokenKind::Ident("list".to_string())
                 || matches!(
                     [&tokens[0].kind, &tokens[1].kind, &tokens[2].kind],
                     [TokenKind::Dot, TokenKind::Ident(name), TokenKind::LParen]

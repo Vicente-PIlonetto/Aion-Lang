@@ -2,6 +2,12 @@
 
 ## Choose with if
 
+<!-- high -->
+
+A condition is a `bool`. As in Python, a number counts as true if it is not zero, and a text, a list or a map if there is something in it.
+
+<!-- medium low -->
+
 A condition is always a `bool`; numbers do not count as true or false.
 
 <!-- high -->

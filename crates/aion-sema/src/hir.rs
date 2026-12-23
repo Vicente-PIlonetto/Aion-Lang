@@ -425,6 +425,8 @@ pub enum ExprKind {
     Str(String),
     /// The value of a variable, which is always initialized.
     Local(LocalId),
+    /// Runs statements, which never leave it, and then gives a value.
+    Do(Vec<Stmt>, Box<Expr>),
     /// Negates a signed integer, which panics on overflow, or a `float`.
     Neg(Box<Expr>),
     Not(Box<Expr>),
@@ -470,7 +472,7 @@ pub enum ExprKind {
         start: Option<Index>,
         end: Option<Index>,
     },
-    /// An element of a list, an array or a view, or the value so many places after a pointer.
+    /// An element of a list, an array or a view, a character of a string, or the value so many places after a pointer.
     Element(Box<Expr>, Index),
     /// The pointer that leads to nothing.
     Null,
@@ -505,7 +507,7 @@ pub enum ExprKind {
     },
     /// A list with the keys or the values of a map.
     Entries(Box<Expr>, MapPart),
-    /// A new list with the elements from one position up to another. At the high level
+    /// A new list with the elements from one position up to another, or that part of a string. At the high level
     /// positions outside the list stand for its ends, elsewhere they panic.
     Slice {
         list: Box<Expr>,
@@ -522,7 +524,7 @@ pub enum ExprKind {
         path: Vec<Step>,
         change: Box<ListChange>,
     },
-    /// How many elements a list, an array or a view has, or keys a map.
+    /// How many elements a list, an array or a view has, keys a map, or characters a string.
     Length(Box<Expr>),
     /// Changes the type of a pointer, or converts between one and its address, a `u64`.
     /// Otherwise converts a string to the number it holds, which can fail, or a number to the expression's type. Fractions are cut off when
@@ -575,6 +577,7 @@ pub enum ListChange {
 
 impl Expr {
     /// The expressions directly inside this one, in the order they run.
+    /// Those in the statements of `Do` are not among them.
     pub fn children(&self) -> Vec<&Expr> {
         match &self.kind {
             ExprKind::Int(_)
@@ -598,6 +601,7 @@ impl Expr {
             | ExprKind::Convert(operand)
             | ExprKind::ToString(operand)
             | ExprKind::ToAny(operand)
+            | ExprKind::Do(_, operand)
             | ExprKind::Print(Some(operand), _) => vec![operand],
             ExprKind::Arith(_, lhs, rhs)
             | ExprKind::Quotient(lhs, rhs)
@@ -661,7 +665,7 @@ impl Expr {
 
     /// Whether evaluating this changes a variable.
     pub fn has_change(&self) -> bool {
-        matches!(self.kind, ExprKind::Change { .. })
+        matches!(self.kind, ExprKind::Change { .. } | ExprKind::Do(..))
             || self.children().into_iter().any(Expr::has_change)
     }
 
@@ -670,7 +674,11 @@ impl Expr {
     pub fn has_call(&self) -> bool {
         matches!(
             self.kind,
-            ExprKind::Call(..) | ExprKind::CallPointer(..) | ExprKind::Asm(_) | ExprKind::ToAny(_)
+            ExprKind::Call(..)
+                | ExprKind::CallPointer(..)
+                | ExprKind::Asm(_)
+                | ExprKind::ToAny(_)
+                | ExprKind::Do(..)
         ) || self.children().into_iter().any(Expr::has_call)
     }
 }
@@ -696,6 +704,8 @@ pub enum ArithOp {
     ShiftLeft,
     /// Keeps the sign of a signed integer.
     ShiftRight,
+    /// Of `int` or `float`. Panics if the right side is a negative integer.
+    Pow,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

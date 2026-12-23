@@ -36,3 +36,12 @@ public fn string trim(text: string);
 public fn string upper(text: string);
 
 public fn string lower(text: string);
+
+// The number of the first character in Unicode, or -1 if there is none.
+public fn i64 code(text: string);
+
+// The character with a number in Unicode, or an empty text if there is none.
+public fn string from_code(code: i64);
+
+// The text so many times. A negative number gives an empty text.
+public fn string repeat(text: string, times: i64);

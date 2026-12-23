@@ -42,7 +42,7 @@ test("finds the compiler in PATH, then where the installer puts it", () => {
 test("reports the errors of text that is not saved", async () => {
   const directory = folder({ "lib.aion": "public fn f(): return 1\n" });
   const file = path.join(directory, "main.aion");
-  const errors = await check(BUILT, file, "import lib\nx = lib.f() + 1.5\nprint(y)\n").result;
+  const errors = await check(BUILT, file, "import lib\nx = lib.f() + \"a\"\nprint(y)\n").result;
   assert.deepStrictEqual(errors.map((error) => [error.line, error.column]), [[2, 5], [3, 7]]);
   assert.strictEqual(errors[0].file, file);
   assert.deepStrictEqual(await check(BUILT, file, "fn helper(): pass\n").result, []);

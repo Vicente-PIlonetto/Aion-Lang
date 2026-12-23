@@ -17,6 +17,28 @@ fn errors(text: &str) -> Vec<String> {
 /// Prints an expression as an S-expression, which makes grouping visible.
 fn show(e: &Expr) -> String {
     match &e.kind {
+        ExprKind::Conditional {
+            condition,
+            value,
+            otherwise,
+        } => format!(
+            "({} if {} else {})",
+            show(value),
+            show(condition),
+            show(otherwise)
+        ),
+        ExprKind::Chain { first, rest } => {
+            let rest = rest
+                .iter()
+                .map(|(op, value)| format!(" {} {}", op.symbol(), show(value)));
+            format!("({}{})", show(first), rest.collect::<String>())
+        }
+        ExprKind::Comprehension { value, clauses, .. } => {
+            let names = clauses
+                .iter()
+                .map(|clause| format!(" for {}", clause.name.text));
+            format!("[{}{}]", show(value), names.collect::<String>())
+        }
         ExprKind::Types(types) => {
             let types: Vec<_> = types.iter().map(ToString::to_string).collect();
             types.join(", ")
@@ -76,7 +98,9 @@ fn show(e: &Expr) -> String {
             is_parse: false,
         } => format!("({} as {ty})", show(value)),
         ExprKind::Convert { value, ty, .. } => format!("{}.parse::<{ty}>()", show(value)),
-        ExprKind::Slice { base, start, end } => {
+        ExprKind::Slice {
+            base, start, end, ..
+        } => {
             let end_of = |end: &Option<Box<Expr>>| end.as_deref().map(show).unwrap_or_default();
             format!("({})[{}..{}]", show(base), end_of(start), end_of(end))
         }

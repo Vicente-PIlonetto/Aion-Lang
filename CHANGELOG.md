@@ -14,6 +14,13 @@
 - `var n: i32 = io.input("? ").parse()`: `parse` finds the type, also at medium level.
 - `for key, value in map`, and `for index, item in items`, which high-level files write as
   `for index, item in enumerate(items)`.
+- `a if condition else b`, `[x * x for x in items if x > 0]` and `{k: v for ...}` at all levels.
+- `text[0]`, `text[1..3]`, `len(text)`, `for letter in text` and `"a" < "b"`.
+- `a ** b` at the high and medium levels.
+- In high-level files: `0 <= x < 10`, `items[::-1]`, `[0] * 3`, `println(a, b)`, `while items:`, `int` and `float`
+  in one operation, and the functions `abs`, `chr`, `list`, `max`, `min`, `ord`, `reversed`, `round`, `sorted`,
+  `sum`, `enumerate` and `zip` (ADR 0039).
+- `code`, `from_code` and `repeat` in `std.string`.
 - Objects as errors: `raise NotFound(what: "x")`.
 - `x in items` and `x not in items` in high-level files, for lists, maps and strings.
 - High-level files pass their integers to other levels without converting them. A number that does not

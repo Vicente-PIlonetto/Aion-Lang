@@ -93,10 +93,10 @@ pattern        = identifier, [ "(", [ identifier, { ",", identifier }, [ "," ] ]
    omitted before "}" and at the end of the file. *)
 terminator     = ";" | ? line break ? | ? next token is "}" or end of file ? ;
 
-expression     = or ;
+expression     = or, [ "if", or, "else", expression ] ;
 or             = and, { "||", and } ;
 and            = comparison, { "&&", comparison } ;
-comparison     = bits, [ comparison operator, bits ] ;    (* does not chain *)
+comparison     = bits, [ comparison operator, bits ] ;    (* only chains at the high level *)
 comparison operator = "==" | "!=" | "<" | "<=" | ">" | ">=" | [ "not" ], "in" ;   (* "in" only at the high level *)
 bits           = differing, { "|", differing } ;
 differing      = shared, { "^", shared } ;
@@ -105,7 +105,8 @@ shift          = sum, { ( "<<" | ">>" ), sum } ;
 sum            = product, { ( "+" | "-" ), product } ;
 product        = converted, { ( "*" | "/" | "%" ), converted } ;
 converted      = unary, { "as", type } ;                  (* "as" only at the low level *)
-unary          = { "-" | "!" | "~" | "*" | "&" }, postfix ;      (* "*" and "&" only at the low level *)
+unary          = { "-" | "!" | "~" | "*" | "&" }, postfix, [ "**", unary ] ;   (* "**" not at the low level *)
+                                                             (* "*" and "&" only at the low level *)
 postfix        = primary, { ".", identifier, [ arguments ] | parse | "[", ( expression | slice ), "]"
                  | types, [ arguments ] } ;    (* as in "Maybe[int].None"; types only after the name of
                                                   what takes them, where "[" is no index *)
@@ -169,7 +170,10 @@ and            = not, { "and", not } ;
 not            = "not", not | comparison ;
 product        = unary, { ( "*" | "/" | "//" | "%" ), unary } ;
 unary          = { "-" }, postfix ;
-slice          = [ expression ], ( ".." | ":" ), [ expression ] ;
+slice          = [ expression ], ( ".." | ":" ), [ expression ], [ ":", [ expression ] ] ;   (* the last part only at
+                 the high level *)
+clauses        = clause, { clause } ;                      (* after the only element of a list or map *)
+clause         = "for", identifier, [ ",", identifier ], "in", or, [ ( ".." | "..=" ), or ], { "if", or } ;
 
 (* ---- Tokens ------------------------------------------------------------ *)
 

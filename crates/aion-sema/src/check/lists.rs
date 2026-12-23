@@ -2,7 +2,7 @@
 
 use super::maps::unknown_types;
 use super::structs::{Place, StepRef};
-use super::{Checker, LocalKind, MARKER, literal_type};
+use super::{Checker, LocalKind, MARKER, Rounds, ZIP, literal_type};
 use crate::hir::{self, Index, ListId, Local, LocalId, Step, Type};
 use aion_ast as ast;
 use aion_diagnostics::{Diagnostic, Span};
@@ -147,6 +147,11 @@ impl<'a> Checker<'a> {
         }
         let index = self.index(index);
         let base = base?;
+        if base.ty == Type::String {
+            self.uses_string(base.span);
+            let base = Box::new(base);
+            return Some((hir::ExprKind::Element(base, index?), Type::String));
+        }
         let ty = self.element_of(base.ty, base.span)?;
         Some((hir::ExprKind::Element(Box::new(base), index?), ty))
     }
@@ -184,16 +189,12 @@ impl<'a> Checker<'a> {
         let mut args_checked = self.arguments(args, &[]);
         self.expect_args("len", 1, args.len(), span)?;
         let list = args_checked.remove(0)?;
-        if self.elements_of(list.ty).is_none() && !matches!(list.ty, Type::Map(_)) {
+        if list.ty == Type::String {
+            self.uses_string(list.span);
+        } else if self.elements_of(list.ty).is_none() && !matches!(list.ty, Type::Map(_)) {
             let found = self.show(list.ty);
-            let mut error = Diagnostic::error(
-                list.span,
-                format!("`len` takes a list or map, found `{found}`"),
-            );
-            if list.ty == Type::String {
-                error = error.with_help("`string.length` of `std.string` counts characters");
-            }
-            self.diagnostics.push(error);
+            let message = format!("`len` takes a list, a map or a string, found `{found}`");
+            self.error(list.span, message);
             return None;
         }
         Some((hir::ExprKind::Length(Box::new(list)), Type::INT))
@@ -279,16 +280,13 @@ impl<'a> Checker<'a> {
             let (start, end) = (or_wrong(start)?, or_wrong(end)?);
             return self.view(base, list, start, end, span);
         }
-        if !matches!(ty, Type::List(_)) {
+        if ty == Type::String {
+            self.uses_string(list.span);
+        } else if !matches!(ty, Type::List(_)) {
             let shown = self.show(ty);
-            let help = if ty == Type::String {
-                "`string.slice` of `std.string` gives a part of a text"
-            } else {
-                "only lists have parts"
-            };
             self.diagnostics.push(
                 Diagnostic::error(list.span, format!("cannot take a part of `{shown}`"))
-                    .with_help(help),
+                    .with_help("only lists and strings have parts"),
             );
             return None;
         }
@@ -416,11 +414,12 @@ impl<'a> Checker<'a> {
         &mut self,
         (first, second): (&'a ast::Name, &'a ast::Name),
         list: &ast::Expr,
-        body: &'a ast::Block,
+        body: Rounds<'_, 'a>,
     ) -> Option<hir::Stmt> {
         let span = list.span;
         let mut is_counted = !self.is_high();
         let mut whole = list;
+        let mut zipped = None;
         let items;
         if let ast::ExprKind::Call {
             path, callee, args, ..
@@ -431,6 +430,10 @@ impl<'a> Checker<'a> {
                     is_counted = true;
                     whole = &items.value;
                 }
+                ([], ZIP, [left, right]) if self.is_high() && !self.is_item(ZIP) => {
+                    zipped = Some(&right.value);
+                    whole = &left.value;
+                }
                 ([_, ..], "items", []) => {
                     items = expression(path);
                     whole = &items;
@@ -438,9 +441,31 @@ impl<'a> Checker<'a> {
                 _ => {}
             }
         }
-        let list = self.expr(whole, None);
+        let mut list = self.expr(whole, None);
+        if list.as_ref().is_some_and(|list| list.ty == Type::String) {
+            list = self.letters(list?);
+        }
+        let mut other = None;
+        if let Some(right) = zipped {
+            let mut right = self.expr(right, None);
+            if right.as_ref().is_some_and(|right| right.ty == Type::String) {
+                right = self.letters(right?);
+            }
+            other = Some(right);
+        }
         let ty = list.as_ref().map(|list| list.ty);
         let types = match ty {
+            Some(left) if other.is_some() => {
+                let right = other.as_ref().and_then(|right| right.as_ref());
+                let right = right.map(|right| right.ty);
+                let types = self
+                    .elements_of(left)
+                    .zip(right.and_then(|ty| self.elements_of(ty)));
+                if types.is_none() && right.is_some() {
+                    self.error(span, "`zip` takes two lists");
+                }
+                types
+            }
             Some(Type::Map(id)) => Some(self.maps[id.0]),
             Some(ty) => match self.elements_of(ty) {
                 Some(element) if is_counted => Some((Type::INT, element)),
@@ -466,11 +491,15 @@ impl<'a> Checker<'a> {
             .collect();
         let key = self.declare(first, LocalKind::Loop, types.map(|(key, _)| key));
         let value = self.declare(second, LocalKind::Loop, types.map(|(_, value)| value));
-        let (body, _) = self.loop_body(body);
+        let body = body(self);
         for name in outer {
             self.scope.remove(name);
         }
         let (list, (key_type, value_type), key, value) = (list?, types?, key?, value?);
+        let other = match other {
+            Some(other) => Some(other?),
+            None => None,
+        };
 
         let expr = |kind, ty| hir::Expr { kind, ty, span };
         let set = |local, value| hir::Stmt::Store {
@@ -485,7 +514,17 @@ impl<'a> Checker<'a> {
         };
         let mut statements = Vec::new();
         let (values, mut rounds);
-        if let Type::Map(_) = list.ty {
+        let mut keys_of = None;
+        if let Some(other) = other {
+            let keys = (self.hidden(list.ty), list.ty);
+            values = (self.hidden(other.ty), other.ty);
+            statements.push(set(keys.0, list));
+            statements.push(set(values.0, other));
+            let next = Box::new(expr(hir::ExprKind::Local(keys.0), keys.1));
+            let next = expr(hir::ExprKind::Element(next, place()), key_type);
+            rounds = vec![set(key, next)];
+            keys_of = Some(keys);
+        } else if let Type::Map(_) = list.ty {
             let map = self.hidden(list.ty);
             let read = || Box::new(expr(hir::ExprKind::Local(map), list.ty));
             let (keys_type, values_type) = (self.list_of(key_type), self.list_of(value_type));
@@ -511,10 +550,29 @@ impl<'a> Checker<'a> {
         let next = expr(hir::ExprKind::Element(read(), place()), value_type);
         rounds.push(set(value, next));
         rounds.extend(body);
+        let mut end = expr(hir::ExprKind::Length(read()), Type::INT);
+        if let Some((keys, ty)) = keys_of {
+            // The shorter one tells how many rounds there are.
+            let length = Box::new(expr(hir::ExprKind::Local(keys), ty));
+            let length = expr(hir::ExprKind::Length(length), Type::INT);
+            let last = self.hidden(Type::INT);
+            let read_last = || expr(hir::ExprKind::Local(last), Type::INT);
+            statements.push(set(last, end));
+            let is_shorter = hir::ExprKind::Compare(
+                hir::CompareOp::Lt,
+                Box::new(length.clone()),
+                Box::new(read_last()),
+            );
+            statements.push(hir::Stmt::If {
+                branches: vec![(expr(is_shorter, Type::Bool), vec![set(last, length)])],
+                otherwise: Vec::new(),
+            });
+            end = read_last();
+        }
         statements.push(hir::Stmt::For {
             variable: position,
             start: expr(hir::ExprKind::Int(0), Type::INT),
-            end: expr(hir::ExprKind::Length(read()), Type::INT),
+            end,
             inclusive: false,
             body: rounds,
         });
@@ -683,7 +741,7 @@ impl<'a> Checker<'a> {
         &mut self,
         name: &'a ast::Name,
         list: &ast::Expr,
-        body: &'a ast::Block,
+        body: Rounds<'_, 'a>,
     ) -> Option<hir::Stmt> {
         let span = list.span;
         if let Some(args) = self.range(list) {
@@ -698,6 +756,9 @@ impl<'a> Checker<'a> {
                 span,
             });
         }
+        if list.as_ref().is_some_and(|list| list.ty == Type::String) {
+            list = self.letters(list?);
+        }
         let mut element = None;
         if let Some(list) = &list {
             element = self.elements_of(list.ty);
@@ -707,14 +768,14 @@ impl<'a> Checker<'a> {
                 error = error.with_help(if matches!(list.ty, Type::Int(_)) {
                     "write a range, as in `0..10`"
                 } else {
-                    "`for` takes a list, a map or a range"
+                    "`for` takes a list, a map, a string or a range"
                 });
                 self.diagnostics.push(error);
             }
         }
         let is_new = !self.scope.contains_key(name.text.as_str());
         let variable = self.declare(name, LocalKind::Loop, element);
-        let (body, _) = self.loop_body(body);
+        let body = body(self);
         if is_new {
             self.scope.remove(name.text.as_str());
         }

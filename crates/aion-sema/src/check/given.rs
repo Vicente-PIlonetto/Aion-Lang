@@ -198,6 +198,7 @@ impl Finder {
                 self.missing = before;
                 return;
             }
+            ExprKind::Do(statements, _) => self.statements(statements),
             _ => {}
         }
         for child in expr.children() {
