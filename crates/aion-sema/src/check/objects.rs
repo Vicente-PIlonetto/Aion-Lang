@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 use super::classes::DROP;
 use super::given::{Gap, Making, gaps_in_init, uses_whole_object};
 use super::items::Item;
+use super::uses::Meaning;
 use super::{Checker, Module, SELF};
 use crate::hir::{self, ExprKind, Function, FunctionId, Stmt, StructId, Type};
 use aion_ast::{self as ast, Access};
@@ -107,7 +108,8 @@ impl<'a> Checker<'a> {
         let text = name.text.as_str();
         let shown = ty.map_or(owner.1.to_string(), |ty| self.show(ty));
         if let Some((declarer, found)) = self.constant_of(owner, text) {
-            let access = found.declaration.access;
+            let (access, declaration) = (found.declaration.access, found.declaration);
+            self.means(name.span, Meaning::Constant(declarer, declaration));
             if !self.can_use(access, declarer) {
                 let hidden = hidden_as(access);
                 let message = format!("constant `{text}` of `{shown}` is {hidden}");
@@ -126,6 +128,7 @@ impl<'a> Checker<'a> {
             Some(ty) => self.method_of(ty, text),
             None => self.method_by_name(owner, text),
         }?;
+        self.means(name.span, Meaning::Item(item));
         let function = self.function_of(item);
         if function.takes_self() {
             let message = format!("`{text}` of `{shown}` is a method, which needs a value");

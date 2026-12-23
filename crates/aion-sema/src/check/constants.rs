@@ -376,6 +376,7 @@ impl<'a> Checker<'a> {
     /// Reads a constant by its name alone. The outer `None` means that there is none.
     pub(super) fn read_constant(&mut self, name: &str, span: Span) -> Option<Option<hir::Expr>> {
         let module = self.constant_named(name)?;
+        self.means_constant((module, ""), name, span);
         Some(self.constant_value((module, ""), name, span))
     }
 
@@ -436,6 +437,7 @@ impl<'a> Checker<'a> {
         if !self.can_import_constant(module, name) {
             return Some(None);
         }
+        self.means_constant((module, ""), text, name.span);
         let value = self.constant_value((module, ""), text, name.span);
         Some(value.map(|value| (value.kind, value.ty)))
     }
@@ -473,6 +475,7 @@ impl<'a> Checker<'a> {
             );
             return None;
         };
+        self.means_constant((module, ""), text, name.span);
         let found = match self.known_number(module, text, 0) {
             Ok(found) => found?,
             Err(()) => {

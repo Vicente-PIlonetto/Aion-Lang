@@ -77,6 +77,22 @@ pub fn complete(modules: &[Module]) -> Vec<Completion> {
     found
 }
 
+/// The functions that need no import at any level, and what they do.
+pub(super) const KNOWN_FUNCTIONS: &[(&str, &str)] = &[
+    (PRINT, "Writes a value"),
+    (PRINTLN, "Writes a value and ends the line"),
+    (ASSERT, "Stops the program if a condition is false"),
+    (LEN, "How many elements a list has"),
+    (TYPE_NAME, "The name of the type of a value"),
+    (FIELDS, FIELDS_DETAIL),
+];
+
+/// The types that a program creates values of by their name.
+pub(super) const KNOWN_TYPES: &[(&str, &str)] = &[
+    ("Shared", "Holds a value that threads use one at a time"),
+    ("Channel", "Takes values from one thread to another"),
+];
+
 const NUMBERS: &[&str] = &[
     "i8", "i16", "i32", "i64", "i128", "u8", "u16", "u32", "u64", "u128", "f32", "f64",
 ];
@@ -132,24 +148,14 @@ impl<'a> Checker<'a> {
                 found.push(Completion::new(*name, "module", ""));
             }
         }
-        for (name, detail) in [
-            (PRINT, "Writes a value"),
-            (PRINTLN, "Writes a value and ends the line"),
-            (ASSERT, "Stops the program if a condition is false"),
-            (LEN, "How many elements a list has"),
-            (TYPE_NAME, "The name of the type of a value"),
-            (FIELDS, FIELDS_DETAIL),
-        ] {
+        for (name, detail) in KNOWN_FUNCTIONS {
             if is_new(&found, name) {
-                found.push(Completion::new(name, "function", detail).called(true));
+                found.push(Completion::new(*name, "function", *detail).called(true));
             }
         }
-        for (name, detail) in [
-            ("Shared", "Holds a value that threads use one at a time"),
-            ("Channel", "Takes values from one thread to another"),
-        ] {
+        for (name, detail) in KNOWN_TYPES {
             if is_new(&found, name) {
-                found.push(Completion::new(name, "type", detail).called(true));
+                found.push(Completion::new(*name, "type", *detail).called(true));
             }
         }
         if !self.is_low() {
@@ -522,7 +528,7 @@ impl<'a> Checker<'a> {
         self.offer(variants);
     }
 
-    fn describe(&self, name: &str, item: Item) -> Completion {
+    pub(super) fn describe(&self, name: &str, item: Item) -> Completion {
         if let Item::Memory(module, position) = item {
             let function = &self.modules[module].program.functions[position];
             let params = function.params.iter().map(|param| {
@@ -620,7 +626,7 @@ impl<'a> Checker<'a> {
 }
 
 /// The default of a parameter, as it is written.
-fn show_literal(value: &ast::Expr) -> String {
+pub(super) fn show_literal(value: &ast::Expr) -> String {
     match &value.kind {
         ast::ExprKind::Int(value) => value.to_string(),
         ast::ExprKind::Float(value) => format!("{value:?}"),

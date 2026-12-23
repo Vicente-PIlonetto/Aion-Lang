@@ -1383,3 +1383,39 @@ fn words_of_switch_and_do_are_names_elsewhere() {
         "{shown:?}"
     );
 }
+
+#[test]
+fn a_file_can_end_anywhere() {
+    let mut texts = vec![
+        "levelDefine: low\nfn main() { switch 1 { case 1".to_string(),
+        "levelDefine: medium\nfn main() { for a: i32 = 0, b: i32 = 1; a < b; a++ { } }".to_string(),
+    ];
+    let examples = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples");
+    let mut paths = vec![std::path::PathBuf::from(examples)];
+    while let Some(path) = paths.pop() {
+        if path.is_dir() {
+            let entries = std::fs::read_dir(path).unwrap();
+            paths.extend(entries.map(|entry| entry.unwrap().path()));
+        } else if path
+            .extension()
+            .is_some_and(|extension| extension == "aion")
+        {
+            texts.push(std::fs::read_to_string(path).unwrap());
+        }
+    }
+    assert!(texts.len() > 10);
+    std::thread::scope(|scope| {
+        for text in &texts {
+            scope.spawn(move || {
+                for token in aion_lexer::lex(text).tokens {
+                    let start = &text[..token.span.end];
+                    let out = aion_lexer::lex(start);
+                    let result = std::panic::catch_unwind(|| {
+                        let _ = aion_parser::parse(&out.tokens, out.level);
+                    });
+                    assert!(result.is_ok(), "the parser fails at the end of {start:?}");
+                }
+            });
+        }
+    });
+}

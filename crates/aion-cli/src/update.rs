@@ -43,10 +43,8 @@ pub fn update(only_check: bool) -> Result<(), String> {
     }
     println!("Updating aion {from}to {}.", short(&newest));
     // Windows does not let a program that runs be replaced, but lets it be renamed.
-    let aside = cfg!(windows).then(|| executable.with_file_name("aion.old.exe"));
+    let aside = cfg!(windows).then(|| free_name(&executable));
     if let Some(aside) = &aside {
-        // Left from the last update, when it was still running.
-        let _ = fs::remove_file(aside);
         fs::rename(&executable, aside)
             .map_err(|e| format!("cannot replace {}: {e}", executable.display()))?;
     }
@@ -62,6 +60,19 @@ pub fn update(only_check: bool) -> Result<(), String> {
     result?;
     println!("Updated aion to {}.", short(&newest));
     Ok(())
+}
+
+/// A name for the old executable, next to the new one. Those left from earlier updates are
+/// removed, unless they still run, as the one that an editor talks to can.
+fn free_name(executable: &Path) -> PathBuf {
+    let names = std::iter::once(String::new()).chain((1..).map(|number| number.to_string()));
+    let mut names = names.map(|n| executable.with_file_name(format!("aion.old{n}.exe")));
+    names
+        .find(|name| {
+            let _ = fs::remove_file(name);
+            !name.exists()
+        })
+        .expect("there is always another number")
 }
 
 /// Where cargo writes what it has installed in a folder.
@@ -138,6 +149,18 @@ fn path_with_cargo() -> OsString {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_old_executable_that_still_runs_is_left_alone() {
+        let folder = std::env::temp_dir().join(format!("aion-old-{}", std::process::id()));
+        // What cannot be removed as a file stands for one that runs.
+        fs::create_dir_all(folder.join("aion.old.exe")).unwrap();
+        fs::write(folder.join("aion.old1.exe"), "").unwrap();
+        let name = free_name(&folder.join("aion.exe"));
+        assert_eq!(name, folder.join("aion.old1.exe"));
+        assert!(!name.exists());
+        fs::remove_dir_all(&folder).unwrap();
+    }
 
     #[test]
     fn finds_the_commit_that_is_installed() {

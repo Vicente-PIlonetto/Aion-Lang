@@ -211,17 +211,17 @@ impl<'a> Checker<'a> {
     /// Checks a statement such as `items.append(1)`. Returns `None` if the
     /// expression is something else.
     pub(super) fn append(&mut self, expr: &ast::Expr) -> Option<Option<hir::Stmt>> {
-        let (variable, steps, args) = match &expr.kind {
+        let (variable, steps, args, called) = match &expr.kind {
             ast::ExprKind::Call {
                 path, callee, args, ..
             } if callee.text == APPEND => {
                 let (variable, fields) = path.split_first()?;
                 let steps = fields.iter().map(StepRef::Field).collect();
-                (variable.clone(), steps, args)
+                (variable.clone(), steps, args, callee.span)
             }
             ast::ExprKind::Method { base, name, args } if name.text == APPEND => {
                 let (variable, steps) = parts(base)?;
-                (variable, steps, args)
+                (variable, steps, args, name.span)
             }
             _ => return None,
         };
@@ -234,6 +234,9 @@ impl<'a> Checker<'a> {
             return Some(None);
         }
         let place = self.place(&variable, steps);
+        if let Some(place) = &place {
+            self.means_method(place.ty(), APPEND, called);
+        }
         Some(self.append_to(place, args, expr.span))
     }
 
@@ -418,6 +421,7 @@ impl<'a> Checker<'a> {
     /// The type of the elements of a list whose function is called.
     fn elements_for(&mut self, ty: Type, name: &ast::Name) -> Option<Type> {
         if let Type::List(id) = ty {
+            self.means_method(ty, &name.text, name.span);
             return Some(self.lists[id.0]);
         }
         let ty = self.show(ty);

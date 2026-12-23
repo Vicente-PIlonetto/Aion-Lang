@@ -29,6 +29,7 @@ Usage:
   aion new <folder>               Make a project in a new folder
   aion complete <file> --at <line>:<column> [--stdin]
                                   List what fits there, for editors
+  aion lsp                        Start the language server, which editors talk to
   aion update [--check]           Get the newest version, or only look for one
   aion about                      Show the version, system and links
 
@@ -94,6 +95,7 @@ enum Command {
         args: Vec<String>,
         profile: Profile,
     },
+    Serve,
     Test(testing::Plan),
     Format(format::Plan),
     Check {
@@ -199,6 +201,21 @@ fn run_cli() -> ExitCode {
     }
 }
 
+/// Answers an editor through the standard input and output.
+fn serve() -> Result<ExitCode, aion_driver::Error> {
+    let workspace = aion_server::Workspace {
+        root: project::root_for,
+        files: project::files_for,
+    };
+    match aion_server::serve(std::io::stdin(), std::io::stdout(), workspace) {
+        Ok(true) => Ok(ExitCode::SUCCESS),
+        Ok(false) => Ok(ExitCode::FAILURE),
+        Err(e) => Err(aion_driver::Error::Environment(format!(
+            "cannot talk to the editor: {e}"
+        ))),
+    }
+}
+
 fn usage_error(message: &str) -> ExitCode {
     eprintln!("error: {message}\nRun `aion --help` for usage.");
     ExitCode::from(2)
@@ -243,6 +260,11 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
             [.., extra] => Err(format!("unexpected argument `{extra}`")),
         },
         "about" => alone(rest, Command::About),
+        "lsp" => match rest {
+            // Some editors always add it.
+            [option] if option == "--stdio" => Ok(Command::Serve),
+            _ => alone(rest, Command::Serve),
+        },
         name if PLANNED.contains(&name) => {
             Err(format!("`aion {name}` is planned but not implemented yet"))
         }
@@ -600,6 +622,7 @@ fn execute(command: Command) -> ExitCode {
             column,
             input_has,
         } => complete(&input, line, column, input_has),
+        Command::Serve => serve(),
         Command::Test(plan) => testing::run(&plan),
         Command::Format(plan) => format::run(&plan),
         Command::EmitLlvm { input, kind } => {

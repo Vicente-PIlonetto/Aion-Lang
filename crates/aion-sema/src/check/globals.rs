@@ -140,7 +140,12 @@ impl<'a> Checker<'a> {
                 (LocalId(self.locals.len() - 1), ty)
             });
             let kind = LocalKind::Global { is_mutable };
-            self.scope.insert(&name.text, Binding { kind, local });
+            let binding = Binding {
+                kind,
+                local,
+                defined: Some(name.span),
+            };
+            self.scope.insert(&name.text, binding);
         }
     }
 

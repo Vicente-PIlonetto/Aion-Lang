@@ -121,7 +121,7 @@ impl<'a> Parser<'a> {
         let has_only_pass = is_class
             && self.is_high()
             && self.at(&TokenKind::Colon)
-            && self.tokens[self.pos + 1].kind == TokenKind::Pass;
+            && *self.kind_after(1) == TokenKind::Pass;
         let fields = if has_only_pass {
             self.pos += 2;
             self.end_of_line()?;
@@ -633,7 +633,7 @@ impl<'a> Parser<'a> {
         let is_foreign = matches!(linkage, Linkage::Foreign { .. });
         let mut params = Vec::new();
         while is_foreign && !self.at(&TokenKind::RParen) {
-            if self.at(&TokenKind::DotDot) && self.tokens[self.pos + 1].kind == TokenKind::Dot {
+            if self.at(&TokenKind::DotDot) && *self.kind_after(1) == TokenKind::Dot {
                 self.pos += 2;
                 linkage = Linkage::Foreign { is_variadic: true };
                 break;

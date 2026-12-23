@@ -8,6 +8,7 @@ use super::classes::Base;
 use super::interfaces::Interface;
 use super::items::{Item, Size, Struct};
 use super::objects::{INIT, NOWHERE};
+use super::uses::Meaning;
 use super::{Checker, literal_type};
 use crate::hir::{self, InterfaceId, StructId, Type};
 use aion_ast as ast;
@@ -923,6 +924,7 @@ impl<'a> Checker<'a> {
             self.unused_arguments(given);
             return None;
         };
+        self.means(name.span, Meaning::AnyVariant(id, index));
         let variant = &declaration.variants[index];
         if !self.fits_variant(shown, variant, args, span) {
             return None;

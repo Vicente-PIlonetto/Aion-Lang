@@ -3,6 +3,7 @@
 
 use super::Checker;
 use super::items::Item;
+use super::uses::Meaning;
 use crate::hir::{self, Memory, Type};
 use aion_ast as ast;
 use aion_diagnostics::{Diagnostic, Span};
@@ -11,9 +12,16 @@ impl<'a> Checker<'a> {
     /// What a call that gives a type is of.
     pub(super) fn takes_type(&mut self, path: &[ast::Name], callee: &ast::Name) -> Option<Item> {
         match path {
-            [] => self.item_named(&callee.text),
+            [] => {
+                let item = self.item_named(&callee.text);
+                if let Some(item) = item {
+                    self.means(callee.span, Meaning::Item(item));
+                }
+                item
+            }
             [module] if !self.scope.contains_key(module.text.as_str()) => {
                 let target = self.module_named(&module.text)?;
+                self.means(module.span, Meaning::Module(target));
                 self.item_of(target, callee)
             }
             _ => None,

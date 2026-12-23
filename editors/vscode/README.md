@@ -5,9 +5,13 @@
 - Suggestions as you type: the variables, functions, fields, methods, variants, modules,
   types and keywords that fit where you are. The compiler finds them, so they are the ones
   that exist, with their types.
+- The type of a name and its comment when you hover over it, *Go to Definition*, *Find All
+  References*, and the outline of a file.
 - *Format Document*, which writes the file with the usual spaces and indentation.
 - A button that runs the open file.
 - An icon for `.aion` files, in icon themes that have none for them.
+
+All but the colors and the button comes from `aion lsp`, the language server of the compiler.
 
 The extension needs the `aion` compiler, which has its own
 [installer](https://vicente-pilonetto.github.io/Aion-Lang/install.html). It looks for it in

@@ -34,8 +34,24 @@ function Set-UserPath([bool]$Include) {
     [Environment]::SetEnvironmentVariable("AION_INSTALLER", $null, "User")
 }
 
+# Windows does not let a program that runs be replaced, such as the one that an editor talks to,
+# but lets it be renamed. Returns the new path, or nothing if there is no program yet.
+function Move-Aside {
+    if (-not (Test-Path -LiteralPath $aion)) { return }
+    foreach ($number in @("") + 1..99) {
+        $old = Join-Path $bin "aion.old$number.exe"
+        if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -ErrorAction SilentlyContinue }
+        if (-not (Test-Path -LiteralPath $old)) {
+            Move-Item -LiteralPath $aion -Destination $old
+            return $old
+        }
+    }
+    throw "Close the editors and programs that use AION, then run this again."
+}
+
 if ($Uninstall) {
-    foreach ($file in $aion, (Join-Path $bin "aion.old.exe"), (Join-Path $aionHome ".crates.toml"), (Join-Path $aionHome ".crates2.json")) {
+    $old = @(Get-ChildItem -Path $bin -Filter "aion.old*.exe" -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+    foreach ($file in @($aion) + $old + @((Join-Path $aionHome ".crates.toml"), (Join-Path $aionHome ".crates2.json"))) {
         if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file }
     }
     # These stay if they hold anything else.
@@ -58,6 +74,7 @@ if (-not (Get-Command $clang -ErrorAction SilentlyContinue)) {
     throw "clang is needed to compile AION programs. Run: winget install LLVM.LLVM. Then add C:\Program Files\LLVM\bin to PATH, or set AION_CLANG to the path of clang.exe."
 }
 
+$aside = Move-Aside
 if ($PSScriptRoot -and (Test-Path -LiteralPath (Join-Path $PSScriptRoot "crates\aion-cli\Cargo.toml"))) {
     # Inside the folder, so that its choice of Rust version applies.
     Push-Location -LiteralPath $PSScriptRoot
@@ -69,7 +86,11 @@ if ($PSScriptRoot -and (Test-Path -LiteralPath (Join-Path $PSScriptRoot "crates\
 } else {
     cargo install --locked --force --git $repository --root $aionHome aion-cli
 }
-if ($LASTEXITCODE -ne 0) { throw "cargo could not build AION." }
+if ($LASTEXITCODE -ne 0) {
+    if ($aside -and -not (Test-Path -LiteralPath $aion)) { Move-Item -LiteralPath $aside -Destination $aion }
+    throw "cargo could not build AION."
+}
+if ($aside) { Remove-Item -LiteralPath $aside -ErrorAction SilentlyContinue }
 
 $version = & $aion --version
 Write-Host ""

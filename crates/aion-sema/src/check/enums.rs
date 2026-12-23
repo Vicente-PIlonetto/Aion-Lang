@@ -7,6 +7,7 @@ use std::collections::HashSet;
 
 use super::items::Item;
 use super::templates::TemplateId;
+use super::uses::Meaning;
 use super::{Branches, Checker, LocalKind, LoopKind, MARKER, choices, literal_type};
 use crate::hir::{self, CompareOp, LocalId, StructId, Type};
 use aion_ast as ast;
@@ -145,11 +146,18 @@ impl<'a> Checker<'a> {
             return Owner::NotAType;
         }
         let item = match path {
-            [name] => self.item_named(&name.text),
+            [name] => {
+                let item = self.item_named(&name.text);
+                if let Some(item @ (Item::Struct(_) | Item::Template(_))) = item {
+                    self.means(name.span, Meaning::Item(item));
+                }
+                item
+            }
             [module, name] => {
                 let Some(target) = self.module_named(&module.text) else {
                     return Owner::NotAType;
                 };
+                self.means(module.span, Meaning::Module(target));
                 let Some(item) = self.item_of(target, name) else {
                     return Owner::Invalid;
                 };
@@ -181,6 +189,9 @@ impl<'a> Checker<'a> {
                 name.span,
                 format!("enum `{shown}` has no variant `{}`", name.text),
             );
+        }
+        if let Some(index) = index {
+            self.means(name.span, Meaning::Variant(id, index));
         }
         index
     }

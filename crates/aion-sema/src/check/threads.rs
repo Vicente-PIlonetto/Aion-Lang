@@ -248,6 +248,7 @@ impl<'a> Checker<'a> {
             self.unused_arguments(args);
             return None;
         };
+        self.means_method(handle.ty, &name.text, name.span);
         let types: &[Option<Type>] = if takes_value { &[Some(inner)] } else { &[] };
         let values = self.typed_arguments(&name.text, args, types, span)?;
         let operands = std::iter::once(handle).chain(values).collect();

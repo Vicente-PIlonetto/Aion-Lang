@@ -23,6 +23,7 @@ mod network;
 mod numbers;
 mod projects;
 mod reflection;
+mod server;
 mod strings;
 mod structs;
 mod testing;

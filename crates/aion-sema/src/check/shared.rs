@@ -122,6 +122,7 @@ impl<'a> Checker<'a> {
         let before = self.before_shared();
         for index in 0..self.shared.len() {
             let shared = &self.shared[index];
+            let defined = Some(shared.name.span);
             let name = shared.name.text.as_str();
             let is_own = own.assigned.contains(name) && !own.global.contains(name);
             if shared.module != self.module || self.scope.contains_key(name) || is_own {
@@ -141,8 +142,13 @@ impl<'a> Checker<'a> {
                 });
                 (LocalId(self.locals.len() - 1), ty)
             });
-            self.scope.insert(name, Binding { kind, local });
-            self.outside.insert(name, Binding { kind, local });
+            let binding = Binding {
+                kind,
+                local,
+                defined,
+            };
+            self.scope.insert(name, binding);
+            self.outside.insert(name, binding);
         }
     }
 

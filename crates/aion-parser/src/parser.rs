@@ -130,6 +130,12 @@ impl<'a> Parser<'a> {
         &self.tokens[self.pos]
     }
 
+    /// What comes some tokens after the next one. After the end of the file is more of it.
+    fn kind_after(&self, count: usize) -> &'a TokenKind {
+        let token = self.tokens.get(self.pos + count);
+        token.map_or(&TokenKind::Eof, |token| &token.kind)
+    }
+
     fn at(&self, kind: &TokenKind) -> bool {
         self.peek().kind == *kind
     }
@@ -340,7 +346,7 @@ impl<'a> Parser<'a> {
             TokenKind::Unsafe if !self.is_high() => TokenKind::Fn,
             // Constants are handled above.
             TokenKind::Const => TokenKind::Fn,
-            TokenKind::Public | TokenKind::Private => match self.tokens[self.pos + 1].kind {
+            TokenKind::Public | TokenKind::Private => match *self.kind_after(1) {
                 TokenKind::Struct => TokenKind::Struct,
                 TokenKind::Enum => TokenKind::Enum,
                 TokenKind::Interface => TokenKind::Interface,
@@ -428,7 +434,7 @@ impl<'a> Parser<'a> {
     /// Whether a line such as `levelDefine: medium` comes next.
     fn at_level(&self) -> bool {
         matches!(&self.peek().kind, TokenKind::Ident(name) if TokenKind::is_level_keyword(name))
-            && self.tokens[self.pos + 1].kind == TokenKind::Colon
+            && *self.kind_after(1) == TokenKind::Colon
     }
 
     fn import_after_keyword(&mut self) -> Parse<Import> {
@@ -464,7 +470,7 @@ impl<'a> Parser<'a> {
         let mut segments = vec![first];
         while self.at(&TokenKind::Dot)
             && !self.peek().newline_before
-            && self.tokens[self.pos + 1].kind != TokenKind::LBrace
+            && *self.kind_after(1) != TokenKind::LBrace
         {
             self.bump();
             let segment = self.name("a name")?;

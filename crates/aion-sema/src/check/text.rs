@@ -1,6 +1,7 @@
 //! What high-level files write as Python does: methods of strings and `range`.
 
 use super::items::Item;
+use super::uses::Meaning;
 use super::{Checker, LocalKind, RANGE, Rounds, STRINGS};
 use crate::hir::{self, ArithOp, CompareOp, ExprKind, Stmt, Type};
 use aion_ast as ast;
@@ -63,6 +64,7 @@ impl<'a> Checker<'a> {
             self.unused_arguments(args);
             return None;
         };
+        self.means(name.span, Meaning::Item(Item::Function(id)));
         let mut params = self.signatures[id.0].params.clone();
         // `join` takes the separator last.
         let position = if text == "join" { params.len() - 1 } else { 0 };

@@ -44,7 +44,7 @@ impl Parser<'_> {
             self.unended_statement(&mut statements)?;
             let continues = self.at(&TokenKind::Semicolon)
                 && !self.tokens[self.pos + 1].newline_before
-                && self.tokens[self.pos + 1].kind != TokenKind::Eof;
+                && *self.kind_after(1) != TokenKind::Eof;
             if !continues {
                 let close = self.tokens[self.pos - 1].span;
                 return Ok(Block { statements, close });
@@ -417,7 +417,7 @@ impl Parser<'_> {
     }
 
     fn at_default(&self) -> bool {
-        self.at_word_after(0, "default") && self.tokens[self.pos + 1].kind == TokenKind::Colon
+        self.at_word_after(0, "default") && *self.kind_after(1) == TokenKind::Colon
     }
 
     /// Parses the cases of a `switch`, whose opening brace was just consumed.
@@ -462,7 +462,7 @@ impl Parser<'_> {
     /// Parses the statements of a case, up to the next one. A `break` at the end is a habit
     /// from C, and changes nothing.
     fn switch_body(&mut self, start: Span) -> Parse<Block> {
-        let is_block = self.is_high() || self.tokens[self.pos + 1].kind == TokenKind::LBrace;
+        let is_block = self.is_high() || *self.kind_after(1) == TokenKind::LBrace;
         let mut body = if self.is_high() {
             self.block()?
         } else {
@@ -962,7 +962,7 @@ impl Parser<'_> {
                 }
                 self.expect(&TokenKind::Comma)?;
             }
-            let has_type = !self.is_high() && self.tokens[self.pos + 1].kind == TokenKind::Colon;
+            let has_type = !self.is_high() && *self.kind_after(1) == TokenKind::Colon;
             first.push(if is_declared || has_type {
                 self.pos -= 1;
                 self.declaration(true)?

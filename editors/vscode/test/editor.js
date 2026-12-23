@@ -94,6 +94,22 @@ async function run() {
   const names = await suggest("total = 1\nprint(t)", 1, 7);
   assert.strictEqual(names.find((item) => item.label === "total").detail, "int");
 
+  // What a name is, where it comes from and where else it is.
+  await replace(editor, "import lib\nprintln(lib.one())\nlast = lib.one()\n");
+  const place = new vscode.Position(1, 13);
+  const ask = (command, ...rest) => vscode.commands.executeCommand(command, main, ...rest);
+  const [hover] = await ask("vscode.executeHoverProvider", place);
+  assert.match(hover.contents[0].value, /fn one\(\) -> int/);
+  const [definition] = await ask("vscode.executeDefinitionProvider", place);
+  assert.strictEqual(definition.uri.toString(), lib.toString());
+  assert.deepStrictEqual([definition.range.start.line, definition.range.start.character], [0, 10]);
+  const references = await ask("vscode.executeReferenceProvider", place);
+  assert.strictEqual(references.length, 3);
+  const symbols = await ask("vscode.executeDocumentSymbolProvider");
+  assert.deepStrictEqual(symbols.map(({ name, kind }) => [name, kind]), [
+    ["last", vscode.SymbolKind.Variable],
+  ]);
+
   // Errors that can no longer be checked do not stay.
   await replace(editor, "println(missing)\n");
   await until("the new error", () => errorsOf(main).length === 1);

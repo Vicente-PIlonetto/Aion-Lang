@@ -5,6 +5,7 @@ use super::classes::DROP;
 use super::items::Item;
 use super::lists::parts;
 use super::objects::{INIT, OwnerKey, hidden_as};
+use super::uses::Meaning;
 use super::{Checker, Type};
 use crate::hir;
 use aion_ast as ast;
@@ -138,6 +139,7 @@ impl<'a> Checker<'a> {
             self.receivers.truncate(waiting);
             return Some(called);
         };
+        self.means(name.span, Meaning::Item(item));
         let function = self.function_of(item);
         if !function.takes_self() {
             let error = self.member_of_type(owner, text);

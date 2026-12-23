@@ -11,7 +11,7 @@
       -> executable
 
 `aion-driver` runs the stages and `aion-cli` is the command line on top of it. `aion-format` writes source text with
-the usual spaces, and needs only the tokens.
+the usual spaces, and needs only the tokens. `aion-server` answers editors with what `aion-driver` finds.
 `aion-diagnostics` holds source files, spans and error rendering for all stages.
 Dependencies follow the pipeline; no stage knows about a later one.
 
@@ -39,6 +39,8 @@ were none.
   later stages may recurse over the tree freely.
 - **The HIR is valid by construction.** `aion_sema::check` returns a program only
   if it found no error, so code generation has no user errors to report.
+- **Editors ask the checker.** It notes what each name means where it resolves it
+  (`check/uses.rs`), so a new way to resolve a name has to note it too (ADR 0058).
 - **The runtime interface is written twice**, in `library/runtime/aion_rt.c` and in the
   prelude of `crates/aion-codegen/src/llvm.rs`. A test compares both.
 - **The standard library** is declared in `library/std/` and defined by the runtime (ADR 0019).
@@ -111,3 +113,4 @@ were none.
 - [ADR 0055: Encrypted connections and `https`](decisions/0055-encrypted-connections.md)
 - [ADR 0056: `assert`, and tests that run apart from each other](decisions/0056-tests.md)
 - [ADR 0057: A formatter that only changes the space between tokens](decisions/0057-formatter.md)
+- [ADR 0058: A language server that asks the checker](decisions/0058-language-server.md)

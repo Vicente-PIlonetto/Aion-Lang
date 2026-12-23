@@ -53,7 +53,7 @@ LESSONS = ["first-program", "variables", "numbers", "strings", "functions", "con
            "generics", "any", "reflection", "modules", "errors", "testing", "threads"]
 DOCS = [
     ("Start here", ["install", "levels"]),
-    ("Reference", ["command-line", "grammar"]),
+    ("Reference", ["command-line", "editors", "grammar"]),
     ("The project", ["name", "branding", "roadmap", "changelog", "decisions"]),
 ]
 # Activities, and programs to read.

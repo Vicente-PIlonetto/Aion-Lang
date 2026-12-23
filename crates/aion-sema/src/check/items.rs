@@ -9,6 +9,7 @@ use super::generics::{Generic, GenericId, is_generic};
 use super::objects::{INIT, OwnerKey};
 use super::results::Body;
 use super::templates::{Declaration, TemplateId};
+use super::uses::Meaning;
 use super::{Checker, MAIN, MARKER, Module, SELF, is_print};
 
 use crate::hir::{self, FunctionId, InterfaceId, StructId, Type};
@@ -360,6 +361,12 @@ impl<'a> Checker<'a> {
 
     fn resolve_imports(&mut self, module: &'a Module) {
         for (import, &target) in module.program.imports.iter().zip(&module.imports) {
+            self.means(import.path.span, Meaning::Module(target));
+            if let ast::ImportKind::Module { name } = &import.kind {
+                if name.span.start >= import.path.span.end {
+                    self.means(name.span, Meaning::Module(target));
+                }
+            }
             match &import.kind {
                 ast::ImportKind::Module { name } if self.is_enum(self.item_named(&name.text)) => {
                     self.already_defined(name);
@@ -399,6 +406,7 @@ impl<'a> Checker<'a> {
             } else if self.can_import_constant(target, name) {
                 let names = &mut self.names[self.module];
                 names.imported_constants.insert(&name.text, target);
+                self.means_constant((target, ""), &name.text, name.span);
             }
             return;
         }
@@ -492,6 +500,7 @@ impl<'a> Checker<'a> {
             );
             return None;
         }
+        self.means(name.span, Meaning::Item(item));
         Some(item)
     }
 
@@ -904,6 +913,7 @@ impl<'a> Checker<'a> {
                 self.unknown_module(module);
                 return None;
             };
+            self.means(module.span, Meaning::Module(target));
             self.item_of(target, name)?
         } else if let (Some(_), false) = (Type::from_name(&name.text), ty.args.is_empty()) {
             self.error(name.span, format!("`{}` takes no types", name.text));
@@ -924,6 +934,7 @@ impl<'a> Checker<'a> {
             }
             return Some(ty);
         } else if let Some(item) = self.item_named(&name.text) {
+            self.means(name.span, Meaning::Item(item));
             item
         } else {
             let mut error = Diagnostic::error(name.span, format!("unknown type `{}`", name.text));
