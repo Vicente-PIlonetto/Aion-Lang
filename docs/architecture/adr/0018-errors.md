@@ -32,7 +32,7 @@ Status: accepted, 2026-12-22
 - Which functions can fail is found after all bodies are checked (`check/errors.rs`), by
   following the calls backwards. Calls inside the body of a `try` do not count.
 - The place of the last `throw` is kept in one variable of the runtime. No code of the
-  program runs between it and the end of `main`. Threads will need one each.
+  program runs between it and the end of `main`. Each thread has its own (ADR 0047).
 
 - There is one copy of the block of a `finally`. Each way out of its `try` stores a number and
   jumps there, and a comparison after the block goes on with that way out. Copies would grow

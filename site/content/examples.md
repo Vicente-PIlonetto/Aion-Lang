@@ -191,6 +191,17 @@ A function called in a loop.
 10
 ```
 
+## Threads
+
+Several threads take work from a channel, and share the best result so far.
+
+```aion from=examples/threads.aion
+```
+
+```output
+77031 takes 350 steps, the most of 100000 numbers
+```
+
 ## Grades
 
 Reads numbers until an empty line, and adds their average to a file.

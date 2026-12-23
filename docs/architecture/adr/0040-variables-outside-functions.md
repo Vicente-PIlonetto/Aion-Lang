@@ -32,4 +32,5 @@ before that point. `global` is a word like others where no name follows, so it i
 - A program without an operating system cannot have those of medium- and high-level files, since nothing
   would run before its first function.
 - One that no function uses stays a variable of the code that runs first.
-- Nothing protects them from several threads, which AION does not have yet.
+- A function that runs in another thread can only use those that never change, or a `Shared` or `Channel`
+  (ADR 0047).

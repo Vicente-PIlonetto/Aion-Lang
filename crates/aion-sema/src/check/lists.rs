@@ -390,9 +390,15 @@ impl<'a> Checker<'a> {
                         self.unused_arguments(args);
                         return None;
                     };
+                    if matches!(base.ty, Type::Sync(_)) {
+                        return self.sync_method(base, name, args, span);
+                    }
                     return self.text_method(base, name, args, span);
                 }
                 if let Some(base) = self.expr(base, None) {
+                    if matches!(base.ty, Type::Sync(_)) {
+                        return self.sync_method(base, name, args, span);
+                    }
                     let shown = self.show(base.ty);
                     self.error(name.span, format!("`{shown}` has no `{text}`"));
                 }
@@ -813,6 +819,9 @@ impl<'a> Checker<'a> {
         }
         if list.as_ref().is_some_and(|list| list.ty == Type::String) {
             list = self.letters(list?);
+        }
+        if list.as_ref().is_some_and(|list| self.is_channel(list.ty)) {
+            return self.for_channel(name, list?, body);
         }
         let mut element = None;
         if let Some(list) = &list {

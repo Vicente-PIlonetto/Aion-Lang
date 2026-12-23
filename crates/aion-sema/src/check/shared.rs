@@ -261,7 +261,7 @@ impl<'a> Checker<'a> {
                         self.reported.push((function.module, error));
                     }
                     Found::Gives(local, 0) => given.extend(function.locals[local.0].global),
-                    Found::Gives(..) | Found::Uses(_) => {}
+                    Found::Gives(..) | Found::Uses(_) | Found::Changes(_) => {}
                 }
             }
         }
@@ -315,7 +315,7 @@ impl<'a> Checker<'a> {
     }
 
     /// Whether values of a type hold memory that is released after their last use.
-    fn has_objects(&self, ty: Type) -> bool {
+    pub(super) fn has_objects(&self, ty: Type) -> bool {
         match ty {
             Type::String
             | Type::List(_)
@@ -324,7 +324,8 @@ impl<'a> Checker<'a> {
             | Type::Any
             | Type::Interface(_)
             | Type::Class(_)
-            | Type::Optional(_) => true,
+            | Type::Optional(_)
+            | Type::Sync(_) => true,
             Type::Struct(id) => {
                 let mut fields = self.structs[id.0].fields.iter();
                 fields.any(|field| field.ty.is_some_and(|ty| self.has_objects(ty)))
@@ -395,6 +396,10 @@ impl<'a> Names<'a> {
                 self.assigned.extend(names.map(|name| name.text.as_str()));
                 self.block(body);
             }
+            ast::Stmt::Lock { name, body, .. } => {
+                self.assigned.insert(&name.text);
+                self.block(body);
+            }
             ast::Stmt::Match {
                 cases, otherwise, ..
             } => {
@@ -425,11 +430,13 @@ impl<'a> Names<'a> {
 
 /// What a function does with variables and other functions.
 #[derive(Clone, Copy)]
-enum Found {
+pub(super) enum Found {
     /// It calls this one, or takes its address.
     Calls(usize, Span),
-    /// Reads a variable or changes a part of it.
+    /// Reads a variable.
     Uses(LocalId),
+    /// Changes a part of a variable, or can do so later through its address.
+    Changes(LocalId),
     /// Gives a variable a value, in so many blocks.
     Gives(LocalId, usize),
 }
@@ -450,7 +457,7 @@ impl Uses {
                 Found::Calls(id, _) => {
                     uses.calls.insert(id);
                 }
-                Found::Uses(local) | Found::Gives(local, _) => {
+                Found::Uses(local) | Found::Changes(local) | Found::Gives(local, _) => {
                     uses.globals.extend(function.locals[local.0].global);
                 }
             });
@@ -487,7 +494,7 @@ fn reached(uses: &[Uses]) -> Vec<BTreeSet<usize>> {
 
 /// Tells what a statement does, in the order in which it runs. `depth` is the number of
 /// blocks around it, which may not run.
-fn visit(statement: &Stmt, depth: usize, tell: &mut dyn FnMut(Found)) {
+pub(super) fn visit(statement: &Stmt, depth: usize, tell: &mut dyn FnMut(Found)) {
     let store = |local: LocalId, path: &[Step], tell: &mut dyn FnMut(Found)| {
         for expr in path.iter().filter_map(Step::expr) {
             visit_expr(expr, depth, tell);
@@ -495,7 +502,7 @@ fn visit(statement: &Stmt, depth: usize, tell: &mut dyn FnMut(Found)) {
         tell(if path.is_empty() {
             Found::Gives(local, depth)
         } else {
-            Found::Uses(local)
+            Found::Changes(local)
         });
     };
     let block = |body: &[Stmt], tell: &mut dyn FnMut(Found)| {
@@ -519,7 +526,7 @@ fn visit(statement: &Stmt, depth: usize, tell: &mut dyn FnMut(Found)) {
         Stmt::Append { local, path, value } => {
             visit_expr(value, depth, tell);
             store(*local, path, tell);
-            tell(Found::Uses(*local));
+            tell(Found::Changes(*local));
         }
         Stmt::Return(value) => {
             if let Some(value) = value {
@@ -587,10 +594,11 @@ fn visit_expr(expr: &Expr, depth: usize, tell: &mut dyn FnMut(Found)) {
         visit_expr(child, depth, tell);
     }
     match &expr.kind {
-        ExprKind::Local(local) | ExprKind::Address(local, _) | ExprKind::Change { local, .. } => {
-            tell(Found::Uses(*local))
+        ExprKind::Local(local) => tell(Found::Uses(*local)),
+        ExprKind::Address(local, _) | ExprKind::Change { local, .. } | ExprKind::Next(local, _) => {
+            tell(Found::Changes(*local));
         }
-        ExprKind::Call(id, _) | ExprKind::FunctionAddress(id) => {
+        ExprKind::Call(id, _) | ExprKind::Async(id, _) | ExprKind::FunctionAddress(id) => {
             tell(Found::Calls(id.0, expr.span));
         }
         _ => {}

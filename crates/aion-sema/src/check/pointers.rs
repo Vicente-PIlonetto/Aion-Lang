@@ -51,6 +51,7 @@ impl Checker<'_> {
             | Type::Interface(_)
             | Type::Class(_)
             | Type::Optional(_)
+            | Type::Sync(_)
             | Type::Void => false,
         }
     }

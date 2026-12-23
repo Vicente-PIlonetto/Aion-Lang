@@ -1,6 +1,6 @@
 # Handoff
 
-State as of 2026-12-22. Update this file at the end of each work session.
+State as of 2026-12-23. Update this file at the end of each work session.
 
 ## Done
 
@@ -88,6 +88,10 @@ Recorded as ADRs, linked from `ARCHITECTURE.md`. In addition:
   is called wherever a file needs it.
 - All planned keywords are already reserved.
 - `aion-cli/src/project.rs` makes projects and reads `aion.toml` (ADR 0046). The driver only gets a main file.
+- Threads get copies (ADR 0047), so counts stay as they are. `check/threads.rs` checks what goes to a thread and
+  which variables it uses. The runtime for them is behind `AION_RT_THREADS`, which `link.rs` sets when the program
+  has a handle type. New state in the runtime needs `PER_THREAD` or a lock. Names there must not clash with
+  those of the C library on Windows, such as `tell`.
 - `aion-driver/src/load.rs` finds and parses the files of a program (ADR 0010).
   Diagnostics carry the index of their file.
 
@@ -108,4 +112,4 @@ Recorded as ADRs, linked from `ARCHITECTURE.md`. In addition:
 ## Next
 
 The owner wants everything up to 0.6 finished, with one pull request for each finished version.
-0.4, 0.5 and 0.6 are finished; 0.7 Runtime is next, after the pages of 0.6 on the site. Harpia Linux will use AION later. Fuzzing is left from 0.1. See `ROADMAP.md` and `TASKS.md`.
+0.4 to 0.7 are finished; 0.8 Library is next. Harpia Linux will use AION later. Fuzzing is left from 0.1. See `ROADMAP.md` and `TASKS.md`.

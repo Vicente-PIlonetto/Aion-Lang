@@ -357,6 +357,7 @@ impl<'a> Checker<'a> {
             Type::Pointer(id) => self.pointers[id.0],
             Type::Array(id) => self.arrays[id.0].0,
             Type::View(id) => self.views[id.0],
+            Type::Sync(id) => self.syncs[id.0].1,
             Type::Function(id) => {
                 let (params, result) = &self.callables[id.0];
                 let types = params.iter().chain([result]);
@@ -687,6 +688,11 @@ impl<'a> Checker<'a> {
             }
             (ast::Shape::Named, Type::List(id)) => {
                 (written.args.iter().collect(), vec![self.lists[id.0]])
+            }
+            (ast::Shape::Named, Type::Sync(id))
+                if self.syncs[id.0].0.name() == written.name.text =>
+            {
+                (written.args.iter().collect(), vec![self.syncs[id.0].1])
             }
             (ast::Shape::Named, Type::Interface(id))
                 if self.interfaces[id.0].declaration.name.text == written.name.text =>

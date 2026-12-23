@@ -252,6 +252,14 @@ fn show_stmt(s: &Stmt) -> String {
         }
         Stmt::Unsafe(body) => format!("unsafe {}", show_block(body)),
         Stmt::Defer(body) => format!("defer {}", show_block(body)),
+        Stmt::Lock { name, shared, body } => {
+            format!(
+                "lock {} in {} {}",
+                name.text,
+                show(shared),
+                show_block(body)
+            )
+        }
         Stmt::Break(_) => "break".to_string(),
         Stmt::Continue(_) => "continue".to_string(),
     }
@@ -1297,5 +1305,25 @@ fn tuples_need_parentheses_only_below_the_high_level() {
             "a tuple has from 2 to 16 values",
             "several variables get values at once only in high-level files",
         ]
+    );
+}
+
+#[test]
+fn async_and_await_bind_tighter_than_operators() {
+    for (text, shown) in [
+        ("await a + await b", "(+ (await a) (await b))"),
+        ("await async f(1)", "(await (async f[1]))"),
+        ("async a.b(1)", "(async a.b[1])"),
+        ("-await a", "(- (await a))"),
+    ] {
+        assert_eq!(body(text), [shown], "{text}");
+    }
+}
+
+#[test]
+fn lock_is_a_word_only_before_a_name_and_in() {
+    assert_eq!(
+        body("lock n in total { n = 1 }; lock = 2; lock(n)"),
+        ["lock n in total {n = 1}", "lock = 2", "lock[n]"]
     );
 }

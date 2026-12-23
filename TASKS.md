@@ -111,6 +111,17 @@ ADR 0029 describes it.
 - [x] Destructors: `fn drop(self)` of a class (ADR 0037)
 - [x] Release the variables of a block when it ends, below high level
 
+## 0.7 Runtime
+
+ADR 0047 describes it.
+
+- [x] `async` and `await`, which run a call in another thread
+- [x] Copies of what goes from one thread to another, objects too
+- [x] `Shared` with `lock`, and `Channel`
+- [x] An error for threads that use variables outside functions which can change
+- [x] An end for programs whose threads all wait
+- [x] A lesson about threads for each level
+
 ## Tools
 
 - [x] Installers that set up `PATH`

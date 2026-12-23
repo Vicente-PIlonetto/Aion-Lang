@@ -1491,6 +1491,7 @@ impl<'a> Parser<'a> {
             TokenKind::Unsafe => self.unsafe_statement(),
             TokenKind::Defer => self.defer_statement(),
             _ if self.at_global() => self.global_statement(),
+            _ if self.at_lock() => self.lock_statement(),
             _ => self.assignment_or_expression(),
         };
         statements.push(statement?);
@@ -1505,6 +1506,29 @@ impl<'a> Parser<'a> {
             && next.first().is_some_and(|next| {
                 matches!(next.kind, TokenKind::Ident(_)) && !next.newline_before
             })
+    }
+
+    /// Whether `lock value in` comes next. `lock` is no keyword elsewhere.
+    fn at_lock(&self) -> bool {
+        matches!(
+            &self.tokens[self.pos..],
+            [lock, name, after, ..]
+                if matches!(&lock.kind, TokenKind::Ident(word) if word == "lock")
+                    && matches!(name.kind, TokenKind::Ident(_))
+                    && !name.newline_before
+                    && after.kind == TokenKind::In
+        )
+    }
+
+    fn lock_statement(&mut self) -> Parse<Stmt> {
+        self.bump();
+        let name = self.name("a variable name")?;
+        self.expect(&TokenKind::In)?;
+        Ok(Stmt::Lock {
+            name,
+            shared: self.head()?,
+            body: self.block()?,
+        })
     }
 
     fn global_statement(&mut self) -> Parse<Stmt> {
@@ -2652,7 +2676,7 @@ impl<'a> Parser<'a> {
                 }
             }
             None => {
-                let base = self.postfix()?;
+                let base = self.threaded()?;
                 if self.at_power() {
                     self.pos += 2;
                     // `2 ** 3 ** 2` is `2 ** (3 ** 2)`, and `-2 ** 2` is `-(2 ** 2)`.
@@ -2664,6 +2688,38 @@ impl<'a> Parser<'a> {
             }
         };
         self.nesting -= 1;
+        Ok(expr)
+    }
+
+    /// Parses `async f(x)` and `await task`, which bind tighter than every operator but
+    /// those of `postfix`.
+    fn threaded(&mut self) -> Parse<Expr> {
+        let mut words = Vec::new();
+        loop {
+            let token = self.peek();
+            let op = match token.kind {
+                TokenKind::Async => UnaryOp::Async,
+                TokenKind::Await => UnaryOp::Await,
+                _ => break,
+            };
+            // Each adds a level to the tree, like an operator.
+            self.operators += 1;
+            if self.operators > MAX_OPERATORS {
+                return Err(too_complex(token.span));
+            }
+            words.push((op, token.span));
+            self.bump();
+        }
+        let mut expr = self.postfix()?;
+        for (op, span) in words.into_iter().rev() {
+            expr = Expr {
+                span: span.to(expr.span),
+                kind: ExprKind::Unary {
+                    op,
+                    operand: Box::new(expr),
+                },
+            };
+        }
         Ok(expr)
     }
 

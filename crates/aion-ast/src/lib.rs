@@ -502,6 +502,12 @@ pub enum Stmt {
     Global(Vec<Name>),
     /// A block that can use what pointers point to.
     Unsafe(Block),
+    /// `lock value in shared { }`: a block that has the value of a `Shared` for itself.
+    Lock {
+        name: Name,
+        shared: Expr,
+        body: Block,
+    },
     /// Runs the block when the one around the statement ends.
     Defer(Block),
     Expr(Expr),
@@ -708,6 +714,11 @@ pub enum UnaryOp {
     Address,
     /// `~x`, which changes every bit.
     Flip,
+    /// `async f(x)`, which runs the call in another thread. The operand is any expression;
+    /// type checking accepts calls.
+    Async,
+    /// `await task`, the result of such a call.
+    Await,
 }
 
 impl UnaryOp {
@@ -718,6 +729,8 @@ impl UnaryOp {
             UnaryOp::Deref => "*",
             UnaryOp::Address => "&",
             UnaryOp::Flip => "~",
+            UnaryOp::Async => "async",
+            UnaryOp::Await => "await",
         }
     }
 }

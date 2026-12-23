@@ -5,7 +5,7 @@ use super::items::Item;
 use super::{Branches, Checker, LocalKind, MARKER};
 use std::collections::HashSet;
 
-use crate::hir::{Expr, ExprKind, Function, ListId, LocalId, Step, Stmt, Type};
+use crate::hir::{Expr, ExprKind, Function, ListId, LocalId, Step, Stmt, SyncOp, Type};
 use aion_ast as ast;
 use aion_diagnostics::{Diagnostic, Span};
 
@@ -489,6 +489,16 @@ impl Failures {
         match &expr.kind {
             ExprKind::Convert(operand) if operand.ty == Type::String => {
                 let message = "a string may not hold a number, and nothing handles that error";
+                self.fails(expr.span, message);
+            }
+            ExprKind::Sync(SyncOp::Await, _) => {
+                self.fails(
+                    expr.span,
+                    "the task can fail, and nothing handles its error",
+                );
+            }
+            ExprKind::Sync(SyncOp::Receive, _) => {
+                let message = "the channel may be closed, and nothing handles that error";
                 self.fails(expr.span, message);
             }
             ExprKind::Call(callee, _) => {

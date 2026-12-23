@@ -241,7 +241,8 @@ impl<'a> Place<'a> {
                 }
             }
             words.extend([
-                "break", "continue", "else", "for", "if", "loop", "match", "return", "try", "while",
+                "break", "continue", "else", "for", "if", "lock", "loop", "match", "return", "try",
+                "while",
             ]);
             words.extend(if is_high {
                 &["elif", "except", "pass", "raise"][..]
@@ -253,7 +254,7 @@ impl<'a> Place<'a> {
             }
         }
         if starts_statement || !found.is_empty() && !is_type_list(found) {
-            words.extend(["false", "null", "true"]);
+            words.extend(["async", "await", "false", "null", "true"]);
             words.extend(is_high.then_some("not"));
         }
         if starts_statement || !found.is_empty() {

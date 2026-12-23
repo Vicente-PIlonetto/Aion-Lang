@@ -872,6 +872,9 @@ impl<'a> Checker<'a> {
             );
             return None;
         }
+        if let (Some(kind), None) = (self.sync_named(&name.text), &ty.module) {
+            return self.sync_type(kind, ty);
+        }
         let item = if let Some(module) = &ty.module {
             let Some(target) = self.module_named(&module.text) else {
                 self.unknown_module(module);
@@ -991,6 +994,10 @@ impl<'a> Checker<'a> {
                 };
                 let params: Vec<_> = params.iter().map(|ty| self.show(*ty)).collect();
                 format!("fn{result}({})", params.join(", "))
+            }
+            Type::Sync(id) => {
+                let (kind, value) = self.syncs[id.0];
+                format!("{}[{}]", kind.name(), self.show(value))
             }
             Type::Optional(id) => format!("{}?", self.show(Type::Class(id))),
             Type::Struct(id) if self.structs[id.0].is_tuple() => {

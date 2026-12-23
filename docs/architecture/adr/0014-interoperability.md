@@ -34,7 +34,7 @@ Each has to be specified and tested before the feature that needs it is announce
 | Ownership | Whoever allocates frees. A value crosses as borrowed for the call unless its declaration says that it moves |
 | Lifetime | Foreign code keeps an AION value only through a handle that it releases |
 | Failures | No exception, panic or unwinding crosses the boundary. Adapters turn them into values |
-| Threads | A foreign function is called from one thread unless declared safe for more. Reference counts are not atomic today |
+| Threads | A foreign function is called from one thread unless declared safe for more. Reference counts are not atomic, as each thread has its own values (ADR 0047) |
 | Callbacks | Plain functions with the C ABI and a pointer to their data. They follow the rule for failures |
 | Async | Not before AION has its own model. Until then, foreign calls block |
 | Runtimes | At most one of each per process, started on first use and owned by its adapter |

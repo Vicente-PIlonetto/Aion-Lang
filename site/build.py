@@ -46,7 +46,7 @@ ADRS = sorted((ROOT / "docs/architecture/adr").glob("*.md"))
 LEVELS = ["high", "medium", "low"]
 LESSONS = ["first-program", "variables", "numbers", "strings", "functions", "control-flow",
            "lists", "maps", "tuples", "structs", "enums", "classes", "inheritance", "interfaces",
-           "generics", "any", "modules", "errors"]
+           "generics", "any", "modules", "errors", "threads"]
 DOCS = [
     ("Start here", ["install", "levels"]),
     ("Reference", ["command-line", "grammar"]),
@@ -195,7 +195,9 @@ def check_examples(path, bless):
 
 KEYWORDS = ("namespace import as public private fn struct class enum interface abstract protected const match let var return if else while loop for in "
             "break continue true false and or not elif pass try catch throw throws "
-            "except raise finally null unsafe defer levelDefine").split()
+            "except raise finally null unsafe defer levelDefine async await").split()
+# Words that are names elsewhere, and what comes after them as keywords.
+KEYWORDS.append(r"lock(?=[ ]\w+[ ]in\b)")
 TYPES = "int uint i8 i16 i32 i64 u8 u16 u32 u64 i128 u128 float f32 f64 bool string void any list map".split()
 AION_TOKEN = re.compile(
     r"(?P<comment>(?://|#)[^\n]*|/\*.*?\*/)"

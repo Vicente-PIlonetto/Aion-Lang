@@ -38,6 +38,8 @@ pub enum Type {
     Any,
     /// A value of any type that has an interface, kept as in `Any`.
     Interface(InterfaceId),
+    /// A `Task`, `Shared` or `Channel`, which threads share.
+    Sync(SyncId),
     Void,
 }
 
@@ -241,6 +243,9 @@ pub struct Program {
     pub arrays: Vec<(Type, u64)>,
     /// The type of the elements of each type of view, which also has a type of list.
     pub views: Vec<Type>,
+    /// The kind of each type of handle and the type of its value, which is only `Void` for
+    /// tasks. There is a type of list with that value as its element for all others.
+    pub syncs: Vec<(SyncKind, Type)>,
     /// The types of the parameters and result of each type of pointer to a function.
     pub callables: Vec<(Vec<Type>, Type)>,
     /// The variables outside functions.
@@ -471,6 +476,13 @@ pub enum ExprKind {
     Or(Box<Expr>, Box<Expr>),
     /// The arguments match the parameters and run from left to right.
     Call(FunctionId, Vec<Expr>),
+    /// Calls a function in another thread, with copies of the arguments.
+    Async(FunctionId, Vec<Expr>),
+    /// Does something with a handle, which is the first of these but for `New`.
+    Sync(SyncOp, Vec<Expr>),
+    /// Waits for a value from a channel and gives it to a variable. False if the channel is
+    /// closed and has no more.
+    Next(LocalId, Box<Expr>),
     /// Calls what a pointer leads to. Panics if it is null.
     CallPointer(Box<Expr>, Vec<Expr>),
     /// The address of a function that is called as in C.
@@ -585,6 +597,51 @@ pub enum MapPart {
     Values,
 }
 
+/// An index into `Program::syncs`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct SyncId(pub usize);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum SyncKind {
+    /// A call that runs in another thread.
+    Task,
+    /// A value that one thread uses at a time.
+    Shared,
+    /// Takes values from one thread to another, in order.
+    Channel,
+}
+
+impl SyncKind {
+    pub fn name(self) -> &'static str {
+        match self {
+            SyncKind::Task => "Task",
+            SyncKind::Shared => "Shared",
+            SyncKind::Channel => "Channel",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SyncOp {
+    /// Makes the `Shared` with a value, or a `Channel` with room for so many values, or any
+    /// number without an operand.
+    New,
+    /// Waits for a task and gives its result, or fails with its error.
+    Await,
+    /// Gives a copy of the value.
+    Get,
+    Set,
+    /// Waits until no other thread has the value and takes it.
+    Lock,
+    /// Puts the value back that `Lock` took.
+    Unlock,
+    /// Waits while the channel is full. Panics if it is closed.
+    Send,
+    /// Waits for a value. Fails if the channel is closed and has none.
+    Receive,
+    Close,
+}
+
 /// How to change a list or, with `RemoveKey` and `Clear`, a map.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ListChange {
@@ -601,6 +658,64 @@ pub enum ListChange {
     Sort,
     Reverse,
     Clear,
+}
+
+impl Program {
+    /// Whether several threads can run. All that they need has one of these types.
+    pub fn has_threads(&self) -> bool {
+        !self.syncs.is_empty()
+    }
+}
+
+impl Stmt {
+    /// The expressions directly inside this statement.
+    pub fn exprs(&self) -> Vec<&Expr> {
+        match self {
+            Stmt::Store { path, value, .. } | Stmt::Append { path, value, .. } => {
+                let steps = path.iter().filter_map(Step::expr);
+                std::iter::once(value).chain(steps).collect()
+            }
+            Stmt::StoreAll(stores) => {
+                let mut found: Vec<_> = stores.iter().map(|(_, _, value)| value).collect();
+                for (_, path, _) in stores {
+                    found.extend(path.iter().filter_map(Step::expr));
+                }
+                found
+            }
+            Stmt::Return(value) => value.iter().collect(),
+            Stmt::If { branches, .. } => branches.iter().map(|(condition, _)| condition).collect(),
+            Stmt::Loop { condition, .. } => condition.iter().collect(),
+            Stmt::For { start, end, .. } => vec![start, end],
+            Stmt::Throw(value) | Stmt::Expr(value) => vec![value],
+            Stmt::Try { .. }
+            | Stmt::Finally { .. }
+            | Stmt::Block(_)
+            | Stmt::PassOn(_)
+            | Stmt::Declare(_)
+            | Stmt::Release(_)
+            | Stmt::Finished(..)
+            | Stmt::Break
+            | Stmt::Continue => Vec::new(),
+        }
+    }
+
+    /// The blocks directly inside this statement.
+    pub fn blocks(&self) -> Vec<&[Stmt]> {
+        match self {
+            Stmt::If {
+                branches,
+                otherwise,
+            } => {
+                let bodies = branches.iter().map(|(_, body)| body.as_slice());
+                bodies.chain([otherwise.as_slice()]).collect()
+            }
+            Stmt::Loop { body, step, .. } => vec![body, step],
+            Stmt::For { body, .. } | Stmt::Block(body) => vec![body],
+            Stmt::Try { body, handler, .. } => vec![body, handler],
+            Stmt::Finally { body, last, .. } => vec![body, last],
+            _ => Vec::new(),
+        }
+    }
 }
 
 impl Expr {
@@ -631,6 +746,7 @@ impl Expr {
             | ExprKind::ToString(operand)
             | ExprKind::ToAny(operand)
             | ExprKind::NotNull(operand)
+            | ExprKind::Next(_, operand)
             | ExprKind::Do(_, operand)
             | ExprKind::Print(Some(operand), _) => vec![operand],
             ExprKind::Arith(_, lhs, rhs)
@@ -671,6 +787,8 @@ impl Expr {
             ExprKind::Asm(asm) => asm.inputs.iter().map(|(_, value)| value).collect(),
             ExprKind::Struct(fields) => fields.iter().map(|(_, value)| value).collect(),
             ExprKind::Call(_, values)
+            | ExprKind::Async(_, values)
+            | ExprKind::Sync(_, values)
             | ExprKind::Memory(_, _, values)
             | ExprKind::List(values)
             | ExprKind::Array(values)
@@ -695,8 +813,10 @@ impl Expr {
 
     /// Whether evaluating this changes a variable.
     pub fn has_change(&self) -> bool {
-        matches!(self.kind, ExprKind::Change { .. } | ExprKind::Do(..))
-            || self.children().into_iter().any(Expr::has_change)
+        matches!(
+            self.kind,
+            ExprKind::Change { .. } | ExprKind::Do(..) | ExprKind::Next(..)
+        ) || self.children().into_iter().any(Expr::has_change)
     }
 
     /// Whether evaluating this calls a function, which can change what a pointer leads to
@@ -708,6 +828,9 @@ impl Expr {
                 | ExprKind::CallPointer(..)
                 | ExprKind::Asm(_)
                 | ExprKind::ToAny(_)
+                | ExprKind::Async(..)
+                | ExprKind::Sync(..)
+                | ExprKind::Next(..)
                 | ExprKind::Do(..)
         ) || self.children().into_iter().any(Expr::has_call)
     }

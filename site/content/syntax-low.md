@@ -367,6 +367,34 @@ fn main() {
 
 [C and Rust](c-and-rust.md) explains them.
 
+## Threads
+
+```aion
+levelDefine: low
+
+fn i32 double(n: i32) { return n * 2 }
+
+fn main() throws {
+    let task: Task[i32] = async double(21)
+    let result: i32 = await task
+    let total: Shared[i32] = Shared(0)
+    lock n in total { n += result }
+    println(total.get())
+
+    let numbers: Channel[i32] = Channel()
+    numbers.send(1)
+    numbers.close()
+    for n in numbers { println(n) }
+}
+```
+
+```output
+42
+1
+```
+
+`async` runs a call in another thread, and `await` gives its result or its error. [Threads](threads.md) says more.
+
 ## Operators
 
 From the one that binds tightest to the loosest:
