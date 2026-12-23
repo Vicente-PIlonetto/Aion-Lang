@@ -590,6 +590,24 @@ typedef struct {
     char bytes[];
 } AionString;
 
+/* What `assert` calls if its condition is false. The text can be NULL. */
+_Noreturn void aion_rt_failed_assert(const char *start, int64_t start_length,
+                                     const AionString *detail, const char *place,
+                                     int64_t place_length) {
+    int64_t middle = detail == NULL ? 0 : detail->length;
+    int64_t length = start_length + middle + place_length;
+    char *message = malloc((size_t)length);
+    if (message == NULL) {
+        aion_rt_panic(start, start_length);
+    }
+    memcpy(message, start, (size_t)start_length);
+    if (detail != NULL) {
+        memcpy(message + start_length, detail->bytes, (size_t)middle);
+    }
+    memcpy(message + start_length + middle, place, (size_t)place_length);
+    aion_rt_panic(message, length);
+}
+
 /* Far below the address space, so that sizes can be added and doubled safely. */
 static const int64_t MAX_STRING_LENGTH = PTRDIFF_MAX / 4;
 
@@ -6843,6 +6861,19 @@ void aion_rt_start(int32_t count, char **values) {
 
 /* Returns the exit status of a program whose `main` returned. Output that
  * could not be written, for example to a full disk, is a failure. */
+/* Which test to run: the last argument, which the program does not see. */
+int64_t aion_rt_test_number(void) {
+    if (argument_count < 2) {
+        return -1;
+    }
+    argument_count--;
+#ifdef _WIN32
+    return wcstoll(arguments[argument_count], NULL, 10);
+#else
+    return strtoll(arguments[argument_count], NULL, 10);
+#endif
+}
+
 int32_t aion_rt_finish(void) {
     /* What a `drop` makes can lead back to itself too. */
     while (collect()) {

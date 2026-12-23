@@ -1258,6 +1258,7 @@ impl Checker<'_> {
             }
             ExprKind::Print(_, true) => return cannot("`println`"),
             ExprKind::Print(_, false) => return cannot("`print`"),
+            ExprKind::Assert(..) => return cannot("`assert`"),
             ExprKind::Convert(value) if value.ty == Type::String => {
                 return cannot("turning text into a number");
             }

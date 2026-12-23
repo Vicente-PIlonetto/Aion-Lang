@@ -6,6 +6,8 @@ use aion_diagnostics::{Diagnostic, Span};
 pub struct LexOutput {
     /// The level the file declares, or else the default.
     pub level: Level,
+    /// Where the code begins, after the line that declares the level, if there is one.
+    pub start: usize,
     /// Always ends with an `Eof` token.
     pub tokens: Vec<Token>,
     pub diagnostics: Vec<Diagnostic>,
@@ -34,9 +36,11 @@ pub fn lex_at(text: &str, default: Level) -> LexOutput {
     lexer.eat("\u{feff}");
     lexer.reject_lone_carriage_return();
     lexer.newline = lexer.level_declaration() && lexer.level == Level::High;
+    let start = lexer.pos;
     lexer.run();
     LexOutput {
         level: lexer.level,
+        start,
         tokens: lexer.tokens,
         diagnostics: lexer.diagnostics,
     }

@@ -67,6 +67,18 @@ async function run() {
   await other.document.save();
   editor = await vscode.window.showTextDocument(main);
 
+  // Formatting works on the text that is not saved.
+  await replace(editor, "import lib\nif  true:\n  println( lib.one() )\n");
+  const edits = await vscode.commands.executeCommand("vscode.executeFormatDocumentProvider", main, {
+    tabSize: 2,
+    insertSpaces: true,
+  });
+  const formatted = new vscode.WorkspaceEdit();
+  formatted.set(main, edits);
+  assert.ok(await vscode.workspace.applyEdit(formatted));
+  const expected = "import lib\nif true:\n    println(lib.one())\n";
+  assert.strictEqual(editor.document.getText(), expected);
+
   // Suggestions know the text that is not saved, and do not repeat what is written.
   const suggest = async (text, line, column) => {
     await replace(editor, text);

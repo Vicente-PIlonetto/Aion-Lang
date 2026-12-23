@@ -259,6 +259,8 @@ pub struct Program {
     pub left_out: BTreeSet<FunctionId>,
     /// Only absent from what is not a program of its own.
     pub main: Option<FunctionId>,
+    /// If there are any, the program runs the one with the number that it is given.
+    pub tests: Vec<FunctionId>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -583,6 +585,9 @@ pub enum ExprKind {
     /// The built-in functions `print` and `println`: writes a number, `bool` or
     /// `string` if there is one, and ends the line if the second part is true.
     Print(Option<Box<Expr>>, bool),
+    /// Panics if the condition is false. The text, which is only evaluated then, follows the
+    /// source of the condition in the message.
+    Assert(Box<Expr>, Option<Box<Expr>>),
 }
 
 /// Instructions, and the registers that hold values before and after them. All names are
@@ -816,6 +821,9 @@ impl Expr {
                 children.extend(ends.map(|end| &*end.value));
                 children
             }
+            ExprKind::Assert(condition, detail) => std::iter::once(&**condition)
+                .chain(detail.as_deref())
+                .collect(),
             ExprKind::Asm(asm) => asm.inputs.iter().map(|(_, value)| value).collect(),
             ExprKind::Struct(fields) => fields.iter().map(|(_, value)| value).collect(),
             ExprKind::Call(_, values)

@@ -51,7 +51,7 @@ fn own(dir: &Path, text: &str) -> Vec<String> {
         .filter(|line| {
             !matches!(
                 part(line, "label"),
-                "len" | "print" | "println" | "type_name"
+                "assert" | "len" | "print" | "println" | "type_name"
             )
         })
         .map(|line| {
@@ -382,7 +382,7 @@ fn survives_every_place_of_the_examples() {
                     {
                         let mut open = aion_driver::OpenFiles::default();
                         open.add(&path, text);
-                        aion_driver::complete(&path, &open, index + 1, column).unwrap()
+                        aion_driver::complete(&path, None, &open, index + 1, column).unwrap()
                     };
                     places += 1;
                 }

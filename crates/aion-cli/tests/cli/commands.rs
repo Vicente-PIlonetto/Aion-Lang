@@ -197,9 +197,14 @@ fn usage_errors_exit_with_code_2() {
     for (args, message) in [
         (&["frobnicate"][..], "unknown command `frobnicate`"),
         (
-            &["fmt"][..],
-            "`aion fmt` is planned but not implemented yet",
+            &["lint"][..],
+            "`aion lint` is planned but not implemented yet",
         ),
+        (&["test"][..], "missing file or folder"),
+        (&["test", "a.aion", "--only"][..], "`--only` needs a part"),
+        (&["fmt"][..], "missing file or folder"),
+        (&["fmt", "--fast"][..], "unknown option `--fast`"),
+        (&["fmt", "--stdin", "a.aion"][..], "`--stdin` goes alone"),
         (&["build"][..], "missing source file"),
         (&["run"][..], "missing source file"),
         (&["run", "--fast"][..], "unknown option `--fast`"),

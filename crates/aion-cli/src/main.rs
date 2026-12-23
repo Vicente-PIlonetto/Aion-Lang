@@ -1,6 +1,9 @@
 //! The `aion` command line tool.
 
+mod files;
+mod format;
 mod project;
+mod testing;
 mod update;
 mod welcome;
 
@@ -20,6 +23,8 @@ Usage:
   aion build <file> --emit-llvm   Print the generated LLVM IR instead
   aion run <file> [arguments]     Compile and run with these arguments
   aion check <file> [options]     Report errors without compiling
+  aion test [paths] [options]     Run the tests of these files and folders
+  aion fmt [paths] [--check]      Write files with the usual spaces and indentation
   aion init [folder]              Make a project here, or in this folder
   aion new <folder>               Make a project in a new folder
   aion complete <file> --at <line>:<column> [--stdin]
@@ -27,21 +32,24 @@ Usage:
   aion update [--check]           Get the newest version, or only look for one
   aion about                      Show the version, system and links
 
-In a project, `build`, `run` and `check` need no file. To pass arguments to its program, write
-them after `--`, as in `aion run -- one two`.
+In a project, `build`, `run`, `check`, `test` and `fmt` need no file. To pass arguments to its
+program, write them after `--`, as in `aion run -- one two`.
 
 Options:
   --target <name> For build and check: a machine without an operating system, which is
                   x86_64-none or aarch64-none
   -o <path>       Where to write the executable (default: build/<name>)
-  --release       For build and run: take longer to compile, for a program that is faster. For run
-                  it goes before the file, as what follows is for the program
-  --check         For update: only say whether there is a newer version
+  --release       For build, run and test: take longer to compile, for a program that is faster.
+                  For run it goes before the file, as what follows is for the program
+  --only <text>   For test: only those with this in their name
+  --check         For update: only say whether there is a newer version. For fmt: only say which
+                  files would change, and fail if any would
   --level <name>  For init and new: high, medium or low (default: high)
   --name <name>   For init and new: the name of the project (default: that of the folder)
   --no-git        For init and new: do not start a Git repository
   --module        For check: the file needs no `main`
-  --stdin         For check and complete: read the text of the file from standard input
+  --stdin         For check and complete: read the text of the file from standard input. For fmt:
+                  format that and write it to standard output
   --open-files    For check and complete: read from standard input every file that an editor has
                   open, each after a line with its size in bytes and its path
   --json          For check: print each error as a line of JSON
@@ -57,7 +65,7 @@ Environment:
 /// Commands of the planned tool. Naming them gives a better error than
 /// "unknown command".
 const PLANNED: &[&str] = &[
-    "test", "bench", "fmt", "lint", "add", "remove", "doc", "repl", "debug", "publish", "clean",
+    "bench", "lint", "add", "remove", "doc", "repl", "debug", "publish", "clean",
 ];
 
 enum Command {
@@ -86,6 +94,8 @@ enum Command {
         args: Vec<String>,
         profile: Profile,
     },
+    Test(testing::Plan),
+    Format(format::Plan),
     Check {
         input: PathBuf,
         is_module: bool,
@@ -221,6 +231,8 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
                 Err(message) => Command::BrokenProject(message),
             })
         }
+        "test" => parse_test(rest),
+        "fmt" => parse_format(rest),
         "check" => parse_check(rest),
         "complete" => parse_complete(rest),
         "init" => parse_project(rest, false),
@@ -280,6 +292,86 @@ fn parse_check(args: &[String]) -> Result<Command, String> {
         },
         Err(message) => Command::BrokenProject(message),
     })
+}
+
+fn parse_test(args: &[String]) -> Result<Command, String> {
+    let mut paths = Vec::new();
+    let mut only = None;
+    let mut profile = Profile::Debug;
+    let mut args = args.iter();
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--release" => profile = Profile::Release,
+            "--only" => {
+                let text = args.next().ok_or("`--only` needs a part of a name")?;
+                set(&mut only, "--only", text.clone())?;
+            }
+            option if option.starts_with('-') => {
+                return Err(format!("unknown option `{option}`"));
+            }
+            _ => paths.push(PathBuf::from(arg)),
+        }
+    }
+    let paths = match or_project(paths)? {
+        Ok(paths) => paths,
+        Err(message) => return Ok(Command::BrokenProject(message)),
+    };
+    Ok(Command::Test(testing::Plan {
+        paths,
+        only,
+        profile,
+    }))
+}
+
+fn parse_format(args: &[String]) -> Result<Command, String> {
+    let mut paths = Vec::new();
+    let (mut only_check, mut is_filter) = (false, false);
+    for arg in args {
+        match arg.as_str() {
+            "--check" => only_check = true,
+            "--stdin" => is_filter = true,
+            option if option.starts_with('-') => {
+                return Err(format!("unknown option `{option}`"));
+            }
+            _ => paths.push(PathBuf::from(arg)),
+        }
+    }
+    if is_filter {
+        if only_check || !paths.is_empty() {
+            return Err("`--stdin` goes alone with `aion fmt`".to_string());
+        }
+    } else {
+        paths = match or_project(paths)? {
+            Ok(paths) => paths,
+            Err(message) => return Ok(Command::BrokenProject(message)),
+        };
+    }
+    Ok(Command::Format(format::Plan {
+        paths,
+        only_check,
+        is_filter,
+    }))
+}
+
+/// The files and folders that were given or, without any, those of the project. The inner
+/// error is for a project that cannot be used.
+fn or_project(paths: Vec<PathBuf>) -> Result<Result<Vec<PathBuf>, String>, String> {
+    if !paths.is_empty() {
+        return Ok(Ok(paths));
+    }
+    match project::find() {
+        Ok(Some(found)) => {
+            let mut paths = vec![found.source().to_path_buf(), found.tests()];
+            // Few projects have both at first.
+            paths.retain(|path| path.as_os_str().is_empty() || path.exists());
+            Ok(Ok(paths))
+        }
+        Ok(None) => Err(
+            "missing file or folder, and this folder is not in a project (`aion init` makes one)"
+                .to_string(),
+        ),
+        Err(message) => Ok(Err(message)),
+    }
 }
 
 fn parse_project(args: &[String], is_new: bool) -> Result<Command, String> {
@@ -496,6 +588,7 @@ fn execute(command: Command) -> ExitCode {
         } => input_has.read(&input).and_then(|open| {
             let options = CheckOptions {
                 open,
+                root: project::root_for(&input),
                 is_module,
                 target,
             };
@@ -507,6 +600,8 @@ fn execute(command: Command) -> ExitCode {
             column,
             input_has,
         } => complete(&input, line, column, input_has),
+        Command::Test(plan) => testing::run(&plan),
+        Command::Format(plan) => format::run(&plan),
         Command::EmitLlvm { input, kind } => {
             aion_driver::emit_llvm(&input, &OpenFiles::default(), kind).map(|ir| write_stdout(&ir))
         }
@@ -527,15 +622,19 @@ fn execute(command: Command) -> ExitCode {
         } => aion_driver::run(&input, &args, profile).map(|code| std::process::exit(code)),
     };
     result.unwrap_or_else(|error| {
-        match error {
-            aion_driver::Error::Program(problems) => {
-                let texts: Vec<_> = problems.iter().map(|problem| problem.render()).collect();
-                eprint!("{}", texts.join("\n"));
-            }
-            aion_driver::Error::Environment(message) => eprintln!("error: {message}"),
-        }
+        show_error(error);
         ExitCode::FAILURE
     })
+}
+
+fn show_error(error: aion_driver::Error) {
+    match error {
+        aion_driver::Error::Program(problems) => {
+            let texts: Vec<_> = problems.iter().map(|problem| problem.render()).collect();
+            eprint!("{}", texts.join("\n"));
+        }
+        aion_driver::Error::Environment(message) => eprintln!("error: {message}"),
+    }
 }
 
 fn check(
@@ -565,7 +664,8 @@ fn complete(
     input_has: InputHas,
 ) -> Result<ExitCode, aion_driver::Error> {
     let open = input_has.read(input)?;
-    let found = aion_driver::complete(input, &open, line, column)?;
+    let root = project::root_for(input);
+    let found = aion_driver::complete(input, root.as_deref(), &open, line, column)?;
     let mut lines = String::new();
     for item in found {
         let takes_values = match item.takes_values {

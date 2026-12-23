@@ -18,7 +18,7 @@ No version has been released yet: 0.1.0-dev has all of what is marked as done be
 | 0.7 | Runtime | Done |
 | 0.8 | Library | Done |
 | 0.8 | Stabilization and performance | Done, and measured again with each version |
-| 0.9 | Ecosystem | Planned |
+| 0.9 | Ecosystem | In progress |
 | After 0.9 | Performance II, other languages, VytraUI, platforms | Planned |
 | **27.1** | First stable version | Planned |
 
@@ -72,7 +72,7 @@ Checks of overflow, indexes and `null` stay in every build.
 - Packaged releases, so that installing needs no Rust, with a graphical installer for Windows
   made with Inno Setup.
 - Packages, and a build system that also builds the C and Rust code of a project.
-- A language server, a formatter and a test runner.
+- A language server. The formatter, `aion fmt`, and the test runner, `aion test`, are done.
 - Information for debuggers.
 
 ### After 0.9, before the first stable version

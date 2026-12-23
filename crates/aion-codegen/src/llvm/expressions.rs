@@ -531,6 +531,10 @@ impl Body<'_, '_> {
                 }
                 joined
             }
+            ExprKind::Assert(condition, detail) => {
+                self.assert(condition, detail.as_deref(), expr.span);
+                return None;
+            }
             ExprKind::Print(arg, ends_line) => {
                 // Together with the end of the line, so that threads do not mix their lines.
                 let is_locked = arg.is_some() && self.module.program.has_threads();
@@ -545,6 +549,27 @@ impl Body<'_, '_> {
                 return None;
             }
         })
+    }
+
+    fn assert(&mut self, condition: &Expr, detail: Option<&Expr>, span: Span) {
+        let is_true = self.value(condition);
+        let (failed, ok) = (self.label("failed"), self.label("ok"));
+        self.line(&format!("br i1 {is_true}, label %{ok}, label %{failed}"));
+        self.start_block(failed);
+        let source =
+            &self.module.sources[self.file].text()[condition.span.start..condition.span.end];
+        let source: Vec<_> = source.split_whitespace().collect();
+        let start = format!("assertion failed: {}", source.join(" "));
+        let end = self.place_text(span);
+        let detail = detail.map_or("null".to_string(), |detail| self.value(detail));
+        let (first, last) = (self.module.constant(&start), self.module.constant(&end));
+        self.line(&format!(
+            "call void @aion_rt_failed_assert(ptr {first}, i64 {}, ptr {detail}, ptr {last}, i64 {})",
+            start.len(),
+            end.len()
+        ));
+        self.line("unreachable");
+        self.start_block(ok);
     }
 
     pub(super) fn asm(&mut self, asm: &Asm, result: Type) -> Option<String> {

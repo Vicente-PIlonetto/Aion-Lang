@@ -91,9 +91,10 @@ fn whole_path(path: &Path) -> PathBuf {
 }
 
 /// Loads a program from its main file.
-pub fn load(input: &Path, open: &OpenFiles) -> Result<Loaded, Error> {
+/// They start from `root`, or else from where the file is.
+pub fn load(input: &Path, root: Option<&Path>, open: &OpenFiles) -> Result<Loaded, Error> {
     let text = open.read_main(input)?;
-    let loader = load_all(input, text, open, false);
+    let loader = load_all(input, root, text, open, false);
     if loader.diagnostics.is_empty() {
         Ok(loader.loaded)
     } else {
@@ -101,10 +102,29 @@ pub fn load(input: &Path, open: &OpenFiles) -> Result<Loaded, Error> {
     }
 }
 
+/// Parses a single file.
+pub fn parse_file(input: &Path) -> Result<ast::Program, Error> {
+    parse_text(input, read_main(input)?)
+}
+
+/// Parses the text of a single file.
+pub fn parse_text(input: &Path, text: String) -> Result<ast::Program, Error> {
+    let source = SourceFile::new(input.display().to_string(), text);
+    parse(&source, false).map_err(|diagnostics| {
+        let diagnostics = diagnostics.into_iter().map(|found| (0, found)).collect();
+        program_error(diagnostics, std::slice::from_ref(&source))
+    })
+}
+
 /// Loads what can be understood of a program that may have errors. Also returns the
 /// directory import paths start from.
-pub fn load_partly(input: &Path, text: String, open: &OpenFiles) -> (PathBuf, Vec<Module>) {
-    let loader = load_all(input, text, open, true);
+pub fn load_partly(
+    input: &Path,
+    root: Option<&Path>,
+    text: String,
+    open: &OpenFiles,
+) -> (PathBuf, Vec<Module>) {
+    let loader = load_all(input, root, text, open, true);
     (loader.root, loader.loaded.modules)
 }
 
@@ -118,7 +138,13 @@ fn read_main(input: &Path) -> Result<String, Error> {
     })
 }
 
-fn load_all<'a>(input: &Path, text: String, open: &'a OpenFiles, skips_errors: bool) -> Loader<'a> {
+fn load_all<'a>(
+    input: &Path,
+    root: Option<&Path>,
+    text: String,
+    open: &'a OpenFiles,
+    skips_errors: bool,
+) -> Loader<'a> {
     let mut loader = Loader {
         open,
         skips_errors,
@@ -132,7 +158,7 @@ fn load_all<'a>(input: &Path, text: String, open: &'a OpenFiles, skips_errors: b
         uses_builtins: HashSet::new(),
         diagnostics: Vec::new(),
     };
-    loader.add_main(input, text);
+    loader.add_main(input, root, text);
 
     let mut next = 0;
     while next < loader.loaded.modules.len() {
@@ -194,8 +220,18 @@ struct Loader<'a> {
 }
 
 impl Loader<'_> {
-    fn add_main(&mut self, input: &Path, text: String) {
+    fn add_main(&mut self, input: &Path, root: Option<&Path>, text: String) {
         let index = self.add(input, String::new(), text);
+        if let Some(root) = root {
+            let name = name_from(root, input).unwrap_or_else(|| {
+                // No import can lead to a file outside, whatever its name is.
+                format!("/{}", input.display())
+            });
+            self.root = root.to_path_buf();
+            self.loaded.modules[index].name.clone_from(&name);
+            self.indices.insert(name, index);
+            return;
+        }
         let program = &self.loaded.modules[index].program;
 
         let mut root = input.parent().unwrap_or(Path::new("")).to_path_buf();
@@ -415,6 +451,17 @@ enum Unreadable {
 fn read(path: &Path) -> Result<String, Unreadable> {
     let bytes = fs::read(path).map_err(Unreadable::Io)?;
     String::from_utf8(bytes).map_err(|_| Unreadable::NotUtf8)
+}
+
+/// The name by which imports that start from `root` lead to a file, if they can.
+fn name_from(root: &Path, file: &Path) -> Option<String> {
+    let whole = |path: &Path| std::path::absolute(path).ok();
+    // The absolute form of an empty path does not exist.
+    let root = whole(&Path::new(".").join(root))?;
+    let file = whole(file)?.with_extension("");
+    let parts = file.strip_prefix(&root).ok()?.components();
+    let parts: Option<Vec<_>> = parts.map(|part| part.as_os_str().to_str()).collect();
+    Some(parts?.join("."))
 }
 
 /// Where a module is, relative to the root: `a.b` is `a/b.aion`.

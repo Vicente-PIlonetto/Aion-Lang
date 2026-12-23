@@ -3,7 +3,7 @@
 use super::*;
 
 /// Runs a program for each level, each with what it prints.
-fn assert_levels(test: &str, programs: [(&str, &str, &str); 3]) {
+pub(crate) fn assert_levels(test: &str, programs: [(&str, &str, &str); 3]) {
     for (level, text, expected) in programs {
         let text = format!("levelDefine: {level}\n{text}");
         let out = with_files(

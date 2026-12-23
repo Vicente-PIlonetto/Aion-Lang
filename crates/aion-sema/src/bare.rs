@@ -195,6 +195,9 @@ impl Finder<'_> {
                 return self.report(expr.span, "threads", help);
             }
             ExprKind::Print(..) => return self.report(expr.span, "`print` and `println`", write),
+            ExprKind::Assert(..) => {
+                return self.report(expr.span, "`assert`", "write an `if`");
+            }
             ExprKind::Memory(
                 Memory::Alloc | Memory::TryAlloc | Memory::Free | Memory::Resize,
                 ..,

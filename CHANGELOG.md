@@ -4,6 +4,11 @@
 
 ### Added
 
+- `assert(condition)`, at all levels, ends the program if something is not true, and shows both sides of a comparison
+  (ADR 0056).
+- `aion test` runs the functions whose names start with `test_`, each in a process of its own.
+- `aion fmt` writes files with the usual spaces and indentation, and `aion fmt --check` finds those that need it
+  (ADR 0057). The VS Code extension uses it for *Format Document*.
 - `switch` at all levels, `do` with its `while` at the end, and names for loops that `break` and `continue` can use
   (ADR 0052).
 - Cases take ranges, as in `1..=9`, and conditions, as in `n if n > 9`. `match` can stand where a value goes.

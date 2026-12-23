@@ -42,6 +42,12 @@ function complete(compiler, file, text, line, column, open = []) {
   return start(compiler, ["complete", "--at", `${line}:${column}`, file], file, text, open);
 }
 
+/// Starts formatting the text of a file. `result` gives the new text, or `null` if `cancel` was
+/// called first.
+function format(compiler, file, text) {
+  return launch(compiler, ["fmt", "--stdin"], file, text, (output) => output);
+}
+
 /// Runs the compiler with the open files. One from before 0.8 only takes the text of `file`.
 function start(compiler, args, file, text, open) {
   const files = [[file, text], ...open.filter(([path]) => path !== file)];
@@ -64,8 +70,9 @@ function start(compiler, args, file, text, open) {
   };
 }
 
-/// Runs the compiler, which prints a line of JSON for each thing it finds.
-function launch(compiler, args, file, text) {
+/// Runs the compiler, which prints a line of JSON for each thing it finds unless `read` says
+/// otherwise.
+function launch(compiler, args, file, text, read = parseLines) {
   const child = spawn(compiler, args, {
     cwd: path.dirname(file),
     windowsHide: true,
@@ -84,7 +91,7 @@ function launch(compiler, args, file, text) {
         resolve(null);
       } else if (code === 0 || (code === 1 && output)) {
         try {
-          resolve(parseLines(output));
+          resolve(read(output));
         } catch (error) {
           reject(error);
         }
@@ -161,4 +168,12 @@ function afterComments(text) {
   return at;
 }
 
-module.exports = { findCompiler, check, complete, editorColumn, compilerColumn, levelOf };
+module.exports = {
+  findCompiler,
+  check,
+  complete,
+  format,
+  editorColumn,
+  compilerColumn,
+  levelOf,
+};

@@ -94,7 +94,6 @@ for k in range(3):
         for j in range(3): ways[i][j] = min(ways[i][j], ways[i][k] + ways[k][j])
 println(ways)
 
-
 fn divmod(a: int, b: int): return a // b, a % b
 q, r = divmod(17, 5)
 println(q, r)

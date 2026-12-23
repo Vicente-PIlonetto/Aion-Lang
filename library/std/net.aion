@@ -102,7 +102,7 @@ public fn Connection connect(host: string, port: i64, seconds: f64 = 30.0) throw
 // a certificate for this host from an authority that the system trusts. If `authorities` is not
 // empty, it has the certificates of others to trust in their place, in the form PEM.
 public fn Connection connect_secure(host: string, port: i64, seconds: f64 = 30.0,
-                                    authorities: string = "") throws {
+    authorities: string = "") throws {
     check_port(port, 1);
     return Connection(id: open_secure(host, port, seconds, authorities));
 }

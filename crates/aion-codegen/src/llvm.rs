@@ -93,6 +93,8 @@ declare double @aion_rt_float_power(double, double)
 declare i64 @aion_rt_power(i64, i64)
 declare i32 @aion_rt_power_fits(i64, i64)
 declare void @aion_rt_panic(ptr, i64) noreturn
+declare void @aion_rt_failed_assert(ptr, i64, ptr, ptr, i64) noreturn
+declare i64 @aion_rt_test_number()
 declare void @aion_rt_raised(ptr, i64)
 declare ptr @aion_rt_take_error()
 declare ptr @aion_rt_error(ptr)
@@ -134,6 +136,9 @@ declare i32 @aion_rt_finish()
 /// Generates an LLVM module for a checked program. The module calls the
 /// functions defined in `library/runtime/aion_rt.c`.
 ///
+/// The code that a program with tests ends with if the test got to its end.
+pub const TEST_PASSED: i32 = 113;
+
 /// `sources` must hold the file of each module; panic messages cite them.
 pub fn generate(program: &Program, sources: &[SourceFile], target: Target) -> String {
     let mut module = Module {
@@ -222,8 +227,11 @@ pub fn generate(program: &Program, sources: &[SourceFile], target: Target) -> St
     if !program.starts.is_empty() || program.globals.iter().any(|global| global.value.is_none()) {
         functions.push_str(&define_end(&mut module));
     }
-    let main = program.main.map(|main| define_main(program, main));
-    let main = main.unwrap_or_else(|| define_start(program));
+    let main = if program.main.is_some() || !program.tests.is_empty() {
+        define_main(program)
+    } else {
+        define_start(program)
+    };
     let intrinsics: String = module.intrinsics.into_iter().collect();
     // Each thread has its own of these.
     let per_thread = if program.has_threads() {
