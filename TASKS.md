@@ -86,7 +86,7 @@ ADR 0029 describes it.
       (ADR 0032)
 - [x] `any`, with a `match` that tells the types apart (ADR 0033)
 - [x] Methods of structs and enums (ADR 0034)
-- [ ] Pages about generics, `any`, methods, interfaces and classes on the site
+- [x] Pages about generics, `any`, methods, interfaces and classes on the site
 - [ ] After the pull request of 0.6, on the site: animations between pages, tabs and levels, placeholders
       while a page loads, and a light version without glow, with less transparency and no animations. It is
       chosen for computers with little memory (browsers tell at most the total, not what is free), few

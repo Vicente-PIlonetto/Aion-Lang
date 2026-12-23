@@ -97,6 +97,31 @@ println("{p.x} {p.y}")
 4 6
 ```
 
+## Classes, interfaces and types in brackets
+
+```aion
+interface Shape:
+    fn area(self) -> float
+
+class Square(Shape):
+    private side: float
+    fn init(self, side: float): self.side = side
+    fn area(self) -> float: return self.side ** 2
+    fn grow(self, by: float): self.side += by
+
+fn first[T](items: list[T]) -> T: return items[0]
+
+square = Square(2)
+square.grow(1)
+println(square.area(), first(["a", "b"]))
+```
+
+```output
+9.0 a
+```
+
+[Classes](classes.md), [Extend a class](inheritance.md), [Interfaces](interfaces.md) and [Types that take types](generics.md) explain them.
+
 ## Lists
 
 ```aion

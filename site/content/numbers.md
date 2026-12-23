@@ -528,3 +528,69 @@ fn main() {
 <!-- all -->
 
 `_` separates digits and has no effect on the value.
+
+<!-- all -->
+
+## Bits
+
+These operators work on the bits of whole numbers: `&` keeps those that both have, `|` those that one of them has, and `^` those that only one has. `~` turns all around, and `<<` and `>>` move them:
+
+<!-- high -->
+
+```aion
+flags = 0b0101
+println(flags & 0b0100)
+println(flags | 0b0010)
+println(flags ^ 0b0001)
+println(1 << 4, 200 >> 3)
+```
+
+```output
+4
+7
+4
+16 25
+```
+
+<!-- medium -->
+
+```aion
+levelDefine: medium
+
+fn main() {
+    let flags = 0b0101
+    println(flags & 0b0100)
+    println(flags | 0b0010)
+    println(flags ^ 0b0001)
+    println("{1 << 4} {200 >> 3}")
+}
+```
+
+```output
+4
+7
+4
+16 25
+```
+
+<!-- low -->
+
+```aion
+levelDefine: low
+
+fn main() {
+    let flags: u8 = 0b0101
+    println(flags & 0b0100)
+    println(flags | 0b0010)
+    println(flags ^ 0b0001)
+    let ones: u8 = ~0
+    println("{1 << 4} {ones >> 3}")
+}
+```
+
+```output
+4
+7
+4
+16 31
+```
