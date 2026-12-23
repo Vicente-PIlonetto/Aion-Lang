@@ -105,7 +105,7 @@ It comes when it is solid, not on a date. Besides the versions before it:
 - Continuous fuzzing of the lexer, parser and code generator, with no known crash or wrong
   result.
 - A review of all `unsafe` parts and of the runtime.
-- Linux, macOS and Windows required in CI.
+- Linux, macOS and Windows required in CI, as they are now.
 - Calls to and from C, and to Rust through the C ABI, tested on each supported platform.
 - Real programs written in AION, including first parts of
   [Harpia Linux](https://github.com/Vicente-PIlonetto/harpia-linux).
@@ -122,8 +122,8 @@ assembly, Go, C#, Python, Java, Kotlin, JavaScript, TypeScript and WebAssembly.
 | Target | Status |
 | --- | --- |
 | x86_64 Linux | Tested, required in CI |
-| macOS on Apple silicon | Tests run in CI, not required |
-| Windows on x86_64 | Tests run in CI, not required |
+| macOS on Apple silicon | Tested, required in CI |
+| Windows on x86_64 | Tested, required in CI |
 | Everything else | Untested |
 
 ## Names
