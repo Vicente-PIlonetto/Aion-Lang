@@ -19,6 +19,7 @@ const BUILT = path.join(__dirname, "../../../target/debug", EXE);
 
 function folder(files = {}) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "aion-vscode-"));
+  process.once("exit", () => fs.rmSync(directory, { recursive: true, force: true }));
   for (const [name, text] of Object.entries(files)) {
     fs.writeFileSync(path.join(directory, name), text, { mode: 0o755 });
   }
