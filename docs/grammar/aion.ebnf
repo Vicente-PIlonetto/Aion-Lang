@@ -87,9 +87,9 @@ while          = "while", expression, block ;
 loop           = "loop", block ;
 for            = "for", target, "in", expression, [ ( ".." | "..=" ), expression ], block
                | "for", target, ",", target, "in", expression, block
-               | "for", steps, block | "for", "(", steps, ")", block ;   (* not at the high level *)
+               | "for", steps, block | "for", "(", steps, ")", block ;
 steps          = [ first, { ",", first } ], ";", [ expression ], ";", [ step, { ",", step } ] ;
-first          = [ "var" ], identifier, [ ":", type ], "=", expression ;
+first          = [ "var" ], identifier, [ ":", type ], "=", expression ;   (* no "var" at the high level *)
 step           = assignment | expression ;                 (* `i++` and `i--` are assignments *)
 
 match          = "match", expression, "{", { ";" }, { case, field end, { ";" } },

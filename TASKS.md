@@ -95,6 +95,7 @@ ADR 0029 describes it.
 - [x] Objects as errors, and `in` and `not in` in high-level files
 - [x] `for` as in C, `++` and `--`, operators on bits, variables that get their value later, functions
       declared before they are defined, `text.parse()`, and `for` with two variables (ADR 0038)
+- [x] `for` as in C, `++` and `--` in high-level files too
 - [x] High-level files pass their integers to functions of the other levels
 - [x] Classes that take types and extend others (ADR 0044)
 - [x] Values made by choices and loops, powers, text by position, and the built-in functions of Python in

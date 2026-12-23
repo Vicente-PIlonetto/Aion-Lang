@@ -9,7 +9,7 @@ before it gets a value, and a function declared before it is defined were all er
 
 ## Decision
 
-- Below high level, `for first; condition; step { }` works as in C. Each part can be left out, the first
+- `for first; condition; step { }` works as in C, with a `:` for its block at the high level. Each part can be left out, the first
   and the last can have several statements with commas between them, and parentheses are allowed.
   A variable declared in the first part ends with the loop.
 - `i++` and `i--` are statements and give no value, so there is no question of when they change it.
@@ -21,6 +21,12 @@ before it gets a value, and a function declared before it is defined were all er
 - `fn i32 f(n: i32);` may come before the function, but nothing needs it. Both must agree.
 - In high-level files, an integer becomes the type of integer that a function wants. Two kinds of
   integer in one operation become `int`.
+
+## Change of 2026-12-23
+
+The `for` of C, `i++` and `i--` were first left out of high-level files, which had `range`. People who know C wrote
+them there too, and nothing else that they could mean is in the way, so they now work at all levels. In high-level
+files `i = 0` declares the variable, and commas separate statements in this `for` instead of making a tuple.
 
 ## Consequences
 
