@@ -192,7 +192,10 @@ pub(super) fn define(module: &mut Module, index: usize) -> String {
         c_result(function.result)
     };
     format!(
-        "\ndefine {}{result} {}({}){}{section} {{\nentry:\n{early}{}{}}}\n",
+        // A call at the end stays one, so that a recursion that never ends uses up the stack and
+        // panics. As a loop it would go on forever.
+        "\ndefine {}{result} {}({}){} \"disable-tail-calls\"=\"true\"{section} \
+         {{\nentry:\n{early}{}{}}}\n",
         // Windows only shows what is marked, and the rest of a library is hidden elsewhere.
         if function.is_exported
             && cfg!(windows)

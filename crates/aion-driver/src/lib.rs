@@ -1,5 +1,6 @@
 //! Runs the compilation pipeline and links native executables.
 
+mod cache;
 mod complete;
 mod link;
 mod load;
@@ -15,7 +16,7 @@ pub use aion_codegen::Target;
 pub use aion_diagnostics::json_string;
 pub use aion_sema::Completion;
 pub use complete::complete;
-pub use link::Kind;
+pub use link::{Kind, Profile};
 pub use load::OpenFiles;
 
 /// Why a command failed, ready to show to the user.
@@ -78,7 +79,7 @@ pub fn emit_llvm(input: &Path, open: &OpenFiles, kind: Kind) -> Result<String, E
 
 /// Compiles a source file to a native executable at `output`, or to a shared library with
 /// its `public extern "C"` functions.
-pub fn build(input: &Path, output: &Path, kind: Kind) -> Result<(), Error> {
+pub fn build(input: &Path, output: &Path, kind: Kind, profile: Profile) -> Result<(), Error> {
     let (sources, modules, program) = front_end(input, &OpenFiles::default(), kind)?;
     if kind != Kind::Program && !program.functions.iter().any(|f| f.is_exported) {
         return Err(Error::Environment(format!(
@@ -112,8 +113,11 @@ pub fn build(input: &Path, output: &Path, kind: Kind) -> Result<(), Error> {
     link::link(
         &ir,
         &links,
-        kind,
-        program.has_threads(),
+        link::Settings {
+            kind,
+            profile,
+            has_threads: program.has_threads(),
+        },
         output,
         &link::TempDir::new()?,
     )
@@ -121,16 +125,20 @@ pub fn build(input: &Path, output: &Path, kind: Kind) -> Result<(), Error> {
 
 /// Compiles a source file to a temporary executable, runs it and returns its
 /// exit code. The program gets `args`.
-pub fn run(input: &Path, args: &[String]) -> Result<i32, Error> {
+pub fn run(input: &Path, args: &[String], profile: Profile) -> Result<i32, Error> {
     let (sources, modules, program) = front_end(input, &OpenFiles::default(), Kind::Program)?;
     let links = link::links(&modules, &sources)?;
     let ir = aion_codegen::generate(&program, &sources, Target::Host);
-    let has_threads = program.has_threads();
+    let settings = link::Settings {
+        kind: Kind::Program,
+        profile,
+        has_threads: program.has_threads(),
+    };
     let temp = link::TempDir::new()?;
     let program = temp
         .path()
         .join(format!("program{}", std::env::consts::EXE_SUFFIX));
-    link::link(&ir, &links, Kind::Program, has_threads, &program, &temp)?;
+    link::link(&ir, &links, settings, &program, &temp)?;
     let status = std::process::Command::new(&program)
         .args(args)
         .status()

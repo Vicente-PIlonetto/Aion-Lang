@@ -9,7 +9,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use aion_driver::{CheckOptions, Kind, OpenFiles, Target};
+use aion_driver::{CheckOptions, Kind, OpenFiles, Profile, Target};
 
 const HELP: &str = "\
 The AION compiler
@@ -34,6 +34,8 @@ Options:
   --target <name> For build and check: a machine without an operating system, which is
                   x86_64-none or aarch64-none
   -o <path>       Where to write the executable (default: build/<name>)
+  --release       For build and run: take longer to compile, for a program that is faster. For run
+                  it goes before the file, as what follows is for the program
   --check         For update: only say whether there is a newer version
   --level <name>  For init and new: high, medium or low (default: high)
   --name <name>   For init and new: the name of the project (default: that of the folder)
@@ -48,6 +50,7 @@ Options:
 
 Environment:
   AION_CLANG      The clang to use (default: clang)
+  AION_CACHE      Where to keep the compiled runtime (default: a folder of your user)
   NO_COLOR        Turns off the colors of `aion` and `aion about`
 ";
 
@@ -72,6 +75,7 @@ enum Command {
         input: PathBuf,
         output: PathBuf,
         kind: Kind,
+        profile: Profile,
     },
     EmitLlvm {
         input: PathBuf,
@@ -80,6 +84,7 @@ enum Command {
     Run {
         input: PathBuf,
         args: Vec<String>,
+        profile: Profile,
     },
     Check {
         input: PathBuf,
@@ -198,6 +203,10 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
         "-V" | "--version" => alone(rest, Command::Version),
         "build" => parse_build(rest),
         "run" => {
+            let (profile, rest) = match rest {
+                [first, rest @ ..] if first == "--release" => (Profile::Release, rest),
+                _ => (Profile::Debug, rest),
+            };
             // What follows the file is for the program.
             let (input, args) = match rest {
                 [first, args @ ..] if first == "--" => (&[][..], args),
@@ -207,6 +216,7 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
                 Ok(source) => Command::Run {
                     input: source.input,
                     args: args.to_vec(),
+                    profile,
                 },
                 Err(message) => Command::BrokenProject(message),
             })
@@ -360,6 +370,7 @@ fn parse_build(args: &[String]) -> Result<Command, String> {
     let mut output = None;
     let mut emit_llvm = false;
     let mut is_shared = false;
+    let mut profile = Profile::Debug;
     let mut target = None;
     let mut args = args.iter();
     while let Some(arg) = args.next() {
@@ -370,9 +381,13 @@ fn parse_build(args: &[String]) -> Result<Command, String> {
             }
             "--emit-llvm" => emit_llvm = true,
             "--shared" => is_shared = true,
+            "--release" => profile = Profile::Release,
             "--target" => set(&mut target, "--target", parse_target(args.next())?)?,
             _ => positional.push(arg.clone()),
         }
+    }
+    if emit_llvm && profile == Profile::Release {
+        return Err("`--release` cannot be combined with `--emit-llvm`".to_string());
     }
     let source = match find_input(&positional)? {
         Ok(source) => source,
@@ -395,6 +410,7 @@ fn parse_build(args: &[String]) -> Result<Command, String> {
             output: output.unwrap_or_else(|| default_output(&source.root, &source.name, kind)),
             input,
             kind,
+            profile,
         }),
     }
 }
@@ -498,14 +514,17 @@ fn execute(command: Command) -> ExitCode {
             input,
             output,
             kind,
-        } => aion_driver::build(&input, &output, kind).map(|()| {
+            profile,
+        } => aion_driver::build(&input, &output, kind, profile).map(|()| {
             eprintln!("Built {}", output.display());
             ExitCode::SUCCESS
         }),
         // `ExitCode` holds one byte, and codes on Windows have four.
-        Command::Run { input, args } => {
-            aion_driver::run(&input, &args).map(|code| std::process::exit(code))
-        }
+        Command::Run {
+            input,
+            args,
+            profile,
+        } => aion_driver::run(&input, &args, profile).map(|code| std::process::exit(code)),
     };
     result.unwrap_or_else(|error| {
         match error {

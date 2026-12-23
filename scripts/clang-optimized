@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Stands in for clang, as in `AION_CLANG=scripts/clang-optimized cargo test`, and compiles as
+# `--release` does, so that every test also runs optimized programs.
+exec "${CLANG:-clang}" -O2 "$@"
