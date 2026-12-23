@@ -669,6 +669,8 @@ typedef struct AionList {
     int64_t references;
     int64_t length;
     union {
+        /* While an `init` makes an object, -1 minus how many classes have finished their
+         * part of it. */
         int64_t capacity;
         /* Once released: the next one to free. */
         struct AionList *next;
@@ -706,6 +708,9 @@ void aion_rt_list_release(AionList *list) {
     if (list == NULL || list->references < 0 || --list->references > 0) {
         return;
     }
+    if (list->u.capacity < 0) {
+        list->references = list->u.capacity;
+    }
     list->u.next = waiting;
     waiting = list;
     if (is_freeing) {
@@ -727,10 +732,16 @@ void aion_rt_list_release(AionList *list) {
 }
 
 /* Runs the `drop` of the object at `slot`, which is about to be freed. It is `drop`, or
- * `failing` if it can give an error. Both release the object. */
-void aion_rt_drop(const char *slot, void (*drop)(AionList *), AionList *(*failing)(AionList *)) {
+ * `failing` if it can give an error. Both release the object. `bases` is how many classes the
+ * one that has it extends, which tells whether its part of the object was ever finished. */
+void aion_rt_drop(const char *slot, int64_t bases, void (*drop)(AionList *),
+                  AionList *(*failing)(AionList *)) {
     static int depth = 0;
     AionList *object = (AionList *)slot - 1;
+    int64_t unfinished = object->references;
+    if (unfinished < 0 && bases >= -1 - unfinished) {
+        return;
+    }
     AionList *others = waiting;
     const char *place = raised_at;
     int64_t place_length = raised_at_length;
@@ -751,7 +762,7 @@ void aion_rt_drop(const char *slot, void (*drop)(AionList *), AionList *(*failin
         static const char message[] = "an object was kept by its own `drop`";
         aion_rt_panic(message, sizeof message - 1);
     }
-    object->references = 0;
+    object->references = unfinished;
     depth--;
     if (!is_deep) {
         waiting = others;

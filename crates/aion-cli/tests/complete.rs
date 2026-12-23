@@ -325,8 +325,8 @@ fn offers_the_keywords_that_fit() {
     );
     has(
         "levelDefine: medium\nstruct A {\n    |\n}",
-        &["public"],
-        &["let", "fn"],
+        &["public", "fn", "const"],
+        &["let", "protected"],
     );
     has(
         "levelDefine: medium\nstruct A { x: int }\nfn main() {\n    A(x: 1).|\n}",
@@ -440,7 +440,7 @@ fn offers_what_only_the_low_level_has() {
     has(
         "levelDefine: medium\nfn main() {\n|\n}",
         &["let"],
-        &["defer", "unsafe", "null"],
+        &["defer", "unsafe"],
     );
 }
 

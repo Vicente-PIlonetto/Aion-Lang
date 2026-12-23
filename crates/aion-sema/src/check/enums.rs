@@ -57,7 +57,24 @@ impl<'a> Checker<'a> {
         span: Span,
         wanted: Option<Type>,
     ) -> Option<Option<(hir::ExprKind, Type)>> {
-        let checked = match self.owner(path) {
+        let owner = self.owner(path);
+        let found = match owner {
+            Owner::Type(id) => {
+                let ty = self.struct_type(id);
+                self.owner_of(ty).map(|key| (key, Some(ty)))
+            }
+            Owner::Template(id) => {
+                let template = &self.templates[id.0];
+                Some(((template.module, &*template.declaration.name().text), None))
+            }
+            _ => None,
+        };
+        if let Some((key, ty)) = found {
+            if let Some(member) = self.type_member(key, ty, name, args, span, wanted) {
+                return Some(member);
+            }
+        }
+        let checked = match owner {
             Owner::NotAType => return None,
             Owner::Template(id) => {
                 return Some(self.template_variant(id, name, args, span, wanted));
@@ -79,9 +96,17 @@ impl<'a> Checker<'a> {
         name: &ast::Name,
         args: Option<&[ast::Arg]>,
         span: Span,
+        wanted: Option<Type>,
     ) -> Option<(hir::ExprKind, Type)> {
+        if let Some(key) = ty.and_then(|ty| self.owner_of(ty)) {
+            if let Some(member) = self.type_member(key, ty, name, args, span, wanted) {
+                return member;
+            }
+        }
         let found = match ty {
-            Some(Type::Struct(id)) => self.variant_index(id, name).map(|index| (id, index)),
+            Some(Type::Struct(id) | Type::Class(id)) => {
+                self.variant_index(id, name).map(|index| (id, index))
+            }
             _ => None,
         };
         let Some((id, index)) = found else {
@@ -117,8 +142,11 @@ impl<'a> Checker<'a> {
 
     pub(super) fn variant_index(&mut self, id: StructId, name: &ast::Name) -> Option<usize> {
         let shown = self.show(Type::Struct(id));
+        let noun = self.structs[id.0].noun();
         let Some(variants) = &self.structs[id.0].variants else {
-            self.error(name.span, format!("struct `{shown}` has no variants"));
+            let text = &name.text;
+            let message = format!("{noun} `{shown}` has no function or constant `{text}`");
+            self.error(name.span, message);
             return None;
         };
         let index = variants

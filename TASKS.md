@@ -106,8 +106,9 @@ ADR 0029 describes it.
       programming, and trees up to B-trees. High-level files still need `T?` with `null` and defaults for
       fields. Several values as one, as in `return a, b`, is open
 - [x] Variables outside functions at all levels, apart from those of a function (ADR 0040)
-- [ ] The rest of classes: constructors, `private` and `protected`, `abstract`, functions of a class without
-      `self` (for factories), and constants of a class
+- [x] The rest of classes: constructors, `private` and `protected`, `abstract`, functions of a type without
+      `self` (for factories), constants, and defaults of fields (ADR 0042)
+- [x] Objects that can be `null`, as in `Node?` (ADR 0041)
 - [ ] Free objects that lead back to themselves
 - [x] Destructors: `fn drop(self)` of a class (ADR 0037)
 - [x] Release the variables of a block when it ends, below high level

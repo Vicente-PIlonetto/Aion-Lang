@@ -6,6 +6,7 @@
 use super::classes::DROP;
 use super::items::{Item, Signature};
 use super::lists::parts;
+use super::objects::{INIT, OwnerKey};
 use super::templates::{Declaration, TemplateId};
 use super::{Checker, LEN, LocalKind, Module, PRINT, PRINTLN, SELF};
 use crate::hir::{StructId, Type};
@@ -74,7 +75,7 @@ const NUMBERS: &[&str] = &[
 ];
 const SHORT_NUMBERS: &[&str] = &["int", "uint", "float"];
 
-impl Checker<'_> {
+impl<'a> Checker<'a> {
     /// Keeps what was found. A body can be checked more than once, each time with more
     /// known about it.
     fn offer(&mut self, found: Vec<Completion>) {
@@ -339,8 +340,8 @@ impl Checker<'_> {
     /// Offers the fields of a struct that the current module can use.
     pub(super) fn complete_fields(&mut self, id: StructId) {
         let info = &self.structs[id.0];
-        let is_own = info.module == self.module;
-        let fields = info.fields.iter().filter(|field| is_own || field.is_public);
+        let fields = info.fields.iter();
+        let fields = fields.filter(|field| self.can_use(field.access, field.owner));
         let fields = fields.map(|field| {
             let ty = field.ty.map(|ty| self.show(ty)).unwrap_or_default();
             Completion::new(&field.name.text, "field", ty)
@@ -358,13 +359,14 @@ impl Checker<'_> {
         let Some(owner) = self.owner_of(ty) else {
             return;
         };
-        let is_own = owner.0 == self.module;
         let Some(methods) = self.methods.get(&owner) else {
             return;
         };
-        let methods = methods
-            .iter()
-            .filter(|(name, item)| **name != DROP && (is_own || self.is_public(**item)));
+        let methods = methods.iter().filter(|(name, item)| {
+            ![DROP, INIT].contains(*name)
+                && self.function_of(**item).takes_self()
+                && self.can_use_item(**item)
+        });
         let methods = methods.map(|(name, item)| {
             let mut method = self.describe(name, *item);
             method.kind = "method";
@@ -374,8 +376,33 @@ impl Checker<'_> {
         self.offer(methods);
     }
 
-    /// Offers the variants of an enum that takes types.
+    /// Offers the functions and constants of a type.
+    fn complete_type(&mut self, owner: OwnerKey<'a>) {
+        let mut current = Some(owner);
+        while let Some(owner) = current {
+            let functions = self.methods.get(&owner).into_iter().flatten();
+            let functions = functions.filter(|(_, item)| {
+                !self.function_of(**item).takes_self() && self.can_use_item(**item)
+            });
+            let mut found: Vec<_> = functions
+                .map(|(name, item)| self.describe(name, *item))
+                .collect();
+            let constants = self.constants.get(&owner).into_iter().flatten();
+            let constants = constants.filter(|found| self.can_use(found.declaration.access, owner));
+            found.extend(constants.map(|found| {
+                let ty = found.value.as_ref().map(|value| self.show(value.ty));
+                let name = &found.declaration.name.text;
+                Completion::new(name, "constant", ty.unwrap_or_default())
+            }));
+            self.offer(found);
+            current = self.base_key(owner);
+        }
+    }
+
+    /// Offers what follows the name of a type that takes types.
     fn complete_template(&mut self, id: TemplateId) {
+        let template = &self.templates[id.0];
+        self.complete_type((template.module, &template.declaration.name().text));
         let Declaration::Enum(declaration) = self.templates[id.0].declaration else {
             return;
         };
@@ -396,6 +423,9 @@ impl Checker<'_> {
 
     /// Offers the variants of an enum.
     pub(super) fn complete_variants(&mut self, id: StructId) {
+        if let Some(owner) = self.owner_of(self.struct_type(id)) {
+            self.complete_type(owner);
+        }
         let info = &self.structs[id.0];
         let variants = info.variants.iter().flatten().map(|variant| {
             let values: Vec<_> = info.fields[variant.values.clone()]

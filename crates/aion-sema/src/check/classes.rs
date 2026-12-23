@@ -5,11 +5,12 @@
 use std::collections::hash_map::Entry;
 use std::collections::{BTreeSet, HashSet};
 
-use super::interfaces::{answer, choose};
+use super::interfaces::{answer, choose, never};
 use super::items::{Item, Signature};
+use super::objects::{INIT, hidden_as};
 use super::{Checker, SELF};
 use crate::hir::{self, ExprKind, FunctionId, Local, LocalId, StructId, Type};
-use aion_ast as ast;
+use aion_ast::{self as ast, Access};
 use aion_diagnostics::{Diagnostic, Span};
 
 /// The method that runs before an object is freed.
@@ -140,6 +141,13 @@ impl<'a> Checker<'a> {
             self.module = owner.0;
             for (name, method) in methods {
                 self.replace_field(id, base, name, method);
+                if name == INIT {
+                    continue;
+                }
+                if !self.function_of(method).takes_self() {
+                    self.replace_function(base, name, method);
+                    continue;
+                }
                 let method = self.with_types(base, name, method);
                 if let Some(methods) = self.methods.get_mut(&owner) {
                     methods.insert(name, method);
@@ -181,7 +189,7 @@ impl<'a> Checker<'a> {
                 "an interface cannot have a `drop`, as nothing calls it"
             } else if !is_class {
                 "only a class can have a `drop`, as other values are copied"
-            } else if function.params.len() != 1 {
+            } else if function.params.len() != 1 || !function.takes_self() {
                 "`drop` takes only `self`, as nothing calls it"
             } else if function.result.as_ref().is_some_and(gives) {
                 "`drop` cannot give a result, as nothing calls it"
@@ -208,14 +216,17 @@ impl<'a> Checker<'a> {
             while let Some(class) = current {
                 let owner = self.owner_of(Type::Class(class));
                 let methods = owner.and_then(|owner| self.methods.get(&owner));
+                let depth = self.depth(class);
+                let drop = |function| hir::Drop { function, depth };
                 match methods.and_then(|methods| methods.get(DROP).copied()) {
-                    Some(Item::Function(id)) => drops.push(id),
+                    Some(Item::Function(id)) => drops.push(drop(id)),
                     Some(Item::Generic(id)) => {
                         let types = self.structs[class.0].arguments.clone();
                         let span = self.generics[id.0].body.function.name.span;
                         // Another number of types was reported already.
                         if types.len() == self.generics[id.0].body.function.types.len() {
-                            drops.extend(self.version(id, types, Vec::new(), span));
+                            let version = self.version(id, types, Vec::new(), span);
+                            drops.extend(version.map(drop));
                         }
                     }
                     _ => {}
@@ -230,7 +241,7 @@ impl<'a> Checker<'a> {
     /// Reports each `drop` that turned out to give something.
     pub(super) fn check_drop_results(&mut self) {
         let drops = self.structs.iter().flat_map(|found| &found.drops);
-        let drops: BTreeSet<usize> = drops.map(|id| id.0).collect();
+        let drops: BTreeSet<usize> = drops.map(|drop| drop.function.0).collect();
         let mut is_reported = HashSet::new();
         for index in drops {
             let (body, signature) = (self.bodies[index], &self.signatures[index]);
@@ -248,7 +259,7 @@ impl<'a> Checker<'a> {
     }
 
     /// How many classes one extends, through others.
-    fn depth(&self, id: StructId) -> usize {
+    pub(super) fn depth(&self, id: StructId) -> usize {
         let mut depth = 0;
         let mut current = self.structs[id.0].base;
         while let Some(class) = current {
@@ -305,6 +316,30 @@ impl<'a> Checker<'a> {
             return;
         }
         let shown = self.show(Type::Class(class));
+        let (access, own) = (self.function_of(base).access, self.function_of(method));
+        let message = if !self.function_of(base).takes_self() {
+            Some(format!(
+                "`{name}` is a function of `{shown}`, so it cannot be a method here"
+            ))
+        } else if access == Access::Private {
+            Some(format!(
+                "`{name}` of `{shown}` is private, so it cannot be replaced"
+            ))
+        } else if matches!(own.access, Access::Private | Access::Protected) && access != own.access
+        {
+            let (hidden, wider) = (hidden_as(own.access), hidden_as(access));
+            Some(match access {
+                Access::Public => format!("`{name}` is {hidden} here, but public in `{shown}`"),
+                Access::File => format!("`{name}` is {hidden} here, but not in `{shown}`"),
+                _ => format!("`{name}` is {hidden} here, but {wider} in `{shown}`"),
+            })
+        } else {
+            None
+        };
+        if let Some(message) = message {
+            self.error(own.name.span, message);
+            return;
+        }
         let Item::Function(id) = base else {
             let span = self.function_of(method).name.span;
             let message = format!("`{name}` of `{shown}` cannot be replaced");
@@ -319,6 +354,43 @@ impl<'a> Checker<'a> {
             let span = self.function_of(method).name.span;
             self.error(span, "an `unsafe` method cannot be replaced");
         }
+        self.add_chooser(class, id);
+    }
+
+    /// Reports a function of a class with the name of a method that it inherits.
+    fn replace_function(&mut self, base: StructId, name: &str, function: Item) {
+        let Some(found) = self.method_of(Type::Class(base), name) else {
+            return;
+        };
+        if self.function_of(found).takes_self() {
+            let shown = self.show(Type::Class(base));
+            let span = self.function_of(function).name.span;
+            let message = format!("`{name}` is a method of `{shown}`, so here it takes `self` too");
+            self.error(span, message);
+        }
+    }
+
+    /// Makes the functions that stand for the abstract methods, which nothing else is.
+    pub(super) fn choose_abstract(&mut self) {
+        for index in 0..self.structs.len() {
+            let Some(owner) = self.owner_of(self.struct_type(StructId(index))) else {
+                continue;
+            };
+            let methods = self.methods.get(&owner).into_iter().flatten();
+            let mut found: Vec<_> = methods
+                .filter_map(|(_, item)| match item {
+                    Item::Function(id) if self.function_of(*item).is_abstract => Some(*id),
+                    _ => None,
+                })
+                .collect();
+            found.sort_unstable();
+            for id in found {
+                self.add_chooser(StructId(index), id);
+            }
+        }
+    }
+
+    fn add_chooser(&mut self, class: StructId, id: FunctionId) {
         if let Entry::Vacant(entry) = self.replaced.entry(id) {
             let chooser = FunctionId(self.bodies.len());
             entry.insert(chooser);
@@ -373,7 +445,9 @@ impl<'a> Checker<'a> {
         let mut branches = Vec::new();
         for id in self.descendants(class) {
             let method = self.method_of(Type::Class(id), &function.name.text);
-            if matches!(method, Some(Item::Function(found)) if found == own) {
+            if matches!(method, Some(Item::Function(found)) if found == own)
+                || method.is_some_and(|method| self.function_of(method).is_abstract)
+            {
                 continue;
             }
             if let Some(call) = self.call_own(Type::Class(id), function, &params, result) {
@@ -385,11 +459,16 @@ impl<'a> Checker<'a> {
             ty: *ty,
             span,
         });
-        let otherwise = answer(hir::Expr {
-            kind: ExprKind::Call(own, args.collect()),
-            ty: result,
-            span,
-        });
+        let otherwise = if !function.is_abstract {
+            answer(hir::Expr {
+                kind: ExprKind::Call(own, args.collect()),
+                ty: result,
+                span,
+            })
+        } else {
+            // There are no objects of other classes.
+            branches.pop().map_or_else(never, |(_, body)| body)
+        };
         hir::Function {
             module: self.module,
             // No name in AION has a `?`.

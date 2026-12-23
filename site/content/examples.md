@@ -114,6 +114,19 @@ Refused -5: the amount must be positive
 Took 70, 0 left
 ```
 
+## Bank accounts with classes
+
+An abstract class with a constructor, private fields and a factory, and two kinds of accounts that extend it.
+
+```aion from=examples/bank_accounts.aion
+```
+
+```output
+Ana: 149.0 ["+200.0", "-51.0"]
+Bia: 149.75 ["+200.0", "-50.25"]
+Ana has only 149.0
+```
+
 ## Game of Life
 
 Lists inside a list, and functions that work on them.

@@ -887,7 +887,7 @@ fn other_modules_see_only_public_structs_and_fields() {
             "`Hidden` of module `m` is not public",
             "`Hidden` of module `m` is not public",
             "field `secret` of `m.Open` is not public",
-            "`m.Open` cannot be created here, as its field `secret` is not public",
+            "field `secret` of `m.Open` is not public",
             "expected `Open`, found `m.Open`",
             "module `m` is not a value",
             "unknown module `n`",
@@ -966,8 +966,8 @@ fn enum_values_are_checked() {
             "type `E` is not a value",
             "`E` is an enum, so one of its variants must be named",
             "expected `E`, found `int`",
-            "struct `P` has no variants",
-            "struct `P` has no variants",
+            "struct `P` has no function or constant `x`",
+            "struct `P` has no function or constant `x`",
             "`E` has no fields",
             "`E` has no fields",
             "type `E` cannot be assigned to",
@@ -1967,7 +1967,7 @@ fn handlers_are_checked() {
 fn functions_declare_their_result_and_who_can_use_them() {
     for level in ["medium", "low"] {
         check(&format!(
-            "levelDefine: {level}\nprivate struct P {{ private x: u8, public y: u8 }}\n\
+            "levelDefine: {level}\nprivate struct P {{ x: u8, public y: u8 }}\n\
              private enum E {{ A }}\nprivate fn P a() {{ return P(x: 1, y: 2) }}\n\
              fn list[u8] b() throws {{ return [a().x] }}\nfn void c() {{ }}\nfn main() {{ }}"
         ))
@@ -1980,7 +1980,7 @@ fn functions_declare_their_result_and_who_can_use_them() {
         );
     }
     check(
-        "levelDefine: high\nprivate struct A:\n    private x: int\n\
+        "levelDefine: high\nprivate struct A:\n    x: int\n\
          private fn f() -> int: return A(x: 1).x\nprintln(f())",
     )
     .unwrap();

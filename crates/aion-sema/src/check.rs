@@ -15,6 +15,7 @@ mod lists;
 mod maps;
 mod memory;
 mod methods;
+mod objects;
 mod pointers;
 mod results;
 mod shared;
@@ -108,6 +109,10 @@ fn check_items(modules: &[Module]) -> (hir::Program, Vec<(usize, Diagnostic)>) {
     let mut functions = checker.check_functions();
     checker.check_failures(&mut functions);
     let globals = checker.finish_shared(globals, &mut functions);
+    if checker.reported.is_empty() {
+        // Before, statements with errors are missing.
+        checker.check_inits(&functions);
+    }
 
     let structs = checker.structs.iter().map(Struct::lower).collect();
     let mut errors = checker.reported;
@@ -250,6 +255,10 @@ struct Checker<'a> {
     in_unsafe: bool,
     /// The methods of each struct and enum, by its module and name.
     methods: HashMap<(usize, &'a str), HashMap<&'a str, Item>>,
+    /// The constants of each type, in the same way.
+    constants: HashMap<objects::OwnerKey<'a>, Vec<objects::Constant<'a>>>,
+    /// The type that declares the function being checked.
+    owner: Option<objects::OwnerKey<'a>>,
     /// The values before the `.` of calls of methods, already checked, innermost last.
     receivers: Vec<hir::Expr>,
     /// The interfaces of each struct and enum, by its module and name.
@@ -364,6 +373,8 @@ impl<'a> Checker<'a> {
             unchecked_pointers: Vec::new(),
             in_unsafe: false,
             methods: HashMap::new(),
+            constants: HashMap::new(),
+            owner: None,
             receivers: Vec::new(),
             has_interfaces: HashMap::new(),
             interfaces: Vec::new(),
@@ -516,6 +527,8 @@ impl<'a> Checker<'a> {
         if let Some(&(class, own)) = id.and_then(|id| self.choosers.get(&id)) {
             return self.chooser(function, class, own);
         }
+        let owner = function.owner.as_ref();
+        self.owner = owner.map(|owner| (body.module, owner.text.as_str()));
         self.scope.clear();
         self.outside.clear();
         self.is_script = function.is_script;
@@ -553,7 +566,8 @@ impl<'a> Checker<'a> {
         self.finish_result(function);
         let result = self.result.unwrap_or(Type::Void);
         let is_foreign = matches!(function.linkage, ast::Linkage::Foreign { .. });
-        if result != Type::Void && completes && !function.is_native && !is_foreign {
+        let has_body = !function.is_native && !function.is_abstract && !is_foreign;
+        if result != Type::Void && completes && has_body {
             let name = self.function;
             let result = self.show(result);
             self.error(
@@ -592,7 +606,11 @@ impl<'a> Checker<'a> {
                 .as_ref()
                 .map(|section| section.name.clone()),
             is_exported: function.is_public && function.linkage == ast::Linkage::C,
-            body: statements,
+            body: if function.is_abstract {
+                interfaces::never()
+            } else {
+                statements
+            },
         }
     }
 
@@ -1160,7 +1178,10 @@ impl<'a> Checker<'a> {
             }
             ast::Stmt::Expr(expr) => match self.append(expr) {
                 Some(statement) => statement,
-                None => Some(hir::Stmt::Expr(self.expr(expr, None)?)),
+                None => {
+                    let value = hir::Stmt::Expr(self.expr(expr, None)?);
+                    Some(self.after_super(expr, value))
+                }
             },
             _ => unreachable!("`statement` handles statements with blocks"),
         }

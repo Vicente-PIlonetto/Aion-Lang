@@ -6,6 +6,7 @@ use std::ops::Range;
 
 use super::enums::TAG;
 use super::generics::{Generic, GenericId, is_generic};
+use super::objects::{INIT, OwnerKey};
 use super::results::Body;
 use super::templates::{Declaration, TemplateId};
 use super::{Checker, MAIN, MARKER, Module, SELF, is_print};
@@ -71,10 +72,12 @@ pub(super) struct Struct<'a> {
     pub variants: Option<Vec<Variant<'a>>>,
     pub size: Size,
     pub is_class: bool,
+    /// Whether it has no objects of its own.
+    pub is_abstract: bool,
     /// The class that this one extends, whose fields come first.
     pub base: Option<StructId>,
     /// Its own `drop` and those that it inherits.
-    pub drops: Vec<FunctionId>,
+    pub drops: Vec<hir::Drop>,
     /// Set for a version of a struct that takes types, with those types.
     pub template: Option<TemplateId>,
     pub arguments: Vec<Type>,
@@ -134,12 +137,23 @@ impl Struct<'_> {
 
 #[derive(Clone, Copy)]
 pub(super) struct Field<'a> {
-    pub is_public: bool,
+    pub access: ast::Access,
     /// Where it is declared, which for one of a class can be elsewhere.
     pub module: usize,
+    /// The type that declares it, with the same module.
+    pub owner: OwnerKey<'a>,
+    /// The value it has if none is given.
+    pub default: Option<&'a ast::Expr>,
     pub name: &'a ast::Name,
     /// `None` if the type is wrong and already reported.
     pub ty: Option<Type>,
+}
+
+impl Field<'_> {
+    /// Whether it has a value even if none is given.
+    pub fn can_be_left_out(&self) -> bool {
+        self.default.is_some() || matches!(self.ty, Some(Type::Optional(_)))
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -155,6 +169,7 @@ impl<'a> Checker<'a> {
     /// Returns the `main` function of the program.
     pub(super) fn items(&mut self) -> Option<FunctionId> {
         self.for_each_module(Self::declare_items);
+        self.for_each_module(Self::declare_constants);
         self.for_each_module(Self::declare_shared);
         self.order_starts();
         let main = match self.names[0].items.get(MAIN) {
@@ -193,7 +208,12 @@ impl<'a> Checker<'a> {
         }
         self.for_each_module(Self::check_interfaces);
         self.for_each_module(Self::check_prototypes);
+        self.for_each_module(Self::check_members);
+        self.for_each_module(Self::check_field_defaults);
+        self.for_each_module(Self::check_constants);
         self.find_replaced();
+        self.choose_abstract();
+        self.check_extended();
         self.check_drops();
         main
     }
@@ -239,10 +259,15 @@ impl<'a> Checker<'a> {
             }
         }
         for declaration in &module.program.structs {
+            if declaration.is_abstract && !declaration.types.is_empty() {
+                let message = "a class that takes types cannot be `abstract` yet";
+                self.error(declaration.name.span, message);
+            }
             let item = if declaration.types.is_empty() {
                 let item = self.declare_type(declaration.is_public, &declaration.name, None);
                 if let Some(found) = self.structs.last_mut() {
                     found.is_class = declaration.is_class;
+                    found.is_abstract = declaration.is_abstract;
                 }
                 item
             } else {
@@ -295,6 +320,7 @@ impl<'a> Checker<'a> {
             variants,
             size: Size::Unknown,
             is_class: false,
+            is_abstract: false,
             base: None,
             drops: Vec::new(),
             template: None,
@@ -495,12 +521,15 @@ impl<'a> Checker<'a> {
                 self.error(field.name.span, message);
             }
             let ty = self.value_type(&field.ty);
-            if declaration.is_public && field.is_public {
+            let is_seen = matches!(field.access, ast::Access::Public | ast::Access::Protected);
+            if declaration.is_public && is_seen {
                 self.reject_private(ty, &field.ty, "this field");
             }
             fields.push(Field {
-                is_public: field.is_public,
+                access: field.access,
                 module: self.module,
+                owner,
+                default: field.default.as_ref(),
                 name: &field.name,
                 ty,
             });
@@ -542,8 +571,10 @@ impl<'a> Checker<'a> {
                     self.reject_private(ty, &value.ty, &format!("variant `{name}`"));
                 }
                 fields.push(Field {
-                    is_public: true,
+                    access: ast::Access::Public,
                     module: self.module,
+                    owner: (self.module, &declaration.name.text),
+                    default: None,
                     name: &value.name,
                     ty,
                 });
@@ -618,9 +649,12 @@ impl<'a> Checker<'a> {
         self.check_linkage(function, &params, result);
         let is_main = self.module == 0 && function.name.text == MAIN && function.owner.is_none();
         // High-level functions may leave the type for `check_functions` to find.
+        let is_init = function.name.text == INIT && function.takes_self();
         let is_pending = self.is_high()
             && function.result.is_none()
             && !is_main
+            && !function.is_abstract
+            && !is_init
             && !self.is_dispatcher(function);
         if function.is_public {
             let user = format!("function `{}`", function.name.text);
@@ -949,7 +983,7 @@ impl<'a> Checker<'a> {
 }
 
 /// Whether a value is the same wherever it is written.
-fn is_literal(value: &ast::Expr) -> bool {
+pub(super) fn is_literal(value: &ast::Expr) -> bool {
     match &value.kind {
         ast::ExprKind::Int(_)
         | ast::ExprKind::Float(_)

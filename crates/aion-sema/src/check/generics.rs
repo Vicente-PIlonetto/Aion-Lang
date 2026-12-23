@@ -83,7 +83,12 @@ impl Checker<'_> {
                 .map(|param| param.ty.as_ref())
                 .collect(),
             given: match given {
-                Some(types) => types.into_iter().map(Some).collect(),
+                // Those of its struct come first, and its own can be left out.
+                Some(types) => {
+                    let mut given: Vec<_> = types.into_iter().map(Some).collect();
+                    given.resize(function.types.len(), None);
+                    given
+                }
                 None => vec![None; function.types.len()],
             },
             hints,

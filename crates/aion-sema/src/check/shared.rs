@@ -296,7 +296,7 @@ impl<'a> Checker<'a> {
     /// The last objects go when the program ends, and the variables outside functions too.
     fn check_shared_in_drops(&mut self, before: usize, reached: &[BTreeSet<usize>]) {
         let drops = self.structs.iter().flat_map(|found| &found.drops);
-        let drops: BTreeSet<usize> = drops.map(|id| id.0).collect();
+        let drops: BTreeSet<usize> = drops.map(|drop| drop.function.0).collect();
         for id in drops {
             let mut globals = reached[id]
                 .iter()
@@ -566,7 +566,12 @@ fn visit(statement: &Stmt, depth: usize, tell: &mut dyn FnMut(Found)) {
             }
         }
         Stmt::Throw(value) | Stmt::Expr(value) => visit_expr(value, depth, tell),
-        Stmt::PassOn(_) | Stmt::Declare(_) | Stmt::Release(_) | Stmt::Break | Stmt::Continue => {}
+        Stmt::PassOn(_)
+        | Stmt::Declare(_)
+        | Stmt::Release(_)
+        | Stmt::Finished(..)
+        | Stmt::Break
+        | Stmt::Continue => {}
     }
 }
 

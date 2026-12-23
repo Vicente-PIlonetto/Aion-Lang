@@ -143,6 +143,7 @@ impl<'a> Place<'a> {
             | TokenKind::Enum
             | TokenKind::Interface
             | TokenKind::Class
+            | TokenKind::Const
             | TokenKind::For
             | TokenKind::Namespace => true,
             _ => false,
@@ -210,13 +211,18 @@ impl<'a> Place<'a> {
         let mut words = Vec::new();
         if starts_statement {
             match self.block {
-                TokenKind::Struct => return vec!["private", "public"],
-                TokenKind::Enum | TokenKind::Import => return words,
+                TokenKind::Struct => return vec!["const", "fn", "private", "public"],
+                TokenKind::Class => {
+                    return vec!["abstract", "const", "fn", "private", "protected", "public"];
+                }
+                TokenKind::Enum => return vec!["const", "fn", "private", "public"],
+                TokenKind::Import => return words,
                 TokenKind::Match => return vec!["else", "false", "true"],
                 _ => {}
             }
             if *self.block == TokenKind::Eof {
                 words.extend([
+                    "abstract",
                     "class",
                     "enum",
                     "interface",
@@ -247,9 +253,8 @@ impl<'a> Place<'a> {
             }
         }
         if starts_statement || !found.is_empty() && !is_type_list(found) {
-            words.extend(["false", "true"]);
+            words.extend(["false", "null", "true"]);
             words.extend(is_high.then_some("not"));
-            words.extend((self.level == Level::Low).then_some("null"));
         }
         if starts_statement || !found.is_empty() {
             return words;
@@ -259,6 +264,8 @@ impl<'a> Place<'a> {
                 words.extend(["class", "enum", "fn", "interface", "struct"]);
                 words.extend((self.level == Level::Low).then_some("extern"));
             }
+            TokenKind::Protected => words.extend(["abstract", "const", "fn"]),
+            TokenKind::Abstract => words.extend(["class", "fn"]),
             TokenKind::Else => words.extend((!is_high).then_some("if")),
             TokenKind::Ident(_) if *self.previous(2) == TokenKind::For => words.push("in"),
             TokenKind::RParen if !is_high && self.is_after_parameters() => words.push("throws"),

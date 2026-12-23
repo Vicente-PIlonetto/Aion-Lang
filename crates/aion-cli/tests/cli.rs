@@ -4582,8 +4582,8 @@ a = A(x: 1)
         ),
         ("self = 1", "`self` is what a method is called on"),
         (
-            "struct B:\n    x: int\n    fn f(y): return 1",
-            "does not take `self`",
+            "struct B:\n    x: int\n    fn f(a, self): return 1",
+            "`self` is the first parameter of a method",
         ),
         (
             "struct B:\n    x: int\n    fn x(self): return 1",
@@ -6371,6 +6371,418 @@ N(v: 2, next: null) null N(v: 1, next: null) N(v: 1, next: null) null
             &[("t.aion", &text)],
             &["run", "t.aion"],
         );
+        assert!(stderr(&out).contains(message), "{text}\n{}", stderr(&out));
+    }
+}
+
+#[test]
+fn classes_have_constructors_access_and_abstract_methods() {
+    assert_eq!(
+        output_without_leaks(
+            "objects_high",
+            r#"levelDefine: high
+
+class Account:
+    const LIMIT = 1000
+    const NAMES: list[string] = ["a", "b"]
+    private balance: float = 0
+    protected log: list[string] = []
+    owner: string
+
+    fn init(self, owner, first: float = 5):
+        self.owner = owner
+        self.deposit(first)
+
+    fn deposit(self, amount: float):
+        if amount > Account.LIMIT: raise "too much for {self.owner}"
+        self.balance += amount
+        self.log.append("+{amount}")
+
+    fn total(self): return self.balance
+
+    fn open(owner):
+        return Account(owner)
+
+    private fn secret(self): return 42
+    fn ask(self): return self.secret()
+
+class Savings(Account):
+    rate: float
+    history: list[int] = []
+
+    fn init(self, owner: string, rate: float):
+        self.rate = rate
+        super.init(owner, 100)
+
+    fn grow(self):
+        self.deposit(self.total() * self.rate)
+        self.log.append("grown")
+        return self.log
+
+class Plain(Account):
+    note: string = "none"
+
+abstract class Shape:
+    name: string = "shape"
+    abstract fn area(self) -> float
+    protected abstract fn sides(self) -> int
+    fn show(self): return "{self.name}: {self.area()} with {self.sides()} sides"
+    fn unit(): return Square(1)
+
+class Square(Shape):
+    side: float
+    fn init(self, side: float):
+        self.side = side
+        self.name = "square"
+    fn area(self): return self.side ** 2
+    protected fn sides(self): return 4
+
+class Circle(Shape):
+    radius: float
+    fn area(self): return 3 * self.radius * self.radius
+    protected fn sides(self): return 0
+
+class Box[T]:
+    items: list[T] = []
+    last: T
+    fn init(self, first: T):
+        self.last = first
+        self.items.append(first)
+    fn add(self, item: T):
+        self.items.append(item)
+        self.last = item
+    fn of(a: T, b: T) -> Box[T]:
+        box = Box(a)
+        box.add(b)
+        return box
+
+enum Level:
+    Low
+    High
+    const COUNT = 2
+    fn parse(text: string) -> Level:
+        return Level.High if text == "high" else Level.Low
+
+struct Point:
+    x: int
+    y: int = 0
+    fn origin() -> Point: return Point(x: 0)
+
+a = Account("ana")
+b = Account.open("bia")
+b.deposit(20.5)
+println(a.total(), b.total(), a.ask())
+s = Savings("caio", 0.5)
+println(s.grow(), s.total(), s.owner)
+println(Plain("dora").note, Plain("eva", 1).total())
+println(Account.LIMIT, Savings.LIMIT, Account.NAMES, Savings.open("x").owner)
+shapes: list[Shape] = [Square(3), Circle(radius: 2), Shape.unit()]
+for shape in shapes: println(shape.show())
+box = Box("a")
+box.add("b")
+println(box.items, box.last, Box(3).last, Box.of(1, 2).items, Box[float](1).last)
+println(Level.parse("high"), Level.COUNT, Point.origin(), Point(x: 1, y: 2))
+try:
+    a.deposit(5000)
+except e:
+    println(e)
+println(a)
+"#
+        ),
+        r#"5.0 25.5 42
+["+100.0", "+50.0", "grown"] 150.0 caio
+none 1.0
+1000 1000 ["a", "b"] x
+square: 9.0 with 4 sides
+shape: 12.0 with 0 sides
+square: 1.0 with 4 sides
+["a", "b"] b 3 [1, 2] 1.0
+High 2 Point(x: 0, y: 0) Point(x: 1, y: 2)
+too much for ana
+Account(balance: 5.0, log: ["+5.0"], owner: "ana")
+"#
+    );
+    assert_eq!(
+        output_without_leaks(
+            "objects_fail",
+            r#"levelDefine: medium
+import std.string
+
+class Base {
+    name: string
+    fn init(self, name: string, fails: bool) throws {
+        self.name = name
+        println("open {name}")
+        if fails { throw "base failed" }
+    }
+    fn drop(self) { println("close {self.name}") }
+}
+class Part {
+    id: int
+    fn drop(self) { println("part {self.id} gone") }
+}
+class Child(Base) {
+    part: Part
+    size: int
+    fn init(self, fails_first: bool, fails_last: bool) throws {
+        self.part = Part(id: 7)
+        super.init("child", fails_first)
+        if fails_last { throw "child failed" }
+        self.size = 3
+    }
+    fn drop(self) { println("child of size {self.size} ends") }
+}
+struct Vector {
+    const ZERO: int = 0
+    x: int = 1
+    y: int = 2
+    fn Vector unit() { return Vector() }
+    fn int sum(self) { return self.x + self.y + Vector.ZERO }
+}
+fn void attempt(a: bool, b: bool) {
+    try {
+        let child = Child(a, b)
+        println("made {child.size}")
+    } catch error { println("caught {error}") }
+}
+fn main() {
+    attempt(false, false)
+    attempt(false, true)
+    attempt(true, false)
+    println(Vector.unit().sum() + Vector(x: 10).sum())
+    var one: Part? = Part(id: 1)
+    one = null
+    println("end")
+}
+"#
+        ),
+        r#"open child
+made 3
+child of size 3 ends
+close child
+part 7 gone
+open child
+close child
+part 7 gone
+caught child failed
+open child
+part 7 gone
+caught base failed
+15
+part 1 gone
+end
+"#
+    );
+    assert_eq!(
+        output_without_leaks(
+            "objects_low",
+            r#"levelDefine: low
+class C {
+    x: i32
+    protected y: i32 = 1
+    const M: i32 = 4
+    fn init(self, x: i32) { self.x = x + C.M; }
+    fn void hi(self) { println(self.x + self.y); }
+    fn C make() { return C(2); }
+}
+fn main() {
+    let c: C = C.make();
+    c.hi();
+}
+"#
+        ),
+        "7\n"
+    );
+    let out = aion(&repo_root(), &["run", "examples/bank_accounts.aion"]);
+    assert!(
+        stdout(&out).ends_with("Ana has only 149.0\n"),
+        "{}",
+        stderr(&out)
+    );
+}
+
+#[test]
+fn mistakes_with_the_members_of_classes_are_explained() {
+    for (index, (text, message)) in [
+        (
+            "class C:\n    x: int\n    fn init(self): pass\nC()\n",
+            "`init` can end without a value for `x` of `C`",
+        ),
+        (
+            "class C:\n    x: int\n    fn init(self, a: int):\n        if a > 1: self.x = 1\nC(1)\n",
+            "`init` can end without a value for `x` of `C`",
+        ),
+        (
+            "class C:\n    x: int\n    fn init(self):\n        println(self.x)\n        self.x = 1\nC()\n",
+            "`x` of `C` may not have a value yet",
+        ),
+        (
+            "class C:\n    x: int\n    fn init(self):\n        self.go()\n        self.x = 1\n    fn go(self): pass\nC()\n",
+            "`x` of `C` may not have a value yet",
+        ),
+        (
+            "class C:\n    x: int\n    fn init(self): self.x = 1\nclass D(C):\n    fn init(self): self.x = 2\nD()\n",
+            "this has to call `super.init(...)`, as `C` has an `init`",
+        ),
+        (
+            "class C:\n    x: int\n    fn init(self): self.x = 1\nclass D(C):\n    fn init(self):\n        println(self)\n        super.init()\nD()\n",
+            "`self` is used before `super.init(...)` made its part",
+        ),
+        (
+            "class C:\n    x: int\n    fn init(self): self.x = 1\nclass D(C):\n    y: int\nD()\n",
+            "`D` needs an `init`, as that of `C` gives `y` no value",
+        ),
+        (
+            "class C:\n    x: int\n    fn init(self): self.x = 1\nC().init()\n",
+            "`init` cannot be called on an object",
+        ),
+        (
+            "class C:\n    x: int\n    fn init(self, x: int): self.x = x\nC(x: 1)\n",
+            "write `C(x)`",
+        ),
+        (
+            "class C:\n    x: int\n    fn init(self, x: int): self.x = x\nC()\nC(1, 2)\n",
+            "`C` takes 1 argument, but 2 were given",
+        ),
+        (
+            "class C:\n    x: int\n    fn init(self):\n        self.x = 1\n        return 5\nC()\n",
+            "function `init` does not return a value",
+        ),
+        (
+            "struct C:\n    x: int\n    fn init(self): pass\nprintln(C(x: 1))\n",
+            "only a class can have an `init`",
+        ),
+        (
+            "class C:\n    x: int = 0\nclass D(C):\n    fn init(self): super.init()\nD()\n",
+            "`C` has no `init` to call",
+        ),
+        (
+            "class C:\n    x: int = 0\n    fn init(self): pass\nclass D(C):\n    fn f(self): super.init()\nD().f()\n",
+            "only an `init` can call `super.init(...)`",
+        ),
+        (
+            "abstract class A:\n    abstract fn f(self) -> int\nA()\n",
+            "`A` is abstract, so it has no objects of its own",
+        ),
+        (
+            "abstract class A:\n    abstract fn f(self) -> int\nclass B(A):\n    x: int = 0\nB()\n",
+            "`B` has no method `f`, which `A` leaves to it",
+        ),
+        (
+            "abstract class A:\n    abstract fn f(self): pass\n",
+            "an `abstract` method has no body",
+        ),
+        (
+            "class A:\n    abstract fn f(self)\n",
+            "only an `abstract class` can have `abstract` methods",
+        ),
+        (
+            "abstract class A:\n    abstract fn f(self) -> int\nclass B(A):\n    fn f(self): return super.f()\nB().f()\n",
+            "`f` of `A` is abstract, so it has nothing to run",
+        ),
+        (
+            "abstract struct A:\n    x: int\n",
+            "only a class, or a method of one, can be `abstract`",
+        ),
+        (
+            "abstract class A:\n    abstract fn f(self, x)\n",
+            "the parameters of an `abstract` method need a type",
+        ),
+        (
+            "class C:\n    private x: int = 1\nprintln(C().x)\n",
+            "field `x` of `C` is private",
+        ),
+        (
+            "class C:\n    x: int = 1\n    private fn f(self): pass\nC().f()\n",
+            "method `f` of `C` is private",
+        ),
+        (
+            "class C:\n    private x: int = 1\nclass D(C):\n    fn f(self): return self.x\nD().f()\n",
+            "field `x` of `D` is private",
+        ),
+        (
+            "class C:\n    protected x: int = 1\nprintln(C().x)\n",
+            "field `x` of `C` is protected",
+        ),
+        (
+            "struct C:\n    protected x: int\n",
+            "only what is in a class can be `protected`",
+        ),
+        (
+            "class C:\n    private fn f(self): pass\nclass D(C):\n    fn f(self): pass\nD()\n",
+            "`f` of `C` is private, so it cannot be replaced",
+        ),
+        (
+            "class C:\n    fn f(self): pass\nclass D(C):\n    private fn f(self): pass\nD()\n",
+            "`f` is private here, but not in `C`",
+        ),
+        (
+            "class C:\n    x: int\n    private fn init(self): self.x = 1\nC()\n",
+            "as its `init` is private",
+        ),
+        (
+            "class C:\n    fn make(): return 1\n    const M = 3\n    fn g(self): return self.make() + self.M\nC().g()\n",
+            "call it as `C.make(...)`",
+        ),
+        (
+            "class C:\n    fn g(self): pass\nC.g()\nC.nope()\nC.g\n",
+            "class `C` has no function or constant `nope`",
+        ),
+        (
+            "fn f(): return 1\nclass C:\n    const M = f()\n    const M = 2\n    x: int = f()\n    y: int = \"a\"\nC()\n",
+            "a constant has to be a plain value",
+        ),
+        (
+            "const M = 1\n",
+            "`const` is for the constants of a type",
+        ),
+        (
+            "class Box[T]:\n    items: list[T] = []\n    fn empty() -> Box[T]: return Box[T]()\nprintln(Box[int].empty(), Box[string].empty().items)\nBox.empty()\n",
+            "write it, as in `Box[int].empty`",
+        ),
+        (
+            "class C:\n    x: int\n    fn init(self):\n        self.x = 1\n        self.go()\n    fn go(self): pass\nclass D(C):\n    y: int\n    fn init(self):\n        super.init()\n        self.y = 2\nD()\n",
+            "the `init` of `C` uses the whole object, but `y` has no value yet",
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let text = format!("levelDefine: high\n{text}");
+        let out = with_files(&format!("members_{index}"), &[("t.aion", &text)], &["run", "t.aion"]);
+        assert!(stderr(&out).contains(message), "{text}\n{}", stderr(&out));
+    }
+    let library = "levelDefine: high
+public class C:
+    x: int = 1
+    public y: int = 2
+    public const K = 9
+public class D:
+    x: int
+    fn init(self, x: int): self.x = x
+    public fn make(): return D(1)
+";
+    let main = "levelDefine: high
+import lib
+println(lib.C().y, lib.C.K, lib.D.make())
+";
+    let files = [("t.aion", main), ("lib.aion", library)];
+    let out = with_files("members_public", &files, &["run", "t.aion"]);
+    assert_eq!(stdout(&out), "2 9 D(x: 1)\n", "{}", stderr(&out));
+    for (index, (text, message)) in [
+        ("println(lib.C(x: 3))", "field `x` of `lib.C` is not public"),
+        ("println(lib.C().x)", "field `x` of `lib.C` is not public"),
+        (
+            "println(lib.D(1))",
+            "`lib.D` cannot be created here, as its `init` is not public",
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let text = format!("levelDefine: high\nimport lib\n{text}\n");
+        let files = [("t.aion", text.as_str()), ("lib.aion", library)];
+        let out = with_files(&format!("members_lib_{index}"), &files, &["run", "t.aion"]);
         assert!(stderr(&out).contains(message), "{text}\n{}", stderr(&out));
     }
 }

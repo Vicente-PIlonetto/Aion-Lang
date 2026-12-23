@@ -183,6 +183,15 @@ pub struct ArrayId(pub usize);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ViewId(pub usize);
 
+/// The `drop` of a class.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Drop {
+    pub function: FunctionId,
+    /// How many classes the class that declares it extends, through others. It only runs if
+    /// more than that many were `Finished`.
+    pub depth: usize,
+}
+
 /// A struct, or an enum in the form of one. It contains itself only through lists.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Struct {
@@ -195,7 +204,7 @@ pub struct Struct {
     /// Whether it holds the fields of objects, each of which only equals itself.
     pub is_class: bool,
     /// What to call before an object of this class is freed, in this order.
-    pub drops: Vec<FunctionId>,
+    pub drops: Vec<Drop>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -372,6 +381,10 @@ pub enum Stmt {
     /// Releases what variables of a block have, as it ended. Some may never have had a
     /// value.
     Release(std::ops::Range<usize>),
+    /// How many classes have finished their part of the object in a variable, from the one
+    /// that extends no other. If it is freed before all have (`None`), the `drop` of the
+    /// others does not run.
+    Finished(LocalId, Option<usize>),
     /// Leaves the innermost loop.
     Break,
     /// Starts the next round of the innermost loop.
@@ -434,6 +447,8 @@ pub enum ExprKind {
     Local(LocalId),
     /// Runs statements, which never leave it, and then gives a value.
     Do(Vec<Stmt>, Box<Expr>),
+    /// Takes the value out of a variable, which nothing reads afterwards.
+    Take(LocalId),
     /// Negates a signed integer, which panics on overflow, or a `float`.
     Neg(Box<Expr>),
     Not(Box<Expr>),
@@ -599,6 +614,7 @@ impl Expr {
             | ExprKind::Local(_)
             | ExprKind::IsError(..)
             | ExprKind::ErrorValue(_)
+            | ExprKind::Take(_)
             | ExprKind::Print(None, _) => Vec::new(),
             ExprKind::Neg(operand)
             | ExprKind::Not(operand)

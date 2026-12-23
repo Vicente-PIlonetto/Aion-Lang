@@ -34,6 +34,9 @@ pub enum TokenKind {
     Struct,
     Enum,
     Interface,
+    Protected,
+    Const,
+    Abstract,
     Class,
     Match,
     Fn,
@@ -127,12 +130,10 @@ pub enum TokenKind {
 /// Keywords set aside now so that adding their features later does not break
 /// programs that used them as names.
 const RESERVED: &[&str] = &[
-    "abstract",
     "async",
     "await",
     "borrow",
     "comptime",
-    "const",
     "constructor",
     "destructor",
     "export",
@@ -142,7 +143,6 @@ const RESERVED: &[&str] = &[
     "macro",
     "move",
     "never",
-    "protected",
     "static",
     "trait",
     "type",
@@ -173,6 +173,9 @@ impl TokenKind {
             "struct" => TokenKind::Struct,
             "enum" => TokenKind::Enum,
             "interface" => TokenKind::Interface,
+            "protected" => TokenKind::Protected,
+            "const" => TokenKind::Const,
+            "abstract" => TokenKind::Abstract,
             "class" => TokenKind::Class,
             "match" => TokenKind::Match,
             "fn" => TokenKind::Fn,
@@ -224,6 +227,7 @@ impl TokenKind {
                 | TokenKind::Struct
                 | TokenKind::Enum
                 | TokenKind::Interface
+                | TokenKind::Abstract
                 | TokenKind::Class
                 | TokenKind::Fn
                 | TokenKind::Let
@@ -272,6 +276,9 @@ impl TokenKind {
             TokenKind::Struct => "struct",
             TokenKind::Enum => "enum",
             TokenKind::Interface => "interface",
+            TokenKind::Protected => "protected",
+            TokenKind::Const => "const",
+            TokenKind::Abstract => "abstract",
             TokenKind::Class => "class",
             TokenKind::Match => "match",
             TokenKind::Fn => "fn",

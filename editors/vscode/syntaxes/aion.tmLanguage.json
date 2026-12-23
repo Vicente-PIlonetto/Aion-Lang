@@ -98,11 +98,11 @@
         },
         {
           "name": "storage.modifier.aion",
-          "match": "\\b(public|private|extern)\\b"
+          "match": "\\b(public|private|protected|abstract|extern)\\b"
         },
         {
           "name": "storage.type.aion",
-          "match": "\\b(let|var|fn|struct|class|enum|interface)\\b"
+          "match": "\\b(let|var|const|fn|struct|class|enum|interface)\\b"
         },
         {
           "name": "keyword.other.aion",

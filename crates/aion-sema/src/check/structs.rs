@@ -1,5 +1,6 @@
 //! Creating structs and using their fields.
 
+use super::objects::hidden_as;
 use super::{Checker, LocalKind, MARKER, SELF};
 use crate::hir::{self, LocalId, Step, StructId, Type};
 use aion_ast as ast;
@@ -92,6 +93,13 @@ impl Checker<'_> {
             self.needs_variant(&shown, example.unwrap_or("..."), args, span);
             return None;
         }
+        if self.reject_abstract(id, span) {
+            self.unused_arguments(args);
+            return None;
+        }
+        if let Some(init) = self.init_of(id) {
+            return self.create(id, init, args, checked, span);
+        }
         let count = self.structs[id.0].fields.len();
         let mut given = vec![false; count];
         let mut is_unnamed = false;
@@ -126,17 +134,26 @@ impl Checker<'_> {
                     self.error(name.span, format!("field `{}` is given twice", name.text));
                 }
                 given[index] = true;
+                let field = self.structs[id.0].fields[index];
+                if !self.can_use(field.access, field.owner) {
+                    let hidden = hidden_as(field.access);
+                    let message = format!("field `{}` of `{shown}` is {hidden}", name.text);
+                    self.error(name.span, message);
+                }
             }
             values.push(index.zip(value));
         }
 
         let info = &self.structs[id.0];
-        let mut fields = info.fields.iter();
-        if let Some(private) = fields.find(|field| !field.is_public && field.module != self.module)
-        {
+        let mut fields = info.fields.iter().zip(&given);
+        let hidden = fields.find(|(field, given)| {
+            !**given && !field.can_be_left_out() && !self.can_use(field.access, field.owner)
+        });
+        if let Some((private, _)) = hidden {
             let name = &private.name.text;
+            let hidden = hidden_as(private.access);
             let message =
-                format!("`{shown}` cannot be created here, as its field `{name}` is not public");
+                format!("`{shown}` cannot be created here, as its field `{name}` is {hidden}");
             self.diagnostics.push(
                 Diagnostic::error(span, message)
                     .with_help("use a function of its module that creates it"),
@@ -147,14 +164,15 @@ impl Checker<'_> {
             .fields
             .iter()
             .zip(&given)
-            .filter(|(field, given)| !**given && !matches!(field.ty, Some(Type::Optional(_))))
+            .filter(|(field, given)| !**given && !field.can_be_left_out())
             .map(|(field, _)| field.name.text.as_str())
             .collect();
         if !missing.is_empty() && !is_unnamed {
             self.missing_fields(&shown, &missing, span);
             return None;
         }
-        let values = values.into_iter().collect::<Option<Vec<_>>>()?;
+        let mut values = values.into_iter().collect::<Option<Vec<_>>>()?;
+        values.extend(self.defaults(id, &given, span));
         let mut made = hir::ExprKind::Struct(values);
         if matches!(ty, Type::Class(_)) {
             made = self.object(id, made, span);
@@ -211,7 +229,7 @@ impl Checker<'_> {
             self.complete_member(base);
         }
         if let Some(ty) = self.type_before(base) {
-            return self.variant_of(ty, name, None, span);
+            return self.variant_of(ty, name, None, span, wanted);
         }
         let path = match &base.kind {
             ast::ExprKind::Name(text) => Some((None, text)),
@@ -260,6 +278,14 @@ impl Checker<'_> {
     fn field_of(&mut self, ty: Type, name: &ast::Name) -> Option<(usize, Type)> {
         let shown = self.show(ty);
         if let Type::Struct(id) = ty {
+            let whole = self.struct_type(id);
+            if let Some(error) = self.member_of_type(whole, &name.text) {
+                self.diagnostics.push(Diagnostic {
+                    span: name.span,
+                    ..error
+                });
+                return None;
+            }
             let is_field = self.structs[id.0].variants.is_none()
                 && self.structs[id.0]
                     .fields
@@ -289,11 +315,12 @@ impl Checker<'_> {
         let index = self.field_index(id, name)?;
         let info = &self.structs[id.0];
         let field = info.fields[index];
-        if !field.is_public && field.module != self.module {
+        if !self.can_use(field.access, field.owner) {
             let name_text = &name.text;
+            let hidden = hidden_as(field.access);
             self.error(
                 name.span,
-                format!("field `{name_text}` of `{shown}` is not public"),
+                format!("field `{name_text}` of `{shown}` is {hidden}"),
             );
             return None;
         }

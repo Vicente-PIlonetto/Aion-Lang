@@ -1,7 +1,8 @@
 use aion_ast::{
-    Arg, BinaryOp, Block, Branch, Case, Clause, Enum, Expr, ExprKind, Field, Function, Handler,
-    Import, ImportKind, Interface, Level, Link, Linkage, Name, Param, Path, Pattern, Place,
-    Program, Shape, Step, Stmt, Struct, TemplatePart, TypeRef, UnaryOp, Variant, VariantValue,
+    Access, Arg, BinaryOp, Block, Branch, Case, Clause, Constant, Enum, Expr, ExprKind, Field,
+    Function, Handler, Import, ImportKind, Interface, Level, Link, Linkage, Name, Param, Path,
+    Pattern, Place, Program, Shape, Step, Stmt, Struct, TemplatePart, TypeRef, UnaryOp, Variant,
+    VariantValue,
 };
 use aion_diagnostics::{Diagnostic, Span};
 use aion_lexer::{Token, TokenKind};
@@ -70,6 +71,9 @@ fn parse_with_errors(
         stopped: false,
         owner: None,
         in_interface: false,
+        in_class: false,
+        allows_abstract: false,
+        constants: Vec::new(),
         is_prototype: false,
         methods: Vec::new(),
     };
@@ -105,6 +109,12 @@ struct Parser<'a> {
     /// Whether the function just parsed had no body, as the real one comes later.
     is_prototype: bool,
     in_interface: bool,
+    /// Whether what is declared is in a class, which others can extend.
+    in_class: bool,
+    /// Whether that is an abstract one.
+    allows_abstract: bool,
+    /// The constants of the type being declared.
+    constants: Vec<Constant>,
     /// The methods of the struct or enum being parsed.
     methods: Vec<Function>,
 }
@@ -152,6 +162,15 @@ impl<'a> Parser<'a> {
         let token = self.peek();
         match token.kind {
             TokenKind::Reserved(word) => unsupported(token.span, &format!("`{word}` is")),
+            TokenKind::Const => {
+                let help = if self.is_high() {
+                    "outside one, write `MAX = 10`"
+                } else {
+                    "outside one, write `let` instead of `const`"
+                };
+                Diagnostic::error(token.span, "`const` is for the constants of a type")
+                    .with_help(help)
+            }
             _ => Diagnostic::error(
                 token.span,
                 format!("expected {expected}, found {}", token.kind.describe()),
@@ -200,6 +219,7 @@ impl<'a> Parser<'a> {
                         | TokenKind::Enum
                         | TokenKind::Interface
                         | TokenKind::Class
+                        | TokenKind::Abstract
                         | TokenKind::Fn
                         | TokenKind::Public
                         | TokenKind::Private
@@ -219,6 +239,7 @@ impl<'a> Parser<'a> {
             } else {
                 let parsed = self.item(&mut program);
                 program.functions.append(&mut self.methods);
+                program.constants.append(&mut self.constants);
                 parsed
             };
             if let Err(diagnostic) = parsed {
@@ -268,6 +289,8 @@ impl<'a> Parser<'a> {
         }
         program.functions.push(Function {
             is_public: false,
+            access: Access::File,
+            is_abstract: false,
             is_unsafe: false,
             owner: None,
             types: Vec::new(),
@@ -298,7 +321,7 @@ impl<'a> Parser<'a> {
                 TokenKind::Struct => TokenKind::Struct,
                 TokenKind::Enum => TokenKind::Enum,
                 TokenKind::Interface => TokenKind::Interface,
-                TokenKind::Class => TokenKind::Class,
+                TokenKind::Class | TokenKind::Abstract => TokenKind::Class,
                 TokenKind::Extern => TokenKind::Extern,
                 _ => TokenKind::Fn,
             },
@@ -335,7 +358,7 @@ impl<'a> Parser<'a> {
                 }
                 program.imports.push(import);
             }
-            TokenKind::Struct | TokenKind::Class => {
+            TokenKind::Struct | TokenKind::Class | TokenKind::Abstract => {
                 let declaration = self.structure()?;
                 program.structs.push(declaration);
             }
@@ -642,6 +665,12 @@ impl<'a> Parser<'a> {
 
     fn structure(&mut self) -> Parse<Struct> {
         let is_public = self.visibility()?;
+        let is_abstract = self.eat(&TokenKind::Abstract);
+        if is_abstract && !self.at(&TokenKind::Class) {
+            let message = "only a class, or a method of one, can be `abstract`";
+            let span = self.tokens[self.pos - 1].span;
+            return Err(Diagnostic::error(span, message));
+        }
         let is_class = self.eat(&TokenKind::Class);
         if !is_class {
             self.expect(&TokenKind::Struct)?;
@@ -663,11 +692,17 @@ impl<'a> Parser<'a> {
             self.end_of_line()?;
             Vec::new()
         } else {
-            self.in_block(|parser, _| parser.fields(&owner, is_class))?
+            self.in_class = is_class;
+            self.allows_abstract = is_abstract;
+            let fields = self.in_block(|parser, _| parser.fields(&owner, is_class));
+            self.in_class = false;
+            self.allows_abstract = false;
+            fields?
         };
         Ok(Struct {
             is_public,
             is_class,
+            is_abstract,
             name,
             types,
             interfaces,
@@ -712,6 +747,11 @@ impl<'a> Parser<'a> {
         let mut methods = methods?;
         for method in &mut methods {
             method.is_public = is_public;
+            method.access = if is_public {
+                Access::Public
+            } else {
+                Access::File
+            };
         }
         Ok(Interface {
             is_public,
@@ -727,11 +767,11 @@ impl<'a> Parser<'a> {
                 self.bump();
                 return Ok(std::mem::take(&mut self.methods));
             }
-            if self.at(&TokenKind::Private) {
+            if matches!(self.peek().kind, TokenKind::Private | TokenKind::Protected) {
+                let written = self.peek().kind.describe();
                 let message = "the methods of an interface are for all that can use it";
-                return Err(
-                    Diagnostic::error(self.peek().span, message).with_help("remove `private`")
-                );
+                return Err(Diagnostic::error(self.peek().span, message)
+                    .with_help(format!("remove {written}")));
             }
             if !self.method(owner)? {
                 return Err(self.unexpected("a method, as in `fn name(self)`"));
@@ -747,22 +787,20 @@ impl<'a> Parser<'a> {
 
     /// Parses a method if there is one here.
     fn method(&mut self, owner: &TypeRef) -> Parse<bool> {
-        let at = match self.peek().kind {
-            TokenKind::Public | TokenKind::Private => self.pos + 1,
-            _ => self.pos,
-        };
-        if !matches!(self.tokens[at].kind, TokenKind::Fn | TokenKind::Unsafe) {
+        if !matches!(
+            self.after_access(),
+            TokenKind::Fn | TokenKind::Unsafe | TokenKind::Abstract
+        ) {
             return Ok(false);
         }
         self.owner = Some(owner.clone());
         let method = self.function();
         self.owner = None;
         let method = method?;
-        if method
-            .params
-            .first()
-            .is_none_or(|param| param.name.text != SELF)
-        {
+        let misplaced = method.params.iter().skip(1);
+        if let Some(param) = misplaced.clone().find(|param| param.name.text == SELF) {
+            self.error_at(param.name.span, "`self` is the first parameter of a method");
+        } else if self.in_interface && !method.takes_self() {
             let name = &method.name.text;
             self.diagnostics.push(
                 Diagnostic::error(
@@ -780,6 +818,52 @@ impl<'a> Parser<'a> {
         Ok(true)
     }
 
+    fn error_at(&mut self, span: Span, message: &str) {
+        self.diagnostics.push(Diagnostic::error(span, message));
+    }
+
+    /// What comes after the `public`, `protected` or `private` of a member, if there is one.
+    fn after_access(&self) -> &TokenKind {
+        let has_one = matches!(
+            self.peek().kind,
+            TokenKind::Public | TokenKind::Protected | TokenKind::Private
+        );
+        &self.tokens[self.pos + usize::from(has_one)].kind
+    }
+
+    /// Parses a constant of a type if there is one here.
+    fn constant(&mut self, owner: &TypeRef) -> Parse<bool> {
+        if *self.after_access() != TokenKind::Const {
+            return Ok(false);
+        }
+        let access = self.access()?;
+        self.bump();
+        let name = self.name("the name of a constant")?;
+        let ty = if self.eat(&TokenKind::Colon) {
+            Some(self.type_ref()?)
+        } else {
+            None
+        };
+        if self.level == Level::Low && ty.is_none() {
+            let text = &name.text;
+            return Err(
+                Diagnostic::error(name.span, format!("`{text}` needs its type"))
+                    .with_help(format!("write it, as in `const {text}: i32 = 10`")),
+            );
+        }
+        self.expect(&TokenKind::Assign)?;
+        let value = self.whole_expr()?;
+        self.constants.push(Constant {
+            access,
+            owner: owner.name.clone(),
+            name,
+            ty,
+            value,
+        });
+        self.end_of_entry()?;
+        Ok(true)
+    }
+
     fn fields(&mut self, owner: &TypeRef, is_class: bool) -> Parse<Vec<Field>> {
         let mut fields = Vec::new();
         loop {
@@ -793,17 +877,19 @@ impl<'a> Parser<'a> {
                 self.end_of_line()?;
                 continue;
             }
-            if self.method(owner)? {
+            if self.method(owner)? || self.constant(owner)? {
                 continue;
             }
-            let is_public = self.visibility()?;
+            let access = self.access()?;
             let name = self.name("a field name")?;
             self.expect(&TokenKind::Colon)?;
             let ty = self.type_ref()?;
+            let default = self.default()?;
             fields.push(Field {
-                is_public,
+                access,
                 name,
                 ty,
+                default,
             });
             self.end_of_entry()?;
         }
@@ -850,7 +936,7 @@ impl<'a> Parser<'a> {
                 self.bump();
                 return Ok(variants);
             }
-            if self.method(owner)? {
+            if self.method(owner)? || self.constant(owner)? {
                 continue;
             }
             let name = self.name("a variant name")?;
@@ -956,16 +1042,33 @@ impl<'a> Parser<'a> {
 
     /// Parses `public` or `private`, if there is one. Without it, a declaration is private.
     fn visibility(&mut self) -> Parse<bool> {
-        let is_public = self.at(&TokenKind::Public);
-        if is_public || self.at(&TokenKind::Private) {
-            self.bump();
-            let token = self.peek();
-            if matches!(token.kind, TokenKind::Public | TokenKind::Private) {
-                let message = "a declaration is either `public` or `private`, written once";
-                return Err(Diagnostic::error(token.span, message));
+        Ok(self.access()? == Access::Public)
+    }
+
+    /// Parses `public`, `protected` or `private`, if there is one.
+    fn access(&mut self) -> Parse<Access> {
+        let token = self.peek();
+        let access = match token.kind {
+            TokenKind::Public => Access::Public,
+            TokenKind::Protected if self.in_class => Access::Protected,
+            TokenKind::Protected => {
+                let message = "only what is in a class can be `protected`";
+                return Err(Diagnostic::error(token.span, message)
+                    .with_help("it is for the classes that extend that one"));
             }
+            TokenKind::Private => Access::Private,
+            _ => return Ok(Access::File),
+        };
+        self.bump();
+        let token = self.peek();
+        if matches!(
+            token.kind,
+            TokenKind::Public | TokenKind::Protected | TokenKind::Private
+        ) {
+            let message = "a declaration is either `public` or `private`, written once";
+            return Err(Diagnostic::error(token.span, message));
         }
-        Ok(is_public)
+        Ok(access)
     }
 
     /// Whether the type of a result comes next, before the name of a function.
@@ -1006,7 +1109,15 @@ impl<'a> Parser<'a> {
     }
 
     fn function_with(&mut self, mut linkage: Linkage) -> Parse<Function> {
-        let is_public = self.visibility()?;
+        let access = self.access()?;
+        let is_abstract = self.at(&TokenKind::Abstract);
+        if is_abstract {
+            let span = self.bump().span;
+            if !self.allows_abstract {
+                let message = "only an `abstract class` can have `abstract` methods";
+                return Err(Diagnostic::error(span, message));
+            }
+        }
         let is_unsafe = self.at(&TokenKind::Unsafe);
         if is_unsafe {
             let span = self.bump().span;
@@ -1088,7 +1199,16 @@ impl<'a> Parser<'a> {
             && !self.at(&TokenKind::LBrace)
             && self.owner.is_none()
             && linkage == Linkage::Aion;
-        let has_body = !(is_native || is_foreign || self.in_interface || self.is_prototype);
+        let has_body =
+            !(is_native || is_foreign || self.in_interface || self.is_prototype || is_abstract);
+        if is_abstract && matches!(self.peek().kind, TokenKind::Colon | TokenKind::LBrace) {
+            let message = "an `abstract` method has no body";
+            return Err(Diagnostic::error(self.peek().span, message)
+                .with_help("each class that extends this one writes its own"));
+        }
+        if is_abstract {
+            self.end_of_line()?;
+        }
         if is_foreign && self.at(&TokenKind::LBrace) {
             let message = "this function is defined in another language";
             return Err(Diagnostic::error(self.peek().span, message).with_help(
@@ -1104,7 +1224,9 @@ impl<'a> Parser<'a> {
             self.block()?
         };
         Ok(Function {
-            is_public,
+            is_public: access == Access::Public,
+            access,
+            is_abstract,
             is_unsafe: is_unsafe || is_foreign,
             owner: self.owner.as_ref().map(|owner| owner.name.clone()),
             name,
@@ -1987,6 +2109,7 @@ impl<'a> Parser<'a> {
                 | TokenKind::Enum
                 | TokenKind::Interface
                 | TokenKind::Class
+                | TokenKind::Abstract
                 | TokenKind::Public
                 | TokenKind::Private
                 | TokenKind::Extern

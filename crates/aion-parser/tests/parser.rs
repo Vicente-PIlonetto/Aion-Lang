@@ -1,5 +1,6 @@
 use aion_ast::{
-    Block, Expr, ExprKind, ImportKind, Level, Pattern, Program, Step, Stmt, TemplatePart, TypeRef,
+    Access, Block, Expr, ExprKind, ImportKind, Level, Pattern, Program, Step, Stmt, TemplatePart,
+    TypeRef,
 };
 use aion_diagnostics::Diagnostic;
 
@@ -401,7 +402,7 @@ fn unimplemented_features_say_so_once() {
         errors("macro A {\n fn x() {}\n}\nfn main() {\n const a = 1\n defer {\n b()\n }\n}"),
         [
             "`macro` is not supported yet",
-            "`const` is not supported yet",
+            "`const` is for the constants of a type",
             "`defer` exists only in low-level files",
         ]
     );
@@ -616,7 +617,12 @@ fn parses_structs() {
             let fields: Vec<_> = s
                 .fields
                 .iter()
-                .map(|f| (f.is_public, format!("{}: {}", f.name.text, f.ty)))
+                .map(|f| {
+                    (
+                        f.access == Access::Public,
+                        format!("{}: {}", f.name.text, f.ty),
+                    )
+                })
                 .collect();
             (s.is_public, s.name.text.clone(), fields)
         })
@@ -1163,7 +1169,7 @@ fn declarations_are_private_unless_public() {
     let fields: Vec<_> = program.structs[0]
         .fields
         .iter()
-        .map(|f| f.is_public)
+        .map(|f| f.access == Access::Public)
         .collect();
     assert_eq!(fields, [false, true, false]);
     assert!(program.structs[0].is_public && !program.enums[0].is_public);

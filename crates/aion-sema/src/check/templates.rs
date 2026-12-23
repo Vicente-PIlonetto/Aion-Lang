@@ -5,6 +5,7 @@
 use std::collections::HashMap;
 
 use super::items::{Item, Size, Struct};
+use super::objects::INIT;
 use super::{Checker, literal_type};
 use crate::hir::{self, StructId, Type};
 use aion_ast as ast;
@@ -165,6 +166,7 @@ impl<'a> Checker<'a> {
             variants: matches!(template.declaration, Declaration::Enum(_)).then(Vec::new),
             size: Size::Unknown,
             is_class: template.declaration.noun() == "class",
+            is_abstract: false,
             base: None,
             drops: Vec::new(),
             template: Some(id),
@@ -335,7 +337,7 @@ impl<'a> Checker<'a> {
 
     /// Resolves a type written in `module`, where names of types mean `arguments`. Errors
     /// are left for the version of the function or struct.
-    fn type_in(
+    pub(super) fn type_in(
         &mut self,
         module: usize,
         arguments: Arguments<'a>,
@@ -399,9 +401,13 @@ impl<'a> Checker<'a> {
                 let example = self.show(self.default_int());
                 let example = vec![example; types.len()].join(", ");
                 let message = format!("nothing tells the type `{missing}` of `{name}`");
+                let example = match name.split_once('.') {
+                    Some((owner, function)) => format!("{owner}[{example}].{function}"),
+                    None => format!("{name}[{example}]"),
+                };
                 self.diagnostics.push(
                     Diagnostic::error(span, message)
-                        .with_help(format!("write it, as in `{name}[{example}]`")),
+                        .with_help(format!("write it, as in `{example}`")),
                 );
             }
             return None;
@@ -511,6 +517,28 @@ impl<'a> Checker<'a> {
                 return None;
             }
         };
+        let owner = (module, shown.as_str());
+        let init = self.methods.get(&owner).and_then(|found| found.get(INIT));
+        if let Some(function) = init.map(|init| self.function_of(*init)) {
+            if function.types.len() != declaration.types.len()
+                || !function.takes_self()
+                || !self.fits_method(function, shown, args, span)
+                || args.iter().any(|arg| arg.name.is_some())
+            {
+                if args.iter().any(|arg| arg.name.is_some()) {
+                    self.arguments(args, &[]);
+                }
+                return None;
+            }
+            let params = function.params.iter().skip(1).take(args.len());
+            return self.construct_inferred(
+                id,
+                &declaration.types,
+                params.map(|param| param.ty.as_ref()).collect(),
+                args,
+                span,
+            );
+        }
         let mut params = Vec::new();
         for arg in args {
             let Some(name) = &arg.name else {
@@ -529,6 +557,8 @@ impl<'a> Checker<'a> {
         let missing = declaration.fields.iter().filter(|field| {
             let mut names = args.iter().filter_map(|arg| arg.name.as_ref());
             !names.any(|name| name.text == field.name.text)
+                && field.default.is_none()
+                && !field.ty.is_optional
         });
         let missing: Vec<_> = missing.map(|field| field.name.text.as_str()).collect();
         let is_unknown = params.contains(&None);
@@ -539,13 +569,30 @@ impl<'a> Checker<'a> {
             self.unused_arguments(args);
             return None;
         }
+        self.construct_inferred(id, &declaration.types, params, args, span)
+    }
+
+    /// Creates a value of the version of a template that the arguments call for.
+    fn construct_inferred(
+        &mut self,
+        id: TemplateId,
+        types: &'a [ast::Name],
+        params: Vec<Option<&'a ast::TypeRef>>,
+        args: &[ast::Arg],
+        span: Span,
+    ) -> Option<(hir::ExprKind, Type)> {
+        let Template {
+            module,
+            declaration,
+            ..
+        } = self.templates[id.0];
         let taker = Taker {
             module,
-            name: shown,
-            types: &declaration.types,
+            name: &declaration.name().text,
+            types,
             params,
-            given: vec![None; declaration.types.len()],
-            hints: vec![None; declaration.types.len()],
+            given: vec![None; types.len()],
+            hints: vec![None; types.len()],
         };
         let values: Vec<_> = args.iter().map(|arg| &arg.value).collect();
         let Inferred { types, values } = self.infer(taker, &values, span)?;
@@ -580,7 +627,10 @@ impl<'a> Checker<'a> {
         } = self.templates[id.0];
         let shown = &declaration.name().text;
         let Declaration::Enum(declaration) = declaration else {
-            self.error(name.span, format!("struct `{shown}` has no variants"));
+            let noun = self.templates[id.0].declaration.noun();
+            let text = &name.text;
+            let message = format!("{noun} `{shown}` has no function or constant `{text}`");
+            self.error(name.span, message);
             self.unused_arguments(given);
             return None;
         };

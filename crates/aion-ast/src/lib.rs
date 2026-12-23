@@ -40,6 +40,8 @@ pub struct Program {
     pub namespace: Option<Path>,
     pub imports: Vec<Import>,
     pub structs: Vec<Struct>,
+    /// Those of all types.
+    pub constants: Vec<Constant>,
     pub enums: Vec<Enum>,
     pub interfaces: Vec<Interface>,
     pub links: Vec<Link>,
@@ -92,14 +94,31 @@ pub enum ImportKind {
     Items(Vec<Name>),
 }
 
+/// Where a member of a type can be used.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Access {
+    /// In its file, if nothing is written.
+    #[default]
+    File,
+    Public,
+    /// In its class and those that extend it.
+    Protected,
+    /// In its own type.
+    Private,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Function {
     /// Whether other files may use it.
     pub is_public: bool,
+    /// For what is inside a type, where it can be used.
+    pub access: Access,
+    /// Whether it is an `abstract fn`, which has no body.
+    pub is_abstract: bool,
     /// Whether calls need an `unsafe` block, which its own body then is.
     pub is_unsafe: bool,
-    /// For a method, the struct or enum it is in. Its first parameter is then `self`, and
-    /// the types that the struct takes come before its own.
+    /// The struct, class or enum it is in, if any. It is a method if its first parameter is
+    /// `self`. The types that the struct takes come before its own.
     pub owner: Option<Name>,
     pub name: Name,
     /// The names of the types it takes, as in `fn first[T]`. The library writes `<T>`.
@@ -117,6 +136,14 @@ pub struct Function {
     pub section: Option<Link>,
     /// Whether this is the `main` made of the statements outside functions.
     pub is_script: bool,
+}
+
+impl Function {
+    /// Whether it is a method, called on a value.
+    pub fn takes_self(&self) -> bool {
+        let first = self.params.first();
+        self.owner.is_some() && first.is_some_and(|param| param.name.text == "self")
+    }
 }
 
 /// How a function is called and by what name.
@@ -165,6 +192,8 @@ pub struct Struct {
     pub is_public: bool,
     /// Whether it is a `class`, whose values are objects that variables share.
     pub is_class: bool,
+    /// Whether it is an `abstract class`, which has no objects of its own.
+    pub is_abstract: bool,
     pub name: Name,
     /// The names of the types it takes, as in `struct Box[T]`.
     pub types: Vec<Name>,
@@ -175,10 +204,22 @@ pub struct Struct {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Field {
-    /// Whether other files may use it.
-    pub is_public: bool,
+    pub access: Access,
     pub name: Name,
     pub ty: TypeRef,
+    /// The value it has if nothing else is given.
+    pub default: Option<Expr>,
+}
+
+/// A constant of a type, as in `const MAX = 10`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Constant {
+    pub access: Access,
+    /// The struct, class or enum it is in.
+    pub owner: Name,
+    pub name: Name,
+    pub ty: Option<TypeRef>,
+    pub value: Expr,
 }
 
 #[derive(Debug, Clone, PartialEq)]

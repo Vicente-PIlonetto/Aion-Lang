@@ -16,6 +16,14 @@
   `for index, item in enumerate(items)`.
 - `Node?` is a `Node` or `null`, for classes at all levels. Fields of such a type need no value, and using a
   `null` as an object ends the program with its place (ADR 0041).
+- `fn init(self, ...)` of a class gives a new object its values, as in `Account("ana")`. The compiler makes sure
+  that it gives all of them, and that `super.init(...)` runs. If it fails, only the parts that were finished
+  are dropped (ADR 0042).
+- Fields can have a default, as in `log: list[string] = []`. Each value gets its own.
+- Functions of a type, without `self`, as in `Account.open("ana")`, and constants, as in `const LIMIT = 10`.
+- `private` in a type is for that type alone, `protected` for the classes that extend it too, and without a word
+  the whole file can use a member. Before, `private` was the same as no word.
+- `abstract class` and `abstract fn`, for classes that leave methods to those that extend them.
 - Variables outside functions in medium- and high-level files, which all functions of the file share. In a
   high-level file, a function writes `global count` before it gives one another value. Using one before it
   has a value is an error (ADR 0040).

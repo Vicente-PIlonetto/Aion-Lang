@@ -4,6 +4,7 @@
 use super::classes::DROP;
 use super::items::Item;
 use super::lists::parts;
+use super::objects::{INIT, hidden_as};
 use super::{Checker, Type};
 use crate::hir;
 use aion_ast as ast;
@@ -84,6 +85,15 @@ impl<'a> Checker<'a> {
         };
         let waiting = self.receivers.len();
         let Some(item) = self.method_of(owner, text) else {
+            if is_super && text == INIT {
+                let shown = self.show(owner);
+                self.diagnostics.push(
+                    Diagnostic::error(name.span, format!("`{shown}` has no `init` to call"))
+                        .with_help("give its fields a value here, as in `self.name = ...`"),
+                );
+                self.unused_arguments(args);
+                return Some(None);
+            }
             if parts(base).is_some() && !is_super {
                 // It may be a list that changes, for which the variable matters.
                 self.diagnostics.truncate(errors);
@@ -95,12 +105,46 @@ impl<'a> Checker<'a> {
             self.receivers.truncate(waiting);
             return Some(called);
         };
-        if !self.is_public(item) && self.module_of(item) != self.module {
+        let function = self.function_of(item);
+        if !function.takes_self() {
+            let error = self.member_of_type(owner, text);
+            self.diagnostics.extend(error.map(|error| Diagnostic {
+                span: name.span,
+                ..error
+            }));
+            self.unused_arguments(args);
+            return Some(None);
+        }
+        if !self.can_use_item(item) {
             let shown = self.show(owner);
+            let hidden = hidden_as(function.access);
             self.error(
                 name.span,
-                format!("method `{text}` of `{shown}` is not public"),
+                format!("method `{text}` of `{shown}` is {hidden}"),
             );
+            self.unused_arguments(args);
+            return Some(None);
+        }
+        if text == INIT && matches!(owner, Type::Class(_)) {
+            let error = if !is_super {
+                let shown = self.show(owner);
+                Diagnostic::error(name.span, "`init` cannot be called on an object")
+                    .with_help(format!("it runs when one is created, as in `{shown}(...)`"))
+            } else if self.function != INIT {
+                Diagnostic::error(name.span, "only an `init` can call `super.init(...)`")
+            } else {
+                Diagnostic::error(name.span, "")
+            };
+            if !error.message.is_empty() {
+                self.diagnostics.push(error);
+                self.unused_arguments(args);
+                return Some(None);
+            }
+        }
+        if is_super && function.is_abstract {
+            let shown = self.show(owner);
+            let message = format!("`{text}` of `{shown}` is abstract, so it has nothing to run");
+            self.error(name.span, message);
             self.unused_arguments(args);
             return Some(None);
         }
@@ -120,27 +164,7 @@ impl<'a> Checker<'a> {
                 ty,
             };
         }
-        let function = match item {
-            Item::Function(id) => self.bodies[id.0].function,
-            Item::Generic(id) => self.generics[id.0].body.function,
-            _ => unreachable!("methods are functions"),
-        };
-        // `self` is not one of the arguments that messages count.
-        let most = function.params.len() - 1;
-        let needed = function.params[1..].iter();
-        let needed = needed.filter(|param| param.default.is_none()).count();
-        if args.len() < needed || args.len() > most {
-            self.unused_arguments(args);
-            if needed == most {
-                self.expect_args(text, most, args.len(), span);
-            } else {
-                let given = args.len();
-                let verb = if given == 1 { "was" } else { "were" };
-                let message = format!(
-                    "`{text}` takes {needed} to {most} arguments, but {given} {verb} given"
-                );
-                self.error(span, message);
-            }
+        if !self.fits_method(function, text, args, span) {
             return Some(None);
         }
         let mut all = vec![ast::Arg {

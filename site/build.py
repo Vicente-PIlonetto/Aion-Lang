@@ -191,7 +191,7 @@ def check_examples(path, bless):
 
 # ---- Highlighting ----
 
-KEYWORDS = ("namespace import as public private fn struct class enum interface match let var return if else while loop for in "
+KEYWORDS = ("namespace import as public private fn struct class enum interface abstract protected const match let var return if else while loop for in "
             "break continue true false and or not elif pass try catch throw throws "
             "except raise finally null unsafe defer levelDefine").split()
 TYPES = "int uint i8 i16 i32 i64 u8 u16 u32 u64 i128 u128 float f32 f64 bool string void any list map".split()

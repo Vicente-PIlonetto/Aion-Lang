@@ -48,7 +48,7 @@ declare ptr @aion_rt_string_from_list(ptr)
 declare ptr @aion_rt_string_quote(ptr)
 declare void @aion_rt_list_retain(ptr)
 declare void @aion_rt_list_release(ptr)
-declare void @aion_rt_drop(ptr, ptr, ptr)
+declare void @aion_rt_drop(ptr, i64, ptr, ptr)
 declare ptr @aion_rt_list_own(ptr)
 declare void @aion_rt_list_open(ptr, i64)
 declare void @aion_rt_list_close(ptr, i64)
@@ -513,8 +513,9 @@ fn describe(
         let mut values = Vec::new();
         if purpose == "release" {
             // Before the fields are read, as it can change them.
-            for id in &drops {
-                let function = &body.module.program.functions[id.0];
+            for found in &drops {
+                let function = &body.module.program.functions[found.function.0];
+                let depth = found.depth;
                 let name = symbol(body.module.program, function);
                 let (drop, failing) = if function.throws {
                     ("null", name.as_str())
@@ -522,7 +523,7 @@ fn describe(
                     (name.as_str(), "null")
                 };
                 body.line(&format!(
-                    "call void @aion_rt_drop(ptr %slot, ptr {drop}, ptr {failing})"
+                    "call void @aion_rt_drop(ptr %slot, i64 {depth}, ptr {drop}, ptr {failing})"
                 ));
             }
         }
@@ -1256,6 +1257,7 @@ impl<'m, 'a> Body<'m, 'a> {
             Stmt::Finally { body, error, last } => self.finally_statement(body, *error, last),
             Stmt::Block(statements) => self.statements(statements),
             Stmt::Release(locals) => self.release_block(locals),
+            Stmt::Finished(local, classes) => self.finished(*local, *classes),
             Stmt::Break => self.leave_loop(Exit::Break),
             Stmt::Continue => self.leave_loop(Exit::Continue),
             Stmt::Expr(expr) => {
@@ -1363,6 +1365,23 @@ impl<'m, 'a> Body<'m, 'a> {
     }
 
     /// Takes the value out of a variable, which then has no references.
+    fn finished(&mut self, local: LocalId, classes: Option<usize>) {
+        let program = self.module.program;
+        let has_drops = match program.functions[self.function].locals[local.0].ty {
+            Type::Class(id) => !program.structs[id.0].drops.is_empty(),
+            _ => false,
+        };
+        if has_drops {
+            let object = self.assign(&format!("load ptr, ptr %v{}", local.0));
+            let place = self.assign(&format!(
+                "getelementptr inbounds %aion.list, ptr {object}, i32 0, i32 2"
+            ));
+            // As the runtime reads it.
+            let kept = classes.map_or(1, |classes| -1 - classes as i64);
+            self.line(&format!("store i64 {kept}, ptr {place}"));
+        }
+    }
+
     fn take_out(&mut self, local: LocalId, ty: Type) -> String {
         let slot = format!("%v{}", local.0);
         let value = self.load(&slot, ty);
@@ -2868,6 +2887,7 @@ impl<'m, 'a> Body<'m, 'a> {
                 self.needs_object(&object, value.ty, expr.span);
                 object
             }
+            ExprKind::Take(local) => self.take_out(*local, expr.ty),
             ExprKind::ErrorValue(error) => {
                 let error = self.assign(&format!("load ptr, ptr %v{}", error.0));
                 let slot = self.assign(&format!("getelementptr %aion.list, ptr {error}, i64 1"));

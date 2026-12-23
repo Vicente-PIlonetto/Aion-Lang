@@ -1,8 +1,9 @@
-//! Finds uses of a variable that was declared without a value and may not have got one.
+//! Finds uses of a variable that was declared without a value and may not have got one, and
+//! the same for the fields of the object that an `init` makes.
 
 use std::collections::BTreeSet;
 
-use crate::hir::{Expr, ExprKind, LocalId, Step, Stmt};
+use crate::hir::{Expr, ExprKind, Function, FunctionId, LocalId, Step, Stmt};
 use aion_diagnostics::Span;
 
 /// The variables that may have no value at a place, or `None` if nothing gets there.
@@ -10,16 +11,88 @@ type Missing = Option<BTreeSet<usize>>;
 
 /// Returns each such variable once, with the place of its first use.
 pub(super) fn uses_without_value(body: &[Stmt]) -> Vec<(LocalId, Span)> {
-    let mut finder = Finder {
-        missing: Some(BTreeSet::new()),
-        breaks: Vec::new(),
-        found: Vec::new(),
-    };
+    let mut finder = Finder::new(None);
     finder.statements(body);
     finder.found
 }
 
-struct Finder {
+/// In an `init`, `self`.
+const OBJECT: LocalId = LocalId(0);
+
+/// Stands for the part of an object that the `init` of the class it extends makes. Fields
+/// come after it, and all variables before.
+const SUPER_PART: usize = 1 << 32;
+
+/// What an `init` has to give a value.
+pub(super) struct Making<'m> {
+    /// The fields without one, by their place.
+    pub missing: Vec<usize>,
+    /// How many fields the class has from the one it extends.
+    pub inherited: usize,
+    /// Whether that one has an `init` to call.
+    pub calls_super: bool,
+    /// For an `init`, whether it uses its object as a whole. `None` for other functions.
+    pub uses_whole: &'m dyn Fn(FunctionId) -> Option<bool>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Gap {
+    /// The part that `super.init(...)` makes.
+    Super,
+    Field(usize),
+    /// A field that `super.init(...)` needs, as it uses the whole object.
+    BeforeSuper(usize),
+}
+
+/// Returns what an `init` leaves without a value: at the end without a place, or where
+/// something reads it before.
+pub(super) fn gaps_in_init(body: &[Stmt], making: &Making) -> Vec<(Gap, Option<Span>)> {
+    let mut finder = Finder::new(Some(making));
+    let fields = making.missing.iter().map(|field| SUPER_PART + 1 + field);
+    let part = making.calls_super.then_some(SUPER_PART);
+    finder.missing = Some(fields.chain(part).collect());
+    finder.statements(body);
+    let ends = either(finder.ends.take(), finder.missing.take());
+    let ends = ends.unwrap_or_default();
+    let mut found = finder.gaps;
+    if ends.contains(&SUPER_PART) {
+        found.push((Gap::Super, None));
+    }
+    let start = if ends.contains(&SUPER_PART) {
+        // The call gives the others.
+        making.inherited
+    } else {
+        0
+    };
+    let fields = ends.range(SUPER_PART + 1 + start..);
+    found.extend(fields.map(|key| (Gap::Field(key - SUPER_PART - 1), None)));
+    found
+}
+
+/// Whether an `init` uses its object other than for its fields, as a method can do with
+/// all of it.
+pub(super) fn uses_whole_object(functions: &[Function], id: FunctionId) -> bool {
+    let making = Making {
+        missing: Vec::new(),
+        inherited: 0,
+        calls_super: false,
+        uses_whole: &|other: FunctionId| {
+            let name = &functions[other.0].name;
+            name.ends_with(".init")
+                .then(|| uses_whole_object(functions, other))
+        },
+    };
+    let mut finder = Finder::new(Some(&making));
+    finder.statements(&functions[id.0].body);
+    finder.is_whole
+}
+
+struct Finder<'m> {
+    making: Option<&'m Making<'m>>,
+    gaps: Vec<(Gap, Option<Span>)>,
+    /// What may be missing at a `return`.
+    ends: Missing,
+    is_whole: bool,
     missing: Missing,
     /// For each loop around, what may be missing where a `break` leaves it.
     breaks: Vec<Missing>,
@@ -34,7 +107,81 @@ fn either(left: Missing, right: Missing) -> Missing {
     }
 }
 
-impl Finder {
+impl<'m> Finder<'m> {
+    fn new(making: Option<&'m Making<'m>>) -> Self {
+        Finder {
+            making,
+            gaps: Vec::new(),
+            ends: None,
+            is_whole: false,
+            missing: Some(BTreeSet::new()),
+            breaks: Vec::new(),
+            found: Vec::new(),
+        }
+    }
+
+    /// The object that an `init` makes is used as a whole.
+    fn whole(&mut self, span: Span) {
+        self.is_whole = true;
+        let missing = self.missing.as_mut();
+        if missing.is_some_and(|missing| missing.contains(&SUPER_PART)) {
+            // The others come with it or after it.
+            self.missing = Some(BTreeSet::new());
+            self.gaps.push((Gap::Super, Some(span)));
+        }
+        self.needs(0, span, Gap::Field);
+    }
+
+    /// Something needs all fields from this one on.
+    fn needs(&mut self, first: usize, span: Span, gap: fn(usize) -> Gap) {
+        let Some(missing) = &mut self.missing else {
+            return;
+        };
+        // One at a time is enough.
+        if let Some(field) = missing.split_off(&(SUPER_PART + 1 + first)).first() {
+            self.gaps.push((gap(field - SUPER_PART - 1), Some(span)));
+        }
+    }
+
+    fn reads_field(&mut self, field: usize, span: Span) {
+        let key = SUPER_PART + 1 + field;
+        if self
+            .missing
+            .as_mut()
+            .is_some_and(|missing| missing.remove(&key))
+        {
+            self.gaps.push((Gap::Field(field), Some(span)));
+        }
+    }
+
+    /// Goes through a call of `super.init`, if this is one.
+    fn super_call(&mut self, expr: &Expr) -> bool {
+        let (Some(making), ExprKind::Call(id, args)) = (self.making, &expr.kind) else {
+            return false;
+        };
+        let is_object = args.first().is_some_and(|object| match &object.kind {
+            ExprKind::ToAny(object) => matches!(object.kind, ExprKind::Local(OBJECT)),
+            _ => false,
+        });
+        let Some(uses_whole) = is_object.then(|| (making.uses_whole)(*id)).flatten() else {
+            return false;
+        };
+        for arg in &args[1..] {
+            self.expr(arg);
+        }
+        if uses_whole {
+            // A method that this class replaces can read its own fields.
+            self.is_whole = true;
+            self.needs(making.inherited, expr.span, Gap::BeforeSuper);
+        }
+        if let Some(missing) = &mut self.missing {
+            let own = missing.split_off(&(SUPER_PART + 1 + making.inherited));
+            missing.split_off(&SUPER_PART);
+            missing.extend(own);
+        }
+        true
+    }
+
     fn statements(&mut self, statements: &[Stmt]) {
         for statement in statements {
             self.statement(statement);
@@ -63,13 +210,13 @@ impl Finder {
             Stmt::Append { local, path, value } => {
                 self.expr(value);
                 self.steps(path);
-                self.reads(*local, value.span);
+                self.changes(*local, path, value.span);
             }
             Stmt::Return(value) => {
                 if let Some(value) = value {
                     self.expr(value);
                 }
-                self.missing = None;
+                self.ends = either(self.ends.take(), self.missing.take());
             }
             Stmt::Throw(error) => {
                 self.expr(error);
@@ -131,7 +278,7 @@ impl Finder {
                     .map(|after| &after - &given);
             }
             Stmt::Block(statements) => self.statements(statements),
-            Stmt::Release(_) => {}
+            Stmt::Release(_) | Stmt::Finished(..) => {}
             Stmt::Break => {
                 let missing = self.missing.take();
                 if let Some(breaks) = self.breaks.last_mut() {
@@ -162,6 +309,16 @@ impl Finder {
 
     fn store(&mut self, local: LocalId, path: &[Step], span: Span) {
         self.steps(path);
+        if let (Some(_), OBJECT, [Step::Deref(_), Step::Field(field), rest @ ..]) =
+            (self.making, local, path)
+        {
+            if !rest.is_empty() {
+                self.reads_field(*field, span);
+            } else if let Some(missing) = &mut self.missing {
+                missing.remove(&(SUPER_PART + 1 + field));
+            }
+            return;
+        }
         if path.is_empty() {
             self.gives(local);
         } else {
@@ -175,6 +332,15 @@ impl Finder {
         }
     }
 
+    fn changes(&mut self, local: LocalId, path: &[Step], span: Span) {
+        match (self.making, local, path) {
+            (Some(_), OBJECT, [Step::Deref(_), Step::Field(field), ..]) => {
+                self.reads_field(*field, span);
+            }
+            _ => self.reads(local, span),
+        }
+    }
+
     fn reads(&mut self, local: LocalId, span: Span) {
         let is_missing = self.missing.as_ref();
         if is_missing.is_some_and(|missing| missing.contains(&local.0)) {
@@ -184,10 +350,21 @@ impl Finder {
     }
 
     fn expr(&mut self, expr: &Expr) {
+        if self.super_call(expr) {
+            return;
+        }
         match &expr.kind {
+            ExprKind::Local(OBJECT) if self.making.is_some() => return self.whole(expr.span),
+            ExprKind::Field(object, field) if self.making.is_some() => {
+                if let ExprKind::Deref(object) = &object.kind {
+                    if matches!(object.kind, ExprKind::Local(OBJECT)) {
+                        return self.reads_field(*field, expr.span);
+                    }
+                }
+            }
             ExprKind::Local(local) => return self.reads(*local, expr.span),
             // Whoever gets the address can give it a value, as `scanf` of C does.
-            ExprKind::Address(local, path) => {
+            ExprKind::Address(local, path) if self.making.is_none() => {
                 self.steps(path);
                 return self.gives(*local);
             }
@@ -204,8 +381,8 @@ impl Finder {
         for child in expr.children() {
             self.expr(child);
         }
-        if let ExprKind::Change { local, .. } = &expr.kind {
-            self.reads(*local, expr.span);
+        if let ExprKind::Change { local, path, .. } = &expr.kind {
+            self.changes(*local, path, expr.span);
         }
     }
 }

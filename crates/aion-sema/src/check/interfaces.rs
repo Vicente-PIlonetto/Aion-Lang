@@ -3,6 +3,7 @@
 
 use super::classes::DROP;
 use super::items::{Item, Signature};
+use super::objects::INIT;
 use super::results::Body;
 use super::{Checker, Module};
 use crate::hir::{self, ExprKind, FunctionId, InterfaceId, Local, LocalId, Stmt, StructId, Type};
@@ -34,6 +35,10 @@ impl<'a> Checker<'a> {
             if let Some(name) = method.types.first() {
                 self.error(name.span, "a method of an interface cannot take types");
                 is_complete = false;
+            }
+            if method.name.text == INIT {
+                let message = "an interface cannot have an `init`, as it has no objects";
+                self.error(method.name.span, message);
             }
             if method.is_unsafe {
                 self.error(
@@ -133,6 +138,7 @@ impl<'a> Checker<'a> {
                             methods.and_then(|all| all.get(wanted.name.text.as_str()).copied())
                         }
                     };
+                    let method = method.filter(|method| self.function_of(*method).takes_self());
                     if let Some(method) = method {
                         self.compare_methods(method, function, &interface.name.text);
                     } else {
@@ -299,16 +305,7 @@ impl<'a> Checker<'a> {
             branches.push((self.is_exactly(LocalId(0), id), answer(call)));
         }
         // There are no values of other types.
-        let otherwise = branches.pop().map_or_else(
-            || {
-                vec![Stmt::Loop {
-                    condition: None,
-                    step: Vec::new(),
-                    body: Vec::new(),
-                }]
-            },
-            |(_, body)| body,
-        );
+        let otherwise = branches.pop().map_or_else(never, |(_, body)| body);
         let body = choose(branches, otherwise);
         let owner = &self.interfaces[interface.0].declaration.name.text;
         hir::Function {
@@ -395,6 +392,15 @@ impl<'a> Checker<'a> {
             span,
         })
     }
+}
+
+/// What runs where nothing can lead.
+pub(super) fn never() -> Vec<Stmt> {
+    vec![Stmt::Loop {
+        condition: None,
+        step: Vec::new(),
+        body: Vec::new(),
+    }]
 }
 
 /// Runs the first of the branches whose condition is true.

@@ -310,7 +310,7 @@ impl<'a> Checker<'a> {
             self.complete_member(base);
         }
         if let Some(ty) = self.type_before(base) {
-            return self.variant_of(ty, name, Some(args), span);
+            return self.variant_of(ty, name, Some(args), span, wanted);
         }
         if let Some(called) = self.own_method(base, name, args, span, wanted) {
             return called;
