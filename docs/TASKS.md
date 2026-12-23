@@ -137,6 +137,27 @@ ADR 0048 describes it.
 - [ ] Reflection
 - [ ] Code that runs while compiling
 
+## Stabilization
+
+- [x] Large variables cannot crash a program whose stack ends
+- [x] The code of a program is kept whole on Windows
+- [x] Commands reject arguments and repeated options that they would ignore
+- [x] Errors line up under wide characters
+- [x] The extension checks files with the text of others that are not saved
+- [x] The extension runs a file in its folder without an open project
+- [ ] Coverage-guided fuzzing
+- [ ] Sanitizers in CI
+- [ ] The declarations of the runtime checked against its definitions
+- [ ] The oldest clang that works, tested
+
+## Performance
+
+- [ ] Benchmarks against C, Rust, Go and Python that anyone can repeat
+- [ ] Release builds, and builds for size
+- [ ] The runtime compiled once and kept
+- [ ] Cheaper counted references, lists, maps and strings
+- [ ] Limits in CI that notice when something gets slower
+
 ## Tools
 
 - [x] Installers that set up `PATH`

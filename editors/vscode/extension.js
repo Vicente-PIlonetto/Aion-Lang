@@ -1,6 +1,5 @@
 "use strict";
 
-const os = require("os");
 const path = require("path");
 const vscode = require("vscode");
 const {
@@ -36,7 +35,11 @@ function activate(context) {
     ),
     workspace.onDidOpenTextDocument((document) => schedule(document, 0)),
     workspace.onDidChangeTextDocument(({ document }) => {
-      schedule(document, DELAY);
+      if (isAion(document)) {
+        schedule(document, DELAY);
+        // They may import what changed.
+        importers(document).forEach((other) => schedule(other, DELAY));
+      }
       if (window.activeTextEditor && window.activeTextEditor.document === document) {
         chooseComments(document);
       }
@@ -67,6 +70,22 @@ function checkAll() {
   vscode.workspace.textDocuments.forEach((document) => schedule(document, 0));
 }
 
+/// The other open files that import something.
+function importers(document) {
+  return openFiles().filter((other) => other !== document && /\bimport\b/.test(other.getText()));
+}
+
+function openFiles() {
+  return vscode.workspace.textDocuments.filter((document) => isAion(document) && !document.isClosed);
+}
+
+/// The path and text of each file with changes that are not on the disk.
+function unsaved() {
+  return openFiles()
+    .filter((document) => document.isDirty)
+    .map((document) => [document.fileName, document.getText()]);
+}
+
 function stop(entry) {
   clearTimeout(entry.timer);
   if (entry.running) {
@@ -95,7 +114,7 @@ async function runCheck(document, key, entry) {
   }
   const text = document.getText();
   try {
-    entry.running = check(compiler, document.fileName, text);
+    entry.running = check(compiler, document.fileName, text, unsaved());
     const errors = await entry.running.result;
     const byFile = errors && (await locate(document, key, text, errors));
     // A newer check may have started, or the file may be closed.
@@ -133,6 +152,10 @@ async function locate(document, key, text, errors) {
 }
 
 async function textOf(uri) {
+  const open = openFiles().find((document) => document.uri.toString() === uri.toString());
+  if (open) {
+    return open.getText();
+  }
   try {
     return Buffer.from(await vscode.workspace.fs.readFile(uri)).toString("utf8");
   } catch {
@@ -189,6 +212,7 @@ async function provideCompletionItems(document, position, token) {
     document.getText(),
     position.line + 1,
     compilerColumn(line, position.character),
+    unsaved(),
   );
   const cancelling = token.onCancellationRequested(running.cancel);
   try {
@@ -268,8 +292,7 @@ async function runFile() {
   }
   const file = editor.document.fileName;
   const folder = vscode.workspace.getWorkspaceFolder(editor.document.uri);
-  // Without an open folder, VS Code only starts programs in the home folder.
-  const options = { cwd: folder ? path.dirname(file) : os.homedir() };
+  const options = { cwd: path.dirname(file) };
   const task = new vscode.Task(
     { type: "aion" },
     folder || vscode.TaskScope.Workspace,
@@ -278,7 +301,30 @@ async function runFile() {
     new vscode.ProcessExecution(compiler, ["run", file], options),
   );
   task.presentationOptions = { clear: true };
-  await vscode.tasks.executeTask(task);
+  if (!(await starts(task))) {
+    // Without an open folder, VS Code fails to start the first task of a window unless it is for
+    // the home folder. The next one works.
+    await starts(task);
+  }
+}
+
+/// Starts a task and tells whether its program started.
+async function starts(task) {
+  const watching = [];
+  try {
+    return await new Promise((resolve, reject) => {
+      const watch = (event, result) =>
+        watching.push(
+          event((found) => found.execution.task.name === task.name && resolve(result(found))),
+        );
+      // One that failed to start has no process.
+      watch(vscode.tasks.onDidStartTaskProcess, ({ processId }) => Boolean(processId));
+      watch(vscode.tasks.onDidEndTask, () => false);
+      vscode.tasks.executeTask(task).then(undefined, reject);
+    });
+  } finally {
+    watching.forEach((watcher) => watcher.dispose());
+  }
 }
 
 function deactivate() {

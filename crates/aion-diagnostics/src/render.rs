@@ -57,11 +57,14 @@ impl Diagnostic {
 
         // A span may run past this line; underline only what is shown.
         let shown = (self.span.end - self.span.start).min(rest.len());
-        let carets = "^".repeat(rest[..shown].chars().count().max(1));
+        let carets = "^".repeat(rest[..shown].chars().map(places).sum::<usize>().max(1));
         // Tabs are copied so the carets line up at any tab width.
         let indent: String = before
             .chars()
-            .map(|c| if c == '\t' { '\t' } else { ' ' })
+            .map(|c| match c {
+                '\t' => "\t".to_string(),
+                _ => " ".repeat(places(c)),
+            })
             .collect();
         let label = match &self.label {
             Some(label) => format!(" {label}"),
@@ -91,6 +94,52 @@ impl Diagnostic {
             out.push_str(&format!("{gutter} = help: {help}\n"));
         }
         out
+    }
+}
+
+/// How many places of a terminal a character takes. Follows the wide and combining characters
+/// of Unicode by blocks, so a rare one may be off by a place, as in the terminals themselves.
+fn places(c: char) -> usize {
+    match u32::from(c) {
+        // Accents that go over the character before, joiners and choices of how it looks.
+        0x300..=0x36F
+        | 0x483..=0x489
+        | 0x591..=0x5BD
+        | 0x610..=0x61A
+        | 0x64B..=0x65F
+        | 0x1AB0..=0x1AFF
+        | 0x1DC0..=0x1DFF
+        | 0x200B..=0x200F
+        | 0x20D0..=0x20F0
+        | 0xFE00..=0xFE0F
+        | 0xFE20..=0xFE2F
+        | 0xE0100..=0xE01EF => 0,
+        // Korean, Chinese and Japanese, full forms, and pictures.
+        0x1100..=0x115F
+        | 0x231A..=0x231B
+        | 0x23E9..=0x23EC
+        | 0x2614..=0x2615
+        | 0x26A1
+        | 0x2705
+        | 0x2728
+        | 0x274C
+        | 0x2753..=0x2755
+        | 0x2B50
+        | 0x2E80..=0x303E
+        | 0x3041..=0xA4CF
+        | 0xA960..=0xA97F
+        | 0xAC00..=0xD7A3
+        | 0xF900..=0xFAFF
+        | 0xFE30..=0xFE6F
+        | 0xFF00..=0xFF60
+        | 0xFFE0..=0xFFE6
+        | 0x1F300..=0x1F64F
+        | 0x1F680..=0x1F6FF
+        | 0x1F7E0..=0x1F7EB
+        | 0x1F900..=0x1F9FF
+        | 0x1FA70..=0x1FAFF
+        | 0x20000..=0x3FFFD => 2,
+        _ => 1,
     }
 }
 

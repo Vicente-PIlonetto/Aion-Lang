@@ -737,6 +737,35 @@ fn usage_errors_exit_with_code_2() {
             &["check", "a.aion", "b.aion"][..],
             "unexpected argument `b.aion`",
         ),
+        (&["--version", "now"][..], "unexpected argument `now`"),
+        (&["help", "build"][..], "unexpected argument `build`"),
+        (
+            &["build", "a.aion", "-o", "b", "-o", "c"][..],
+            "`-o` is there more than once",
+        ),
+        (
+            &[
+                "check",
+                "a.aion",
+                "--target",
+                "x86_64-none",
+                "--target",
+                "aarch64-none",
+            ][..],
+            "`--target` is there more than once",
+        ),
+        (
+            &["complete", "a.aion", "--at", "1:1", "--at", "1:2"][..],
+            "`--at` is there more than once",
+        ),
+        (
+            &["new", "a", "--name", "b", "--name", "c"][..],
+            "`--name` is there more than once",
+        ),
+        (
+            &["new", "a", "--level", "low", "--level", "high"][..],
+            "`--level` is there more than once",
+        ),
     ] {
         let out = aion(&dir, args);
         assert_eq!(out.status.code(), Some(2), "{args:?}");
@@ -1076,7 +1105,12 @@ fn with_files(test: &str, files: &[(&str, &str)], args: &[&str]) -> Output {
     for (name, text) in files {
         let path = dir.join(name);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(path, medium(text)).unwrap();
+        let text = if name.ends_with(".aion") {
+            medium(text)
+        } else {
+            (*text).into()
+        };
+        fs::write(path, text).unwrap();
     }
     aion(&dir, args)
 }
@@ -9098,4 +9132,223 @@ fn executables_have_only_the_parts_they_use() {
     let plain = size("plain", "println('hi')");
     let network = size("network", "import std.net\nnet.connect('localhost', 1)");
     assert!(plain + 4000 < network, "{plain} and {network}");
+}
+
+/// Windows has codes of 32 bits, and those of programs that crash are large.
+#[test]
+fn run_gives_the_whole_code_of_the_program() {
+    let out = with_files(
+        "whole_code",
+        &[
+            (
+                "leave.c",
+                "#include <stdlib.h>\nvoid leave(void) { exit(70007); }\n",
+            ),
+            (
+                "t.aion",
+                "levelDefine: low\nextern \"C\" from \"leave.c\" { fn leave(); }\nfn main() { unsafe { leave(); } }\n",
+            ),
+        ],
+        &["run", "t.aion"],
+    );
+    let code = if cfg!(windows) { 70007 } else { 70007 & 255 };
+    assert_eq!(out.status.code(), Some(code), "{}", stderr(&out));
+}
+
+#[test]
+fn a_line_of_the_longest_length_arrives() {
+    let text = "levelDefine: high
+import std.net
+import std.string
+fn give(port, extra):
+    connection = net.connect('127.0.0.1', port)
+    connection.send(string.repeat('x', 1048576 + extra) + '\\n')
+    connection.close()
+server = net.listen(0)
+for extra in range(2):
+    sending = async give(server.port(), extra)
+    connection = server.accept()
+    try: println(len(connection.read_line()))
+    except error: println(error)
+    connection.close()
+    try: await sending
+    except error: pass
+";
+    let out = with_files("longest_line", &[("t.aion", text)], &["run", "t.aion"]);
+    assert_eq!(
+        stdout(&out),
+        "1048576\na line has more than 1048576 bytes\n",
+        "{}",
+        stderr(&out)
+    );
+}
+
+/// The system keeps a program that ended until someone asks how it did.
+#[test]
+#[cfg(target_os = "linux")]
+fn programs_that_nobody_waits_for_leave_nothing_behind() {
+    let text = "levelDefine: high
+import std.process
+import std.time
+for i in range(5): process.start('true', [])
+time.sleep(0.3)
+last = process.start('true', [])
+last.wait()
+found = process.run('sh', ['-c', 'cat /proc/[0-9]*/stat 2>/dev/null | grep -c \") Z ' + str(process.id()) + ' \"'])
+println(found.output.trim())
+";
+    let out = with_files("no_zombies", &[("t.aion", text)], &["run", "t.aion"]);
+    // The last one ended after the others were looked at, but `wait` asked for it.
+    assert_eq!(stdout(&out), "0\n", "{}", stderr(&out));
+}
+
+/// A signal that arrives while a connection is being made does not mean that it is there.
+#[test]
+#[cfg(target_os = "linux")]
+fn signals_do_not_make_a_connection_look_ready() {
+    let c = r#"#include <arpa/inet.h>
+#include <fcntl.h>
+#include <signal.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <sys/time.h>
+static void ignore(int number) { (void)number; }
+/* The port of a server that has no room for more connections. */
+int full_server(void) {
+    struct sockaddr_in at = {.sin_family = AF_INET};
+    at.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    socklen_t size = sizeof at;
+    int server = socket(AF_INET, SOCK_STREAM, 0);
+    bind(server, (struct sockaddr *)&at, size);
+    listen(server, 0);
+    getsockname(server, (struct sockaddr *)&at, &size);
+    for (int i = 0; i < 4; i++) {
+        int other = socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK, 0);
+        connect(other, (struct sockaddr *)&at, size);
+    }
+    struct sigaction action;
+    memset(&action, 0, sizeof action);
+    action.sa_handler = ignore;
+    sigaction(SIGALRM, &action, NULL);
+    struct itimerval often = {{0, 20000}, {0, 20000}};
+    setitimer(ITIMER_REAL, &often, NULL);
+    return ntohs(at.sin_port);
+}
+"#;
+    let text = "levelDefine: low
+import std.net
+extern \"C\" from \"full.c\" { fn i32 full_server(); }
+fn attempt(port: i64) throws { let made: net.Connection = net.connect(\"127.0.0.1\", port, 0.3); println(made.address()); }
+fn main() {
+    var port: i64 = 0;
+    unsafe { port = full_server() as i64; }
+    try { attempt(port); } catch error { println(\"no connection\"); }
+}
+";
+    let out = with_files(
+        "signals_connect",
+        &[("full.c", c), ("t.aion", text)],
+        &["run", "t.aion"],
+    );
+    assert_eq!(stdout(&out), "no connection\n", "{}", stderr(&out));
+}
+
+/// What a function keeps in its variables can be larger than the reserve of the stack.
+#[test]
+fn functions_with_large_variables_report_a_stack_overflow() {
+    for size in [1000, 100_000, 200_000] {
+        let text = format!(
+            "levelDefine: low
+fn i64 deep(n: i64) {{
+    var room: [u8; {size}] = [0; {size}];
+    room[n % 10] = 1;
+    return deep(n + 1) + room[3] as i64;
+}}
+fn main() {{ println(deep(0)); }}
+"
+        );
+        let out = with_files(
+            &format!("large_frames_{size}"),
+            &[("t.aion", &text)],
+            &["run", "t.aion"],
+        );
+        assert_eq!(out.status.code(), Some(101), "{size}: {}", stderr(&out));
+        assert!(
+            stderr(&out).contains("panic: stack overflow in `deep`"),
+            "{size}: {}",
+            stderr(&out)
+        );
+    }
+}
+
+/// How an editor gives the files that it has open: each after a line with its size and path.
+fn open_files(files: &[(&str, &str)]) -> String {
+    let texts: Vec<_> = files
+        .iter()
+        .map(|(path, text)| format!("{} {path}\n{text}", text.len()))
+        .collect();
+    texts.concat()
+}
+
+#[test]
+fn check_sees_every_file_that_is_open_in_an_editor() {
+    let files = [
+        ("main.aion", "levelDefine: high\nimport lib\nimport a.b\n"),
+        ("lib.aion", "levelDefine: high\npublic fn old(): return 1\n"),
+        (
+            "a/b.aion",
+            "levelDefine: high\npublic fn kept(): return 2\n",
+        ),
+    ];
+    with_files("open_files", &files, &["check", "main.aion"]);
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("open_files");
+    let whole = dir.join("lib.aion");
+    let main = "import lib\nimport a.b\nimport fresh\nprintln(lib.new(), b.kept(), fresh.é())\n";
+    let args = ["check", "main.aion", "--open-files"];
+    let input = open_files(&[
+        ("main.aion", main),
+        (whole.to_str().unwrap(), "public fn new(): return 'olá'\n"),
+        // Not on the disk yet.
+        ("fresh.aion", "public fn é(): return 1\n"),
+    ]);
+    let out = aion_with_input(&dir, &args, &input);
+    assert_eq!(stderr(&out), "");
+    assert!(out.status.success());
+
+    // Errors in them are found too, at their places.
+    let input = open_files(&[
+        ("main.aion", main),
+        ("lib.aion", "public fn new(): return nope\n"),
+        ("fresh.aion", "public fn é(): return 1\n"),
+    ]);
+    let out = aion_with_input(&dir, &args, &input);
+    assert!(
+        stderr(&out).contains("unknown name `nope`\n --> lib.aion:1:25\n"),
+        "{}",
+        stderr(&out)
+    );
+
+    let input = open_files(&[
+        ("main.aion", "import lib\nprintln(lib.n)\n"),
+        ("lib.aion", "public fn newest(): return 1\n"),
+    ]);
+    let args = ["complete", "main.aion", "--open-files", "--at", "2:14"];
+    let out = aion_with_input(&dir, &args, &input);
+    assert!(
+        stdout(&out).contains("\"label\":\"newest\""),
+        "{}",
+        stderr(&out)
+    );
+
+    for input in ["", "x main.aion\n", "9 main.aion\nab", "1 main.aion\né"] {
+        let out = aion_with_input(&dir, &["check", "main.aion", "--open-files"], input);
+        assert_eq!(out.status.code(), Some(1), "{input:?}");
+        assert!(
+            stderr(&out).starts_with("error: standard input does not have the open files"),
+            "{input:?}: {}",
+            stderr(&out)
+        );
+    }
+    let out = aion(&dir, &["check", "main.aion", "--open-files", "--stdin"]);
+    assert_eq!(out.status.code(), Some(2));
 }

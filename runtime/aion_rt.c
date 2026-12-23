@@ -3005,19 +3005,50 @@ void aion_rt_io_copy_file(AionString *from, AionString *to) {
 
 static AionString *part_of(AionString *text, const char *start, const char *end);
 
-AionString *aion_rt_path_current(void) {
-    AionString *path = NULL;
 #ifdef _WIN32
-    wchar_t *name = _wgetcwd(NULL, 0);
-    char text[4 * MAX_PATH];
-    if (name != NULL && WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, name, -1, text,
-                                            sizeof text, NULL, NULL) > 0) {
+/* The text of a path of the system, which it frees. NULL if there is none. */
+static AionString *text_of_path(wchar_t *name) {
+    AionString *path = NULL;
+    int size = name == NULL ? 0
+                            : WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, name, -1, NULL, 0,
+                                                  NULL, NULL);
+    char *text = size > 0 ? malloc((size_t)size) : NULL;
+    if (text != NULL) {
+        WideCharToMultiByte(CP_UTF8, 0, name, -1, text, size, NULL, NULL);
         for (char *at = text; *at != 0; at++) {
             *at = *at == '\\' ? '/' : *at;
         }
         path = text_of(text);
     }
+    free(text);
     free(name);
+    return path;
+}
+#endif
+
+/* The whole path of one that has a root and still depends on the current folder, as `C:song.mp3`
+ * and `/song.mp3` do on Windows. */
+AionString *aion_rt_path_full(AionString *path) {
+#ifdef _WIN32
+    const char *reason = "it is not valid";
+    wchar_t *name = system_path(path, "", &reason);
+    AionString *full = text_of_path(name == NULL ? NULL : _wfullpath(NULL, name, 0));
+    free(name);
+    if (full == NULL) {
+        fail_with_file("cannot find the whole path of ", path, reason);
+        return NULL;
+    }
+    aion_rt_string_release(path);
+    return full;
+#else
+    return path;
+#endif
+}
+
+AionString *aion_rt_path_current(void) {
+    AionString *path = NULL;
+#ifdef _WIN32
+    path = text_of_path(_wgetcwd(NULL, 0));
 #else
     char *name = getcwd(NULL, 0);
     if (name != NULL && is_utf8(name, (int64_t)strlen(name))) {
@@ -3345,6 +3376,33 @@ static const char *spawn(PathCharacter **names, int64_t count, const PathCharact
 #endif
 }
 
+/* Looks whether a program ended and notes its code. The table is locked. */
+static void check_process(ProgramProcess *known) {
+    if (known->has_ended) {
+        return;
+    }
+#ifdef _WIN32
+    DWORD code = 0;
+    if (WaitForSingleObject(known->process, 0) == WAIT_OBJECT_0) {
+        GetExitCodeProcess(known->process, &code);
+        CloseHandle(known->process);
+        known->code = (int64_t)code;
+        known->has_ended = 1;
+    }
+#else
+    int status = 0;
+    pid_t found = waitpid(known->process, &status, WNOHANG);
+    if (found == known->process) {
+        known->code = WIFSIGNALED(status) ? 128 + WTERMSIG(status) : WEXITSTATUS(status);
+        known->has_ended = 1;
+    } else if (found < 0 && errno == ECHILD) {
+        /* Something else asked the system for it. */
+        known->code = 255;
+        known->has_ended = 1;
+    }
+#endif
+}
+
 int64_t aion_rt_process_begin(AionString *program, AionList *args, AionString *input,
                               AionString *folder, _Bool is_kept) {
     static int64_t next_id = 1;
@@ -3396,6 +3454,11 @@ int64_t aion_rt_process_begin(AionString *program, AionList *args, AionString *i
                 process_room = room;
             }
         }
+        /* The system keeps those that ended until someone asks for their code, and nobody may
+         * wait for them. */
+        for (size_t i = 0; i < process_count; i++) {
+            check_process(&processes[i]);
+        }
         if (reason == NULL) {
             reason = spawn(names, count, place, is_kept ? streams : NULL, &process);
         }
@@ -3425,33 +3488,6 @@ int64_t aion_rt_process_begin(AionString *program, AionList *args, AionString *i
     }
     aion_rt_string_release(program);
     return id;
-}
-
-/* Looks whether a program ended and notes its code. The table is locked. */
-static void check_process(ProgramProcess *known) {
-    if (known->has_ended) {
-        return;
-    }
-#ifdef _WIN32
-    DWORD code = 0;
-    if (WaitForSingleObject(known->process, 0) == WAIT_OBJECT_0) {
-        GetExitCodeProcess(known->process, &code);
-        CloseHandle(known->process);
-        known->code = (int64_t)code;
-        known->has_ended = 1;
-    }
-#else
-    int status = 0;
-    pid_t found = waitpid(known->process, &status, WNOHANG);
-    if (found == known->process) {
-        known->code = WIFSIGNALED(status) ? 128 + WTERMSIG(status) : WEXITSTATUS(status);
-        known->has_ended = 1;
-    } else if (found < 0 && errno == ECHILD) {
-        /* Something else asked the system for it. */
-        known->code = 255;
-        known->has_ended = 1;
-    }
-#endif
 }
 
 int64_t aion_rt_process_await_end(int64_t id) {
@@ -3690,7 +3726,8 @@ static void start_network(void) {
 #endif
 }
 
-/* Waits until a socket can be read, or written. Returns 0 when the time is over. */
+/* Waits until a socket can be read, or written. Returns 0 when the time is over, or earlier if
+ * a signal arrives. */
 static _Bool wait_for_socket(Socket socket, _Bool to_write, double seconds) {
 #ifdef _WIN32
     fd_set wanted, failed;
@@ -3702,7 +3739,8 @@ static _Bool wait_for_socket(Socket socket, _Bool to_write, double seconds) {
     return select(0, to_write ? NULL : &wanted, to_write ? &wanted : NULL, &failed, &limit) != 0;
 #else
     struct pollfd wanted = {socket, to_write ? POLLOUT : POLLIN, 0};
-    return poll(&wanted, 1, (int)ceil(seconds * 1000)) != 0;
+    int count = poll(&wanted, 1, (int)ceil(seconds * 1000));
+    return count > 0 || (count < 0 && errno != EINTR);
 #endif
 }
 
@@ -4113,7 +4151,8 @@ static AionString *receive_text(int64_t id, _Bool is_line, int64_t most) {
             has_ended = 1;
         }
         known->start += count;
-        if ((int64_t)count > most - text->length) {
+        /* The end of a line is not part of it. */
+        if ((int64_t)count - (is_line && has_ended) > most - text->length) {
             reason = is_line ? "a line has more than 1048576 bytes"
                              : "the other side sent more than `read_all` takes";
             break;

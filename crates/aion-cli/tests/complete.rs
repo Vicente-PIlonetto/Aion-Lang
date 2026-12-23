@@ -373,7 +373,11 @@ fn survives_every_place_of_the_examples() {
             for column in (1..=line.chars().count() + 1).step_by(5) {
                 let start: String = line.chars().take(column - 1).collect();
                 for text in [text.clone(), format!("{until}{start}")] {
-                    aion_driver::complete(&path, Some(text), index + 1, column).unwrap();
+                    {
+                        let mut open = aion_driver::OpenFiles::default();
+                        open.add(&path, text);
+                        aion_driver::complete(&path, &open, index + 1, column).unwrap()
+                    };
                     places += 1;
                 }
             }

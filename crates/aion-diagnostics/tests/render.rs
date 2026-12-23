@@ -64,3 +64,25 @@ fn control_characters_in_source_never_reach_the_terminal() {
         "{text:?}"
     );
 }
+
+#[test]
+fn the_underline_lines_up_after_wide_and_combining_characters() {
+    // Each of these takes two places in a terminal, except for the accent, which takes none.
+    for (before, places) in [
+        ("日本", 4),
+        ("🦅", 2),
+        ("한", 2),
+        ("e\u{301}", 1),
+        ("é", 1),
+        ("Ａ", 2),
+    ] {
+        let source = SourceFile::new("a.aion", format!("{before}x"));
+        let start = before.len();
+        let text = Diagnostic::error(Span::new(start, start + 1), "bad").render(&source);
+        let line = format!("\n  | {}^\n", " ".repeat(places));
+        assert!(text.ends_with(&line), "{before}: {text}");
+    }
+    let source = SourceFile::new("a.aion", "日本");
+    let text = Diagnostic::error(Span::new(0, 6), "bad").render(&source);
+    assert!(text.ends_with("  | ^^^^\n"), "{text}");
+}

@@ -11,6 +11,7 @@
 - `std.net`, with connections and servers over TCP.
 - `std.io` creates, renames, copies and deletes folders and files, and lists all that is in a folder with `walk`.
 - `env.get` and `env.has` read variables of the system.
+- `aion check` and `aion complete` take every file that an editor has open with `--open-files`.
 - Threads: `task = async load(path)` runs a call in another thread, and `await task` gives its result or its
   error. Threads get copies of what they are given. `Shared(0)` holds a value that `lock n in total` gives to one
   thread at a time, and `Channel[int]()` takes values from one thread to another. The compiler rejects a thread
@@ -194,6 +195,12 @@
 
 ### Fixed
 
+- A function with large variables reports a stack overflow and no longer crashes.
+- `aion run` gives the whole code of a program on Windows.
+- `aion --version`, `aion help` and repeated options reject what they used to ignore.
+- Errors line up under text with wide characters, such as Japanese or emoji.
+- The VS Code extension sees changes in imported files that are not saved, and runs a file in its folder even
+  without an open project.
 - The message of a panic or an unhandled error could be missing on Windows when it went to a file or another
   program.
 - Programs show accents and other letters correctly on a Windows console.

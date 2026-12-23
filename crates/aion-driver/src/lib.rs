@@ -16,6 +16,7 @@ pub use aion_diagnostics::json_string;
 pub use aion_sema::Completion;
 pub use complete::complete;
 pub use link::Kind;
+pub use load::OpenFiles;
 
 /// Why a command failed, ready to show to the user.
 #[derive(Debug)]
@@ -48,8 +49,7 @@ impl Problem {
 /// How to check a file.
 #[derive(Debug, Default)]
 pub struct CheckOptions {
-    /// The text to check instead of what the file holds.
-    pub text: Option<String>,
+    pub open: OpenFiles,
     /// Whether the file is not a program of its own, so it needs no `main`.
     pub is_module: bool,
     /// The processor, if there is no operating system. Then it needs no `main` either.
@@ -58,7 +58,7 @@ pub struct CheckOptions {
 
 /// Reports whether a file and those it imports are valid.
 pub fn check(input: &Path, options: CheckOptions) -> Result<(), Error> {
-    let load::Loaded { sources, modules } = load::load(input, options.text)?;
+    let load::Loaded { sources, modules } = load::load(input, &options.open)?;
     let result = if let Some(target) = options.target {
         let kind = Kind::Bare(target);
         return check_modules(&modules, &sources, kind).map(|_| ());
@@ -144,7 +144,7 @@ fn front_end(
     input: &Path,
     kind: Kind,
 ) -> Result<(Vec<SourceFile>, Vec<Module>, hir::Program), Error> {
-    let load::Loaded { sources, modules } = load::load(input, None)?;
+    let load::Loaded { sources, modules } = load::load(input, &OpenFiles::default())?;
     let program = check_modules(&modules, &sources, kind)?;
     Ok((sources, modules, program))
 }

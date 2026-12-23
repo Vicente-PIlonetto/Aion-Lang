@@ -346,6 +346,14 @@ fn define(module: &mut Module, index: usize) -> String {
     }
     // Variables live in stack slots, which LLVM turns into registers when it
     // optimizes. All are reserved on entry, so none is reserved repeatedly.
+    let mut frame = 0;
+    for local in function
+        .locals
+        .iter()
+        .filter(|local| local.global.is_none())
+    {
+        frame += most_bytes(body.module.program, local.ty);
+    }
     for (index, local) in function.locals.iter().enumerate() {
         body.line(&match local.global {
             Some(global) => {
@@ -384,6 +392,12 @@ fn define(module: &mut Module, index: usize) -> String {
         // Type checking guarantees that only `void` functions end this way.
         body.leave(None);
     }
+    // Once the slots are reserved, there may be no room left even for the panic.
+    let early = if frame + body.room > LARGE_FRAME {
+        body.check_room(function, frame + body.room)
+    } else {
+        String::new()
+    };
     let section = match &function.section {
         Some(name) => format!(" section \"{}\"", escape(name.as_bytes())),
         None => String::new(),
@@ -394,7 +408,7 @@ fn define(module: &mut Module, index: usize) -> String {
         c_result(function.result)
     };
     format!(
-        "\ndefine {}{result} {}({}){}{section} {{\nentry:\n{}{}}}\n",
+        "\ndefine {}{result} {}({}){}{section} {{\nentry:\n{early}{}{}}}\n",
         // Windows only shows what is marked, and the rest of a library is hidden elsewhere.
         if function.is_exported
             && cfg!(windows)
@@ -495,6 +509,26 @@ fn define_text(module: &mut Module, id: StructId) -> String {
         body.slots,
         body.code
     )
+}
+
+/// How many bytes a value takes in a stack slot, or a few more.
+fn most_bytes(program: &Program, ty: Type) -> u64 {
+    match ty {
+        Type::Array(ArrayId(id)) => {
+            let (element, count) = program.arrays[id];
+            let size = match element {
+                Type::Int(int) => u64::from(int.bits / 8),
+                _ => most_bytes(program, element),
+            };
+            size.saturating_mul(count).saturating_add(16)
+        }
+        Type::Struct(id) => program.structs[id.0]
+            .fields
+            .iter()
+            .map(|field| most_bytes(program, *field))
+            .fold(16, u64::saturating_add),
+        _ => 16,
+    }
 }
 
 /// Emits what the runtime has to know about the elements of a type of list, as its
@@ -776,6 +810,10 @@ fn map_id(ty: Type) -> MapId {
 /// The types of two numbers of 128 bits, as `halves` gives them.
 const HALVES: &str = "i64, i64, i64, i64";
 
+/// Functions with larger frames look for room before they reserve it. Others look afterwards,
+/// which the reserve of the stack leaves room for.
+const LARGE_FRAME: u64 = 32 << 10;
+
 const OUT_OF_RANGE: &str = "index out of range";
 
 fn index_type(index: &Index) -> IntType {
@@ -960,6 +998,8 @@ struct Body<'m, 'a> {
     cleanups: Vec<Cleanup>,
     /// More stack slots, to reserve on entry.
     slots: String,
+    /// At most how many bytes those of `slots` that can be large take.
+    room: u64,
     /// Values with references that exist now but are not stored or passed on yet.
     waiting: Vec<(String, Type)>,
     /// The index of the function.
@@ -1173,6 +1213,7 @@ impl<'m, 'a> Body<'m, 'a> {
             tries: Vec::new(),
             cleanups: Vec::new(),
             slots: String::new(),
+            room: 0,
             waiting: Vec::new(),
             function: 0,
             file: 0,
@@ -1784,6 +1825,7 @@ impl<'m, 'a> Body<'m, 'a> {
     /// Reserves memory for a value on entry, since a loop would reserve it again each time.
     fn room_for(&mut self, ty: Type) -> String {
         let slot = format!("%{}", self.label("room"));
+        self.room += most_bytes(self.module.program, ty);
         let _ = writeln!(self.slots, "  {slot} = alloca {}", llvm_type(ty));
         slot
     }
@@ -2032,6 +2074,7 @@ impl<'m, 'a> Body<'m, 'a> {
     /// Puts a key in memory for the runtime.
     fn key_slot(&mut self, ty: Type, key: &str) -> String {
         let slot = format!("%{}", self.label("key"));
+        self.room += most_bytes(self.module.program, ty);
         let ty = llvm_type(ty);
         // Reserved on entry, since a loop would reserve it again each time. The runtime
         // reads all bytes of a key.
@@ -3279,6 +3322,10 @@ impl<'m, 'a> Body<'m, 'a> {
         let types: Vec<_> = args.iter().map(|arg| llvm_type(arg.ty)).collect();
         let whole = format!("{{ {} }}", types.join(", "));
         let room = format!("%{}", self.label("arguments"));
+        self.room += args
+            .iter()
+            .map(|arg| most_bytes(program, arg.ty))
+            .sum::<u64>();
         let _ = writeln!(self.slots, "  {room} = alloca {whole}");
         let count = self.waiting.len();
         let mut values = Vec::new();
@@ -4029,6 +4076,31 @@ impl<'m, 'a> Body<'m, 'a> {
         let is_over = self.is_stack_over();
         let reason = format!("stack overflow in `{}`", function.name);
         self.panic_if(&is_over, &reason, function.name_span);
+    }
+
+    /// The start of a function whose frame takes this much: a check that comes before the frame.
+    fn check_room(&mut self, function: &Function, frame: u64) -> String {
+        let message = format!(
+            "stack overflow in `{}`{}",
+            function.name,
+            self.place_text(function.name_span)
+        );
+        let code = std::mem::take(&mut self.code);
+        self.module
+            .intrinsics
+            .insert("declare ptr @llvm.stacksave.p0()\n".to_string());
+        let here = self.assign("call ptr @llvm.stacksave.p0()");
+        let here = self.assign(&format!("ptrtoint ptr {here} to i64"));
+        let limit = self.assign("load ptr, ptr @aion_rt_stack_limit");
+        let limit = self.assign(&format!("ptrtoint ptr {limit} to i64"));
+        let left = self.assign(&format!("sub i64 {here}, {limit}"));
+        let is_over = self.assign(&format!("icmp slt i64 {left}, {frame}"));
+        let (over, ok) = (self.label("over"), self.label("frame"));
+        self.line(&format!("br i1 {is_over}, label %{over}, label %{ok}"));
+        self.start_block(over);
+        self.panic(&message);
+        self.start_block(ok);
+        std::mem::replace(&mut self.code, code)
     }
 
     /// Where something is, as the end of a message.

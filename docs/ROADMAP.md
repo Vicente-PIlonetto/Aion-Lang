@@ -15,8 +15,10 @@ No version has been released yet: 0.1.0-dev has all of what is marked as done be
 | 0.4 | Memory and C | Done |
 | 0.5 | Systems | Done |
 | 0.6 | Objects | Done |
-| **0.7** | Runtime | **Next** |
-| 0.8 | Library | Planned |
+| 0.7 | Runtime | Done |
+| 0.8 | Library | Time, folders, processes and networks are done. Reflection waits |
+| **Now** | Stabilization | **In progress** |
+| Next | Performance | Planned |
 | 0.9 | Ecosystem | Planned |
 | **First stable** | Stable | Named after its year, as in 27.0 |
 
@@ -45,14 +47,27 @@ objects, 0.5 for memory and 0.6 for systems.
 
 ## What comes, in order
 
-### Left from 0.1
+### Stabilization
 
-- Continuous fuzzing.
+Before the language grows again, what it has must be reliable: known defects fixed, tests of the runtime under
+sanitizers, continuous fuzzing, and documents that agree with the code. [Tasks](TASKS.md) lists the parts.
+
+### Performance
+
+Speed that is measured. Benchmarks compare the same programs in AION, C, Rust, Go and Python, and Zig where it is
+installed, and record the computer, the system and the versions. Then, in the order that the measurements suggest:
+
+- Debug and release builds, and builds for size.
+- Less work for counted references, copies on write, lists and maps, and faster allocation.
+- The runtime compiled once and kept, so that small changes build quickly.
+- Later, optimization across files (LTO) and by profile (PGO).
+
+Checks of overflow, indexes and `null` stay in every build.
 
 ### 0.8 Library
 
-- Time, random numbers, folders, processes and networks: done.
 - Reflection, and code that runs while compiling.
+- Encrypted connections.
 
 ### 0.9 Ecosystem
 
@@ -60,7 +75,7 @@ objects, 0.5 for memory and 0.6 for systems.
   made with Inno Setup.
 - Packages, and a build system that also builds the C and Rust code of a project.
 - A language server, a formatter and a test runner.
-- Optimized builds, and information for debuggers.
+- Information for debuggers.
 
 ### After the first stable version
 
@@ -99,7 +114,7 @@ It comes when it is solid, not on a date. Besides the versions before it:
 AION should work alongside existing languages in one project, not replace them. C and Rust come
 before the first stable version, which does not wait for any other. The rest follow after it: C++, Swift, Fortran,
 assembly, Go, C#, Python, Java, Kotlin, JavaScript, TypeScript and WebAssembly.
-[ADR 0014](architecture/adr/0014-interoperability.md) has the plan. None of it works yet.
+[ADR 0014](architecture/adr/0014-interoperability.md) has the plan. Calls to and from C work today, as do those to Rust libraries with the C ABI. The rest is planned.
 
 ## Platforms
 

@@ -80,7 +80,7 @@ reports several mistakes in one go and suggests a fix when it knows one.
   </picture>
 </p>
 
-Integer overflow, division by zero, endless recursion and conversions that do not fit
+Integer overflow, dividing an integer by zero, endless recursion and conversions that do not fit
 stop the program with a location too, instead of giving a wrong result.
 
 ## What works today

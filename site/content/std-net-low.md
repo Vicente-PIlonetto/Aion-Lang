@@ -4,7 +4,7 @@ Connects programs with TCP, on the same computer or over a network. Import it wi
 
 | Function | Gives | |
 | --- | --- | --- |
-| `net.connect(host, port)` | `Connection` | Connects to a program that listens. `seconds`, how long to try, can follow and is 30 |
+| `net.connect(host, port)` | `Connection` | Connects to a program that listens. `seconds`, how long to try, can follow and is 30. The system may take longer to find the address of a name |
 | `net.listen(port)` | `Server` | Lets others connect. `host` can follow and is `127.0.0.1` |
 
 | Of a `Connection` | Gives | |

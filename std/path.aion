@@ -13,6 +13,9 @@ fn bool has_disks();
 
 fn string current() throws;
 
+// The whole path of one that has a root but is not absolute, as `C:song.mp3`.
+fn string full(path: string) throws;
+
 // How many bytes at the start are the root: `/`, or on Windows also `C:`, `C:/` and `//`.
 fn i64 root_length(path: string);
 
@@ -71,5 +74,6 @@ public fn string join(first: string, second: string) {
 
 // The path from the root, which starts at the current folder unless it is absolute.
 public fn string absolute(path: string) throws {
-    return path if is_absolute(path) else join(current(), path);
+    if is_absolute(path) { return path; }
+    return full(path) if root_length(path) > 0 else join(current(), path);
 }

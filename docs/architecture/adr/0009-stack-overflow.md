@@ -20,7 +20,7 @@ separate code for each operating system.
   stack is also left unused, since arguments and environment variables may take it.
 - An unlimited stack counts as 1 GiB.
 - The limit is one global variable, and each thread has its own (ADR 0047).
-- The check runs once the frame exists, so a function whose variables take more than the
-  reserve may still crash instead of panicking when little stack is left.
+- The check runs once the frame exists. A function whose variables may take more than 32 KiB looks for
+  room before it reserves any, as there may be none left even for the panic.
 - Windows 8 is the oldest version the runtime can support.
 - C code called from AION is not checked.

@@ -40,6 +40,9 @@ ASSETS = ROOT / "site" / "assets"
 OUT = ROOT / "build" / "site"
 AION = ROOT / "target" / "debug" / "aion"
 REPOSITORY = "https://github.com/Vicente-PIlonetto/Aion-Lang"
+# The pages that are documents of the project, whose links start from their folders.
+DOCUMENTS = {"roadmap": "docs/ROADMAP.md", "changelog": "CHANGELOG.md",
+             "branding": "assets/branding/BRANDING.md"}
 ADRS = sorted((ROOT / "docs/architecture/adr").glob("*.md"))
 
 # The pages in reading order. Titles come from the files.
@@ -302,9 +305,11 @@ def link_target(target):
             return f"{stem}.html" + (f"#{anchor}" if anchor else "")
         if stem.lower() in PAGES:
             return f"{stem.lower()}.html"
-    if not (ROOT / name).exists():
+    page = CURRENT[-1] if CURRENT else ""
+    file = (ROOT / DOCUMENTS.get(page, "README.md")).parent.joinpath(name).resolve()
+    if not file.is_relative_to(ROOT) or not file.exists():
         raise Failure(f"broken link: {target}")
-    return f"{REPOSITORY}/blob/main/{name}"
+    return f"{REPOSITORY}/{'tree' if file.is_dir() else 'blob'}/main/{file.relative_to(ROOT).as_posix()}"
 
 
 def inline(text):
@@ -460,8 +465,8 @@ def sources():
             pages[name] = (grammar_page(), "docs/grammar/aion.ebnf")
         elif name == "decisions":
             pages[name] = (decisions_page(), None)
-        elif name in ("roadmap", "changelog", "branding"):
-            file = f"{name.upper()}.md"
+        elif name in DOCUMENTS:
+            file = DOCUMENTS[name]
             pages[name] = ((ROOT / file).read_text(encoding="utf-8"), file)
         else:
             pages[name] = (path.read_text(encoding="utf-8"), f"site/content/{name}.md")
