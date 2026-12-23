@@ -1,6 +1,6 @@
 # Syntax of the low level
 
-For code where the type of every value matters, such as systems code. It is close to Rust and C, and the same as the [medium](syntax-medium.md) level except that every variable has its type written, and that numbers name their size and convert as in Rust. Pointers and manual memory are planned for it and do not exist yet.
+For code where the type of every value matters, such as systems code. It is close to Rust and C, and the same as the [medium](syntax-medium.md) level except that every variable has its type written, and that numbers name their size and convert as in Rust. It also has what the other levels do not: [pointers](pointers.md), [arrays and views](arrays.md), [functions of C](c-and-rust.md) and [programs without an operating system](kernels.md).
 
 ## A whole program
 
@@ -174,6 +174,36 @@ fn Point add(a: Point, b: Point) {
 ```
 
 Fields can also go on one line, with commas between them: `struct Point { x: i32, y: i32 }`.
+
+## Classes, interfaces and types in brackets
+
+```aion
+levelDefine: low
+
+interface Shape { fn f64 area(self) }
+
+class Square(Shape) {
+    private side: f64
+    fn init(self, side: f64) { self.side = side }
+    fn f64 area(self) { return self.side * self.side }
+    fn void grow(self, by: f64) { self.side += by }
+}
+
+fn T first[T](items: list[T]) { return items[0] }
+
+fn main() {
+    let square: Square = Square(2)
+    square.grow(1)
+    let sizes: list[i32] = [4, 5]
+    println("{square.area()} {first(sizes)}")
+}
+```
+
+```output
+9.0 4
+```
+
+[Classes](classes.md), [Extend a class](inheritance.md), [Interfaces](interfaces.md) and [Types that take types](generics.md) explain them.
 
 ## Lists
 

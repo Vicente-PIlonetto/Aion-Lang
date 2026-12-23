@@ -364,6 +364,76 @@ from Point(x: 0, y: 0)
 
 An [enum](enums.md) is written as its variant, as in `Circle(radius: 2.0)`.
 
-## Not there yet
+## Methods
 
-Structs cannot have methods.
+A function inside a struct that takes `self` is a method. It is called on a value, after a dot:
+
+<!-- high -->
+
+```aion
+struct Box:
+    width: float
+    height: float
+    fn area(self): return self.width * self.height
+    fn is_larger(self, other: Box): return self.area() > other.area()
+
+a = Box(width: 2, height: 3)
+b = Box(width: 4, height: 1)
+println(a.area(), a.is_larger(b))
+```
+
+```output
+6.0 true
+```
+
+<!-- medium -->
+
+```aion
+levelDefine: medium
+
+struct Box {
+    width: float
+    height: float
+    fn float area(self) { return self.width * self.height }
+    fn bool is_larger(self, other: Box) { return self.area() > other.area() }
+}
+
+fn main() {
+    let a = Box(width: 2, height: 3)
+    let b = Box(width: 4, height: 1)
+    println("{a.area()} {a.is_larger(b)}")
+}
+```
+
+```output
+6.0 true
+```
+
+<!-- low -->
+
+```aion
+levelDefine: low
+
+struct Box {
+    width: f64
+    height: f64
+    fn f64 area(self) { return self.width * self.height }
+    fn bool is_larger(self, other: Box) { return self.area() > other.area() }
+}
+
+fn main() {
+    let a: Box = Box(width: 2, height: 3)
+    let b: Box = Box(width: 4, height: 1)
+    println("{a.area()} {a.is_larger(b)}")
+}
+```
+
+```output
+6.0 true
+```
+
+<!-- all -->
+
+Since structs are copied, a method cannot change the value it is called on. For things that change, use a [class](classes.md).
+
+[Enums](enums.md) can have methods too.

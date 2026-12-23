@@ -67,6 +67,8 @@
 - High-level files take more of what Python has: `range(10)`, `range(2, 5)` and `range(10, 0, -1)`
   in a `for`, `str(x)`, text in single quotes, and the functions of `std.string` as methods, as in
   `name.upper()` and `", ".join(items)`, without an import.
+- Lessons on the site about tuples, classes, interfaces, types that take types and `any`, for each level, and
+  activities about objects.
 - Activities on the site, under Learn, with questions that the page checks, hints and solutions.
 - More programs in `examples`, for each level. The site shows them all, and runs them when it is
   built.

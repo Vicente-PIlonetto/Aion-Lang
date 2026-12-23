@@ -838,6 +838,67 @@ fn i32 sum(tree: Tree) {
 
 <!-- all -->
 
+## Lists from other values
+
+A list can be made from another one in a single line. The `if` at the end is optional:
+
+<!-- high -->
+
+```aion
+numbers = [1, 2, 3, 4, 5, 6]
+squares = [n * n for n in numbers]
+even = [n for n in numbers if n % 2 == 0]
+println(squares)
+println(even)
+```
+
+```output
+[1, 4, 9, 16, 25, 36]
+[2, 4, 6]
+```
+
+<!-- medium -->
+
+```aion
+levelDefine: medium
+
+fn main() {
+    let numbers = [1, 2, 3, 4, 5, 6]
+    let squares = [n * n for n in numbers]
+    let even = [n for n in numbers if n % 2 == 0]
+    println(squares)
+    println(even)
+}
+```
+
+```output
+[1, 4, 9, 16, 25, 36]
+[2, 4, 6]
+```
+
+<!-- low -->
+
+```aion
+levelDefine: low
+
+fn main() {
+    let numbers: list[i32] = [1, 2, 3, 4, 5, 6]
+    let squares: list[i32] = [n * n for n in numbers]
+    let even: list[i32] = [n for n in numbers if n % 2 == 0]
+    println(squares)
+    println(even)
+}
+```
+
+```output
+[1, 4, 9, 16, 25, 36]
+[2, 4, 6]
+```
+
+<!-- all -->
+
+A [map](maps.md) can be made in the same way: `{n: n * n for n in numbers}`.
+
 ## Not there yet
 
-Lists of structs or enums cannot be sorted.
+Lists of structs, enums or objects cannot be sorted. Lists of [tuples](tuples.md) can.

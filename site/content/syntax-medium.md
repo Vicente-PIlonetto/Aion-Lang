@@ -125,6 +125,36 @@ fn Point add(a: Point, b: Point) {
 
 Fields can also go on one line, with commas between them: `struct Point { x: int, y: int }`.
 
+## Classes, interfaces and types in brackets
+
+```aion
+levelDefine: medium
+import std.string
+
+interface Shape { fn float area(self) }
+
+class Square(Shape) {
+    private side: float
+    fn init(self, side: float) { self.side = side }
+    fn float area(self) { return self.side * self.side }
+    fn void grow(self, by: float) { self.side += by }
+}
+
+fn T first[T](items: list[T]) { return items[0] }
+
+fn main() {
+    let square = Square(2)
+    square.grow(1)
+    println("{square.area()} {first(["a", "b"])}")
+}
+```
+
+```output
+9.0 a
+```
+
+[Classes](classes.md), [Extend a class](inheritance.md), [Interfaces](interfaces.md) and [Types that take types](generics.md) explain them.
+
 ## Lists
 
 ```aion

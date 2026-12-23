@@ -45,18 +45,20 @@ ADRS = sorted((ROOT / "docs/architecture/adr").glob("*.md"))
 # The pages in reading order. Titles come from the files.
 LEVELS = ["high", "medium", "low"]
 LESSONS = ["first-program", "variables", "numbers", "strings", "functions", "control-flow",
-           "lists", "maps", "structs", "enums", "modules", "errors"]
+           "lists", "maps", "tuples", "structs", "enums", "classes", "inheritance", "interfaces",
+           "generics", "any", "modules", "errors"]
 DOCS = [
     ("Start here", ["install", "levels"]),
     ("Reference", ["command-line", "grammar"]),
     ("The project", ["name", "branding", "roadmap", "changelog", "decisions"]),
 ]
+# Activities, and programs to read.
+PRACTICE = ["practice-basics", "practice-data", "practice-objects"]
 # Files that hold a page for each level, with markers for what is not in all.
-BY_LEVEL = [*LESSONS, "libraries", "practice-basics", "practice-data", "examples"]
+BY_LEVEL = [*LESSONS, "libraries", *PRACTICE, "examples"]
 # Lessons about what the other levels do not have.
 LOW_LESSONS = ["pointers", "arrays", "c-and-rust", "kernels"]
-# Activities, and programs to read.
-PRACTICE = ["practice-basics", "practice-data"]
+# Activities for this level alone.
 LOW_PRACTICE = ["practice-memory"]
 ONLY_LOW = LOW_LESSONS + LOW_PRACTICE
 LIBRARIES = ["std-env", "std-io", "std-string"]

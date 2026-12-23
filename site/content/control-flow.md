@@ -78,6 +78,56 @@ Combine conditions with `&&`, `||` and `!`. `&&` and `||` skip the right side wh
 
 <!-- all -->
 
+## Choose a value
+
+An `if` can also give a value, in one line:
+
+<!-- high -->
+
+```aion
+age = 15
+price = 5 if age < 18 else 10
+println(price)
+```
+
+```output
+5
+```
+
+<!-- medium -->
+
+```aion
+levelDefine: medium
+
+fn main() {
+    let age = 15
+    let price = 5 if age < 18 else 10
+    println(price)
+}
+```
+
+```output
+5
+```
+
+<!-- low -->
+
+```aion
+levelDefine: low
+
+fn main() {
+    let age: i32 = 15
+    let price: i32 = 5 if age < 18 else 10
+    println(price)
+}
+```
+
+```output
+5
+```
+
+<!-- all -->
+
 ## Count with for
 
 `for` runs its block once for each whole number of a range:
@@ -147,9 +197,134 @@ included: 2
 
 <!-- all -->
 
-`0..3` leaves out the end and `1..=2` includes it. If the start is past the end, the block does not run. To count down or in steps, use `while`.
+`0..3` leaves out the end and `1..=2` includes it. If the start is past the end, the block does not run. 
+<!-- high -->
 
-`for` also goes through the elements of a [list](lists.md) and the keys of a [map](maps.md).
+`range` is there too, as in Python, and can take steps or go down:
+
+```aion
+for i in range(10, 0, -4): println(i)
+```
+
+```output
+10
+6
+2
+```
+
+<!-- medium low -->
+
+To count in steps or down, use the `for` of C. It has a start, a condition and what happens after each round:
+
+<!-- medium -->
+
+```aion
+levelDefine: medium
+
+fn main() {
+    for var i = 10; i > 0; i -= 4 {
+        println(i)
+    }
+}
+```
+
+```output
+10
+6
+2
+```
+
+<!-- low -->
+
+```aion
+levelDefine: low
+
+fn main() {
+    for i: i32 = 10; i > 0; i -= 4 {
+        println(i)
+    }
+}
+```
+
+```output
+10
+6
+2
+```
+
+<!-- all -->
+
+## Go through values
+
+`for` also goes through the elements of a [list](lists.md), the letters of a [string](strings.md) and the keys of a [map](maps.md). Two names also give the position of an element, or the value of a key:
+
+<!-- high -->
+
+```aion
+for index, name in enumerate(["Ana", "Leo"]):
+    println("{index}: {name}")
+
+ages = {"Ana": 30, "Leo": 25}
+for name, age in ages.items():
+    println("{name} is {age}")
+```
+
+```output
+0: Ana
+1: Leo
+Ana is 30
+Leo is 25
+```
+
+<!-- medium -->
+
+```aion
+levelDefine: medium
+import std.string
+
+fn main() {
+    for index, name in ["Ana", "Leo"] {
+        println("{index}: {name}")
+    }
+    let ages = {"Ana": 30, "Leo": 25}
+    for name, age in ages {
+        println("{name} is {age}")
+    }
+}
+```
+
+```output
+0: Ana
+1: Leo
+Ana is 30
+Leo is 25
+```
+
+<!-- low -->
+
+```aion
+levelDefine: low
+
+fn main() {
+    let sizes: list[i32] = [20, 35]
+    for index, size in sizes {
+        println("{index}: {size}")
+    }
+    let squares: map[i32, i32] = {2: 4, 3: 9}
+    for number, square in squares {
+        println("{number} times itself is {square}")
+    }
+}
+```
+
+```output
+0: 20
+1: 35
+2 times itself is 4
+3 times itself is 9
+```
+
+<!-- all -->
 
 ## Repeat with while
 

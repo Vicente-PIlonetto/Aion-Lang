@@ -554,4 +554,4 @@ Sorry: the list is empty
 
 <!-- all -->
 
-For larger programs, read the [examples](examples.md) and change them.
+Go on with [objects](practice-objects.md), or read the [examples](examples.md) and change them.
