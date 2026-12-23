@@ -80,7 +80,7 @@ Shape(width: 20.0, height: 30.0)
 | `"libshapes.so"`, `"libshapes.dylib"` | A shared library |
 | `"m"`, `"sqlite3"` | A library installed in the system |
 
-Paths start from the folder of the AION file.
+Paths start from the folder of the AION file. A project can also list its C files [in `aion.toml`](packages.md#c-of-a-project), and then `from` is not needed.
 
 ## Types
 
@@ -175,7 +175,7 @@ extern "C" from "shapes/target/release/libshapes.a" {
 }
 ```
 
-On Windows, Rust names the file `shapes.lib`, and AION finds it by the same name. AION does not run Cargo, so build the library again after changing it.
+On Windows, Rust names the file `shapes.lib`, and AION finds it by the same name. A single file does not run Cargo, so build the library again after changing it. In a project, [AION runs Cargo](packages.md#rust-of-a-project) for you.
 
 ## Use it from other levels
 

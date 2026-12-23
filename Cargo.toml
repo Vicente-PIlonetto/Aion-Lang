@@ -25,3 +25,4 @@ aion-sema = { path = "crates/aion-sema" }
 aion-codegen = { path = "crates/aion-codegen" }
 aion-driver = { path = "crates/aion-driver" }
 aion-server = { path = "crates/aion-server" }
+aion-packages = { path = "crates/aion-packages" }

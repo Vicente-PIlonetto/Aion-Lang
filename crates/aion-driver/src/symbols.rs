@@ -7,7 +7,7 @@ use aion_diagnostics::{SourceFile, Span};
 use aion_sema::Use;
 
 use crate::load::{self, LIBRARY};
-use crate::{Error, OpenFiles};
+use crate::{Error, Imports, OpenFiles};
 
 /// The names of a program that may have errors.
 pub struct Symbols {
@@ -42,10 +42,10 @@ pub struct Symbol {
     pub parts: Vec<Symbol>,
 }
 
-/// Finds what the names of a program mean. Imports start from `root`, or else from its folder.
-pub fn symbols(input: &Path, root: Option<&Path>, open: &OpenFiles) -> Result<Symbols, Error> {
+/// Finds what the names of a program mean.
+pub fn symbols(input: &Path, imports: &Imports, open: &OpenFiles) -> Result<Symbols, Error> {
     let text = open.read_main(input)?;
-    let (_, load::Loaded { sources, modules }) = load::load_partly(input, root, text, open);
+    let (_, load::Loaded { sources, modules }) = load::load_partly(input, imports, text, open);
     let is_library = |name: &str| LIBRARY.iter().any(|(known, _)| *known == name);
     let is_library: Vec<_> = modules.iter().map(|m| is_library(&m.name)).collect();
     let mut uses = aion_sema::uses(&modules);

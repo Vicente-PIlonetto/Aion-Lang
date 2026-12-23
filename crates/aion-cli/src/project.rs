@@ -1,24 +1,34 @@
-//! Projects: a folder with an `aion.toml`, which names the main file.
+//! The commands for projects, which are folders with an `aion.toml`.
 
+use std::collections::HashMap;
 use std::fs;
 use std::io::{ErrorKind, Write};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
 
-const FILE: &str = "aion.toml";
-const MAIN: &str = "src/main.aion";
+use aion_driver::{Error, Imports, Kind, Parts, Profile};
+use aion_packages::{Addition, FILE, MAIN, Mode, Project, Resolved, check_name, resolve};
+
+const LIB: &str = "src/lib.aion";
 
 const HIGH: &str = "println(\"Hello, AION!\")\n";
-const BRACES: &str = "\nfn main() {\n    println(\"Hello, AION!\")\n}\n";
+const HIGH_LIBRARY: &str = "\
+public fn add(a: int, b: int) -> int:
+    return a + b
 
-#[derive(Debug, PartialEq)]
-pub struct Project {
-    pub name: String,
-    pub main: PathBuf,
-    /// The folder of the project. Empty if it is the current one, so that messages show
-    /// short paths.
-    pub root: PathBuf,
+fn test_add():
+    assert(add(1, 2) == 3)
+";
+const BRACES_LIBRARY: &str = "
+public fn i64 add(a: i64, b: i64) {
+    return a + b;
 }
+
+fn test_add() {
+    assert(add(1, 2) == 3);
+}
+";
+const BRACES: &str = "\nfn main() {\n    println(\"Hello, AION!\")\n}\n";
 
 /// What `aion init` and `aion new` were asked for.
 pub struct Plan {
@@ -27,32 +37,117 @@ pub struct Plan {
     pub is_new: bool,
     pub name: Option<String>,
     pub level: String,
+    /// Whether it is for other projects to import.
+    pub is_library: bool,
     pub uses_git: bool,
 }
 
-impl Project {
-    /// The folder with the main file, from which imports start.
-    pub fn source(&self) -> &Path {
-        self.main.parent().unwrap_or(Path::new(""))
-    }
+/// The project that a file belongs to, as one of its source files or tests.
+fn project_of(file: &Path) -> Result<Option<Project>, String> {
+    let file = std::path::absolute(file).map_err(|e| format!("invalid path: {e}"))?;
+    let Some(folder) = file.parent() else {
+        return Ok(None);
+    };
+    let found = Project::find(folder)?;
+    Ok(found.filter(|project| {
+        [project.source(), project.tests()].iter().any(|folder| {
+            // The absolute form of an empty path does not exist.
+            let folder = std::path::absolute(Path::new(".").join(folder));
+            folder.is_ok_and(|folder| file.starts_with(folder))
+        })
+    }))
+}
 
-    /// The folder for files that only have tests.
-    pub fn tests(&self) -> PathBuf {
-        self.root.join("tests")
+/// Where the imports of a file start.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Start {
+    /// In its folder, or where its namespace says.
+    File,
+    /// In the source folder of its project, if it has one.
+    Project,
+}
+
+/// What a file can import, and what to link with it. What its project needs is downloaded and
+/// built first.
+pub fn parts(file: &Path, start: Start, kind: Kind, profile: Profile) -> Result<Parts, Error> {
+    let find = || {
+        let Some((project, resolved)) = resolved(file)? else {
+            return Ok(Parts::default());
+        };
+        Ok(Parts {
+            imports: resolved.imports((start == Start::Project).then(|| project.source())),
+            links: resolved.build(kind, profile)?,
+        })
+    };
+    find().map_err(Error::Environment)
+}
+
+/// The parts of several files, made once for each project.
+#[derive(Default)]
+pub struct KnownParts(HashMap<PathBuf, Parts>);
+
+impl KnownParts {
+    pub fn of(&mut self, file: &Path, profile: Profile) -> Result<Parts, Error> {
+        let project = project_of(file).map_err(Error::Environment)?;
+        // An empty path stands for the project of the current folder.
+        let Some(root) = project.map(|project| project.root) else {
+            return Ok(Parts::default());
+        };
+        if let Some(known) = self.0.get(&root) {
+            return Ok(known.clone());
+        }
+        let found = parts(file, Start::Project, Kind::Program, profile)?;
+        self.0.insert(root, found.clone());
+        Ok(found)
     }
 }
 
-/// The folder from which the imports of a file start, if it is one of the source files or
-/// tests of a project. Otherwise it is the folder of the file.
-pub fn root_for(file: &Path) -> Option<PathBuf> {
-    let file = std::path::absolute(file).ok()?;
-    // What is wrong with a project is told when it is used.
-    let project = find_from(file.parent()?).ok()??;
-    let is_in = |folder: &Path| {
-        let folder = std::path::absolute(Path::new(".").join(folder));
-        folder.is_ok_and(|folder| file.starts_with(folder))
+/// The same as `parts`, without building anything.
+pub fn imports(file: &Path, start: Start) -> Result<Imports, Error> {
+    let found = resolved(file).map_err(Error::Environment)?;
+    Ok(found.map_or_else(Imports::default, |(project, resolved)| {
+        resolved.imports((start == Start::Project).then(|| project.source()))
+    }))
+}
+
+fn resolved(file: &Path) -> Result<Option<(Project, Resolved)>, String> {
+    let Some(project) = project_of(file)? else {
+        return Ok(None);
     };
-    (is_in(project.source()) || is_in(&project.tests())).then(|| project.source().to_path_buf())
+    let resolved = resolve(&project, Mode::Fetch)?;
+    resolved.save()?;
+    Ok(Some((project, resolved)))
+}
+
+/// What a file can import, for editors. Nothing is downloaded or written, and what is wrong
+/// with a project is told when it is used.
+pub fn imports_now(file: &Path) -> Imports {
+    let find = || {
+        let mut project = project_of(file).ok()??;
+        // Editors want whole paths.
+        project.root = std::path::absolute(Path::new(".").join(&project.root)).ok()?;
+        let resolved = resolve(&project, Mode::Offline).ok()?;
+        let mut imports = resolved.imports(Some(project.source()));
+        // `app/../shapes` would be another file than `shapes` for them.
+        for package in &mut imports.packages {
+            package.root = without_steps_back(&package.root);
+            package.lib = package.lib.as_deref().map(without_steps_back);
+        }
+        Some(imports)
+    };
+    find().unwrap_or_default()
+}
+
+fn without_steps_back(path: &Path) -> PathBuf {
+    let mut found = PathBuf::new();
+    for part in path.components() {
+        if part == Component::ParentDir {
+            found.pop();
+        } else {
+            found.push(part);
+        }
+    }
+    found
 }
 
 /// The source files and tests of the project that a file belongs to. Empty if there is no
@@ -60,11 +155,11 @@ pub fn root_for(file: &Path) -> Option<PathBuf> {
 pub fn files_for(file: &Path) -> Vec<PathBuf> {
     let project = std::path::absolute(file)
         .ok()
-        .and_then(|file| find_from(file.parent()?).ok()?);
+        .and_then(|file| Project::find(file.parent()?).ok()?);
     let Some(project) = project else {
         return Vec::new();
     };
-    let mut paths = vec![project.source().to_path_buf(), project.tests()];
+    let mut paths = vec![project.source(), project.tests()];
     paths.retain(|path| path.as_os_str().is_empty() || path.exists());
     let found = crate::files::find(&paths).unwrap_or_default();
     found.into_iter().collect()
@@ -73,100 +168,51 @@ pub fn files_for(file: &Path) -> Vec<PathBuf> {
 /// Finds the project of the current folder, which can be inside it.
 pub fn find() -> Result<Option<Project>, String> {
     let here = std::env::current_dir().map_err(|e| format!("cannot find this folder: {e}"))?;
-    find_from(&here)
+    Project::find(&here)
 }
 
-fn find_from(start: &Path) -> Result<Option<Project>, String> {
-    let here = std::env::current_dir().map_err(|e| format!("cannot find this folder: {e}"))?;
-    for folder in start.ancestors() {
-        let text = match fs::read_to_string(folder.join(FILE)) {
-            Ok(text) => text,
-            Err(e) if e.kind() == ErrorKind::NotFound => continue,
-            Err(e) => {
-                let path = folder.join(FILE);
-                return Err(format!("cannot read `{}`: {e}", path.display()));
-            }
-        };
-        let root = if folder == here {
-            PathBuf::new()
-        } else {
-            folder.to_path_buf()
-        };
-        let (name, main) =
-            parse(&text).map_err(|e| format!("`{}`: {e}", root.join(FILE).display()))?;
-        return Ok(Some(Project {
-            name,
-            main: root.join(main),
-            root,
-        }));
-    }
-    Ok(None)
+/// The same for commands that are only for projects.
+fn current() -> Result<Project, String> {
+    find()?.ok_or_else(|| "this folder is not in a project; `aion init` makes one".to_string())
 }
 
-/// Reads the name and main file. This is the part of TOML that the file needs. Anything else
-/// is an error, so that nobody relies on what does nothing.
-fn parse(text: &str) -> Result<(String, String), String> {
-    let (mut name, mut main) = (None, None);
-    let mut is_in_package = false;
-    for (index, line) in text.trim_start_matches('\u{feff}').lines().enumerate() {
-        let fail = |message: String| Err(format!("line {}: {message}", index + 1));
-        let line = line.trim();
-        if line.is_empty() || line.starts_with('#') {
-            continue;
+pub fn add(wanted: Addition) -> Result<String, String> {
+    aion_packages::add(&current()?, wanted)
+}
+
+pub fn remove(name: &str) -> Result<String, String> {
+    aion_packages::remove(&current()?, name)
+}
+
+/// Downloads the packages, and looks for newer ones if asked to.
+pub fn fetch(updates: bool) -> Result<String, String> {
+    let mode = if updates { Mode::Update } else { Mode::Fetch };
+    let resolved = resolve(&current()?, mode)?;
+    resolved.save()?;
+    let text = resolved.describe();
+    Ok(if text.is_empty() {
+        "This project uses no packages.\n".to_string()
+    } else {
+        text
+    })
+}
+
+/// Deletes all that was built.
+pub fn clean() -> Result<String, String> {
+    let folder = current()?.build();
+    let failed = |e| format!("cannot delete `{}`: {e}", folder.display());
+    match fs::symlink_metadata(&folder) {
+        Err(e) if e.kind() == ErrorKind::NotFound => {
+            Ok("There is nothing to delete.\n".to_string())
         }
-        if line.starts_with('[') {
-            let header = line.split('#').next().unwrap_or_default().trim();
-            if header != "[package]" || is_in_package {
-                return fail(format!("expected one `[package]`, found `{header}`"));
-            }
-            is_in_package = true;
-            continue;
-        }
-        let Some((key, value)) = line.split_once('=') else {
-            return fail("expected something such as `name = \"app\"`".to_string());
-        };
-        if !is_in_package {
-            return fail("`[package]` has to come first".to_string());
-        }
-        let key = key.trim();
-        let field = match key {
-            "name" => &mut name,
-            "main" => &mut main,
-            _ => return fail(format!("unknown key `{key}`; there are `name` and `main`")),
-        };
-        let Some(value) = quoted(value.trim()) else {
-            return fail(format!("`{key}` needs a text in quotes, without `\\`"));
-        };
-        if field.replace(value.to_string()).is_some() {
-            return fail(format!("`{key}` is already there"));
+        Err(e) => Err(failed(e)),
+        // What a link leads to belongs to someone else.
+        Ok(found) if !found.is_dir() => Err(format!("`{}` is not a folder", folder.display())),
+        Ok(_) => {
+            fs::remove_dir_all(&folder).map_err(failed)?;
+            Ok(format!("Deleted `{}`.\n", folder.display()))
         }
     }
-    let name = name.ok_or("`name` is missing under `[package]`")?;
-    check_name(&name)?;
-    Ok((name, main.unwrap_or_else(|| MAIN.to_string())))
-}
-
-/// The text between quotes, which only a comment can follow.
-fn quoted(value: &str) -> Option<&str> {
-    let mark = value.chars().next().filter(|c| matches!(c, '"' | '\''))?;
-    let (text, rest) = value[1..].split_once(mark)?;
-    let rest = rest.trim_start();
-    let is_plain = !text.is_empty() && (mark == '\'' || !text.contains('\\'));
-    (is_plain && (rest.is_empty() || rest.starts_with('#'))).then_some(text)
-}
-
-/// The name is also that of the executable.
-fn check_name(name: &str) -> Result<(), String> {
-    let is_fine = name.starts_with(char::is_alphanumeric)
-        && name
-            .chars()
-            .all(|c| c.is_alphanumeric() || "_-".contains(c));
-    if is_fine {
-        return Ok(());
-    }
-    Err(format!(
-        "`{name}` cannot be the name of a project; use letters, digits, `_` and `-`"
-    ))
 }
 
 /// Makes a project and returns what to tell about it. Never changes a file that is there,
@@ -196,19 +242,27 @@ pub fn create(plan: &Plan) -> Result<String, String> {
     fs::create_dir_all(folder).map_err(|e| failed("create", folder, e))?;
     let mut done = String::new();
     // A program that is there already becomes the one of the project.
-    let found = [MAIN, "main.aion"]
-        .into_iter()
-        .find(|main| folder.join(main).exists());
-    let main = found.unwrap_or(MAIN);
+    let (key, places) = if plan.is_library {
+        ("lib", [LIB, "lib.aion"])
+    } else {
+        ("main", [MAIN, "main.aion"])
+    };
+    let found = places.into_iter().find(|main| folder.join(main).exists());
+    let main = found.unwrap_or(places[0]);
     if found.is_some() {
         done += &format!("Kept    {main}\n");
     } else {
         let path = folder.join(main);
         fs::create_dir_all(folder.join("src")).map_err(|e| failed("create", &path, e))?;
-        let text = if plan.level == "high" {
-            HIGH.to_string()
+        let (high, braces) = if plan.is_library {
+            (HIGH_LIBRARY, BRACES_LIBRARY)
         } else {
-            format!("levelDefine: {}\n{BRACES}", plan.level)
+            (HIGH, BRACES)
+        };
+        let text = if plan.level == "high" {
+            high.to_string()
+        } else {
+            format!("levelDefine: {}\n{braces}", plan.level)
         };
         write_new(&path, &text).map_err(|e| failed("write", &path, e))?;
         done += &format!("Created {main}\n");
@@ -242,13 +296,14 @@ pub fn create(plan: &Plan) -> Result<String, String> {
     }
 
     // Last, so that a project that could not be finished can be tried again.
-    let text = format!("[package]\nname = \"{name}\"\nmain = \"{main}\"\n");
+    let text = format!("[package]\nname = \"{name}\"\n{key} = \"{main}\"\n");
     write_new(&file, &text).map_err(|e| failed("write", &file, e))?;
     done += &format!("Created {FILE}\n\nThe project `{name}` is ready. ");
+    let command = if plan.is_library { "test" } else { "run" };
     done += &if folder == Path::new(".") {
-        "Try: aion run\n".to_string()
+        format!("Try: aion {command}\n")
     } else {
-        format!("Go to `{}`, then try: aion run\n", folder.display())
+        format!("Go to `{}`, then try: aion {command}\n", folder.display())
     };
     Ok(done)
 }
@@ -283,39 +338,4 @@ fn git(folder: &Path, args: &[&str]) -> bool {
         .stderr(Stdio::null())
         .status()
         .is_ok_and(|status| status.success())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_file_of_a_project_is_read() {
-        let read = |text: &str| parse(text);
-        let pair = |name: &str, main: &str| Ok((name.to_string(), main.to_string()));
-        assert_eq!(read("[package]\nname = \"a\""), pair("a", MAIN));
-        assert_eq!(
-            read("# x\r\n\r\n[package] # y\r\n name='b-1'\r\nmain = \"m.aion\" # z\r\n"),
-            pair("b-1", "m.aion")
-        );
-        for (text, message) in [
-            ("", "`name` is missing"),
-            ("name = \"a\"", "line 1: `[package]` has to come first"),
-            ("[package]\nname = a", "line 2: `name` needs a text"),
-            ("[package]\nname = \"a\" b", "line 2: `name` needs a text"),
-            ("[package]\nname = \"é", "line 2: `name` needs a text"),
-            ("[package]\nname = é", "line 2: `name` needs a text"),
-            ("[package]\nname =", "line 2: `name` needs a text"),
-            ("[package]\nname = \"a\\\\b\"", "line 2: `name` needs"),
-            ("[package]\nname = \"../a\"", "cannot be the name"),
-            ("[package]\nversion = \"1\"", "unknown key `version`"),
-            ("[package]\nname = \"a\"\nname = \"b\"", "already there"),
-            ("[package]\nname", "line 2: expected something such as"),
-            ("[dependencies]", "expected one `[package]`"),
-            ("[package]\n[package]", "expected one `[package]`"),
-        ] {
-            let error = read(text).unwrap_err();
-            assert!(error.contains(message), "{text:?}: {error}");
-        }
-    }
 }

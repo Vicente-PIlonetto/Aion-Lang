@@ -1,5 +1,6 @@
 //! Source files, spans and human-readable error messages.
 
+pub mod json;
 mod render;
 mod source;
 

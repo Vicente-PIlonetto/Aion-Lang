@@ -21,6 +21,7 @@ mod memory;
 mod modules;
 mod network;
 mod numbers;
+mod packages;
 mod projects;
 mod reflection;
 mod server;

@@ -65,6 +65,7 @@ aion build examples/hello.aion    # write build/hello
 aion check examples/hello.aion    # only report errors
 aion test                         # run the tests of a project
 aion fmt                          # format its files
+aion add ../shapes                # use a package
 ```
 
 On Windows, run `install.ps1` instead. The [install page](https://vicente-pilonetto.github.io/Aion-Lang/install.html)
@@ -93,7 +94,7 @@ stop the program with a location too, instead of giving a wrong result.
 | **Types** | `int`, `i8` to `u128`, `float`, `f32`, `bool`, `string`, structs, enums, classes, interfaces, tuples, lists, maps, generics, `any` | |
 | **Operators** | `+ - * / %`, comparisons, `&& \|\| !`, joining and interpolating strings, slices of lists, `==` on any type | |
 | **Statements** | `let`, `var`, assignment, `return`, `if`, `while`, `loop`, `for` over ranges, lists and maps, `match`, `try` with types of errors and `finally` | |
-| **Modules** | One per file, `import`, `public` functions and types | Packages |
+| **Modules** | One per file, `import`, `public` functions and types, packages from folders and Git | A registry of packages |
 | **Library** | `print`, `println`, `std.io` for the keyboard and files, `std.string` for text, `std.env`, `std.math`, `std.time`, `std.random`, `std.path`, `std.process`, `std.net` for TCP and TLS, `std.http` | Encrypted servers and UDP |
 | **Threads** | `async`, `await`, `Shared`, `Channel` | Waiting for many connections at once |
 | **Platforms** | x86_64 Linux; macOS and Windows in CI | Everything else is untested |

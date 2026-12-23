@@ -1,10 +1,10 @@
-//! The part of JSON that the protocol needs: reading any value and writing it.
+//! JSON, for the protocol of editors and what other tools print: reading any value and writing it.
 
 use std::fmt;
 
-use aion_driver::json_string;
+use crate::json_string;
 
-/// How deep values can be in each other. The messages of editors stay far below.
+/// How deep values can be in each other. What editors and tools send stays far below.
 const MAX_DEPTH: usize = 128;
 
 #[derive(Debug, Clone, PartialEq)]

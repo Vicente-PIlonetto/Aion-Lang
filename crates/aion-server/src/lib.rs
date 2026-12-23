@@ -6,7 +6,6 @@
 
 mod answers;
 mod documents;
-pub mod json;
 mod messages;
 mod text;
 
@@ -17,8 +16,9 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::time::Duration;
 
+use aion_driver::Imports;
+use aion_driver::json::Json;
 use documents::Documents;
-use json::Json;
 use messages::Incoming;
 
 /// How long there has to be no message before files are checked. Someone who types would only
@@ -34,8 +34,8 @@ const CANCELLED: i32 = -32800;
 
 /// What the server has to know about projects.
 pub struct Workspace {
-    /// The folder that the imports of a file start from, if it is not its own.
-    pub root: fn(&Path) -> Option<PathBuf>,
+    /// What a file can import.
+    pub imports: fn(&Path) -> Imports,
     /// The source files and tests of the project that a file belongs to.
     pub files: fn(&Path) -> Vec<PathBuf>,
 }

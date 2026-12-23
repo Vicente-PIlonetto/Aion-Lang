@@ -2,6 +2,7 @@
 
 mod cache;
 mod complete;
+mod imports;
 mod link;
 mod load;
 mod symbols;
@@ -15,10 +16,12 @@ use aion_diagnostics::{Diagnostic, SourceFile};
 use aion_sema::{Module, hir};
 
 pub use aion_codegen::Target;
-pub use aion_diagnostics::json_string;
+pub use aion_diagnostics::{json, json_string};
 pub use aion_sema::{Completion, Use};
-pub use complete::complete;
-pub use link::{Kind, Profile};
+pub use cache::{folder as cache_folder, identity as clang_identity};
+pub use complete::{complete, is_name};
+pub use imports::{Imports, Package};
+pub use link::{Kind, Profile, c_compiler, library};
 pub use load::{OpenFiles, whole_path};
 pub use symbols::{Place, Symbol, Symbols, mentions, outline, symbols};
 pub use testing::{TestResult, run_tests, test_names};
@@ -71,8 +74,7 @@ impl Problem {
 #[derive(Debug, Default)]
 pub struct CheckOptions {
     pub open: OpenFiles,
-    /// The folder that imports start from, if it is not that of the file.
-    pub root: Option<PathBuf>,
+    pub imports: Imports,
     /// Whether the file is not a program of its own, so it needs no `main`.
     pub is_module: bool,
     /// The processor, if there is no operating system. Then it needs no `main` either.
@@ -81,8 +83,7 @@ pub struct CheckOptions {
 
 /// Reports whether a file and those it imports are valid.
 pub fn check(input: &Path, options: CheckOptions) -> Result<(), Error> {
-    let load::Loaded { sources, modules } =
-        load::load(input, options.root.as_deref(), &options.open)?;
+    let load::Loaded { sources, modules } = load::load(input, &options.imports, &options.open)?;
     let result = if let Some(target) = options.target {
         let kind = Kind::Bare(target);
         return check_modules(&modules, &sources, kind).map(|_| ());
@@ -109,22 +110,42 @@ pub fn format(input: &Path, open: &OpenFiles) -> Result<Option<String>, Error> {
 }
 
 /// Compiles a source file to textual LLVM IR.
-pub fn emit_llvm(input: &Path, open: &OpenFiles, kind: Kind) -> Result<String, Error> {
-    let (sources, _, program) = front_end(input, open, kind)?;
+pub fn emit_llvm(
+    input: &Path,
+    imports: &Imports,
+    open: &OpenFiles,
+    kind: Kind,
+) -> Result<String, Error> {
+    let (sources, _, program) = front_end(input, imports, open, kind)?;
     Ok(aion_codegen::generate(&program, &sources, kind.target()))
+}
+
+/// What a program is made of, besides its main file.
+#[derive(Debug, Clone, Default)]
+pub struct Parts {
+    pub imports: Imports,
+    /// Object files, libraries and `-l` options for the linker, in this order.
+    pub links: Vec<OsString>,
 }
 
 /// Compiles a source file to a native executable at `output`, or to a shared library with
 /// its `public extern "C"` functions.
-pub fn build(input: &Path, output: &Path, kind: Kind, profile: Profile) -> Result<(), Error> {
-    let (sources, modules, program) = front_end(input, &OpenFiles::default(), kind)?;
+pub fn build(
+    input: &Path,
+    parts: &Parts,
+    output: &Path,
+    kind: Kind,
+    profile: Profile,
+) -> Result<(), Error> {
+    let open = OpenFiles::default();
+    let (sources, modules, program) = front_end(input, &parts.imports, &open, kind)?;
     if kind != Kind::Program && !program.functions.iter().any(|f| f.is_exported) {
         return Err(Error::Environment(format!(
             "`{}` has no `public extern \"C\" fn`, so nothing could start or call it",
             input.display()
         )));
     }
-    let links = link::links(&modules, &sources)?;
+    let links = link::links(&modules, &sources, &parts.links)?;
     let ir = aion_codegen::generate(&program, &sources, kind.target());
     let is_link = |link: &OsString| is_same_file(Path::new(link), output);
     if links.iter().any(is_link) {
@@ -162,10 +183,12 @@ pub fn build(input: &Path, output: &Path, kind: Kind, profile: Profile) -> Resul
 
 /// Compiles a source file to a temporary executable, runs it and returns its
 /// exit code. The program gets `args`.
-pub fn run(input: &Path, args: &[String], profile: Profile) -> Result<i32, Error> {
-    let (sources, modules, program) = front_end(input, &OpenFiles::default(), Kind::Program)?;
+pub fn run(input: &Path, parts: &Parts, args: &[String], profile: Profile) -> Result<i32, Error> {
+    let open = OpenFiles::default();
+    let (sources, modules, program) = front_end(input, &parts.imports, &open, Kind::Program)?;
+    let links = link::links(&modules, &sources, &parts.links)?;
     let temp = link::TempDir::new()?;
-    let program = temporary(&program, &modules, &sources, profile, &temp)?;
+    let program = temporary(&program, &links, &sources, profile, &temp)?;
     let status = std::process::Command::new(&program)
         .args(args)
         .status()
@@ -176,12 +199,11 @@ pub fn run(input: &Path, args: &[String], profile: Profile) -> Result<i32, Error
 /// Makes the executable of a program in a temporary folder.
 fn temporary(
     program: &hir::Program,
-    modules: &[Module],
+    links: &[OsString],
     sources: &[SourceFile],
     profile: Profile,
     temp: &link::TempDir,
 ) -> Result<PathBuf, Error> {
-    let links = link::links(modules, sources)?;
     let ir = aion_codegen::generate(program, sources, Target::Host);
     let settings = link::Settings {
         kind: Kind::Program,
@@ -191,7 +213,7 @@ fn temporary(
     let path = temp
         .path()
         .join(format!("program{}", std::env::consts::EXE_SUFFIX));
-    link::link(&ir, &links, settings, &path, temp)?;
+    link::link(&ir, links, settings, &path, temp)?;
     Ok(path)
 }
 
@@ -199,10 +221,11 @@ fn temporary(
 /// cause a trail of unrelated errors.
 fn front_end(
     input: &Path,
+    imports: &Imports,
     open: &OpenFiles,
     kind: Kind,
 ) -> Result<(Vec<SourceFile>, Vec<Module>, hir::Program), Error> {
-    let load::Loaded { sources, modules } = load::load(input, None, open)?;
+    let load::Loaded { sources, modules } = load::load(input, imports, open)?;
     let program = check_modules(&modules, &sources, kind)?;
     Ok((sources, modules, program))
 }

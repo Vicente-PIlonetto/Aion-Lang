@@ -19,16 +19,24 @@ const VARIABLES: &[&str] = &[
 /// Where the object file of `source`, compiled by `clang` with `options`, is kept. There is none
 /// if the folder of the user is unknown or clang cannot be found.
 pub fn place(clang: &OsStr, source: &str, options: &[&str]) -> Option<PathBuf> {
+    let mut hasher = DefaultHasher::new();
+    identity(clang)?.hash(&mut hasher);
+    (source, options, env!("CARGO_PKG_VERSION")).hash(&mut hasher);
+    Some(folder()?.join(format!("runtime-{:016x}.o", hasher.finish())))
+}
+
+/// A number that changes if clang, or what it takes from the system, does. There is none if
+/// clang cannot be found.
+pub fn identity(clang: &OsStr) -> Option<u64> {
     let clang = find(clang)?;
     let details = fs::metadata(&clang).ok()?;
     let mut hasher = DefaultHasher::new();
     // An update of clang changes its size or time.
     (&clang, details.len(), details.modified().ok()?).hash(&mut hasher);
-    (source, options, env!("CARGO_PKG_VERSION")).hash(&mut hasher);
     for name in VARIABLES {
         std::env::var_os(name).hash(&mut hasher);
     }
-    Some(folder()?.join(format!("runtime-{:016x}.o", hasher.finish())))
+    Some(hasher.finish())
 }
 
 /// Keeps a finished file at a place of the cache. Others may do the same at the same time, so
@@ -46,7 +54,8 @@ pub fn keep(file: &Path, place: &Path) {
     }
 }
 
-fn folder() -> Option<PathBuf> {
+/// The folder for what can be made or downloaded again.
+pub fn folder() -> Option<PathBuf> {
     let variable = |name| std::env::var_os(name).filter(|value: &OsString| !value.is_empty());
     if let Some(chosen) = variable("AION_CACHE") {
         return Some(PathBuf::from(chosen));

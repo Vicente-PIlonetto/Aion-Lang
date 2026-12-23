@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::json::Json;
+use aion_driver::json::Json;
 
 /// The byte at a place of a text. A place after the end of its line is at that end.
 pub fn offset(text: &str, position: &Json) -> Option<usize> {

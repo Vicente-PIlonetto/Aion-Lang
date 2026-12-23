@@ -4,7 +4,7 @@
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-use crate::{Error, OpenFiles, Profile, exit_code, link, load, temporary};
+use crate::{Error, OpenFiles, Parts, Profile, exit_code, link, load, temporary};
 
 /// How a test went.
 #[derive(Debug)]
@@ -22,20 +22,21 @@ pub fn test_names(input: &Path) -> Result<Vec<String>, Error> {
     Ok(tests.map(|function| function.name.text.clone()).collect())
 }
 
-/// Compiles a file and runs these tests of it, one after the other. Imports start from
-/// `root`, or else from the folder of the file.
+/// Compiles a file and runs these tests of it, one after the other.
 pub fn run_tests(
     input: &Path,
-    root: Option<&Path>,
+    parts: &Parts,
     names: &[String],
     profile: Profile,
     report: &mut dyn FnMut(&str, TestResult),
 ) -> Result<(), Error> {
-    let load::Loaded { sources, modules } = load::load(input, root, &OpenFiles::default())?;
+    let load::Loaded { sources, modules } =
+        load::load(input, &parts.imports, &OpenFiles::default())?;
     let program = aion_sema::check_tests(&modules, names)
         .map_err(|diagnostics| load::program_error(diagnostics, &sources))?;
+    let links = link::links(&modules, &sources, &parts.links)?;
     let temp = link::TempDir::new()?;
-    let program = temporary(&program, &modules, &sources, profile, &temp)?;
+    let program = temporary(&program, &links, &sources, profile, &temp)?;
     for (index, name) in names.iter().enumerate() {
         let output = Command::new(&program)
             .arg(index.to_string())

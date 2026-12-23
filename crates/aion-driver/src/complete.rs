@@ -10,13 +10,13 @@ use aion_ast::Level;
 use aion_lexer::{Token, TokenKind};
 use aion_sema::{Completion, MARKER};
 
-use crate::{Error, OpenFiles, load};
+use crate::{Error, Imports, OpenFiles, load};
 
 /// Lists what could be written in a file at a line and column, both counted from 1, by
-/// name. The file may have errors. Imports start from `root`, or else from its folder.
+/// name. The file may have errors.
 pub fn complete(
     input: &Path,
-    root: Option<&Path>,
+    imports: &Imports,
     open: &OpenFiles,
     line: usize,
     column: usize,
@@ -48,8 +48,22 @@ pub fn complete(
         return Ok(Vec::new());
     }
     if let Some(path) = place.import_path() {
-        let (folder, _) = load::load_partly(input, root, whole, open);
-        return Ok(modules(&folder, &path, input));
+        let (project, _) = load::load_partly(input, imports, whole, open);
+        let found = match path.split_first() {
+            None => {
+                let mut found = modules(&project.root, &path, input);
+                found.extend(project.dependencies.keys().map(|name| module(name)));
+                found.sort();
+                found.dedup();
+                found
+            }
+            Some((first, inside)) => match project.dependencies.get(*first) {
+                None => modules(&project.root, &path, input),
+                Some(Ok(package)) => modules_in(&imports.packages[*package].root, inside, input),
+                Some(Err(_)) => Vec::new(),
+            },
+        };
+        return Ok(found);
     }
 
     let rest = after.find('\n').map_or("", |end| &after[end..]);
@@ -65,7 +79,7 @@ pub fn complete(
     });
     let mut found = Vec::new();
     for text in std::iter::once(whole.clone()).chain(finished) {
-        let (_, loaded) = load::load_partly(input, root, text, open);
+        let (_, loaded) = load::load_partly(input, imports, text, open);
         found = aion_sema::complete(&loaded.modules);
         if !found.is_empty() {
             break;
@@ -351,7 +365,6 @@ fn block_around(tokens: &[Token]) -> &TokenKind {
 
 /// The modules and folders of modules that an import can name after `path`.
 fn modules(root: &Path, path: &[&str], input: &Path) -> Vec<Completion> {
-    let module = |name: &str| Completion::new(name, "module", "");
     if let ["std", rest @ ..] = path {
         let library = load::LIBRARY
             .iter()
@@ -363,19 +376,28 @@ fn modules(root: &Path, path: &[&str], input: &Path) -> Vec<Completion> {
             Vec::new()
         };
     }
+    let mut found = modules_in(root, path, input);
+    if path.is_empty() {
+        found.push(module("std"));
+        found.sort();
+    }
+    found
+}
+
+/// The same for a folder that modules are in, without the library.
+fn modules_in(root: &Path, path: &[&str], input: &Path) -> Vec<Completion> {
     let folder = path
         .iter()
         .fold(root.to_path_buf(), |at, name| at.join(name));
-    let mut found: Vec<_> = module_names(&folder, Some(input))
-        .iter()
-        .map(|name| module(name))
-        .collect();
-    if path.is_empty() {
-        found.push(module("std"));
-    }
+    let names = module_names(&folder, Some(input));
+    let mut found: Vec<_> = names.iter().map(|name| module(name)).collect();
     found.sort();
     found.dedup();
     found
+}
+
+fn module(name: &str) -> Completion {
+    Completion::new(name, "module", "")
 }
 
 /// The names in a folder that lead to modules.
@@ -427,7 +449,7 @@ fn has_modules(folder: &Path) -> bool {
 }
 
 /// Whether a text can be a name in a program.
-fn is_name(text: &str) -> bool {
+pub fn is_name(text: &str) -> bool {
     let tokens = aion_lexer::lex(text).tokens;
     matches!(&tokens[0].kind, TokenKind::Ident(name) if name == text)
 }

@@ -18,6 +18,9 @@
 | `aion test` | Runs the [tests](testing-high.md) of the project |
 | `aion test shapes.aion` | Runs those of a file, or of the files in a folder |
 | `aion fmt` | Writes the files of the project with the [usual spaces](#format-code) |
+| `aion add ../shapes` | Uses a [package](packages.md), from a folder or a Git repository. `aion remove shapes` stops that |
+| `aion fetch` | Downloads the packages of the project. `--update` looks for newer ones |
+| `aion clean` | Deletes what the project built |
 | `aion lsp` | Starts the language server, which [editors](editors.md) talk to |
 | `aion complete main.aion --at 3:14` | Lists what could be written at line 3, column 14, for editors |
 | `aion` | Shows the version, your system and the commands |
@@ -63,7 +66,7 @@ aion run
 
 `aion init` does the same in the folder where you are. It overwrites nothing: a `src/main.aion` or `main.aion` that is already there becomes the program of the project.
 
-This is the whole `aion.toml`:
+This is the whole `aion.toml` at first:
 
 ```toml
 [package]
@@ -71,11 +74,12 @@ name = "game"
 main = "src/main.aion"
 ```
 
-The name is also that of the executable, which `aion build` writes to `build/game`. To give the program arguments, write them after `--`, as in `aion run -- one two`.
+The name is also that of the executable, which `aion build` writes to `build/game`. It can also have a `version`, such as `"1.0.0"`, and [packages, C and Rust](packages.md). To give the program arguments, write them after `--`, as in `aion run -- one two`.
 
 | Option of `init` and `new` | What it does |
 | --- | --- |
 | `--level low` | Writes the program at another [level](levels.md): `high`, `medium` or `low` |
+| `--lib` | Makes a [library](packages.md#make-a-library), which other projects can use |
 | `--name game` | Gives the project another name than that of the folder |
 | `--no-git` | Starts no repository |
 

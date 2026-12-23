@@ -12,6 +12,8 @@
 
 `aion-driver` runs the stages and `aion-cli` is the command line on top of it. `aion-format` writes source text with
 the usual spaces, and needs only the tokens. `aion-server` answers editors with what `aion-driver` finds.
+`aion-packages` reads `aion.toml`, finds the packages of a project and builds its C and Rust code. The compiler only
+gets where imports lead and what to link.
 `aion-diagnostics` holds source files, spans and error rendering for all stages.
 Dependencies follow the pipeline; no stage knows about a later one.
 
@@ -114,3 +116,4 @@ were none.
 - [ADR 0056: `assert`, and tests that run apart from each other](decisions/0056-tests.md)
 - [ADR 0057: A formatter that only changes the space between tokens](decisions/0057-formatter.md)
 - [ADR 0058: A language server that asks the checker](decisions/0058-language-server.md)
+- [ADR 0059: Packages, and the C and Rust code of a project](decisions/0059-packages.md)

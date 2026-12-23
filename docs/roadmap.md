@@ -71,8 +71,7 @@ Checks of overflow, indexes and `null` stay in every build.
 
 - Packaged releases, so that installing needs no Rust, with a graphical installer for Windows
   made with Inno Setup.
-- Packages, and a build system that also builds the C and Rust code of a project.
-- Done: the language server, `aion lsp`, the formatter, `aion fmt`, and the test runner, `aion test`.
+- Done: [packages](decisions/0059-packages.md) from folders and Git, and the C and Rust code of a project; the language server, `aion lsp`, the formatter, `aion fmt`, and the test runner, `aion test`.
 - Information for debuggers.
 
 ### After 0.9, before the first stable version
@@ -89,6 +88,13 @@ In this order. Each part ends with programs that prove it and with a page that s
 4. **Platforms.** First parts of `aionWeb` for servers and browsers, and a design for Android and iOS.
 5. **Towards a compiler written in AION**: a specification, tests of conformance, and a list of what is missing. The
    compiler in Rust stays the one to trust until the other is proven. LLVM stays.
+
+Also before the first stable version, whenever one fits the part being done:
+
+- **Language**: functions without a name, sorting by a field, and more in `const fn`, such as `try`, classes and
+  changes between text and fractions.
+- **Networks**: encrypted servers, UDP, and HTTP connections that stay open between requests.
+- **Editors**: renaming a name everywhere it is used.
 
 ### After the first stable version
 

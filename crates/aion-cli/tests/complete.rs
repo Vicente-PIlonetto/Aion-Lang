@@ -382,7 +382,14 @@ fn survives_every_place_of_the_examples() {
                     {
                         let mut open = aion_driver::OpenFiles::default();
                         open.add(&path, text);
-                        aion_driver::complete(&path, None, &open, index + 1, column).unwrap()
+                        aion_driver::complete(
+                            &path,
+                            &aion_driver::Imports::default(),
+                            &open,
+                            index + 1,
+                            column,
+                        )
+                        .unwrap()
                     };
                     places += 1;
                 }

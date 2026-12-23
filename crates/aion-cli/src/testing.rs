@@ -19,6 +19,7 @@ pub fn run(plan: &Plan) -> Result<ExitCode, Error> {
     let files = files::find(&plan.paths)?;
     let (mut passed, mut broken) = (0, 0);
     let mut failures = Vec::new();
+    let mut known = project::KnownParts::default();
     for file in &files {
         let show = |error| {
             write_stdout(&format!("{}\n  does not compile\n", file.display()));
@@ -38,28 +39,22 @@ pub fn run(plan: &Plan) -> Result<ExitCode, Error> {
         if names.is_empty() {
             continue;
         }
-        let root = project::root_for(file);
+        let parts = known.of(file, plan.profile)?;
         let mut is_first = true;
-        let result = run_tests(
-            file,
-            root.as_deref(),
-            &names,
-            plan.profile,
-            &mut |name, result| {
-                let title = if std::mem::take(&mut is_first) {
-                    format!("{}\n", file.display())
-                } else {
-                    String::new()
-                };
-                let word = if result.passed { "ok    " } else { "failed" };
-                write_stdout(&format!("{title}  {word}  {name}\n"));
-                if result.passed {
-                    passed += 1;
-                } else {
-                    failures.push((name.to_string(), file, result.output));
-                }
-            },
-        );
+        let result = run_tests(file, &parts, &names, plan.profile, &mut |name, result| {
+            let title = if std::mem::take(&mut is_first) {
+                format!("{}\n", file.display())
+            } else {
+                String::new()
+            };
+            let word = if result.passed { "ok    " } else { "failed" };
+            write_stdout(&format!("{title}  {word}  {name}\n"));
+            if result.passed {
+                passed += 1;
+            } else {
+                failures.push((name.to_string(), file, result.output));
+            }
+        });
         match result {
             Ok(()) => {}
             Err(error @ Error::Program(_)) => {

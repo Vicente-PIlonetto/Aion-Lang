@@ -12,6 +12,7 @@ workspace = true
 
 [dependencies]
 aion-driver.workspace = true
+aion-packages.workspace = true
 aion-server.workspace = true
 
 [[bin]]
