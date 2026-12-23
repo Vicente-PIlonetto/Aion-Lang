@@ -14,8 +14,8 @@ No version has been released yet: 0.1.0-dev has all of what is marked as done be
 | 0.3 | Modules, data and levels | Done |
 | 0.4 | Memory and C | Done |
 | 0.5 | Systems | Done |
-| **0.6** | Objects | **Next** |
-| 0.7 | Runtime | Planned |
+| 0.6 | Objects | Done |
+| **0.7** | Runtime | **Next** |
 | 0.8 | Library | Planned |
 | 0.9 | Ecosystem | Planned |
 | **First stable** | Stable | Named after its year, as in 27.0 |
@@ -33,6 +33,9 @@ objects, 0.5 for memory and 0.6 for systems.
   gives back, and calls between AION, C and Rust.
 - **Systems**, at the low level: programs without an operating system for x86-64 and 64-bit ARM,
   with `asm` and access to devices. Small kernels start in QEMU.
+- **Objects**, at all levels: classes with constructors, destructors, private and protected members
+  and abstract methods, interfaces, generics with bounds, `any`, tuples, and `T?` for what can be
+  `null`. A collector frees objects that lead back to themselves.
 - **Library**: `std.io` for the keyboard and files, `std.string` for text, and `std.env` for the
   arguments of a program.
 - **Tools**: `aion build`, `run` and `check`, installers, a VS Code extension, and this
@@ -43,15 +46,6 @@ objects, 0.5 for memory and 0.6 for systems.
 ### Left from 0.1
 
 - Continuous fuzzing.
-
-### 0.6 Objects
-
-- Generics, `any`, methods, interfaces and classes are done.
-- Destructors, objects as errors, the `for` of C and operators on bits are done.
-- Constructors, private and protected members, abstract classes, and functions of a class are done.
-- Variables outside functions at all levels, tuples, and objects that can be `null` are done.
-- Interfaces that take types, bounds, and a collector for objects that lead back to themselves are done.
-- What common algorithms need, each tested at the levels where people write it.
 
 ### 0.7 Runtime
 
