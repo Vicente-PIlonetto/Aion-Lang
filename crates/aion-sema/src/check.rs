@@ -2487,7 +2487,9 @@ impl<'a> Checker<'a> {
             return None;
         }
         for param in &params[args.len()..] {
-            let mut value = param.default.clone()?;
+            // Any other was reported, and could need this same call.
+            let default = param.default.as_ref();
+            let mut value = default.filter(|value| items::is_literal(value))?.clone();
             // Errors about it belong to this call.
             value.span = span;
             all.push(ast::Arg { name: None, value });

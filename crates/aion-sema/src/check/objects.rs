@@ -305,7 +305,8 @@ impl<'a> Checker<'a> {
         let mut values = Vec::new();
         for (index, is_given) in given.iter().enumerate() {
             let field = self.structs[id.0].fields[index];
-            let Some(default) = field.default.filter(|_| !is_given) else {
+            // One that is not plain was reported, and could need this same type.
+            let Some(default) = field.default.filter(|value| !is_given && is_plain(value)) else {
                 continue;
             };
             let errors = self.diagnostics.len();
@@ -384,7 +385,11 @@ impl<'a> Checker<'a> {
                 (Some(_), Some(checked)) => checked[place - 1].take(),
                 (Some(arg), None) => self.expr(&arg.value, wanted),
                 (None, _) => {
-                    let mut default = param.default.clone()?;
+                    // Any other was reported, and could need this same call.
+                    let default = param.default.as_ref();
+                    let mut default = default
+                        .filter(|value| super::items::is_literal(value))?
+                        .clone();
                     default.span = span;
                     self.expr(&default, wanted)
                 }

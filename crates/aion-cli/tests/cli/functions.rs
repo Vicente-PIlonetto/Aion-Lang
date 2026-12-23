@@ -223,3 +223,38 @@ fn main() {{ println(deep(0)); }}
         );
     }
 }
+
+/// Found by the fuzzer: checking a default that calls its own function never ended.
+#[test]
+fn defaults_that_need_themselves_are_errors() {
+    for (name, text) in [
+        ("function", "fn f(x = f()): return x\nprintln(f())\n"),
+        (
+            "two",
+            "fn f(x = g()): return x\nfn g(y = f()): return y\nprintln(f())\n",
+        ),
+        (
+            "generic",
+            "fn f[T](x: T, y: int = f(1)) -> T: return x\nprintln(f(1))\n",
+        ),
+        ("struct", "struct S:\n    x: list[S] = [S()]\ny = S()\n"),
+        ("class", "class A:\n    x: A = A()\ny = A()\n"),
+        (
+            "init",
+            "class A:\n    x: int\n    fn init(self, n: int = A().x): self.x = n\ny = A()\n",
+        ),
+        (
+            "method",
+            "class A:\n    fn m(self, n: int = A().m()) -> int: return n\nprintln(A().m())\n",
+        ),
+        (
+            "base",
+            "class A:\n    x: B? = B()\nclass B(A):\n    y: int = 1\nz = B()\n",
+        ),
+    ] {
+        let text = format!("levelDefine: high\n{text}");
+        let found = errors_with_files(&format!("defaults_{name}"), &[("t.aion", &text)], "t.aion");
+        let expected = "error: a default has to be a plain value";
+        assert!(found.starts_with(expected), "{name}: {found}");
+    }
+}

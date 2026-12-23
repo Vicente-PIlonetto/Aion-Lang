@@ -195,6 +195,7 @@
 
 ### Fixed
 
+- A default that needs itself, as in `fn f(x = f())`, is an error. It ended the compiler without a message.
 - `let (a, b) = f()` outside functions works in medium-level files, and is a clear error in low-level ones. Both
   ended the compiler.
 - AION needs clang 18 or newer and refuses older ones, which place `i128` where C does not look for it.

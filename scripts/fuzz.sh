@@ -38,21 +38,25 @@ RUSTFLAGS="${flags[*]}" cargo build --quiet --release --manifest-path fuzz/Cargo
     --target "$target" --target-dir target/fuzz
 
 cd "$work"
-rm -f job-*.log
+rm -f job-*.log input-*
 processes=()
 # They share what they find through the folder. The mode of libFuzzer for this (`-fork`) can fail.
 for ((job = 1; job <= jobs; job++)); do
-    "$OLDPWD/target/fuzz/$target/release/aion-fuzz" corpus seeds -dict=words.dict -reload=5 \
+    AION_FUZZ_INPUT="$work/input-$job" "$OLDPWD/target/fuzz/$target/release/aion-fuzz" corpus seeds -dict=words.dict -reload=5 \
         -max_total_time="$seconds" -timeout=10 -rss_limit_mb=2048 -max_len=4096 \
         -print_final_stats=1 -artifact_prefix="$work/broken-" >"job-$job.log" 2>&1 &
     processes+=($!)
 done
 status=0
-for process in "${processes[@]}"; do
-    wait "$process" || status=1
+for job in "${!processes[@]}"; do
+    wait "${processes[job]}" && continue
+    status=1
+    cp "input-$((job + 1))" "broken-last-$((job + 1))" || true
 done
 if [[ $status != 0 ]]; then
     grep -hE -A12 "panicked at|ERROR: |SUMMARY: " job-*.log || true
+    # Without a report, the stack was over.
+    head -c 4096 broken-last-*
     echo "The compiler broke. The inputs are in build/fuzz/broken-*." >&2
     exit 1
 fi

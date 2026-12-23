@@ -22,6 +22,10 @@ pub unsafe extern "C" fn LLVMFuzzerTestOneInput(data: *const u8, size: usize) ->
     let Ok(text) = std::str::from_utf8(bytes) else {
         return -1;
     };
+    // A stack overflow ends the process before libFuzzer can keep the input.
+    if let Some(file) = std::env::var_os("AION_FUZZ_INPUT") {
+        std::fs::write(file, text).expect("the input can be kept");
+    }
     let text = text.to_string();
     let compiler = std::thread::Builder::new()
         .stack_size(STACK_SIZE)
