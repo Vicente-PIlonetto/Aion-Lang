@@ -118,6 +118,7 @@ ADR 0029 describes it.
 - [ ] Publish the extension in the Marketplace
 - [x] `aion update`, on Linux, macOS and Windows
 - [ ] Graphical installer for Windows, from an Inno Setup script (`.iss`)
+- [x] `aion init` and `aion new`, and commands that need no file in a project (ADR 0046)
 - [ ] Packaged releases, so that installing needs no Rust
 
 ## Other languages

@@ -2,6 +2,9 @@
 
 | Command | What it does |
 | --- | --- |
+| `aion init` | Makes a [project](#projects) in this folder |
+| `aion new game` | Makes a project in a new folder, `game` |
+| `aion run` | Compiles and runs the project of this folder |
 | `aion run main.aion` | Compiles and runs a program |
 | `aion run main.aion one two` | Does the same, and gives the program the [arguments](std-env-high.md) `one` and `two` |
 | `aion build main.aion` | Writes a native executable to `build/main` |
@@ -19,6 +22,42 @@
 | `aion --help` | Shows the commands |
 
 Give the main file only. The compiler finds the files it [imports](modules.md).
+
+## Projects
+
+A project is a folder with an `aion.toml`. In it and in the folders inside it, `aion run`, `aion build` and `aion check` need no file:
+
+```bash
+aion new game
+cd game
+aion run
+```
+
+`aion new` makes these files, and starts a Git repository if the folder is not in one:
+
+| File | What it is |
+| --- | --- |
+| `aion.toml` | The name of the project and its main file |
+| `src/main.aion` | The program, which starts with a greeting |
+| `.gitignore` | Keeps the folder `build` out of Git |
+
+`aion init` does the same in the folder where you are. It overwrites nothing: a `src/main.aion` or `main.aion` that is already there becomes the program of the project.
+
+This is the whole `aion.toml`:
+
+```toml
+[package]
+name = "game"
+main = "src/main.aion"
+```
+
+The name is also that of the executable, which `aion build` writes to `build/game`. To give the program arguments, write them after `--`, as in `aion run -- one two`.
+
+| Option of `init` and `new` | What it does |
+| --- | --- |
+| `--level low` | Writes the program at another [level](levels.md): `high`, `medium` or `low` |
+| `--name game` | Gives the project another name than that of the folder |
+| `--no-git` | Starts no repository |
 
 ## Exit codes
 

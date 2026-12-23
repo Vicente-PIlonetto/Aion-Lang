@@ -4,6 +4,8 @@
 
 ### Added
 
+- `aion init` and `aion new` make a project, with an `aion.toml`, a first program and a `.gitignore`. In a project,
+  `aion run`, `build` and `check` need no file (ADR 0046).
 - `a, b = b, a + b` in high-level files gives values to several variables at once. All values are
   evaluated before any variable changes.
 - `for i: i32 = 0; i < 10; i += 1 { }` below high level, also with `var`, several variables or parentheses.
