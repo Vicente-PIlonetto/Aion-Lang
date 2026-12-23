@@ -141,14 +141,30 @@ impl Body<'_, '_> {
 
     pub(super) fn statement(&mut self, statement: &Stmt) {
         match statement {
-            Stmt::Store { local, path, value } => self.store(&Part::new(*local, path), value),
+            Stmt::Store { local, path, value } => {
+                let program = self.module.program;
+                let moved = if path.is_empty() {
+                    self.moves.call_for(program, *local, value)
+                } else {
+                    None
+                };
+                self.store(&Part::new(*local, path), moved.as_ref().unwrap_or(value));
+            }
             Stmt::StoreAll(stores) => self.store_all(stores),
             Stmt::Append { local, path, value } => self.push(&Part::new(*local, path), value),
             Stmt::Return(None) => {
                 self.leave(None);
             }
             Stmt::Return(Some(value)) => {
-                let result = self.value(value);
+                let result = match value.kind {
+                    // The variable ends here, unless a `finally` can still read it.
+                    ExprKind::Local(local)
+                        if self.cleanups.is_empty() && !self.is_global(local) =>
+                    {
+                        self.take_out(local, value.ty)
+                    }
+                    _ => self.value(value),
+                };
                 self.leave(Some((&result, value.ty)));
             }
             Stmt::If {
@@ -300,7 +316,12 @@ impl Body<'_, '_> {
         }
     }
 
-    /// Takes the value out of a variable, which then has no references.
+    /// Whether a variable stands for one outside functions.
+    fn is_global(&self, local: LocalId) -> bool {
+        let function = &self.module.program.functions[self.function];
+        function.locals[local.0].global.is_some()
+    }
+
     pub(super) fn finished(&mut self, local: LocalId, classes: Option<usize>) {
         let program = self.module.program;
         let has_drops = match program.functions[self.function].locals[local.0].ty {
@@ -318,6 +339,7 @@ impl Body<'_, '_> {
         }
     }
 
+    /// Takes the value out of a variable, which then has no references.
     pub(super) fn take_out(&mut self, local: LocalId, ty: Type) -> String {
         let slot = format!("%v{}", local.0);
         let value = self.load(&slot, ty);

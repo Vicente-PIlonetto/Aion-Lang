@@ -468,3 +468,125 @@ fn check_sees_every_file_that_is_open_in_an_editor() {
     let out = aion(&dir, &["check", "main.aion", "--open-files", "--stdin"]);
     assert_eq!(out.status.code(), Some(2));
 }
+
+/// Runs `aion` with a cache of its own, and the clang that is installed.
+fn aion_with_cache(dir: &Path, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_aion"))
+        .current_dir(dir)
+        .args(args)
+        .env("AION_CACHE", dir.join("cache"))
+        .env_remove("AION_CLANG")
+        .output()
+        .unwrap()
+}
+
+fn cached(dir: &Path) -> Vec<String> {
+    let entries = fs::read_dir(dir.join("cache")).into_iter().flatten();
+    let mut names: Vec<_> = entries
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn a_release_does_the_same_as_a_debug_build() {
+    let dir = workdir("release");
+    let text = "import std.env\nprintln(env.args(), 2 ** 10, sum([x * x for x in range(100)]))\n";
+    fs::write(dir.join("a.aion"), text).unwrap();
+    let expected = "[\"one\", \"--release\"] 1024 328350\n";
+    for args in [
+        &["run", "a.aion", "one", "--release"][..],
+        &["run", "--release", "a.aion", "one", "--release"],
+    ] {
+        let out = aion_with_cache(&dir, args);
+        assert_eq!(stdout(&out), expected, "{}", stderr(&out));
+    }
+    let out = aion_with_cache(&dir, &["build", "a.aion", "--release", "-o", "a.out"]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    let run = Command::new(dir.join("a.out"))
+        .args(["one", "--release"])
+        .output()
+        .unwrap();
+    assert_eq!(stdout(&run), expected);
+
+    let out = aion(&dir, &["build", "a.aion", "--release", "--emit-llvm"]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(stderr(&out).contains("`--release` cannot be combined with `--emit-llvm`"));
+}
+
+/// The optimizer would make a loop of a call at the end of a function, which never ends.
+#[test]
+fn endless_recursion_still_panics_in_a_release() {
+    let dir = workdir("release_endless");
+    fs::write(
+        dir.join("a.aion"),
+        "levelDefine: medium\nfn main() { main() }\n",
+    )
+    .unwrap();
+    let ir = stdout(&aion(&dir, &["build", "a.aion", "--emit-llvm"]));
+    let function = ir.lines().find(|line| line.contains("@\"aion.main\"()"));
+    assert!(
+        function
+            .unwrap()
+            .contains("\"disable-tail-calls\"=\"true\"")
+    );
+    let out = aion_with_cache(&dir, &["run", "--release", "a.aion"]);
+    assert_eq!(
+        stderr(&out),
+        "panic: stack overflow in `main` at a.aion:2:4\n"
+    );
+}
+
+#[test]
+fn the_runtime_is_compiled_once_for_each_way_to_build() {
+    let dir = workdir("cache");
+    fs::write(dir.join("a.aion"), "println(1)\n").unwrap();
+    fs::write(
+        dir.join("b.aion"),
+        "fn f(): return 2\nprintln(await async f())\n",
+    )
+    .unwrap();
+    for (args, count) in [
+        (&["run", "a.aion"][..], 1),
+        (&["run", "a.aion"], 1),
+        (&["run", "--release", "a.aion"], 2),
+        (&["run", "b.aion"], 3),
+        (&["run", "a.aion"], 3),
+    ] {
+        let out = aion_with_cache(&dir, args);
+        assert!(out.status.success(), "{args:?}: {}", stderr(&out));
+        assert_eq!(cached(&dir).len(), count, "{args:?}: {:?}", cached(&dir));
+    }
+    // What is there is used, and a folder that cannot be is no problem.
+    for name in cached(&dir) {
+        fs::write(dir.join("cache").join(name), "broken").unwrap();
+    }
+    assert_eq!(
+        aion_with_cache(&dir, &["run", "a.aion"]).status.code(),
+        Some(1)
+    );
+    fs::remove_dir_all(dir.join("cache")).unwrap();
+    fs::write(dir.join("cache"), "a file").unwrap();
+    let out = aion_with_cache(&dir, &["run", "a.aion"]);
+    assert_eq!(stdout(&out), "1\n", "{}", stderr(&out));
+}
+
+/// Another clang could be a script that does anything, so nothing of it is kept.
+#[test]
+fn nothing_is_cached_for_a_chosen_clang() {
+    let dir = workdir("no_cache");
+    fs::write(dir.join("a.aion"), "println(1)\n").unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_aion"))
+        .current_dir(&dir)
+        .args(["run", "a.aion"])
+        .env("AION_CACHE", dir.join("cache"))
+        .env(
+            "AION_CLANG",
+            std::env::var_os("AION_CLANG").unwrap_or("clang".into()),
+        )
+        .output()
+        .unwrap();
+    assert_eq!(stdout(&out), "1\n", "{}", stderr(&out));
+    assert!(!dir.join("cache").exists());
+}

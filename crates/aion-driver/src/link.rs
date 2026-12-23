@@ -9,8 +9,8 @@ use aion_codegen::Target;
 use aion_diagnostics::{Diagnostic, SourceFile};
 use aion_sema::Module;
 
-use crate::Error;
 use crate::load::program_error;
+use crate::{Error, cache};
 
 const RUNTIME: &str = include_str!("../../../library/runtime/aion_rt.c");
 const BARE_RUNTIME: &str = include_str!("../../../library/runtime/aion_rt_bare.c");
@@ -32,6 +32,21 @@ impl Kind {
             Kind::Program | Kind::Library => Target::Host,
         }
     }
+}
+
+/// How much time to take for the program to need less.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Profile {
+    Debug,
+    Release,
+}
+
+/// What clang has to know about a program.
+#[derive(Clone, Copy)]
+pub struct Settings {
+    pub kind: Kind,
+    pub profile: Profile,
+    pub has_threads: bool,
 }
 
 /// The files and libraries that the `from` of the blocks `extern "C"` name, as clang takes
@@ -99,44 +114,39 @@ fn argument(name: &str, folder: &Path) -> Result<OsString, String> {
 pub fn link(
     ir: &str,
     links: &[OsString],
-    kind: Kind,
-    has_threads: bool,
+    settings: Settings,
     output: &Path,
     temp: &TempDir,
 ) -> Result<(), Error> {
-    let program = temp.write("program.ll", ir)?;
-    // Only a program with threads pays for them.
-    let has_threads = has_threads && kind.target() == Target::Host;
+    let kind = settings.kind;
     let target = kind.target();
-    let runtime = temp.write(
-        "aion_rt.c",
-        if target == Target::Host {
-            RUNTIME
-        } else {
-            BARE_RUNTIME
-        },
-    )?;
-
+    let program = temp.write("program.ll", ir)?;
     let clang = std::env::var_os("AION_CLANG").unwrap_or_else(|| OsString::from("clang"));
+    let options = compile_options(settings);
+    let is_joined = target == Target::Host && settings.profile == Profile::Release;
+    let runtime = if target == Target::Host {
+        compiled_runtime(&clang, &options, is_joined, temp)?
+    } else {
+        temp.write("aion_rt.c", BARE_RUNTIME)?
+    };
+
     let mut command = Command::new(&clang);
-    if target != Target::Host {
-        command.args(bare_options(target));
-    }
-    if has_threads {
-        command.arg("-DAION_RT_THREADS");
-        if !cfg!(windows) {
-            command.arg("-pthread");
-        }
-    }
     command
+        .args(&options)
         // The module names no target, so clang fills in the host's.
         .arg("-Wno-override-module")
-        .args([&program, &runtime])
+        .arg(&program)
         .arg("-o")
         // An absolute path cannot be mistaken for an option.
         .arg(std::path::absolute(output).map_err(|e| {
             Error::Environment(format!("invalid output path `{}`: {e}", output.display()))
         })?);
+    if is_joined {
+        // Takes what the program needs of it, before optimizing both as one. Other ways to do
+        // so need a linker that knows LLVM.
+        command.args(["-Xclang", "-mlink-builtin-bitcode", "-Xclang"]);
+    }
+    command.arg(&runtime);
     // After what uses them, as linkers look for names in that order.
     for link in links {
         // Says where in memory each part goes.
@@ -149,7 +159,6 @@ pub fn link(
         return finish(command, &clang, output);
     }
     // Leaves out the functions of the runtime that the program does not use.
-    command.args(["-ffunction-sections", "-fdata-sections"]);
     if cfg!(target_os = "macos") {
         command.arg("-Wl,-dead_strip");
     } else if !cfg!(windows) {
@@ -157,10 +166,6 @@ pub fn link(
     }
     if kind == Kind::Library {
         command.arg("-shared");
-        if !cfg!(windows) {
-            // The names of the runtime are not for others.
-            command.args(["-fPIC", "-fvisibility=hidden"]);
-        }
     }
     if cfg!(windows)
         && links
@@ -176,6 +181,66 @@ pub fn link(
         command.arg("-lm");
     }
     finish(command, &clang, output)
+}
+
+/// How clang compiles the program, the runtime and the C files of the program.
+fn compile_options(settings: Settings) -> Vec<&'static str> {
+    let mut options = Vec::new();
+    if settings.profile == Profile::Release {
+        options.push("-O2");
+    }
+    let target = settings.kind.target();
+    if target != Target::Host {
+        options.extend(bare_options(target));
+        return options;
+    }
+    // Only a program with threads pays for them.
+    if settings.has_threads {
+        options.push("-DAION_RT_THREADS");
+        if !cfg!(windows) {
+            options.push("-pthread");
+        }
+    }
+    options.extend(["-ffunction-sections", "-fdata-sections"]);
+    if settings.kind == Kind::Library && !cfg!(windows) {
+        // The names of the runtime are not for others.
+        options.extend(["-fPIC", "-fvisibility=hidden"]);
+    }
+    options
+}
+
+/// The runtime as an object file, or as the bitcode of LLVM, compiled only the first time.
+fn compiled_runtime(
+    clang: &OsString,
+    options: &[&str],
+    is_bitcode: bool,
+    temp: &TempDir,
+) -> Result<PathBuf, Error> {
+    // Any other clang could be a script that does something else each time.
+    let place = match std::env::var_os("AION_CLANG") {
+        None => cache::place(clang, RUNTIME, options),
+        Some(_) => None,
+    };
+    if let Some(place) = place.as_ref().filter(|place| place.is_file()) {
+        return Ok(place.clone());
+    }
+    let source = temp.write("aion_rt.c", RUNTIME)?;
+    let object = temp.path().join("aion_rt.o");
+    let mut command = Command::new(clang);
+    if is_bitcode {
+        command.arg("-emit-llvm");
+    }
+    command
+        .args(options)
+        .arg("-c")
+        .arg(source)
+        .arg("-o")
+        .arg(&object);
+    finish(command, clang, &object)?;
+    if let Some(place) = place {
+        cache::keep(&object, &place);
+    }
+    Ok(object)
 }
 
 /// How clang compiles and links without an operating system. The rules of Linux are those that

@@ -1,0 +1,20 @@
+class Node:
+    left: Node?
+    right: Node?
+
+fn build(depth: int) -> Node:
+    node = Node()
+    if depth > 0:
+        node.left = build(depth - 1)
+        node.right = build(depth - 1)
+    return node
+
+fn count(node: Node?) -> int:
+    if node == null:
+        return 0
+    return 1 + count(node.left) + count(node.right)
+
+total = 0
+for round in 0..20:
+    total += count(build(15))
+println(total)

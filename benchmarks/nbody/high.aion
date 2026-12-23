@@ -1,0 +1,41 @@
+import std.math
+
+struct Body:
+    x: float
+    y: float
+    z: float
+    vx: float
+    vy: float
+    vz: float
+    mass: float
+
+fn advance(bodies: list[Body], step: float) -> list[Body]:
+    for i in 0..len(bodies):
+        for j in i + 1..len(bodies):
+            dx = bodies[i].x - bodies[j].x
+            dy = bodies[i].y - bodies[j].y
+            dz = bodies[i].z - bodies[j].z
+            square = dx * dx + dy * dy + dz * dz
+            force = step / (square * math.sqrt(square))
+            bodies[i].vx -= dx * bodies[j].mass * force
+            bodies[i].vy -= dy * bodies[j].mass * force
+            bodies[i].vz -= dz * bodies[j].mass * force
+            bodies[j].vx += dx * bodies[i].mass * force
+            bodies[j].vy += dy * bodies[i].mass * force
+            bodies[j].vz += dz * bodies[i].mass * force
+    for i in 0..len(bodies):
+        bodies[i].x += step * bodies[i].vx
+        bodies[i].y += step * bodies[i].vy
+        bodies[i].z += step * bodies[i].vz
+    return bodies
+
+bodies = [
+    Body(x: 0.0, y: 0.0, z: 0.0, vx: 0.0, vy: 0.0, vz: 0.0, mass: 40.0),
+    Body(x: 4.8, y: -1.1, z: -0.1, vx: 0.6, vy: 2.8, vz: -0.02, mass: 0.04),
+    Body(x: 8.3, y: 4.1, z: -0.4, vx: -1.0, vy: 1.8, vz: 0.008, mass: 0.01),
+    Body(x: 12.8, y: -15.1, z: -0.2, vx: 1.0, vy: 0.8, vz: -0.01, mass: 0.002),
+    Body(x: 15.3, y: -25.9, z: 0.1, vx: 0.9, vy: 0.5, vz: -0.03, mass: 0.002),
+]
+for n in 0..500000:
+    bodies = advance(bodies, 0.01)
+println(int(bodies[1].x * 1000000.0))

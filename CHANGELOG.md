@@ -4,6 +4,9 @@
 
 ### Added
 
+- `--release` for `aion build` and `aion run` optimizes the program together with the runtime. All checks stay
+  (ADR 0050).
+- [Benchmarks](benchmarks/README.md) against C, Rust, Go and Python, and limits for them in CI.
 - `std.time`, with the clock, `sleep`, and dates that can be read, written and compared (ADR 0048).
 - `std.random`, with numbers, choices, shuffled lists, seeds, and tokens that nobody can guess.
 - `std.path`, which takes paths apart and joins them.
@@ -192,6 +195,12 @@
 - Panics with source locations for overflow and division by zero.
 - Error messages with file, line, column, snippet and hints.
 - Grammar specification for v0.1.
+
+### Changed
+
+- `items = change(items)` no longer copies the list, and neither does returning a variable.
+- Building takes about a third of the time, as the compiled runtime is kept.
+- Maps find keys faster, and hold at most 2^31 of them.
 
 ### Fixed
 

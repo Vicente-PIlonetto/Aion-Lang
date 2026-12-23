@@ -9,6 +9,8 @@
 | `aion run main.aion one two` | Does the same, and gives the program the [arguments](std-env-high.md) `one` and `two` |
 | `aion build main.aion` | Writes a native executable to `build/main` |
 | `aion build main.aion -o app` | Writes the executable to `app` |
+| `aion build main.aion --release` | Takes longer to compile, for a [faster program](#release-builds) |
+| `aion run --release main.aion` | Does the same and runs it |
 | `aion build shapes.aion --shared` | Writes a [library that C can use](c-and-rust.md#a-library-for-other-programs) to `build` |
 | `aion build kernel.aion --target x86_64-none` | Writes a [program without a system](kernels.md) to `build/kernel.elf` |
 | `aion build main.aion --emit-llvm` | Prints the LLVM IR instead of building |
@@ -22,6 +24,20 @@
 | `aion --help` | Shows the commands |
 
 Give the main file only. The compiler finds the files it [imports](modules.md).
+
+## Release builds
+
+`--release` optimizes a program, which then often runs several times faster. For `aion run` it goes before the file, as what follows the file is for the program.
+
+Use it for what you give to others or measure. The checks stay: integers that overflow, wrong indexes and `null` still end the program with a panic. One thing can differ: memory that you [ask for](std-memory-low.md) and never use is not taken from the system.
+
+The compiler keeps its compiled runtime in a folder of your user, so that the next build is quicker. You can delete that folder at any time, or choose another with `AION_CACHE`:
+
+| System | Folder |
+| --- | --- |
+| Linux | `~/.cache/aion` |
+| macOS | `~/Library/Caches/aion` |
+| Windows | `%LOCALAPPDATA%\aion\cache` |
 
 ## Projects
 

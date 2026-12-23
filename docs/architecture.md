@@ -102,3 +102,4 @@ were none.
 - [ADR 0047: Threads get copies, and share only through `Shared` and `Channel`](decisions/0047-threads.md)
 - [ADR 0048: The library for time, random numbers, folders, programs and networks](decisions/0048-library.md)
 - [ADR 0049: How the compiler and the runtime are checked](decisions/0049-reliability.md)
+- [ADR 0050: Release builds, a runtime that is kept, and values that move](decisions/0050-performance.md)

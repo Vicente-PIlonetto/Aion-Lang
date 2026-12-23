@@ -18,7 +18,7 @@ No version has been released yet: 0.1.0-dev has all of what is marked as done be
 | 0.7 | Runtime | Done |
 | 0.8 | Library | Time, folders, processes and networks are done. Reflection waits |
 | **Now** | Stabilization | **In progress** |
-| Next | Performance | Planned |
+| Now | Performance | In progress |
 | 0.9 | Ecosystem | Planned |
 | **First stable** | Stable | Named after its year, as in 27.0 |
 
@@ -55,13 +55,14 @@ sanitizers, continuous fuzzing, and documents that agree with the code. Most of 
 
 ### Performance
 
-Speed that is measured. Benchmarks compare the same programs in AION, C, Rust, Go and Python, and Zig where it is
-installed, and record the computer, the system and the versions. Then, in the order that the measurements suggest:
+Speed that is measured. [Benchmarks](https://github.com/Vicente-PIlonetto/Aion-Lang/blob/main/benchmarks/README.md) compare the same programs in AION, C, Rust, Go and
+Python. Done, as [ADR 0050](decisions/0050-performance.md) describes: `--release`, the runtime compiled once and
+joined with the program, lists that move instead of being copied, and faster maps. Next, in the order that the
+measurements suggest:
 
-- Debug and release builds, and builds for size.
-- Less work for counted references, copies on write, lists and maps, and faster allocation.
-- The runtime compiled once and kept, so that small changes build quickly.
-- Later, optimization across files (LTO) and by profile (PGO).
+- Cheaper checks of the stack and counted references, with an analysis of whole programs.
+- Faster allocation of small objects, and maps that look for a key less often.
+- Builds for size, by profile (PGO), and of only the files that changed.
 
 Checks of overflow, indexes and `null` stay in every build.
 
@@ -101,11 +102,11 @@ It comes when it is solid, not on a date. Besides the versions before it:
 - A written specification that the compiler and its tests follow.
 - A promise that programs which compile with a stable version keep compiling with later ones.
 - A way for functions to report failures that their callers handle.
-- Optimized builds, and information for debuggers.
+- Information for debuggers.
 - Continuous fuzzing of the lexer, parser and code generator, with no known crash or wrong
   result.
 - A review of all `unsafe` parts and of the runtime.
-- Linux, macOS and Windows required in CI.
+- Linux, macOS and Windows required in CI, as they are now.
 - Calls to and from C, and to Rust through the C ABI, tested on each supported platform.
 - Real programs written in AION, including first parts of
   [Harpia Linux](https://github.com/Vicente-PIlonetto/harpia-linux).
@@ -122,8 +123,8 @@ assembly, Go, C#, Python, Java, Kotlin, JavaScript, TypeScript and WebAssembly.
 | Target | Status |
 | --- | --- |
 | x86_64 Linux | Tested, required in CI |
-| macOS on Apple silicon | Tests run in CI, not required |
-| Windows on x86_64 | Tests run in CI, not required |
+| macOS on Apple silicon | Tested, required in CI |
+| Windows on x86_64 | Tested, required in CI |
 | Everything else | Untested |
 
 ## Names

@@ -114,6 +114,7 @@ pub(super) fn define(module: &mut Module, index: usize) -> String {
     let mut body = Body::new(module);
     body.function = index;
     body.file = function.module;
+    body.moves = Moves::of(body.module.program, function);
     for (index, local) in function.locals.iter().enumerate() {
         if local.global.is_some() {
             // It outlives the function.
@@ -192,7 +193,10 @@ pub(super) fn define(module: &mut Module, index: usize) -> String {
         c_result(function.result)
     };
     format!(
-        "\ndefine {}{result} {}({}){}{section} {{\nentry:\n{early}{}{}}}\n",
+        // A call at the end stays one, so that a recursion that never ends uses up the stack and
+        // panics. As a loop it would go on forever.
+        "\ndefine {}{result} {}({}){} \"disable-tail-calls\"=\"true\"{section} \
+         {{\nentry:\n{early}{}{}}}\n",
         // Windows only shows what is marked, and the rest of a library is hidden elsewhere.
         if function.is_exported
             && cfg!(windows)

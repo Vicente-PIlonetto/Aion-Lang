@@ -29,7 +29,19 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
+/// Whether to compile every program with `--release`, as one of the jobs of the CI does.
+fn is_release() -> bool {
+    std::env::var_os("AION_TEST_RELEASE").is_some()
+}
+
 fn aion(dir: &Path, args: &[&str]) -> Output {
+    let mut args = args.to_vec();
+    if is_release()
+        && matches!(args.first(), Some(&"build" | &"run"))
+        && !args.contains(&"--emit-llvm")
+    {
+        args.insert(1, "--release");
+    }
     Command::new(env!("CARGO_BIN_EXE_aion"))
         .current_dir(dir)
         .args(args)
@@ -126,6 +138,9 @@ fn output_without_leaks(test: &str, text: &str) -> String {
         if !cfg!(windows) {
             command.arg("-pthread");
         }
+    }
+    if is_release() {
+        command.arg("-O2");
     }
     let built = command
         .args(["-Wno-override-module", "-DAION_RT_CHECK_LEAKS"])

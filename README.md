@@ -96,8 +96,9 @@ stop the program with a location too, instead of giving a wrong result.
 | **Threads** | `async`, `await`, `Shared`, `Channel` | Waiting for many connections at once |
 | **Platforms** | x86_64 Linux; macOS and Windows in CI | Everything else is untested |
 
-The compiler rejects what is missing with an error. Executables are still built without
-optimization or debug information.
+The compiler rejects what is missing with an error. `aion build --release` optimizes the
+executable, and [benchmarks](benchmarks/README.md) compare it with other languages. There is no information for
+debuggers yet.
 
 ## How it compiles
 

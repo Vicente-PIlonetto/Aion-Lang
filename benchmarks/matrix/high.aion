@@ -1,0 +1,28 @@
+fn matrix(size: int, seed: int) -> list[list[float]]:
+    rows: list[list[float]] = []
+    for i in 0..size:
+        row: list[float] = []
+        for j in 0..size:
+            row.append(float((i * seed + j) % 100))
+        rows.append(row)
+    return rows
+
+fn multiply(a: list[list[float]], b: list[list[float]], size: int) -> list[list[float]]:
+    result: list[list[float]] = []
+    for i in 0..size:
+        row: list[float] = []
+        for j in 0..size:
+            sum = 0.0
+            for k in 0..size:
+                sum += a[i][k] * b[k][j]
+            row.append(sum)
+        result.append(row)
+    return result
+
+size = 200
+product = multiply(matrix(size, 3), matrix(size, 7), size)
+total = 0.0
+for row in product:
+    for x in row:
+        total += x
+println(int(total))

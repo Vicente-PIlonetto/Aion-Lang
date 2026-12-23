@@ -1,0 +1,29 @@
+levelDefine: low
+
+fn list[f64] matrix(size: i64, seed: i64) {
+    var values: list[f64] = [];
+    for i: i64 = 0; i < size; i++ {
+        for j: i64 = 0; j < size; j++ { values.append(((i * seed + j) % 100) as f64); }
+    }
+    return values;
+}
+
+fn list[f64] multiply(a: list[f64], b: list[f64], size: i64) {
+    var result: list[f64] = [];
+    for i: i64 = 0; i < size; i++ {
+        for j: i64 = 0; j < size; j++ {
+            var sum: f64 = 0.0;
+            for k: i64 = 0; k < size; k++ { sum += a[i * size + k] * b[k * size + j]; }
+            result.append(sum);
+        }
+    }
+    return result;
+}
+
+fn main() {
+    let size: i64 = 200;
+    let product: list[f64] = multiply(matrix(size, 3), matrix(size, 7), size);
+    var total: f64 = 0.0;
+    for x in product { total += x; }
+    println(total as i64);
+}

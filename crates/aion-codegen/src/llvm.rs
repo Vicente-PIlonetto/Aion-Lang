@@ -1,6 +1,7 @@
 mod definitions;
 mod expressions;
 mod lists;
+mod moves;
 mod numbers;
 mod places;
 mod statements;
@@ -20,6 +21,7 @@ use aion_sema::hir::{
 };
 
 use definitions::*;
+use moves::Moves;
 use types::*;
 
 /// Declarations of `library/runtime/aion_rt.c`.
@@ -447,6 +449,8 @@ struct Body<'m, 'a> {
     file: usize,
     /// Every reference in the variables, including those in fields.
     references: Vec<(Place, Reference)>,
+    /// The variables of the function whose values need no copy.
+    moves: Moves,
 }
 
 /// The kinds of counted references, by their names in the runtime. A map is released and
@@ -657,6 +661,7 @@ impl<'m, 'a> Body<'m, 'a> {
             function: 0,
             file: 0,
             references: Vec::new(),
+            moves: Moves::default(),
         }
     }
 

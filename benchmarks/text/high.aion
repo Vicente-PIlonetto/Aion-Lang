@@ -1,0 +1,14 @@
+import std.string
+
+words = ["red", "green", "blue", "black", "white", "gray", "pink"]
+parts: list[string] = []
+for i in 0..300000:
+    parts.append("{words[i % 7]}{i % 1000}")
+text = " ".join(parts)
+counts: map[string, int] = {}
+for word in text.split(" "):
+    if word in counts:
+        counts[word] += 1
+    else:
+        counts[word] = 1
+println("{len(text)} {len(counts)} {counts["red0"]}")
