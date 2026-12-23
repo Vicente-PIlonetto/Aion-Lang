@@ -31,6 +31,32 @@
 #include <unistd.h>
 #endif
 
+#ifdef _WIN32
+/* The code page of the console before the program, or 0 if it was not changed. */
+static UINT old_code_page = 0;
+
+/* A console reads what it gets in the code page of the system, but text here is UTF-8. */
+static void use_utf8_console(void) {
+    DWORD mode;
+    if (GetConsoleMode(GetStdHandle(STD_OUTPUT_HANDLE), &mode) ||
+        GetConsoleMode(GetStdHandle(STD_ERROR_HANDLE), &mode)) {
+        UINT found = GetConsoleOutputCP();
+        if (found != CP_UTF8 && SetConsoleOutputCP(CP_UTF8)) {
+            old_code_page = found;
+        }
+    }
+}
+
+/* The console outlives the program, so the next one finds it as it was. */
+static void restore_console(void) {
+    if (old_code_page != 0) {
+        fflush(stdout);
+        SetConsoleOutputCP(old_code_page);
+        old_code_page = 0;
+    }
+}
+#endif
+
 /* Called after what `println` writes. */
 void aion_rt_end_line(void) {
     putchar('\n');
@@ -388,6 +414,9 @@ _Noreturn void aion_rt_panic(const char *message, int64_t length) {
     fputs("panic: ", stderr);
     fwrite(message, 1, (size_t)length, stderr);
     fputc('\n', stderr);
+#ifdef _WIN32
+    restore_console();
+#endif
     /* Panics do not unwind and run no cleanup. */
     _Exit(101);
 }
@@ -2902,6 +2931,8 @@ void aion_rt_start(int32_t count, char **values) {
     /* Programs write the same bytes everywhere, so "\n" must stay as it is. */
     _setmode(_fileno(stdout), _O_BINARY);
     _setmode(_fileno(stderr), _O_BINARY);
+    use_utf8_console();
+    atexit(restore_console);
 #endif
     char here = 0;
     size_t available = available_stack(&here);
