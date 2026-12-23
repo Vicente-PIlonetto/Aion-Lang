@@ -360,7 +360,8 @@ fn check(
                 .iter()
                 .map(|problem| problem.to_json() + "\n")
                 .collect();
-            write_stdout(&lines);
+            // This fails either way.
+            let _ = write_stdout(&lines);
             Ok(ExitCode::FAILURE)
         }
         result => result.map(|()| ExitCode::SUCCESS),

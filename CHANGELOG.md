@@ -178,5 +178,6 @@
 
 ### Fixed
 
+- Programs show accents and other letters correctly on a Windows console.
 - A carriage return without a line feed is reported clearly.
 - Error messages no longer print control characters from the source.
