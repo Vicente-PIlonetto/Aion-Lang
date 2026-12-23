@@ -11,7 +11,7 @@ AION has no packaged release yet, so the installer builds the compiler from its 
 
 ## Linux and macOS
 
-**1. Install the tools.** AION needs Git, [Rust](https://rustup.rs) 1.85 or newer, and [clang](https://clang.llvm.org), which turns your programs into executables. Clang 23 is tested. Versions from 15 on should work, but are not tested.
+**1. Install the tools.** AION needs Git, [Rust](https://rustup.rs) 1.85 or newer, and [clang](https://clang.llvm.org) 18 or newer, which turns your programs into executables. Clang 23 is tested. Versions from 15 on should work, but are not tested.
 
 Install Git and clang with the command for your system:
 
@@ -137,6 +137,8 @@ This removes the compiler and the `PATH` entry. You can then delete the `Aion-La
 ```bash
 AION_CLANG=clang-23 aion run hello.aion
 ```
+
+**`clang` is too old.** AION needs clang 18 or newer, and the package of Debian 12 and Ubuntu 22.04 is older. Install one from [apt.llvm.org](https://apt.llvm.org) and set `AION_CLANG` to its name, as above.
 
 **`cargo` is not found.** Open a new terminal after installing Rust.
 

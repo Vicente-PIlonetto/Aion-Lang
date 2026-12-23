@@ -1,6 +1,6 @@
 # Examples
 
-Whole programs, from the folder [`examples`](https://github.com/Vicente-PIlonetto/Aion-Lang/tree/main/examples) of the repository. Download it, start one with `aion run examples/primes.aion`, and change it to see what happens.
+Whole programs, from the folder [`examples`](https://github.com/Vicente-PIlonetto/Aion-Lang/tree/main/examples) of the repository. Download it, start one with `aion run examples/high/primes.aion`, and change it to see what happens.
 
 <!-- high -->
 
@@ -8,7 +8,7 @@ Whole programs, from the folder [`examples`](https://github.com/Vicente-PIlonett
 
 A sequence, joined into one line of text.
 
-```aion from=examples/fibonacci.aion
+```aion from=examples/high/fibonacci.aion
 ```
 
 ```output
@@ -19,7 +19,7 @@ A sequence, joined into one line of text.
 
 A struct, an enum and functions that take types in brackets.
 
-```aion from=examples/generics.aion
+```aion from=examples/high/generics.aion
 ```
 
 ```output
@@ -33,7 +33,7 @@ empty: nothing
 
 Classes that extend each other, behind an interface.
 
-```aion from=examples/shapes.aion
+```aion from=examples/high/shapes.aion
 ```
 
 ```output
@@ -46,7 +46,7 @@ door of 8.0, open
 
 Classes that take types and extend another one, and a bound on what those types can do.
 
-```aion from=examples/containers.aion
+```aion from=examples/high/containers.aion
 ```
 
 ```output
@@ -58,7 +58,7 @@ Classes that take types and extend another one, and a bound on what those types 
 
 A game that reads from the keyboard and survives answers that are no numbers.
 
-```aion from=examples/guess.aion
+```aion from=examples/high/guess.aion
 ```
 
 ```input
@@ -80,7 +80,7 @@ Your guess: Yes! It took 3 guesses.
 
 A list of structs that commands change.
 
-```aion from=examples/tasks.aion
+```aion from=examples/high/tasks.aion
 ```
 
 ```input
@@ -103,7 +103,7 @@ quit
 
 A map from each word to how often it is there.
 
-```aion from=examples/word_count.aion
+```aion from=examples/high/word_count.aion
 ```
 
 ```output
@@ -116,7 +116,7 @@ dog: 2
 
 Errors that say why something is refused.
 
-```aion from=examples/bank.aion
+```aion from=examples/high/bank.aion
 ```
 
 ```output
@@ -130,7 +130,7 @@ Took 70, 0 left
 
 An abstract class with a constructor, private fields and a factory, and two kinds of accounts that extend it.
 
-```aion from=examples/bank_accounts.aion
+```aion from=examples/high/bank_accounts.aion
 ```
 
 ```output
@@ -143,7 +143,7 @@ Ana has only 149.0
 
 Lists inside a list, and functions that work on them.
 
-```aion from=examples/life.aion
+```aion from=examples/high/life.aion
 ```
 
 ```output
@@ -174,7 +174,7 @@ Turn 2
 
 A function called in a loop.
 
-```aion from=examples/primes.aion
+```aion from=examples/high/primes.aion
 ```
 
 ```output
@@ -195,7 +195,7 @@ A function called in a loop.
 
 Several threads take work from a channel, and share the best result so far.
 
-```aion from=examples/threads.aion
+```aion from=examples/high/threads.aion
 ```
 
 ```output
@@ -206,7 +206,7 @@ Several threads take work from a channel, and share the best result so far.
 
 Reads numbers until an empty line, and adds their average to a file.
 
-```aion from=examples/input.aion
+```aion from=examples/high/input.aion
 ```
 
 ```input
@@ -239,7 +239,7 @@ Hello, AION!
 
 Calculations and what comes first in them.
 
-```aion from=examples/expressions.aion
+```aion from=examples/high/expressions.aion
 ```
 
 ```output
@@ -258,7 +258,7 @@ Olá, {mundo} 🦅
 
 Sizes of numbers and how they convert.
 
-```aion from=examples/numbers.aion
+```aion from=examples/high/numbers.aion
 ```
 
 ```output
@@ -271,7 +271,7 @@ Sizes of numbers and how they convert.
 
 Values inside texts.
 
-```aion from=examples/strings.aion
+```aion from=examples/high/strings.aion
 ```
 
 ```output
@@ -284,7 +284,7 @@ Hello, AION! 6 * 7 = 42
 
 Parameters, results and functions that call themselves.
 
-```aion from=examples/functions.aion
+```aion from=examples/high/functions.aion
 ```
 
 ```output
@@ -296,7 +296,7 @@ false
 
 Lists, and going through them.
 
-```aion from=examples/lists.aion
+```aion from=examples/high/lists.aion
 ```
 
 ```output
@@ -308,7 +308,7 @@ Bia: 9.0 from [8.0, 10.0]
 
 Values with named parts.
 
-```aion from=examples/structs.aion
+```aion from=examples/high/structs.aion
 ```
 
 ```output
@@ -320,7 +320,7 @@ large: radius 2.0 at (11.0, 2.0)
 
 Values that are one of several things.
 
-```aion from=examples/enums.aion
+```aion from=examples/high/enums.aion
 ```
 
 ```output
@@ -333,7 +333,7 @@ nothing
 
 Errors that a program handles.
 
-```aion from=examples/errors.aion
+```aion from=examples/high/errors.aion
 ```
 
 ```output

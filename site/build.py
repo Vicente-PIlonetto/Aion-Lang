@@ -40,7 +40,10 @@ ASSETS = ROOT / "site" / "assets"
 OUT = ROOT / "build" / "site"
 AION = ROOT / "target" / "debug" / "aion"
 REPOSITORY = "https://github.com/Vicente-PIlonetto/Aion-Lang"
-ADRS = sorted((ROOT / "docs/architecture/adr").glob("*.md"))
+# The pages that are documents of the project, whose links start from their folders.
+DOCUMENTS = {"roadmap": "docs/roadmap.md", "changelog": "CHANGELOG.md",
+             "branding": "assets/branding/BRANDING.md"}
+ADRS = sorted((ROOT / "docs/decisions").glob("*.md"))
 
 # The pages in reading order. Titles come from the files.
 LEVELS = ["high", "medium", "low"]
@@ -61,7 +64,8 @@ LOW_LESSONS = ["pointers", "arrays", "c-and-rust", "kernels"]
 # Activities for this level alone.
 LOW_PRACTICE = ["practice-memory"]
 ONLY_LOW = LOW_LESSONS + LOW_PRACTICE
-LIBRARIES = ["std-env", "std-io", "std-math", "std-string"]
+LIBRARIES = ["std-env", "std-io", "std-math", "std-net", "std-path", "std-process", "std-random",
+             "std-string", "std-time"]
 ONLY_LOW_LIBRARIES = ["std-memory"]
 # The tabs at the top. Each has its own list of pages at the side.
 TABS = {
@@ -301,9 +305,11 @@ def link_target(target):
             return f"{stem}.html" + (f"#{anchor}" if anchor else "")
         if stem.lower() in PAGES:
             return f"{stem.lower()}.html"
-    if not (ROOT / name).exists():
+    page = CURRENT[-1] if CURRENT else ""
+    file = (ROOT / DOCUMENTS.get(page, "README.md")).parent.joinpath(name).resolve()
+    if not file.is_relative_to(ROOT) or not file.exists():
         raise Failure(f"broken link: {target}")
-    return f"{REPOSITORY}/blob/main/{name}"
+    return f"{REPOSITORY}/{'tree' if file.is_dir() else 'blob'}/main/{file.relative_to(ROOT).as_posix()}"
 
 
 def inline(text):
@@ -459,8 +465,8 @@ def sources():
             pages[name] = (grammar_page(), "docs/grammar/aion.ebnf")
         elif name == "decisions":
             pages[name] = (decisions_page(), None)
-        elif name in ("roadmap", "changelog", "branding"):
-            file = f"{name.upper()}.md"
+        elif name in DOCUMENTS:
+            file = DOCUMENTS[name]
             pages[name] = ((ROOT / file).read_text(encoding="utf-8"), file)
         else:
             pages[name] = (path.read_text(encoding="utf-8"), f"site/content/{name}.md")
@@ -637,7 +643,7 @@ def home():
 def check_all_shown():
     """Every example of the repository is on the page about them, which also runs it."""
     shown = set(re.findall(r"^```aion from=(\S+)$", (CONTENT / "examples.md").read_text(encoding="utf-8"), re.M))
-    for folder in ("examples", "examples/medium", "examples/low"):
+    for folder in ("examples", "examples/high", "examples/medium", "examples/low"):
         for path in (ROOT / folder).glob("*.aion"):
             if f"{folder}/{path.name}" not in shown:
                 raise Failure(f"{folder}/{path.name} is not in site/content/examples.md")

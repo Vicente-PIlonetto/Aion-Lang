@@ -1,0 +1,79 @@
+levelDefine: low
+
+import std.string
+
+// The functions of `std.path`, which only look at the text of a path and not at the disk.
+// Document each change in `site/content/std-path-*.md`, one page for each level.
+//
+// `/` separates folders on every system. On Windows, `\\` does too, and a path can start with a
+// disk, as in `C:/music`.
+
+// Whether paths are those of Windows.
+fn bool has_disks();
+
+fn string current() throws;
+
+// The whole path of one that has a root but is not absolute, as `C:song.mp3`.
+fn string full(path: string) throws;
+
+// How many bytes at the start are the root: `/`, or on Windows also `C:`, `C:/` and `//`.
+fn i64 root_length(path: string);
+
+// Where the last separator after the root ends, not counting those at the end of the path, and
+// where the name after it ends. Both count bytes.
+fn i64 name_start(path: string);
+
+fn string part(path: string, start: i64, end: i64);
+
+fn i64 name_end(path: string);
+
+// What comes after the last separator, as `song.mp3` in `music/song.mp3`.
+public fn string name(path: string) { return part(path, name_start(path), name_end(path)); }
+
+// What comes before the name, as `music` in `music/song.mp3`. Empty if there is only a name.
+public fn string folder(path: string) { return part(path, -1, name_start(path)); }
+
+// How many characters of a name come before the last point, or all of them.
+fn i64 stem_length(name: string) {
+    let parts: list[string] = string.split(name, ".");
+    let size: i64 = string.length(name);
+    // The points at the start belong to the name.
+    if string.replace(name, ".", "") == "" { return size; }
+    let last: i64 = string.length(parts[len(parts) - 1]);
+    let before: string = string.slice(name, 0, size - last - 1);
+    if len(parts) == 1 || string.replace(before, ".", "") == "" { return size; }
+    return size - last - 1;
+}
+
+// The name without its extension, as `song` in `music/song.mp3`.
+public fn string stem(path: string) {
+    let whole: string = name(path);
+    return string.slice(whole, 0, stem_length(whole));
+}
+
+// What comes after the last point of the name, as `mp3` in `music/song.mp3`. Empty if there is none.
+public fn string extension(path: string) {
+    let whole: string = name(path);
+    return string.slice(whole, stem_length(whole) + 1, string.length(whole));
+}
+
+// Whether a path starts at the root of a disk.
+public fn bool is_absolute(path: string) {
+    let size: i64 = root_length(path);
+    if !has_disks() { return size > 0; }
+    return size > 2 || size == 2 && !string.starts_with(string.slice(path, 1, 2), ":");
+}
+
+// A path inside another. If the second is absolute, it is the result.
+public fn string join(first: string, second: string) {
+    if first == "" || root_length(second) > 0 { return second; }
+    let ends: bool = string.ends_with(first, "/") || has_disks() && string.ends_with(first, "\\");
+    if second == "" || ends { return first + second; }
+    return "{first}/{second}";
+}
+
+// The path from the root, which starts at the current folder unless it is absolute.
+public fn string absolute(path: string) throws {
+    if is_absolute(path) { return path; }
+    return full(path) if root_length(path) > 0 else join(current(), path);
+}

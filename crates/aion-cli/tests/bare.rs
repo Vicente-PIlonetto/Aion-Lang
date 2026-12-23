@@ -1,4 +1,4 @@
-//! Tests of what programs without an operating system need. `scripts/test-kernel.sh` starts
+//! Tests of what programs without an operating system need. `scripts/test/kernel.sh` starts
 //! whole kernels.
 
 use std::fs;
@@ -307,7 +307,7 @@ public extern "C" fn i64 _start() {
 
 #[test]
 fn the_rest_of_the_language_needs_only_the_small_runtime() {
-    let runtime = include_str!("../../../runtime/aion_rt_bare.c");
+    let runtime = include_str!("../../../library/runtime/aion_rt_bare.c");
     for target in ["x86_64-none", "aarch64-none"] {
         let dir = folder(&format!("wide_{target}"), WIDE);
         let out = aion(

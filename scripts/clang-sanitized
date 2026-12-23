@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Stands in for clang, as in `AION_CLANG=scripts/clang-sanitized cargo test`, and looks for wrong
+# uses of memory and undefined behavior in the runtime and in the code of each program.
+# `AION_SANITIZE=thread` looks for data races instead.
+set -euo pipefail
+
+kind=${AION_SANITIZE:-address,undefined}
+for arg in "$@"; do
+    # Clang only looks at the functions of an IR file that ask for it.
+    if [[ $arg == */program.ll ]]; then
+        sed -i -E "/^define /s/ \{$/ sanitize_${kind%%,*} {/" "$arg"
+    fi
+done
+options=()
+if [[ $kind == thread ]]; then
+    # The sanitizer keeps the calls of a thread in a table for 65536 of them, and writes past its end
+    # in a program that uses its whole stack. Races are found without it.
+    options=(-mllvm -tsan-instrument-func-entry-exit=0)
+fi
+exec "${CLANG:-clang}" "$@" "${options[@]}" -g -fsanitize="$kind" -fno-sanitize-recover=all

@@ -12,6 +12,7 @@ Reads what is typed, and reads and writes files. Import it with `import std.io`.
 | [`io.append_file(path, text)`](std-io-high.md#append-file) | |
 | [`io.delete_file(path)`](std-io-high.md#delete-file) | |
 | [`io.list_folder(path)`](std-io-high.md#list-folder) | `list[string]` |
+| [`io.exists`, `create_folder`, `copy_file` and more](std-io-high.md#files-and-folders) | |
 
 All of them can fail, which raises an [error](errors.md). Handle it with `try`, or the program stops and says what happened. The functions are the same at the [medium](std-io-medium.md) and [low](std-io-low.md) levels.
 
@@ -192,6 +193,42 @@ cannot list "photos": No such file or directory
 
 The names come without the path of the folder. To open one of them, put it back, as in `"photos/{name}"`.
 
+## Files and folders
+
+| Function | Gives | |
+| --- | --- | --- |
+| `io.exists(path)` | `bool` | Whether something is there. Also `is_file` and `is_folder` |
+| `io.file_size(path)` | `int` | How many bytes a file has |
+| `io.modified(path)` | `float` | When it last changed, as [`time.now()`](std-time.md) gives it |
+| `io.create_folder(path)` | | Creates a folder and those around it. Nothing happens if it is there |
+| `io.delete_folder(path)` | | Deletes an empty folder. `io.delete_folder(path, true)` also deletes all that is in it |
+| `io.rename(from, to)` | | Gives a file or folder another name or place on the same disk, and replaces a file there |
+| `io.copy_file(from, to)` | | Copies a file, and replaces one that is there |
+| `io.walk(path)` | `list[string]` | The paths of all files in a folder and in those inside |
+| `io.current_folder()` | `string` | Where paths that are not absolute start |
+
+```aion
+levelDefine: high
+
+import std.io
+
+io.create_folder("music/rock")
+io.write_file("music/rock/song.txt", "la la")
+io.copy_file("music/rock/song.txt", "music/copy.txt")
+println(io.walk("music"))
+println(io.is_folder("music"), io.file_size("music/copy.txt"))
+io.delete_folder("music", true)
+println(io.exists("music"))
+```
+
+```output
+["music/copy.txt", "music/rock/song.txt"]
+true 5
+false
+```
+
+`exists`, `is_file` and `is_folder` never fail. Deleting a folder deletes the links in it, and not what they lead to. [`std.path`](std-path.md) takes paths apart and joins them.
+
 ## Not there yet
 
-Files are read and written whole and as text. There is no way yet to read them piece by piece, or to create, move and delete folders.
+Files are read and written whole and as text. Reading them piece by piece, as bytes, is only possible at the [low](std-io-low.md) level.

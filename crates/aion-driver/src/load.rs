@@ -14,13 +14,33 @@ use aion_sema::Module;
 use crate::{Error, Problem};
 
 /// The modules of the standard library, which are part of the compiler.
-pub const LIBRARY: [(&str, &str); 6] = [
-    ("std.builtins", include_str!("../../../std/builtins.aion")),
-    ("std.env", include_str!("../../../std/env.aion")),
-    ("std.io", include_str!("../../../std/io.aion")),
-    ("std.math", include_str!("../../../std/math.aion")),
-    ("std.memory", include_str!("../../../std/memory.aion")),
-    ("std.string", include_str!("../../../std/string.aion")),
+pub const LIBRARY: [(&str, &str); 11] = [
+    (
+        "std.builtins",
+        include_str!("../../../library/std/builtins.aion"),
+    ),
+    ("std.env", include_str!("../../../library/std/env.aion")),
+    ("std.io", include_str!("../../../library/std/io.aion")),
+    ("std.math", include_str!("../../../library/std/math.aion")),
+    (
+        "std.memory",
+        include_str!("../../../library/std/memory.aion"),
+    ),
+    ("std.net", include_str!("../../../library/std/net.aion")),
+    ("std.path", include_str!("../../../library/std/path.aion")),
+    (
+        "std.process",
+        include_str!("../../../library/std/process.aion"),
+    ),
+    (
+        "std.random",
+        include_str!("../../../library/std/random.aion"),
+    ),
+    (
+        "std.string",
+        include_str!("../../../library/std/string.aion"),
+    ),
+    ("std.time", include_str!("../../../library/std/time.aion")),
 ];
 
 /// Whether a path starts with `std`, the name of the standard library.
@@ -35,10 +55,44 @@ pub struct Loaded {
     pub modules: Vec<Module>,
 }
 
-/// Loads a program from its main file, whose text is `text` if given.
-pub fn load(input: &Path, text: Option<String>) -> Result<Loaded, Error> {
-    let text = text.map_or_else(|| read_main(input), Ok)?;
-    let loader = load_all(input, text, false);
+/// The texts of files that are open in an editor, which count instead of what the disk has.
+#[derive(Debug, Default)]
+pub struct OpenFiles(HashMap<PathBuf, String>);
+
+impl OpenFiles {
+    pub fn add(&mut self, path: &Path, text: String) {
+        self.0.insert(whole_path(path), text);
+    }
+
+    fn get(&self, path: &Path) -> Option<&String> {
+        // Most programs have none, and then the disk is not asked for the path.
+        (!self.0.is_empty()).then(|| self.0.get(&whole_path(path)))?
+    }
+
+    /// The text of the main file of a program.
+    pub fn read_main(&self, input: &Path) -> Result<String, Error> {
+        self.get(input)
+            .cloned()
+            .map_or_else(|| read_main(input), Ok)
+    }
+}
+
+/// The same path for each way to lead to a file, which may not exist.
+fn whole_path(path: &Path) -> PathBuf {
+    path.canonicalize()
+        .or_else(|_| {
+            // The folder may be reached through a link.
+            let folder = path.parent().filter(|folder| *folder != Path::new(""));
+            let folder = folder.unwrap_or(Path::new(".")).canonicalize()?;
+            Ok::<_, std::io::Error>(folder.join(path.file_name().unwrap_or_default()))
+        })
+        .unwrap_or_else(|_| path.to_path_buf())
+}
+
+/// Loads a program from its main file.
+pub fn load(input: &Path, open: &OpenFiles) -> Result<Loaded, Error> {
+    let text = open.read_main(input)?;
+    let loader = load_all(input, text, open, false);
     if loader.diagnostics.is_empty() {
         Ok(loader.loaded)
     } else {
@@ -48,13 +102,13 @@ pub fn load(input: &Path, text: Option<String>) -> Result<Loaded, Error> {
 
 /// Loads what can be understood of a program that may have errors. Also returns the
 /// directory import paths start from.
-pub fn load_partly(input: &Path, text: String) -> (PathBuf, Vec<Module>) {
-    let loader = load_all(input, text, true);
+pub fn load_partly(input: &Path, text: String, open: &OpenFiles) -> (PathBuf, Vec<Module>) {
+    let loader = load_all(input, text, open, true);
     (loader.root, loader.loaded.modules)
 }
 
 /// Reads the main file of a program.
-pub fn read_main(input: &Path) -> Result<String, Error> {
+fn read_main(input: &Path) -> Result<String, Error> {
     read(input).map_err(|problem| {
         Error::Environment(match problem {
             Unreadable::Io(e) => format!("cannot read `{}`: {e}", input.display()),
@@ -63,8 +117,9 @@ pub fn read_main(input: &Path) -> Result<String, Error> {
     })
 }
 
-fn load_all(input: &Path, text: String, skips_errors: bool) -> Loader {
+fn load_all<'a>(input: &Path, text: String, open: &'a OpenFiles, skips_errors: bool) -> Loader<'a> {
     let mut loader = Loader {
+        open,
         skips_errors,
         root: PathBuf::new(),
         loaded: Loaded {
@@ -121,7 +176,8 @@ pub fn program_error(mut diagnostics: Vec<(usize, Diagnostic)>, sources: &[Sourc
     )
 }
 
-struct Loader {
+struct Loader<'a> {
+    open: &'a OpenFiles,
     /// Whether to keep what is right in a file that has errors.
     skips_errors: bool,
     /// The directory import paths start from.
@@ -136,7 +192,7 @@ struct Loader {
     diagnostics: Vec<(usize, Diagnostic)>,
 }
 
-impl Loader {
+impl Loader<'_> {
     fn add_main(&mut self, input: &Path, text: String) {
         let index = self.add(input, String::new(), text);
         let program = &self.loaded.modules[index].program;
@@ -223,7 +279,9 @@ impl Loader {
             return Ok(self.add_known(name, text));
         }
         let file = self.root.join(file_of(path));
-        let text = read(&file).map_err(|problem| match problem {
+        let open = self.open.get(&file).cloned();
+        let text = open.map_or_else(|| read(&file), Ok);
+        let text = text.map_err(|problem| match problem {
             Unreadable::Io(e) if e.kind() == ErrorKind::NotFound => {
                 Diagnostic::error(path.span, format!("cannot find module `{name}`"))
                     .with_help(format!("expected it at `{}`", file.display()))
@@ -296,8 +354,6 @@ impl Loader {
     }
 }
 
-/// Whether a file is at the high level and has something like `text.upper()`,
-/// `part in text` or `for letter in text`.
 /// Whether a file is at the high level and has something like `max(a, b)` or `items[::2]`.
 fn calls_builtins(text: &str) -> bool {
     let lexed = aion_lexer::lex(text);
@@ -312,14 +368,16 @@ fn calls_builtins(text: &str) -> bool {
             }
             tokens[0].kind == TokenKind::RBracket && colons >= 2
                 || matches!(
-                                   [&tokens[0].kind, &tokens[1].kind],
-                                   [TokenKind::Ident(name), TokenKind::LParen]
-                                       if matches!(name.as_str(), "count" | "index" | "items")
-                || aion_sema::BUILTIN_FUNCTIONS.contains(&name.as_str())
-                               )
+                    [&tokens[0].kind, &tokens[1].kind],
+                    [TokenKind::Ident(name), TokenKind::LParen]
+                        if matches!(name.as_str(), "count" | "index" | "items")
+                            || aion_sema::BUILTIN_FUNCTIONS.contains(&name.as_str())
+                )
         })
 }
 
+/// Whether a file is at the high level and has something like `text.upper()`,
+/// `part in text` or `for letter in text`.
 fn calls_methods(text: &str) -> bool {
     let lexed = aion_lexer::lex(text);
     lexed.level == Level::High

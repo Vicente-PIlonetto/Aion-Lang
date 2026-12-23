@@ -10,20 +10,17 @@ use aion_ast::Level;
 use aion_lexer::{Token, TokenKind};
 use aion_sema::{Completion, MARKER};
 
-use crate::{Error, load};
+use crate::{Error, OpenFiles, load};
 
 /// Lists what could be written in a file at a line and column, both counted from 1, by
-/// name. `text` is used instead of what the file holds, if given. The file may have errors.
+/// name. The file may have errors.
 pub fn complete(
     input: &Path,
-    text: Option<String>,
+    open: &OpenFiles,
     line: usize,
     column: usize,
 ) -> Result<Vec<Completion>, Error> {
-    let text = match text {
-        Some(text) => text,
-        None => load::read_main(input)?,
-    };
+    let text = open.read_main(input)?;
     let Some((before, after)) = around_word(&text, line, column) else {
         return Ok(Vec::new());
     };
@@ -47,7 +44,7 @@ pub fn complete(
         return Ok(Vec::new());
     }
     if let Some(path) = place.import_path() {
-        let (root, _) = load::load_partly(input, whole);
+        let (root, _) = load::load_partly(input, whole, open);
         return Ok(modules(&root, &path, input));
     }
 
@@ -64,7 +61,7 @@ pub fn complete(
     });
     let mut found = Vec::new();
     for text in std::iter::once(whole.clone()).chain(finished) {
-        let (_, modules) = load::load_partly(input, text);
+        let (_, modules) = load::load_partly(input, text, open);
         found = aion_sema::complete(&modules);
         if !found.is_empty() {
             break;

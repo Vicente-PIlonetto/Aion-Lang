@@ -29,20 +29,43 @@ function isProgram(file) {
   }
 }
 
-/// Starts checking a file whose text is `text`. `result` gives the errors found,
-/// or `null` if `cancel` was called first.
-function check(compiler, file, text) {
-  return start(compiler, ["check", "--json", "--stdin", "--module", file], file, text);
+/// Starts checking a file whose text is `text`. `open` has the path and text of the other files
+/// that are open, which it may import. `result` gives the errors found, or `null` if `cancel`
+/// was called first.
+function check(compiler, file, text, open = []) {
+  return start(compiler, ["check", "--json", "--module", file], file, text, open);
 }
 
 /// Starts listing what could be written at a line and column, both as the compiler counts
 /// them. `result` gives them, or `null` if `cancel` was called first.
-function complete(compiler, file, text, line, column) {
-  return start(compiler, ["complete", "--stdin", "--at", `${line}:${column}`, file], file, text);
+function complete(compiler, file, text, line, column, open = []) {
+  return start(compiler, ["complete", "--at", `${line}:${column}`, file], file, text, open);
+}
+
+/// Runs the compiler with the open files. One from before 0.8 only takes the text of `file`.
+function start(compiler, args, file, text, open) {
+  const files = [[file, text], ...open.filter(([path]) => path !== file)];
+  const input = files.map(([path, text]) => `${Buffer.byteLength(text)} ${path}\n${text}`).join("");
+  let running = launch(compiler, [...args, "--open-files"], file, input);
+  let cancelled = false;
+  const result = running.result.catch((error) => {
+    if (cancelled || !error.message.includes("unknown option `--open-files`")) {
+      throw error;
+    }
+    running = launch(compiler, [...args, "--stdin"], file, text);
+    return running.result;
+  });
+  return {
+    result,
+    cancel() {
+      cancelled = true;
+      running.cancel();
+    },
+  };
 }
 
 /// Runs the compiler, which prints a line of JSON for each thing it finds.
-function start(compiler, args, file, text) {
+function launch(compiler, args, file, text) {
   const child = spawn(compiler, args, {
     cwd: path.dirname(file),
     windowsHide: true,

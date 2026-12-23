@@ -485,3 +485,20 @@ fn files_must_agree_about_the_functions_of_c() {
         "{shown}"
     );
 }
+
+#[test]
+fn c_finds_wide_integers_inside_structs() {
+    let c = "#include <stdint.h>
+struct P { unsigned char small; __int128 big; };
+int64_t look(const struct P *p) { return (int64_t)(p->big >> 64) + (int64_t)p->big; }
+";
+    let main = "levelDefine: low
+struct P { small: u8, big: i128 }
+extern \"C\" from \"p.c\" { fn i64 look(p: *P) }
+fn main() {
+    var p: P = P(small: 1, big: (5 as i128 << 64) + 77);
+    unsafe { println(look(&p)); }
+}
+";
+    assert_eq!(run("wide", &[("p.c", c), ("main.aion", main)]), "82\n");
+}

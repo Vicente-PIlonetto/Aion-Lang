@@ -9,7 +9,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use aion_driver::{CheckOptions, Kind, Target};
+use aion_driver::{CheckOptions, Kind, OpenFiles, Target};
 
 const HELP: &str = "\
 The AION compiler
@@ -40,6 +40,8 @@ Options:
   --no-git        For init and new: do not start a Git repository
   --module        For check: the file needs no `main`
   --stdin         For check and complete: read the text of the file from standard input
+  --open-files    For check and complete: read from standard input every file that an editor has
+                  open, each after a line with its size in bytes and its path
   --json          For check: print each error as a line of JSON
   -h, --help      Show this help
   -V, --version   Show the version
@@ -82,7 +84,7 @@ enum Command {
     Check {
         input: PathBuf,
         is_module: bool,
-        uses_stdin: bool,
+        input_has: InputHas,
         is_json: bool,
         target: Option<Target>,
     },
@@ -90,8 +92,61 @@ enum Command {
         input: PathBuf,
         line: usize,
         column: usize,
-        uses_stdin: bool,
+        input_has: InputHas,
     },
+}
+
+/// What the standard input of `check` and `complete` has.
+#[derive(Clone, Copy, PartialEq)]
+enum InputHas {
+    Nothing,
+    /// The text of the main file.
+    Text,
+    /// Each file that an editor has open, after a line with its size in bytes and its path.
+    OpenFiles,
+}
+
+impl InputHas {
+    /// Notes an option that says it.
+    fn set(&mut self, option: Self) -> Result<(), String> {
+        if *self != Self::Nothing && *self != option {
+            return Err("`--stdin` cannot be combined with `--open-files`".to_string());
+        }
+        *self = option;
+        Ok(())
+    }
+
+    fn read(self, input: &Path) -> Result<OpenFiles, aion_driver::Error> {
+        let mut open = OpenFiles::default();
+        match self {
+            Self::Nothing => {}
+            Self::Text => open.add(input, read_stdin()?),
+            Self::OpenFiles => {
+                let text = read_stdin()?;
+                let mut rest = text.as_str();
+                while !rest.is_empty() || text.is_empty() {
+                    let (path, content, after) = next_file(rest).ok_or_else(|| {
+                        aion_driver::Error::Environment(
+                            "standard input does not have the open files, each after a line \
+                             with its size in bytes and its path"
+                                .to_string(),
+                        )
+                    })?;
+                    open.add(Path::new(path), content.to_string());
+                    rest = after;
+                }
+            }
+        }
+        Ok(open)
+    }
+}
+
+/// The path and text of the first of the open files, and what comes after it.
+fn next_file(text: &str) -> Option<(&str, &str, &str)> {
+    let (line, rest) = text.split_once('\n')?;
+    let (size, path) = line.split_once(' ')?;
+    let (content, after) = rest.split_at_checked(size.parse().ok()?)?;
+    Some((path, content, after))
 }
 
 /// Enough for the most deeply nested program the parser accepts, with room to
@@ -139,8 +194,8 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
         return Ok(Command::Welcome);
     };
     match command.as_str() {
-        "-h" | "--help" | "help" => Ok(Command::Help),
-        "-V" | "--version" => Ok(Command::Version),
+        "-h" | "--help" | "help" => alone(rest, Command::Help),
+        "-V" | "--version" => alone(rest, Command::Version),
         "build" => parse_build(rest),
         "run" => {
             // What follows the file is for the program.
@@ -165,10 +220,7 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
             [option] if option == "--check" => Ok(Command::Update { only_check: true }),
             [.., extra] => Err(format!("unexpected argument `{extra}`")),
         },
-        "about" => match rest.first() {
-            None => Ok(Command::About),
-            Some(extra) => Err(format!("unexpected argument `{extra}`")),
-        },
+        "about" => alone(rest, Command::About),
         name if PLANNED.contains(&name) => {
             Err(format!("`aion {name}` is planned but not implemented yet"))
         }
@@ -176,16 +228,34 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
     }
 }
 
+/// A command that takes no arguments.
+fn alone(rest: &[String], command: Command) -> Result<Command, String> {
+    match rest.first() {
+        None => Ok(command),
+        Some(extra) => Err(format!("unexpected argument `{extra}`")),
+    }
+}
+
+/// Notes the value of an option, which can only be given once.
+fn set<T>(place: &mut Option<T>, option: &str, value: T) -> Result<(), String> {
+    match place.replace(value) {
+        None => Ok(()),
+        Some(_) => Err(format!("`{option}` is there more than once")),
+    }
+}
+
 fn parse_check(args: &[String]) -> Result<Command, String> {
-    let (mut is_module, mut uses_stdin, mut is_json) = (false, false, false);
+    let (mut is_module, mut is_json) = (false, false);
+    let mut input_has = InputHas::Nothing;
     let mut positional = Vec::new();
     let mut target = None;
     let mut args = args.iter();
     while let Some(arg) = args.next() {
         match arg.as_str() {
-            "--target" => target = Some(parse_target(args.next())?),
+            "--target" => set(&mut target, "--target", parse_target(args.next())?)?,
             "--module" => is_module = true,
-            "--stdin" => uses_stdin = true,
+            "--stdin" => input_has.set(InputHas::Text)?,
+            "--open-files" => input_has.set(InputHas::OpenFiles)?,
             "--json" => is_json = true,
             _ => positional.push(arg.clone()),
         }
@@ -194,7 +264,7 @@ fn parse_check(args: &[String]) -> Result<Command, String> {
         Ok(source) => Command::Check {
             input: source.input,
             is_module,
-            uses_stdin,
+            input_has,
             is_json,
             target,
         },
@@ -210,21 +280,28 @@ fn parse_project(args: &[String], is_new: bool) -> Result<Command, String> {
         level: "high".to_string(),
         uses_git: true,
     };
+    let mut chosen = None;
     let mut positional = Vec::new();
     let mut args = args.iter();
     while let Some(arg) = args.next() {
         match arg.as_str() {
-            "--name" => plan.name = Some(args.next().ok_or("`--name` needs a name")?.clone()),
+            "--name" => {
+                let name = args.next().ok_or("`--name` needs a name")?;
+                set(&mut plan.name, "--name", name.clone())?;
+            }
             "--level" => {
                 let level = args.next().map_or("", String::as_str);
                 if !["high", "medium", "low"].contains(&level) {
                     return Err("`--level` needs `high`, `medium` or `low`".to_string());
                 }
-                plan.level = level.to_string();
+                set(&mut chosen, "--level", level.to_string())?;
             }
             "--no-git" => plan.uses_git = false,
             _ => positional.push(arg.clone()),
         }
+    }
+    if let Some(level) = chosen {
+        plan.level = level;
     }
     if !positional.is_empty() {
         plan.folder = only_input(&positional)?;
@@ -248,7 +325,7 @@ fn parse_target(name: Option<&String>) -> Result<Target, String> {
 fn parse_complete(args: &[String]) -> Result<Command, String> {
     let mut positional = Vec::new();
     let mut place = None;
-    let mut uses_stdin = false;
+    let mut input_has = InputHas::Nothing;
     let mut args = args.iter();
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -258,13 +335,13 @@ fn parse_complete(args: &[String]) -> Result<Command, String> {
                     .split_once(':')
                     .and_then(|(line, column)| Some((line.parse().ok()?, column.parse().ok()?)));
                 // Both count from 1.
-                place = Some(
-                    parsed
-                        .filter(|(line, column)| *line > 0 && *column > 0)
-                        .ok_or_else(|| format!("`{text}` is not a place such as `3:14`"))?,
-                );
+                let found = parsed
+                    .filter(|(line, column)| *line > 0 && *column > 0)
+                    .ok_or_else(|| format!("`{text}` is not a place such as `3:14`"))?;
+                set(&mut place, "--at", found)?;
             }
-            "--stdin" => uses_stdin = true,
+            "--stdin" => input_has.set(InputHas::Text)?,
+            "--open-files" => input_has.set(InputHas::OpenFiles)?,
             _ => positional.push(arg.clone()),
         }
     }
@@ -274,7 +351,7 @@ fn parse_complete(args: &[String]) -> Result<Command, String> {
         input,
         line,
         column,
-        uses_stdin,
+        input_has,
     })
 }
 
@@ -289,11 +366,11 @@ fn parse_build(args: &[String]) -> Result<Command, String> {
         match arg.as_str() {
             "-o" => {
                 let path = args.next().ok_or("`-o` needs a path")?;
-                output = Some(PathBuf::from(path));
+                set(&mut output, "-o", PathBuf::from(path))?;
             }
             "--emit-llvm" => emit_llvm = true,
             "--shared" => is_shared = true,
-            "--target" => target = Some(parse_target(args.next())?),
+            "--target" => set(&mut target, "--target", parse_target(args.next())?)?,
             _ => positional.push(arg.clone()),
         }
     }
@@ -397,28 +474,25 @@ fn execute(command: Command) -> ExitCode {
         Command::Check {
             input,
             is_module,
-            uses_stdin,
+            input_has,
             is_json,
             target,
-        } => {
-            let text = uses_stdin.then(read_stdin).transpose();
-            text.and_then(|text| {
-                let options = CheckOptions {
-                    text,
-                    is_module,
-                    target,
-                };
-                check(&input, options, is_json)
-            })
-        }
+        } => input_has.read(&input).and_then(|open| {
+            let options = CheckOptions {
+                open,
+                is_module,
+                target,
+            };
+            check(&input, options, is_json)
+        }),
         Command::Complete {
             input,
             line,
             column,
-            uses_stdin,
-        } => complete(&input, line, column, uses_stdin),
+            input_has,
+        } => complete(&input, line, column, input_has),
         Command::EmitLlvm { input, kind } => {
-            aion_driver::emit_llvm(&input, kind).map(|ir| write_stdout(&ir))
+            aion_driver::emit_llvm(&input, &OpenFiles::default(), kind).map(|ir| write_stdout(&ir))
         }
         Command::Build {
             input,
@@ -428,9 +502,10 @@ fn execute(command: Command) -> ExitCode {
             eprintln!("Built {}", output.display());
             ExitCode::SUCCESS
         }),
-        // Exit codes are one byte on Unix; larger Windows codes become 1.
-        Command::Run { input, args } => aion_driver::run(&input, &args)
-            .map(|code| ExitCode::from(u8::try_from(code).unwrap_or(1))),
+        // `ExitCode` holds one byte, and codes on Windows have four.
+        Command::Run { input, args } => {
+            aion_driver::run(&input, &args).map(|code| std::process::exit(code))
+        }
     };
     result.unwrap_or_else(|error| {
         match error {
@@ -468,10 +543,10 @@ fn complete(
     input: &Path,
     line: usize,
     column: usize,
-    uses_stdin: bool,
+    input_has: InputHas,
 ) -> Result<ExitCode, aion_driver::Error> {
-    let text = uses_stdin.then(read_stdin).transpose()?;
-    let found = aion_driver::complete(input, text, line, column)?;
+    let open = input_has.read(input)?;
+    let found = aion_driver::complete(input, &open, line, column)?;
     let mut lines = String::new();
     for item in found {
         let takes_values = match item.takes_values {

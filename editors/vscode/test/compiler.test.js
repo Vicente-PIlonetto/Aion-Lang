@@ -49,6 +49,31 @@ test("reports the errors of text that is not saved", async () => {
   assert.deepStrictEqual(await check(BUILT, file, "fn helper(): pass\n").result, []);
 });
 
+test("sees the text of other open files", async () => {
+  const directory = folder({ "lib.aion": "public fn old(): return 1\n" });
+  const [file, lib] = ["main.aion", "lib.aion"].map((name) => path.join(directory, name));
+  const main = "import lib\nprint(lib.new())\n";
+  const open = [[lib, "public fn new(): return 'é🦀'\n"]];
+  assert.strictEqual((await check(BUILT, file, main).result).length, 1);
+  assert.deepStrictEqual(await check(BUILT, file, main, open).result, []);
+  const found = await complete(BUILT, file, "import lib\nprint(lib.", 2, 11, open).result;
+  assert.deepStrictEqual(found.map((item) => item.label), ["new"]);
+});
+
+test("works with a compiler that only takes one file", { skip: process.platform === "win32" }, async () => {
+  const old = path.join(
+    folder({
+      aion: `#!/bin/sh
+case "$*" in *--open-files*) echo 'error: unknown option \`--open-files\`' >&2; exit 2;; esac
+exec "${BUILT}" "$@"
+`,
+    }),
+    "aion",
+  );
+  const file = path.join(folder(), "main.aion");
+  assert.strictEqual((await check(old, file, "print(y)\n", [[file + "x", ""]]).result).length, 1);
+});
+
 test("lists what fits at a place", async () => {
   const directory = folder({ "lib.aion": "public fn twice(x: int): return x * 2\n" });
   const file = path.join(directory, "main.aion");

@@ -37,7 +37,7 @@ async function run() {
   const lib = file("lib.aion", "public fn one(): return 1\n");
   const main = file("main.aion", 'import lib\nx = "🦀" + lib.one()\n');
 
-  const editor = await vscode.window.showTextDocument(main);
+  let editor = await vscode.window.showTextDocument(main);
   assert.strictEqual(editor.document.languageId, "aion");
   await until("the first error", () => errorsOf(main).length === 1);
   const { range, source } = errorsOf(main)[0];
@@ -57,6 +57,15 @@ async function run() {
   await replace(editor, "import lib\nprintln(lib.one() + 1)\n");
   await editor.document.save();
   await until("the import to be fixed", () => errorsOf(lib).length === 0);
+
+  // A change that is not saved in one file counts for those that import it.
+  const other = await vscode.window.showTextDocument(lib);
+  await replace(other, "public fn uno(): return 1\n");
+  await until("the error of the importer", () => errorsOf(main).length === 1);
+  await replace(other, "public fn one(): return 1\n");
+  await until("the importer to be right again", () => errorsOf(main).length === 0);
+  await other.document.save();
+  editor = await vscode.window.showTextDocument(main);
 
   // Suggestions know the text that is not saved, and do not repeat what is written.
   const suggest = async (text, line, column) => {
@@ -93,13 +102,13 @@ async function run() {
   assert.strictEqual(await comment("levelDefine: low\nfn main() { }\n"), "// fn main() { }");
   assert.strictEqual(await comment("levelDefine: high\nprintln(1)\n"), "# println(1)");
 
-  // Running a file.
-  await replace(editor, "println(1)\n");
-  const ended = new Promise((resolve) => {
-    vscode.tasks.onDidEndTaskProcess(({ exitCode }) => resolve(exitCode));
-  });
+  // Running a file starts it in its folder.
+  await replace(editor, 'import std.io\nimport std.process\nif not io.exists("lib.aion"): process.exit(3)\n');
+  const codes = [];
+  vscode.tasks.onDidEndTaskProcess(({ exitCode }) => codes.push(exitCode));
   await vscode.commands.executeCommand("aion.run");
-  assert.strictEqual(await ended, 0);
+  await until("the program to end", () => codes.some((code) => code !== undefined));
+  assert.strictEqual(codes.at(-1), 0);
   console.log("The extension works.");
 }
 

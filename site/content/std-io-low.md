@@ -12,6 +12,7 @@ Reads what is typed, and reads and writes files. Import it with `import std.io`.
 | [`io.append_file(path, text)`](std-io-low.md#append-file) | |
 | [`io.delete_file(path)`](std-io-low.md#delete-file) | |
 | [`io.list_folder(path)`](std-io-low.md#list-folder) | `list[string]` |
+| [`io.exists`, `create_folder`, `copy_file` and more](std-io-low.md#files-and-folders) | |
 | [`io.open(path)`](std-io-low.md#open) | `io.File` |
 | [`io.create(path)`](std-io-low.md#create) | `io.File` |
 | [`io.append(path)`](std-io-low.md#append) | `io.File` |
@@ -320,6 +321,44 @@ The bytes can be anything, also half a letter at the end of the view. Nothing ch
 
 `io.close(opened: io.File)` closes a file. It can fail if the disk is full, since this is when the last bytes are written. Use `defer io.close(file)` right after opening it, so that it runs however the function ends.
 
+## Files and folders
+
+| Function | Gives | |
+| --- | --- | --- |
+| `io.exists(path)` | `bool` | Whether something is there. Also `is_file` and `is_folder` |
+| `io.file_size(path)` | `i64` | How many bytes a file has |
+| `io.modified(path)` | `f64` | When it last changed, as [`time.now()`](std-time.md) gives it |
+| `io.create_folder(path)` | | Creates a folder and those around it. Nothing happens if it is there |
+| `io.delete_folder(path)` | | Deletes an empty folder. `io.delete_folder(path, true)` also deletes all that is in it |
+| `io.rename(from, to)` | | Gives a file or folder another name or place on the same disk, and replaces a file there |
+| `io.copy_file(from, to)` | | Copies a file, and replaces one that is there |
+| `io.walk(path)` | `list[string]` | The paths of all files in a folder and in those inside |
+| `io.current_folder()` | `string` | Where paths that are not absolute start |
+
+```aion
+levelDefine: low
+
+import std.io
+
+fn main() throws {
+    io.create_folder("music/rock");
+    io.write_file("music/rock/song.txt", "la la");
+    io.copy_file("music/rock/song.txt", "music/copy.txt");
+    println(io.walk("music"));
+    println("{io.is_folder("music")} {io.file_size("music/copy.txt")}");
+    io.delete_folder("music", true);
+    println(io.exists("music"));
+}
+```
+
+```output
+["music/copy.txt", "music/rock/song.txt"]
+true 5
+false
+```
+
+`exists`, `is_file` and `is_folder` never fail. Deleting a folder deletes the links in it, and not what they lead to. [`std.path`](std-path.md) takes paths apart and joins them.
+
 ## Not there yet
 
-There is no way yet to go to another place in an open file, or to create, move and delete folders.
+There is no way yet to go to another place in an open file.

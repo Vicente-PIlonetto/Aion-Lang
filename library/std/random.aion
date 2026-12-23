@@ -1,0 +1,58 @@
+levelDefine: low
+
+// The functions of `std.random`. Those without a body are defined by the runtime, with the
+// prefix `aion_rt_random_`. Document each change in `site/content/std-random-*.md`, one page for
+// each level.
+//
+// Each thread has its own numbers. They start from bits that the system gives, unless the
+// thread calls `seed`. Whoever sees enough of them can find the next ones; only `token` is made
+// to be kept secret.
+
+// Makes the numbers of this thread the same each time, on every system.
+public fn seed(number: i64);
+
+// A whole number from one limit to the other, both included.
+public fn i64 between(low: i64, high: i64);
+
+// A number from 0 up to 1, without it.
+public fn f64 fraction();
+
+// True as often as this number says, from 0 for never to 1 for always.
+public fn bool chance(probability: f64) { return fraction() < probability; }
+
+public fn T choice[T](items: list[T]) throws {
+    if len(items) == 0 { throw "an empty list has nothing to choose"; }
+    return items[between(0, len(items) - 1)];
+}
+
+// Puts `count` values, taken from any place, at the start of a copy of the list.
+fn list[T] mixed[T](items: list[T], count: i64) {
+    var result: list[T] = items;
+    for i in 0..count {
+        let other: i64 = between(i, len(result) - 1);
+        let value: T = result[i];
+        result[i] = result[other];
+        result[other] = value;
+    }
+    return result;
+}
+
+// The values in another order. Every order is as likely.
+public fn list[T] shuffled[T](items: list[T]) { return mixed(items, len(items)); }
+
+// So many values from different places of the list.
+public fn list[T] sample[T](items: list[T], count: i64) throws {
+    if count < 0 { throw "a sample cannot have {count} values"; }
+    if count > len(items) {
+        throw "a sample of {count} needs more than the {len(items)} values of the list";
+    }
+    return mixed(items, count)[0..count];
+}
+
+fn string secret(size: i64);
+
+// A text that nobody can guess, for passwords and keys: two letters or digits for each byte.
+public fn string token(size: i64 = 16) throws {
+    if size < 1 || size > 1024 { throw "a token has from 1 to 1024 bytes"; }
+    return secret(size);
+}

@@ -23,9 +23,9 @@
   <a href="#quick-start">Quick start</a> ·
   <a href="#what-works-today">What works</a> ·
   <a href="#how-it-compiles">How it compiles</a> ·
-  <a href="ROADMAP.md">Roadmap</a> ·
-  <a href="BRANDING.md">Branding</a> ·
-  <a href="AGENTS.md">Contributing</a>
+  <a href="docs/roadmap.md">Roadmap</a> ·
+  <a href="assets/branding/BRANDING.md">Branding</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a>
 </p>
 
 ```python
@@ -37,7 +37,7 @@ for n in 2..=30:
         count += 1
 println(count)
 
-fn is_prime(n: int) -> bool:
+fn is_prime(n):
     divisor = 2
     while divisor * divisor <= n:
         if n % divisor == 0:
@@ -47,12 +47,12 @@ fn is_prime(n: int) -> bool:
 ```
 
 Files can also start with `levelDefine: medium`, for braces and `let` or `var`, or `levelDefine: low`, where
-every variable has its type written. Files of [different levels](https://vicente-pilonetto.github.io/Aion-Lang/levels.html)
+every `let` and `var` has its type written. Files of [different levels](https://vicente-pilonetto.github.io/Aion-Lang/levels.html)
 work together in one program.
 
 ## Quick start
 
-You need Rust 1.85 and clang (15 or newer expected, 23 tested).
+You need Rust 1.85 and clang 18 or newer.
 
 ```bash
 git clone https://github.com/Vicente-PIlonetto/Aion-Lang.git
@@ -60,7 +60,7 @@ cd Aion-Lang
 ./install.sh                      # adds `aion` to your PATH
 
 # In a new terminal:
-aion run examples/primes.aion     # compile and run
+aion run examples/high/primes.aion     # compile and run
 aion build examples/hello.aion    # write build/hello
 aion check examples/hello.aion    # only report errors
 ```
@@ -80,7 +80,7 @@ reports several mistakes in one go and suggests a fix when it knows one.
   </picture>
 </p>
 
-Integer overflow, division by zero, endless recursion and conversions that do not fit
+Integer overflow, dividing an integer by zero, endless recursion and conversions that do not fit
 stop the program with a location too, instead of giving a wrong result.
 
 ## What works today
@@ -92,7 +92,7 @@ stop the program with a location too, instead of giving a wrong result.
 | **Operators** | `+ - * / %`, comparisons, `&& \|\| !`, joining and interpolating strings, slices of lists, `==` on any type | |
 | **Statements** | `let`, `var`, assignment, `return`, `if`, `while`, `loop`, `for` over ranges, lists and maps, `match`, `try` with types of errors and `finally` | |
 | **Modules** | One per file, `import`, `public` functions and types | Packages |
-| **Library** | `print`, `println`, `std.io` for the keyboard and files, `std.string` for text, `std.env` for arguments, `std.math` | Everything else, such as time and networks |
+| **Library** | `print`, `println`, `std.io` for the keyboard and files, `std.string` for text, `std.env`, `std.math`, `std.time`, `std.random`, `std.path`, `std.process`, `std.net` for TCP | `https` and UDP |
 | **Threads** | `async`, `await`, `Shared`, `Channel` | Waiting for many connections at once |
 | **Platforms** | x86_64 Linux; macOS and Windows in CI | Everything else is untested |
 
@@ -113,15 +113,15 @@ The compiler is a Cargo workspace with no external crates and no `unsafe` code.
 | [Language guide](https://vicente-pilonetto.github.io/Aion-Lang/) | How to write AION, with tested examples |
 | [Practice](https://vicente-pilonetto.github.io/Aion-Lang/practice-basics-high.html) | Activities to learn it, with solutions |
 | [Examples](examples) | Programs to read and change |
-| [Architecture](ARCHITECTURE.md) | The stages and the decisions behind them |
+| [Architecture](docs/architecture.md) | The stages and the decisions behind them |
 | [Grammar](docs/grammar/aion.ebnf) | The formal syntax |
-| [Roadmap](ROADMAP.md) | From 0.1 to the first stable version and beyond |
+| [Roadmap](docs/roadmap.md) | From 0.1 to the first stable version and beyond |
 | [Changelog](CHANGELOG.md) | What changed |
 
 ## License
 
 Your choice of [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE). Unless you say
-otherwise, any contribution you submit is licensed the same way.
+otherwise, any [contribution](CONTRIBUTING.md) you submit is licensed the same way.
 
 ---
 

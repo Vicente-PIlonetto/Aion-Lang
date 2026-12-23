@@ -16,6 +16,7 @@ pub use aion_diagnostics::json_string;
 pub use aion_sema::Completion;
 pub use complete::complete;
 pub use link::Kind;
+pub use load::OpenFiles;
 
 /// Why a command failed, ready to show to the user.
 #[derive(Debug)]
@@ -48,8 +49,7 @@ impl Problem {
 /// How to check a file.
 #[derive(Debug, Default)]
 pub struct CheckOptions {
-    /// The text to check instead of what the file holds.
-    pub text: Option<String>,
+    pub open: OpenFiles,
     /// Whether the file is not a program of its own, so it needs no `main`.
     pub is_module: bool,
     /// The processor, if there is no operating system. Then it needs no `main` either.
@@ -58,7 +58,7 @@ pub struct CheckOptions {
 
 /// Reports whether a file and those it imports are valid.
 pub fn check(input: &Path, options: CheckOptions) -> Result<(), Error> {
-    let load::Loaded { sources, modules } = load::load(input, options.text)?;
+    let load::Loaded { sources, modules } = load::load(input, &options.open)?;
     let result = if let Some(target) = options.target {
         let kind = Kind::Bare(target);
         return check_modules(&modules, &sources, kind).map(|_| ());
@@ -71,15 +71,15 @@ pub fn check(input: &Path, options: CheckOptions) -> Result<(), Error> {
 }
 
 /// Compiles a source file to textual LLVM IR.
-pub fn emit_llvm(input: &Path, kind: Kind) -> Result<String, Error> {
-    let (sources, _, program) = front_end(input, kind)?;
+pub fn emit_llvm(input: &Path, open: &OpenFiles, kind: Kind) -> Result<String, Error> {
+    let (sources, _, program) = front_end(input, open, kind)?;
     Ok(aion_codegen::generate(&program, &sources, kind.target()))
 }
 
 /// Compiles a source file to a native executable at `output`, or to a shared library with
 /// its `public extern "C"` functions.
 pub fn build(input: &Path, output: &Path, kind: Kind) -> Result<(), Error> {
-    let (sources, modules, program) = front_end(input, kind)?;
+    let (sources, modules, program) = front_end(input, &OpenFiles::default(), kind)?;
     if kind != Kind::Program && !program.functions.iter().any(|f| f.is_exported) {
         return Err(Error::Environment(format!(
             "`{}` has no `public extern \"C\" fn`, so nothing could start or call it",
@@ -122,7 +122,7 @@ pub fn build(input: &Path, output: &Path, kind: Kind) -> Result<(), Error> {
 /// Compiles a source file to a temporary executable, runs it and returns its
 /// exit code. The program gets `args`.
 pub fn run(input: &Path, args: &[String]) -> Result<i32, Error> {
-    let (sources, modules, program) = front_end(input, Kind::Program)?;
+    let (sources, modules, program) = front_end(input, &OpenFiles::default(), Kind::Program)?;
     let links = link::links(&modules, &sources)?;
     let ir = aion_codegen::generate(&program, &sources, Target::Host);
     let has_threads = program.has_threads();
@@ -142,9 +142,10 @@ pub fn run(input: &Path, args: &[String]) -> Result<i32, Error> {
 /// cause a trail of unrelated errors.
 fn front_end(
     input: &Path,
+    open: &OpenFiles,
     kind: Kind,
 ) -> Result<(Vec<SourceFile>, Vec<Module>, hir::Program), Error> {
-    let load::Loaded { sources, modules } = load::load(input, None)?;
+    let load::Loaded { sources, modules } = load::load(input, open)?;
     let program = check_modules(&modules, &sources, kind)?;
     Ok((sources, modules, program))
 }

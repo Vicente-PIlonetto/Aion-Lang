@@ -12,8 +12,8 @@ use aion_sema::Module;
 use crate::Error;
 use crate::load::program_error;
 
-const RUNTIME: &str = include_str!("../../../runtime/aion_rt.c");
-const BARE_RUNTIME: &str = include_str!("../../../runtime/aion_rt_bare.c");
+const RUNTIME: &str = include_str!("../../../library/runtime/aion_rt.c");
+const BARE_RUNTIME: &str = include_str!("../../../library/runtime/aion_rt_bare.c");
 
 /// What to make.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -148,6 +148,13 @@ pub fn link(
     if target != Target::Host {
         return finish(command, &clang, output);
     }
+    // Leaves out the functions of the runtime that the program does not use.
+    command.args(["-ffunction-sections", "-fdata-sections"]);
+    if cfg!(target_os = "macos") {
+        command.arg("-Wl,-dead_strip");
+    } else if !cfg!(windows) {
+        command.arg("-Wl,--gc-sections");
+    }
     if kind == Kind::Library {
         command.arg("-shared");
         if !cfg!(windows) {
@@ -201,12 +208,20 @@ fn bare_options(target: Target) -> Vec<&'static str> {
 fn finish(mut command: Command, clang: &OsString, output: &Path) -> Result<(), Error> {
     let result = command.output().map_err(|e| {
         Error::Environment(format!(
-            "cannot run `{}`: {e}\nAION needs clang 15 or newer to produce executables. \
+            "cannot run `{}`: {e}\nAION needs clang 18 or newer to produce executables. \
              Install it, or set AION_CLANG to its path.",
             clang.to_string_lossy()
         ))
     })?;
     if !result.status.success() {
+        // What the runtime says in an `#error`.
+        if String::from_utf8_lossy(&result.stderr).contains("\"AION needs clang 18 or newer\"") {
+            return Err(Error::Environment(format!(
+                "`{}` is too old: AION needs clang 18 or newer. \
+                 Install one, or set AION_CLANG to its path.",
+                clang.to_string_lossy()
+            )));
+        }
         return Err(Error::Environment(format!(
             "clang could not produce `{}` ({}):\n{}",
             output.display(),

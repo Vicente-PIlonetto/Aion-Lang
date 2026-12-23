@@ -4,10 +4,15 @@ A library is a set of functions that a program can import. The standard library 
 
 | Module | For |
 | --- | --- |
-| [`std.env`](std-env.md) | What the program was started with |
-| [`std.io`](std-io.md) | The keyboard and files |
+| [`std.env`](std-env.md) | What the program was started with, and variables of the system |
+| [`std.io`](std-io.md) | The keyboard, files and folders |
 | [`std.math`](std-math.md) | Roots, angles, logarithms and whole numbers |
+| [`std.net`](std-net.md) | Connections to other programs |
+| [`std.path`](std-path.md) | The paths of files |
+| [`std.process`](std-process.md) | Starting other programs |
+| [`std.random`](std-random.md) | Random numbers and choices |
 | [`std.string`](std-string.md) | Text |
+| [`std.time`](std-time.md) | The clock and dates |
 
 <!-- low -->
 

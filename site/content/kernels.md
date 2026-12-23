@@ -20,7 +20,7 @@ This writes `build/kernel.elf`. It needs `ld.lld`, which comes with LLVM. On mac
 | Functions, `match`, loops, `defer` | Errors, with `throw` and `try` |
 | `copy`, `size_of` and volatile access of [`std.memory`](std-memory-low.md) | Memory to take, `std.io`, `print` |
 
-Overflow, indexes, `null` and division by zero are checked as always.
+Overflow, indexes, `null` and division of integers by zero are checked as always.
 
 ## How it starts
 

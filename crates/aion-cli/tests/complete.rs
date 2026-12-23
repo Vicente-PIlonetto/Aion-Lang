@@ -204,7 +204,9 @@ fn offers_modules_and_what_they_share() {
     assert_eq!(own(&dir, "import |"), ["shapes", "std", "tools"]);
     assert_eq!(
         own(&dir, "import std.|\nprint(1)\n"),
-        ["env", "io", "math", "memory", "string"]
+        [
+            "env", "io", "math", "memory", "net", "path", "process", "random", "string", "time"
+        ]
     );
     assert_eq!(own(&dir, "import shapes.|"), ["round"]);
     assert_eq!(own(&dir, "import shapes.round.|"), ["circle"]);
@@ -357,7 +359,7 @@ fn offers_nothing_where_nothing_is_known() {
 
 #[test]
 fn survives_every_place_of_the_examples() {
-    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/high");
     let mut places = 0;
     for entry in fs::read_dir(&examples).unwrap() {
         let path = entry.unwrap().path();
@@ -371,7 +373,11 @@ fn survives_every_place_of_the_examples() {
             for column in (1..=line.chars().count() + 1).step_by(5) {
                 let start: String = line.chars().take(column - 1).collect();
                 for text in [text.clone(), format!("{until}{start}")] {
-                    aion_driver::complete(&path, Some(text), index + 1, column).unwrap();
+                    {
+                        let mut open = aion_driver::OpenFiles::default();
+                        open.add(&path, text);
+                        aion_driver::complete(&path, &open, index + 1, column).unwrap()
+                    };
                     places += 1;
                 }
             }

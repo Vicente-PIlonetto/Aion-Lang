@@ -1,0 +1,211 @@
+levelDefine: low
+
+import std.string
+
+// The functions of `std.time`. Those without a body are defined by the runtime, with the prefix
+// `aion_rt_time_`. Document each change in `site/content/std-time-*.md`, one page for each level.
+//
+// A moment is a number of seconds since the start of 1970 in UTC, without leap seconds.
+
+// The current moment. The clock of the system can be corrected, even backwards.
+public fn f64 now();
+
+// Seconds since some moment that stays the same while the program runs. They never go back, so
+// the difference of two is the time that passed.
+public fn f64 monotonic();
+
+// Waits at least this many seconds. A number that is not positive does not wait.
+public fn sleep(seconds: f64);
+
+// How many seconds the time of this computer is ahead of UTC at a moment.
+fn i64 local_offset(seconds: i64);
+
+// A date with the time of the day.
+public struct DateTime {
+    public year: i64,
+    public month: i64,
+    public day: i64,
+    public hour: i64 = 0,
+    public minute: i64 = 0,
+    public second: i64 = 0,
+    // How many seconds it is ahead of UTC.
+    public offset: i64 = 0,
+
+    // The moment, as `now` gives it.
+    public fn f64 timestamp(self) {
+        let days: i64 = days_until(self.year, self.month, self.day);
+        let seconds: i64 = self.hour * 3600 + self.minute * 60 + self.second;
+        return (days * 86400 + seconds - self.offset) as f64;
+    }
+
+    // From 1, Monday, to 7, Sunday.
+    public fn i64 weekday(self) {
+        return positive_rest(days_until(self.year, self.month, self.day) + 3, 7) + 1;
+    }
+
+    // From 1 to 366.
+    public fn i64 day_of_year(self) {
+        return days_until(self.year, self.month, self.day) - days_until(self.year, 1, 1) + 1;
+    }
+
+    // As in `2026-12-25 14:30:00`, which sorts by date.
+    public fn string text(self) {
+        let date: string = "{padded(self.year, 4)}-{padded(self.month, 2)}-{padded(self.day, 2)}";
+        return "{date} {padded(self.hour, 2)}:{padded(self.minute, 2)}:{padded(self.second, 2)}";
+    }
+
+    // Writes what each letter after a `%` stands for: `%Y` the year, `%m` the month, `%d` the
+    // day, `%H` the hour, `%M` the minute, `%S` the second and `%%` a `%`.
+    public fn string format(self, pattern: string) throws {
+        var result: string = "";
+        var is_code: bool = false;
+        for letter in string.split(pattern, "") {
+            if !is_code {
+                if letter == "%" { is_code = true; } else { result += letter; }
+                continue;
+            }
+            is_code = false;
+            if letter == "Y" { result += padded(self.year, 4); }
+            else if letter == "m" { result += padded(self.month, 2); }
+            else if letter == "d" { result += padded(self.day, 2); }
+            else if letter == "H" { result += padded(self.hour, 2); }
+            else if letter == "M" { result += padded(self.minute, 2); }
+            else if letter == "S" { result += padded(self.second, 2); }
+            else if letter == "%" { result += "%"; }
+            else { throw "`%{letter}` has no meaning in a format of dates"; }
+        }
+        if is_code { throw "a format of dates cannot end with a single `%`"; }
+        return result;
+    }
+}
+
+fn string padded(number: i64, width: i64) {
+    let sign: string = "-" if number < 0 else "";
+    let digits: string = "{-number if number < 0 else number}";
+    return sign + string.repeat("0", width - len(digits)) + digits;
+}
+
+// The rest of a division, never negative for a positive `by`.
+fn i64 positive_rest(number: i64, by: i64) {
+    let rest: i64 = number % by;
+    return rest + by if rest < 0 else rest;
+}
+
+fn i64 divide_down(number: i64, by: i64) { return (number - positive_rest(number, by)) / by; }
+
+// Days from the start of 1970 to a date. Years are counted from March, so that the day that
+// only some have comes last. Every 400 years have the same 146097 days.
+fn i64 days_until(year: i64, month: i64, day: i64) {
+    let from_march: i64 = year - 1 if month <= 2 else year;
+    let era: i64 = divide_down(from_march, 400);
+    let year_of_era: i64 = from_march - era * 400;
+    let months: i64 = positive_rest(month + 9, 12);
+    let day_of_year: i64 = (153 * months + 2) / 5 + day - 1;
+    let day_of_era: i64 = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+    return era * 146097 + day_of_era - 719468;
+}
+
+fn i64 days_in(year: i64, month: i64) {
+    if month == 12 { return 31; }
+    return days_until(year, month + 1, 1) - days_until(year, month, 1);
+}
+
+fn DateTime date_of(seconds: i64, offset: i64) {
+    let days: i64 = divide_down(seconds + offset, 86400);
+    let rest: i64 = positive_rest(seconds + offset, 86400);
+    // The inverse of `days_until`.
+    let shifted: i64 = days + 719468;
+    let era: i64 = divide_down(shifted, 146097);
+    let day_of_era: i64 = shifted - era * 146097;
+    let year_of_era: i64 =
+        (day_of_era - day_of_era / 1460 + day_of_era / 36524 - day_of_era / 146096) / 365;
+    let day_of_year: i64 = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let months: i64 = (5 * day_of_year + 2) / 153;
+    let month: i64 = months + 3 if months < 10 else months - 9;
+    let year: i64 = year_of_era + era * 400;
+    return DateTime(
+        year: year + 1 if month <= 2 else year,
+        month: month,
+        day: day_of_year - (153 * months + 2) / 5 + 1,
+        hour: rest / 3600,
+        minute: rest / 60 % 60,
+        second: rest % 60,
+        offset: offset,
+    );
+}
+
+fn i64 whole_seconds(seconds: f64) {
+    let whole: i64 = seconds as i64;
+    return whole - 1 if whole as f64 > seconds else whole;
+}
+
+// The date of a moment in UTC.
+public fn DateTime utc(seconds: f64) { return date_of(whole_seconds(seconds), 0); }
+
+// The date of a moment where this computer is.
+public fn DateTime local(seconds: f64) {
+    let whole: i64 = whole_seconds(seconds);
+    return date_of(whole, local_offset(whole));
+}
+
+// The current date and time where this computer is.
+public fn DateTime today() { return local(now()); }
+
+// A date that has to exist. `offset` is how many seconds it is ahead of UTC.
+public fn DateTime date(
+    year: i64, month: i64, day: i64, hour: i64 = 0, minute: i64 = 0, second: i64 = 0,
+    offset: i64 = 0,
+) throws {
+    if month < 1 || month > 12 { throw "there is no month {month}"; }
+    if day < 1 || day > days_in(year, month) { throw "month {month} of {year} has no day {day}"; }
+    if hour < 0 || hour > 23 || minute < 0 || minute > 59 || second < 0 || second > 59 {
+        throw "`{padded(hour, 2)}:{padded(minute, 2)}:{padded(second, 2)}` is not a time of the day";
+    }
+    return DateTime(
+        year: year, month: month, day: day, hour: hour, minute: minute, second: second,
+        offset: offset,
+    );
+}
+
+// Whether a text has the form of another, where `0` stands for any digit.
+fn bool has_form(text: string, form: string) {
+    let letters: list[string] = string.split(text, "");
+    let wanted: list[string] = string.split(form, "");
+    if len(letters) != len(wanted) { return false; }
+    for i in 0..len(letters) {
+        if wanted[i] == "0" {
+            if !string.contains("0123456789", letters[i]) { return false; }
+        } else if letters[i] != wanted[i] { return false; }
+    }
+    return true;
+}
+
+fn i64 number_at(text: string, start: i64, end: i64) throws {
+    return string.slice(text, start, end).parse::<i64>();
+}
+
+// Reads `2026-12-25`, `2026-12-25 14:30:00` or `2026-12-25T14:30:00`, the last two also with
+// `Z` or an offset such as `-03:00` at their end. Without one, the date is in UTC.
+public fn DateTime parse(text: string) throws {
+    let size: i64 = string.length(text);
+    let clock: string = string.replace(string.slice(text, 10, 19), "T", " ");
+    let zone: string = string.slice(text, 19, size);
+    let has_offset: bool = has_form(zone, "+00:00") || has_form(zone, "-00:00");
+    let is_date: bool = has_form(string.slice(text, 0, 10), "0000-00-00");
+    if !is_date || size > 10 && (!has_form(clock, " 00:00:00") || zone != "" && zone != "Z" && !has_offset) {
+        throw "`{text}` is not a date, as in `2026-12-25` or `2026-12-25 14:30:00`";
+    }
+    let year: i64 = number_at(text, 0, 4);
+    let month: i64 = number_at(text, 5, 7);
+    let day: i64 = number_at(text, 8, 10);
+    if size == 10 { return date(year, month, day); }
+    var offset: i64 = 0;
+    if has_offset {
+        offset = number_at(text, 20, 22) * 3600 + number_at(text, 23, 25) * 60;
+        if string.starts_with(zone, "-") { offset = -offset; }
+    }
+    return date(
+        year, month, day,
+        number_at(text, 11, 13), number_at(text, 14, 16), number_at(text, 17, 19), offset,
+    );
+}
