@@ -86,3 +86,4 @@ were none.
 - [ADR 0045: A collector frees objects that lead back to themselves](docs/architecture/adr/0045-objects-that-lead-back-to-themselves.md)
 - [ADR 0046: A project is a folder with an `aion.toml`](docs/architecture/adr/0046-projects.md)
 - [ADR 0047: Threads get copies, and share only through `Shared` and `Channel`](docs/architecture/adr/0047-threads.md)
+- [ADR 0048: The library for time, random numbers, folders, programs and networks](docs/architecture/adr/0048-library.md)

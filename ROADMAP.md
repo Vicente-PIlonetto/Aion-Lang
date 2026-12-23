@@ -36,9 +36,10 @@ objects, 0.5 for memory and 0.6 for systems.
 - **Objects**, at all levels: classes with constructors, destructors, private and protected members
   and abstract methods, interfaces, generics with bounds, `any`, tuples, and `Node?` for an
   object or `null`. A collector frees objects that lead back to themselves.
-- **Library**: `std.io` for the keyboard and files, `std.string` for text, and `std.env` for the
-  arguments of a program.
-- **Runtime**: threads with `async` and `await`, values that they share with `Shared`, and channels between them. `std.math`.
+- **Library**: `std.io` for the keyboard and files, `std.string` for text, `std.env` for the
+  arguments of a program, `std.math`, `std.time`, `std.random`, `std.path`, `std.process` for other
+  programs, and `std.net` for connections.
+- **Runtime**: threads with `async` and `await`, values that they share with `Shared`, and channels between them.
 - **Tools**: `aion build`, `run` and `check`, installers, a VS Code extension, and this
   documentation, whose examples are tested.
 
@@ -50,7 +51,7 @@ objects, 0.5 for memory and 0.6 for systems.
 
 ### 0.8 Library
 
-- Time, random numbers, directories, processes and networks.
+- Time, random numbers, folders, processes and networks: done.
 - Reflection, and code that runs while compiling.
 
 ### 0.9 Ecosystem

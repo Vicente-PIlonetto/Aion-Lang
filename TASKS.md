@@ -123,6 +123,20 @@ ADR 0047 describes it.
 - [x] A lesson about threads for each level
 - [x] `std.math`, with constants of a module of the library
 
+## 0.8 Library
+
+ADR 0048 describes it.
+
+- [x] `std.time`
+- [x] `std.random`
+- [x] Folders in `std.io`, `std.path`, and variables of the system
+- [x] `std.process`
+- [x] `std.net`, with TCP
+- [x] A secret in the hash of maps
+- [ ] Encrypted connections and `https`, which need a decision about TLS
+- [ ] Reflection
+- [ ] Code that runs while compiling
+
 ## Tools
 
 - [x] Installers that set up `PATH`

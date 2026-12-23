@@ -8794,19 +8794,20 @@ fn std_env_reads_variables() {
     let dir = workdir("env_get");
     let text = "import std.env
 println(env.get('AION_TEST_A'), env.get('AION_TEST_B', 'other'), env.has('AION_TEST_A'), env.has('AION_TEST_B'))
-println('[' + env.get('AION_TEST_EMPTY', 'other') + ']')
+println('[' + env.get('AION_TEST_EMPTY', 'other') + ']', env.has('AION_TEST_EMPTY'))
 ";
     fs::write(dir.join("t.aion"), text).unwrap();
     let out = Command::new(env!("CARGO_BIN_EXE_aion"))
         .args(["run", "t.aion"])
         .current_dir(&dir)
         .env("AION_TEST_A", "olá")
+        .env("AION_TEST_EMPTY", "")
         .env_remove("AION_TEST_B")
         .output()
         .unwrap();
     assert_eq!(
         stdout(&out),
-        "olá other true false\n[other]\n",
+        "olá other true false\n[] true\n",
         "{}",
         stderr(&out)
     );

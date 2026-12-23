@@ -82,6 +82,9 @@ Recorded as ADRs, linked from `ARCHITECTURE.md`. In addition:
   one page for each level, as the owner asked.
 - `std/math.aion` has functions with and without a body. Only the library can declare constants of a module, as
   `public const` outside a type; `module_constant` finds them.
+- The library of 0.8 (ADR 0048) has private functions without a body, which the runtime defines, and public ones
+  that call them. Open files, programs and connections are tables in the runtime behind `files_mutex`. What waits
+  must not hold it.
 - `pop` changes a variable inside an expression (ADR 0021). In the code generator, evaluate
   everything that may hold one before taking the address of a part of a variable.
 - Low-level files have no `int` or `float`, and convert with `as` and `parse` (ADR 0022).
@@ -114,4 +117,5 @@ Recorded as ADRs, linked from `ARCHITECTURE.md`. In addition:
 ## Next
 
 The owner wants everything up to 0.6 finished, with one pull request for each finished version.
-0.4 to 0.7 are finished; 0.8 Library is next. Harpia Linux will use AION later. Fuzzing is left from 0.1. See `ROADMAP.md` and `TASKS.md`.
+0.4 to 0.7 are finished. 0.8 is on the branch `feat/library`: the libraries are done; reflection and code that
+runs while compiling need a design that the owner approves. Harpia Linux will use AION later. Fuzzing is left from 0.1. See `ROADMAP.md` and `TASKS.md`.
