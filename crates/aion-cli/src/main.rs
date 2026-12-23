@@ -492,7 +492,7 @@ fn execute(command: Command) -> ExitCode {
             input_has,
         } => complete(&input, line, column, input_has),
         Command::EmitLlvm { input, kind } => {
-            aion_driver::emit_llvm(&input, kind).map(|ir| write_stdout(&ir))
+            aion_driver::emit_llvm(&input, &OpenFiles::default(), kind).map(|ir| write_stdout(&ir))
         }
         Command::Build {
             input,

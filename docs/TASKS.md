@@ -9,7 +9,7 @@
 - [x] Native code generation and linking
 - [x] Hello World as a verified native executable
 - [x] CI on Linux
-- [ ] Coverage-guided fuzzing of the lexer and parser (`cargo-fuzz` needs nightly Rust)
+- [x] Coverage-guided fuzzing (ADR 0049)
 - [x] CI on macOS
 - [x] CI on Windows
 - [x] License: MIT or Apache-2.0
@@ -145,10 +145,12 @@ ADR 0048 describes it.
 - [x] Errors line up under wide characters
 - [x] The extension checks files with the text of others that are not saved
 - [x] The extension runs a file in its folder without an open project
-- [ ] Coverage-guided fuzzing
-- [ ] Sanitizers in CI
-- [ ] The declarations of the runtime checked against its definitions
-- [ ] The oldest clang that works, tested
+- [x] Coverage-guided fuzzing of the whole compiler, in pull requests and longer each night (ADR 0049)
+- [x] Every program of the tests under sanitizers in CI
+- [x] The declarations of the runtime checked against its definitions
+- [x] The oldest clang that works, tested in CI
+- [x] The code generator and the parser in files by responsibility
+- [ ] macOS and Windows required before a merge, which is a setting of the repository
 
 ## Performance
 

@@ -87,3 +87,4 @@ were none.
 - [ADR 0046: A project is a folder with an `aion.toml`](architecture/adr/0046-projects.md)
 - [ADR 0047: Threads get copies, and share only through `Shared` and `Channel`](architecture/adr/0047-threads.md)
 - [ADR 0048: The library for time, random numbers, folders, programs and networks](architecture/adr/0048-library.md)
+- [ADR 0049: How the compiler and the runtime are checked](architecture/adr/0049-reliability.md)

@@ -52,7 +52,7 @@ work together in one program.
 
 ## Quick start
 
-You need Rust 1.85 and clang (15 or newer expected, 23 tested).
+You need Rust 1.85 and clang 15 or newer.
 
 ```bash
 git clone https://github.com/Vicente-PIlonetto/Aion-Lang.git

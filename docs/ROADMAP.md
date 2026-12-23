@@ -9,7 +9,7 @@ No version has been released yet: 0.1.0-dev has all of what is marked as done be
 
 | Version | Theme | State |
 | --- | --- | --- |
-| 0.1 | Foundation | Done, except for continuous fuzzing |
+| 0.1 | Foundation | Done |
 | 0.2 | Basic language | Done |
 | 0.3 | Modules, data and levels | Done |
 | 0.4 | Memory and C | Done |

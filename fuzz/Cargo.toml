@@ -1,0 +1,16 @@
+# Apart from the workspace, as only scripts/fuzz.sh builds it, with options of its own.
+[workspace]
+
+[package]
+name = "aion-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+aion-driver = { path = "../crates/aion-driver" }
+
+[profile.release]
+debug = "line-tables-only"
+debug-assertions = true
+overflow-checks = true

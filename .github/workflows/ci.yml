@@ -39,6 +39,42 @@ jobs:
           node --test editors/vscode/test/compiler.test.js
           python3 editors/vscode/package.py
 
+  # Every program of the tests, with the runtime and its own code watched by sanitizers.
+  sanitizers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: shellcheck scripts/clang-sanitized scripts/fuzz.sh
+      - name: Memory and undefined behavior
+        # The one left out asks for more memory than there is, which the sanitizer reports.
+        run: cargo test -p aion-cli --test cli --locked -- --skip memory_is_taken_and_given_back
+        env:
+          AION_CLANG: ${{ github.workspace }}/scripts/clang-sanitized
+          ASAN_OPTIONS: detect_stack_use_after_return=0
+      - name: Data races
+        run: cargo test -p aion-cli --test cli --locked -- thread async task shared channel connect
+        env:
+          AION_CLANG: ${{ github.workspace }}/scripts/clang-sanitized
+          AION_SANITIZE: thread
+      - name: Fuzz the compiler
+        run: scripts/fuzz.sh 120 4
+
+  # The oldest clang that AION promises to work with.
+  oldest-clang:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends clang-15
+      - run: cargo test -p aion-cli --locked
+        env:
+          AION_CLANG: clang-15
+
   # Starts the kernels of examples/kernel in QEMU.
   kernel:
     runs-on: ubuntu-latest

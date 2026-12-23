@@ -9352,3 +9352,29 @@ fn check_sees_every_file_that_is_open_in_an_editor() {
     let out = aion(&dir, &["check", "main.aion", "--open-files", "--stdin"]);
     assert_eq!(out.status.code(), Some(2));
 }
+
+/// Found by the fuzzer: both used to end the compiler.
+#[test]
+fn several_variables_outside_functions_get_values_at_once() {
+    let medium = "levelDefine: medium
+import std.string
+fn (int, int) ends() { return (4, 19) }
+let (low, high) = ends()
+var (a, b) = (low + 1, \"b\")
+fn main() { a += high; println(\"{low} {high} {a} {b}\") }
+";
+    let out = with_files("unpack_globals", &[("t.aion", medium)], &["run", "t.aion"]);
+    assert_eq!(stdout(&out), "4 19 24 b\n", "{}", stderr(&out));
+    let low = "levelDefine: low
+let (x: i32, y: i32) = (2, 3);
+fn main() { println(x); }
+";
+    let found = errors_with_files("unpack_globals_low", &[("t.aion", low)], "t.aion");
+    assert!(
+        found.contains(
+            "error: variables outside functions get their values one by one in low-level files
+ --> t.aion:2:1"
+        ),
+        "{found}"
+    );
+}

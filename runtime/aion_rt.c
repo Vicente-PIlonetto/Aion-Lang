@@ -5,6 +5,9 @@
 #ifdef _WIN32
 /* The names of the C standard are not outdated. */
 #define _CRT_SECURE_NO_WARNINGS
+#elif defined(__linux__) && !defined(_GNU_SOURCE)
+/* Older versions of glibc only declare `posix_spawn_file_actions_addchdir_np` with it. */
+#define _GNU_SOURCE
 #endif
 
 #include <errno.h>
