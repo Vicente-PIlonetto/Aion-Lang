@@ -1668,9 +1668,10 @@ impl<'a> Checker<'a> {
                 (hir::ExprKind::Bytes(text.clone().into_bytes()), ty)
             }
             ast::ExprKind::Types(_) => {
-                self.error(
-                    expr.span,
-                    "only something that takes types can have them here",
+                let message = "only something that takes types can have them here";
+                self.diagnostics.push(
+                    Diagnostic::error(expr.span, message)
+                        .with_help("a key of several parts needs parentheses, as in `m[(a, b)]`"),
                 );
                 return None;
             }

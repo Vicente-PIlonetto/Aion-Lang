@@ -107,7 +107,7 @@ ADR 0029 describes it.
       `self` (for factories), constants, and defaults of fields (ADR 0042)
 - [x] Tuples and several results (ADR 0043)
 - [x] Known algorithms as tested examples (`examples/algorithms`)
-- [ ] Tuples as the keys of maps
+- [x] Tuples as the keys of maps
 - [x] Objects that can be `null`, as in `Node?` (ADR 0041)
 - [x] Free objects that lead back to themselves (ADR 0045)
 - [x] Destructors: `fn drop(self)` of a class (ADR 0037)

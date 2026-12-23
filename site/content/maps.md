@@ -309,7 +309,7 @@ It goes through the keys that the map had at the start, even if the map changes 
 
 ## Types
 
-The type of a map names the type of its keys and that of its values. Keys can be integers, `bool` or `string`. Values can have any type, also lists and other maps:
+The type of a map names the type of its keys and that of its values. Keys can be integers, `bool`, `string`, or tuples of these, as in `grid[(x, y)]`. Values can have any type, also lists and other maps:
 
 <!-- high -->
 

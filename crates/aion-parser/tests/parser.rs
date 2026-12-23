@@ -1032,7 +1032,7 @@ fn parses_lists_and_indexes() {
         "list[".repeat(100_000),
         "]".repeat(100_000)
     );
-    assert!(!errors(&deep).is_empty());
+    assert!(!with_large_stack(move || errors(&deep)).is_empty());
 }
 
 #[test]

@@ -899,7 +899,11 @@ impl<'a> Checker<'a> {
         } else if let Some(item) = self.item_named(&name.text) {
             item
         } else {
-            self.error(name.span, format!("unknown type `{}`", name.text));
+            let mut error = Diagnostic::error(name.span, format!("unknown type `{}`", name.text));
+            if matches!(name.text.as_str(), "tuple" | "Tuple") {
+                error = error.with_help("the type of a tuple is written `(int, string)`");
+            }
+            self.diagnostics.push(error);
             return None;
         };
         match item {

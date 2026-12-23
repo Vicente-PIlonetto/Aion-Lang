@@ -494,6 +494,17 @@ fn define_entry(module: &mut Module, id: MapId) -> String {
     describe(module, &name, &entry, &[key, value], 0, Some(value))
 }
 
+/// Finds the numbers and strings of a tuple that is a key, and the path to each.
+fn find_key_parts(program: &Program, id: StructId, path: &str, found: &mut Vec<(String, Type)>) {
+    for (index, ty) in program.structs[id.0].fields.iter().enumerate() {
+        let path = format!("{path}, i32 {index}");
+        match ty {
+            Type::Struct(inner) => find_key_parts(program, *inner, &path, found),
+            ty => found.push((path, *ty)),
+        }
+    }
+}
+
 /// Whether a struct has the fields of the objects of a class.
 fn is_object(program: &Program, ty: Type) -> bool {
     matches!(ty, Type::Struct(id) if program.structs[id.0].is_class)
@@ -653,11 +664,34 @@ fn describe(
         ),
         _ => ("0".to_string(), "0".to_string()),
     };
+    let mut key_parts = "null".to_string();
+    if let [Type::Struct(id), _] = types {
+        let mut parts = Vec::new();
+        find_key_parts(module.program, *id, "i32 0, i32 0", &mut parts);
+        let mut numbers = vec![format!("i64 {}", parts.len())];
+        for (path, ty) in parts {
+            numbers.push(format!("i64 {}", offset(&path)));
+            numbers.push(match ty {
+                Type::String => "i64 0".to_string(),
+                ty => format!(
+                    "i64 ptrtoint (ptr getelementptr ({}, ptr null, i64 1) to i64)",
+                    llvm_type(ty)
+                ),
+            });
+        }
+        key_parts = format!("{name}.key");
+        let _ = writeln!(
+            code,
+            "\n{key_parts} = private constant [{} x i64] [{}]",
+            numbers.len(),
+            numbers.join(", ")
+        );
+    }
     let _ = writeln!(
         code,
-        "\n{name} = private constant {{ i64, ptr, ptr, ptr, i64, ptr, i64, i64, ptr, i64 }} {{ \
+        "\n{name} = private constant {{ i64, ptr, ptr, ptr, i64, ptr, i64, i64, ptr, i64, ptr }} {{ \
          i64 {}, ptr {retain}, ptr {release}, ptr {text}, i64 {kind}, ptr {equal}, \
-         i64 {key_size}, i64 {value_offset}, ptr {before}, i64 {is_tracked} }}",
+         i64 {key_size}, i64 {value_offset}, ptr {before}, i64 {is_tracked}, ptr {key_parts} }}",
         offset("i64 1")
     );
     code

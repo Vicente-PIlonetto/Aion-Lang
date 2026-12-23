@@ -2828,7 +2828,7 @@ impl<'a> Parser<'a> {
     }
 
     /// Parses the types before a `]` if they cannot be an index: several, or one such as
-    /// `[]u8`. Otherwise, nothing is consumed.
+    /// `[]u8`. Otherwise, nothing is consumed. `(a, b)` can be the key of a map.
     fn types_in_brackets(&mut self) -> Option<Vec<TypeRef>> {
         let (pos, nesting, errors) = (self.pos, self.nesting, self.diagnostics.len());
         let mut types = Vec::new();
@@ -2838,7 +2838,7 @@ impl<'a> Parser<'a> {
                 break;
             }
         }
-        let is_index = types.len() == 1 && types[0].shape == Shape::Named;
+        let is_index = types.len() == 1 && can_be_value(&types[0]);
         if !types.is_empty() && !is_index && self.at(&TokenKind::RBracket) {
             return Some(types);
         }
@@ -3083,6 +3083,13 @@ fn short_path(expr: &Expr) -> Option<Vec<Name>> {
         }
         _ => None,
     }
+}
+
+/// Whether what was read as a type can also be an expression.
+fn can_be_value(ty: &TypeRef) -> bool {
+    !ty.is_optional
+        && matches!(ty.shape, Shape::Named | Shape::Tuple)
+        && ty.args.iter().all(can_be_value)
 }
 
 /// What a call such as `first[int](items)` is of, from what is before its `(`: the names

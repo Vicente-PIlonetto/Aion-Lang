@@ -667,6 +667,9 @@ typedef struct {
     int32_t (*before)(const char *left, const char *right);
     /* Whether these are the fields of objects that can lead back to themselves. */
     int64_t is_tracked;
+    /* For a map whose keys are tuples: how many parts a key has, and then where each starts and
+     * its size, which is 0 for a string. NULL for others. */
+    const int64_t *key_parts;
 } AionElement;
 
 /* How elements are compared. The compiler knows these numbers. */
@@ -1391,10 +1394,11 @@ static uint64_t mix(uint64_t bits) {
     return bits ^ bits >> 31;
 }
 
-static uint64_t hash_of(const AionElement *element, const char *key) {
-    if (element->key_size > 0) {
+/* The size of a string is 0. */
+static uint64_t hash_part(const char *key, int64_t size) {
+    if (size > 0) {
         uint64_t halves[2] = {0, 0};
-        memcpy(halves, key, (size_t)element->key_size);
+        memcpy(halves, key, (size_t)size);
         return mix(halves[0] + mix(halves[1] + 0x9e3779b97f4a7c15u));
     }
     const AionString *text = *(AionString *const *)key;
@@ -1410,11 +1414,49 @@ static uint64_t hash_of(const AionElement *element, const char *key) {
     return mix(hash ^ rest);
 }
 
-static _Bool same_keys(const AionElement *element, const char *left, const char *right) {
-    if (element->key_size > 0) {
-        return memcmp(left, right, (size_t)element->key_size) == 0;
+static uint64_t hash_of(const AionElement *element, const char *key) {
+    const int64_t *parts = element->key_parts;
+    if (parts == NULL) {
+        return hash_part(key, element->key_size);
+    }
+    uint64_t hash = 0;
+    for (int64_t i = 0; i < parts[0]; i++) {
+        hash = mix(hash ^ hash_part(key + parts[1 + 2 * i], parts[2 + 2 * i])) + 0x9e3779b97f4a7c15u;
+    }
+    return hash;
+}
+
+static _Bool same_parts(const char *left, const char *right, int64_t size) {
+    if (size > 0) {
+        return memcmp(left, right, (size_t)size) == 0;
     }
     return aion_rt_string_equals(*(AionString *const *)left, *(AionString *const *)right) != 0;
+}
+
+static _Bool same_keys(const AionElement *element, const char *left, const char *right) {
+    const int64_t *parts = element->key_parts;
+    if (parts == NULL) {
+        return same_parts(left, right, element->key_size);
+    }
+    for (int64_t i = 0; i < parts[0]; i++) {
+        int64_t start = parts[1 + 2 * i];
+        if (!same_parts(left + start, right + start, parts[2 + 2 * i])) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static void release_key(const AionElement *element, const char *key) {
+    const int64_t *parts = element->key_parts;
+    if (parts == NULL && element->key_size == 0) {
+        aion_rt_string_release(*(AionString *const *)key);
+    }
+    for (int64_t i = 0; parts != NULL && i < parts[0]; i++) {
+        if (parts[2 + 2 * i] == 0) {
+            aion_rt_string_release(*(AionString *const *)(key + parts[1 + 2 * i]));
+        }
+    }
 }
 
 /* The place in the table of a key, or the free one where it would go. */
@@ -1491,9 +1533,7 @@ int64_t aion_rt_map_position = 0;
 AionList *aion_rt_map_add(AionList *map, const AionElement *element, const char *key) {
     int64_t position = aion_rt_map_find(map, key);
     if (position >= 0) {
-        if (element->key_size == 0) {
-            aion_rt_string_release(*(AionString *const *)key);
-        }
+        release_key(element, key);
         aion_rt_map_position = position;
         return aion_rt_map_own(map);
     }
@@ -2020,7 +2060,7 @@ static AionString *quote_element(const char *slot) {
 }
 
 static const AionElement STRING_ELEMENT = {sizeof(AionString *), retain_element, release_element,
-                                           quote_element, KIND_STRING, NULL, 0, 0, NULL, 0};
+                                           quote_element, KIND_STRING, NULL, 0, 0, NULL, 0, NULL};
 
 /* An error is a list with a single element, whose `AionElement` tells the type. */
 AionList *aion_rt_error(AionString *text) {

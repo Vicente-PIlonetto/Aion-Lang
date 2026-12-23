@@ -7773,3 +7773,86 @@ println("end")
     );
     assert_eq!(out.status.code(), Some(101));
 }
+
+#[test]
+fn tuples_can_be_the_keys_of_maps() {
+    let program = r#"levelDefine: high
+# The keys of a map can be tuples.
+grid: map[(int, int), string] = {}
+for x in range(30):
+    for y in range(30):
+        grid[(x, y)] = "{x}-{y}"
+println(len(grid), grid[(3, 4)], (30, 0) in grid, grid.get((9, 99), "none"))
+grid[(3, 4)] = "changed"
+println(grid[(3, 4)], len(grid))
+grid.remove((3, 4))
+println((3, 4) in grid, grid[(29, 29)], len(grid))
+
+# Texts, sizes that leave gaps, and tuples inside.
+mixed: map[(string, bool, int), int] = {}
+for i in range(200):
+    mixed[("n" + "{i % 20}", i % 2 == 0, i % 5)] = i
+println(len(mixed), mixed[("n7", false, 2)])
+deep = {((1, "a"), true): [1], ((1, "b"), true): [2, 3]}
+deep[((1, "a"), true)].append(9)
+println(deep, ((1, "b"), false) in deep)
+println(deep == {((1, "b"), true): [2, 3], ((1, "a"), true): [1, 9]})
+for key in deep.keys():
+    place, flag = key
+    println(place, flag)
+
+fn paths(rows: int, columns: int, known: map[(int, int), int]) -> int:
+    if rows == 0 or columns == 0: return 1
+    if (rows, columns) in known: return known[(rows, columns)]
+    return paths(rows - 1, columns, known) + paths(rows, columns - 1, known)
+println(paths(6, 6, {(2, 2): 6}))
+words = "the cat and the dog and the cat".split(" ")
+pairs: map[(string, string), int] = {}
+for i in range(len(words) - 1):
+    pair = (words[i], words[i + 1])
+    pairs[pair] = pairs.get(pair, 0) + 1
+println(pairs)
+println({(i, i * i): i for i in range(3)})
+"#;
+    assert_eq!(
+        output_without_leaks("tuple_keys", program),
+        r#"900 3-4 false none
+changed 900
+false 29-29 899
+20 187
+{((1, "a"), true): [1, 9], ((1, "b"), true): [2, 3]} false
+true
+(1, "a") true
+(1, "b") true
+924
+{("the", "cat"): 2, ("cat", "and"): 1, ("and", "the"): 2, ("the", "dog"): 1, ("dog", "and"): 1}
+{(0, 0): 0, (1, 1): 1, (2, 4): 2}
+"#
+    );
+}
+
+#[test]
+fn mistakes_with_the_keys_of_maps_are_explained() {
+    let text = "levelDefine: high
+a = {(1.5, 2): 1}
+t: tuple[int, int] = (1, 2)
+x = 1
+g = {(1, 2): 3}
+println(g[x, x])
+class Box[T]:
+    value: T
+b = Box[(int, string)](value: (1, \"a\"))
+println(g[(x, x)], b.value)
+";
+    let errors = errors_with_files("wrong_keys", &[("t.aion", text)], "t.aion");
+    for part in [
+        "the keys of a map cannot be `(float, int)`",
+        "they can be integers, `bool`, `string`, or tuples of these",
+        "unknown type `tuple`",
+        "the type of a tuple is written `(int, string)`",
+        "a key of several parts needs parentheses, as in `m[(a, b)]`",
+    ] {
+        assert!(errors.contains(part), "{part} is not in {errors}");
+    }
+    assert_eq!(errors.matches("error:").count(), 3, "{errors}");
+}

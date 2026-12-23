@@ -25,6 +25,8 @@ by their cost. A struct for each of them is a lot to write.
 ## Consequences
 
 - A tuple is a value and is copied like a struct. Unlike in Python, `t[0] = 5` works on a variable.
-- Tuples cannot be the keys of maps yet, as those are compared by their bytes or as text.
+- Tuples of integers, `bool`, `string` and such tuples can be the keys of maps. The runtime gets the place
+  and size of each part, since the bytes between them can differ. `m[a, b]` is not one, so it needs
+  parentheses.
 - Pointers to functions at the low level cannot name a tuple as the result, since `fn (A, B)` already
   means two parameters.
