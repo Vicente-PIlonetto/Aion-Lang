@@ -6000,9 +6000,19 @@ static const char *change_mode(const PathCharacter *name, _Bool is_run, _Bool al
                          : attributes | FILE_ATTRIBUTE_READONLY;
     return SetFileAttributesW(name, attributes) ? NULL : system_reason();
 #else
+    /* With an open file, nobody can put another one in its place between the two steps. */
+    int flags = O_NONBLOCK | O_NOCTTY | O_CLOEXEC;
+    int file = open(name, O_RDONLY | flags);
+    if (file < 0 && errno == EACCES) {
+        file = open(name, O_WRONLY | flags);
+    }
     struct stat status;
-    if (stat(name, &status) != 0) {
-        return strerror(errno);
+    if (file < 0 || fstat(file, &status) != 0) {
+        const char *reason = strerror(errno);
+        if (file >= 0) {
+            close(file);
+        }
+        return reason;
     }
     mode_t mode = status.st_mode & 07777;
     if (is_run) {
@@ -6011,7 +6021,9 @@ static const char *change_mode(const PathCharacter *name, _Bool is_run, _Bool al
     } else {
         mode = allowed ? mode | 0200 : mode & ~(mode_t)0222;
     }
-    return chmod(name, mode) == 0 ? NULL : strerror(errno);
+    const char *reason = fchmod(file, mode) == 0 ? NULL : strerror(errno);
+    close(file);
+    return reason;
 #endif
 }
 

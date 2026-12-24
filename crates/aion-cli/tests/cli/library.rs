@@ -1214,6 +1214,11 @@ println(os.can_read('none'), os.can_write('none'), os.can_run('none'))
 try: os.set_writable('none', true)
 except error: println(error)
 println(os.can_run('.'))
+io.create_folder('inside')
+os.set_writable('inside', false)
+os.set_writable('inside', true)
+io.write_file('inside/b.txt', 'text')
+println(io.exists('inside/b.txt'))
 ";
     fs::write(dir.join("t.aion"), text).unwrap();
     let out = aion(&dir, &["run", "t.aion"]);
@@ -1224,7 +1229,7 @@ println(os.can_run('.'))
     };
     let expected = format!(
         "true true false\ntrue false\ntrue\n{runs}\nfalse false false\n\
-         cannot change \"none\": No such file or directory\ntrue\n"
+         cannot change \"none\": No such file or directory\ntrue\ntrue\n"
     );
     assert_eq!(stdout(&out), expected, "{}", stderr(&out));
 }

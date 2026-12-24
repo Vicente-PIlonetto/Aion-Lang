@@ -110,6 +110,7 @@ false
 
 - `set_writable(path, false)` protects a file from everyone, and `true` lets its owner write again. On Linux, `root` can always write.
 - `set_runnable(path, true)` lets those who can read a file start it as a program. On Windows this fails, as the ending of the name decides there.
+- On Linux and macOS, both fail for a file that the program can neither read nor write.
 - On Windows, `set_writable` has no effect on what is in a folder.
 
 ## Links
