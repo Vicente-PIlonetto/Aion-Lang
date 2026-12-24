@@ -222,7 +222,7 @@ impl Body<'_, '_> {
             }
             ExprKind::AtKey(base, key) => {
                 let (map, wanted, owned) = self.look_at_both(base, key);
-                let position = self.find_key(&map, key.ty, &wanted);
+                let position = self.find_key(&map, base.ty, key.ty, &wanted);
                 self.needs_key(&position, key.span);
                 let slot = self.map_value(&map, base.ty, &position);
                 let value = self.load(&slot, expr.ty);
@@ -232,7 +232,7 @@ impl Body<'_, '_> {
             }
             ExprKind::HasKey(map, key) => {
                 let (held, wanted, owned) = self.look_at_both(map, key);
-                let position = self.find_key(&held, key.ty, &wanted);
+                let position = self.find_key(&held, map.ty, key.ty, &wanted);
                 self.release_owned(&owned);
                 self.assign(&format!("icmp sge i64 {position}, 0"))
             }

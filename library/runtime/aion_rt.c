@@ -1735,21 +1735,22 @@ static void system_random(void *into, size_t size) {
 }
 
 /* A part of every hash, other each time that the program runs. Without it, whoever chooses the
- * keys of a map, as in a server, could choose ones that all go to the same place. */
-static uint64_t hash_secret(void) {
-    static uint64_t secret = 0;
-    uint64_t found = __atomic_load_n(&secret, __ATOMIC_RELAXED);
-    if (found == 0) {
-        uint64_t chosen;
-        system_random(&chosen, sizeof chosen);
-        chosen |= 1;
-        /* If another thread was faster, `found` becomes what it chose. */
-        if (__atomic_compare_exchange_n(&secret, &found, chosen, 0, __ATOMIC_RELAXED,
-                                        __ATOMIC_RELAXED)) {
-            found = chosen;
-        }
+ * keys of a map, as in a server, could choose ones that all go to the same place. The second half
+ * comes from the first, and is kept as every hash needs it. */
+static uint64_t hash_secrets[2] = {0, 0};
+
+static __attribute__((noinline, cold)) uint64_t choose_secrets(void) {
+    uint64_t chosen, found = 0;
+    system_random(&chosen, sizeof chosen);
+    chosen |= 1;
+    /* If another thread was faster, `found` becomes what it chose. */
+    if (!__atomic_compare_exchange_n(&hash_secrets[0], &found, chosen, 0, __ATOMIC_RELAXED,
+                                     __ATOMIC_RELAXED)) {
+        chosen = found;
     }
-    return found;
+    /* All threads write the same here. */
+    __atomic_store_n(&hash_secrets[1], mix(chosen), __ATOMIC_RELAXED);
+    return chosen;
 }
 
 /* SipHash-1-3, by Aumasson and Bernstein, which is made for this. */
@@ -1780,6 +1781,50 @@ static inline __attribute__((always_inline)) void hash_word(Hash *hash, uint64_t
     hash->a ^= word;
 }
 
+/* The number that up to 7 bytes make, with zeros after them. Bytes in the middle are read twice,
+ * which needs no loop and no call. */
+static inline __attribute__((always_inline)) uint64_t few_bytes(const char *bytes, int64_t count) {
+    if (count >= 4) {
+        uint32_t first, final;
+        memcpy(&first, bytes, 4);
+        memcpy(&final, bytes + count - 4, 4);
+        return first | (uint64_t)final << (8 * (count - 4));
+    }
+    if (count == 0) {
+        return 0;
+    }
+    const unsigned char *parts = (const unsigned char *)bytes;
+    return parts[0] | (uint64_t)parts[count / 2] << (8 * (count / 2)) |
+           (uint64_t)parts[count - 1] << (8 * (count - 1));
+}
+
+static inline __attribute__((always_inline)) void hash_text(Hash *hash, const AionString *text) {
+    int64_t at = 0;
+    for (; at + 8 <= text->length; at += 8) {
+        uint64_t part;
+        memcpy(&part, text->bytes + at, 8);
+        hash_word(hash, part);
+    }
+    /* The length keeps apart texts that end with zero bytes, and those of a tuple. */
+    uint64_t rest = few_bytes(text->bytes + at, text->length - at);
+    hash_word(hash, rest | (uint64_t)text->length << 56);
+}
+
+static inline __attribute__((always_inline)) _Bool same_texts(const AionString *left,
+                                                              const AionString *right) {
+    if (left == right) {
+        return 1;
+    }
+    int64_t length = left->length;
+    if (length != right->length) {
+        return 0;
+    }
+    if (length < 8) {
+        return few_bytes(left->bytes, length) == few_bytes(right->bytes, length);
+    }
+    return memcmp(left->bytes, right->bytes, (size_t)length) == 0;
+}
+
 /* The size of a string is 0. */
 static void hash_part(Hash *hash, const char *key, int64_t size) {
     if (size > 0) {
@@ -1791,37 +1836,23 @@ static void hash_part(Hash *hash, const char *key, int64_t size) {
         }
         return;
     }
-    const AionString *text = *(AionString *const *)key;
-    int64_t at = 0;
-    for (; at + 8 <= text->length; at += 8) {
-        uint64_t part;
-        memcpy(&part, text->bytes + at, 8);
-        hash_word(hash, part);
-    }
-    /* The length keeps apart texts that end with zero bytes, and those of a tuple. */
-    uint64_t rest = 0;
-    memcpy(&rest, text->bytes + at, (size_t)(text->length - at));
-    hash_word(hash, rest | (uint64_t)text->length << 56);
+    hash_text(hash, *(AionString *const *)key);
 }
 
-static uint64_t hash_of(const AionElement *element, const char *key) {
-    uint64_t secret = hash_secret();
-    uint64_t other = mix(secret);
+static inline __attribute__((always_inline)) Hash start_hash(void) {
+    uint64_t secret = __atomic_load_n(&hash_secrets[0], __ATOMIC_RELAXED);
+    uint64_t other = __atomic_load_n(&hash_secrets[1], __ATOMIC_RELAXED);
+    /* `mix` only gives 0 for 0, so this is only true until both are there. */
+    if (__builtin_expect(secret == 0 || other == 0, 0)) {
+        secret = choose_secrets();
+        other = mix(secret);
+    }
     Hash hash = {secret ^ 0x736f6d6570736575u, other ^ 0x646f72616e646f6du,
                  secret ^ 0x6c7967656e657261u, other ^ 0x7465646279746573u};
-    const int64_t *parts = element->key_parts;
-    if (parts == NULL && element->key_size == 8) {
-        /* As most keys are. Here the compiler keeps all of the hash in registers. */
-        uint64_t word;
-        memcpy(&word, key, 8);
-        hash_word(&hash, word);
-    } else if (parts == NULL) {
-        hash_part(&hash, key, element->key_size);
-    } else {
-        for (int64_t i = 0; i < parts[0]; i++) {
-            hash_part(&hash, key + parts[1 + 2 * i], parts[2 + 2 * i]);
-        }
-    }
+    return hash;
+}
+
+static inline __attribute__((always_inline)) uint64_t end_hash(Hash hash) {
     hash.c ^= 0xff;
     hash_round(&hash);
     hash_round(&hash);
@@ -1829,11 +1860,40 @@ static uint64_t hash_of(const AionElement *element, const char *key) {
     return hash.a ^ hash.b ^ hash.c ^ hash.d;
 }
 
+/* Most keys have 8 bytes. Alone, all of their hash stays in registers. */
+static inline __attribute__((always_inline)) _Bool has_word_keys(const AionElement *element) {
+    return element->key_size == 8 && element->key_parts == NULL;
+}
+
+static inline __attribute__((always_inline)) uint64_t hash_of_word(uint64_t word) {
+    Hash hash = start_hash();
+    hash_word(&hash, word);
+    return end_hash(hash);
+}
+
+static uint64_t hash_of(const AionElement *element, const char *key) {
+    if (has_word_keys(element)) {
+        uint64_t word;
+        memcpy(&word, key, 8);
+        return hash_of_word(word);
+    }
+    Hash hash = start_hash();
+    const int64_t *parts = element->key_parts;
+    if (parts == NULL) {
+        hash_part(&hash, key, element->key_size);
+    } else {
+        for (int64_t i = 0; i < parts[0]; i++) {
+            hash_part(&hash, key + parts[1 + 2 * i], parts[2 + 2 * i]);
+        }
+    }
+    return end_hash(hash);
+}
+
 static _Bool same_parts(const char *left, const char *right, int64_t size) {
     if (size > 0) {
         return memcmp(left, right, (size_t)size) == 0;
     }
-    return aion_rt_string_equals(*(AionString *const *)left, *(AionString *const *)right) != 0;
+    return same_texts(*(AionString *const *)left, *(AionString *const *)right);
 }
 
 static _Bool same_other_keys(const AionElement *element, const char *left, const char *right) {
@@ -1850,10 +1910,9 @@ static _Bool same_other_keys(const AionElement *element, const char *left, const
     return 1;
 }
 
-/* Most keys have 8 bytes, which need no call. */
 static inline __attribute__((always_inline)) _Bool same_keys(const AionElement *element,
                                                              const char *left, const char *right) {
-    if (element->key_size == 8 && element->key_parts == NULL) {
+    if (has_word_keys(element)) {
         return memcmp(left, right, 8) == 0;
     }
     return same_other_keys(element, left, right);
@@ -1901,16 +1960,28 @@ static int64_t position_in(const AionList *map, uint32_t place) {
     return (int64_t)(table_of(map)[place] & last_place(map)) - 1;
 }
 
-/* Puts an entry in the table, which has none with the same key. */
-static void add_place(AionList *map, int64_t position) {
+/* Puts all entries in the table, which is empty. No two have the same key. */
+static void fill_table(AionList *map) {
+    enum { GROUP = 32 };
     uint32_t *table = table_of(map);
     uint32_t last = last_place(map);
-    uint64_t hash = hash_of(map->element, element_at(map, position));
-    uint32_t place = (uint32_t)hash & last;
-    while (table[place] != 0) {
-        place = (place + 1) & last;
+    uint64_t hashes[GROUP];
+    for (int64_t start = 0; start < map->length; start += GROUP) {
+        int64_t count = map->length - start < GROUP ? map->length - start : GROUP;
+        /* The places are all over the table. Asking for those of a whole group first lets the
+         * processor fetch them at the same time. */
+        for (int64_t i = 0; i < count; i++) {
+            hashes[i] = hash_of(map->element, element_at(map, start + i));
+            __builtin_prefetch(&table[(uint32_t)hashes[i] & last], 1);
+        }
+        for (int64_t i = 0; i < count; i++) {
+            uint32_t place = (uint32_t)hashes[i] & last;
+            while (table[place] != 0) {
+                place = (place + 1) & last;
+            }
+            table[place] = place_for(hashes[i], start + i, last);
+        }
     }
-    table[place] = place_for(hash, position, last);
 }
 
 /* The position that was found last, in any map. Programs often ask for a key several times in a
@@ -1925,19 +1996,102 @@ static int64_t last_position(const AionList *map, const char *key) {
     return is_it ? last_found : -1;
 }
 
-/* The position of the entry with a key, which is borrowed, or -1. */
-int64_t aion_rt_map_find(const AionList *map, const char *key) {
+/* The last key of 8 bytes that a map did not have, and its hash. Programs often add it next. */
+static PER_THREAD struct {
+    uint64_t word, hash;
+    _Bool is_known;
+} missed;
+
+static inline __attribute__((always_inline)) _Bool has_text_keys(const AionElement *element) {
+    return element->key_size == 0 && element->key_parts == NULL;
+}
+
+static __attribute__((noinline)) int64_t find_text(const AionList *map, int64_t size,
+                                                   const AionString *text) {
+    const char *entries = (const char *)(map + 1);
+    if (last_found < map->length &&
+        same_texts(*(AionString *const *)(const void *)(entries + last_found * size), text)) {
+        return last_found;
+    }
+    if (map->length == 0) {
+        return -1;
+    }
+    Hash started = start_hash();
+    hash_text(&started, text);
+    uint64_t hash = end_hash(started);
+    const uint32_t *table = (const void *)(entries + map->u.capacity * size);
+    uint32_t last = last_place(map);
+    uint32_t place = (uint32_t)hash & last;
+    for (; table[place] != 0; place = (place + 1) & last) {
+        if (((table[place] ^ (uint32_t)(hash >> 32)) & ~last) == 0) {
+            int64_t position = (int64_t)(table[place] & last) - 1;
+            if (same_texts(*(AionString *const *)(const void *)(entries + position * size), text)) {
+                last_found = position;
+                return position;
+            }
+        }
+    }
+    return -1;
+}
+
+static __attribute__((noinline)) int64_t find_other_key(const AionList *map, const char *key) {
     int64_t position = last_position(map, key);
-    if (position >= 0) {
-        return position;
-    }
-    if (map->length > 0) {
+    if (position < 0 && map->length > 0) {
         position = position_in(map, place_of(map, key, hash_of(map->element, key)));
-    }
-    if (position >= 0) {
-        last_found = position;
+        last_found = position < 0 ? last_found : position;
     }
     return position;
+}
+
+/* The position of the entry with a key, which is borrowed, or -1. A release puts this in the place
+ * of each call, where the kind of the keys is known. */
+__attribute__((always_inline)) int64_t aion_rt_map_find(const AionList *map,
+                                                        const AionElement *element,
+                                                        const char *key) {
+    if (has_text_keys(element)) {
+        return find_text(map, element->size, *(AionString *const *)(const void *)key);
+    }
+    if (!has_word_keys(element)) {
+        return find_other_key(map, key);
+    }
+    const char *entries = (const char *)(map + 1);
+    uint64_t word, other;
+    memcpy(&word, key, 8);
+    if (last_found < map->length) {
+        memcpy(&other, entries + last_found * element->size, 8);
+        if (other == word) {
+            return last_found;
+        }
+    }
+    if (map->length == 0) {
+        return -1;
+    }
+    uint64_t hash = hash_of_word(word);
+    const uint32_t *table = (const void *)(entries + map->u.capacity * element->size);
+    uint32_t last = last_place(map);
+    uint32_t place = (uint32_t)hash & last;
+    for (; table[place] != 0; place = (place + 1) & last) {
+        if (((table[place] ^ (uint32_t)(hash >> 32)) & ~last) == 0) {
+            int64_t position = (int64_t)(table[place] & last) - 1;
+            memcpy(&other, entries + position * element->size, 8);
+            if (other == word) {
+                last_found = position;
+                return position;
+            }
+        }
+    }
+    missed.word = word;
+    missed.hash = hash;
+    missed.is_known = 1;
+    return -1;
+}
+
+/* The hash of a key that is probably the one that was just missed. */
+static uint64_t hash_of_new(const AionElement *element, const char *key) {
+    if (has_word_keys(element) && missed.is_known && memcmp(&missed.word, key, 8) == 0) {
+        return missed.hash;
+    }
+    return hash_of(element, key);
 }
 
 /* Copies a map, or moves it to a larger one if nothing else shares it. */
@@ -1963,9 +2117,7 @@ static AionList *remake_map(AionList *map, const AionElement *element, int64_t c
         memcpy(table_of(copy), table_of(map), table_size);
     } else {
         memset(table_of(copy), 0, table_size);
-        for (int64_t i = 0; i < copy->length; i++) {
-            add_place(copy, i);
-        }
+        fill_table(copy);
     }
     if (is_moved) {
         free(map);
@@ -1996,7 +2148,7 @@ PER_THREAD int64_t aion_rt_map_position = 0;
  * entry is all zero. Returns a map that nothing else shares. */
 AionList *aion_rt_map_add(AionList *map, const AionElement *element, const char *key) {
     int64_t position = last_position(map, key);
-    uint64_t hash = position < 0 ? hash_of(element, key) : 0;
+    uint64_t hash = position < 0 ? hash_of_new(element, key) : 0;
     if (position < 0 && map->length > 0) {
         position = position_in(map, place_of(map, key, hash));
     }
@@ -2094,7 +2246,7 @@ int32_t aion_rt_map_equals(const AionList *left, const AionList *right) {
     for (int64_t i = 0; i < left->length; i++) {
         const AionElement *element = left->element;
         const char *entry = element_at(left, i);
-        int64_t position = aion_rt_map_find(right, entry);
+        int64_t position = aion_rt_map_find(right, right->element, entry);
         if (position < 0 || !element->equal(entry + element->value_offset,
                                             element_at(right, position) + element->value_offset)) {
             return 0;

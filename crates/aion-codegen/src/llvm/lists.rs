@@ -13,7 +13,7 @@ impl Body<'_, '_> {
         self.waiting.pop();
         self.waiting.pop();
         let ty = operand_type(self.module.program, otherwise.ty);
-        let position = self.find_key(&held, key.ty, &wanted);
+        let position = self.find_key(&held, map.ty, key.ty, &wanted);
         let is_absent = self.assign(&format!("icmp slt i64 {position}, 0"));
         let from = self.block.clone();
         let (found, done) = (self.label("found"), self.label("done"));
@@ -244,7 +244,7 @@ impl Body<'_, '_> {
             let value = self.value(key);
             let slot = self.locate_at(part, &indexes, true);
             let map = self.assign(&format!("load ptr, ptr {slot}"));
-            let position = self.find_key(&map, key.ty, &value);
+            let position = self.find_key(&map, ty, key.ty, &value);
             self.needs_key(&position, key.span);
             self.release_all(&value, key.ty, None);
             let own = self.assign(&format!("call ptr @aion_rt_map_own(ptr {map})"));

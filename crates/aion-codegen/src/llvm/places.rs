@@ -223,7 +223,7 @@ impl Body<'_, '_> {
                     if adds && at + 1 == part.path.len() {
                         slot = self.add_key(&slot, &map, ty, value);
                     } else {
-                        let position = self.find_key(&map, key.ty, value);
+                        let position = self.find_key(&map, ty, key.ty, value);
                         self.needs_key(&position, key.span);
                         self.release_all(value, key.ty, None);
                         if is_changed {
@@ -377,10 +377,11 @@ impl Body<'_, '_> {
     }
 
     /// The position of a key, which it borrows, in a map. Negative if there is none.
-    pub(super) fn find_key(&mut self, map: &str, ty: Type, key: &str) -> String {
-        let slot = self.key_slot(ty, key);
+    pub(super) fn find_key(&mut self, map: &str, ty: Type, key_type: Type, key: &str) -> String {
+        let slot = self.key_slot(key_type, key);
         self.assign(&format!(
-            "call i64 @aion_rt_map_find(ptr {map}, ptr {slot})"
+            "call i64 @aion_rt_map_find(ptr {map}, ptr @aion.map.{}, ptr {slot})",
+            map_id(ty).0
         ))
     }
 
