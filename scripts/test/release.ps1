@@ -10,7 +10,7 @@ function Get-RawPath {
 function Assert([bool]$Condition, [string]$Message) {
     if (-not $Condition) { throw "FAILED: $Message" }
 }
-function Get-Address([string]$Folder) { "file:///" + $Folder.Replace("\", "/") }
+function Get-Address([string]$Folder) { "file:///" + $Folder.Replace("\", "/").Replace(" ", "%20") }
 # As an editor does, which keeps the language server running.
 function Start-Server {
     $info = New-Object System.Diagnostics.ProcessStartInfo $aion, "lsp"
