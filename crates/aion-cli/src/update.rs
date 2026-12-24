@@ -10,17 +10,34 @@ const REPOSITORY: &str = "https://github.com/Vicente-PIlonetto/Aion-Lang";
 /// Another repository to update from, for the tests of the installers.
 const REPOSITORY_VARIABLE: &str = "AION_UPDATE_REPOSITORY";
 
+/// Another place with releases, for the tests and the installers.
+const RELEASES_VARIABLE: &str = "AION_RELEASES";
+
+/// How a compiler got to where it is, and the folder of the installation.
+enum Installed<'a> {
+    /// Cargo built it from the source.
+    Built(&'a Path),
+    /// It is from a release.
+    Released(&'a Path),
+}
+
 /// Updates the compiler, or only says whether there is a newer one.
 pub fn update(only_check: bool) -> Result<(), String> {
     let executable =
         std::env::current_exe().map_err(|e| format!("cannot find where `aion` is: {e}"))?;
-    let home = installed_in(&executable).ok_or_else(|| {
-        format!(
+    match installed_in(&executable) {
+        Some(Installed::Built(home)) => update_built(&executable, home, only_check),
+        Some(Installed::Released(home)) => update_released(&executable, home, only_check),
+        None => Err(format!(
             "{} was not put there by the installer, so it cannot be updated\n\
              Get it from {REPOSITORY}",
             executable.display()
-        )
-    })?;
+        )),
+    }
+}
+
+/// Builds the newest source.
+fn update_built(executable: &Path, home: &Path, only_check: bool) -> Result<(), String> {
     let list = fs::read_to_string(home.join(CARGO_LIST)).unwrap_or_default();
     let installed = installed_commit(&list);
 
@@ -30,36 +47,145 @@ pub fn update(only_check: bool) -> Result<(), String> {
         println!("aion is up to date, at {}.", short(&newest));
         return Ok(());
     }
+    if only_check {
+        say_newer(short(&newest));
+        return Ok(());
+    }
     let from = match installed {
         Some(commit) => format!("from {} ", short(commit)),
         None => String::new(),
     };
-    if only_check {
-        println!(
-            "There is a newer aion: {}. Run `aion update` to get it.",
-            short(&newest)
-        );
-        return Ok(());
-    }
     println!("Updating aion {from}to {}.", short(&newest));
+    replace(executable, || build(&repository, &newest, home))?;
+    println!("Updated aion to {}.", short(&newest));
+    Ok(())
+}
+
+/// Gets the newest release.
+fn update_released(executable: &Path, home: &Path, only_check: bool) -> Result<(), String> {
+    let current = env!("CARGO_PKG_VERSION");
+    let releases = std::env::var(RELEASES_VARIABLE)
+        .unwrap_or_else(|_| format!("{REPOSITORY}/releases/latest/download"));
+    // Next to the executable, so that the new one can take its place in one step.
+    let folder = home.join(format!("new-{}", std::process::id()));
+    fs::create_dir_all(&folder).map_err(|e| format!("cannot write to {}: {e}", home.display()))?;
+    let result = (|| {
+        let list = folder.join("version.txt");
+        download(&format!("{releases}/version.txt"), &list)?;
+        let newest = fs::read_to_string(&list).unwrap_or_default();
+        let newest = newest.trim();
+        let found = order(newest).ok_or("the release does not say its version")?;
+        if Some(found) <= order(current) {
+            println!("aion is up to date, at {current}.");
+            return Ok(());
+        }
+        if only_check {
+            say_newer(newest);
+            return Ok(());
+        }
+        println!("Updating aion from {current} to {newest}.");
+        let new = unpack(&releases, newest, &folder)?;
+        replace(executable, || {
+            fs::rename(&new, executable)
+                .map_err(|e| format!("cannot replace {}: {e}", executable.display()))
+        })?;
+        fs::write(home.join(RELEASE), format!("{newest}\n"))
+            .map_err(|e| format!("cannot write to {}: {e}", home.display()))?;
+        println!("Updated aion to {newest}.");
+        Ok(())
+    })();
+    let _ = fs::remove_dir_all(&folder);
+    result
+}
+
+fn say_newer(version: &str) {
+    println!("There is a newer aion: {version}. Run `aion update` to get it.");
+}
+
+/// What tells which of two versions is newer. Those with a word after the numbers, such as
+/// `1.2.0-dev`, come before the release of these numbers. `None` if it is no version.
+fn order(version: &str) -> Option<(Vec<u32>, bool)> {
+    let (numbers, is_release) = match version.split_once('-') {
+        Some((numbers, _)) => (numbers, false),
+        None => (version, true),
+    };
+    let numbers: Result<_, _> = numbers.split('.').map(str::parse).collect();
+    Some((numbers.ok()?, is_release))
+}
+
+/// Downloads a release and returns its executable, which runs and is of the version `newest`.
+fn unpack(releases: &str, newest: &str, folder: &Path) -> Result<PathBuf, String> {
+    let (os, arch) = (std::env::consts::OS, std::env::consts::ARCH);
+    let ending = if cfg!(windows) { "zip" } else { "tar.gz" };
+    let archive = folder.join(format!("aion.{ending}"));
+    download(&format!("{releases}/aion-{os}-{arch}.{ending}"), &archive)?;
+    let status = Command::new(tool("tar"))
+        .arg("-xf")
+        .arg(&archive)
+        .arg("-C")
+        .arg(folder)
+        .status()
+        .map_err(|e| format!("cannot run `tar`, which updates need: {e}"))?;
+    if !status.success() {
+        return Err("the release could not be unpacked, so nothing has changed".to_string());
+    }
+    let name = format!("aion{}", std::env::consts::EXE_SUFFIX);
+    let new = folder.join("aion").join("bin").join(name);
+    let output = Command::new(&new).arg("--version").output();
+    let version = output.map(|output| String::from_utf8_lossy(&output.stdout).trim().to_string());
+    if version.is_ok_and(|version| version == format!("aion {newest}")) {
+        Ok(new)
+    } else {
+        Err(format!(
+            "the release is not aion {newest} or does not run here, so nothing has changed"
+        ))
+    }
+}
+
+fn download(address: &str, file: &Path) -> Result<(), String> {
+    let status = Command::new(tool("curl"))
+        .args(["--proto", "=https,file", "--fail", "--silent"])
+        .args(["--show-error", "--location", "--output"])
+        .arg(file)
+        .arg(address)
+        .status()
+        .map_err(|e| format!("cannot run `curl`, which updates need: {e}"))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("cannot download {address}"))
+    }
+}
+
+/// The path of a tool. On Windows, the one that comes with it: another `tar` in `PATH` may not
+/// read zip files.
+fn tool(name: &str) -> PathBuf {
+    match std::env::var_os("SystemRoot") {
+        Some(root) if cfg!(windows) => PathBuf::from(root)
+            .join("System32")
+            .join(format!("{name}.exe")),
+        _ => PathBuf::from(name),
+    }
+}
+
+/// Runs what puts a new executable in the place of `executable`, which stays if that fails.
+fn replace(executable: &Path, install: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
     // Windows does not let a program that runs be replaced, but lets it be renamed.
-    let aside = cfg!(windows).then(|| free_name(&executable));
+    let aside = cfg!(windows).then(|| free_name(executable));
     if let Some(aside) = &aside {
-        fs::rename(&executable, aside)
+        fs::rename(executable, aside)
             .map_err(|e| format!("cannot replace {}: {e}", executable.display()))?;
     }
-    let result = install(&repository, &newest, home);
+    let result = install();
     if let (Some(aside), Err(_)) = (&aside, &result) {
-        fs::rename(aside, &executable).map_err(|e| {
+        fs::rename(aside, executable).map_err(|e| {
             format!(
                 "the update failed, and {} cannot go back to its place: {e}",
                 aside.display()
             )
         })?;
     }
-    result?;
-    println!("Updated aion to {}.", short(&newest));
-    Ok(())
+    result
 }
 
 /// A name for the old executable, next to the new one. Those left from earlier updates are
@@ -78,11 +204,21 @@ fn free_name(executable: &Path) -> PathBuf {
 /// Where cargo writes what it has installed in a folder.
 const CARGO_LIST: &str = ".crates.toml";
 
-/// The folder of an installation, which has the executable in `bin`.
-fn installed_in(executable: &Path) -> Option<&Path> {
+/// Where the installers write the version of a release.
+const RELEASE: &str = "release.txt";
+
+/// Finds the installation, which has the executable in `bin`.
+fn installed_in(executable: &Path) -> Option<Installed<'_>> {
     let bin = executable.parent()?;
     let home = bin.parent()?;
-    (bin.ends_with("bin") && home.join(CARGO_LIST).is_file()).then_some(home)
+    if !bin.ends_with("bin") {
+        None
+    } else if home.join(RELEASE).is_file() {
+        Some(Installed::Released(home))
+    } else {
+        let is_built = home.join(CARGO_LIST).is_file();
+        is_built.then_some(Installed::Built(home))
+    }
 }
 
 /// The commit in the list of cargo, which it has unless the source was a folder.
@@ -118,7 +254,7 @@ fn newest_commit(repository: &str) -> Result<String, String> {
     }
 }
 
-fn install(repository: &str, commit: &str, home: &Path) -> Result<(), String> {
+fn build(repository: &str, commit: &str, home: &Path) -> Result<(), String> {
     let status = Command::new("cargo")
         .args(["install", "--locked", "--force", "--git", repository])
         .args(["--rev", commit, "--root"])
@@ -160,6 +296,23 @@ mod tests {
         assert_eq!(name, folder.join("aion.old1.exe"));
         assert!(!name.exists());
         fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn versions_have_an_order() {
+        let sorted = [
+            "0.9.0-dev",
+            "0.9.0",
+            "0.9.1",
+            "0.10.0-dev",
+            "0.10.0",
+            "27.1.0",
+        ];
+        for pair in sorted.windows(2) {
+            assert!(order(pair[0]) < order(pair[1]), "{pair:?}");
+        }
+        assert_eq!(order("<html>"), None);
+        assert_eq!(order(""), None);
     }
 
     #[test]

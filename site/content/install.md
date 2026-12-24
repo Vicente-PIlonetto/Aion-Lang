@@ -1,6 +1,6 @@
 # Install
 
-AION has no packaged release yet, so the installer builds the compiler from its source. It needs no administrator rights and makes the `aion` command work in any folder.
+The installer puts the `aion` command in a folder of your user, without administrator rights. AION also needs [clang](https://clang.llvm.org) 18 or newer, which turns your programs into executables.
 
 | System | State |
 | --- | --- |
@@ -9,60 +9,44 @@ AION has no packaged release yet, so the installer builds the compiler from its 
 | Windows | Tested on every change |
 | Anything else | Untested |
 
+There is a release for each of the tested systems. On any other, [build AION from its source](#build-from-the-source).
+
 ## Linux and macOS
 
-**1. Install the tools.** AION needs Git, [Rust](https://rustup.rs) 1.85 or newer, and [clang](https://clang.llvm.org) 18 or newer, which turns your programs into executables. Clang 23 is tested. Versions from 15 on should work, but are not tested.
-
-Install Git and clang with the command for your system:
+**1. Install clang** with the command for your system:
 
 | System | Command |
 | --- | --- |
-| Debian, Ubuntu | `sudo apt-get install git clang` |
-| Fedora | `sudo dnf install git clang` |
-| Arch | `sudo pacman -S git clang` |
+| Debian, Ubuntu | `sudo apt-get install clang curl` |
+| Fedora | `sudo dnf install clang` |
+| Arch | `sudo pacman -S clang` |
 | macOS | `xcode-select --install` |
-
-Then install Rust:
-
-```bash
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
-```
 
 **2. Install AION.**
 
 ```bash
-git clone https://github.com/Vicente-PIlonetto/Aion-Lang.git
-cd Aion-Lang
-./install.sh
+curl --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/Vicente-PIlonetto/Aion-Lang/main/install.sh | sh
 ```
 
 **3. Open a new terminal** and [check that it works](#check-that-it-works).
 
 ## Windows
 
-**1. Install the tools.** In PowerShell:
+**1. Download** [aion-setup.exe](https://github.com/Vicente-PIlonetto/Aion-Lang/releases/latest/download/aion-setup.exe) and open it. It is not signed, so Windows may warn about an unknown publisher. *More info* then shows the button to run it.
+
+**2. Choose what to install.** If clang or the C++ tools of Visual Studio are missing, the installer offers to get them with winget. AION needs both to compile programs.
+
+**3. Open a new terminal** and [check that it works](#check-that-it-works).
+
+To do the same without the window, in PowerShell:
 
 ```powershell
-winget install Git.Git Rustlang.Rustup LLVM.LLVM
+winget install LLVM.LLVM
+winget install Microsoft.VisualStudio.2022.BuildTools --override "--wait --passive --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
+irm https://raw.githubusercontent.com/Vicente-PIlonetto/Aion-Lang/main/install.ps1 | iex
 ```
 
-Rust also needs the C++ tools of [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/). Choose "Desktop development with C++" in its installer.
-
-LLVM does not add itself to `PATH` when winget installs it. Tell AION where clang is:
-
-```powershell
-[Environment]::SetEnvironmentVariable("AION_CLANG", "C:\Program Files\LLVM\bin\clang.exe", "User")
-```
-
-**2. Install AION.** In a new PowerShell window:
-
-```powershell
-git clone https://github.com/Vicente-PIlonetto/Aion-Lang.git
-cd Aion-Lang
-powershell -ExecutionPolicy Bypass -File install.ps1
-```
-
-**3. Open a new terminal** and check that it works.
+AION finds clang in `PATH`, or in the folder where LLVM installs it.
 
 ## Check that it works
 
@@ -70,7 +54,7 @@ powershell -ExecutionPolicy Bypass -File install.ps1
 aion --version
 ```
 
-This prints `aion 0.1.0-dev`. Now save this as `hello.aion`:
+This prints `aion 0.9.0`. Now save this as `hello.aion`:
 
 ```aion
 println("Hello, AION!")
@@ -87,18 +71,31 @@ Then run it with `aion run hello.aion`. Next, [choose a level](levels.md#choose-
 - It puts the compiler in `~/.aion/bin`. To use another folder, set `AION_HOME` before you run it.
 - It adds that folder to your `PATH`. On Linux and macOS this is one line in the startup file of your shell: zsh, bash and fish have their own, and other shells use `~/.profile`. On Windows it is an entry in the `PATH` of your user.
 
-To leave `PATH` alone, use `./install.sh --no-path`, or `install.ps1 -NoPath` on Windows.
+- `aion-setup.exe` also gives `.aion` files their icon. You can leave out this and the change of `PATH`.
+
+From a copy of the repository, `./install.sh --no-path`, or `install.ps1 -NoPath` on Windows, leaves `PATH` alone.
+
+## Build from the source
+
+This gives you the latest state of the project, before it is released. It needs Git, clang and [Rust](https://rustup.rs) 1.85 or newer. On Windows, Rust also needs the C++ tools of [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/).
+
+```bash
+git clone https://github.com/Vicente-PIlonetto/Aion-Lang.git
+cd Aion-Lang
+./install.sh
+```
+
+On Windows, the last line is `powershell -ExecutionPolicy Bypass -File install.ps1`.
 
 ## Set up VS Code
 
-The extension colors AION code, shows errors and types, suggests what fits where you are, and adds a button that runs the open file. It needs Python 3 to be packed. In the `Aion-Lang` folder:
+The extension colors AION code, shows errors and types, suggests what fits where you are, and adds a button that runs the open file. Download [aion-lang.vsix](https://github.com/Vicente-PIlonetto/Aion-Lang/releases/latest/download/aion-lang.vsix), then run this in its folder:
 
 ```bash
-python3 editors/vscode/package.py
-code --install-extension build/aion-lang.vsix
+code --install-extension aion-lang.vsix
 ```
 
-On Windows, write `python` instead of `python3`. If the extension does not find the compiler, set `aion.path` to its full path in the settings.
+If the extension does not find the compiler, set `aion.path` to its full path in the settings.
 
 [Other editors](editors.md) work too.
 
@@ -110,25 +107,25 @@ On Linux, macOS and Windows:
 aion update
 ```
 
-It takes the newest source from GitHub, builds it and replaces the compiler. If the build fails, the one you have stays. `aion update --check` only says whether there is a newer version.
+It gets the newest release and replaces the compiler, after it checks that the new one runs. If something fails, the one you have stays. `aion update --check` only says whether there is a newer version. The [changelog](https://github.com/Vicente-PIlonetto/Aion-Lang/blob/main/CHANGELOG.md) says what is new. Until the first stable version, a new one can change how the language works.
 
-As there is no release yet, this is the latest state of the project, and it can change how the language works. The [changelog](https://github.com/Vicente-PIlonetto/Aion-Lang/blob/main/CHANGELOG.md) says what is new.
-
-An `aion` from before this command needs `git pull` and the installer once more, in the `Aion-Lang` folder.
+If you built AION from its source, this builds the newest source instead. To change to releases, install one as above.
 
 ## Remove
 
+On Linux and macOS:
+
 ```bash
-./install.sh --uninstall
+curl --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/Vicente-PIlonetto/Aion-Lang/main/install.sh | sh -s -- --uninstall
 ```
 
-On Windows:
+On Windows, if you used `aion-setup.exe`, remove AION in the settings, under *Apps*. If you used PowerShell:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File install.ps1 -Uninstall
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Vicente-PIlonetto/Aion-Lang/main/install.ps1))) -Uninstall
 ```
 
-This removes the compiler and the `PATH` entry. You can then delete the `Aion-Lang` folder.
+This removes the compiler and the `PATH` entry.
 
 ## If something goes wrong
 
@@ -142,6 +139,4 @@ AION_CLANG=clang-23 aion run hello.aion
 
 **`clang` is too old.** AION needs clang 18 or newer, and the package of Debian 12 and Ubuntu 22.04 is older. Install one from [apt.llvm.org](https://apt.llvm.org) and set `AION_CLANG` to its name, as above.
 
-**`cargo` is not found.** Open a new terminal after installing Rust.
-
-**`linker link.exe not found` on Windows.** Install the Visual Studio Build Tools described above.
+**clang cannot find the linker, or a file such as `stdio.h`, on Windows.** Install the C++ tools of Visual Studio, as [above](#windows).

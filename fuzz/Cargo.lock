@@ -4,14 +4,14 @@ version = 4
 
 [[package]]
 name = "aion-ast"
-version = "0.1.0-dev"
+version = "0.9.0"
 dependencies = [
  "aion-diagnostics",
 ]
 
 [[package]]
 name = "aion-codegen"
-version = "0.1.0-dev"
+version = "0.9.0"
 dependencies = [
  "aion-diagnostics",
  "aion-sema",
@@ -19,11 +19,11 @@ dependencies = [
 
 [[package]]
 name = "aion-diagnostics"
-version = "0.1.0-dev"
+version = "0.9.0"
 
 [[package]]
 name = "aion-driver"
-version = "0.1.0-dev"
+version = "0.9.0"
 dependencies = [
  "aion-ast",
  "aion-codegen",
@@ -36,7 +36,7 @@ dependencies = [
 
 [[package]]
 name = "aion-format"
-version = "0.1.0-dev"
+version = "0.9.0"
 dependencies = [
  "aion-ast",
  "aion-lexer",
@@ -51,7 +51,7 @@ dependencies = [
 
 [[package]]
 name = "aion-lexer"
-version = "0.1.0-dev"
+version = "0.9.0"
 dependencies = [
  "aion-ast",
  "aion-diagnostics",
@@ -59,7 +59,7 @@ dependencies = [
 
 [[package]]
 name = "aion-parser"
-version = "0.1.0-dev"
+version = "0.9.0"
 dependencies = [
  "aion-ast",
  "aion-diagnostics",
@@ -68,7 +68,7 @@ dependencies = [
 
 [[package]]
 name = "aion-sema"
-version = "0.1.0-dev"
+version = "0.9.0"
 dependencies = [
  "aion-ast",
  "aion-diagnostics",

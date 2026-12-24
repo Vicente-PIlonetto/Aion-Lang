@@ -2,7 +2,7 @@
   "name": "aion-lang",
   "displayName": "AION",
   "description": "Colors, errors, suggestions, types and definitions for AION code, from its own compiler.",
-  "version": "0.1.0",
+  "version": "0.9.0",
   "publisher": "aion-lang",
   "icon": "icons/aion.png",
   "license": "MIT OR Apache-2.0",
