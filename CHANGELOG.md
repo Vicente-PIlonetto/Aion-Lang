@@ -30,6 +30,11 @@
 - The benchmarks also have a graph, objects of several classes and files, compare with C++ and with Rust that checks
   overflow, and show how much the runs differ.
 
+### Fixed
+
+- In high-level files, a line in brackets can begin with `for`, `if` or `else`, as in a list made with `for` over several
+  lines.
+
 ## 0.9.0
 
 The first release. It has all of what was made until now.

@@ -203,3 +203,25 @@ fn main() {
     assert_eq!(stderr(&out), "");
     assert_eq!(stdout(&out), "200\n203\n0\n");
 }
+
+#[test]
+fn a_list_made_with_for_can_have_several_lines() {
+    let text = r#"levelDefine: high
+numbers = [1, 2, 3, 4]
+squares = [
+    n * n
+    for n in numbers
+    if n % 2 == 0
+]
+println(squares)
+size = (
+    "many"
+    if len(numbers) > 3
+    else "few"
+)
+println(size)
+"#;
+    let out = with_files("lines_of_a_list", &[("t.aion", text)], &["run", "t.aion"]);
+    assert_eq!(stderr(&out), "");
+    assert_eq!(stdout(&out), "[4, 16]\nmany\n");
+}
