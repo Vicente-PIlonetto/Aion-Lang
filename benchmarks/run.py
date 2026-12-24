@@ -9,6 +9,7 @@
 
 AION compiles with `--release` unless there is a `--debug`.
 
+The time is the median, and next to it is how much slower the slowest run was. Python runs at most three times.
 Languages that are not installed are left out, and the output says so.
 """
 
@@ -34,7 +35,13 @@ def compilers(aion, options):
         "high.aion": ("AION high", [aion, "build", *options, "{source}", "-o", "{program}"]),
         "low.aion": ("AION low", [aion, "build", *options, "{source}", "-o", "{program}"]),
         "c.c": ("C -O2", ["clang", "-O2", "{source}", "-o", "{program}", "-lm"]),
+        "cpp.cpp": ("C++ -O2", ["clang++", "-std=c++20", "-O2", "{source}", "-o", "{program}"]),
         "rust.rs": ("Rust -O", ["rustc", "--edition=2021", "-O", "{source}", "-o", "{program}"]),
+        # With the checks of overflow that AION always has.
+        "rust.rs checked": (
+            "Rust +check",
+            ["rustc", "--edition=2021", "-O", "-Coverflow-checks=on", "{source}", "-o", "{program}"],
+        ),
         "go.go": ("Go", ["go", "build", "-o", "{program}", "{source}"]),
         "python.py": ("Python", None),
     }
@@ -43,7 +50,7 @@ def compilers(aion, options):
 def measure(command, folder):
     """Seconds, processor seconds and the most memory in KiB of one run, and what it printed."""
     numbers = Path(folder) / "numbers"
-    out = subprocess.run([str(Path(folder) / "measure"), str(numbers), *command], stdout=subprocess.PIPE)
+    out = subprocess.run([str(Path(folder) / "measure"), str(numbers), *command], stdout=subprocess.PIPE, cwd=folder)
     if out.returncode:
         sys.exit(f"{command} ended with {out.returncode}")
     seconds, processor, memory = numbers.read_text().split()
@@ -118,32 +125,35 @@ def main():
     with tempfile.TemporaryDirectory(dir=ROOT / "build") as folder:
         subprocess.run(["clang", "-O2", str(HERE / "measure.c"), "-o", f"{folder}/measure"], check=True)
         for name in names:
-            print(f"\n{name:12}{'time':>10}{'processor':>11}{'memory':>11}{'compile':>10}{'size':>10}")
+            print(f"\n{name:14}{'time':>10}{'slowest':>9}{'processor':>11}{'memory':>11}{'compile':>10}{'size':>10}")
             answers = {}
             for file, (language, compiler) in compilers(given.aion, options).items():
-                source = HERE / name / file
+                source = HERE / name / file.split()[0]
                 if not source.exists() or (given.only_aion and not file.endswith(".aion")):
                     continue
                 if given.check and not file.endswith((".aion", ".rs")):
                     continue
-                program = Path(folder) / f"{name}-{file.replace('.', '-')}"
+                program = Path(folder) / f"{name}-{file.replace('.', '-').replace(' ', '-')}"
                 command, compiling, size = [str(program)], None, None
                 if compiler is None:
                     command = ["python3", str(source)]
                 else:
                     if not shutil.which(compiler[0]):
-                        print(f"  {language:10} not installed")
+                        print(f"  {language:12} not installed")
                         continue
                     line = [part.format(source=source, program=program) for part in compiler]
                     start = time.perf_counter()
                     subprocess.run(line, check=True, cwd=folder, capture_output=True)
                     compiling = time.perf_counter() - start
                     size = program.stat().st_size
-                runs = [measure(command, folder) for _ in range(given.runs)]
+                count = given.runs if compiler else min(given.runs, 3)
+                runs = [measure(command, folder) for _ in range(count)]
                 answers[language] = runs[0][3]
                 found = {
                     "seconds": statistics.median(run[0] for run in runs),
                     "fastest": min(run[0] for run in runs),
+                    "slowest": max(run[0] for run in runs),
+                    "deviation": statistics.pstdev(run[0] for run in runs),
                     "processor": statistics.median(run[1] for run in runs),
                     "memory": max(run[2] for run in runs),
                     "compile": compiling,
@@ -151,7 +161,8 @@ def main():
                 }
                 key = f"{name}/{file}"
                 results[key] = found
-                line = f"  {language:10}{found['seconds'] * 1000:7.0f} ms{found['processor'] * 1000:8.0f} ms"
+                line = f"  {language:12}{found['seconds'] * 1000:7.0f} ms"
+                line += f"{found['slowest'] / found['seconds'] * 100 - 100:+8.0f}%{found['processor'] * 1000:8.0f} ms"
                 line += f"{found['memory'] / 1024:7.1f} MB"
                 if compiling is not None:
                     line += f"{compiling * 1000:7.0f} ms{size / 1024:7.0f} KB"

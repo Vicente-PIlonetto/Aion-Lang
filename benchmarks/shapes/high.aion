@@ -1,0 +1,34 @@
+# Calls methods that depend on the class of each object.
+class Shape:
+    fn area(self) -> int:
+        return 0
+
+class Square(Shape):
+    side: int
+    fn init(self, side: int):
+        self.side = side
+    fn area(self) -> int:
+        return self.side * self.side
+
+class Box(Shape):
+    width: int
+    height: int
+    fn init(self, width: int, height: int):
+        self.width = width
+        self.height = height
+    fn area(self) -> int:
+        return self.width * self.height
+
+shapes: list[Shape] = []
+seed = 42
+for i in 0..1000:
+    seed = (seed * 1103515245 + 12345) % 2147483648
+    if seed // 65536 % 2 == 0:
+        shapes.append(Square(i % 10))
+    else:
+        shapes.append(Box(i % 10, 3))
+total = 0
+for round in 0..20000:
+    for shape in shapes:
+        total += shape.area()
+println(total)

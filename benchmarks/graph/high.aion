@@ -1,0 +1,27 @@
+# Finds how far every node of a graph is from the first one.
+count = 100000
+seed = 42
+edges: list[list[int]] = []
+for node in 0..count:
+    ends: list[int] = []
+    for i in 0..5:
+        seed = (seed * 1103515245 + 12345) % 2147483648
+        ends.append(seed % count)
+    edges.append(ends)
+
+total = 0
+for start in 0..10:
+    distances = [-1] * count
+    distances[start] = 0
+    queue = [start]
+    next = 0
+    while next < len(queue):
+        node = queue[next]
+        next += 1
+        for end in edges[node]:
+            if distances[end] < 0:
+                distances[end] = distances[node] + 1
+                queue.append(end)
+    for distance in distances:
+        total += distance
+println(total)

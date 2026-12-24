@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Maps are faster, most of all with `--release`: counting a million numbers takes a quarter less time than in 0.9
+  (ADR 0062).
+- The benchmarks also have a graph, objects of several classes and files, compare with C++ and with Rust that checks
+  overflow, and show how much the runs differ.
+
 ## 0.9.0
 
 The first release. It has all of what was made until now.
