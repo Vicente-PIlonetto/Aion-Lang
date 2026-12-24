@@ -69,6 +69,32 @@ jobs:
       - name: Fuzz the compiler
         run: scripts/fuzz.sh 120 4
 
+  # The tests of std.db that need a server. Its image also has the client library.
+  databases:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      firebird:
+        image: firebirdsql/firebird:5.0.3-noble
+        ports:
+          - 3050:3050
+        env:
+          FIREBIRD_USER: aion
+          FIREBIRD_PASSWORD: secret
+          FIREBIRD_DATABASE: shop.fdb
+          FIREBIRD_DATABASE_DEFAULT_CHARSET: UTF8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends libtommath1
+      - run: |
+          docker create --name firebird-files firebirdsql/firebird:5.0.3-noble
+          sudo docker cp firebird-files:/opt/firebird /opt/firebird
+      - run: cargo test -p aion-cli --test cli --locked -- databases
+        env:
+          AION_TEST_FIREBIRD: firebird://aion:secret@127.0.0.1//var/lib/firebird/data/shop.fdb
+
   # The oldest clang that AION promises to work with.
   oldest-clang:
     runs-on: ubuntu-24.04

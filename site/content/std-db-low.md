@@ -1,6 +1,6 @@
 # std.db at the low level
 
-Reads and changes databases. Import it with `import std.db`. It has the same functions at the [high](std-db-high.md) and [medium](std-db-medium.md) levels. For now it opens [SQLite](https://sqlite.org), which keeps a database in one file. Firebird, PostgreSQL and MySQL come next, with the same functions.
+Reads and changes databases. Import it with `import std.db`. It has the same functions at the [high](std-db-high.md) and [medium](std-db-medium.md) levels. It opens [SQLite](https://sqlite.org), which keeps a database in one file, and servers of [Firebird](https://firebirdsql.org) 3 to 5. PostgreSQL and MySQL come next, with the same functions.
 
 | Function | Gives | |
 | --- | --- | --- |
@@ -48,8 +48,9 @@ An address starts with the kind of database:
 
 - `sqlite:shop.db` is a file, which is created if it is not there.
 - `sqlite::memory:` is a database that only this connection has, and that ends with it.
+- `firebird://ana:secret@host/shop` is a database of a [Firebird](#firebird) server.
 
-`db.open(address, read_only: true)` opens it only for reading. The database itself then refuses every change, whatever a statement says, and a file that is not there is an error.
+`db.open(address, read_only: true)` opens it only for reading. The database itself then refuses every change, whatever a statement says, and SQLite does not create a file that is not there.
 
 `db.open_from("SHOP_DB")` takes the address from a variable of the system, so that it does not have to be in the code. It also takes `read_only`.
 
@@ -186,6 +187,35 @@ Leo 20
 ```
 
 Many inserts are also much faster in one transaction.
+
+## Firebird
+
+An address has the user, the password, the server and the database, which is a name that the server knows or a path there:
+
+- `firebird://ana:secret@host/shop` has the name `shop`, from the `databases.conf` of the server.
+- `firebird://ana:secret@host:3051//data/shop.fdb` has another port and the path `/data/shop.fdb`, so there are two `/`.
+- `firebird://ana:secret@host/C:/data/shop.fdb` has a path on Windows.
+
+Letters with a meaning in an address are written with `%`, such as `%40` for `@` and `%2F` for `/` in a password. An error never shows the password. It is safer in a variable of the system, for `open_from`.
+
+The program needs the client library of Firebird: `libfbclient2` on Debian and Ubuntu, `libfbclient` on Arch Linux, and `fbclient.dll` on Windows, which comes with Firebird. If it is elsewhere, put its path in the variable `AION_FIREBIRD_LIBRARY`. The database has to exist already. A client library of version 3 works with newer servers, but not with the types that came in version 4: `INT128`, `DECFLOAT`, `NUMERIC` with more than 18 digits and time zones.
+
+| In Firebird | Read with |
+| --- | --- |
+| `SMALLINT`, `INTEGER`, `BIGINT` | `int`, `float` or `decimal` |
+| `NUMERIC`, `DECIMAL`, `INT128`, `DECFLOAT` | `decimal`, with every digit |
+| `FLOAT`, `DOUBLE PRECISION` | `float` |
+| `BOOLEAN` | `bool` |
+| `CHAR`, `VARCHAR`, `BLOB SUB_TYPE TEXT` | `string`. The spaces that fill up a `CHAR` are left out |
+| `DATE`, `TIME`, `TIMESTAMP` | `string`, as in `2027-01-31 10:20:30.0000` |
+| Those with a time zone | `string`, as the server writes them |
+| `BLOB`, and text with the character set `OCTETS` | `bytes` |
+
+Values go the same way, so a date is given as `"2027-01-31"`. Arrays are not supported.
+
+- Outside `begin`, each statement is a transaction of its own, which ends with its last row or when the rows are let go. Inside, `commit` and `rollback` also end the rows that are being read.
+- Transactions see what others have committed. A statement waits up to 5 seconds for another transaction, and then fails.
+- Older versions of Firebird may work, but are not tested.
 
 ## Good to know
 

@@ -167,6 +167,20 @@ In January:
   pen: -8
 ```
 
+## Report of a stock
+
+What came into a stock and left it in a period, on the terminal and as a CSV file. The variable `STOCK_DB` chooses the database, SQLite or [Firebird](std-db-high.md#firebird).
+
+```aion from=examples/high/stock_report.aion
+```
+
+```output
+product             before        in       out     after     worth
+Coffee, ground          10         5      2.25     12.75    495.98
+Rice                  50.5         0       0.3      50.2    323.79
+All of it is worth 819.77
+```
+
 ## Game of Life
 
 Lists inside a list, and functions that work on them.

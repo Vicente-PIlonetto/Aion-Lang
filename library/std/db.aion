@@ -13,7 +13,13 @@ import std.string
 
 fn i64 open_sqlite(path: string, read_only: bool) throws;
 
+fn i64 open_firebird(address: string, user: string, password: string, read_only: bool) throws;
+
 fn end(id: i64);
+
+fn begin(id: i64) throws;
+
+fn finish(id: i64, keeps: bool) throws;
 
 fn i64 prepare(id: i64, sql: string) throws;
 
@@ -24,6 +30,12 @@ fn i64 places(id: i64);
 fn set_null(id: i64, place: i64) throws;
 
 fn set_int(id: i64, place: i64, value: i64) throws;
+
+fn set_bool(id: i64, place: i64, value: bool) throws;
+
+fn bool is_exact(id: i64);
+
+fn set_exact(id: i64, place: i64, digits: string) throws;
 
 fn set_float(id: i64, place: i64, value: f64) throws;
 
@@ -51,7 +63,7 @@ fn f64 get_float(id: i64, column: i64);
 
 fn string get_text(id: i64, column: i64) throws;
 
-fn i64 size(id: i64, column: i64);
+fn i64 size(id: i64, column: i64) throws;
 
 fn copy_bytes(id: i64, column: i64, into: []u8);
 
@@ -61,6 +73,8 @@ const IS_INT: i64 = 1;
 const IS_FLOAT: i64 = 2;
 const IS_TEXT: i64 = 3;
 const IS_BYTES: i64 = 4;
+const IS_DECIMAL: i64 = 5;
+const IS_BOOL: i64 = 6;
 
 // Stands for NULL among the values of a statement.
 struct Nothing { is_null: bool }
@@ -94,11 +108,11 @@ public class Connection {
     }
 
     // Starts a transaction: until `commit`, `rollback` undoes everything.
-    public fn begin(self) throws { self.run("begin"); }
+    public fn begin(self) throws { begin(self.id); }
 
-    public fn commit(self) throws { self.run("commit"); }
+    public fn commit(self) throws { finish(self.id, true); }
 
-    public fn rollback(self) throws { self.run("rollback"); }
+    public fn rollback(self) throws { finish(self.id, false); }
 
     // Ends the connection. Nothing happens the second time.
     public fn close(self) {
@@ -167,6 +181,16 @@ public struct Row {
             }
             throw "column `{name}` has {value}, which is not whole";
         }
+        if found == IS_DECIMAL {
+            let digits: string = get_text(id, column);
+            let value: decimal = digits.parse::<decimal>();
+            if value < -9223372036854775808 || value > 9223372036854775807 {
+                throw "column `{name}` has {digits}, which does not fit in an `int`";
+            }
+            let whole: i64 = value as i64;
+            if whole as decimal == value { return whole; }
+            throw "column `{name}` has {digits}, which is not whole";
+        }
         if found != IS_NULL { throw wrong_kind(name, found, "an `int`"); }
         let given: Whole = whole_in(otherwise);
         if !given.is_whole { throw no_value(name, "int", "0", otherwise, "an `int`"); }
@@ -179,6 +203,7 @@ public struct Row {
         let found: i64 = kind(id, column);
         if found == IS_FLOAT { return get_float(id, column); }
         if found == IS_INT { return get_int(id, column) as f64; }
+        if found == IS_DECIMAL { return get_text(id, column).parse::<f64>(); }
         if found != IS_NULL { throw wrong_kind(name, found, "a `float`"); }
         match otherwise {
             f64 as value => { return value; }
@@ -197,7 +222,7 @@ public struct Row {
         let found: i64 = kind(id, column);
         if found == IS_FLOAT { return get_float(id, column) as decimal; }
         if found == IS_INT { return get_int(id, column) as decimal; }
-        if found == IS_TEXT { return get_text(id, column).parse::<decimal>(); }
+        if found == IS_TEXT || found == IS_DECIMAL { return get_text(id, column).parse::<decimal>(); }
         if found != IS_NULL { throw wrong_kind(name, found, "a `decimal`"); }
         match otherwise {
             decimal as value => { return value; }
@@ -214,6 +239,7 @@ public struct Row {
         let id: i64 = self.rows.id;
         let column: i64 = self.find(name);
         let found: i64 = kind(id, column);
+        if found == IS_BOOL { return get_int(id, column) == 1; }
         if found == IS_INT {
             let value: i64 = get_int(id, column);
             if value == 0 || value == 1 { return value == 1; }
@@ -232,10 +258,11 @@ public struct Row {
         let id: i64 = self.rows.id;
         let column: i64 = self.find(name);
         let found: i64 = kind(id, column);
-        if found == IS_TEXT {
+        if found == IS_TEXT || found == IS_DECIMAL {
             try { return get_text(id, column); } catch error { throw "column `{name}` has {error}"; }
         }
         if found == IS_INT { return "{get_int(id, column)}"; }
+        if found == IS_BOOL { return "{get_int(id, column) == 1}"; }
         if found == IS_FLOAT { return "{get_float(id, column)}"; }
         if found != IS_NULL { throw wrong_kind(name, found, "text"); }
         match otherwise {
@@ -298,7 +325,11 @@ public class Results[T] {
 }
 
 fn string wrong_kind(name: string, found: i64, wanted: string) {
-    let shown: string = "text" if found == IS_TEXT else "bytes" if found == IS_BYTES else "a number";
+    var shown: string = "a value of a type that is not supported";
+    if found == IS_TEXT { shown = "text"; }
+    if found == IS_BYTES { shown = "bytes"; }
+    if found == IS_BOOL { shown = "a `bool`"; }
+    if found == IS_INT || found == IS_FLOAT || found == IS_DECIMAL { shown = "a number"; }
     return "column `{name}` has {shown}, not {wanted}";
 }
 
@@ -358,7 +389,7 @@ fn give_values(id: i64, values: list[any]) throws {
 fn give_value(id: i64, place: i64, value: any) throws {
     match value {
         string as text => { set_text(id, place, text); return; }
-        bool as flag => { set_int(id, place, 1 if flag else 0); return; }
+        bool as flag => { set_bool(id, place, flag); return; }
         f64 as number => { set_float(id, place, number); return; }
         f32 as number => { set_float(id, place, number as f64); return; }
         decimal as number => { set_decimal(id, place, number); return; }
@@ -371,9 +402,13 @@ fn give_value(id: i64, place: i64, value: any) throws {
     set_int(id, place, whole.value);
 }
 
-// SQLite has no exact fractions. A `float` keeps every number of 15 digits, so that `decimal`
+// SQLite has no exact fractions, but others do. A `float` keeps every number of 15 digits, so that `decimal`
 // gives the same one back.
 fn set_decimal(id: i64, place: i64, number: decimal) throws {
+    if is_exact(id) {
+        set_exact(id, place, "{number}");
+        return;
+    }
     let near: f64 = number as f64;
     if near >= -9007199254740992.0 && near <= 9007199254740992.0 && (near as i64) as decimal == number {
         set_int(id, place, near as i64);
@@ -398,6 +433,75 @@ fn set_list(id: i64, place: i64, bytes: list[u8]) throws {
 
 const EXAMPLE: string = "`sqlite:shop.db`";
 
+// The parts of an address such as `firebird://user:password@host:3050/database`.
+struct Address { user: string, password: string, host: string, port: i64, name: string }
+
+// Splits what comes after the kind. Errors never show it, as it can have a password.
+fn Address parts_of(kind: string, address: string) throws {
+    let form: string = "write the address as in `{kind}://user:password@host/database`";
+    if !string.starts_with(address, "//") { throw form; }
+    let all: string = string.slice(address, 2, string.length(address));
+    let start: i64 = string.find(all, "/");
+    if start < 0 || start + 1 == string.length(all) { throw form; }
+    let name: string = decoded(string.slice(all, start + 1, string.length(all)));
+    var host: string = string.slice(all, 0, start);
+    var user: string = "";
+    var password: string = "";
+    let at: i64 = string.find(host, "@");
+    if at >= 0 {
+        let who: string = string.slice(host, 0, at);
+        host = string.slice(host, at + 1, string.length(host));
+        let colon: i64 = string.find(who, ":");
+        user = decoded(who if colon < 0 else string.slice(who, 0, colon));
+        if colon >= 0 { password = decoded(string.slice(who, colon + 1, string.length(who))); }
+    }
+    // A number with `:` in it is in brackets, as in `[::1]:3050`.
+    var port: i64 = 0;
+    let end: i64 = string.find(host, "]") + 1;
+    let after: string = string.slice(host, end, string.length(host));
+    let colon: i64 = string.find(after, ":");
+    if colon >= 0 {
+        let digits: string = string.slice(after, colon + 1, string.length(after));
+        try { port = digits.parse::<i64>(); } catch {}
+        if port < 1 || port > 65535 { throw "`{digits}` is not a port"; }
+        host = string.slice(host, 0, end + colon);
+    }
+    if host == "" { throw form; }
+    return Address(user: user, password: password, host: host, port: port, name: name);
+}
+
+// Replaces the likes of `%40`, with which a password can have an `@`.
+fn string decoded(text: string) throws {
+    let pieces: list[string] = string.split(text, "%");
+    var made: string = pieces[0];
+    // The bytes of a character that takes several.
+    var bytes: [u8; 4] = [0, 0, 0, 0];
+    var count: i64 = 0;
+    for i in 1..len(pieces) {
+        let digits: string = string.lower(string.slice(pieces[i], 0, 2));
+        let high: i64 = string.find(HEX, string.slice(digits, 0, 1));
+        let low: i64 = string.find(HEX, string.slice(digits, 1, 2));
+        if string.length(digits) < 2 || high < 0 || low < 0 {
+            throw "`%` in an address needs two digits after it, as in `%40` for `@`";
+        }
+        bytes[count] = (high * 16 + low) as u8;
+        count += 1;
+        let first: u8 = bytes[0];
+        let size: i64 = 1 if first < 192 else 2 if first < 224 else 3 if first < 240 else 4;
+        let rest: string = string.slice(pieces[i], 2, string.length(pieces[i]));
+        if count == size {
+            unsafe { made += string.from_bytes(bytes[0..count]); }
+            count = 0;
+        } else if rest != "" || i + 1 == len(pieces) {
+            throw "the bytes after `%` in an address are not UTF-8 text";
+        }
+        made += rest;
+    }
+    return made;
+}
+
+const HEX: string = "0123456789abcdef";
+
 // Opens the database at an address, which starts with its kind. SQLite creates the file if there
 // is none. With `read_only`, the database itself refuses every change.
 public fn Connection open(address: string, read_only: bool = false) throws {
@@ -405,12 +509,18 @@ public fn Connection open(address: string, read_only: bool = false) throws {
     if end < 1 { throw "an address starts with the kind of database, as in {EXAMPLE}"; }
     let name: string = string.slice(address, 0, end);
     let rest: string = string.slice(address, end + 1, string.length(address));
-    if name != "sqlite" {
-        // The rest can have a password.
-        throw "there is no support for `{name}`; an address starts with `sqlite:`";
+    if name == "sqlite" {
+        if rest == "" { throw "the address has no path, as in {EXAMPLE}"; }
+        return Connection(id: open_sqlite(rest, read_only));
     }
-    if rest == "" { throw "the address has no path, as in {EXAMPLE}"; }
-    return Connection(id: open_sqlite(rest, read_only));
+    if name == "firebird" {
+        let parts: Address = parts_of(name, rest);
+        let port: string = "" if parts.port == 0 else "/{parts.port}";
+        let place: string = "{parts.host}{port}:{parts.name}";
+        return Connection(id: open_firebird(place, parts.user, parts.password, read_only));
+    }
+    // The rest can have a password.
+    throw "there is no support for `{name}`; an address starts with `sqlite:` or `firebird:`";
 }
 
 // The same with the address that a variable of the system has, so that no password is in the code.
