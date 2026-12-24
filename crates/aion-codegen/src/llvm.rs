@@ -267,6 +267,32 @@ pub fn generate(
     )
 }
 
+/// The same for the computer that compiles, divided into units with at least `size` bytes, which
+/// are compiled apart and linked. A small program is a single one.
+pub fn generate_units(
+    program: &Program,
+    sources: &[SourceFile],
+    debug_from: Option<&str>,
+    size: usize,
+) -> Vec<String> {
+    let ir = generate(program, sources, Target::Host, debug_from);
+    if ir.len() < size.saturating_mul(2) {
+        return vec![ir];
+    }
+    let mut files = HashMap::new();
+    for function in &program.functions {
+        if !function.is_native && !is_foreign(function) {
+            files.insert(symbol(program, function), function.module);
+        }
+    }
+    for (index, global) in program.globals.iter().enumerate() {
+        let name = global_name(program, index);
+        files.insert(format!("@\"{name}\""), global.module);
+        files.insert(format!("@\"{name}.at\""), global.module);
+    }
+    crate::units::split(&ir, &files, size)
+}
+
 /// What debuggers are told about a variable outside functions.
 fn global_note(module: &mut Module, index: usize) -> String {
     let global = &module.program.globals[index];

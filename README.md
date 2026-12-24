@@ -67,6 +67,7 @@ updating and removing. Then, in a new terminal and in a copy of this repository:
 aion run examples/high/primes.aion     # compile and run
 aion build examples/hello.aion    # write build/hello
 aion check examples/hello.aion    # only report errors
+aion build --release examples/hello.aion    # optimized; --small for a small executable
 aion test                         # run the tests of a project
 aion fmt                          # format its files
 aion add ../shapes                # use a package

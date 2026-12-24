@@ -80,9 +80,10 @@ In this order. Each part ends with programs that prove it and with a page that s
 
 1. **Performance II.** A representation between HIR and LLVM IR (MIR), added in steps, for analyses that need all
    paths of a function: fewer counted references, fewer checks where they are proven useless, objects on the stack.
-   Profiles for speed and for size, PGO, compiling only what changed, and more benchmarks, also against Zig.
-   Done so far: faster maps, values that functions and loops borrow, and benchmarks with
-   more kinds of programs, C++ and Rust that checks overflow.
+   More benchmarks, also against Zig.
+   Done so far: faster maps, values that functions and loops borrow, strings that take less memory, builds for size,
+   profiles of what a program does most, compiling only the parts that changed, and benchmarks with more kinds of
+   programs, C++ and Rust that checks overflow.
 2. **The system and databases.** `std.os`, the same on each system: its name and version, processors, memory, the user
    and their folders, permissions, links and signals. `std.db`, one way to use SQLite, Firebird, PostgreSQL and MySQL
    through the drivers that exist for them, with parameters, transactions and connections that can only read.

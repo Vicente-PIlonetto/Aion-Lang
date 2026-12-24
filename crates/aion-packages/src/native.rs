@@ -333,7 +333,7 @@ fn build_crate(unit: &Unit, path: &str, out: &Path, profile: Profile) -> Result<
             "--target-dir",
         ])
         .arg(&out);
-    if profile == Profile::Release {
+    if profile.is_optimized() {
         command.arg("--release");
     }
     if unit.checkout.is_some() {

@@ -175,3 +175,53 @@ fn every_alphabet_has_its_letters_in_both_cases() {
     let out = with_files("letters", &[("a.aion", text)], &["run", "a.aion"]);
     assert_eq!(stdout(&out), "ȘȚ ΒѠ ẾẠ Ქ Μ ԱՖ Ա 𐐀 ı\nșț ѡθ ếạ աֆ 𐐨 İ\n");
 }
+
+#[test]
+fn a_string_with_too_many_references_is_never_freed() {
+    // A program would take billions of steps to get there.
+    let check = r#"
+#include "aion_rt.c"
+#include <assert.h>
+int main(void) {
+    AionString *text = new_string("text", 4, 4);
+    assert(text->references == 1 && room_of(text) >= 4);
+    aion_rt_string_retain(text);
+    aion_rt_string_release(text);
+    assert(text->references == 1);
+    text->references = INT32_MAX;
+    aion_rt_string_retain(text);
+    assert(text->references < 0);
+    aion_rt_string_retain(text);
+    aion_rt_string_release(text);
+    aion_rt_string_release(text);
+    assert(text->references < 0 && memcmp(text->bytes, "text", 4) == 0);
+
+    AionString *long_text = new_string("", 0, 0);
+    for (int64_t size = 1; size < 100; size++) {
+        long_text = aion_rt_string_append(long_text, new_string("x", 1, 1));
+        assert(long_text->length == size && room_of(long_text) >= size);
+    }
+    aion_rt_string_release(long_text);
+    return 0;
+}
+"#;
+    let dir = workdir("strings_references");
+    fs::write(dir.join("check.c"), check).unwrap();
+    let clang = std::env::var_os("AION_CLANG").unwrap_or_else(|| "clang".into());
+    let mut command = Command::new(clang);
+    command
+        .arg(dir.join("check.c"))
+        .arg("-I")
+        .arg(repo_root().join("library/runtime"))
+        .arg("-o")
+        .arg(dir.join("check"));
+    let libraries = match std::env::consts::OS {
+        "windows" => "",
+        "macos" => "-lm -framework Security -framework CoreFoundation",
+        _ => "-lm -ldl",
+    };
+    let built = command.args(libraries.split_whitespace()).output().unwrap();
+    assert!(built.status.success(), "{}", stderr(&built));
+    let out = Command::new(dir.join("check")).output().unwrap();
+    assert!(out.status.success(), "{}", stderr(&out));
+}

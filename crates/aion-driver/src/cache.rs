@@ -1,10 +1,12 @@
-//! Keeps the runtime compiled, as it is the same for every program and takes most of the time.
+//! Keeps the runtime compiled, as it is the same for every program and takes most of the time, and
+//! the parts of large programs, most of which stay the same.
 
 use std::collections::hash_map::DefaultHasher;
 use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 /// What changes how clang compiles C, besides its options.
 const VARIABLES: &[&str] = &[
@@ -19,10 +21,71 @@ const VARIABLES: &[&str] = &[
 /// Where the object file of `source`, compiled by `clang` with `options`, is kept. There is none
 /// if the folder of the user is unknown or clang cannot be found.
 pub fn place(clang: &OsStr, source: &str, options: &[&str]) -> Option<PathBuf> {
-    let mut hasher = DefaultHasher::new();
-    identity(clang)?.hash(&mut hasher);
-    (source, options, env!("CARGO_PKG_VERSION")).hash(&mut hasher);
-    Some(folder()?.join(format!("runtime-{:016x}.o", hasher.finish())))
+    place_as("runtime", clang, source, options)
+}
+
+/// The same for a part of a program.
+pub fn unit(clang: &OsStr, ir: &str, options: &[&str]) -> Option<PathBuf> {
+    place_as("unit", clang, ir, options)
+}
+
+fn place_as(kind: &str, clang: &OsStr, source: &str, options: &[&str]) -> Option<PathBuf> {
+    let clang = identity(clang)?;
+    // Twice, as different sources with the same number would be mistaken for each other.
+    let number = |salt: u8| {
+        let mut hasher = DefaultHasher::new();
+        (salt, clang, source, options, env!("CARGO_PKG_VERSION")).hash(&mut hasher);
+        hasher.finish()
+    };
+    let name = format!("{kind}-{:016x}{:016x}.o", number(0), number(1));
+    Some(folder()?.join(name))
+}
+
+/// How many bytes the parts of programs can take.
+const MOST_UNITS: u64 = 1 << 30;
+
+/// Notes that a part of a program is still in use.
+pub fn touch(place: &Path) {
+    let file = fs::File::options().append(true).open(place);
+    // Without it, the file is only deleted earlier.
+    let _ = file.and_then(|file| file.set_modified(SystemTime::now()));
+}
+
+/// Where the linker keeps what it optimized, of which it deletes the oldest itself.
+pub fn of_linker() -> Option<PathBuf> {
+    Some(folder()?.join("linked"))
+}
+
+/// Another program that came with this clang, so that both understand each other.
+pub fn next_to(clang: &OsStr, name: &str) -> Option<PathBuf> {
+    let clang = find(clang)?.canonicalize().ok()?;
+    let found = clang.with_file_name(format!("{name}{}", std::env::consts::EXE_SUFFIX));
+    found.is_file().then_some(found)
+}
+
+/// Deletes the parts of programs that were not used for the longest time, if there are too many.
+pub fn clean() {
+    let Some(files) = folder().and_then(|folder| fs::read_dir(folder).ok()) else {
+        return;
+    };
+    let mut units = Vec::new();
+    for file in files.flatten() {
+        let is_unit = file.file_name().to_string_lossy().starts_with("unit-");
+        if let Some(details) = file.metadata().ok().filter(|_| is_unit) {
+            let used = details.modified().unwrap_or(SystemTime::UNIX_EPOCH);
+            units.push((used, details.len(), file.path()));
+        }
+    }
+    let mut total: u64 = units.iter().map(|(_, bytes, _)| bytes).sum();
+    units.sort();
+    for (_, bytes, path) in units {
+        if total <= MOST_UNITS {
+            break;
+        }
+        // Another program may have done it already.
+        let _ = fs::remove_file(path);
+        total -= bytes;
+    }
 }
 
 /// A number that changes if clang, or what it takes from the system, does. There is none if

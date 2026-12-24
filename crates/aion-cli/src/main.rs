@@ -13,7 +13,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use aion_driver::{CheckOptions, Kind, OpenFiles, Profile, Target};
+use aion_driver::{CheckOptions, Kind, OpenFiles, Parts, Profile, Target, Usage};
 use project::Start;
 
 const HELP: &str = "\
@@ -24,6 +24,7 @@ Usage:
   aion build <file> --shared      Compile to a library that C can use
   aion build <file> --emit-llvm   Print the generated LLVM IR instead
   aion run <file> [arguments]     Compile and run with these arguments
+  aion profile <file> [arguments] Run and note what the program does most, for `--profile`
   aion debug <file> [arguments]   Compile and open in gdb, on Linux
   aion check <file> [options]     Report errors without compiling
   aion test [paths] [options]     Run the tests of these files and folders
@@ -51,6 +52,10 @@ Options:
   -o <path>       Where to write the executable (default: build/<name>)
   --release       For build, run and test: take longer to compile, for a program that is faster.
                   For run it goes before the file, as what follows is for the program
+  --small         For build, run and test: like `--release`, but for a program that is small
+  --profile <file>
+                  For build, with `--release` or `--small`: make faster what this file, from
+                  `aion profile`, says that the program does most
   --script        For debug: only print what shows the values of AION in gdb, for editors
   --only <text>   For test: only those with this in their name
   --check         For update: only say whether there is a newer version. For fmt: only say which
@@ -71,7 +76,7 @@ Options:
 
 Environment:
   AION_CLANG      The clang to use (default: clang)
-  AION_CACHE      Where to keep the compiled runtime (default: a folder of your user)
+  AION_CACHE      Where to keep what was compiled (default: a folder of your user)
   NO_COLOR        Turns off the colors of `aion` and `aion about`
 ";
 
@@ -93,6 +98,11 @@ enum Command {
         output: PathBuf,
         args: Vec<String>,
     },
+    NoteUsage {
+        input: PathBuf,
+        output: PathBuf,
+        args: Vec<String>,
+    },
     DebugScript,
     AddPackage(aion_packages::Addition),
     RemovePackage(String),
@@ -107,6 +117,7 @@ enum Command {
         output: PathBuf,
         kind: Kind,
         profile: Profile,
+        usage: Usage,
     },
     EmitLlvm {
         input: PathBuf,
@@ -254,6 +265,7 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
         "run" => {
             let (profile, rest) = match rest {
                 [first, rest @ ..] if first == "--release" => (Profile::Release, rest),
+                [first, rest @ ..] if first == "--small" => (Profile::Small, rest),
                 _ => (Profile::Debug, rest),
             };
             // What follows the file is for the program.
@@ -272,6 +284,25 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
             })
         }
         "debug" => parse_debug(rest),
+        "profile" => {
+            let (input, args) = match rest {
+                [first, args @ ..] if first == "--" => (&[][..], args),
+                _ => rest.split_at(rest.len().min(1)),
+            };
+            Ok(match find_input(input)? {
+                Ok(source) if source.is_library => Command::BrokenProject(no_program(&source.name)),
+                Ok(source) => {
+                    let mut name = source.name;
+                    name.push(".profile");
+                    Command::NoteUsage {
+                        input: source.input,
+                        output: source.root.join("build").join(name),
+                        args: args.to_vec(),
+                    }
+                }
+                Err(message) => Command::BrokenProject(message),
+            })
+        }
         "test" => parse_test(rest),
         "fmt" => parse_format(rest),
         "check" => parse_check(rest),
@@ -350,14 +381,27 @@ fn parse_check(args: &[String]) -> Result<Command, String> {
     })
 }
 
+/// Notes `--release` or `--small`.
+fn set_profile(place: &mut Option<Profile>, option: &str) -> Result<(), String> {
+    let chosen = match option {
+        "--small" => Profile::Small,
+        _ => Profile::Release,
+    };
+    if place.is_some_and(|other| other != chosen) {
+        return Err("`--release` cannot be combined with `--small`".to_string());
+    }
+    *place = Some(chosen);
+    Ok(())
+}
+
 fn parse_test(args: &[String]) -> Result<Command, String> {
     let mut paths = Vec::new();
     let mut only = None;
-    let mut profile = Profile::Debug;
+    let mut profile = None;
     let mut args = args.iter();
     while let Some(arg) = args.next() {
         match arg.as_str() {
-            "--release" => profile = Profile::Release,
+            "--release" | "--small" => set_profile(&mut profile, arg)?,
             "--only" => {
                 let text = args.next().ok_or("`--only` needs a part of a name")?;
                 set(&mut only, "--only", text.clone())?;
@@ -375,7 +419,7 @@ fn parse_test(args: &[String]) -> Result<Command, String> {
     Ok(Command::Test(testing::Plan {
         paths,
         only,
-        profile,
+        profile: profile.unwrap_or(Profile::Debug),
     }))
 }
 
@@ -581,7 +625,8 @@ fn parse_build(args: &[String]) -> Result<Command, String> {
     let mut output = None;
     let mut emit_llvm = false;
     let mut is_shared = false;
-    let mut profile = Profile::Debug;
+    let mut profile = None;
+    let mut usage = None;
     let mut target = None;
     let mut args = args.iter();
     while let Some(arg) = args.next() {
@@ -592,14 +637,39 @@ fn parse_build(args: &[String]) -> Result<Command, String> {
             }
             "--emit-llvm" => emit_llvm = true,
             "--shared" => is_shared = true,
-            "--release" => profile = Profile::Release,
+            "--release" | "--small" => set_profile(&mut profile, arg)?,
+            "--profile" => {
+                let file = args.next().ok_or("`--profile` needs a file")?;
+                set(&mut usage, "--profile", PathBuf::from(file))?;
+            }
             "--target" => set(&mut target, "--target", parse_target(args.next())?)?,
             _ => positional.push(arg.clone()),
         }
     }
-    if emit_llvm && profile == Profile::Release {
-        return Err("`--release` cannot be combined with `--emit-llvm`".to_string());
+    if emit_llvm && profile.is_some() {
+        let option = match profile {
+            Some(Profile::Small) => "--small",
+            _ => "--release",
+        };
+        return Err(format!("`{option}` cannot be combined with `--emit-llvm`"));
     }
+    let usage = match usage {
+        None => Usage::Unknown,
+        Some(_) if profile.is_none() => {
+            return Err("`--profile` needs `--release` or `--small`".to_string());
+        }
+        Some(_) if target.is_some() => {
+            return Err("`--profile` cannot be combined with `--target`".to_string());
+        }
+        Some(file) if !file.is_file() => {
+            return Err(format!(
+                "there is no profile `{}`; `aion profile` makes one",
+                file.display()
+            ));
+        }
+        Some(file) => Usage::Known(file),
+    };
+    let profile = profile.unwrap_or(Profile::Debug);
     let source = match find_input(&positional)? {
         Ok(source) => source,
         Err(message) => return Ok(Command::BrokenProject(message)),
@@ -625,6 +695,7 @@ fn parse_build(args: &[String]) -> Result<Command, String> {
             input,
             kind,
             profile,
+            usage,
         }),
     }
 }
@@ -763,7 +834,9 @@ fn execute(command: Command) -> ExitCode {
             output,
             kind,
             profile,
+            usage,
         } => project::parts(&input, Start::File, kind, profile).and_then(|parts| {
+            let parts = Parts { usage, ..parts };
             aion_driver::build(&input, &parts, &output, kind, profile)?;
             eprintln!("Built {}", output.display());
             Ok(ExitCode::SUCCESS)
@@ -777,6 +850,18 @@ fn execute(command: Command) -> ExitCode {
             project::parts(&input, Start::File, Kind::Program, profile).and_then(|parts| {
                 aion_driver::build(&input, &parts, &output, Kind::Program, profile)?;
                 debug::start(&output, &args).map_err(aion_driver::Error::Environment)
+            })
+        }
+        Command::NoteUsage {
+            input,
+            output,
+            args,
+        } => {
+            project::parts(&input, Start::File, Kind::Program, Profile::Release).and_then(|parts| {
+                let code = aion_driver::note_usage(&input, &parts, &args, &output)?;
+                let file = output.display();
+                eprintln!("Wrote {file}, for `aion build --release --profile {file}`");
+                std::process::exit(code)
             })
         }
         Command::DebugScript => Ok(write_stdout(debug::SCRIPT)),

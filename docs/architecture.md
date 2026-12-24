@@ -46,6 +46,9 @@ were none.
 - **The runtime interface is written twice**, in `library/runtime/aion_rt.c` and in the
   prelude of `crates/aion-codegen/src/llvm.rs`. A test compares both.
 - **The standard library** is declared in `library/std/` and defined by the runtime (ADR 0019).
+- **Large programs are divided after the IR is made.** `units.rs` in `aion-codegen` splits the text by the files that
+  functions are in, so it has to know each kind of thing that the generator writes outside functions. Setting
+  `AION_UNIT_SIZE=1` divides every program, as a job of the CI does (ADR 0065).
 - **The runtime and the library are embedded** in the compiler and built into each executable.
 
 ## Planned but absent
