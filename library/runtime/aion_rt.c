@@ -49,6 +49,8 @@
 /* The structs that know TLS 1.3. */
 #define SCHANNEL_USE_BLACKLISTS
 #include <schannel.h>
+#include <winioctl.h>
+#pragma comment(lib, "advapi32")
 #pragma comment(lib, "crypt32")
 #pragma comment(lib, "secur32")
 #pragma comment(lib, "bcrypt")
@@ -61,18 +63,23 @@
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <poll.h>
+#include <pwd.h>
 #include <signal.h>
 #include <spawn.h>
 #include <sys/resource.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/utsname.h>
 #include <sys/wait.h>
 #ifdef __APPLE__
 #include <Security/SecureTransport.h>
 #include <Security/Security.h>
+#include <mach/mach.h>
 #include <sys/random.h>
+#include <sys/sysctl.h>
 #else
 #include <dlfcn.h>
+#include <sched.h>
 #endif
 #include <unistd.h>
 #endif
@@ -137,6 +144,10 @@ typedef pthread_cond_t Condition;
 /* For the table of open files, and for who reads the input. */
 static Mutex files_mutex = NEW_MUTEX;
 static Mutex input_mutex = NEW_MUTEX;
+#ifndef _WIN32
+/* Windows guards its variables itself. */
+static Mutex variables_mutex = NEW_MUTEX;
+#endif
 #else
 #define LOCK(mutex) ((void)0)
 #define UNLOCK(mutex) ((void)0)
@@ -3750,7 +3761,9 @@ static const char *spawn(PathCharacter **names, int64_t count, const PathCharact
         problem = posix_spawn_file_actions_addchdir_np(&actions, folder);
     }
     if (problem == 0) {
+        LOCK(variables_mutex);
         problem = posix_spawnp(process, names[0], &actions, NULL, names, environ);
+        UNLOCK(variables_mutex);
     }
     posix_spawn_file_actions_destroy(&actions);
     return problem == 0 ? NULL : strerror(problem);
@@ -5655,11 +5668,13 @@ static AionString *variable(AionString *name) {
     }
     free(held);
 #else
+    LOCK(variables_mutex);
     const char *held = getenv(key);
     if (held != NULL) {
         is_text = is_utf8(held, (int64_t)strlen(held));
         text = is_text ? text_of(held) : NULL;
     }
+    UNLOCK(variables_mutex);
 #endif
     free(key);
     if (!is_text) {
@@ -5687,6 +5702,525 @@ AionString *aion_rt_env_get(AionString *name, AionString *otherwise) {
     }
     aion_rt_string_release(otherwise);
     return text;
+}
+
+/* Changes a variable of the system, or takes it away if `value` is NULL. */
+static void change_variable(AionString *name, AionString *value) {
+    const char *reason = NULL;
+    PathCharacter *key = NULL;
+    PathCharacter *held = NULL;
+    size_t length = (size_t)name->length;
+    if (length == 0 || memchr(name->bytes, 0, length) != NULL ||
+        memchr(name->bytes, '=', length) != NULL) {
+        reason = "a name needs text without `=` and zero bytes";
+    } else if (value != NULL && memchr(value->bytes, 0, (size_t)value->length) != NULL) {
+        reason = "a value cannot contain a zero byte";
+    } else {
+        key = system_path(name, "", &reason);
+        held = value == NULL ? NULL : system_path(value, "", &reason);
+    }
+    if (reason == NULL) {
+#ifdef _WIN32
+        if (!SetEnvironmentVariableW(key, held) &&
+            !(value == NULL && GetLastError() == ERROR_ENVVAR_NOT_FOUND)) {
+            reason = system_reason();
+        }
+#else
+        LOCK(variables_mutex);
+        if ((value == NULL ? unsetenv(key) : setenv(key, held, 1)) != 0) {
+            reason = strerror(errno);
+        }
+        UNLOCK(variables_mutex);
+#endif
+    }
+    free(key);
+    free(held);
+    aion_rt_string_release(value);
+    if (reason != NULL) {
+        fail_with_file("cannot change the variable ", name, reason);
+        return;
+    }
+    aion_rt_string_release(name);
+}
+
+void aion_rt_env_set(AionString *name, AionString *value) {
+    change_variable(name, value);
+}
+
+void aion_rt_env_remove(AionString *name) {
+    change_variable(name, NULL);
+}
+
+/* The functions of `std.os`, declared in library/std/os.aion. */
+
+AionString *aion_rt_os_name(void) {
+#ifdef _WIN32
+    return text_of("windows");
+#elif defined(__APPLE__)
+    return text_of("macos");
+#else
+    return text_of("linux");
+#endif
+}
+
+AionString *aion_rt_os_architecture(void) {
+#if defined(__aarch64__) || defined(_M_ARM64)
+    return text_of("aarch64");
+#else
+    return text_of("x86_64");
+#endif
+}
+
+/* What the system says as text. Fails without it, or if it is not UTF-8. */
+static AionString *system_text(const char *text, const char *what) {
+    if (text != NULL && is_utf8(text, (int64_t)strlen(text))) {
+        return text_of(text);
+    }
+    failure = aion_rt_string_append(text_of("the system does not tell "), text_of(what));
+    return NULL;
+}
+
+#ifdef _WIN32
+static AionString *wide_system_text(const wchar_t *text, const char *what) {
+    /* Each unit of UTF-16 takes up to 3 bytes. */
+    char bytes[1024];
+    int count = text == NULL ? 0
+                             : WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, text, -1, bytes,
+                                                   sizeof bytes, NULL, NULL);
+    return system_text(count > 0 ? bytes : NULL, what);
+}
+#endif
+
+AionString *aion_rt_os_version(void) {
+    static const char what[] = "its version";
+#ifdef _WIN32
+    /* The documented functions tell old programs an old version. */
+    typedef LONG(WINAPI * GetVersionFunction)(OSVERSIONINFOW *);
+    HMODULE library = GetModuleHandleW(L"ntdll.dll");
+    GetVersionFunction get_version =
+        library == NULL ? NULL
+                        : (GetVersionFunction)(void *)GetProcAddress(library, "RtlGetVersion");
+    OSVERSIONINFOW version = {.dwOSVersionInfoSize = sizeof version};
+    if (get_version == NULL || get_version(&version) != 0) {
+        return system_text(NULL, what);
+    }
+    char text[64];
+    snprintf(text, sizeof text, "%lu.%lu.%lu", version.dwMajorVersion, version.dwMinorVersion,
+             version.dwBuildNumber);
+    return system_text(text, what);
+#elif defined(__APPLE__)
+    char text[64] = "";
+    size_t size = sizeof text - 1;
+    int result = sysctlbyname("kern.osproductversion", text, &size, NULL, 0);
+    return system_text(result == 0 ? text : NULL, what);
+#else
+    struct utsname names;
+    return system_text(uname(&names) == 0 ? names.release : NULL, what);
+#endif
+}
+
+int64_t aion_rt_os_processors(void) {
+    int64_t count = 0;
+#ifdef _WIN32
+    count = (int64_t)GetActiveProcessorCount(ALL_PROCESSOR_GROUPS);
+#else
+#ifndef __APPLE__
+    /* A program can be limited to some of them. */
+    cpu_set_t usable;
+    if (sched_getaffinity(0, sizeof usable, &usable) == 0) {
+        count = CPU_COUNT(&usable);
+    }
+#endif
+    if (count < 1) {
+        count = (int64_t)sysconf(_SC_NPROCESSORS_ONLN);
+    }
+#endif
+    return count < 1 ? 1 : count;
+}
+
+/* The memory of the computer, or what is left of it. -1 if the system does not tell. */
+static int64_t memory_of_system(_Bool only_free) {
+#ifdef _WIN32
+    MEMORYSTATUSEX status = {.dwLength = sizeof status};
+    if (!GlobalMemoryStatusEx(&status)) {
+        return -1;
+    }
+    return (int64_t)(only_free ? status.ullAvailPhys : status.ullTotalPhys);
+#elif defined(__APPLE__)
+    if (!only_free) {
+        int64_t bytes = 0;
+        size_t size = sizeof bytes;
+        return sysctlbyname("hw.memsize", &bytes, &size, NULL, 0) == 0 ? bytes : -1;
+    }
+    vm_statistics64_data_t pages;
+    mach_msg_type_number_t count = HOST_VM_INFO64_COUNT;
+    if (host_statistics64(mach_host_self(), HOST_VM_INFO64, (host_info64_t)&pages, &count) !=
+        KERN_SUCCESS) {
+        return -1;
+    }
+    /* The system gives away the inactive ones when a program needs them. */
+    return ((int64_t)pages.free_count + (int64_t)pages.inactive_count) * (int64_t)getpagesize();
+#else
+    const char *wanted = only_free ? "MemAvailable: %" SCNd64 : "MemTotal: %" SCNd64;
+    FILE *file = fopen("/proc/meminfo", "re");
+    int64_t kilobytes = -1;
+    char line[256];
+    while (file != NULL && fgets(line, sizeof line, file) != NULL &&
+           sscanf(line, wanted, &kilobytes) != 1) {
+    }
+    if (file != NULL) {
+        fclose(file);
+    }
+    return kilobytes < 0 ? -1 : kilobytes * 1024;
+#endif
+}
+
+static int64_t known_memory(_Bool only_free) {
+    int64_t bytes = memory_of_system(only_free);
+    if (bytes < 0) {
+        failure = text_of("the system does not tell how much memory it has");
+        return 0;
+    }
+    return bytes;
+}
+
+int64_t aion_rt_os_memory(void) {
+    return known_memory(0);
+}
+
+int64_t aion_rt_os_free_memory(void) {
+    return known_memory(1);
+}
+
+#ifndef _WIN32
+/* The name of the user, or their folder. */
+static AionString *account(_Bool is_folder, const char *what) {
+    static const size_t size = 1 << 16;
+    char *room = malloc(size);
+    struct passwd entry;
+    struct passwd *found = NULL;
+    if (room != NULL && getpwuid_r(geteuid(), &entry, room, size, &found) != 0) {
+        found = NULL;
+    }
+    AionString *text =
+        system_text(found == NULL ? NULL : is_folder ? found->pw_dir : found->pw_name, what);
+    free(room);
+    return text;
+}
+#endif
+
+AionString *aion_rt_os_user(void) {
+    static const char what[] = "the name of the user";
+#ifdef _WIN32
+    wchar_t name[257];
+    DWORD size = sizeof name / sizeof *name;
+    return wide_system_text(GetUserNameW(name, &size) ? name : NULL, what);
+#else
+    return account(0, what);
+#endif
+}
+
+AionString *aion_rt_os_account_folder(void) {
+    static const char what[] = "the folder of the user";
+#ifdef _WIN32
+    /* Windows sets a variable for it in every program. */
+    return system_text(NULL, what);
+#else
+    return account(1, what);
+#endif
+}
+
+AionString *aion_rt_os_computer(void) {
+    static const char what[] = "the name of the computer";
+#ifdef _WIN32
+    wchar_t name[256];
+    DWORD size = sizeof name / sizeof *name;
+    return wide_system_text(GetComputerNameExW(ComputerNameDnsHostname, name, &size) ? name : NULL,
+                            what);
+#else
+    char name[256];
+    int result = gethostname(name, sizeof name);
+    name[sizeof name - 1] = 0;
+    return system_text(result == 0 ? name : NULL, what);
+#endif
+}
+
+#ifdef _WIN32
+static _Bool has_program_ending(const wchar_t *name) {
+    static const wchar_t *const endings[] = {L".exe", L".com", L".bat", L".cmd"};
+    size_t length = wcslen(name);
+    for (size_t i = 0; i < sizeof endings / sizeof *endings; i++) {
+        if (length >= 4 && _wcsicmp(name + length - 4, endings[i]) == 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+#endif
+
+_Bool aion_rt_os_may(AionString *path, int64_t action) {
+    const char *reason;
+    _Bool may = 0;
+    PathCharacter *name = system_path(path, "", &reason);
+    if (name != NULL) {
+#ifdef _WIN32
+        /* Only opening it takes all rules of the system into account. */
+        DWORD access = action == 1   ? FILE_GENERIC_READ
+                       : action == 2 ? FILE_GENERIC_WRITE
+                                     : FILE_GENERIC_EXECUTE;
+        HANDLE file = CreateFileW(name, access,
+                                  FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL,
+                                  OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
+        if (file != INVALID_HANDLE_VALUE) {
+            CloseHandle(file);
+            DWORD attributes = GetFileAttributesW(name);
+            may = action != 3 || (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0 ||
+                  has_program_ending(name);
+        }
+#else
+        may = access(name, action == 1 ? R_OK : action == 2 ? W_OK : X_OK) == 0;
+#endif
+    }
+    free(name);
+    aion_rt_string_release(path);
+    return may;
+}
+
+/* Returns the reason why it failed, or NULL. */
+static const char *change_mode(const PathCharacter *name, _Bool is_run, _Bool allowed) {
+#ifdef _WIN32
+    if (is_run) {
+        return "Windows runs what has the ending of a program, such as `.exe`";
+    }
+    DWORD attributes = GetFileAttributesW(name);
+    if (attributes == INVALID_FILE_ATTRIBUTES) {
+        return system_reason();
+    }
+    attributes = allowed ? attributes & ~(DWORD)FILE_ATTRIBUTE_READONLY
+                         : attributes | FILE_ATTRIBUTE_READONLY;
+    return SetFileAttributesW(name, attributes) ? NULL : system_reason();
+#else
+    /* With an open file, nobody can put another one in its place between the two steps. */
+    int flags = O_NONBLOCK | O_NOCTTY | O_CLOEXEC;
+    int file = open(name, O_RDONLY | flags);
+    if (file < 0 && errno == EACCES) {
+        file = open(name, O_WRONLY | flags);
+    }
+    struct stat status;
+    if (file < 0 || fstat(file, &status) != 0) {
+        const char *reason = strerror(errno);
+        if (file >= 0) {
+            close(file);
+        }
+        return reason;
+    }
+    mode_t mode = status.st_mode & 07777;
+    if (is_run) {
+        /* The bits to run are two places after those to read. */
+        mode = allowed ? mode | (mode & 0444) >> 2 : mode & ~(mode_t)0111;
+    } else {
+        mode = allowed ? mode | 0200 : mode & ~(mode_t)0222;
+    }
+    const char *reason = fchmod(file, mode) == 0 ? NULL : strerror(errno);
+    close(file);
+    return reason;
+#endif
+}
+
+static void set_mode(AionString *path, _Bool is_run, _Bool allowed) {
+    const char *reason = NULL;
+    PathCharacter *name = system_path(path, "", &reason);
+    if (name != NULL) {
+        reason = change_mode(name, is_run, allowed);
+        free(name);
+    }
+    if (reason != NULL) {
+        fail_with_file("cannot change ", path, reason);
+        return;
+    }
+    aion_rt_string_release(path);
+}
+
+void aion_rt_os_set_writable(AionString *path, _Bool allowed) {
+    set_mode(path, 0, allowed);
+}
+
+void aion_rt_os_set_runnable(AionString *path, _Bool allowed) {
+    set_mode(path, 1, allowed);
+}
+
+void aion_rt_os_make_link(AionString *place, AionString *target, _Bool is_folder) {
+    const char *reason = NULL;
+    PathCharacter *name = system_path(place, "", &reason);
+    PathCharacter *to = system_path(target, "", &reason);
+    if (name != NULL && to != NULL) {
+#ifdef _WIN32
+        /* Links with `/` lead nowhere. */
+        for (wchar_t *at = to; *at != 0; at++) {
+            *at = *at == L'/' ? L'\\' : *at;
+        }
+        DWORD kind = (is_folder ? SYMBOLIC_LINK_FLAG_DIRECTORY : 0) |
+                     0x2; /* SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE */
+        if (!CreateSymbolicLinkW(name, to, kind)) {
+            reason = GetLastError() == ERROR_PRIVILEGE_NOT_HELD
+                         ? "this user may not make links; the developer mode of Windows allows it"
+                         : system_reason();
+        }
+#else
+        (void)is_folder;
+        if (symlink(to, name) != 0) {
+            reason = strerror(errno);
+        }
+#endif
+    }
+    free(name);
+    free(to);
+    aion_rt_string_release(target);
+    if (reason != NULL) {
+        fail_with_file("cannot create ", place, reason);
+        return;
+    }
+    aion_rt_string_release(place);
+}
+
+#ifdef _WIN32
+/* What a link of Windows holds, which only its headers for drivers declare. */
+typedef struct {
+    ULONG tag;
+    USHORT size;
+    USHORT reserved;
+    USHORT target_start, target_size;
+    USHORT shown_start, shown_size;
+    /* The names, after 4 bytes with flags if it is a symbolic link. */
+    unsigned char rest[];
+} LinkContent;
+
+/* The target of a link, for `free`, or NULL with the reason. */
+static wchar_t *read_link(const wchar_t *name, const char **reason) {
+    HANDLE file = CreateFileW(name, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL,
+                              OPEN_EXISTING,
+                              FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, NULL);
+    if (file == INVALID_HANDLE_VALUE) {
+        *reason = system_reason();
+        return NULL;
+    }
+    static const DWORD room = 16 << 10; /* The most that a link can have. */
+    LinkContent *content = malloc(room);
+    DWORD size = 0;
+    wchar_t *target = NULL;
+    if (content == NULL) {
+        *reason = strerror(ENOMEM);
+    } else if (!DeviceIoControl(file, FSCTL_GET_REPARSE_POINT, NULL, 0, content, room, &size,
+                                NULL) ||
+               (content->tag != IO_REPARSE_TAG_SYMLINK &&
+                content->tag != IO_REPARSE_TAG_MOUNT_POINT)) {
+        *reason = "it is not a link";
+    } else {
+        const unsigned char *names = content->rest + (content->tag == IO_REPARSE_TAG_SYMLINK ? 4 : 0);
+        target = malloc((size_t)content->shown_size + sizeof *target);
+        if (target == NULL) {
+            *reason = strerror(ENOMEM);
+        } else {
+            memcpy(target, names + content->shown_start, content->shown_size);
+            target[content->shown_size / sizeof *target] = 0;
+        }
+    }
+    free(content);
+    CloseHandle(file);
+    return target;
+}
+#endif
+
+AionString *aion_rt_os_link_target(AionString *place) {
+    const char *reason = NULL;
+    AionString *target = NULL;
+    PathCharacter *name = system_path(place, "", &reason);
+    if (name != NULL) {
+#ifdef _WIN32
+        wchar_t *found = read_link(name, &reason);
+        if (found != NULL) {
+            target = text_of_path(found);
+            reason = target == NULL ? "the path is not UTF-8 text" : NULL;
+        }
+#else
+        size_t room = 256;
+        char *bytes = NULL;
+        ssize_t count = 0;
+        do {
+            free(bytes);
+            room *= 2;
+            bytes = malloc(room);
+            count = bytes == NULL ? -1 : readlink(name, bytes, room);
+            /* A target that fills all of it may have been cut. */
+        } while (count == (ssize_t)room);
+        if (count < 0) {
+            reason = bytes != NULL && errno == EINVAL ? "it is not a link" : strerror(errno);
+        } else if (!is_utf8(bytes, (int64_t)count)) {
+            reason = "the path is not UTF-8 text";
+        } else {
+            target = new_string(bytes, (int64_t)count, (int64_t)count);
+        }
+        free(bytes);
+#endif
+        free(name);
+    }
+    if (reason != NULL) {
+        fail_with_file("cannot read ", place, reason);
+        return NULL;
+    }
+    aion_rt_string_release(place);
+    return target;
+}
+
+/* Whether the program was asked to stop, and whether it wants to know. What sets the first can
+ * interrupt any other code. */
+static _Atomic int is_stopping = 0;
+static _Atomic int watches_stops = 0;
+
+#ifdef _WIN32
+static BOOL WINAPI note_stop(DWORD event) {
+    if (is_stopping != 0) {
+        return FALSE;
+    }
+    is_stopping = 1;
+    if (event != CTRL_C_EVENT && event != CTRL_BREAK_EVENT) {
+        /* Windows ends the program as soon as this returns, or a few seconds later. */
+        Sleep(INFINITE);
+    }
+    return TRUE;
+}
+#else
+static void note_stop(int number) {
+    if (is_stopping != 0) {
+        signal(number, SIG_DFL);
+        raise(number);
+        return;
+    }
+    is_stopping = 1;
+}
+#endif
+
+_Bool aion_rt_os_should_stop(void) {
+    if (watches_stops == 0) {
+        watches_stops = 1;
+#ifdef _WIN32
+        SetConsoleCtrlHandler(note_stop, TRUE);
+#else
+        static const int numbers[] = {SIGINT, SIGTERM, SIGHUP};
+        for (size_t i = 0; i < sizeof numbers / sizeof *numbers; i++) {
+            struct sigaction action;
+            /* What started the program can have chosen that it ignores one, as `nohup` does. */
+            if (sigaction(numbers[i], NULL, &action) == 0 && action.sa_handler == SIG_DFL) {
+                memset(&action, 0, sizeof action);
+                action.sa_handler = note_stop;
+                action.sa_flags = SA_RESTART;
+                sigemptyset(&action.sa_mask);
+                sigaction(numbers[i], &action, NULL);
+            }
+        }
+#endif
+    }
+    return is_stopping != 0;
 }
 
 /* The functions of `std.string`, declared in library/std/string.aion. Text is always valid

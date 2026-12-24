@@ -325,7 +325,7 @@ The bytes can be anything, also half a letter at the end of the view. Nothing ch
 
 | Function | Gives | |
 | --- | --- | --- |
-| `io.exists(path)` | `bool` | Whether something is there. Also `is_file` and `is_folder` |
+| `io.exists(path)` | `bool` | Whether something is there. Also `is_file`, `is_folder` and `is_link`, for a [link](std-os-low.md#links) |
 | `io.file_size(path)` | `i64` | How many bytes a file has |
 | `io.modified(path)` | `f64` | When it last changed, as [`time.now()`](std-time.md) gives it |
 | `io.create_folder(path)` | | Creates a folder and those around it. Nothing happens if it is there |

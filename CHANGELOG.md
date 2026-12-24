@@ -4,6 +4,9 @@
 
 ### Added
 
+- `std.os`, the same on Linux, macOS and Windows: the name and version of the system, processors, memory, the user and
+  their folders, permissions, links, and a way for programs to finish their work after Ctrl+C (ADR 0066).
+- `env.set` and `env.remove` change variables of the system, and `io.is_link` finds links.
 - `aion build --small` makes executables that take little room (ADR 0065).
 - `aion profile` runs a program and notes what it does most, and `aion build --release --profile` makes that faster.
 

@@ -1,0 +1,147 @@
+levelDefine: low
+
+import std.env
+import std.io
+import std.path
+import std.string
+import std.time
+
+// The functions of `std.os`. Those without a body are defined by the runtime, with the prefix
+// `aion_rt_os_`. Document each change in `site/content/std-os-*.md`, one page for each level.
+
+// `linux`, `macos` or `windows`.
+public fn string name();
+
+// The kind of processor that the program was built for, `x86_64` or `aarch64`.
+public fn string architecture();
+
+// The version of the system. On Linux, that of its kernel.
+public fn string version() throws;
+
+// The name and version of the system for people to read.
+public fn string description() throws {
+    let system: string = name();
+    if system == "windows" { return "Windows {version()}"; }
+    if system == "macos" { return "macOS {version()}"; }
+    try {
+        for line in io.read_lines("/etc/os-release") {
+            if string.starts_with(line, "PRETTY_NAME=") {
+                let value: string = string.slice(line, 12, string.length(line));
+                return string.replace(string.replace(value, "\"", ""), "'", "");
+            }
+        }
+    } catch {
+        // Small systems do not have this file.
+    }
+    return "Linux {version()}";
+}
+
+// How many processors the program can use at the same time.
+public fn i64 processors();
+
+// The memory of the computer in bytes.
+public fn i64 memory() throws;
+
+// How many of these bytes programs can still get.
+public fn i64 free_memory() throws;
+
+// The name of the user that runs the program.
+public fn string user() throws;
+
+// The name of the computer in its network.
+public fn string computer() throws;
+
+// The folder of the user, as the system knows it.
+fn string account_folder() throws;
+
+// The path that a variable has, with `/` and without one at its end. Empty if it is not absolute.
+fn string path_in(variable: string) {
+    var found: string = env.get(variable);
+    if name() == "windows" { found = string.replace(found, "\\", "/"); }
+    if !path.is_absolute(found) { return ""; }
+    while string.length(found) > 1 && string.ends_with(found, "/") {
+        found = string.slice(found, 0, string.length(found) - 1);
+    }
+    return found;
+}
+
+fn string first_of(variable: string, otherwise: string) throws {
+    let found: string = path_in(variable);
+    return found if found != "" else path.join(home_folder(), otherwise);
+}
+
+public fn string home_folder() throws {
+    let found: string = path_in("USERPROFILE" if name() == "windows" else "HOME");
+    return found if found != "" else account_folder();
+}
+
+// Where to put files that are only needed for a while.
+public fn string temporary_folder() throws {
+    if name() == "windows" {
+        let found: string = path_in("TMP");
+        return found if found != "" else first_of("TEMP", "AppData/Local/Temp");
+    }
+    let found: string = path_in("TMPDIR");
+    return found if found != "" else "/tmp";
+}
+
+// Where programs keep what the user chose. Make a folder in it for yours.
+public fn string config_folder() throws {
+    let system: string = name();
+    if system == "windows" { return first_of("APPDATA", "AppData/Roaming"); }
+    if system == "macos" { return path.join(home_folder(), "Library/Application Support"); }
+    return first_of("XDG_CONFIG_HOME", ".config");
+}
+
+// Where programs keep their own files.
+public fn string data_folder() throws {
+    let system: string = name();
+    if system == "windows" { return first_of("LOCALAPPDATA", "AppData/Local"); }
+    if system == "macos" { return path.join(home_folder(), "Library/Application Support"); }
+    return first_of("XDG_DATA_HOME", ".local/share");
+}
+
+// Where programs keep what they can make again.
+public fn string cache_folder() throws {
+    let system: string = name();
+    if system == "windows" { return first_of("LOCALAPPDATA", "AppData/Local"); }
+    if system == "macos" { return path.join(home_folder(), "Library/Caches"); }
+    return first_of("XDG_CACHE_HOME", ".cache");
+}
+
+// Whether the program may read, 1, write, 2, or run, 3, what is at a path.
+fn bool may(path: string, action: i64);
+
+public fn bool can_read(path: string) { return may(path, 1); }
+
+public fn bool can_write(path: string) { return may(path, 2); }
+
+// Whether a file can be started as a program. For a folder, whether it can be entered.
+public fn bool can_run(path: string) { return may(path, 3); }
+
+// Lets the owner of a file write to it, or nobody.
+public fn set_writable(path: string, allowed: bool) throws;
+
+// Lets those who can read a file start it as a program, or nobody. Windows cannot do this.
+public fn set_runnable(path: string, allowed: bool) throws;
+
+fn make_link(place: string, target: string, is_folder: bool) throws;
+
+// Makes a link at `place` that leads to `target`, which starts in the folder of the link unless it
+// is absolute. There may be nothing at `target` yet.
+public fn create_link(place: string, target: string) throws {
+    // Windows has other links for folders.
+    make_link(place, target, io.is_folder(path.join(path.folder(place), target)));
+}
+
+// Where a link leads, as it was written.
+public fn string link_target(place: string) throws;
+
+// Whether the user or the system asked the program to stop, with Ctrl+C for example. From the
+// first call on, this no longer ends the program, but a second time does.
+public fn bool should_stop();
+
+// Waits until the program is asked to stop.
+public fn wait_for_stop() {
+    while !should_stop() { time.sleep(0.05); }
+}
