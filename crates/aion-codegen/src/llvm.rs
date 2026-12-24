@@ -1,3 +1,4 @@
+mod borrows;
 mod debug;
 mod definitions;
 mod expressions;
@@ -22,6 +23,7 @@ use aion_sema::hir::{
     Step, Stmt, StructId, SyncKind, SyncOp, Type, ViewId,
 };
 
+use borrows::Borrows;
 use debug::{Debug, Scope};
 use definitions::*;
 use moves::Moves;
@@ -153,6 +155,7 @@ pub fn generate(
         target,
         attributes: if target == Target::Host { "" } else { " #0" },
         program,
+        borrows: Borrows::of(program),
         sources,
         constants: String::new(),
         constant_count: 0,
@@ -402,6 +405,7 @@ struct Module<'a> {
     /// What comes after the parameters of each function.
     attributes: &'static str,
     program: &'a Program,
+    borrows: Borrows,
     sources: &'a [SourceFile],
     constants: String,
     constant_count: usize,
@@ -484,7 +488,8 @@ impl Module<'_> {
 /// Strings and lists are counted references. The value of such an expression is
 /// always a reference of its own, which must be stored, returned, passed to a
 /// function or released exactly once. The same goes for each one in the value of a
-/// struct. Functions own their arguments, and so do the functions of the runtime.
+/// struct. The functions of the runtime own their arguments, and so do others, except for the
+/// parameters that `Borrows` found. Those the caller releases after the call.
 ///
 /// An error can leave an expression halfway. The values that wait for the rest of it
 /// are in `waiting`, to be released then.

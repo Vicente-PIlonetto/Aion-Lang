@@ -165,6 +165,11 @@ impl Body<'_, '_> {
 
     pub(super) fn statement(&mut self, statement: &Stmt) {
         match statement {
+            Stmt::Store { local, path, value } if path.is_empty() && self.borrows(*local) => {
+                // Only an empty list, which nothing counts, is not somewhere already.
+                let held = self.look_at(value).unwrap_or_else(|| self.value(value));
+                self.keep(&held, value.ty, &format!("%v{}", local.0));
+            }
             Stmt::Store { local, path, value } => {
                 let program = self.module.program;
                 let moved = if path.is_empty() {
@@ -183,7 +188,9 @@ impl Body<'_, '_> {
                 let result = match value.kind {
                     // The variable ends here, unless a `finally` can still read it.
                     ExprKind::Local(local)
-                        if self.cleanups.is_empty() && !self.is_global(local) =>
+                        if self.cleanups.is_empty()
+                            && !self.is_global(local)
+                            && !self.borrows(local) =>
                     {
                         self.take_out(local, value.ty)
                     }
@@ -345,6 +352,11 @@ impl Body<'_, '_> {
             self.line("unreachable");
             self.terminated = true;
         }
+    }
+
+    /// Whether something else keeps alive what a variable has.
+    fn borrows(&self, local: LocalId) -> bool {
+        self.module.borrows.has(self.function, local)
     }
 
     /// Whether a variable stands for one outside functions.

@@ -153,11 +153,19 @@ pub(super) fn define(module: &mut Module, index: usize) -> String {
     let mut body = Body::new(module);
     body.function = index;
     body.file = function.module;
-    body.moves = Moves::of(body.module.program, function);
+    body.moves = Moves::of(body.module.program, index, &body.module.borrows);
     body.signs = Signs::of(function);
+    let mut borrowed = Vec::new();
     for (index, local) in function.locals.iter().enumerate() {
         if local.global.is_some() {
             // It outlives the function.
+            continue;
+        }
+        if body.module.borrows.has(body.function, LocalId(index)) {
+            // Something else releases what it has.
+            if index >= function.param_count {
+                borrowed.push((index, local.ty));
+            }
             continue;
         }
         for (path, kind) in references(body.module.program, local.ty) {
@@ -212,6 +220,10 @@ pub(super) fn define(module: &mut Module, index: usize) -> String {
             let slot = body.address(&place);
             body.line(&format!("store ptr null, ptr {slot}"));
         }
+    }
+    for (index, ty) in borrowed {
+        // Debuggers can show it before it has a value.
+        body.clear(&format!("%v{index}"), ty);
     }
 
     body.statements(&function.body);
