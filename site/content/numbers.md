@@ -370,6 +370,105 @@ Numbers written in the code adapt to what is around them, so `let half: f64 = 1`
 
 <!-- all -->
 
+## Exact decimals
+
+A `float` cannot hold most fractions exactly, so small errors add up. A `decimal` keeps the digits as you write them, which is what prices need:
+
+<!-- high -->
+
+```aion
+println(0.1 + 0.2)
+
+price: decimal = 19.90
+println(price * 3)
+println(price / 4)
+println(round(price * 0.175, 2))
+println(price + 0.1 == 20)
+```
+
+```output
+0.30000000000000004
+59.70
+4.975
+3.48
+true
+```
+
+<!-- medium -->
+
+```aion
+levelDefine: medium
+
+import std.math
+
+fn main() {
+    println(0.1 + 0.2)
+
+    let price: decimal = 19.90
+    println(price * 3)
+    println(price / 4)
+    println(math.round_to(price * 0.175, 2))
+    println(price + 0.1 == 20)
+}
+```
+
+```output
+0.30000000000000004
+59.70
+4.975
+3.48
+true
+```
+
+<!-- low -->
+
+```aion
+levelDefine: low
+
+import std.math
+
+fn main() {
+    println(0.1 + 0.2)
+
+    let price: decimal = 19.90
+    println(price * 3)
+    println(price / 4)
+    println(math.round_to(price * 0.175, 2))
+    println(price + 0.1 == 20)
+}
+```
+
+```output
+0.30000000000000004
+59.70
+4.975
+3.48
+true
+```
+
+<!-- all -->
+
+- It holds up to 38 digits, with up to 38 of them after the point. `1.50` and `1.5` are equal, but each is written as it was given.
+- `+`, `-` and `*` are exact while the result has room. Digits after the point that do not fit are rounded, as the endless ones of `1 / 3` are. A result too large before the point stops the program.
+- Halves are rounded to the even neighbor, so `2.665` with two places is `2.66`.
+- It takes 24 bytes, and calculating with it is slower than with a `float`.
+
+<!-- high -->
+
+Whole numbers mix with it. A `float` does not, since it is not exact: write `decimal(x)` to take the digits that it is shown with, or `float(price)` to go the other way. `decimal("19.90")` reads text.
+
+<!-- medium -->
+
+A `float` does not mix with it, since it is not exact: write `decimal(x)` to take the digits that it is shown with, or `float(price)` to go the other way. `decimal("19.90")` reads text, and `decimal(n)` takes a whole number.
+
+<!-- low -->
+
+An `f64` does not mix with it, since it is not exact: write `x as decimal` to take the digits that it is shown with, or `price as f64` to go the other way. `text.parse::<decimal>()` reads text.
+
+<!-- all -->
+
+A `decimal` cannot be the key of a map, and `**` does not take one. A `const` can hold one, but not calculate with it.
+
 ## Other sizes
 
 <!-- high medium -->

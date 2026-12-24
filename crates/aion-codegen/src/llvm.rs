@@ -37,6 +37,7 @@ declare void @aion_rt_print_uint(i64)
 declare void @aion_rt_print_float(double)
 declare void @aion_rt_print_f32(float)
 declare void @aion_rt_print_i128(i64, i64)
+declare void @aion_rt_print_decimal(i64, i64, i64)
 declare void @aion_rt_print_u128(i64, i64)
 declare void @aion_rt_print_bool(i32)
 declare void @aion_rt_print_pointer(ptr)
@@ -61,6 +62,7 @@ declare ptr @aion_rt_string_from_uint(i64)
 declare ptr @aion_rt_string_from_float(double)
 declare ptr @aion_rt_string_from_f32(float)
 declare ptr @aion_rt_string_from_i128(i64, i64)
+declare ptr @aion_rt_string_from_decimal(i64, i64, i64)
 declare ptr @aion_rt_string_from_u128(i64, i64)
 declare ptr @aion_rt_string_from_bool(i32)
 declare ptr @aion_rt_string_from_pointer(ptr)
@@ -135,6 +137,7 @@ declare i32 @aion_rt_finish()
 @aion_rt_empty_list = external global %aion.list
 %aion.list = type { i64, i64, i64, ptr }
 %aion.view = type { ptr, i64 }
+%aion.decimal = type { i64, i64, i64 }
 ";
 
 /// Generates an LLVM module for a checked program. The module calls the

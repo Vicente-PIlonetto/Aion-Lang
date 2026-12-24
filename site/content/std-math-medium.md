@@ -22,6 +22,7 @@ Roots, logarithms, angles and whole numbers. Import it with `import std.math`. I
 | `math.ceil(x)` | `int` | Up to a whole number |
 | `math.round(x)` | `int` | To the nearest one, with halves to the even neighbor |
 | `math.trunc(x)` | `int` | Without the fraction |
+| `math.round_to(x, places)` | `decimal` | A `decimal` with at most so many digits after the point |
 | `math.abs(x)` | The same type | The number without its sign |
 | `math.min(a, b)` | The same type | The smaller one |
 | `math.max(a, b)` | The same type | The larger one |

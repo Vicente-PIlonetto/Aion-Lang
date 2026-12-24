@@ -51,7 +51,7 @@ fn own(dir: &Path, text: &str) -> Vec<String> {
         .filter(|line| {
             !matches!(
                 part(line, "label"),
-                "assert" | "len" | "print" | "println" | "type_name"
+                "assert" | "build" | "len" | "print" | "println" | "type_name"
             )
         })
         .map(|line| {

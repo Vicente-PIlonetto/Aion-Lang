@@ -81,7 +81,7 @@ pub(super) fn is_data(program: &Program, ty: Type) -> bool {
     /// `seen` has the structs that were looked at, which can have lists of themselves.
     fn has_only_data(program: &Program, ty: Type, seen: &mut BTreeSet<usize>) -> bool {
         match ty {
-            Type::Int(_) | Type::Float(_) | Type::Bool | Type::String => true,
+            Type::Int(_) | Type::Float(_) | Type::Decimal | Type::Bool | Type::String => true,
             Type::List(id) => has_only_data(program, program.lists[id.0], seen),
             Type::Map(id) => {
                 let (key, value) = program.maps[id.0];
@@ -104,6 +104,7 @@ fn is_simple(expr: &Expr, local: LocalId) -> bool {
         ExprKind::Local(other) => *other != local,
         ExprKind::Int(_)
         | ExprKind::Float(_)
+        | ExprKind::Decimal(..)
         | ExprKind::Bool(_)
         | ExprKind::Str(_)
         | ExprKind::Neg(_)

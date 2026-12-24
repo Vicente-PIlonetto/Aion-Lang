@@ -71,6 +71,7 @@ impl<'a> Checker<'a> {
                 position: 0,
                 function: method,
                 version: None,
+                shares_fields: false,
             };
             let own = if let Item::Interface(id) = item {
                 let function = FunctionId(self.bodies.len());

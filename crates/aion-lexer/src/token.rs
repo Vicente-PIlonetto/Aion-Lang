@@ -13,7 +13,9 @@ pub struct Token {
 pub enum TokenKind {
     Ident(String),
     Int(u128),
-    Float(f64),
+    /// Also with its exact digits and how many of them come after the point, unless there are more
+    /// than a `decimal` holds.
+    Float(f64, Option<(u128, u32)>),
     /// A string literal with its escapes already decoded.
     Str(String),
     /// `b"text"`, with its escapes already decoded.
@@ -261,7 +263,7 @@ impl TokenKind {
         let text = match self {
             TokenKind::Ident(name) => return format!("name `{name}`"),
             TokenKind::Int(_) => return "an integer".to_string(),
-            TokenKind::Float(_) => return "a floating-point number".to_string(),
+            TokenKind::Float(..) => return "a floating-point number".to_string(),
             TokenKind::Str(_) | TokenKind::StrStart(_) => return "a string".to_string(),
             TokenKind::Bytes(_) => return "text as bytes".to_string(),
             // What the source shows where these begin.

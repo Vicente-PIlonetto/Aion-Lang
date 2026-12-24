@@ -31,7 +31,7 @@ mod tuples;
 mod uses;
 
 use assert::ASSERT;
-use reflection::{FIELDS, TYPE_NAME};
+use reflection::{BUILD, FIELDS, TYPE_NAME};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use uses::Meaning;
 
@@ -367,6 +367,8 @@ struct Checker<'a> {
     unresolved: Vec<StructId>,
     /// What the names of types mean in what takes them.
     type_arguments: Arguments<'a>,
+    /// As in `Body`, for the function that is being checked.
+    shares_fields: bool,
     /// The errors of modules already visited.
     reported: Vec<(usize, Diagnostic)>,
     /// The errors of the current module.
@@ -496,6 +498,7 @@ impl<'a> Checker<'a> {
             templates: Vec::new(),
             unresolved: Vec::new(),
             type_arguments: Vec::new(),
+            shares_fields: false,
             empty_lists: EmptyLists::default(),
             nullable: HashMap::new(),
             found_nullable: false,
@@ -1430,7 +1433,7 @@ impl<'a> Checker<'a> {
                 let divides = *op == Some(BinaryOp::Div) && self.is_high();
                 let value = self.expr(
                     value,
-                    wanted.filter(|ty| !divides || *ty == Type::Float(32)),
+                    wanted.filter(|ty| !divides || matches!(ty, Type::Float(32) | Type::Decimal)),
                 );
                 let mut place = place?;
                 let mut before = Vec::new();
@@ -1795,7 +1798,8 @@ impl<'a> Checker<'a> {
         if self.is_high()
             && matches!(
                 (value.ty, wanted),
-                (Type::Int(_), Type::Int(_) | Type::Float(_)) | (Type::Float(_), Type::Float(_))
+                (Type::Int(_), Type::Int(_) | Type::Float(_) | Type::Decimal)
+                    | (Type::Float(_), Type::Float(_))
             )
         {
             // It panics if an integer does not fit in another one.
@@ -1839,7 +1843,7 @@ impl<'a> Checker<'a> {
             let found = self.show(value.ty);
             let mut diagnostic =
                 Diagnostic::error(value.span, format!("expected an integer, found `{found}`"));
-            if matches!(value.ty, Type::Float(_)) {
+            if matches!(value.ty, Type::Float(_) | Type::Decimal) {
                 diagnostic = diagnostic.with_help(self.how_to_convert(self.default_int()));
             }
             self.diagnostics.push(diagnostic);
@@ -1910,7 +1914,9 @@ impl<'a> Checker<'a> {
     fn expr(&mut self, expr: &ast::Expr, wanted: Option<Type>) -> Option<hir::Expr> {
         let (kind, ty) = match &expr.kind {
             ast::ExprKind::Int(value) => self.int_literal(*value, false, wanted, expr.span)?,
-            ast::ExprKind::Float(value) => self.float_literal(*value, wanted, expr.span)?,
+            ast::ExprKind::Float(value, exact) => {
+                self.float_literal(*value, *exact, wanted, expr.span)?
+            }
             ast::ExprKind::Bool(value) => (hir::ExprKind::Bool(*value), Type::Bool),
             ast::ExprKind::Null => self.null(wanted, expr.span)?,
             ast::ExprKind::Str(value) => (hir::ExprKind::Str(value.clone()), Type::String),
@@ -2049,9 +2055,21 @@ impl<'a> Checker<'a> {
     fn float_literal(
         &mut self,
         value: f64,
+        exact: Option<(u128, u32)>,
         wanted: Option<Type>,
         span: Span,
     ) -> Option<(hir::ExprKind, Type)> {
+        if wanted == Some(Type::Decimal) {
+            let digits = exact.and_then(|(digits, scale)| {
+                let digits = i128::try_from(digits).ok()?;
+                Some((digits, scale))
+            });
+            let Some((digits, scale)) = digits else {
+                self.no_room_in_decimal(span);
+                return None;
+            };
+            return Some((hir::ExprKind::Decimal(digits, scale), Type::Decimal));
+        }
         if wanted != Some(Type::Float(32)) {
             return Some((hir::ExprKind::Float(value), Type::FLOAT));
         }
@@ -2063,6 +2081,13 @@ impl<'a> Checker<'a> {
             hir::ExprKind::Float(f64::from(value as f32)),
             Type::Float(32),
         ))
+    }
+
+    fn no_room_in_decimal(&mut self, span: Span) {
+        self.diagnostics.push(
+            Diagnostic::error(span, "this number has too many digits for a `decimal`")
+                .with_help("it holds 38 digits, with up to 38 of them after the point"),
+        );
     }
 
     /// Checks an integer literal together with a minus sign before it, since the
@@ -2091,6 +2116,16 @@ impl<'a> Checker<'a> {
             }
             let value = if negative { -value } else { value };
             return Some((hir::ExprKind::Float(value), ty));
+        }
+
+        if wanted == Some(Type::Decimal) {
+            let digits = i128::try_from(magnitude).ok();
+            let Some(digits) = digits.filter(|digits| *digits < 10i128.pow(38)) else {
+                self.no_room_in_decimal(span);
+                return None;
+            };
+            let digits = if negative { -digits } else { digits };
+            return Some((hir::ExprKind::Decimal(digits, 0), Type::Decimal));
         }
 
         let ty = match wanted {
@@ -2154,7 +2189,7 @@ impl<'a> Checker<'a> {
             (Some(left), Some(right)) => {
                 let is_float = left == Type::FLOAT || right == Type::FLOAT;
                 let wanted = match wanted {
-                    Some(Type::Float(_)) => wanted,
+                    Some(Type::Float(_) | Type::Decimal) => wanted,
                     _ if is_float => Some(Type::FLOAT),
                     _ => wanted,
                 };
@@ -2202,9 +2237,18 @@ impl<'a> Checker<'a> {
                 };
                 Some((hir::ExprKind::Float(-value), ty))
             }
-            (UnaryOp::Neg, ty @ (Type::Int(IntType { signed: true, .. }) | Type::Float(_))) => {
-                Some((hir::ExprKind::Neg(Box::new(operand)), ty))
+            (UnaryOp::Neg, ty @ Type::Decimal)
+                if matches!(operand.kind, hir::ExprKind::Decimal(..)) =>
+            {
+                let hir::ExprKind::Decimal(digits, scale) = operand.kind else {
+                    unreachable!("the guard tells that it is a literal");
+                };
+                Some((hir::ExprKind::Decimal(-digits, scale), ty))
             }
+            (
+                UnaryOp::Neg,
+                ty @ (Type::Int(IntType { signed: true, .. }) | Type::Float(_) | Type::Decimal),
+            ) => Some((hir::ExprKind::Neg(Box::new(operand)), ty)),
             (UnaryOp::Flip, ty @ Type::Int(int)) => {
                 let all = if int.signed || int.bits == 128 {
                     -1
@@ -2258,11 +2302,11 @@ impl<'a> Checker<'a> {
         );
         if op == BinaryOp::Div && self.is_high() {
             // Any two numbers divide, so neither side adapts to the other, except to keep
-            // an `f32`.
+            // an `f32` or a `decimal`.
             let is_literal = |side| literal_type(side, true).is_some();
             let single = |side: &Option<hir::Expr>| {
                 let ty = side.as_ref().map(|side| side.ty);
-                ty.filter(|ty| *ty == Type::Float(32))
+                ty.filter(|ty| matches!(ty, Type::Float(32) | Type::Decimal))
             };
             let (lhs, rhs) = if is_literal(lhs) && !is_literal(rhs) {
                 let rhs = self.expr(rhs, None);
@@ -2270,7 +2314,9 @@ impl<'a> Checker<'a> {
             } else {
                 let left = self.expr(
                     lhs,
-                    wanted.filter(|ty| *ty == Type::Float(32) && is_literal(lhs)),
+                    wanted.filter(|ty| {
+                        matches!(ty, Type::Float(32) | Type::Decimal) && is_literal(lhs)
+                    }),
                 );
                 let wanted = single(&left).filter(|_| is_literal(rhs));
                 let rhs = self.expr(rhs, wanted);
@@ -2340,9 +2386,14 @@ impl<'a> Checker<'a> {
             (left @ Type::Int(_), right @ Type::Int(_)) if left != right && self.is_high() => {
                 (as_number(lhs, Type::INT), as_number(rhs, Type::INT))
             }
+            // Integers are exact too.
+            (Type::Decimal, Type::Int(_)) if self.is_high() => (lhs, as_number(rhs, Type::Decimal)),
+            (Type::Int(_), Type::Decimal) if self.is_high() => (as_number(lhs, Type::Decimal), rhs),
             (left, right)
                 if left != right
                     && op != BinaryOp::Div
+                    && left != Type::Decimal
+                    && right != Type::Decimal
                     && left.is_number()
                     && right.is_number()
                     && self.is_high() =>
@@ -2390,8 +2441,17 @@ impl<'a> Checker<'a> {
             }
             (BinaryOp::Sub, _) if numbers => arith(ArithOp::Sub, lhs, rhs),
             (BinaryOp::Mul, _) if numbers => arith(ArithOp::Mul, lhs, rhs),
-            (BinaryOp::Div, (Type::Float(32), Type::Float(32))) => arith(ArithOp::Div, lhs, rhs),
-            (BinaryOp::Div, (left, right)) if is_high && left.is_number() && right.is_number() => {
+            (
+                BinaryOp::Div,
+                (Type::Float(32), Type::Float(32)) | (Type::Decimal, Type::Decimal),
+            ) => arith(ArithOp::Div, lhs, rhs),
+            (BinaryOp::Div, (left, right))
+                if is_high
+                    && left.is_number()
+                    && right.is_number()
+                    && left != Type::Decimal
+                    && right != Type::Decimal =>
+            {
                 (hir::ExprKind::Quotient(lhs, rhs), Type::FLOAT)
             }
             (BinaryOp::FloorDiv, _) if numbers => arith(ArithOp::FloorDiv, lhs, rhs),
@@ -2437,7 +2497,18 @@ impl<'a> Checker<'a> {
                 );
                 if left == Type::Any || right == Type::Any {
                     diagnostic = diagnostic.with_help(FIND_TYPE);
-                } else if left.is_number() && right.is_number() {
+                } else if matches!(
+                    (left, right),
+                    (Type::Decimal, Type::Float(_)) | (Type::Float(_), Type::Decimal)
+                ) {
+                    // Either way can be right, so the program has to say which one it means.
+                    let shown = self.show(if left == Type::Decimal { right } else { left });
+                    diagnostic = diagnostic.with_help(if self.is_low() {
+                        format!("a `{shown}` is not exact; convert it with `x as decimal`")
+                    } else {
+                        format!("a `{shown}` is not exact; convert it with `decimal(...)`")
+                    });
+                } else if left != right && left.is_number() && right.is_number() {
                     diagnostic = diagnostic.with_help(if self.is_low() {
                         format!("convert one side, as in `x as {shown}`")
                     } else {
@@ -2535,6 +2606,10 @@ impl<'a> Checker<'a> {
             self.means_known(name, callee.span);
             return self.new_sync(kind, Some(ty), args, wanted, span);
         }
+        if let (None, BUILD, [ty]) = (item, name.as_str(), types) {
+            self.means_known(name, callee.span);
+            return self.build(ty, args, span);
+        }
         let given = match item {
             Some(Item::Memory(module, position)) if types.len() == 1 => {
                 return self.call_memory(module, position, types.first(), args, span);
@@ -2623,6 +2698,19 @@ impl<'a> Checker<'a> {
         }
         if name == TYPE_NAME {
             return self.type_name(args, span);
+        }
+        if name == BUILD {
+            let example = if self.is_low() {
+                "build::<User>(source)"
+            } else {
+                "build[User](source)"
+            };
+            self.diagnostics.push(
+                Diagnostic::error(callee.span, "`build` needs the type to make")
+                    .with_help(format!("write it, as in `{example}`")),
+            );
+            self.unused_arguments(args);
+            return None;
         }
         if name == FIELDS {
             self.diagnostics.push(
@@ -2807,8 +2895,11 @@ impl<'a> Checker<'a> {
         args: &[ast::Arg],
         span: Span,
     ) -> Option<Vec<ast::Arg>> {
-        let mut all = args.to_vec();
         let params = &function.params;
+        if args.iter().any(|arg| arg.name.is_some()) {
+            return self.in_order(params, name, args, span);
+        }
+        let mut all = args.to_vec();
         let needed = params.iter().filter(|p| p.default.is_none()).count();
         if needed == params.len() || args.len() == params.len() {
             // `expect_args` reports a wrong number.
@@ -2830,6 +2921,95 @@ impl<'a> Checker<'a> {
             let mut value = default.filter(|value| items::is_literal(value))?.clone();
             // Errors about it belong to this call.
             value.span = span;
+            all.push(ast::Arg { name: None, value });
+        }
+        Some(all)
+    }
+
+    /// The arguments of a call that names some of them, as one that gives a value for each
+    /// parameter in order.
+    fn in_order(
+        &mut self,
+        params: &[ast::Param],
+        name: &str,
+        args: &[ast::Arg],
+        span: Span,
+    ) -> Option<Vec<ast::Arg>> {
+        let mut given: Vec<Option<&ast::Expr>> = vec![None; params.len()];
+        // Arguments run as they are written, so they also have to be in the order of the
+        // parameters.
+        let mut last: Option<usize> = None;
+        for (place, arg) in args.iter().enumerate() {
+            let problem = match &arg.name {
+                None if args[..place].iter().any(|arg| arg.name.is_some()) => {
+                    let message = "a value without a name cannot follow one with a name";
+                    Some(Diagnostic::error(arg.value.span, message))
+                }
+                None if place >= params.len() => {
+                    self.unused_arguments(args);
+                    self.expect_args(name, params.len(), args.len(), span)?;
+                    return None;
+                }
+                None => {
+                    given[place] = Some(&arg.value);
+                    last = Some(place);
+                    None
+                }
+                Some(written) => {
+                    let text = &written.text;
+                    let index = params.iter().position(|param| param.name.text == *text);
+                    match (index, last) {
+                        (None, _) => {
+                            let message = format!("`{name}` has no parameter `{text}`");
+                            Some(Diagnostic::error(written.span, message))
+                        }
+                        (Some(index), _) if given[index].is_some() => {
+                            let message = format!("`{text}` already has a value");
+                            Some(Diagnostic::error(written.span, message))
+                        }
+                        (Some(index), Some(last)) if index < last => {
+                            let later = &params[last].name.text;
+                            let message = format!("`{text}` comes before `{later}`");
+                            let help = "arguments run as they are written, so their order is that \
+                                        of the parameters";
+                            Some(Diagnostic::error(written.span, message).with_help(help))
+                        }
+                        (Some(index), _) => {
+                            given[index] = Some(&arg.value);
+                            last = Some(index);
+                            None
+                        }
+                    }
+                }
+            };
+            if let Some(problem) = problem {
+                self.diagnostics.push(problem);
+                self.unused_arguments(args);
+                return None;
+            }
+        }
+        let mut all = Vec::new();
+        for (param, given) in params.iter().zip(given) {
+            let value = match (given, &param.default) {
+                (Some(value), _) => value.clone(),
+                (None, Some(default)) => {
+                    // Any other was reported, and could need this same call.
+                    let mut value = Some(default)
+                        .filter(|value| items::is_literal(value))?
+                        .clone();
+                    value.span = span;
+                    value
+                }
+                (None, None) => {
+                    let param = &param.name.text;
+                    self.error(
+                        span,
+                        format!("parameter `{param}` of `{name}` has no value"),
+                    );
+                    self.unused_arguments(args);
+                    return None;
+                }
+            };
             all.push(ast::Arg { name: None, value });
         }
         Some(all)
@@ -2857,7 +3037,7 @@ impl<'a> Checker<'a> {
     /// `wanted` are the types the arguments should have, as far as known.
     fn arguments(&mut self, args: &[ast::Arg], wanted: &[Option<Type>]) -> Vec<Option<hir::Expr>> {
         if let Some(name) = args.iter().find_map(|arg| arg.name.as_ref()) {
-            self.error(name.span, "only the fields of a struct are given by name");
+            self.error(name.span, "the arguments of this call have no names");
             self.unused_arguments(args);
             return args.iter().map(|_| None).collect();
         }
@@ -2881,6 +3061,7 @@ impl<'a> Checker<'a> {
         let literal = literal_type(value, self.is_high());
         target.filter(|ty| match ty {
             Type::Float(_) => literal == Some(Type::FLOAT),
+            Type::Decimal => literal.is_some(),
             Type::Int(_) => literal.is_some(),
             _ => true,
         })
@@ -3089,7 +3270,7 @@ fn once(mut body: Vec<hir::Stmt>, completes: bool) -> hir::Stmt {
 fn literal_type(expr: &ast::Expr, is_high: bool) -> Option<Type> {
     match &expr.kind {
         ast::ExprKind::Int(_) => Some(Type::INT),
-        ast::ExprKind::Float(_) => Some(Type::FLOAT),
+        ast::ExprKind::Float(..) => Some(Type::FLOAT),
         ast::ExprKind::Unary {
             op: UnaryOp::Neg | UnaryOp::Flip,
             operand,

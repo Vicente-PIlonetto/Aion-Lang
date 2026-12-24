@@ -379,7 +379,12 @@ pub(super) fn define_element(module: &mut Module, id: ListId) -> String {
     let ty = module.program.lists[id.0];
     let equal = matches!(
         ty,
-        Type::Struct(_) | Type::Array(_) | Type::View(_) | Type::Any | Type::Interface(_)
+        Type::Struct(_)
+            | Type::Array(_)
+            | Type::View(_)
+            | Type::Any
+            | Type::Interface(_)
+            | Type::Decimal
     )
     .then_some(ty);
     // As in `AionKind` of the runtime.
@@ -392,6 +397,7 @@ pub(super) fn define_element(module: &mut Module, id: ListId) -> String {
         Type::List(_) => 5,
         Type::Map(_) => 6,
         Type::Struct(id) if module.program.structs[id.0].is_ordered => 7,
+        Type::Decimal => 7,
         _ => 0,
     };
     let name = format!("@aion.list.{}", id.0);

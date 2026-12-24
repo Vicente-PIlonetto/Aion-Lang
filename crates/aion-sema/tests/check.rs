@@ -288,13 +288,13 @@ fn types_must_match_everywhere() {
 fn type_names_are_checked_once() {
     assert_eq!(
         errors(
-            "fn main() { let a: decimal = 1; println(a); println(f(1)) }
+            "fn main() { let a: real = 1; println(a); println(f(1)) }
             fn bar f(p: foo) { return p }"
         ),
         [
             "unknown type `foo`",
             "unknown type `bar`",
-            "unknown type `decimal`"
+            "unknown type `real`"
         ]
     );
 }
@@ -844,7 +844,6 @@ fn struct_values_are_checked() {
             "struct `P` has no field `z`",
             "field `x` is given twice",
             "the fields of `P` must be given by name",
-            "only the fields of a struct are given by name",
             "struct `P` has no field `z`",
             "integer literal does not fit in `u8`",
             "operator `+` cannot be applied to `int` and `bool`",
@@ -967,7 +966,7 @@ fn enum_values_are_checked() {
             "`B` takes 2 arguments, but 1 was given",
             "integer literal does not fit in `u8`",
             "expected `int`, found `bool`",
-            "only the fields of a struct are given by name",
+            "the arguments of this call have no names",
             "enum `E` has no variant `C`",
             "enum `E` has no variant `C`",
             "type `E` is not a value",
@@ -2127,4 +2126,82 @@ fn constants_do_not_run_functions_that_use_something_wrong() {
             assert_eq!(errors(&text), ["unknown type `nope`"], "{text}");
         }
     }
+}
+
+#[test]
+fn names_of_arguments_have_to_fit() {
+    assert_eq!(
+        errors(
+            "levelDefine: medium
+fn main() {
+                f(1, d: 2)
+                f(1, a: 2)
+                f(b: 1, a: 2)
+                f(a: 1, 2)
+                f(b: 2)
+                f(1, 2, 3, c: 4)
+                C(1, size: 2, size: 3)
+                C(sizes: 2)
+                var items = [1]; items.append(item: 2)
+            }
+            fn f(a: int, b: int = 0, c: int = 0) {}
+            class C { x: int; fn init(self, x: int, size: int = 0) { self.x = x + size } }"
+        ),
+        [
+            "`f` has no parameter `d`",
+            "`a` already has a value",
+            "`a` comes before `b`",
+            "a value without a name cannot follow one with a name",
+            "parameter `a` of `f` has no value",
+            "`c` already has a value",
+            "`size` already has a value",
+            "`C` has no parameter `sizes`",
+            "the arguments of this call have no names",
+        ]
+    );
+}
+
+#[test]
+fn decimals_do_not_mix_with_floats() {
+    assert_eq!(
+        errors(
+            "fn main() {
+                let price: decimal = 1.5
+                let rate = 0.5
+                let count = 2
+                println(price * rate)
+                println(price * count)
+                println(price ** 2)
+                let next: decimal = rate
+                let whole: int = price
+                let long: decimal = 0.1234567890123456789012345678901234567891
+                let large: decimal = 100000000000000000000000000000000000000
+                let by_price = {price: 1}
+                println(price & price)
+            }
+            const T: decimal = 0.5
+            const U = T + T"
+        ),
+        [
+            "calculating with a `decimal` cannot run while compiling",
+            "operator `*` cannot be applied to `decimal` and `float`",
+            "operator `*` cannot be applied to `decimal` and `int`",
+            "operator `**` cannot be applied to `decimal` and `decimal`",
+            "expected `decimal`, found `float`",
+            "expected `int`, found `decimal`",
+            "this number has too many digits for a `decimal`",
+            "this number has too many digits for a `decimal`",
+            "the keys of a map cannot be `decimal`",
+            "operator `&` cannot be applied to `decimal` and `decimal`",
+        ]
+    );
+    let high =
+        "levelDefine: high\nrate = 0.5\nprice: decimal = 2\nprintln(price * rate)\nprice = rate";
+    assert_eq!(
+        errors(high),
+        [
+            "operator `*` cannot be applied to `decimal` and `float`",
+            "expected `decimal`, found `float`",
+        ]
+    );
 }

@@ -189,13 +189,32 @@ fn floating_point_numbers() {
     assert_eq!(
         kinds("3.14 1e3 2.5e-3 1_0.2_5 7E+2"),
         [
-            T::Float(3.14),
-            T::Float(1000.0),
-            T::Float(0.0025),
-            T::Float(10.25),
-            T::Float(700.0)
+            T::Float(3.14, Some((314, 2))),
+            T::Float(1000.0, Some((1000, 0))),
+            T::Float(0.0025, Some((25, 4))),
+            T::Float(10.25, Some((1025, 2))),
+            T::Float(700.0, Some((700, 0)))
         ]
     );
+    // Without the exact digits, if a `decimal` has no room for them.
+    let long = "0.123456789012345678901234567890123456789";
+    for (text, exact) in [
+        (long, None),
+        ("1e38", None),
+        ("1e37", Some((10u128.pow(37), 0))),
+        ("0.0e5", Some((0, 0))),
+        ("0.00", Some((0, 2))),
+        ("1.50", Some((150, 2))),
+        ("1e-38", Some((1, 38))),
+        ("10e-39", Some((1, 38))),
+        ("1e-39", None),
+    ] {
+        let found = kinds(text);
+        assert!(
+            matches!(found[..], [T::Float(_, found)] if found == exact),
+            "{text}"
+        );
+    }
     assert_eq!(error("1e").0, "invalid digit `e` in a decimal number");
     assert_eq!(
         error("1.5x"),

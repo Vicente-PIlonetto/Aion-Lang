@@ -9,6 +9,7 @@ mod commands;
 mod constants;
 mod control_flow;
 mod debugger;
+mod decimals;
 mod enums;
 mod errors;
 mod examples;

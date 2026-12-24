@@ -54,7 +54,7 @@ fn show(e: &Expr) -> String {
             types.join(", ")
         }
         ExprKind::Int(n) => n.to_string(),
-        ExprKind::Float(n) => format!("{n:?}"),
+        ExprKind::Float(n, _) => format!("{n:?}"),
         ExprKind::Bool(b) => b.to_string(),
         ExprKind::Null => "null".to_string(),
         ExprKind::Str(s) => format!("{s:?}"),

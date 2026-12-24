@@ -136,6 +136,16 @@ impl Debug {
             }
             Type::Float(32) => basic("f32", "float"),
             Type::Float(_) => basic("float", "float"),
+            Type::Decimal => {
+                let half = self.ty(program, Type::unsigned(64));
+                let scale = self.ty(program, Type::INT);
+                let parts = [
+                    ("low", half, 0, 64),
+                    ("high", half, 64, 64),
+                    ("scale", scale, 128, 64),
+                ];
+                self.members("aion.decimal", bits, &parts)
+            }
             Type::Bool => basic("bool", "boolean"),
             Type::String => {
                 let letter = self.node(
@@ -345,6 +355,7 @@ fn layout(program: &Program, ty: Type) -> (u64, u64) {
     match ty {
         Type::Int(int) => (u64::from(int.bits / 8), u64::from(int.bits / 8)),
         Type::Float(bits) => (u64::from(bits / 8), u64::from(bits / 8)),
+        Type::Decimal => (24, 8),
         Type::Bool => (1, 1),
         Type::Struct(StructId(id)) => layout_of(program, &program.structs[id].fields),
         Type::Array(ArrayId(id)) => {

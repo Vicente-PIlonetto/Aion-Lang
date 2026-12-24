@@ -122,7 +122,7 @@
         },
         {
           "name": "support.type.aion",
-          "match": "\\b(int|uint|[iu](8|16|32|64|128)|float|f32|f64|bool|string|void|any|list|map)\\b"
+          "match": "\\b(int|uint|[iu](8|16|32|64|128)|float|f32|f64|decimal|bool|string|void|any|list|map)\\b"
         },
         {
           "name": "constant.numeric.aion",

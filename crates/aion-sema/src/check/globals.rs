@@ -93,6 +93,7 @@ impl<'a> Checker<'a> {
         let is_leaf = match &value.kind {
             ExprKind::Int(_)
             | ExprKind::Float(_)
+            | ExprKind::Decimal(..)
             | ExprKind::Bool(_)
             | ExprKind::Null
             | ExprKind::Bytes(_)

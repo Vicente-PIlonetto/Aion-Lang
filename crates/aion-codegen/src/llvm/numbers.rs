@@ -44,6 +44,130 @@ impl Body<'_, '_> {
         )
     }
 
+    /// Splits a `decimal` into arguments for the runtime.
+    pub(super) fn decimal_parts(&mut self, value: &str) -> String {
+        let mut parts = Vec::new();
+        for index in 0..3 {
+            let part = self.assign(&format!("extractvalue %aion.decimal {value}, {index}"));
+            parts.push(format!("i64 {part}"));
+        }
+        parts.join(", ")
+    }
+
+    /// Calls a function of the runtime that makes a `decimal`. Also returns the `i32` that tells
+    /// what went wrong.
+    fn call_decimal(&mut self, name: &str, arguments: &str, types: &str) -> (String, String) {
+        // As in `call_wide`.
+        let numbered: Vec<_> = types
+            .split(", ")
+            .enumerate()
+            .map(|(i, ty)| format!("{ty} %{i}"))
+            .collect();
+        let numbered = numbered.join(", ");
+        self.module.intrinsics.insert(format!(
+            "declare i32 @aion_rt_{name}(ptr, {types})\n\
+             define internal {{ %aion.decimal, i32 }} @aion.{name}({numbered}) {{\n  \
+             %place = alloca %aion.decimal, align 8\n  \
+             store %aion.decimal zeroinitializer, ptr %place, align 8\n  \
+             %code = call i32 @aion_rt_{name}(ptr %place, {numbered})\n  \
+             %value = load %aion.decimal, ptr %place, align 8\n  \
+             %half = insertvalue {{ %aion.decimal, i32 }} undef, %aion.decimal %value, 0\n  \
+             %pair = insertvalue {{ %aion.decimal, i32 }} %half, i32 %code, 1\n  \
+             ret {{ %aion.decimal, i32 }} %pair\n}}\n"
+        ));
+        let pair = self.assign(&format!(
+            "call {{ %aion.decimal, i32 }} @aion.{name}({arguments})"
+        ));
+        (
+            self.assign(&format!("extractvalue {{ %aion.decimal, i32 }} {pair}, 0")),
+            self.assign(&format!("extractvalue {{ %aion.decimal, i32 }} {pair}, 1")),
+        )
+    }
+
+    pub(super) fn decimal_arith(
+        &mut self,
+        op: ArithOp,
+        lhs: &str,
+        rhs: &str,
+        span: Span,
+    ) -> String {
+        let name = match op {
+            ArithOp::Add => "add",
+            ArithOp::Sub => "sub",
+            ArithOp::Mul => "mul",
+            ArithOp::Div => "div",
+            ArithOp::Rem => "rem",
+            ArithOp::FloorDiv => "floor_div",
+            ArithOp::FloorRem => "floor_rem",
+            _ => unreachable!("the checker rejects the others"),
+        };
+        let arguments = format!("{}, {}", self.decimal_parts(lhs), self.decimal_parts(rhs));
+        let (value, code) = self.call_decimal(
+            &format!("decimal_{name}"),
+            &arguments,
+            "i64, i64, i64, i64, i64, i64",
+        );
+        // As in `DECIMAL_OVERFLOW` and `DECIMAL_BY_ZERO` of the runtime.
+        if !matches!(op, ArithOp::Add | ArithOp::Sub | ArithOp::Mul) {
+            let by_zero = self.assign(&format!("icmp eq i32 {code}, 2"));
+            self.panic_if(&by_zero, "division by zero", span);
+        }
+        let is_over = self.assign(&format!("icmp eq i32 {code}, 1"));
+        self.panic_if(&is_over, "decimal overflow", span);
+        value
+    }
+
+    /// Converts to or from a `decimal`.
+    fn convert_decimal(&mut self, value: &str, from: Type, to: Type, span: Span) -> String {
+        let (made, code) = match (from, to) {
+            (Type::Decimal, Type::Decimal) => return value.to_string(),
+            (Type::Decimal, Type::Float(bits)) => {
+                let kind = if bits == 32 { "float" } else { "double" };
+                let parts = self.decimal_parts(value);
+                self.module.intrinsics.insert(format!(
+                    "declare {kind} @aion_rt_{kind}_from_decimal(i64, i64, i64)\n"
+                ));
+                return self.assign(&format!(
+                    "call {kind} @aion_rt_{kind}_from_decimal({parts})"
+                ));
+            }
+            (Type::Decimal, _) => {
+                let parts = self.decimal_parts(value);
+                let (whole, _) = self.call_wide("whole_from_decimal", &parts, "i64, i64, i64");
+                return self.convert(&whole, Type::signed(128), to, span);
+            }
+            (Type::String, _) => {
+                let name = self.number_name(to);
+                let constant = self.module.constant(&name);
+                let arguments = format!("ptr {value}, ptr {constant}, i64 {}", name.len());
+                let (number, _) =
+                    self.call_decimal("decimal_from_string", &arguments, "ptr, ptr, i64");
+                self.check_runtime_error(span);
+                return number;
+            }
+            (Type::Float(32), _) => {
+                self.call_decimal("decimal_from_f32", &format!("float {value}"), "float")
+            }
+            (Type::Float(_), _) => {
+                self.call_decimal("decimal_from_double", &format!("double {value}"), "double")
+            }
+            (Type::Int(int), _) => {
+                let whole = if int.bits == 128 {
+                    value.to_string()
+                } else {
+                    self.convert(value, from, Type::signed(128), span)
+                };
+                let is_signed = i32::from(int.signed || int.bits < 128);
+                let arguments = format!("{}, i32 {is_signed}", self.halves(&whole));
+                self.call_decimal("decimal_from_whole", &arguments, "i64, i64, i32")
+            }
+            _ => unreachable!("only numbers and strings are converted"),
+        };
+        let has_no_room = self.assign(&format!("icmp ne i32 {code}, 0"));
+        self.panic_if(&has_no_room, "value does not fit in `decimal`", span);
+        made
+    }
+
     pub(super) fn int_arith(
         &mut self,
         op: ArithOp,
@@ -220,6 +344,7 @@ impl Body<'_, '_> {
             Type::Int(int) if is_sized => int.sized_name(),
             Type::Int(int) => int.to_string(),
             Type::Float(32) => "f32".to_string(),
+            Type::Decimal => "decimal".to_string(),
             _ => if is_sized { "f64" } else { "float" }.to_string(),
         }
     }
@@ -227,6 +352,9 @@ impl Body<'_, '_> {
     /// Emits a conversion between two number types, or from a string, with a panic if the
     /// value does not fit.
     pub(super) fn convert(&mut self, value: &str, from: Type, to: Type, span: Span) -> String {
+        if from == Type::Decimal || to == Type::Decimal {
+            return self.convert_decimal(value, from, to, span);
+        }
         let (from_llvm, to_llvm) = (llvm_type(from), llvm_type(to));
         match (from, to) {
             (Type::View(_), _) => self.parts_of_view(value).0,

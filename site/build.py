@@ -204,7 +204,7 @@ KEYWORDS = ("namespace import as public private fn struct class enum interface a
             "except raise finally null unsafe defer levelDefine async await").split()
 # Words that are names elsewhere, and what comes after them as keywords.
 KEYWORDS += [r"lock(?=[ ]\w+[ ]in\b)", r"switch(?=[ ][\w\"'(])", r"case(?=[ ][-\w\"'])", r"default(?=:)", r"do(?=[ ]\{|:)"]
-TYPES = "int uint i8 i16 i32 i64 u8 u16 u32 u64 i128 u128 float f32 f64 bool string void any list map".split()
+TYPES = "int uint i8 i16 i32 i64 u8 u16 u32 u64 i128 u128 float f32 f64 decimal bool string void any list map".split()
 AION_TOKEN = re.compile(
     r"(?P<comment>(?://|#)[^\n]*|/\*.*?\*/)"
     r"|(?P<string>(?:\bb)?\"(?:\\.|\{[^{}\n]*\}|[^\"\\\n])*\")"

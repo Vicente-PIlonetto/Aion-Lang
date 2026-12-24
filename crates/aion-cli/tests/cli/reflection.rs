@@ -267,3 +267,106 @@ println(value)
         "1 x [1] 1\n1 label [\"a\"] a\nleft next null\nright x 1\nright label a\nx!\nlabel!\n9\n";
     assert_eq!(output_without_leaks("fields_rounds", text), expected);
 }
+
+#[test]
+fn build_makes_a_struct_from_what_a_method_gives_for_each_field() {
+    let reader = "levelDefine: medium
+import std.string
+public struct Reader {
+    values: map[string, string]
+    public fn string string(self, name: string) throws {
+        if !self.values.contains(name) { throw \"there is no `{name}`\" }
+        return self.values[name]
+    }
+    public fn int int(self, name: string) throws { return int(self.string(name)) }
+    public fn float float(self, name: string) throws { return float(self.string(name)) }
+    public fn decimal decimal(self, name: string) throws { return decimal(self.string(name)) }
+    public fn bool bool(self, name: string) throws { return self.string(name) == \"yes\" }
+}
+public fn Reader reader(values: map[string, string]) { return Reader(values: values) }
+public fn list[T] all[T](values: map[string, string], count: int) throws {
+    var made: list[T] = []
+    for i in 0..count { made.append(one[T](reader(values))) }
+    return made
+}
+fn T one[T](source: Reader) throws { return build[T](source) }
+";
+    let main = "levelDefine: high
+import reader
+struct Item:
+    id: u8
+    name: string
+    price: decimal
+    weight: float
+    sold: bool
+values = {\"id\": \"7\", \"name\": \"pen\", \"price\": \"1.50\", \"weight\": \"2\", \"sold\": \"yes\"}
+for item in reader.all[Item](values, 2): println(item)
+println(build[Item](reader.reader(values)).price)
+try: println(build[Item](reader.reader({\"id\": \"1\"})))
+except error: println(error)
+";
+    let files = [("main.aion", main), ("reader.aion", reader)];
+    let out = with_files("build_struct", &files, &["run", "main.aion"]);
+    let item = "Item(id: 7, name: \"pen\", price: 1.50, weight: 2.0, sold: true)\n";
+    assert_eq!(stderr(&out), "");
+    assert_eq!(
+        stdout(&out),
+        format!("{item}{item}1.50\nthere is no `name`\n")
+    );
+}
+
+#[test]
+fn build_says_what_it_cannot_make() {
+    let reader = "levelDefine: medium
+import std.string
+public struct Hidden { public x: int, y: int }
+public struct Reader { public unused: int, public fn int int(self, name: string) { return 1 } }
+";
+    let maker = "levelDefine: medium
+import reader
+public fn T make[T]() { return build[T](reader.Reader(unused: 0)) }
+";
+    for (body, message) in [
+        (
+            "println(build[Hidden](Reader(unused: 0)))",
+            "field `y` of `reader.Hidden` is private",
+        ),
+        (
+            "println(maker.make[Hidden]())",
+            "field `y` of `reader.Hidden` is private",
+        ),
+        (
+            "println(build[Named](Reader(unused: 0)))",
+            "`reader.Reader` has no `string`",
+        ),
+        (
+            "println(build[Deep](Reader(unused: 0)))",
+            "`build` cannot read a `list[int]`",
+        ),
+        (
+            "println(build[int](Reader(unused: 0)))",
+            "`build` makes structs, not `int`",
+        ),
+        (
+            "println(build[Named]())",
+            "`build` takes 1 argument, but 0 were given",
+        ),
+        (
+            "println(build(Reader(unused: 0)))",
+            "`build` needs the type to make",
+        ),
+    ] {
+        let main = format!(
+            "levelDefine: medium\nimport std.string\nimport maker\nimport reader\nimport reader.{{Hidden, Reader}}\n\
+             struct Named {{ name: string }}\nstruct Deep {{ items: list[int] }}\n\
+             fn main() {{ {body} }}\n"
+        );
+        let files = [
+            ("main.aion", main.as_str()),
+            ("reader.aion", reader),
+            ("maker.aion", maker),
+        ];
+        let said = errors_with_files("build_wrong", &files, "main.aion");
+        assert!(said.contains(message), "{body}: {said}");
+    }
+}

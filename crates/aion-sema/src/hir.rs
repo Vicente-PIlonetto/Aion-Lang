@@ -10,6 +10,8 @@ pub enum Type {
     Int(IntType),
     /// IEEE 754 floating point of 32 or 64 bits.
     Float(u32),
+    /// A number of at most 38 digits, with up to 38 of them after the point.
+    Decimal,
     Bool,
     String,
     /// Copied as a whole, with all its fields.
@@ -112,6 +114,7 @@ impl Type {
             "u128" => Type::unsigned(128),
             "f32" => Type::Float(32),
             "float" | "f64" => Type::FLOAT,
+            "decimal" => Type::Decimal,
             "bool" => Type::Bool,
             "string" => Type::String,
             "void" => Type::Void,
@@ -121,7 +124,7 @@ impl Type {
     }
 
     pub fn is_number(self) -> bool {
-        matches!(self, Type::Int(_) | Type::Float(_))
+        matches!(self, Type::Int(_) | Type::Float(_) | Type::Decimal)
     }
 }
 
@@ -461,6 +464,8 @@ pub enum ExprKind {
     /// do not fit here, and stand as the negative number with the same bits.
     Int(i128),
     Float(f64),
+    /// The digits of a `decimal` as a whole number, and how many of them come after the point.
+    Decimal(i128, u32),
     Bool(bool),
     Str(String),
     /// The value of a variable, which is always initialized.
@@ -767,6 +772,7 @@ impl Expr {
         match &self.kind {
             ExprKind::Int(_)
             | ExprKind::Float(_)
+            | ExprKind::Decimal(..)
             | ExprKind::Bool(_)
             | ExprKind::Str(_)
             | ExprKind::Bytes(_)

@@ -4,6 +4,9 @@
 
 ### Added
 
+- `decimal`, a number of up to 38 digits that keeps them exactly, as prices need (ADR 0067), and `math.round_to`.
+- Arguments can have the names of their parameters, as in `greet("Ana", loud: true)` (ADR 0068).
+- `build[User](source)` makes a struct, reading each field by its name (ADR 0068).
 - `std.os`, the same on Linux, macOS and Windows: the name and version of the system, processors, memory, the user and
   their folders, permissions, links, and a way for programs to finish their work after Ctrl+C (ADR 0066).
 - `env.set` and `env.remove` change variables of the system, and `io.is_link` finds links.

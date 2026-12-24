@@ -350,7 +350,7 @@ impl Parser<'_> {
         let token = self.peek();
         let kind = match &token.kind {
             TokenKind::Int(value) => ExprKind::Int(*value),
-            TokenKind::Float(value) => ExprKind::Float(*value),
+            TokenKind::Float(value, exact) => ExprKind::Float(*value, *exact),
             TokenKind::Str(value) => ExprKind::Str(value.clone()),
             TokenKind::Bytes(value) => {
                 self.low_only(token.span, "text as bytes exists")?;

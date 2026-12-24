@@ -78,6 +78,16 @@ fn f64 nearest(x: f64);
 // Halves go to the even neighbor, as in the `round` of high-level files.
 public fn i64 round(x: f64) { return nearest(x) as i64; }
 
+unsafe fn void shorten(value: *decimal, places: i64);
+
+// At most so many digits after the point, or zeros before it if `places` is negative. Halves go to
+// the even neighbor here too.
+public fn decimal round_to(x: decimal, places: i64) {
+    var rounded: decimal = x;
+    unsafe { shorten(&rounded, places); }
+    return rounded;
+}
+
 public const fn T abs[T](x: T) {
     if x < 0 { return -x; }
     return x;

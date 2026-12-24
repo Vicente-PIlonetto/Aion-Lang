@@ -785,14 +785,17 @@ impl<'a> Checker<'a> {
             let taken = path
                 .last()
                 .map_or(&declaration.types[..], |base| base.types);
-            if function.types.len() != taken.len()
-                || !function.takes_self()
-                || !self.fits_method(function, shown, args, span)
-                || args.iter().any(|arg| arg.name.is_some())
-            {
-                if args.iter().any(|arg| arg.name.is_some()) {
-                    self.arguments(args, &[]);
-                }
+            if function.types.len() != taken.len() || !function.takes_self() {
+                return None;
+            }
+            let ordered;
+            let args = if args.iter().any(|arg| arg.name.is_some()) {
+                ordered = self.in_order(&function.params[1..], shown, args, span)?;
+                &ordered
+            } else {
+                args
+            };
+            if !self.fits_method(function, shown, args, span) {
                 return None;
             }
             let params = function.params.iter().skip(1).take(args.len());

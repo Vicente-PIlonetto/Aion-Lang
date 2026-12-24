@@ -23,8 +23,9 @@ pub(super) struct Generic<'a> {
     pub body: Body<'a>,
     /// `None` also stands for the types left out.
     pub signature: Signature,
-    /// By the types it takes and those of the parameters that leave them out.
-    versions: HashMap<Vec<Type>, FunctionId>,
+    /// By the types it takes and those of the parameters that leave them out, and by
+    /// `shares_fields`.
+    versions: HashMap<(Vec<Type>, bool), FunctionId>,
 }
 
 impl<'a> Generic<'a> {
@@ -136,6 +137,8 @@ impl Checker<'_> {
     ) -> Option<FunctionId> {
         let generic = &self.generics[id.0];
         let types: Vec<_> = arguments.iter().chain(&left_out).copied().collect();
+        let shares_fields = arguments.iter().any(|ty| self.shares_hidden(*ty));
+        let types = (types, shares_fields);
         if let Some(&version) = generic.versions.get(&types) {
             return Some(version);
         }
@@ -162,6 +165,7 @@ impl Checker<'_> {
         let version = FunctionId(self.bodies.len());
         self.bodies.push(Body {
             version: Some((id, number)),
+            shares_fields,
             ..generic.body
         });
         self.signatures.push(generic.signature.clone());

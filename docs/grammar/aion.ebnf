@@ -273,9 +273,11 @@ escape         = "\", ( "n" | "r" | "t" | "0" | "\" | '"' | "'" | "{" | "}" )
    - Levels follow docs/decisions/0013-levels.md. At the low level, a
      declaration needs its type.
    - The types are "i8", "i16", "i32", "i64" (or "int"), "i128", "u8", "u16", "u32",
-     "u64" (or "uint"), "u128", "f32", "float" (or "f64"), "bool", "string" and, for results only, "void".
-   - Structs are types too. They follow 0011-structs.md in the directory below. Only
-     their fields are given by name in a call.
+     "u64" (or "uint"), "u128", "f32", "float" (or "f64"), "decimal", "bool",
+     "string" and, for results only, "void".
+   - Structs are types too. They follow 0011-structs.md in the directory below. Their
+     fields are given by name in a call. Other arguments can have the names of the parameters, in the same order,
+     and no argument without a name comes after them.
    - Enums and "match" follow 0012-enums-and-match.md in the directory below.
    - Lists follow 0017-lists.md and 0021-list-operations.md in the directory below. The only
      calls after an expression that is not a function, module or enum are those of lists.
