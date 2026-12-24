@@ -2,6 +2,7 @@
 //! then run the executables it produces.
 
 mod any;
+mod borrows;
 mod classes;
 mod commands;
 mod constants;

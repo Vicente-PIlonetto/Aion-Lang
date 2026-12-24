@@ -6,6 +6,8 @@
 
 - Maps are faster, most of all with `--release`: counting a million numbers takes a quarter less time than in 0.9
   (ADR 0062).
+- Functions borrow what they only read, and loops borrow the elements they go through, so that fewer references are
+  counted. Calling the methods of many objects takes an eighth of the time it took in 0.9 (ADR 0063).
 - The benchmarks also have a graph, objects of several classes and files, compare with C++ and with Rust that checks
   overflow, and show how much the runs differ.
 

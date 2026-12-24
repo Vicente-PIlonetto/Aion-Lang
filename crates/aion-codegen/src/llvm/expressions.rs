@@ -413,9 +413,25 @@ impl Body<'_, '_> {
             ExprKind::Call(id, args) => {
                 let count = self.waiting.len();
                 let (mut values, mut operands) = (Vec::new(), Vec::new());
-                for arg in args {
-                    let value = self.value(arg);
-                    self.hold(&value, arg.ty);
+                // What this function still has to release after the call.
+                let mut lent = Vec::new();
+                for (index, arg) in args.iter().enumerate() {
+                    let is_lent = self.module.borrows.has(id.0, LocalId(index));
+                    let seen = if is_lent {
+                        self.lend(arg, *id, &args[index + 1..])
+                    } else {
+                        None
+                    };
+                    let value = if let Some(value) = seen {
+                        value
+                    } else {
+                        let value = self.value(arg);
+                        self.hold(&value, arg.ty);
+                        if is_lent {
+                            lent.push((value.clone(), arg.ty));
+                        }
+                        value
+                    };
                     let program = self.module.program;
                     let ty = if program.functions[id.0].is_native {
                         c_type(arg.ty)
@@ -426,6 +442,7 @@ impl Body<'_, '_> {
                     operands.push((value, arg.ty));
                 }
                 self.waiting.truncate(count);
+                self.waiting.extend(lent);
                 let program = self.module.program;
                 let function = &program.functions[id.0];
                 let symbol = symbol(program, function);
@@ -456,11 +473,14 @@ impl Body<'_, '_> {
                 let has_value = expr.ty != Type::Void && room.is_none();
                 let call = format!("call {returned} {symbol}({})", values.join(", "));
                 if !function.throws {
-                    if !has_value {
+                    let result = if has_value {
+                        Some(self.assign(&call))
+                    } else {
                         self.line(&call);
-                        return room;
-                    }
-                    return Some(self.assign(&call));
+                        room
+                    };
+                    self.take_back(count);
+                    return result;
                 }
                 let result = self.assign(&call);
                 let error = if !has_value {
@@ -469,6 +489,7 @@ impl Body<'_, '_> {
                     self.assign(&format!("extractvalue {returned} {result}, 1"))
                 };
                 self.check_error(&error, None);
+                self.take_back(count);
                 if !has_value {
                     return room;
                 }
@@ -868,12 +889,46 @@ impl Body<'_, '_> {
     }
 
     /// Reads a part of a variable without a reference of its own.
-    fn look_at(&mut self, expr: &Expr) -> Option<String> {
+    pub(super) fn look_at(&mut self, expr: &Expr) -> Option<String> {
         if in_memory(self.module.program, expr.ty) || !is_still(expr) {
             return None;
         }
         let slot = self.locate(&Part::of(expr)?, false);
         Some(self.load(&slot, expr.ty))
+    }
+
+    /// Reads an argument that its variable holds until the call is over, so that it needs no
+    /// reference of its own. `later` are the arguments after it in the call of `called`.
+    fn lend(&mut self, arg: &Expr, called: FunctionId, later: &[Expr]) -> Option<String> {
+        match &arg.kind {
+            ExprKind::Str(text) => return Some(self.module.string(text)),
+            // These keep the reference as it is.
+            ExprKind::ToAny(inner) => return self.lend(inner, called, later),
+            ExprKind::NotNull(inner) => {
+                let object = self.lend(inner, called, later)?;
+                self.needs_object(&object, inner.ty, arg.span);
+                return Some(object);
+            }
+            // The call is all that needs it, so it can be freed right afterwards.
+            ExprKind::Local(local) if self.moves.is_read_once(*local) => return None,
+            _ => {}
+        }
+        let program = self.module.program;
+        if !self
+            .module
+            .borrows
+            .stays(program, self.function, arg, called, later)
+        {
+            return None;
+        }
+        self.look_at(arg)
+    }
+
+    /// Releases what waited for a call to end, from this position on.
+    fn take_back(&mut self, start: usize) {
+        for (value, ty) in self.waiting.split_off(start).into_iter().rev() {
+            self.release_all(&value, ty, None);
+        }
     }
 
     fn release_owned(&mut self, owned: &[(String, Type)]) {
@@ -970,7 +1025,7 @@ impl Body<'_, '_> {
 }
 
 /// Whether evaluating this changes and frees nothing.
-fn is_still(expr: &Expr) -> bool {
+pub(super) fn is_still(expr: &Expr) -> bool {
     match &expr.kind {
         ExprKind::Int(_)
         | ExprKind::Float(_)

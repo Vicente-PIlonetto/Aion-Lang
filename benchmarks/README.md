@@ -44,60 +44,61 @@ Time in milliseconds, with the start of the program:
 
 | | AION high | AION low | C | C++ | Rust | Rust, checked | Go | Python |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| fib | 38 | 37 | 21 |  | 21 | 43 | 41 | 980 |
-| sieve | 19 | 16 | 15 |  | 16 | 15 | 16 | 600 |
-| matrix | 9 | 8 | 7 |  | 17 | 17 | 14 | 441 |
-| nbody | 43 | 29 | 25 |  | 27 | 28 | 33 | 2706 |
-| sort | 48 | 49 | 37 |  | 48 | 55 | 56 | 2030 |
-| maps | 33 | 36 |  | 35 | 23 | 22 | 31 | 533 |
-| text | 46 |  |  |  | 36 | 35 | 39 | 152 |
-| graph | 75 |  |  | 50 | 51 | 62 | 74 | 1074 |
-| shapes | 205 |  |  | 103 | 95 | 95 | 106 | 2683 |
-| files | 33 |  |  |  | 27 | 27 | 32 | 110 |
-| trees | 45 |  | 37 |  | 54 | 53 | 23 | 362 |
-| threads | 9 |  |  |  | 9 | 9 | 13 |  |
+| fib | 43 | 39 | 22 |  | 21 | 47 | 42 | 1088 |
+| sieve | 18 | 15 | 15 |  | 15 | 16 | 15 | 586 |
+| matrix | 9 | 9 | 8 |  | 17 | 17 | 16 | 451 |
+| nbody | 45 | 31 | 24 |  | 28 | 27 | 38 | 2757 |
+| sort | 49 | 52 | 40 |  | 51 | 53 | 58 | 2057 |
+| maps | 35 | 35 |  | 37 | 23 | 24 | 31 | 571 |
+| text | 46 |  |  |  | 37 | 34 | 39 | 150 |
+| graph | 66 |  |  | 49 | 52 | 53 | 74 | 1087 |
+| shapes | 23 |  |  | 105 | 94 | 96 | 113 | 2680 |
+| files | 34 |  |  |  | 29 | 30 | 32 | 123 |
+| trees | 44 |  | 35 |  | 52 | 53 | 24 | 360 |
+| threads | 9 |  |  |  | 9 | 10 | 13 |  |
 
 Most memory in MB:
 
 | | AION high | AION low | C | C++ | Rust | Rust, checked | Go | Python |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| fib | 2.4 | 2.4 | 2.4 |  | 2.4 | 2.4 | 1.9 | 9.8 |
-| sieve | 6.8 | 6.9 | 6.9 |  | 7.1 | 7.1 | 7.2 | 48.0 |
-| matrix | 3.6 | 3.1 | 3.4 |  | 3.3 | 3.4 | 4.5 | 14.6 |
-| nbody | 2.4 | 2.4 | 2.4 |  | 2.4 | 2.4 | 1.9 | 10.1 |
-| sort | 6.3 | 6.1 | 6.1 |  | 6.2 | 6.3 | 16.7 | 29.3 |
-| maps | 10.4 | 10.4 |  | 13.0 | 8.9 | 8.9 | 8.3 | 30.4 |
-| text | 36.7 |  |  |  | 21.3 | 21.3 | 21.5 | 48.4 |
-| graph | 16.1 |  |  | 16.3 | 13.8 | 13.8 | 28.4 | 40.6 |
-| shapes | 2.5 |  |  | 4.2 | 2.5 | 2.4 | 2.0 | 10.0 |
-| files | 35.9 |  |  |  | 20.0 | 20.0 | 22.6 | 29.7 |
-| trees | 7.4 |  | 4.4 |  | 5.3 | 5.3 | 7.5 | 13.0 |
-| threads | 2.9 |  |  |  | 3.0 | 3.0 | 2.2 |  |
+| fib | 2.4 | 2.3 | 2.4 |  | 2.4 | 2.4 | 1.9 | 9.8 |
+| sieve | 6.9 | 6.9 | 6.9 |  | 7.1 | 7.1 | 7.0 | 48.0 |
+| matrix | 3.3 | 3.1 | 3.4 |  | 3.4 | 3.3 | 4.5 | 14.6 |
+| nbody | 2.4 | 2.4 | 2.2 |  | 2.4 | 2.5 | 1.9 | 10.2 |
+| sort | 6.3 | 6.1 | 6.1 |  | 6.2 | 6.2 | 17.5 | 29.4 |
+| maps | 10.4 | 10.4 |  | 13.0 | 8.9 | 8.9 | 8.4 | 30.5 |
+| text | 36.8 |  |  |  | 21.3 | 21.3 | 23.6 | 48.4 |
+| graph | 16.1 |  |  | 16.3 | 13.8 | 13.8 | 27.8 | 40.6 |
+| shapes | 2.5 |  |  | 4.1 | 2.4 | 2.5 | 2.0 | 10.1 |
+| files | 35.8 |  |  |  | 19.9 | 20.0 | 21.2 | 29.6 |
+| trees | 7.4 |  | 4.3 |  | 5.3 | 5.3 | 7.9 | 13.0 |
+| threads | 2.8 |  |  |  | 3.0 | 2.9 | 2.2 |  |
 
 Compiling, with the runtime of AION already compiled once:
 
 | | Milliseconds | Size in KB |
 | --- | --- | --- |
-| AION | 54 to 221 | 16 to 32 |
+| AION | 60 to 205 | 16 to 32 |
 | AION, without `--release` | 43 to 82 | 22 to 43 |
-| C | 49 to 128 | 16 to 16 |
-| C++ | 353 to 434 | 17 to 17 |
-| Rust | 110 to 284 | 3882 to 3925 |
-| Go | 87 to 197 | 2351 to 2388 |
+| C | 49 to 62 | 16 to 16 |
+| C++ | 360 to 498 | 17 to 17 |
+| Rust | 105 to 250 | 3882 to 3925 |
+| Go | 88 to 259 | 2351 to 2388 |
 
 The high level in milliseconds: before any of this work, with it but without `--release`, with the first version
-of `--release` (ADR 0050), with what ADR 0051 added (0.9), and with ADR 0062:
+of `--release` (ADR 0050), with what ADR 0051 added (0.9), and with ADR 0062
+and ADR 0063:
 
 | | Before | Without `--release` | First `--release` | 0.9 | Now |
 | --- | --- | --- | --- | --- | --- |
-| fib | 69 | 73 | 40 | 42 | 38 |
-| sieve | 84 | 54 | 28 | 21 | 19 |
+| fib | 69 | 73 | 40 | 42 | 43 |
+| sieve | 84 | 54 | 28 | 21 | 18 |
 | matrix | 42 | 41 | 9 | 10 | 9 |
-| nbody | 308 | 331 | 45 | 46 | 43 |
-| sort | over 60,000 | 202 | 55 | 50 | 48 |
-| maps | 375 | 199 | 68 | 49 | 33 |
+| nbody | 308 | 331 | 45 | 46 | 45 |
+| sort | over 60,000 | 202 | 55 | 50 | 49 |
+| maps | 375 | 199 | 68 | 49 | 35 |
 | text | 168 | 111 | 53 | 52 | 46 |
-| trees | 135 | 113 | 74 | 47 | 45 |
+| trees | 135 | 113 | 74 | 47 | 44 |
 | threads | 17 | 17 | 9 | 9 | 9 |
 
 ## What they do not say
@@ -106,5 +107,8 @@ of `--release` (ADR 0050), with what ADR 0051 added (0.9), and with ADR 0062:
 - The computer was also doing other things, so differences of a few percent mean nothing.
 - The programs are written alike, not as each language does it fastest. Rust, Go and AION check indexes.
   AION also checks every overflow of integers, as only the column of checked Rust does.
-- AION is slowest next to Rust where it goes through objects and lists of lists, as it counts who uses each one.
+- In `shapes` the compiler knows all classes, so it can put the methods in the place of the calls. With many classes, or
+  methods that do more, the difference to C++ and Rust would be smaller.
+- AION is slowest next to Rust with calls that do little, as in `fib`, where most of it is the check of overflow, and
+  where strings and lists of lists take memory.
 - Zig is missing, as it was not installed on this computer.

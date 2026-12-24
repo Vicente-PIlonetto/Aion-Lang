@@ -3,7 +3,8 @@
 
 use std::collections::BTreeSet;
 
-use aion_sema::hir::{Expr, ExprKind, Function, LocalId, Program, Step, Stmt, Type};
+use super::borrows::Borrows;
+use aion_sema::hir::{Expr, ExprKind, LocalId, Program, Step, Stmt, Type};
 
 /// How a function uses one of its variables.
 #[derive(Clone, Copy, Default)]
@@ -25,14 +26,18 @@ pub(super) struct Moves {
 }
 
 impl Moves {
-    pub(super) fn of(program: &Program, function: &Function) -> Self {
+    pub(super) fn of(program: &Program, index: usize, borrows: &Borrows) -> Self {
+        let function = &program.functions[index];
         let mut uses = vec![Uses::default(); function.locals.len()];
         visit_all(&function.body, false, &mut uses);
-        let locals = function.locals.iter().zip(&uses);
+        let locals = function.locals.iter().zip(&uses).enumerate();
         let movable: Vec<_> = locals
-            .map(|(local, uses)| {
+            .map(|(at, (local, uses))| {
                 // Any function can read a variable outside functions.
-                local.global.is_none() && !uses.has_address && is_data(program, local.ty)
+                local.global.is_none()
+                    && !uses.has_address
+                    && !borrows.has(index, LocalId(at))
+                    && is_data(program, local.ty)
             })
             .collect();
         let read_once = movable.iter().zip(&uses);
@@ -72,7 +77,7 @@ impl Moves {
 
 /// Whether a value is made of numbers and texts, and has something that is counted. When others
 /// are freed can be seen, as their `drop` runs then.
-fn is_data(program: &Program, ty: Type) -> bool {
+pub(super) fn is_data(program: &Program, ty: Type) -> bool {
     /// `seen` has the structs that were looked at, which can have lists of themselves.
     fn has_only_data(program: &Program, ty: Type, seen: &mut BTreeSet<usize>) -> bool {
         match ty {
