@@ -10,6 +10,8 @@
 | `aion build main.aion` | Writes a native executable to `build/main` |
 | `aion build main.aion -o app` | Writes the executable to `app` |
 | `aion build main.aion --release` | Takes longer to compile, for a [faster program](#release-builds) |
+| `aion build main.aion --small` | Writes a [small executable](#small-programs) |
+| `aion profile main.aion` | Runs a program and notes [what it does most](#profiles) |
 | `aion run --release main.aion` | Does the same and runs it |
 | `aion build shapes.aion --shared` | Writes a [library that C can use](c-and-rust.md#a-library-for-other-programs) to `build` |
 | `aion build kernel.aion --target x86_64-none` | Writes a [program without a system](kernels.md) to `build/kernel.elf` |
@@ -39,7 +41,30 @@ Give the main file only. The compiler finds the files it [imports](modules.md).
 
 Use it for what you give to others or measure. The checks stay: integers that overflow, wrong indexes and `null` still end the program with a panic. One thing can differ: memory that you [ask for](std-memory-low.md) and never use is not taken from the system.
 
-The compiler keeps its compiled runtime in a folder of your user, so that the next build is quicker. You can delete that folder at any time, or choose another with `AION_CACHE`:
+### Small programs
+
+`--small` is like `--release`, but makes a smaller executable. On Linux it also leaves out the names of functions, which only tools for developers use. Some programs are a little slower than with `--release`.
+
+### Profiles
+
+The compiler can only guess which parts of a program run often. A profile tells it, which makes some programs faster:
+
+```bash
+aion profile main.aion one two
+aion build main.aion --release --profile build/main.profile
+```
+
+`aion profile` runs the program with its arguments and notes what it does. Let it do what it usually does, with typical data. The program is slower during that run. Make a new profile now and then: one of an older version of the program still works, but what changed since then gets nothing from it.
+
+It needs `llvm-profdata`, which comes with LLVM. If your system has it in a package of its own, that is often `llvm`.
+
+### Large programs
+
+A large program is compiled in several parts at the same time. The parts that did not change are kept, so the next build is quicker. With `--release` or `--small`, this needs Linux and the linker `lld` from the same LLVM as clang. Without it, the program is compiled as one, which takes longer.
+
+### What is kept
+
+The compiler keeps its compiled runtime and the parts of large programs in a folder of your user. The parts take up to 1 GB there, and those of release builds another one; then the oldest are deleted. You can delete that folder at any time, or choose another with `AION_CACHE`:
 
 | System | Folder |
 | --- | --- |

@@ -21,7 +21,7 @@ pub use aion_sema::{Completion, Use};
 pub use cache::{folder as cache_folder, identity as clang_identity};
 pub use complete::{complete, is_name};
 pub use imports::{Imports, Package};
-pub use link::{Kind, Profile, c_compiler, library};
+pub use link::{Kind, Profile, Usage, c_compiler, library};
 pub use load::{OpenFiles, whole_path};
 pub use symbols::{Place, Symbol, Symbols, mentions, outline, symbols};
 pub use testing::{TestResult, run_tests, test_names};
@@ -131,6 +131,7 @@ pub struct Parts {
     pub imports: Imports,
     /// Object files, libraries and `-l` options for the linker, in this order.
     pub links: Vec<OsString>,
+    pub usage: Usage,
 }
 
 /// Compiles a source file to a native executable at `output`, or to a shared library with
@@ -154,10 +155,11 @@ pub fn build(
     // An optimized program no longer follows its lines, and is what others get.
     let folder = match profile {
         Profile::Debug => std::env::current_dir().ok(),
-        Profile::Release => None,
+        Profile::Release | Profile::Small => None,
     };
     let folder = folder.as_ref().map(|folder| folder.to_string_lossy());
-    let ir = aion_codegen::generate(&program, &sources, kind.target(), folder.as_deref());
+    let size = unit_size(profile, &parts.usage);
+    let ir = units(&program, &sources, kind, folder.as_deref(), size);
     let is_link = |link: &OsString| is_same_file(Path::new(link), output);
     if links.iter().any(is_link) {
         return Err(Error::Environment(format!(
@@ -182,6 +184,7 @@ pub fn build(
     link::link(
         &ir,
         &links,
+        &parts.usage,
         link::Settings {
             kind,
             profile,
@@ -191,6 +194,33 @@ pub fn build(
         output,
         &link::TempDir::new()?,
     )
+}
+
+/// How many bytes of LLVM IR are worth a clang of their own.
+const UNIT: usize = 1 << 20;
+
+fn units(
+    program: &hir::Program,
+    sources: &[SourceFile],
+    kind: Kind,
+    folder: Option<&str>,
+    size: usize,
+) -> Vec<String> {
+    match kind {
+        Kind::Bare(target) => vec![aion_codegen::generate(program, sources, target, folder)],
+        Kind::Program | Kind::Library => {
+            aion_codegen::generate_units(program, sources, folder, size)
+        }
+    }
+}
+
+fn unit_size(profile: Profile, usage: &Usage) -> usize {
+    if !link::takes_units(profile, usage) {
+        return usize::MAX;
+    }
+    // The tests also divide small programs.
+    let chosen = std::env::var("AION_UNIT_SIZE").ok();
+    chosen.and_then(|size| size.parse().ok()).unwrap_or(UNIT)
 }
 
 /// Compiles a source file to a temporary executable, runs it and returns its
@@ -208,6 +238,37 @@ pub fn run(input: &Path, parts: &Parts, args: &[String], profile: Profile) -> Re
     Ok(exit_code(status))
 }
 
+/// Runs a program and notes in the file `output` what it does most, for `Usage::Known`.
+/// Returns its exit code.
+pub fn note_usage(
+    input: &Path,
+    parts: &Parts,
+    args: &[String],
+    output: &Path,
+) -> Result<i32, Error> {
+    let temp = link::TempDir::new()?;
+    let notes = temp.path().join("usage");
+    let parts = Parts {
+        usage: Usage::Noted(notes.clone()),
+        ..parts.clone()
+    };
+    let program = temp
+        .path()
+        .join(format!("program{}", std::env::consts::EXE_SUFFIX));
+    build(input, &parts, &program, Kind::Program, Profile::Release)?;
+    let status = std::process::Command::new(&program)
+        .args(args)
+        .status()
+        .map_err(|e| Error::Environment(format!("cannot run the compiled program: {e}")))?;
+    if let Some(parent) = output.parent() {
+        fs::create_dir_all(parent).map_err(|e| {
+            Error::Environment(format!("cannot create `{}`: {e}", parent.display()))
+        })?;
+    }
+    link::merge_usage(&notes, output)?;
+    Ok(exit_code(status))
+}
+
 /// Makes the executable of a program in a temporary folder.
 fn temporary(
     program: &hir::Program,
@@ -216,7 +277,8 @@ fn temporary(
     profile: Profile,
     temp: &link::TempDir,
 ) -> Result<PathBuf, Error> {
-    let ir = aion_codegen::generate(program, sources, Target::Host, None);
+    let size = unit_size(profile, &Usage::Unknown);
+    let ir = units(program, sources, Kind::Program, None, size);
     let settings = link::Settings {
         kind: Kind::Program,
         profile,
@@ -227,7 +289,7 @@ fn temporary(
     let path = temp
         .path()
         .join(format!("program{}", std::env::consts::EXE_SUFFIX));
-    link::link(&ir, links, settings, &path, temp)?;
+    link::link(&ir, links, &Usage::Unknown, settings, &path, temp)?;
     Ok(path)
 }
 

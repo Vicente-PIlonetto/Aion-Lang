@@ -3,7 +3,7 @@
 use super::*;
 
 /// The bytes before the text of a string and before the elements of a list, in the runtime.
-const STRING_HEADER: u64 = 24;
+const STRING_HEADER: u64 = 16;
 const LIST_HEADER: u64 = 32;
 
 /// The last column that LLVM takes. Zero stands for one that is not known.
@@ -142,14 +142,14 @@ impl Debug {
                     "!DIBasicType(name: \"char\", size: 8, encoding: DW_ATE_unsigned_char)"
                         .to_string(),
                 );
-                let header = ["references", "length", "capacity"];
+                let header = [("references", 32), ("room", 32), ("length", 64)];
                 self.counted("aion.string", letter, 8, STRING_HEADER, &header)
             }
             Type::List(ListId(id)) => {
                 let element = program.lists[id];
                 let size = layout(program, element).0 * 8;
                 let element = self.ty(program, element);
-                let header = ["references", "length", "capacity", "element"];
+                let header = ["references", "length", "capacity", "element"].map(|name| (name, 64));
                 self.counted("aion.list", element, size, LIST_HEADER, &header)
             }
             Type::Map(MapId(id)) => {
@@ -157,7 +157,7 @@ impl Debug {
                 let entry = self.fields("entry", 0, program, &[("key", key), ("value", value)]);
                 let size = layout_of(program, &[key, value]).0 * 8;
                 let entry = self.node(entry);
-                let header = ["references", "length", "capacity", "element"];
+                let header = ["references", "length", "capacity", "element"].map(|name| (name, 64));
                 self.counted("aion.map", entry, size, LIST_HEADER, &header)
             }
             Type::Struct(id) => self.structure(program, id, 0),
@@ -201,15 +201,17 @@ impl Debug {
         element: usize,
         element_bits: u64,
         header: u64,
-        names: &[&str],
+        names: &[(&str, u64)],
     ) -> String {
-        let number =
-            self.node("!DIBasicType(name: \"int\", size: 64, encoding: DW_ATE_signed)".to_string());
-        let offsets = (0..).map(|index| index * 64);
-        let members = names.iter().zip(offsets);
-        let mut members: Vec<_> = members
-            .map(|(name, offset)| (*name, number, offset, 64))
-            .collect();
+        let mut offset = 0;
+        let mut members = Vec::new();
+        for (name, bits) in names {
+            let number = self.node(format!(
+                "!DIBasicType(name: \"int\", size: {bits}, encoding: DW_ATE_signed)"
+            ));
+            members.push((*name, number, offset, *bits));
+            offset += bits;
+        }
         // DWARF can tell how many there are, but gdb 18 ends with a failed assertion for a list
         // of lists that does so. `library/debugger` shows all of them.
         let items = self.node(array(element, element_bits, "count: 1"));

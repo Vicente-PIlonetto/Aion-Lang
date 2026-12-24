@@ -583,9 +583,10 @@ _Noreturn void aion_rt_panic(const char *message, int64_t length) {
  * literals the same way, in read-only memory and with a negative count.
  * Counts are not atomic, as each belongs to one thread. */
 typedef struct {
-    int64_t references;
+    int32_t references;
+    /* For how many bytes there is room, in eights. */
+    uint32_t room;
     int64_t length;
-    int64_t capacity;
     /* May contain NUL bytes and does not end with one. */
     char bytes[];
 } AionString;
@@ -609,7 +610,10 @@ _Noreturn void aion_rt_failed_assert(const char *start, int64_t start_length,
 }
 
 /* Far below the address space, so that sizes can be added and doubled safely. */
-static const int64_t MAX_STRING_LENGTH = PTRDIFF_MAX / 4;
+static const int64_t MAX_BYTES = PTRDIFF_MAX / 4;
+
+/* What `room` can tell: 32 GiB. */
+static const int64_t MAX_STRING_LENGTH = (int64_t)UINT32_MAX * 8 - 16;
 
 /* Set while the collector looks for objects that lead back to themselves. Releasing a value
  * then only shows what it leads to. */
@@ -624,14 +628,24 @@ static int64_t objects_in_use = 0;
 #define COUNT_OBJECT(change) ((void)0)
 #endif
 
+static int64_t room_of(const AionString *string) {
+    return (int64_t)string->room * 8;
+}
+
 /* Allocates a string, or resizes one that has a single reference. */
 static AionString *allocate(AionString *string, int64_t capacity) {
+    if (capacity > MAX_STRING_LENGTH) {
+        static const char message[] = "string is too long";
+        aion_rt_panic(message, sizeof message - 1);
+    }
+    /* Blocks of memory have 8 bytes more than a multiple of 16 in most C libraries. */
+    capacity = (capacity + 7) / 16 * 16 + 8;
     AionString *result = realloc(string, sizeof(AionString) + (size_t)capacity);
     if (result == NULL) {
         static const char message[] = "out of memory";
         aion_rt_panic(message, sizeof message - 1);
     }
-    result->capacity = capacity;
+    result->room = (uint32_t)(capacity / 8);
     return result;
 }
 
@@ -650,7 +664,8 @@ static AionString *new_string(const char *bytes, int64_t length, int64_t capacit
 /* Accepts NULL, which the unused parts of an enum hold. */
 void aion_rt_string_retain(AionString *string) {
     if (string != NULL && string->references > 0) {
-        string->references++;
+        /* Past the largest number it gets negative, like that of a literal, and stays. */
+        string->references = (int32_t)((uint32_t)string->references + 1);
     }
 }
 
@@ -677,8 +692,9 @@ AionString *aion_rt_string_append(AionString *left, AionString *right) {
         /* Nobody else can see `left` change. Doubling keeps repeated appending
          * linear. */
         result = left;
-        if (length > left->capacity) {
-            int64_t doubled = left->capacity * 2;
+        if (length > room_of(left)) {
+            int64_t doubled = room_of(left) * 2;
+            doubled = doubled > MAX_STRING_LENGTH ? MAX_STRING_LENGTH : doubled;
             result = allocate(left, length > doubled ? length : doubled);
         }
     } else {
@@ -1125,7 +1141,7 @@ void aion_rt_drop(const char *slot, int64_t bases, void (*drop)(AionList *),
 
 /* Allocates a list, or resizes one that has a single reference. */
 static AionList *allocate_list(AionList *list, const AionElement *element, int64_t capacity) {
-    if (capacity > MAX_STRING_LENGTH / element->size) {
+    if (capacity > MAX_BYTES / element->size) {
         static const char message[] = "list is too long";
         aion_rt_panic(message, sizeof message - 1);
     }
@@ -1448,7 +1464,7 @@ AionList *aion_rt_list_times(AionList *list, int64_t count) {
     AionList *result = &aion_rt_empty_list;
     if (count > 1 && list->length > 0) {
         const AionElement *element = list->element;
-        if (list->length > MAX_STRING_LENGTH / count) {
+        if (list->length > MAX_BYTES / count) {
             static const char message[] = "list is too long";
             aion_rt_panic(message, sizeof message - 1);
         }
@@ -2097,7 +2113,7 @@ static uint64_t hash_of_new(const AionElement *element, const char *key) {
 /* Copies a map, or moves it to a larger one if nothing else shares it. */
 static AionList *remake_map(AionList *map, const AionElement *element, int64_t capacity) {
     int64_t entry = element->size + 2 * (int64_t)sizeof(uint32_t);
-    if (capacity > MAX_STRING_LENGTH / entry || capacity > LARGEST_MAP) {
+    if (capacity > MAX_BYTES / entry || capacity > LARGEST_MAP) {
         static const char message[] = "map is too long";
         aion_rt_panic(message, sizeof message - 1);
     }
@@ -2475,14 +2491,7 @@ static int is_utf8(const char *bytes, int64_t length) {
 
 /* Makes room for at least one more byte in a string with a single reference. */
 static AionString *grow(AionString *string) {
-    if (string->length < string->capacity) {
-        return string;
-    }
-    if (string->capacity > MAX_STRING_LENGTH / 2) {
-        static const char message[] = "string is too long";
-        aion_rt_panic(message, sizeof message - 1);
-    }
-    return allocate(string, string->capacity * 2);
+    return string->length < room_of(string) ? string : allocate(string, room_of(string) * 2);
 }
 
 #ifdef _WIN32
@@ -2654,7 +2663,7 @@ AionString *aion_rt_io_read_file(AionString *path) {
         size_t count;
         do {
             text = grow(text);
-            count = fread(text->bytes + text->length, 1, (size_t)(text->capacity - text->length), file);
+            count = fread(text->bytes + text->length, 1, (size_t)(room_of(text) - text->length), file);
             text->length += (int64_t)count;
         } while (count > 0);
         if (ferror(file)) {
@@ -3631,7 +3640,7 @@ static AionString *drain_stream(Stream stream) {
     AionString *text = new_string("", 0, 4096);
     for (;;) {
         text = grow(text);
-        int64_t room = text->capacity - text->length;
+        int64_t room = room_of(text) - text->length;
         size_t most = room < 1 << 30 ? (size_t)room : (size_t)1 << 30;
 #ifdef _WIN32
         DWORD count = 0;
@@ -5530,10 +5539,10 @@ static AionString *receive_text(int64_t id, _Bool is_line, int64_t most) {
                              : "the other side sent more than `read_all` takes";
             break;
         }
-        while (text->capacity - text->length < (int64_t)count) {
+        while (room_of(text) - text->length < (int64_t)count) {
             /* `grow` makes room only when there is none. */
             int64_t length = text->length;
-            text->length = text->capacity;
+            text->length = room_of(text);
             text = grow(text);
             text->length = length;
         }
@@ -6383,7 +6392,7 @@ void aion_rt_string_move(AionString **slot) {
     }
     AionString *copy = copy_of(string);
     if (copy != NULL) {
-        copy->references++;
+        aion_rt_string_retain(copy);
         string->references--;
     } else {
         copy = new_string(string->bytes, string->length, string->length);

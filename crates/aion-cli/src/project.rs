@@ -77,6 +77,7 @@ pub fn parts(file: &Path, start: Start, kind: Kind, profile: Profile) -> Result<
         Ok(Parts {
             imports: resolved.imports((start == Start::Project).then(|| project.source())),
             links: resolved.build(kind, profile)?,
+            usage: aion_driver::Usage::Unknown,
         })
     };
     find().map_err(Error::Environment)

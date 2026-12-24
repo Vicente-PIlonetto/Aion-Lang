@@ -1,9 +1,12 @@
-use std::collections::HashSet;
-use std::ffi::OsString;
+use std::collections::{BTreeMap, HashSet};
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Mutex, PoisonError};
+use std::thread;
 
 use aion_codegen::Target;
 use aion_diagnostics::{Diagnostic, SourceFile};
@@ -39,6 +42,25 @@ impl Kind {
 pub enum Profile {
     Debug,
     Release,
+    /// Optimized to take little room.
+    Small,
+}
+
+impl Profile {
+    pub fn is_optimized(self) -> bool {
+        self != Profile::Debug
+    }
+}
+
+/// What a program does most, to optimize that.
+#[derive(Debug, Clone, Default)]
+pub enum Usage {
+    #[default]
+    Unknown,
+    /// The program notes it in this folder when it runs.
+    Noted(PathBuf),
+    /// It was noted in this file.
+    Known(PathBuf),
 }
 
 /// What clang has to know about a program.
@@ -157,24 +179,34 @@ fn clang() -> OsString {
     clang
 }
 
-/// Compiles LLVM IR, the runtime and the C files in `links` to machine code and links them.
+/// Compiles the units of a program, the runtime and the C files in `links` to machine code and
+/// links them.
 pub fn link(
-    ir: &str,
+    units: &[String],
     links: &[OsString],
+    usage: &Usage,
     settings: Settings,
     output: &Path,
     temp: &TempDir,
 ) -> Result<(), Error> {
     let kind = settings.kind;
     let target = kind.target();
-    let program = temp.write("program.ll", ir)?;
     let clang = clang();
-    let options = compile_options(settings);
-    let is_joined = target == Target::Host && settings.profile == Profile::Release;
+    let mut options = compile_options(settings);
+    let is_release = settings.profile.is_optimized();
+    let is_joined = target == Target::Host && is_release && units.len() == 1;
+    if is_release && units.len() > 1 {
+        // The linker optimizes across the units, several at the same time.
+        options.push("-flto=thin");
+    }
     let runtime = if target == Target::Host {
         compiled_runtime(&clang, &options, is_joined, temp)?
     } else {
         temp.write("aion_rt.c", BARE_RUNTIME)?
+    };
+    let programs = match units {
+        [only] => vec![temp.write("program.ll", only)?],
+        _ => compiled_units(&clang, units, &options, settings.has_debug, temp)?,
     };
 
     let mut command = Command::new(&clang);
@@ -182,7 +214,7 @@ pub fn link(
         .args(&options)
         // The module names no target, so clang fills in the host's.
         .arg("-Wno-override-module")
-        .arg(&program)
+        .args(&programs)
         .arg("-o")
         // An absolute path cannot be mistaken for an option.
         .arg(std::path::absolute(output).map_err(|e| {
@@ -196,6 +228,27 @@ pub fn link(
     command.arg(&runtime);
     if settings.has_debug {
         command.arg("-g");
+    }
+    if is_release && units.len() > 1 {
+        if let Some(linker) = linker_for_units(&clang) {
+            command.arg(joined("--ld-path=", &linker));
+        }
+        if let Some(cache) = cache::of_linker() {
+            command.arg(joined("-Wl,--thinlto-cache-dir=", &cache));
+            command.arg("-Wl,--thinlto-cache-policy=cache_size_bytes=1g");
+        }
+    }
+    match usage {
+        Usage::Unknown => {}
+        Usage::Noted(folder) => {
+            command.arg(joined("-fprofile-generate=", folder));
+            if settings.has_threads {
+                command.arg("-fprofile-update=atomic");
+            }
+        }
+        Usage::Known(file) => {
+            command.arg(joined("-fprofile-use=", file));
+        }
     }
     // After what uses them, as linkers look for names in that order.
     for link in links {
@@ -215,6 +268,10 @@ pub fn link(
         command.args(["-framework", "Security", "-framework", "CoreFoundation"]);
     } else if !cfg!(windows) {
         command.arg("-Wl,--gc-sections");
+        if settings.profile == Profile::Small {
+            // Without the names of functions.
+            command.arg("-Wl,--strip-all");
+        }
     }
     if kind == Kind::Library {
         command.arg("-shared");
@@ -242,8 +299,10 @@ pub fn link(
 /// How clang compiles the program, the runtime and the C files of the program.
 fn compile_options(settings: Settings) -> Vec<&'static str> {
     let mut options = Vec::new();
-    if settings.profile == Profile::Release {
-        options.push("-O2");
+    match settings.profile {
+        Profile::Debug => {}
+        Profile::Release => options.push("-O2"),
+        Profile::Small => options.push("-Oz"),
     }
     let target = settings.kind.target();
     if target != Target::Host {
@@ -263,6 +322,115 @@ fn compile_options(settings: Settings) -> Vec<&'static str> {
         options.extend(["-fPIC", "-fvisibility=hidden"]);
     }
     options
+}
+
+/// Whether a program can be compiled in units. Those of an optimized one need a linker that
+/// optimizes across them, or it would be slower.
+pub fn takes_units(profile: Profile, usage: &Usage) -> bool {
+    match usage {
+        Usage::Unknown => !profile.is_optimized() || linker_for_units(&clang()).is_some(),
+        Usage::Noted(_) | Usage::Known(_) => false,
+    }
+}
+
+fn linker_for_units(clang: &OsStr) -> Option<PathBuf> {
+    let is_known = cfg!(target_os = "linux");
+    is_known.then(|| cache::next_to(clang, "ld.lld")).flatten()
+}
+
+/// Makes one file of what a program noted in a folder.
+pub fn merge_usage(folder: &Path, output: &Path) -> Result<(), Error> {
+    let name = "llvm-profdata";
+    let mut command = match cache::next_to(&clang(), name) {
+        Some(found) => Command::new(found),
+        None if cfg!(target_os = "macos") => {
+            let mut command = Command::new("xcrun");
+            command.arg(name);
+            command
+        }
+        None => Command::new(name),
+    };
+    let result = command
+        .args(["merge", "-o"])
+        .arg(output)
+        .arg(folder)
+        .output();
+    let problem = match result {
+        Ok(result) if result.status.success() => return Ok(()),
+        Ok(result) => String::from_utf8_lossy(&result.stderr)
+            .trim_end()
+            .to_string(),
+        Err(e) => e.to_string(),
+    };
+    Err(Error::Environment(format!(
+        "`{name}`, which comes with LLVM, could not write `{}`: {problem}",
+        output.display()
+    )))
+}
+
+fn joined(option: &str, path: &Path) -> OsString {
+    let mut argument = OsString::from(option);
+    argument.push(path);
+    argument
+}
+
+/// The object file of each unit. Those that did not change are kept from the last time.
+fn compiled_units(
+    clang: &OsString,
+    units: &[String],
+    options: &[&str],
+    has_debug: bool,
+    temp: &TempDir,
+) -> Result<Vec<PathBuf>, Error> {
+    let mut options = options.to_vec();
+    if has_debug {
+        options.push("-g");
+    }
+    let compile = |index: usize| {
+        let place = match std::env::var_os("AION_CLANG") {
+            None => cache::unit(clang, &units[index], &options),
+            Some(_) => None,
+        };
+        if let Some(place) = place.as_ref().filter(|place| place.is_file()) {
+            cache::touch(place);
+            return Ok(place.clone());
+        }
+        let source = temp.write(&format!("unit{index}.ll"), &units[index])?;
+        let object = temp.path().join(format!("unit{index}.o"));
+        let mut command = Command::new(clang);
+        command
+            .args(&options)
+            .args(["-Wno-override-module", "-c"])
+            .arg(source)
+            .arg("-o")
+            .arg(&object);
+        finish(command, clang, &object)?;
+        if let Some(place) = place {
+            cache::keep(&object, &place);
+        }
+        Ok(object)
+    };
+    let next = AtomicUsize::new(0);
+    let results = Mutex::new(BTreeMap::new());
+    let count = thread::available_parallelism().map_or(1, usize::from);
+    thread::scope(|scope| {
+        for _ in 0..count.min(units.len()) {
+            scope.spawn(|| {
+                loop {
+                    let index = next.fetch_add(1, Ordering::Relaxed);
+                    if index >= units.len() {
+                        break;
+                    }
+                    let result = compile(index);
+                    let mut results = results.lock().unwrap_or_else(PoisonError::into_inner);
+                    results.insert(index, result);
+                }
+            });
+        }
+    });
+    cache::clean();
+    let results = results.into_inner().unwrap_or_else(PoisonError::into_inner);
+    results.into_values().collect()
 }
 
 /// The runtime as an object file, or as the bitcode of LLVM, compiled only the first time.

@@ -2,7 +2,16 @@
 
 ## Unreleased
 
+### Added
+
+- `aion build --small` makes executables that take little room (ADR 0065).
+- `aion profile` runs a program and notes what it does most, and `aion build --release --profile` makes that faster.
+
 ### Changed
+
+- Large programs are compiled in parts at the same time, and the parts that did not change are kept (ADR 0065). With
+  `--release` and `--small`, this needs Linux and `lld`.
+- Strings take 8 bytes less, and often 16 (ADR 0064). A string can have up to 32 GiB.
 
 - Maps are faster, most of all with `--release`: counting a million numbers takes a quarter less time than in 0.9
   (ADR 0062).
