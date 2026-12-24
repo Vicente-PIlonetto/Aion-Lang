@@ -74,6 +74,7 @@ impl<'a> Checker<'a> {
         let (value, zero) = match ty {
             Type::Int(_) => (value, expr(ExprKind::Int(0), ty)),
             Type::Float(_) => (value, expr(ExprKind::Float(0.0), ty)),
+            Type::Decimal => (value, expr(ExprKind::Decimal(0, 0), ty)),
             Type::String => {
                 self.uses_string(span);
                 (value, expr(ExprKind::Str(String::new()), ty))
@@ -107,6 +108,7 @@ impl<'a> Checker<'a> {
             otherwise = self.expect(Some(otherwise), Some(wanted))?;
         } else if self.fits_in(value.ty, otherwise.ty)
             || self.is_high() && is_float(otherwise.ty) && value.ty.is_number()
+            || self.is_high() && otherwise.ty == Type::Decimal && matches!(value.ty, Type::Int(_))
         {
             value = self.expect(Some(value), Some(otherwise.ty))?;
         } else {
@@ -545,6 +547,16 @@ impl<'a> Checker<'a> {
                 let value = super::as_number(values.remove(0), Type::INT);
                 return Some((value.kind, Type::INT));
             }
+            ("round", Type::Decimal) => {
+                let digits = if takes == 2 { values.pop() } else { None };
+                let zero = hir::Expr {
+                    kind: ExprKind::Int(0),
+                    ty: Type::INT,
+                    span,
+                };
+                let digits = self.expect(Some(digits.unwrap_or(zero)), Some(Type::INT))?;
+                values.push(digits);
+            }
             ("round", _) => {
                 let digits = values.split_off(1);
                 let value = super::as_number(values.remove(0), Type::FLOAT);
@@ -559,6 +571,10 @@ impl<'a> Checker<'a> {
             }
             _ => {}
         }
+        let function = match (name, ty) {
+            ("round", Type::Decimal) => "round_decimal",
+            _ => function,
+        };
         let call = self.library_call(function, values, span)?;
         Some((call.kind, call.ty))
     }

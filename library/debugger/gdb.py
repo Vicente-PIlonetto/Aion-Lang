@@ -62,11 +62,27 @@ class Map(Items):
         return "map"
 
 
+class Decimal:
+    def __init__(self, value):
+        self.value = value
+
+    def to_string(self):
+        digits = int(self.value["low"]) | int(self.value["high"]) << 64
+        sign = "-" if digits >> 127 else ""
+        digits = str(2**128 - digits if sign else digits)
+        scale = int(self.value["scale"])
+        digits = digits.rjust(scale + 1, "0")
+        point = len(digits) - scale
+        return sign + digits[:point] + ("." + digits[point:] if scale else "")
+
+
 PRINTERS = {"aion.string": Text, "aion.list": List, "aion.map": Map}
 
 
 def printer_of(value):
     kind = value.type.strip_typedefs()
+    if kind.name == "aion.decimal":
+        return Decimal(value)
     if kind.code != gdb.TYPE_CODE_PTR:
         return None
     printer = PRINTERS.get(kind.target().name)

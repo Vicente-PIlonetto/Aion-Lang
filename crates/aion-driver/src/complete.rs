@@ -293,7 +293,7 @@ impl<'a> Place<'a> {
             | TokenKind::RParen
             | TokenKind::RBracket
             | TokenKind::Int(_)
-            | TokenKind::Float(_)
+            | TokenKind::Float(..)
             | TokenKind::Str(_)
             | TokenKind::Bytes(_)
             | TokenKind::StrEnd(_)

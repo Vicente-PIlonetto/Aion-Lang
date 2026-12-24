@@ -1,5 +1,6 @@
 levelDefine: medium
 
+import std.math
 import std.string
 
 // The functions that high-level files have without an import, as in Python. The compiler checks
@@ -113,6 +114,8 @@ public fn float round_to(x: float, digits: int) {
     if !(scaled > -4503599627370496.0 && scaled < 4503599627370496.0) { return x }
     return float(round(scaled)) / scale
 }
+
+public fn decimal round_decimal(x: decimal, digits: int) { return math.round_to(x, digits) }
 
 public fn int ord(text: string) throws {
     if len(text) != 1 { throw "`ord` needs exactly one character" }

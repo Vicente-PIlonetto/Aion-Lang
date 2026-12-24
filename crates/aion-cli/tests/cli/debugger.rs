@@ -95,6 +95,7 @@ fn work(items: list[string], count: int) -> int:
     points = [p, Point(x: 7, y: 8.0)]
     grid = [[1, 2], [3]]
     ok = true
+    price: decimal = -0.050
     text = \"\"
     if count > 1:
         late = \"é\"
@@ -108,7 +109,7 @@ total = 5
 println(work([\"a\", \"bcd\"], total))
 ";
     let commands = "\
-break main.aion:35
+break main.aion:36
 run
 info locals
 info args
@@ -124,6 +125,7 @@ print *node.next
             "items = {\"a\", \"bcd\"}",
             "text = \"\"",
             "ok = true",
+            "price = -0.050",
             "grid = {{1, 2}, {3}}",
             "points = {{x = 1, y = 2.5}, {x = 7, y = 8}}",
             "shape = {variant = Box, radius = 0, width = 3, height = 4}",

@@ -31,9 +31,12 @@ impl Checker<'_> {
     /// Whether a copy of the bytes of a value is a copy of the value.
     fn is_plain(&self, ty: Type) -> bool {
         match ty {
-            Type::Int(_) | Type::Float(_) | Type::Bool | Type::Pointer(_) | Type::Function(_) => {
-                true
-            }
+            Type::Int(_)
+            | Type::Float(_)
+            | Type::Decimal
+            | Type::Bool
+            | Type::Pointer(_)
+            | Type::Function(_) => true,
             Type::Struct(id) => {
                 let found = &self.structs[id.0];
                 // A field without a type has an error of its own.

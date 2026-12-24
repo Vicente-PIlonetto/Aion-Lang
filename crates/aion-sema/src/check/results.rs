@@ -26,6 +26,8 @@ pub(super) struct Body<'a> {
     /// Set for a version of a function that leaves out types of parameters: that
     /// function and the number of the version.
     pub version: Option<(GenericId, usize)>,
+    /// Whether a version was asked for by code that can use all fields of the types it gave.
+    pub shares_fields: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -235,9 +237,11 @@ impl Checker<'_> {
         let types = types.chain(std::iter::repeat(None));
         let names = body.function.types.iter().map(|name| name.text.as_str());
         self.type_arguments = names.zip(types).collect();
+        self.shares_fields = body.shares_fields;
         let hidden = self.empty_lists.hidden.len();
         let function = self.function(body, id, &signature);
         self.type_arguments.clear();
+        self.shares_fields = false;
         if id.is_none() && !body.function.types.is_empty() {
             // The versions know the types that nothing tells here.
             self.diagnostics

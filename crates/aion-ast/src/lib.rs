@@ -631,7 +631,9 @@ pub enum ExprKind {
     /// The magnitude as written. A minus sign is a separate `Unary` node, so
     /// range checking happens during semantic analysis.
     Int(u128),
-    Float(f64),
+    /// Also with its exact digits and how many of them come after the point, unless there are more
+    /// than a `decimal` holds.
+    Float(f64, Option<(u128, u32)>),
     Bool(bool),
     /// The pointer to nothing.
     Null,

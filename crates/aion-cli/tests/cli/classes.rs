@@ -1175,8 +1175,8 @@ fn mistakes_with_the_members_of_classes_are_explained() {
             "`init` cannot be called on an object",
         ),
         (
-            "class C:\n    x: int\n    fn init(self, x: int): self.x = x\nC(x: 1)\n",
-            "write `C(x)`",
+            "class C:\n    x: int\n    fn init(self, x: int): self.x = x\nC(y: 1)\n",
+            "`C` has no parameter `y`",
         ),
         (
             "class C:\n    x: int\n    fn init(self, x: int): self.x = x\nC()\nC(1, 2)\n",

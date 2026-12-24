@@ -522,10 +522,10 @@ impl<'a> Lexer<'a> {
             return self.integer(start, &digits, 10);
         }
         match digits.parse::<f64>() {
-            Ok(value) if value.is_finite() => TokenKind::Float(value),
+            Ok(value) if value.is_finite() => TokenKind::Float(value, exact_digits(&digits)),
             _ => {
                 self.error(start, "floating-point literal is too large");
-                TokenKind::Float(0.0)
+                TokenKind::Float(0.0, None)
             }
         }
     }
@@ -736,4 +736,31 @@ fn is_decimal_part(c: char) -> bool {
 
 fn is_word_part(c: char) -> bool {
     c == '_' || c.is_alphanumeric()
+}
+
+/// The digits of a number such as `1.50e3`, as a whole number, and how many of them come after
+/// the point. `None` if a `decimal` cannot hold them all.
+fn exact_digits(text: &str) -> Option<(u128, u32)> {
+    let (digits, exponent) = match text.split_once(['e', 'E']) {
+        Some((digits, exponent)) => (digits, exponent.parse::<i64>().ok()?),
+        None => (text, 0),
+    };
+    let after = digits.split_once('.').map_or(0, |(_, after)| after.len());
+    let digits = digits.replace('.', "");
+    let mut digits = digits.trim_start_matches('0');
+    let mut scale = i64::try_from(after).ok()?.checked_sub(exponent)?;
+    if digits.is_empty() {
+        return Some((0, u32::try_from(scale.clamp(0, 38)).ok()?));
+    }
+    // Zeros at the end can go if there is no room for them.
+    while digits.len() > 38 || scale > 38 {
+        digits = digits.strip_suffix('0')?;
+        scale -= 1;
+    }
+    let zeros = u32::try_from((-scale).max(0)).ok()?;
+    if digits.len() + zeros as usize > 38 {
+        return None;
+    }
+    let number = digits.parse::<u128>().ok()? * 10u128.pow(zeros);
+    Some((number, u32::try_from(scale.max(0)).ok()?))
 }

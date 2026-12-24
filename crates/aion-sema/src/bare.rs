@@ -83,6 +83,13 @@ impl Finder<'_> {
             Type::Sync(_) => self.report(span, "threads", "call the function without `async`"),
             Type::Any => self.report(span, "values of type `any`", "write the type"),
             Type::Error => self.report(span, "errors", "return a number that says what happened"),
+            Type::Decimal => {
+                self.report(
+                    span,
+                    "values of type `decimal`",
+                    "use integers, as in cents",
+                );
+            }
             Type::Float(_) => {
                 let message =
                     "numbers with a fraction are not available without an operating system";

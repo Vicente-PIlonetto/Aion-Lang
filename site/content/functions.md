@@ -338,6 +338,76 @@ Hi, Bia!
 
 A default is a number, `true`, `false` or a string. The parameters with one come last.
 
+## Arguments with names
+
+An argument can have the name of its parameter. This tells what a value is for, and reaches a parameter without the ones before it:
+
+<!-- high -->
+
+```aion
+fn greet(name: string, greeting: string = "Hello", loud: bool = false):
+    end = "!" if loud else "."
+    println("{greeting}, {name}{end}")
+
+greet("Ana", loud: true)
+greet(name: "Bia", greeting: "Hi")
+```
+
+```output
+Hello, Ana!
+Hi, Bia.
+```
+
+<!-- medium -->
+
+```aion
+levelDefine: medium
+
+import std.string
+
+fn main() {
+    greet("Ana", loud: true)
+    greet(name: "Bia", greeting: "Hi")
+}
+
+fn greet(name: string, greeting: string = "Hello", loud: bool = false) {
+    let end = "!" if loud else "."
+    println("{greeting}, {name}{end}")
+}
+```
+
+```output
+Hello, Ana!
+Hi, Bia.
+```
+
+<!-- low -->
+
+```aion
+levelDefine: low
+
+import std.string
+
+fn main() {
+    greet("Ana", loud: true)
+    greet(name: "Bia", greeting: "Hi")
+}
+
+fn greet(name: string, greeting: string = "Hello", loud: bool = false) {
+    let end: string = "!" if loud else "."
+    println("{greeting}, {name}{end}")
+}
+```
+
+```output
+Hello, Ana!
+Hi, Bia.
+```
+
+<!-- all -->
+
+Names work for functions, methods and the `init` of a class. They come after the arguments without one, and in the order of the parameters, since arguments run in the order in which they are written.
+
 <!-- high -->
 
 ## Parameters without a type

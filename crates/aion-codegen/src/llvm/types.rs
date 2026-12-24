@@ -107,7 +107,11 @@ pub(super) fn global_name(program: &Program, index: usize) -> String {
 /// Whether a value is written out in full, so that the executable can hold it.
 pub(super) fn is_fixed(program: &Program, value: &Expr) -> bool {
     let is_whole = match &value.kind {
-        ExprKind::Int(_) | ExprKind::Float(_) | ExprKind::Bool(_) | ExprKind::Str(_) => true,
+        ExprKind::Int(_)
+        | ExprKind::Float(_)
+        | ExprKind::Decimal(..)
+        | ExprKind::Bool(_)
+        | ExprKind::Str(_) => true,
         // An object is a list of its fields, but it is shared and can change.
         ExprKind::List(values) => {
             // The runtime keeps something before those that can lead back to themselves.
@@ -150,6 +154,7 @@ pub(super) fn known_value(module: &mut Module, value: &Expr) -> String {
     match &value.kind {
         ExprKind::Int(number) => int_constant(*number, value.ty),
         ExprKind::Float(number) => float_constant(*number),
+        ExprKind::Decimal(digits, scale) => decimal_constant(*digits, *scale),
         ExprKind::Bool(value) => value.to_string(),
         ExprKind::Str(text) => module.string(text),
         ExprKind::List(values) if values.is_empty() => "@aion_rt_empty_list".to_string(),
@@ -218,7 +223,8 @@ pub(super) fn needs_runtime(program: &Program, ty: Type) -> bool {
         | Type::Interface(_)
         | Type::Class(_)
         | Type::Optional(_)
-        | Type::Float(_) => true,
+        | Type::Float(_)
+        | Type::Decimal => true,
         Type::Struct(id) => {
             let fields = &program.structs[id.0].fields;
             fields.iter().any(|ty| needs_runtime(program, *ty))
@@ -263,6 +269,12 @@ pub(super) fn size_of(ty: Type) -> String {
     format!("ptrtoint (ptr getelementptr ({ty}, ptr null, i32 1) to i64)")
 }
 
+/// The parts of a `decimal`, as in `AionDecimal` of the runtime.
+pub(super) fn decimal_constant(digits: i128, scale: u32) -> String {
+    let (low, high) = (digits as u64, (digits >> 64) as u64);
+    format!("{{ i64 {low}, i64 {high}, i64 {scale} }}")
+}
+
 pub(super) fn llvm_type(ty: Type) -> Cow<'static, str> {
     Cow::Borrowed(match ty {
         Type::Int(IntType { bits: 8, .. }) => "i8",
@@ -272,6 +284,7 @@ pub(super) fn llvm_type(ty: Type) -> Cow<'static, str> {
         Type::Int(_) => "i64",
         Type::Float(32) => "float",
         Type::Float(_) => "double",
+        Type::Decimal => "%aion.decimal",
         Type::Bool => "i1",
         // An object of the runtime.
         Type::String

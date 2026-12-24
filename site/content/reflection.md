@@ -357,3 +357,95 @@ inside: total
 ## Only for reading
 
 `field` stands for a field and is not a value itself. It cannot be kept in a list, and giving `field.value` another value is an error. To change a field, write its name.
+
+## A struct from its fields
+
+`build` goes the other way: it makes a struct from something that knows a value for each name. For every field it calls the method with the name of its type, which is `int`, `float`, `decimal`, `bool` or `string`, and gives it the name of the field:
+
+<!-- high -->
+
+```aion
+class Settings:
+    values: map[string, string]
+
+    fn init(self, values: map[string, string]):
+        self.values = values
+    fn string(self, name: string) -> string: return self.values[name]
+    fn int(self, name: string) -> int: return int(self.values[name])
+
+struct Server:
+    host: string
+    port: int
+
+settings = Settings({"host": "localhost", "port": "8080"})
+server = build[Server](settings)
+println(server)
+```
+
+```output
+Server(host: "localhost", port: 8080)
+```
+
+<!-- medium -->
+
+```aion
+levelDefine: medium
+import std.string
+
+struct Settings {
+    values: map[string, string]
+
+    fn string string(self, name: string) { return self.values[name] }
+    fn int int(self, name: string) throws { return int(self.values[name]) }
+}
+
+struct Server {
+    host: string
+    port: int
+}
+
+fn main() throws {
+    let settings = Settings(values: {"host": "localhost", "port": "8080"})
+    let server = build[Server](settings)
+    println(server)
+}
+```
+
+```output
+Server(host: "localhost", port: 8080)
+```
+
+<!-- low -->
+
+```aion
+levelDefine: low
+import std.string
+
+struct Settings {
+    values: map[string, string]
+
+    fn string string(self, name: string) { return self.values[name]; }
+    fn i64 int(self, name: string) throws { return self.values[name].parse::<i64>(); }
+}
+
+struct Server {
+    host: string
+    port: u16
+}
+
+fn main() throws {
+    let settings: Settings = Settings(values: {"host": "localhost", "port": "8080"});
+    let server: Server = build::<Server>(settings);
+    println(server);
+}
+```
+
+```output
+Server(host: "localhost", port: 8080)
+```
+
+<!-- all -->
+
+`int` also fills the fields of other sizes, and the program stops if a number does not fit. Fields of other types cannot be filled this way.
+
+A file can only build a struct whose fields it can use. A function that takes a type, such as `read[T]`, can also build a struct with private fields if the file that declares it gave it that type.

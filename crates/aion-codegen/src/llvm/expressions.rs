@@ -24,6 +24,7 @@ impl Body<'_, '_> {
         Some(match &expr.kind {
             ExprKind::Int(value) => int_constant(*value, expr.ty),
             ExprKind::Float(value) => float_constant(*value),
+            ExprKind::Decimal(digits, scale) => decimal_constant(*digits, *scale),
             ExprKind::Bool(value) => value.to_string(),
             ExprKind::Str(text) => self.module.string(text),
             ExprKind::Local(_) => unreachable!("a variable is a part of itself"),
@@ -303,6 +304,10 @@ impl Body<'_, '_> {
                 let value = self.value(operand);
                 match expr.ty {
                     Type::Int(int) => self.checked("sub", int, "0", &value, expr.span),
+                    Type::Decimal => {
+                        let zero = decimal_constant(0, 0);
+                        self.decimal_arith(ArithOp::Sub, &zero, &value, expr.span)
+                    }
                     ty => self.assign(&format!("fneg {} {value}", llvm_type(ty))),
                 }
             }
@@ -326,6 +331,7 @@ impl Body<'_, '_> {
                 let rhs = self.value(rhs);
                 match expr.ty {
                     Type::Int(int) => self.int_arith(*op, int, &lhs, &rhs, expr.span),
+                    Type::Decimal => self.decimal_arith(*op, &lhs, &rhs, expr.span),
                     ty => {
                         let llvm = llvm_type(ty);
                         let instruction = match op {
@@ -797,6 +803,7 @@ impl Body<'_, '_> {
             }
             Type::Float(32) => ("f32", format!("float {value}")),
             Type::Float(_) => ("float", format!("double {value}")),
+            Type::Decimal => ("decimal", self.decimal_parts(value)),
             Type::Bool => {
                 let wide = self.assign(&format!("zext i1 {value} to i32"));
                 ("bool", format!("i32 {wide}"))
@@ -1010,6 +1017,16 @@ impl Body<'_, '_> {
             CompareOp::Gt => "gt",
             CompareOp::Ge => "ge",
         };
+        if ty == Type::Decimal {
+            let (left, right) = (self.decimal_parts(lhs), self.decimal_parts(rhs));
+            self.module.intrinsics.insert(
+                "declare i32 @aion_rt_decimal_compare(i64, i64, i64, i64, i64, i64)\n".to_string(),
+            );
+            let order = self.assign(&format!(
+                "call i32 @aion_rt_decimal_compare({left}, {right})"
+            ));
+            return self.compare(op, Type::signed(32), &order, "0");
+        }
         let is_equality = matches!(op, CompareOp::Eq | CompareOp::Ne);
         let (instruction, prefix) = match ty {
             // Every comparison with NaN is false, except `!=`.
@@ -1029,6 +1046,7 @@ pub(super) fn is_still(expr: &Expr) -> bool {
     match &expr.kind {
         ExprKind::Int(_)
         | ExprKind::Float(_)
+        | ExprKind::Decimal(..)
         | ExprKind::Bool(_)
         | ExprKind::Str(_)
         | ExprKind::Null

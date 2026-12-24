@@ -700,6 +700,7 @@ impl<'a> Checker<'a> {
             | Type::Class(_) => true,
             Type::Struct(id) => self.structs[id.0].variants.is_some(),
             Type::Float(_)
+            | Type::Decimal
             | Type::Optional(_)
             | Type::List(_)
             | Type::Map(_)

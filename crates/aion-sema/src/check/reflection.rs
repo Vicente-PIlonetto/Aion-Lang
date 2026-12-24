@@ -4,6 +4,9 @@ use super::*;
 
 pub(super) const TYPE_NAME: &str = "type_name";
 pub(super) const FIELDS: &str = "fields";
+pub(super) const BUILD: &str = "build";
+/// The variable that keeps what `build` reads from. No program can have a name with a space.
+const SOURCE: &str = " source";
 pub(super) const FIELD_NAME: &str = "name";
 pub(super) const FIELD_VALUE: &str = "value";
 
@@ -80,6 +83,155 @@ impl<'a> Checker<'a> {
         };
         let statements = vec![hir::Stmt::Expr(value)];
         Some((hir::ExprKind::Do(statements, Box::new(name)), Type::String))
+    }
+
+    /// Whether the code here can use all fields of a struct, and other files cannot. A function
+    /// that gets such a type from here can then make values of it with `build`.
+    pub(super) fn shares_hidden(&self, ty: Type) -> bool {
+        let Type::Struct(id) = ty else { return false };
+        let mut hidden = self.structs[id.0].fields.iter();
+        let has_hidden = hidden.any(|field| !matches!(field.access, ast::Access::Public));
+        has_hidden && self.can_build(id)
+    }
+
+    fn can_build(&self, id: StructId) -> bool {
+        let ty = self.struct_type(id);
+        let mut given = self.type_arguments.iter();
+        let is_shared = self.shares_fields && given.any(|(_, given)| *given == Some(ty));
+        let mut fields = self.structs[id.0].fields.iter();
+        is_shared || fields.all(|field| self.can_use(field.access, field.owner))
+    }
+
+    /// Checks `build[User](source)`, which makes a struct with what the methods of `source`
+    /// give for the name of each field. The method has the name of the type.
+    pub(super) fn build(
+        &mut self,
+        ty: &ast::TypeRef,
+        args: &[ast::Arg],
+        span: Span,
+    ) -> Option<(hir::ExprKind, Type)> {
+        let made = self.value_type(ty);
+        let source = self.arguments(args, &[]).into_iter().next().flatten();
+        self.expect_args(BUILD, 1, args.len(), span)?;
+        let (made, source) = (made?, source?);
+        let shown = self.show(made);
+        let id = match made {
+            Type::Struct(id) => Some(id),
+            _ => None,
+        };
+        let id = id.filter(|id| {
+            let found = &self.structs[id.0];
+            found.variants.is_none() && !found.is_tuple()
+        });
+        let Some(id) = id else {
+            let message = format!("`{BUILD}` makes structs, not `{shown}`");
+            self.error(ty.name.span, message);
+            return None;
+        };
+        if !self.can_build(id) {
+            let mut fields = self.structs[id.0].fields.iter();
+            let hidden = fields.find(|field| !self.can_use(field.access, field.owner));
+            let name = hidden.map(|field| field.name.text.clone())?;
+            self.diagnostics.push(
+                Diagnostic::error(
+                    ty.name.span,
+                    format!("field `{name}` of `{shown}` is private"),
+                )
+                .with_help("only the file that declares it can make one, or let others do it"),
+            );
+            return None;
+        }
+        let local = self.hidden(source.ty);
+        let from = source.span;
+        let binding = Binding {
+            kind: LocalKind::Loop,
+            local: Some((local, source.ty)),
+            defined: None,
+        };
+        let outer = self.scope.insert(SOURCE, binding);
+        let fields: Vec<_> = self.structs[id.0]
+            .fields
+            .iter()
+            .map(|field| (field.name.text.clone(), field.ty))
+            .collect();
+        let mut values = Vec::new();
+        let mut is_valid = true;
+        for (index, (name, ty)) in fields.into_iter().enumerate() {
+            let value = ty.and_then(|ty| self.read_field(&name, ty, from, span));
+            is_valid &= value.is_some();
+            values.extend(value.map(|value| (index, value)));
+        }
+        self.scope.remove(SOURCE);
+        if let Some(outer) = outer {
+            self.scope.insert(SOURCE, outer);
+        }
+        if !is_valid {
+            return None;
+        }
+        let keep = hir::Stmt::Store {
+            local,
+            path: Vec::new(),
+            value: source,
+        };
+        let whole = hir::Expr {
+            kind: hir::ExprKind::Struct(values),
+            ty: made,
+            span,
+        };
+        Some((hir::ExprKind::Do(vec![keep], Box::new(whole)), made))
+    }
+
+    /// The value for a field, from the method with the name of its type.
+    fn read_field(&mut self, name: &str, ty: Type, from: Span, span: Span) -> Option<hir::Expr> {
+        let method = match ty {
+            Type::Int(_) => "int",
+            Type::Float(_) => "float",
+            Type::Decimal => "decimal",
+            Type::Bool => "bool",
+            Type::String => "string",
+            _ => {
+                let shown = self.show(ty);
+                let message = format!("`{BUILD}` cannot read a `{shown}`");
+                let help = format!("field `{name}` can be a number, a `bool` or a string");
+                self.diagnostics
+                    .push(Diagnostic::error(span, message).with_help(help));
+                return None;
+            }
+        };
+        let base = ast::Expr {
+            kind: ast::ExprKind::Name(SOURCE.to_string()),
+            span: from,
+        };
+        let callee = ast::Name {
+            text: method.to_string(),
+            span,
+        };
+        let arg = ast::Arg {
+            name: None,
+            value: ast::Expr {
+                kind: ast::ExprKind::Str(name.to_string()),
+                span,
+            },
+        };
+        let errors = self.diagnostics.len();
+        let called = self.method(&base, &callee, &[arg], span, Some(ty));
+        for error in &mut self.diagnostics[errors..] {
+            error.help = Some(format!("it is needed for the field `{name}`"));
+        }
+        let (kind, found) = called?;
+        let value = hir::Expr {
+            kind,
+            ty: found,
+            span,
+        };
+        if matches!(
+            (found, ty),
+            (Type::Int(_), Type::Int(_)) | (Type::Float(_), Type::Float(_))
+        ) {
+            // It panics if the number does not fit.
+            return Some(super::as_number(value, ty));
+        }
+        self.expect(Some(value), Some(ty))
     }
 
     /// The arguments of `fields(...)`, unless the program has a `fields` of its own.

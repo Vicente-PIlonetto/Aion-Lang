@@ -93,8 +93,8 @@ stop the program with a location too, instead of giving a wrong result.
 
 | | Supported | Not yet |
 | --- | --- | --- |
-| **Functions** | Parameters, results, recursion | Closures, functions as values |
-| **Types** | `int`, `i8` to `u128`, `float`, `f32`, `bool`, `string`, structs, enums, classes, interfaces, tuples, lists, maps, generics, `any` | |
+| **Functions** | Parameters with defaults and names, results, recursion | Closures, functions as values |
+| **Types** | `int`, `i8` to `u128`, `float`, `f32`, `decimal`, `bool`, `string`, structs, enums, classes, interfaces, tuples, lists, maps, generics, `any` | |
 | **Operators** | `+ - * / %`, comparisons, `&& \|\| !`, joining and interpolating strings, slices of lists, `==` on any type | |
 | **Statements** | `let`, `var`, assignment, `return`, `if`, `while`, `loop`, `for` over ranges, lists and maps, `match`, `try` with types of errors and `finally` | |
 | **Modules** | One per file, `import`, `public` functions and types, packages from folders and Git | A registry of packages |

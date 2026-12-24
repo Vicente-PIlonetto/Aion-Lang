@@ -258,3 +258,66 @@ fn defaults_that_need_themselves_are_errors() {
         assert!(found.starts_with(expected), "{name}: {found}");
     }
 }
+
+#[test]
+fn arguments_can_have_names() {
+    let program = r#"
+fn string show(name: string, size: int = 1, color: string = "red", bold: bool = false) {
+    return "{name} {size} {color} {bold}";
+}
+fn string pair[T](first: T, second: T, note: string = "none") { return "{first} {second} {note}"; }
+struct Point {
+    x: int, y: int,
+    fn int moved(self, by: int = 1, times: int = 1) { return self.x + by * times; }
+}
+class Account {
+    owner: string; balance: int;
+    fn init(self, owner: string, balance: int = 5, extra: int = 0) {
+        self.owner = owner;
+        self.balance = balance + extra;
+    }
+    fn int after(self, add: int = 0, take: int = 0) { return self.balance + add - take; }
+}
+class Box[T] {
+    item: T; note: string;
+    fn init(self, item: T, count: int = 1, note: string = "-") {
+        self.item = item;
+        self.note = "{note}{count}";
+    }
+}
+interface Speaks { fn string say(self, text: string, loud: bool); }
+class Dog(Speaks) {
+    fn string say(self, text: string, loud: bool) { return "{text} {loud}"; }
+}
+fn string ask(who: Speaks) { return who.say("woof", loud: true); }
+fn int said(n: int) { print("{n} "); return n; }
+fn main() throws {
+    println(show("a", bold: true));
+    println(show(name: "b", color: "blue"));
+    println(show("c", 2, "green", bold: true));
+    println(pair(1, second: 2));
+    println(pair(first: "x", second: "y", note: "z"));
+    let point = Point(x: 1, y: 2);
+    println(point.moved(times: 3));
+    let account = Account("Ana", extra: 2);
+    println("{account.owner} {account.balance} {account.after(take: 3)}");
+    let box = Box(true, note: "n");
+    println("{box.item} {box.note}");
+    println(ask(Dog()));
+    println(point.moved(by: said(2), times: said(4)));
+    println(await async show("d", bold: true));
+}
+"#;
+    let expected = "a 1 red true\nb 1 blue false\nc 2 green true\n1 2 none\nx y z\n4\n\
+                    Ana 7 4\ntrue n1\nwoof true\n2 4 9\nd 1 red true\n";
+    assert_eq!(output_of_program("named_arguments", program), expected);
+    let high = "levelDefine: high
+import std.time
+fn area(width, height = 2, unit: string = 'm'): return str(width * height) + unit
+println(area(3, unit: 'cm'), area(width: 1.5, height: 2.0))
+if area(1, unit: 'x') == '2x': println(time.date(2026, 12, 25, minute: 30))
+";
+    let out = output_of_program("named_arguments_high", high);
+    assert!(out.starts_with("6cm 3.0m\n"), "{out}");
+    assert!(out.contains("minute: 30"), "{out}");
+}

@@ -239,6 +239,7 @@ impl<'a> Checker<'a> {
                 position,
                 function,
                 version: None,
+                shares_fields: false,
             };
             // The compiler itself defines those of `std.memory`.
             let item = if module.name == "std.memory" && !function.types.is_empty() {
@@ -992,6 +993,7 @@ impl<'a> Checker<'a> {
             Type::Float(32) => "f32".to_string(),
             Type::Float(_) if self.is_low() => "f64".to_string(),
             Type::Float(_) => "float".to_string(),
+            Type::Decimal => "decimal".to_string(),
             Type::Bool => "bool".to_string(),
             Type::String => "string".to_string(),
             Type::Error => "error".to_string(),
@@ -1060,7 +1062,7 @@ impl<'a> Checker<'a> {
 pub(super) fn is_literal(value: &ast::Expr) -> bool {
     match &value.kind {
         ast::ExprKind::Int(_)
-        | ast::ExprKind::Float(_)
+        | ast::ExprKind::Float(..)
         | ast::ExprKind::Bool(_)
         | ast::ExprKind::Null
         | ast::ExprKind::Str(_)
@@ -1070,7 +1072,7 @@ pub(super) fn is_literal(value: &ast::Expr) -> bool {
             operand,
         } => matches!(
             operand.kind,
-            ast::ExprKind::Int(_) | ast::ExprKind::Float(_)
+            ast::ExprKind::Int(_) | ast::ExprKind::Float(..)
         ),
         _ => false,
     }

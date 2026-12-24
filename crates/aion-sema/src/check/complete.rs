@@ -9,7 +9,7 @@ use super::constants::Constant;
 use super::items::{Item, Signature};
 use super::lists::parts;
 use super::objects::{INIT, OwnerKey};
-use super::reflection::{FIELD_NAME, FIELD_VALUE, FIELDS, TYPE_NAME};
+use super::reflection::{BUILD, FIELD_NAME, FIELD_VALUE, FIELDS, TYPE_NAME};
 use super::templates::{Declaration, TemplateId};
 use super::threads::SYNC_METHODS;
 use super::{Checker, LEN, LocalKind, Module, PRINT, PRINTLN, SELF};
@@ -85,6 +85,7 @@ pub(super) const KNOWN_FUNCTIONS: &[(&str, &str)] = &[
     (LEN, "How many elements a list has"),
     (TYPE_NAME, "The name of the type of a value"),
     (FIELDS, FIELDS_DETAIL),
+    (BUILD, "Makes a struct, reading each field by its name"),
 ];
 
 /// The types that a program creates values of by their name.
@@ -159,7 +160,11 @@ impl<'a> Checker<'a> {
             }
         }
         if !self.is_low() {
-            for name in NUMBERS.iter().chain(SHORT_NUMBERS).chain(&["string"]) {
+            for name in NUMBERS
+                .iter()
+                .chain(SHORT_NUMBERS)
+                .chain(&["decimal", "string"])
+            {
                 let detail = format!("Converts to `{name}`");
                 found.push(Completion::new(*name, "type", detail).called(true));
             }
@@ -182,7 +187,7 @@ impl<'a> Checker<'a> {
         for name in NUMBERS.iter().chain(short) {
             found.push(Completion::new(*name, "type", ""));
         }
-        for name in ["bool", "string", "void", "any", "list", "map"] {
+        for name in ["decimal", "bool", "string", "void", "any", "list", "map"] {
             found.push(Completion::new(name, "type", ""));
         }
         for name in ["Task", "Shared", "Channel"] {
@@ -629,7 +634,7 @@ impl<'a> Checker<'a> {
 pub(super) fn show_literal(value: &ast::Expr) -> String {
     match &value.kind {
         ast::ExprKind::Int(value) => value.to_string(),
-        ast::ExprKind::Float(value) => format!("{value:?}"),
+        ast::ExprKind::Float(value, _) => format!("{value:?}"),
         ast::ExprKind::Bool(value) => value.to_string(),
         ast::ExprKind::Str(value) => format!("{value:?}"),
         ast::ExprKind::Unary { operand, .. } => format!("-{}", show_literal(operand)),

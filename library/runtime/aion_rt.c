@@ -2468,6 +2468,605 @@ float aion_rt_f32_from_string(AionString *string, const char *type, int64_t type
     return (float)parse_float(string, 1, type, type_length);
 }
 
+/* A `decimal`: `coefficient / 10^scale`, with at most 38 digits and a scale from 0 to 38. The
+ * coefficient is a signed number of 128 bits. The compiler knows this layout, and gives the parts
+ * one by one. */
+typedef struct {
+    uint64_t low, high;
+    int64_t scale;
+} AionDecimal;
+
+enum { DECIMAL_DIGITS = 38, DECIMAL_TEXT_SIZE = 48 };
+
+/* What the functions that make a `decimal` return. */
+enum { DECIMAL_OK, DECIMAL_OVERFLOW, DECIMAL_BY_ZERO };
+
+/* A whole number of 448 bits, the lowest part first. That is enough for the largest one, a
+ * coefficient times 10^77 in a division. */
+enum { BIG_PARTS = 14 };
+typedef struct {
+    uint32_t parts[BIG_PARTS];
+} Big;
+
+static Big big_of(Wide value) {
+    Big big = {{0}};
+    for (int i = 0; i < 4; i++) {
+        big.parts[i] = (uint32_t)(value >> 32 * i);
+    }
+    return big;
+}
+
+static Wide wide_of_big(const Big *big) {
+    Wide value = 0;
+    for (int i = 3; i >= 0; i--) {
+        value = value << 32 | big->parts[i];
+    }
+    return value;
+}
+
+/* How many parts matter. */
+static int big_length(const Big *big) {
+    int length = BIG_PARTS;
+    while (length > 0 && big->parts[length - 1] == 0) {
+        length--;
+    }
+    return length;
+}
+
+static int big_compare(const Big *left, const Big *right) {
+    for (int i = BIG_PARTS - 1; i >= 0; i--) {
+        if (left->parts[i] != right->parts[i]) {
+            return left->parts[i] < right->parts[i] ? -1 : 1;
+        }
+    }
+    return 0;
+}
+
+static void big_multiply(Big *big, uint32_t factor, uint32_t plus) {
+    uint64_t carry = plus;
+    for (int i = 0; i < BIG_PARTS; i++) {
+        carry += (uint64_t)big->parts[i] * factor;
+        big->parts[i] = (uint32_t)carry;
+        carry >>= 32;
+    }
+}
+
+static void big_shift(Big *big, int64_t places) {
+    for (; places >= 9; places -= 9) {
+        big_multiply(big, 1000000000, 0);
+    }
+    for (; places > 0; places--) {
+        big_multiply(big, 10, 0);
+    }
+}
+
+/* Returns the rest. */
+static uint32_t big_divide_small(Big *big, uint32_t divisor) {
+    uint64_t rest = 0;
+    for (int i = BIG_PARTS - 1; i >= 0; i--) {
+        rest = rest << 32 | big->parts[i];
+        big->parts[i] = (uint32_t)(rest / divisor);
+        rest %= divisor;
+    }
+    return (uint32_t)rest;
+}
+
+static void big_add(Big *big, const Big *other) {
+    uint64_t carry = 0;
+    for (int i = 0; i < BIG_PARTS; i++) {
+        carry += (uint64_t)big->parts[i] + other->parts[i];
+        big->parts[i] = (uint32_t)carry;
+        carry >>= 32;
+    }
+}
+
+/* `other` is not larger. */
+static void big_subtract(Big *big, const Big *other) {
+    int64_t borrow = 0;
+    for (int i = 0; i < BIG_PARTS; i++) {
+        borrow += (int64_t)big->parts[i] - other->parts[i];
+        big->parts[i] = (uint32_t)borrow;
+        borrow >>= 32;
+    }
+}
+
+/* Leaves the rest in `left` and returns the quotient. `right` is not zero. */
+static Big big_divide(Big *left, const Big *right) {
+    Big quotient = {{0}};
+    int count = big_length(right);
+    if (count == 1) {
+        quotient = *left;
+        *left = big_of(big_divide_small(&quotient, right->parts[0]));
+        return quotient;
+    }
+    /* Division by hand, with parts as digits. The first digit of the divisor is made large, so
+     * that guesses are at most two too high. */
+    int shift = __builtin_clz(right->parts[count - 1]);
+    uint32_t divisor[BIG_PARTS], rest[BIG_PARTS + 1];
+    for (int i = 0; i < count; i++) {
+        uint64_t below = i > 0 ? right->parts[i - 1] : 0;
+        divisor[i] = (uint32_t)(((uint64_t)right->parts[i] << 32 | below) << shift >> 32);
+    }
+    for (int i = 0; i <= BIG_PARTS; i++) {
+        uint64_t above = i < BIG_PARTS ? left->parts[i] : 0;
+        uint64_t below = i > 0 ? left->parts[i - 1] : 0;
+        rest[i] = (uint32_t)((above << 32 | below) << shift >> 32);
+    }
+    uint64_t first = divisor[count - 1], second = divisor[count - 2];
+    for (int at = BIG_PARTS - count; at >= 0; at--) {
+        uint64_t start = (uint64_t)rest[at + count] << 32 | rest[at + count - 1];
+        uint64_t guess = start / first, over = start % first;
+        while (guess >> 32 != 0 || guess * second > (over << 32 | rest[at + count - 2])) {
+            guess--;
+            over += first;
+            if (over >> 32 != 0) {
+                break;
+            }
+        }
+        int64_t borrow = 0;
+        uint64_t carry = 0;
+        for (int i = 0; i < count; i++) {
+            carry += guess * divisor[i];
+            borrow += (int64_t)rest[at + i] - (int64_t)(uint32_t)carry;
+            rest[at + i] = (uint32_t)borrow;
+            borrow >>= 32;
+            carry >>= 32;
+        }
+        borrow += (int64_t)rest[at + count] - (int64_t)carry;
+        rest[at + count] = (uint32_t)borrow;
+        if (borrow < 0) {
+            guess--;
+            carry = 0;
+            for (int i = 0; i < count; i++) {
+                carry += (uint64_t)rest[at + i] + divisor[i];
+                rest[at + i] = (uint32_t)carry;
+                carry >>= 32;
+            }
+            rest[at + count] += (uint32_t)carry;
+        }
+        quotient.parts[at] = (uint32_t)guess;
+    }
+    for (int i = 0; i < BIG_PARTS; i++) {
+        uint64_t both = (uint64_t)rest[i + 1] << 32 | rest[i];
+        left->parts[i] = (uint32_t)(both >> shift);
+    }
+    return quotient;
+}
+
+/* 10^38, the first number with too many digits. */
+static Wide decimal_limit(void) {
+    return (Wide)10000000000000000000u * 10000000000000000000u;
+}
+
+static int32_t put_decimal(AionDecimal *out, Wide size, _Bool is_negative, int64_t scale) {
+    if (is_negative) {
+        size = 0 - size;
+    }
+    *out = (AionDecimal){(uint64_t)size, (uint64_t)(size >> 64), scale};
+    return DECIMAL_OK;
+}
+
+/* Rounds to what fits, and halves to the even neighbor. `has_more` tells that the exact number is
+ * a little larger. `is_exact`, which can be null, is set to whether nothing was left out. */
+static int32_t finish_decimal(AionDecimal *out, Big size, _Bool is_negative, int64_t scale,
+                              _Bool has_more, _Bool *is_exact) {
+    Big limit = big_of(decimal_limit());
+    uint32_t last = 0;
+    _Bool has_rest = has_more, is_over = 0;
+    for (;;) {
+        while ((is_over = big_compare(&size, &limit) >= 0) || scale > DECIMAL_DIGITS) {
+            if (scale == 0) {
+                return DECIMAL_OVERFLOW;
+            }
+            if (!is_over && last == 0 && big_length(&size) == 0) {
+                /* Only zeros follow. */
+                scale = DECIMAL_DIGITS;
+                break;
+            }
+            has_rest |= last != 0;
+            last = big_divide_small(&size, 10);
+            scale--;
+        }
+        if (is_exact != NULL) {
+            *is_exact = last == 0 && !has_rest;
+        }
+        if (last < 5 || (last == 5 && !has_rest && size.parts[0] % 2 == 0)) {
+            break;
+        }
+        /* It can have one more digit now, which is followed by zeros alone. */
+        Big one = big_of(1);
+        big_add(&size, &one);
+        last = 0;
+        has_rest = 0;
+        is_exact = NULL;
+    }
+    return put_decimal(out, wide_of_big(&size), is_negative, scale);
+}
+
+static int32_t add_decimals(AionDecimal *out, Wide left, int64_t left_scale, Wide right,
+                            int64_t right_scale) {
+    if (left_scale == right_scale) {
+        /* Each has 127 bits, so the sum fits. */
+        _Bool is_negative;
+        Wide size = distance_from_zero(left + right, &is_negative);
+        if (size < decimal_limit()) {
+            return put_decimal(out, size, is_negative, left_scale);
+        }
+    }
+    _Bool left_negative, right_negative;
+    Big a = big_of(distance_from_zero(left, &left_negative));
+    Big b = big_of(distance_from_zero(right, &right_negative));
+    int64_t scale = left_scale > right_scale ? left_scale : right_scale;
+    big_shift(&a, scale - left_scale);
+    big_shift(&b, scale - right_scale);
+    if (left_negative == right_negative) {
+        big_add(&a, &b);
+        return finish_decimal(out, a, left_negative, scale, 0, NULL);
+    }
+    if (big_compare(&a, &b) >= 0) {
+        big_subtract(&a, &b);
+        return finish_decimal(out, a, left_negative, scale, 0, NULL);
+    }
+    big_subtract(&b, &a);
+    return finish_decimal(out, b, right_negative, scale, 0, NULL);
+}
+
+int32_t aion_rt_decimal_add(AionDecimal *out, uint64_t a, uint64_t b, int64_t left_scale,
+                            uint64_t c, uint64_t d, int64_t right_scale) {
+    return add_decimals(out, wide_of(a, b), left_scale, wide_of(c, d), right_scale);
+}
+
+int32_t aion_rt_decimal_sub(AionDecimal *out, uint64_t a, uint64_t b, int64_t left_scale,
+                            uint64_t c, uint64_t d, int64_t right_scale) {
+    return add_decimals(out, wide_of(a, b), left_scale, 0 - wide_of(c, d), right_scale);
+}
+
+int32_t aion_rt_decimal_mul(AionDecimal *out, uint64_t a, uint64_t b, int64_t left_scale,
+                            uint64_t c, uint64_t d, int64_t right_scale) {
+    _Bool left_negative, right_negative;
+    Wide left = distance_from_zero(wide_of(a, b), &left_negative);
+    Wide right = distance_from_zero(wide_of(c, d), &right_negative);
+    _Bool is_negative = left_negative != right_negative;
+    int64_t scale = left_scale + right_scale;
+    if ((left | right) >> 63 == 0 && scale <= DECIMAL_DIGITS) {
+        /* At most 126 bits, which are less than 38 digits. */
+        return put_decimal(out, (Wide)(uint64_t)left * (uint64_t)right, is_negative, scale);
+    }
+    Big size = {{0}};
+    for (int i = 3; i >= 0; i--) {
+        /* The part so far moves up by 32 bits. */
+        memmove(size.parts + 1, size.parts, sizeof size.parts - sizeof *size.parts);
+        size.parts[0] = 0;
+        Big part = big_of(left);
+        big_multiply(&part, (uint32_t)(right >> 32 * i), 0);
+        big_add(&size, &part);
+    }
+    return finish_decimal(out, size, is_negative, scale, 0, NULL);
+}
+
+static int count_digits(Wide value) {
+    int count = 0;
+    for (Wide limit = 1; count < DECIMAL_DIGITS && value >= limit; limit *= 10) {
+        count++;
+    }
+    return count;
+}
+
+/* Exact if 38 digits are enough. As in Python, the result then has as many digits after the point
+ * as it needs, but not fewer than the left side has more than the right one. */
+int32_t aion_rt_decimal_div(AionDecimal *out, uint64_t a, uint64_t b, int64_t left_scale,
+                            uint64_t c, uint64_t d, int64_t right_scale) {
+    _Bool left_negative, right_negative;
+    Wide left = distance_from_zero(wide_of(a, b), &left_negative);
+    Wide right = distance_from_zero(wide_of(c, d), &right_negative);
+    if (right == 0) {
+        return DECIMAL_BY_ZERO;
+    }
+    int64_t wanted = left_scale > right_scale ? left_scale - right_scale : 0;
+    if (left == 0) {
+        return put_decimal(out, 0, 0, wanted);
+    }
+    /* One more digit than fits, so that the rest only tells how to round. */
+    int64_t places = DECIMAL_DIGITS + 1 + count_digits(right) - count_digits(left);
+    if (places < right_scale - left_scale) {
+        places = right_scale - left_scale;
+    }
+    Big rest = big_of(left), divisor = big_of(right);
+    big_shift(&rest, places);
+    Big quotient = big_divide(&rest, &divisor);
+    int64_t scale = left_scale - right_scale + places;
+    _Bool has_more = big_length(&rest) != 0;
+    while (!has_more && scale > wanted) {
+        Big shorter = quotient;
+        if (big_divide_small(&shorter, 10) != 0) {
+            break;
+        }
+        quotient = shorter;
+        scale--;
+    }
+    return finish_decimal(out, quotient, left_negative != right_negative, scale, has_more, NULL);
+}
+
+/* The quotient without its fraction, and what is left of the left side, both without a sign. */
+static Big divide_whole(Wide left, int64_t left_scale, Wide right, int64_t right_scale, Big *rest,
+                        Big *divisor, int64_t *scale) {
+    *scale = left_scale > right_scale ? left_scale : right_scale;
+    *rest = big_of(left);
+    *divisor = big_of(right);
+    big_shift(rest, *scale - left_scale);
+    big_shift(divisor, *scale - right_scale);
+    return big_divide(rest, divisor);
+}
+
+static int32_t remainder_of(AionDecimal *out, Wide left, int64_t left_scale, Wide right,
+                            int64_t right_scale, _Bool rounds_down) {
+    _Bool left_negative, right_negative;
+    left = distance_from_zero(left, &left_negative);
+    right = distance_from_zero(right, &right_negative);
+    if (right == 0) {
+        return DECIMAL_BY_ZERO;
+    }
+    Big rest, divisor;
+    int64_t scale;
+    divide_whole(left, left_scale, right, right_scale, &rest, &divisor, &scale);
+    if (rounds_down && left_negative != right_negative && big_length(&rest) != 0) {
+        big_subtract(&divisor, &rest);
+        return finish_decimal(out, divisor, right_negative, scale, 0, NULL);
+    }
+    return finish_decimal(out, rest, left_negative, scale, 0, NULL);
+}
+
+int32_t aion_rt_decimal_rem(AionDecimal *out, uint64_t a, uint64_t b, int64_t left_scale,
+                            uint64_t c, uint64_t d, int64_t right_scale) {
+    return remainder_of(out, wide_of(a, b), left_scale, wide_of(c, d), right_scale, 0);
+}
+
+int32_t aion_rt_decimal_floor_rem(AionDecimal *out, uint64_t a, uint64_t b, int64_t left_scale,
+                                  uint64_t c, uint64_t d, int64_t right_scale) {
+    return remainder_of(out, wide_of(a, b), left_scale, wide_of(c, d), right_scale, 1);
+}
+
+int32_t aion_rt_decimal_floor_div(AionDecimal *out, uint64_t a, uint64_t b, int64_t left_scale,
+                                  uint64_t c, uint64_t d, int64_t right_scale) {
+    _Bool left_negative, right_negative;
+    Wide left = distance_from_zero(wide_of(a, b), &left_negative);
+    Wide right = distance_from_zero(wide_of(c, d), &right_negative);
+    if (right == 0) {
+        return DECIMAL_BY_ZERO;
+    }
+    Big rest, divisor;
+    int64_t scale;
+    Big quotient =
+        divide_whole(left, left_scale, right, right_scale, &rest, &divisor, &scale);
+    _Bool is_negative = left_negative != right_negative;
+    if (is_negative && big_length(&rest) != 0) {
+        Big one = big_of(1);
+        big_add(&quotient, &one);
+    }
+    return finish_decimal(out, quotient, is_negative, 0, 0, NULL);
+}
+
+/* Below zero if the left one is smaller, and above if it is larger. */
+int32_t aion_rt_decimal_compare(uint64_t a, uint64_t b, int64_t left_scale, uint64_t c, uint64_t d,
+                                int64_t right_scale) {
+    _Bool left_negative, right_negative;
+    Wide left = distance_from_zero(wide_of(a, b), &left_negative);
+    Wide right = distance_from_zero(wide_of(c, d), &right_negative);
+    if (left_negative != right_negative) {
+        return left_negative ? -1 : 1;
+    }
+    int order;
+    if (left_scale == right_scale) {
+        order = left < right ? -1 : left > right;
+    } else {
+        int64_t scale = left_scale > right_scale ? left_scale : right_scale;
+        Big first = big_of(left), second = big_of(right);
+        big_shift(&first, scale - left_scale);
+        big_shift(&second, scale - right_scale);
+        order = big_compare(&first, &second);
+    }
+    return left_negative ? -order : order;
+}
+
+/* `is_signed` tells what the highest bit means. */
+int32_t aion_rt_decimal_from_whole(AionDecimal *out, uint64_t low, uint64_t high,
+                                   int32_t is_signed) {
+    _Bool is_negative = 0;
+    Wide size = wide_of(low, high);
+    if (is_signed) {
+        size = distance_from_zero(size, &is_negative);
+    }
+    return size < decimal_limit() ? put_decimal(out, size, is_negative, 0) : DECIMAL_OVERFLOW;
+}
+
+/* Without the fraction. */
+int32_t aion_rt_whole_from_decimal(Wide *out, uint64_t low, uint64_t high, int64_t scale) {
+    _Bool is_negative;
+    Wide size = distance_from_zero(wide_of(low, high), &is_negative), digit;
+    for (; scale > 0 && size != 0; scale--) {
+        size = divide_wide(size, 10, &digit);
+    }
+    *out = is_negative ? 0 - size : size;
+    return 0;
+}
+
+/* Reads a number such as `-12.50` or `1.5e-3`. Returns 0 if it is something else or does not fit.
+ * `is_exact` is set to whether no digit was left out. */
+static _Bool read_decimal(const char *at, const char *end, AionDecimal *out, _Bool *is_exact) {
+    _Bool is_negative = at < end && *at == '-';
+    if (at < end && (*at == '-' || *at == '+')) {
+        at++;
+    }
+    Wide size = 0;
+    /* `scale` has no limit yet. The numbers stay far below that of its type. */
+    int64_t scale = 0;
+    _Bool has_digits = 0, has_point = 0, left_out = 0;
+    for (; at < end && (is_digit(*at) || (*at == '.' && !has_point)); at++) {
+        if (*at == '.') {
+            has_point = 1;
+            continue;
+        }
+        has_digits = 1;
+        if (size >= decimal_limit() / 10) {
+            /* This digit and all that follow have no room. */
+            left_out |= *at != '0';
+            scale -= !has_point;
+            continue;
+        }
+        size = size * 10 + (uint64_t)(*at - '0');
+        scale += has_point;
+    }
+    if (!has_digits) {
+        return 0;
+    }
+    if (at < end && (*at == 'e' || *at == 'E')) {
+        at++;
+        _Bool goes_down = at < end && *at == '-';
+        if (at < end && (*at == '-' || *at == '+')) {
+            at++;
+        }
+        if (at == end) {
+            return 0;
+        }
+        int64_t exponent = 0;
+        for (; at < end && is_digit(*at); at++) {
+            if (exponent < 1000000) {
+                exponent = exponent * 10 + (*at - '0');
+            }
+        }
+        scale += goes_down ? exponent : -exponent;
+    }
+    if (at != end) {
+        return 0;
+    }
+    for (; scale < 0 && size != 0; scale++) {
+        if (size >= decimal_limit() / 10) {
+            return 0;
+        }
+        size *= 10;
+    }
+    if (scale < 0) {
+        scale = 0;
+    }
+    if (finish_decimal(out, big_of(size), is_negative, scale, left_out, is_exact) != DECIMAL_OK) {
+        return 0;
+    }
+    return 1;
+}
+
+static int format_decimal(uint64_t low, uint64_t high, int64_t scale, char *out) {
+    char digits[WIDE_TEXT_SIZE];
+    _Bool is_negative;
+    Wide size = distance_from_zero(wide_of(low, high), &is_negative);
+    int start = format_wide(size, 0, digits), count = WIDE_TEXT_SIZE - start, length = 0;
+    if (is_negative) {
+        out[length++] = '-';
+    }
+    int whole = count - (int)scale;
+    if (whole <= 0) {
+        out[length++] = '0';
+    }
+    for (int i = whole <= 0 ? whole : 0; i < count; i++) {
+        if (i == whole) {
+            out[length++] = '.';
+        }
+        out[length++] = i < 0 ? '0' : digits[start + i];
+    }
+    return length;
+}
+
+void aion_rt_print_decimal(uint64_t low, uint64_t high, int64_t scale) {
+    char text[DECIMAL_TEXT_SIZE];
+    fwrite(text, 1, (size_t)format_decimal(low, high, scale, text), stdout);
+}
+
+/* The nearest number, as if it was written in the program. */
+double aion_rt_double_from_decimal(uint64_t low, uint64_t high, int64_t scale) {
+    char text[DECIMAL_TEXT_SIZE];
+    text[format_decimal(low, high, scale, text)] = 0;
+    return strtod(text, NULL);
+}
+
+float aion_rt_float_from_decimal(uint64_t low, uint64_t high, int64_t scale) {
+    char text[DECIMAL_TEXT_SIZE];
+    text[format_decimal(low, high, scale, text)] = 0;
+    return strtof(text, NULL);
+}
+
+/* The digits that the number is written with, so 0.1 is exactly that. */
+static int32_t decimal_from_float(AionDecimal *out, double value, _Bool is_f32) {
+    char text[FLOAT_TEXT_SIZE];
+    _Bool is_exact;
+    if (!isfinite(value)) {
+        return DECIMAL_OVERFLOW;
+    }
+    int length = format_float(value, is_f32, text);
+    /* A `float` writes whole numbers with a `.0`, which is no digit of theirs. */
+    if (length > 2 && memcmp(text + length - 2, ".0", 2) == 0) {
+        length -= 2;
+    }
+    return read_decimal(text, text + length, out, &is_exact) ? DECIMAL_OK : DECIMAL_OVERFLOW;
+}
+
+int32_t aion_rt_decimal_from_double(AionDecimal *out, double value) {
+    return decimal_from_float(out, value, 0);
+}
+
+int32_t aion_rt_decimal_from_f32(AionDecimal *out, float value) {
+    return decimal_from_float(out, value, 1);
+}
+
+/* Leaves at most so many digits after the point, or zeros before it if `places` is negative.
+ * Halves go to the even neighbor. */
+void aion_rt_math_shorten(AionDecimal *value, int64_t places) {
+    if (value->scale <= places) {
+        return;
+    }
+    _Bool is_negative;
+    Wide size = distance_from_zero(wide_of(value->low, value->high), &is_negative);
+    Wide last = 0;
+    _Bool has_rest = 0;
+    int64_t scale = value->scale;
+    for (; scale > places && (size != 0 || last != 0); scale--) {
+        has_rest |= last != 0;
+        size = divide_wide(size, 10, &last);
+    }
+    size += last > 5 || (last == 5 && (has_rest || size % 2 != 0));
+    if (size == 0) {
+        scale = places;
+    }
+    for (; scale < 0 && size != 0; scale++) {
+        if (size >= decimal_limit() / 10) {
+            static const char message[] = "decimal overflow";
+            aion_rt_panic(message, sizeof message - 1);
+        }
+        size *= 10;
+    }
+    put_decimal(value, size, is_negative, scale < 0 ? 0 : scale);
+}
+
+AionString *aion_rt_string_from_decimal(uint64_t low, uint64_t high, int64_t scale) {
+    char text[DECIMAL_TEXT_SIZE];
+    int length = format_decimal(low, high, scale, text);
+    return new_string(text, length, length);
+}
+
+/* Never leaves out a digit. */
+int32_t aion_rt_decimal_from_string(AionDecimal *out, AionString *string, const char *type,
+                                    int64_t type_length) {
+    const char *at = string->bytes;
+    const char *end = at + string->length;
+    trim(&at, &end);
+    _Bool is_exact = 0;
+    *out = (AionDecimal){0, 0, 0};
+    if (!read_decimal(at, end, out, &is_exact) || !is_exact) {
+        fail_to_convert(string, type, type_length);
+        return 0;
+    }
+    aion_rt_string_release(string);
+    return 0;
+}
+
 /* The functions of `std.io`, declared in library/std/io.aion. */
 
 /* Whether bytes are UTF-8, which every string is. */

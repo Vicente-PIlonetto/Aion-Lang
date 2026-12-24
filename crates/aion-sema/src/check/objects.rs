@@ -248,17 +248,13 @@ impl<'a> Checker<'a> {
             self.unused_arguments(args);
             return None;
         }
-        if let Some(name) = args.iter().find_map(|arg| arg.name.as_ref()) {
-            let params = function.params.iter().skip(1);
-            let params: Vec<_> = params.map(|param| param.name.text.as_str()).collect();
-            let message = format!("`{shown}` has an `init`, whose values are given in order");
-            self.diagnostics.push(
-                Diagnostic::error(name.span, message)
-                    .with_help(format!("write `{shown}({})`", params.join(", "))),
-            );
-            self.unused_arguments(args);
-            return None;
-        }
+        let ordered;
+        let args = if args.iter().any(|arg| arg.name.is_some()) {
+            ordered = self.in_order(&function.params[1..], &shown, args, span)?;
+            &ordered
+        } else {
+            args
+        };
         if !self.fits_method(function, &shown, args, span) {
             return None;
         }

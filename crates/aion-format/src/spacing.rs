@@ -108,7 +108,7 @@ fn ends_value(kind: &TokenKind) -> bool {
         kind,
         TokenKind::Ident(_)
             | TokenKind::Int(_)
-            | TokenKind::Float(_)
+            | TokenKind::Float(..)
             | TokenKind::Str(_)
             | TokenKind::Bytes(_)
             // It stands for the whole string.

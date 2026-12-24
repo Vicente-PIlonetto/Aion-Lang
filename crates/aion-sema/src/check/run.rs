@@ -28,6 +28,8 @@ pub(super) enum Value {
     Int(i128),
     /// Also an `f32`, already rounded to one.
     Float(f64),
+    /// As in `ExprKind::Decimal`.
+    Decimal(i128, u32),
     Bool(bool),
     Str(Rc<str>),
     /// The fields of a struct, or the elements of a list or array.
@@ -192,6 +194,9 @@ fn equal(left: &Value, right: &Value) -> bool {
     match (left, right) {
         (Value::Int(left), Value::Int(right)) => left == right,
         (Value::Float(left), Value::Float(right)) => left == right,
+        (Value::Decimal(left, a), Value::Decimal(right, b)) => {
+            shortest(*left, *a) == shortest(*right, *b)
+        }
         (Value::Bool(left), Value::Bool(right)) => left == right,
         (Value::Str(left), Value::Str(right)) => left == right,
         (Value::List(left), Value::List(right)) => {
@@ -206,6 +211,15 @@ fn equal(left: &Value, right: &Value) -> bool {
         (Value::Nothing, Value::Nothing) => true,
         _ => false,
     }
+}
+
+/// The digits without the zeros at their end, which do not change a number.
+fn shortest(mut digits: i128, mut scale: u32) -> (i128, u32) {
+    while scale > 0 && digits % 10 == 0 {
+        digits /= 10;
+        scale -= 1;
+    }
+    (digits, scale)
 }
 
 fn find(entries: &[(Value, Value)], key: &Value) -> Option<usize> {
@@ -678,6 +692,7 @@ impl Checker<'_> {
         Ok(match &expr.kind {
             ExprKind::Int(value) => Value::Int(*value),
             ExprKind::Float(value) => Value::Float(round_float(*value, expr.ty)),
+            ExprKind::Decimal(digits, scale) => Value::Decimal(*digits, *scale),
             ExprKind::Bool(value) => Value::Bool(*value),
             ExprKind::Str(text) => Value::text(text.as_str()),
             ExprKind::Local(local) => frame.values[local.0].clone(),
@@ -1128,6 +1143,7 @@ impl Checker<'_> {
         let kind = match (value, ty) {
             (Value::Int(value), _) => ExprKind::Int(*value),
             (Value::Float(value), _) => ExprKind::Float(*value),
+            (Value::Decimal(digits, scale), _) => ExprKind::Decimal(*digits, *scale),
             (Value::Bool(value), _) => ExprKind::Bool(*value),
             (Value::Str(text), _) => ExprKind::Str(text.to_string()),
             (Value::List(values), Type::Struct(id)) => {
@@ -1169,7 +1185,12 @@ impl Checker<'_> {
     /// Whether values of a type can exist while compiling.
     fn can_be_known(&self, ty: Type) -> bool {
         match ty {
-            Type::Int(_) | Type::Float(_) | Type::Bool | Type::String | Type::Void => true,
+            Type::Int(_)
+            | Type::Float(_)
+            | Type::Decimal
+            | Type::Bool
+            | Type::String
+            | Type::Void => true,
             Type::Struct(id) => {
                 let mut fields = self.structs[id.0].fields.iter();
                 fields.all(|field| field.ty.is_none_or(|ty| self.can_be_known(ty)))
@@ -1259,6 +1280,16 @@ impl Checker<'_> {
             ExprKind::Print(_, true) => return cannot("`println`"),
             ExprKind::Print(_, false) => return cannot("`print`"),
             ExprKind::Assert(..) => return cannot("`assert`"),
+            ExprKind::Neg(value) | ExprKind::Convert(value) | ExprKind::Arith(_, value, _)
+                if value.ty == Type::Decimal || expr.ty == Type::Decimal =>
+            {
+                return cannot("calculating with a `decimal`");
+            }
+            ExprKind::Compare(op, lhs, _)
+                if lhs.ty == Type::Decimal && !matches!(op, CompareOp::Eq | CompareOp::Ne) =>
+            {
+                return cannot("comparing the order of a `decimal`");
+            }
             ExprKind::Convert(value) if value.ty == Type::String => {
                 return cannot("turning text into a number");
             }

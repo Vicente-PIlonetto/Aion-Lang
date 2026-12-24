@@ -80,7 +80,8 @@ In this order. Each part ends with programs that prove it and with a page that s
    more kinds of programs, C++ and Rust that checks overflow. A representation between HIR and LLVM IR (MIR) waits until the
    language needs it, as for checked ownership: without any check, most benchmarks would gain little.
 2. **The system and databases.** Done: `std.os`, the same on each system: its name and version, processors, memory,
-   the user and their folders, permissions, links and signals. Next: `std.db`, one way to use SQLite,
+   the user and their folders, permissions, links and signals. Also `decimal`, whose digits are exact, and structs
+   made by reading each field by its name, both needed for databases. Next: `std.db`, one way to use SQLite,
    Firebird, PostgreSQL and MySQL through the drivers that exist for them, with parameters, transactions and connections that can only read.
 3. **Other languages.** One way to use code of other languages in a project, whatever connects them: the C ABI,
    generated bindings, an embedded runtime or another process. A tool that reads C headers and writes the declarations
