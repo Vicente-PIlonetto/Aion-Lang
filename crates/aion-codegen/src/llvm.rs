@@ -475,8 +475,8 @@ impl Module<'_> {
         let len = text.len();
         let _ = writeln!(
             self.constants,
-            "{name} = private constant {{ i64, i64, i64, [{len} x i8] }} \
-             {{ i64 -1, i64 {len}, i64 {len}, [{len} x i8] c\"{}\" }}",
+            "{name} = private constant {{ i32, i32, i64, [{len} x i8] }} \
+             {{ i32 -1, i32 0, i64 {len}, [{len} x i8] c\"{}\" }}",
             escape(text.as_bytes())
         );
         name

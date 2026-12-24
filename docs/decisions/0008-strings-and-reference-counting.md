@@ -19,7 +19,7 @@ Status: accepted, 2026-12-22
 
 ## Implementation
 
-- A string is a pointer to a count, a length, a capacity and the bytes. Literals are
+- A string is a pointer to a count, its room, a length and the bytes (16 bytes before them). Literals are
   constants with a negative count, which are never changed or freed.
 - The code generator treats the value of each string expression as a reference of its
   own, to be stored, returned, passed on or released exactly once. Functions own their
