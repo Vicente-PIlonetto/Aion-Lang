@@ -210,7 +210,7 @@ fn offers_modules_and_what_they_share() {
     assert_eq!(
         own(&dir, "import std.|\nprint(1)\n"),
         [
-            "env", "http", "io", "math", "memory", "net", "os", "path", "process", "random",
+            "db", "env", "http", "io", "math", "memory", "net", "os", "path", "process", "random",
             "string", "time"
         ]
     );

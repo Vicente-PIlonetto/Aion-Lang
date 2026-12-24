@@ -150,6 +150,23 @@ Bia: 149.75 ["+200.0", "-50.25"]
 Ana has only 149.0
 ```
 
+## Stock in a database
+
+Structs from the rows of a query, and changes that happen together or not at all.
+
+```aion from=examples/high/inventory.aion
+```
+
+```output
+nothing was moved: there is no chair
+Running out:
+  desk: 1 left, worth 210
+  pen: 2 left, worth 2.4
+In January:
+  lamp: 5
+  pen: -8
+```
+
 ## Game of Life
 
 Lists inside a list, and functions that work on them.

@@ -98,7 +98,7 @@ stop the program with a location too, instead of giving a wrong result.
 | **Operators** | `+ - * / %`, comparisons, `&& \|\| !`, joining and interpolating strings, slices of lists, `==` on any type | |
 | **Statements** | `let`, `var`, assignment, `return`, `if`, `while`, `loop`, `for` over ranges, lists and maps, `match`, `try` with types of errors and `finally` | |
 | **Modules** | One per file, `import`, `public` functions and types, packages from folders and Git | A registry of packages |
-| **Library** | `print`, `println`, `std.io` for the keyboard and files, `std.string` for text, `std.env`, `std.math`, `std.time`, `std.random`, `std.os`, `std.path`, `std.process`, `std.net` for TCP and TLS, `std.http` | Encrypted servers and UDP |
+| **Library** | `print`, `println`, `std.io` for the keyboard and files, `std.string` for text, `std.env`, `std.math`, `std.time`, `std.random`, `std.os`, `std.path`, `std.process`, `std.net` for TCP and TLS, `std.http`, `std.db` for SQLite | Encrypted servers and UDP, other databases |
 | **Threads** | `async`, `await`, `Shared`, `Channel` | Waiting for many connections at once |
 | **Platforms** | x86_64 Linux; macOS and Windows in CI | Everything else is untested |
 

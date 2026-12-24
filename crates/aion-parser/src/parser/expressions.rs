@@ -434,9 +434,7 @@ impl Parser<'_> {
             if is_index {
                 expr = self.index(expr)?;
                 if self.continues_with(&TokenKind::LParen) {
-                    if let Some((path, callee, types)) = callee_with_types(&expr) {
-                        expr = self.call_with(path, callee, types)?;
-                    }
+                    expr = self.typed_call(expr)?;
                 }
                 continue;
             }
@@ -450,15 +448,8 @@ impl Parser<'_> {
                     expr = self.call(path, name)?;
                     continue;
                 }
-                let (args, end) = self.arguments()?;
-                expr = Expr {
-                    span: expr.span.to(end),
-                    kind: ExprKind::Method {
-                        base: Box::new(expr),
-                        name,
-                        args,
-                    },
-                };
+                let types = self.type_arguments()?;
+                expr = self.method_call(expr, name, types)?;
             } else {
                 expr = Expr {
                     span: expr.span.to(name.span),
@@ -568,6 +559,12 @@ impl Parser<'_> {
 
     /// Parses the types and arguments of a call, from its `::` or `(`.
     pub(super) fn call(&mut self, path: Vec<Name>, callee: Name) -> Parse<Expr> {
+        let types = self.type_arguments()?;
+        self.call_with(path, callee, types)
+    }
+
+    /// Parses `::<int>`, if a call has it.
+    fn type_arguments(&mut self) -> Parse<Vec<TypeRef>> {
         let mut types = Vec::new();
         if self.at_type_arguments() {
             self.pos += 3;
@@ -577,7 +574,35 @@ impl Parser<'_> {
                 return Err(self.unexpected("`(`"));
             }
         }
-        self.call_with(path, callee, types)
+        Ok(types)
+    }
+
+    /// Parses the arguments after something in brackets, if that can be types. Its own function
+    /// keeps the stack small for expressions inside each other.
+    #[inline(never)]
+    fn typed_call(&mut self, expr: Expr) -> Parse<Expr> {
+        if let Some((path, callee, types)) = callee_with_types(&expr) {
+            return self.call_with(path, callee, types);
+        }
+        match method_with_types(&expr) {
+            Some((base, name, types)) => self.method_call(base, name, types),
+            None => Ok(expr),
+        }
+    }
+
+    /// Parses the arguments of a method.
+    #[inline(never)]
+    fn method_call(&mut self, base: Expr, name: Name, types: Vec<TypeRef>) -> Parse<Expr> {
+        let (args, end) = self.arguments()?;
+        Ok(Expr {
+            span: base.span.to(end),
+            kind: ExprKind::Method {
+                base: Box::new(base),
+                name,
+                types,
+                args,
+            },
+        })
     }
 
     /// Parses the arguments of a call.

@@ -753,11 +753,8 @@ impl<'a> Checker<'a> {
                 continue;
             };
             had_default = true;
-            if !is_literal(default) {
-                self.diagnostics.push(
-                    Diagnostic::error(default.span, "a default has to be a plain value")
-                        .with_help("write a number, `true`, `false` or a string"),
-                );
+            if !super::objects::is_plain(default) {
+                self.needs_plain("a default", default.span);
                 continue;
             }
             // Without its own type, the parameter takes that of the default.

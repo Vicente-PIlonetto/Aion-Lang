@@ -537,7 +537,7 @@ fn arrays_and_views_check_their_types() {
         ),
         (
             "var memory: i32 = 0; memory.alloc::<u8>(1)",
-            "`alloc` does not take a type",
+            "`i32` has no `alloc`",
         ),
     ] {
         let text = format!("levelDefine: low\nimport std.memory\nfn main() {{ {body} }}\n");

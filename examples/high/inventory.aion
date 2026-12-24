@@ -1,0 +1,43 @@
+levelDefine: high
+
+# Keeps a stock in a database and tells what is running out.
+import std.db
+
+struct Item:
+    name: string
+    amount: int
+    price: decimal
+
+fn create(bank: db.Connection):
+    bank.run("create table items (name text primary key, amount int not null, price numeric)")
+    bank.run("create table moves (item text references items, change int, day text)")
+
+fn add(bank: db.Connection, item: string, change: int, day: string):
+    bank.begin()
+    try:
+        if bank.run("update items set amount = amount + ? where name = ?", [change, item]) == 0:
+            raise "there is no {item}"
+        bank.run("insert into moves values (?, ?, ?)", [item, change, day])
+        bank.commit()
+    except error:
+        bank.rollback()
+        println("nothing was moved: {error}")
+
+bank = db.open("sqlite::memory:")
+create(bank)
+for name, price in {"pen": decimal("1.20"), "lamp": decimal("35.90"), "desk": decimal("210")}.items():
+    bank.run("insert into items values (?, 10, ?)", [name, price])
+
+add(bank, "pen", -8, "2027-01-04")
+add(bank, "lamp", 5, "2027-01-05")
+add(bank, "chair", -1, "2027-01-05")
+add(bank, "desk", -9, "2027-02-01")
+
+println("Running out:")
+for item in bank.query[Item]("select * from items where amount < ? order by name", [5]):
+    println("  {item.name}: {item.amount} left, worth {item.price * item.amount}")
+
+println("In January:")
+january = "select item, sum(change) as total from moves where day between ? and ? group by item order by item"
+for row in bank.rows(january, ["2027-01-01", "2027-01-31"]):
+    println("  {row.string("item")}: {row.int("total")}")

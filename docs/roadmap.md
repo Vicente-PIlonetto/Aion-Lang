@@ -81,8 +81,9 @@ In this order. Each part ends with programs that prove it and with a page that s
    language needs it, as for checked ownership: without any check, most benchmarks would gain little.
 2. **The system and databases.** Done: `std.os`, the same on each system: its name and version, processors, memory,
    the user and their folders, permissions, links and signals. Also `decimal`, whose digits are exact, and structs
-   made by reading each field by its name, both needed for databases. Next: `std.db`, one way to use SQLite,
-   Firebird, PostgreSQL and MySQL through the drivers that exist for them, with parameters, transactions and connections that can only read.
+   made by reading each field by its name, both needed for databases, and
+   `std.db` with SQLite: parameters, transactions and connections that can only read. Next: Firebird, PostgreSQL and
+   MySQL with the same functions, through the C libraries of their makers.
 3. **Other languages.** One way to use code of other languages in a project, whatever connects them: the C ABI,
    generated bindings, an embedded runtime or another process. A tool that reads C headers and writes the declarations
    comes first, and with it modules for what only Windows or only Linux has. Then Python, JavaScript and TypeScript.
@@ -91,6 +92,8 @@ In this order. Each part ends with programs that prove it and with a page that s
 5. **Platforms.** First parts of `aionWeb` for servers and browsers, and a design for Android and iOS.
 6. **Towards a compiler written in AION**: a specification, tests of conformance, and a list of what is missing. The
    compiler in Rust stays the one to trust until the other is proven. LLVM stays.
+
+After the first stable version come tools for games: a library for 2D ones on top of others such as SDL, then an editor.
 
 Also before the first stable version, whenever one fits the part being done:
 

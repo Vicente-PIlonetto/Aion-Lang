@@ -58,6 +58,7 @@
 #else
 #include <arpa/inet.h>
 #include <dirent.h>
+#include <dlfcn.h>
 #include <fcntl.h>
 #include <netdb.h>
 #include <netinet/in.h>
@@ -78,7 +79,6 @@
 #include <sys/random.h>
 #include <sys/sysctl.h>
 #else
-#include <dlfcn.h>
 #include <sched.h>
 #endif
 #include <unistd.h>
@@ -8119,6 +8119,560 @@ void aion_rt_channel_close(AionHandle *channel) {
 }
 
 #endif
+
+/* The functions of `std.db`. Each kind of database has a `DbDriver`, which uses the C library that
+ * its makers offer. The library is loaded by the first connection, so other programs do not need
+ * it. A connection stays in one thread, as an object with a `drop` cannot leave it. */
+
+enum { DB_NULL, DB_INT, DB_FLOAT, DB_TEXT, DB_BYTES };
+
+typedef struct DbStatement {
+    /* NULL once the connection is closed. */
+    struct DbConnection *connection;
+    struct DbStatement *next;
+    /* What the driver keeps, until the last row was read. */
+    void *handle;
+} DbStatement;
+
+/* What fails leaves the reason in `failure`. */
+typedef struct DbDriver {
+    void *(*open)(AionString *address, _Bool read_only);
+    void (*close)(void *handle);
+    void *(*prepare)(void *handle, const AionString *sql);
+    void (*free_statement)(void *statement);
+    /* How many `?` a statement has. */
+    int64_t (*places)(void *statement);
+    void (*set_null)(void *handle, void *statement, int64_t place);
+    void (*set_int)(void *handle, void *statement, int64_t place, int64_t value);
+    void (*set_float)(void *handle, void *statement, int64_t place, double value);
+    void (*set_text)(void *handle, void *statement, int64_t place, const AionString *text);
+    void (*set_bytes)(void *handle, void *statement, int64_t place, const char *bytes,
+                      int64_t length);
+    /* Goes to the next row, if there is one. */
+    _Bool (*step)(void *handle, void *statement);
+    /* Runs a statement to its end and returns how many rows it changed. */
+    int64_t (*run)(void *handle, void *statement);
+    int64_t (*columns)(void *statement);
+    const char *(*column_name)(void *statement, int64_t column);
+    int64_t (*kind)(void *statement, int64_t column);
+    int64_t (*get_int)(void *statement, int64_t column);
+    double (*get_float)(void *statement, int64_t column);
+    /* Text or bytes, which stay until the next row. */
+    const char *(*get_bytes)(void *statement, int64_t column, int64_t *length);
+} DbDriver;
+
+typedef struct DbConnection {
+    const DbDriver *driver;
+    void *handle;
+    DbStatement *statements;
+} DbConnection;
+
+static void *known_or_panic(void *memory) {
+    if (memory == NULL) {
+        static const char message[] = "out of memory";
+        aion_rt_panic(message, sizeof message - 1);
+    }
+    return memory;
+}
+
+/* The functions of a library in use, each as `F(result, name, parameters)`. */
+#define SQLITE_FUNCTIONS(F)                                                                        \
+    F(int, sqlite3_open_v2, (const char *, void **, int, const char *))                            \
+    F(int, sqlite3_close, (void *))                                                                \
+    F(int, sqlite3_busy_timeout, (void *, int))                                                    \
+    F(const char *, sqlite3_errmsg, (void *))                                                      \
+    F(int, sqlite3_prepare_v2, (void *, const char *, int, void **, const char **))                \
+    F(int, sqlite3_finalize, (void *))                                                             \
+    F(int, sqlite3_bind_parameter_count, (void *))                                                 \
+    F(int, sqlite3_bind_null, (void *, int))                                                       \
+    F(int, sqlite3_bind_int64, (void *, int, long long))                                           \
+    F(int, sqlite3_bind_double, (void *, int, double))                                             \
+    F(int, sqlite3_bind_text, (void *, int, const char *, int, void *))                            \
+    F(int, sqlite3_bind_blob, (void *, int, const void *, int, void *))                            \
+    F(int, sqlite3_step, (void *))                                                                 \
+    F(int, sqlite3_changes, (void *))                                                              \
+    F(int, sqlite3_total_changes, (void *))                                                        \
+    F(int, sqlite3_column_count, (void *))                                                         \
+    F(const char *, sqlite3_column_name, (void *, int))                                            \
+    F(int, sqlite3_column_type, (void *, int))                                                     \
+    F(long long, sqlite3_column_int64, (void *, int))                                              \
+    F(double, sqlite3_column_double, (void *, int))                                                \
+    F(const void *, sqlite3_column_blob, (void *, int))                                            \
+    F(int, sqlite3_column_bytes, (void *, int))
+
+static struct {
+    _Bool is_loaded;
+#define DECLARE(result, name, parameters) result(*name) parameters;
+    SQLITE_FUNCTIONS(DECLARE)
+#undef DECLARE
+} sqlite;
+
+static void *load_library(const char *name) {
+#ifdef _WIN32
+    /* Not from the current folder, where anybody could have put one. */
+    return (void *)LoadLibraryExA(name, NULL, LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
+#else
+    return dlopen(name, RTLD_NOW | RTLD_LOCAL);
+#endif
+}
+
+static void *function_in(void *library, const char *name) {
+#ifdef _WIN32
+    return (void *)GetProcAddress((HMODULE)library, name);
+#else
+    return dlsym(library, name);
+#endif
+}
+
+static _Bool load_sqlite(void) {
+#ifdef _WIN32
+    /* Windows has the second one itself. */
+    static const char *const names[] = {"sqlite3.dll", "winsqlite3.dll"};
+#elif defined(__APPLE__)
+    static const char *const names[] = {"/usr/lib/libsqlite3.dylib"};
+#else
+    static const char *const names[] = {"libsqlite3.so.0", "libsqlite3.so"};
+#endif
+    LOCK(files_mutex);
+    for (size_t i = 0; i < sizeof names / sizeof *names && !sqlite.is_loaded; i++) {
+        void *library = load_library(names[i]);
+        if (library == NULL) {
+            continue;
+        }
+        _Bool has_all = 1;
+        void *found;
+#define FIND(result, name, parameters)                                                             \
+    found = function_in(library, #name);                                                           \
+    memcpy(&sqlite.name, &found, sizeof found);                                                    \
+    has_all = has_all && found != NULL;
+        SQLITE_FUNCTIONS(FIND)
+#undef FIND
+        sqlite.is_loaded = has_all;
+    }
+    _Bool is_loaded = sqlite.is_loaded;
+    UNLOCK(files_mutex);
+    return is_loaded;
+}
+
+static void sqlite_fails(void *handle) {
+    failure = aion_rt_string_append(text_of("SQLite: "), text_of(sqlite.sqlite3_errmsg(handle)));
+}
+
+static void *sqlite_open(AionString *path, _Bool read_only) {
+    enum { READ_ONLY = 1, READ_WRITE = 2, CREATE = 4, WAIT = 5000 };
+    if (!load_sqlite()) {
+        aion_rt_string_release(path);
+        failure = text_of("SQLite is not installed: look for `sqlite` or `libsqlite3` in the "
+                          "packages of the system");
+        return NULL;
+    }
+    void *handle = NULL;
+    char *name = malloc((size_t)path->length + 1);
+    if (name == NULL || memchr(path->bytes, 0, (size_t)path->length) != NULL) {
+        free(name);
+        fail_with_file("cannot open ", path, "a path cannot contain a zero byte");
+        return NULL;
+    }
+    memcpy(name, path->bytes, (size_t)path->length);
+    name[path->length] = 0;
+    int code = sqlite.sqlite3_open_v2(name, &handle, read_only ? READ_ONLY : READ_WRITE | CREATE,
+                                      NULL);
+    free(name);
+    if (code != 0) {
+        fail_with_file("cannot open ", path,
+                       handle == NULL ? "out of memory" : sqlite.sqlite3_errmsg(handle));
+        (void)sqlite.sqlite3_close(handle);
+        return NULL;
+    }
+    aion_rt_string_release(path);
+    /* Others may be writing to the same file. */
+    (void)sqlite.sqlite3_busy_timeout(handle, WAIT);
+    return handle;
+}
+
+static void sqlite_close(void *handle) {
+    (void)sqlite.sqlite3_close(handle);
+}
+
+static void *sqlite_prepare(void *handle, const AionString *sql) {
+    if (sql->length > INT32_MAX || memchr(sql->bytes, 0, (size_t)sql->length) != NULL) {
+        failure = text_of("a statement cannot contain a zero byte or be this long");
+        return NULL;
+    }
+    void *statement = NULL;
+    const char *rest = sql->bytes;
+    const char *end = sql->bytes + sql->length;
+    if (sqlite.sqlite3_prepare_v2(handle, rest, (int)sql->length, &statement, &rest) != 0) {
+        sqlite_fails(handle);
+        return NULL;
+    }
+    if (statement == NULL) {
+        failure = text_of("there is no statement to run");
+        return NULL;
+    }
+    /* Comments and more `;` can follow. */
+    void *other = NULL;
+    while (rest < end && other == NULL) {
+        const char *start = rest;
+        int code = sqlite.sqlite3_prepare_v2(handle, start, (int)(end - start), &other, &rest);
+        if (code != 0 || other != NULL) {
+            (void)sqlite.sqlite3_finalize(other);
+            (void)sqlite.sqlite3_finalize(statement);
+            failure = text_of("only one statement can run at a time");
+            return NULL;
+        }
+        if (rest == start) {
+            break;
+        }
+    }
+    return statement;
+}
+
+static void sqlite_free_statement(void *statement) {
+    (void)sqlite.sqlite3_finalize(statement);
+}
+
+static int64_t sqlite_places(void *statement) {
+    return sqlite.sqlite3_bind_parameter_count(statement);
+}
+
+/* Lets SQLite copy what it gets. */
+#define SQLITE_COPY ((void *)(intptr_t)-1)
+
+static void sqlite_check(void *handle, int code) {
+    if (code != 0) {
+        sqlite_fails(handle);
+    }
+}
+
+static void sqlite_set_null(void *handle, void *statement, int64_t place) {
+    sqlite_check(handle, sqlite.sqlite3_bind_null(statement, (int)place));
+}
+
+static void sqlite_set_int(void *handle, void *statement, int64_t place, int64_t value) {
+    sqlite_check(handle, sqlite.sqlite3_bind_int64(statement, (int)place, value));
+}
+
+static void sqlite_set_float(void *handle, void *statement, int64_t place, double value) {
+    if (value != value) {
+        /* It would become NULL. */
+        failure = text_of("SQLite cannot keep a `float` that is not a number");
+        return;
+    }
+    sqlite_check(handle, sqlite.sqlite3_bind_double(statement, (int)place, value));
+}
+
+static void sqlite_set_text(void *handle, void *statement, int64_t place, const AionString *text) {
+    sqlite_check(handle, sqlite.sqlite3_bind_text(statement, (int)place, text->bytes,
+                                                  (int)text->length, SQLITE_COPY));
+}
+
+static void sqlite_set_bytes(void *handle, void *statement, int64_t place, const char *bytes,
+                             int64_t length) {
+    if (length > INT32_MAX) {
+        failure = text_of("SQLite: string or blob too big");
+        return;
+    }
+    /* Without an address, no bytes would be NULL. */
+    sqlite_check(handle, sqlite.sqlite3_bind_blob(statement, (int)place, length == 0 ? "" : bytes,
+                                                  (int)length, SQLITE_COPY));
+}
+
+static _Bool sqlite_step(void *handle, void *statement) {
+    enum { ROW = 100, DONE = 101 };
+    int code = sqlite.sqlite3_step(statement);
+    if (code != ROW && code != DONE) {
+        sqlite_fails(handle);
+    }
+    return code == ROW;
+}
+
+static int64_t sqlite_run(void *handle, void *statement) {
+    int before = sqlite.sqlite3_total_changes(handle);
+    while (sqlite_step(handle, statement)) {
+    }
+    /* `sqlite3_changes` still has the number of an earlier statement if this one changes none. */
+    return sqlite.sqlite3_total_changes(handle) == before ? 0 : sqlite.sqlite3_changes(handle);
+}
+
+static int64_t sqlite_columns(void *statement) {
+    return sqlite.sqlite3_column_count(statement);
+}
+
+static const char *sqlite_column_name(void *statement, int64_t column) {
+    return sqlite.sqlite3_column_name(statement, (int)column);
+}
+
+static int64_t sqlite_kind(void *statement, int64_t column) {
+    static const int64_t kinds[] = {DB_NULL, DB_INT, DB_FLOAT, DB_TEXT, DB_BYTES, DB_NULL};
+    int type = sqlite.sqlite3_column_type(statement, (int)column);
+    return kinds[type >= 0 && type <= 5 ? type : 0];
+}
+
+static int64_t sqlite_get_int(void *statement, int64_t column) {
+    return sqlite.sqlite3_column_int64(statement, (int)column);
+}
+
+static double sqlite_get_float(void *statement, int64_t column) {
+    return sqlite.sqlite3_column_double(statement, (int)column);
+}
+
+static const char *sqlite_get_bytes(void *statement, int64_t column, int64_t *length) {
+    /* The bytes come first, as their number can change with them. */
+    const char *bytes = sqlite.sqlite3_column_blob(statement, (int)column);
+    *length = sqlite.sqlite3_column_bytes(statement, (int)column);
+    return bytes;
+}
+
+static const DbDriver sqlite_driver = {
+    .open = sqlite_open,
+    .close = sqlite_close,
+    .prepare = sqlite_prepare,
+    .free_statement = sqlite_free_statement,
+    .places = sqlite_places,
+    .set_null = sqlite_set_null,
+    .set_int = sqlite_set_int,
+    .set_float = sqlite_set_float,
+    .set_text = sqlite_set_text,
+    .set_bytes = sqlite_set_bytes,
+    .step = sqlite_step,
+    .run = sqlite_run,
+    .columns = sqlite_columns,
+    .column_name = sqlite_column_name,
+    .kind = sqlite_kind,
+    .get_int = sqlite_get_int,
+    .get_float = sqlite_get_float,
+    .get_bytes = sqlite_get_bytes,
+};
+
+int64_t aion_rt_db_open_sqlite(AionString *path, _Bool read_only) {
+    void *handle = sqlite_open(path, read_only);
+    if (handle == NULL) {
+        return 0;
+    }
+    DbConnection *connection = known_or_panic(calloc(1, sizeof *connection));
+    connection->driver = &sqlite_driver;
+    connection->handle = handle;
+    return (int64_t)(intptr_t)connection;
+}
+
+static DbConnection *connection_at(int64_t id) {
+    return (DbConnection *)(intptr_t)id;
+}
+
+static DbStatement *statement_at(int64_t id) {
+    return (DbStatement *)(intptr_t)id;
+}
+
+/* Frees what the driver keeps for a statement, also the rows that were not read. */
+static void end_statement(DbStatement *statement) {
+    if (statement->handle != NULL) {
+        statement->connection->driver->free_statement(statement->handle);
+        statement->handle = NULL;
+    }
+}
+
+/* Databases undo what was not committed. */
+void aion_rt_db_end(int64_t id) {
+    DbConnection *connection = connection_at(id);
+    if (connection == NULL) {
+        return;
+    }
+    for (DbStatement *at = connection->statements; at != NULL; at = at->next) {
+        end_statement(at);
+        at->connection = NULL;
+    }
+    connection->driver->close(connection->handle);
+    free(connection);
+}
+
+int64_t aion_rt_db_prepare(int64_t id, AionString *sql) {
+    DbConnection *connection = connection_at(id);
+    if (connection == NULL) {
+        aion_rt_string_release(sql);
+        failure = text_of("the connection is closed");
+        return 0;
+    }
+    void *handle = connection->driver->prepare(connection->handle, sql);
+    aion_rt_string_release(sql);
+    if (handle == NULL) {
+        return 0;
+    }
+    DbStatement *statement = known_or_panic(calloc(1, sizeof *statement));
+    statement->connection = connection;
+    statement->handle = handle;
+    statement->next = connection->statements;
+    connection->statements = statement;
+    return (int64_t)(intptr_t)statement;
+}
+
+void aion_rt_db_free_statement(int64_t id) {
+    DbStatement *statement = statement_at(id);
+    if (statement == NULL) {
+        return;
+    }
+    end_statement(statement);
+    if (statement->connection != NULL) {
+        DbStatement **at = &statement->connection->statements;
+        while (*at != statement) {
+            at = &(*at)->next;
+        }
+        *at = statement->next;
+    }
+    free(statement);
+}
+
+/* The library only asks for places and columns of a statement that has not ended. */
+int64_t aion_rt_db_places(int64_t id) {
+    DbStatement *statement = statement_at(id);
+    return statement->connection->driver->places(statement->handle);
+}
+
+void aion_rt_db_set_null(int64_t id, int64_t place) {
+    DbStatement *statement = statement_at(id);
+    statement->connection->driver->set_null(statement->connection->handle, statement->handle,
+                                            place);
+}
+
+void aion_rt_db_set_int(int64_t id, int64_t place, int64_t value) {
+    DbStatement *statement = statement_at(id);
+    statement->connection->driver->set_int(statement->connection->handle, statement->handle, place,
+                                           value);
+}
+
+void aion_rt_db_set_float(int64_t id, int64_t place, double value) {
+    DbStatement *statement = statement_at(id);
+    statement->connection->driver->set_float(statement->connection->handle, statement->handle,
+                                             place, value);
+}
+
+void aion_rt_db_set_text(int64_t id, int64_t place, AionString *text) {
+    DbStatement *statement = statement_at(id);
+    statement->connection->driver->set_text(statement->connection->handle, statement->handle,
+                                            place, text);
+    aion_rt_string_release(text);
+}
+
+void aion_rt_db_set_bytes(int64_t id, int64_t place, const char *bytes, int64_t length) {
+    DbStatement *statement = statement_at(id);
+    statement->connection->driver->set_bytes(statement->connection->handle, statement->handle,
+                                             place, bytes, length);
+}
+
+/* After the last row, what the driver keeps is freed at once, as it can hold up others. */
+_Bool aion_rt_db_step(int64_t id) {
+    DbStatement *statement = statement_at(id);
+    if (statement->connection == NULL) {
+        failure = text_of("the connection is closed");
+        return 0;
+    }
+    if (statement->handle == NULL) {
+        return 0;
+    }
+    DbConnection *connection = statement->connection;
+    _Bool has_row = connection->driver->step(connection->handle, statement->handle);
+    if (!has_row) {
+        end_statement(statement);
+    }
+    return has_row;
+}
+
+int64_t aion_rt_db_run_all(int64_t id) {
+    DbStatement *statement = statement_at(id);
+    int64_t count = statement->connection->driver->run(statement->connection->handle,
+                                                       statement->handle);
+    end_statement(statement);
+    return count;
+}
+
+/* Whether there is a row that can be read. */
+_Bool aion_rt_db_is_open(int64_t id) {
+    return statement_at(id)->handle != NULL;
+}
+
+int64_t aion_rt_db_column_count(int64_t id) {
+    DbStatement *statement = statement_at(id);
+    return statement->connection->driver->columns(statement->handle);
+}
+
+AionString *aion_rt_db_column_name(int64_t id, int64_t column) {
+    DbStatement *statement = statement_at(id);
+    const char *name = statement->connection->driver->column_name(statement->handle, column);
+    return text_of(name != NULL ? name : "");
+}
+
+static _Bool is_same_name(const char *name, const AionString *wanted) {
+    for (int64_t i = 0; i < wanted->length; i++) {
+        char a = name[i], b = wanted->bytes[i];
+        a = a >= 'A' && a <= 'Z' ? (char)(a + 32) : a;
+        b = b >= 'A' && b <= 'Z' ? (char)(b + 32) : b;
+        if (a == 0 || a != b) {
+            return 0;
+        }
+    }
+    return name[wanted->length] == 0;
+}
+
+/* The position of a column, -1 if there is none, or -2 if there are several. Some databases give
+ * all names in capital letters, so case does not matter. */
+int64_t aion_rt_db_find_column(int64_t id, AionString *name) {
+    DbStatement *statement = statement_at(id);
+    const DbDriver *driver = statement->connection->driver;
+    int64_t count = driver->columns(statement->handle);
+    int64_t found = -1;
+    for (int64_t i = 0; i < count && found != -2; i++) {
+        const char *other = driver->column_name(statement->handle, i);
+        if (other != NULL && is_same_name(other, name)) {
+            found = found == -1 ? i : -2;
+        }
+    }
+    aion_rt_string_release(name);
+    return found;
+}
+
+int64_t aion_rt_db_kind(int64_t id, int64_t column) {
+    DbStatement *statement = statement_at(id);
+    return statement->connection->driver->kind(statement->handle, column);
+}
+
+int64_t aion_rt_db_get_int(int64_t id, int64_t column) {
+    DbStatement *statement = statement_at(id);
+    return statement->connection->driver->get_int(statement->handle, column);
+}
+
+double aion_rt_db_get_float(int64_t id, int64_t column) {
+    DbStatement *statement = statement_at(id);
+    return statement->connection->driver->get_float(statement->handle, column);
+}
+
+AionString *aion_rt_db_get_text(int64_t id, int64_t column) {
+    DbStatement *statement = statement_at(id);
+    int64_t length = 0;
+    const char *bytes =
+        statement->connection->driver->get_bytes(statement->handle, column, &length);
+    if (!is_utf8(length == 0 ? "" : bytes, length)) {
+        failure = text_of("text that is not UTF-8");
+        return NULL;
+    }
+    return new_string(length == 0 ? "" : bytes, length, length);
+}
+
+int64_t aion_rt_db_size(int64_t id, int64_t column) {
+    DbStatement *statement = statement_at(id);
+    int64_t length = 0;
+    (void)statement->connection->driver->get_bytes(statement->handle, column, &length);
+    return length;
+}
+
+void aion_rt_db_copy_bytes(int64_t id, int64_t column, char *into, int64_t room) {
+    DbStatement *statement = statement_at(id);
+    int64_t length = 0;
+    const char *bytes =
+        statement->connection->driver->get_bytes(statement->handle, column, &length);
+    if (length > 0 && room > 0) {
+        memcpy(into, bytes, (size_t)(length < room ? length : room));
+    }
+}
 
 /* Runs before the program's `main`. */
 void aion_rt_start(int32_t count, char **values) {

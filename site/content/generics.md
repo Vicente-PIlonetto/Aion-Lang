@@ -149,6 +149,73 @@ fn main() {
 
 A class can [extend](inheritance.md) one that takes types, as in `class Stack[T](Container[T])` or `class Words(Stack[string])`.
 
+A method can take types of its own. A call gives them after its name, or leaves them out if the arguments tell them:
+
+<!-- high -->
+
+```aion
+class Shelf[T]:
+    items: list[T]
+    fn with_label[L](self, label: L) -> (L, int): return (label, len(self.items))
+
+shelf = Shelf[string](items: ["a", "b"])
+println(shelf.with_label[float](1))
+println(shelf.with_label("books"))
+```
+
+```output
+(1.0, 2)
+("books", 2)
+```
+
+<!-- medium -->
+
+```aion
+levelDefine: medium
+import std.string
+
+class Shelf[T] {
+    items: list[T]
+    fn (L, int) with_label[L](self, label: L) { return (label, len(self.items)) }
+}
+
+fn main() {
+    let shelf = Shelf[string](items: ["a", "b"])
+    println(shelf.with_label[float](1))
+    println(shelf.with_label("books"))
+}
+```
+
+```output
+(1.0, 2)
+("books", 2)
+```
+
+<!-- low -->
+
+```aion
+levelDefine: low
+import std.string
+
+class Shelf[T] {
+    items: list[T]
+    fn (L, i64) with_label[L](self, label: L) { return (label, len(self.items) as i64); }
+}
+
+fn main() {
+    let shelf: Shelf[string] = Shelf[string](items: ["a", "b"]);
+    println(shelf.with_label::<f64>(1));
+    println(shelf.with_label("books"));
+}
+```
+
+```output
+(1.0, 2)
+("books", 2)
+```
+
+<!-- all -->
+
 ## Ask for something
 
 A function may need more than any type gives it. After a `:` comes the [interface](interfaces.md) that the type must have:

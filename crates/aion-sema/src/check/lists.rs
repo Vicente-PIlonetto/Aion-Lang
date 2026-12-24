@@ -219,7 +219,9 @@ impl<'a> Checker<'a> {
                 let steps = fields.iter().map(StepRef::Field).collect();
                 (variable.clone(), steps, args, callee.span)
             }
-            ast::ExprKind::Method { base, name, args } if name.text == APPEND => {
+            ast::ExprKind::Method {
+                base, name, args, ..
+            } if name.text == APPEND => {
                 let (variable, steps) = parts(base)?;
                 (variable, steps, args, name.span)
             }
@@ -323,10 +325,38 @@ impl<'a> Checker<'a> {
         if let Some(ty) = self.type_before(base) {
             return self.variant_of(ty, name, Some(args), span, wanted);
         }
-        if let Some(called) = self.own_method(base, name, args, span, wanted) {
+        if let Some(called) = self.own_method(base, name, &[], args, span, wanted) {
             return called;
         }
         self.known_method(base, name, args, span, wanted)
+    }
+
+    /// Checks a call such as `bank.query[User](...)`.
+    pub(super) fn method_with_types(
+        &mut self,
+        base: &ast::Expr,
+        name: &ast::Name,
+        types: &[ast::TypeRef],
+        args: &[ast::Arg],
+        span: Span,
+        wanted: Option<Type>,
+    ) -> Option<(hir::ExprKind, Type)> {
+        if let Some(called) = self.own_method(base, name, types, args, span, wanted) {
+            return called;
+        }
+        let value = self.expr(base, None);
+        self.unused_arguments(args);
+        let shown = self.show(value?.ty);
+        let text = &name.text;
+        self.error(
+            name.span,
+            if matches!(text.as_str(), APPEND | "get" | "pop") {
+                format!("`{text}` does not take a type")
+            } else {
+                format!("`{shown}` has no `{text}`")
+            },
+        );
+        None
     }
 
     /// Checks a call of a method that the language has.
@@ -835,6 +865,9 @@ impl<'a> Checker<'a> {
         if list.as_ref().is_some_and(|list| self.is_channel(list.ty)) {
             return self.for_channel(name, list?, body);
         }
+        if list.as_ref().is_some_and(|list| self.gives_values(list.ty)) {
+            return self.for_object(name, list?, body);
+        }
         let mut element = None;
         if let Some(list) = &list {
             element = self.elements_of(list.ty);
@@ -844,7 +877,7 @@ impl<'a> Checker<'a> {
                 error = error.with_help(if matches!(list.ty, Type::Int(_)) {
                     "write a range, as in `0..10`"
                 } else {
-                    "`for` takes a list, a map, a string or a range"
+                    "`for` takes a list, a map, a string, a range or an object with `next` and `item`"
                 });
                 self.diagnostics.push(error);
             }
