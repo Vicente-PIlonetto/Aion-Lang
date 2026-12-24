@@ -39,7 +39,7 @@ visibility     = "public" | "private" ;
 access         = "public" | "protected" | "private" ;    (* "protected" only in classes *)
 parameters     = parameter, { ",", parameter }, [ "," ] ;
 parameter      = identifier, ":", type, [ default ] ;
-default        = "=", expression ;    (* a number, "true", "false" or a string *)
+default        = "=", expression ;    (* a number, "true", "false" or a string, or a list or map of them *)
 type           = { "*" }, plain type ;                     (* "*" only at the low level *)
 plain type     = [ identifier, "." ], identifier, [ types ], [ "?" ]    (* "?" only for classes *)
                | "[", type, ";", length, "]" | "[", "]", type    (* only at the low level *)
@@ -51,7 +51,7 @@ struct         = [ visibility ], ( "struct" | [ "abstract" ], "class" ), identif
 type names     = "[", type name, { ",", type name }, "]" ;    (* of the types it takes *)
 type name      = identifier, [ ":", type, { "+", type } ] ;    (* the interfaces it has, or the class it extends *)
 types          = "[", type, { ",", type }, "]" ;
-field          = [ access ], identifier, ":", type, [ default ] ;    (* or a list or map of such values *)
+field          = [ access ], identifier, ":", type, [ default ] ;
 constant       = [ access ], "const", identifier, [ ":", type ], default ;    (* at the low level with its type. Outside types
                                   "access" is "public" or "private" *)
 field end      = "," | terminator ;
@@ -93,6 +93,7 @@ while          = "while", expression, block ;
 loop           = "loop", block ;
 do             = "do", block, "while", expression ;        (* "do", "switch", "case" and "default" are names elsewhere *)
 for            = "for", target, "in", expression, [ ( ".." | "..=" ), expression ], block
+                                     (* a list, map, string, or an object with "next" and "item" *)
                | "for", target, ",", target, "in", expression, block
                | "for", steps, block | "for", "(", steps, ")", block ;
 steps          = [ first, { ",", first } ], ";", [ expression ], ";", [ step, { ",", step } ] ;
@@ -130,7 +131,7 @@ product        = converted, { ( "*" | "/" | "%" ), converted } ;
 converted      = unary, { "as", type } ;                  (* "as" only at the low level *)
 unary          = { "-" | "!" | "~" | "*" | "&" }, { "async" | "await" }, postfix, [ "**", unary ] ;   (* "**" not at the low level *)
                                                              (* "*" and "&" only at the low level *)
-postfix        = primary, { ".", identifier, [ arguments ] | parse | "[", ( expression | slice ), "]"
+postfix        = primary, { ".", identifier, [ [ ":", ":", "<", type, ">" ], arguments ] | parse | "[", ( expression | slice ), "]"
                  | types, [ arguments ] } ;    (* as in "Maybe[int].None"; types only after the name of
                                                   what takes them, where "[" is no index *)
 slice          = [ expression ], "..", [ expression ] ;

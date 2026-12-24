@@ -348,6 +348,85 @@ fn main() {
 
 <!-- all -->
 
+An object can give its values one at a time, so they do not have to be in memory together. `for` calls its `next`, which goes to the next value and tells whether there is one, and then its `item`, which gives it. The rows of a [database](std-db.md) work this way:
+
+<!-- high -->
+
+```aion
+class Halves:
+    value: int
+    fn init(self, start: int): self.value = start * 2
+    fn next(self) -> bool:
+        self.value = self.value // 2
+        return self.value > 0
+    fn item(self) -> int: return self.value
+
+for n in Halves(10): println(n)
+```
+
+```output
+10
+5
+2
+1
+```
+
+<!-- medium -->
+
+```aion
+levelDefine: medium
+
+class Halves {
+    value: int
+    fn init(self, start: int) { self.value = start * 2 }
+    fn bool next(self) {
+        self.value /= 2
+        return self.value > 0
+    }
+    fn int item(self) { return self.value }
+}
+
+fn main() {
+    for n in Halves(10) { println(n) }
+}
+```
+
+```output
+10
+5
+2
+1
+```
+
+<!-- low -->
+
+```aion
+levelDefine: low
+
+class Halves {
+    value: i32
+    fn init(self, start: i32) { self.value = start * 2; }
+    fn bool next(self) {
+        self.value /= 2;
+        return self.value > 0;
+    }
+    fn i32 item(self) { return self.value; }
+}
+
+fn main() {
+    for n in Halves(10) { println(n); }
+}
+```
+
+```output
+10
+5
+2
+1
+```
+
+<!-- all -->
+
 ## Repeat with while
 
 <!-- high -->

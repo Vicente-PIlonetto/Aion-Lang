@@ -722,6 +722,29 @@ fn callee_with_types(expr: &Expr) -> Option<(Vec<Name>, Name, Vec<TypeRef>)> {
     Some((path, callee, types))
 }
 
+/// The parts of `rows().first[User]` when a call follows, for a value that is not only a name.
+fn method_with_types(expr: &Expr) -> Option<(Expr, Name, Vec<TypeRef>)> {
+    let ExprKind::Index { base, index } = &expr.kind else {
+        return None;
+    };
+    let ExprKind::Field { base: value, name } = &base.kind else {
+        return None;
+    };
+    // As the type `first[User]` alone.
+    let named = Expr {
+        kind: ExprKind::Index {
+            base: Box::new(Expr {
+                kind: ExprKind::Name(name.text.clone()),
+                span: name.span,
+            }),
+            index: index.clone(),
+        },
+        span: expr.span,
+    };
+    let types = TypeRef::from_expr(&named)?.args;
+    Some(((**value).clone(), name.clone(), types))
+}
+
 /// The type of `self` in the methods of a struct or enum.
 fn owner_type(name: &Name, types: &[Name]) -> TypeRef {
     TypeRef {
@@ -876,6 +899,7 @@ fn contains(item: Expr, items: Expr, operator: Span) -> Expr {
         None => ExprKind::Method {
             base: Box::new(items),
             name,
+            types: Vec::new(),
             args,
         },
     };

@@ -1,0 +1,420 @@
+levelDefine: low
+
+import std.env
+import std.memory
+import std.string
+
+// The functions of `std.db`, which reads and changes databases through the C libraries of their
+// makers. Those without a body are defined by the runtime, with the prefix `aion_rt_db_`. Document
+// each change in `site/content/std-db-*.md`, one page for each level.
+//
+// The numbers called `id` are addresses of the runtime. They stay in private fields of objects
+// that end what they stand for in their `drop`, and never reach the program.
+
+fn i64 open_sqlite(path: string, read_only: bool) throws;
+
+fn end(id: i64);
+
+fn i64 prepare(id: i64, sql: string) throws;
+
+fn free_statement(id: i64);
+
+fn i64 places(id: i64);
+
+fn set_null(id: i64, place: i64) throws;
+
+fn set_int(id: i64, place: i64, value: i64) throws;
+
+fn set_float(id: i64, place: i64, value: f64) throws;
+
+fn set_text(id: i64, place: i64, value: string) throws;
+
+fn set_bytes(id: i64, place: i64, bytes: []u8) throws;
+
+fn bool step(id: i64) throws;
+
+fn i64 run_all(id: i64) throws;
+
+fn bool is_open(id: i64);
+
+fn i64 column_count(id: i64);
+
+fn string column_name(id: i64, column: i64);
+
+fn i64 find_column(id: i64, name: string);
+
+fn i64 kind(id: i64, column: i64);
+
+fn i64 get_int(id: i64, column: i64);
+
+fn f64 get_float(id: i64, column: i64);
+
+fn string get_text(id: i64, column: i64) throws;
+
+fn i64 size(id: i64, column: i64);
+
+fn copy_bytes(id: i64, column: i64, into: []u8);
+
+// What `kind` gives.
+const IS_NULL: i64 = 0;
+const IS_INT: i64 = 1;
+const IS_FLOAT: i64 = 2;
+const IS_TEXT: i64 = 3;
+const IS_BYTES: i64 = 4;
+
+// Stands for NULL among the values of a statement.
+struct Nothing { is_null: bool }
+
+public fn any none() { return Nothing(is_null: true); }
+
+// A database that is open. It closes by itself once nothing leads to it, and undoes what was not
+// committed.
+public class Connection {
+    id: i64
+
+    // Runs a statement and gives how many rows it changed. Each `?` in it stands for one of the
+    // values, which never become part of the text.
+    public fn i64 run(self, sql: string, values: list[any] = []) throws {
+        let rows: Rows = self.rows(sql, values);
+        return run_all(rows.id);
+    }
+
+    // The rows that a query gives, one at a time.
+    public fn Rows rows(self, sql: string, values: list[any] = []) throws {
+        let id: i64 = prepare(self.id, sql);
+        // From here on, its `drop` frees the statement.
+        let rows: Rows = Rows(id: id, bank: self);
+        give_values(id, values);
+        return rows;
+    }
+
+    // The same, each row as a struct with a field for each column that it needs.
+    public fn Results[T] query[T](self, sql: string, values: list[any] = []) throws {
+        return Results[T](rows: self.rows(sql, values));
+    }
+
+    // Starts a transaction: until `commit`, `rollback` undoes everything.
+    public fn begin(self) throws { self.run("begin"); }
+
+    public fn commit(self) throws { self.run("commit"); }
+
+    public fn rollback(self) throws { self.run("rollback"); }
+
+    // Ends the connection. Nothing happens the second time.
+    public fn close(self) {
+        let id: i64 = self.id;
+        self.id = 0;
+        end(id);
+    }
+
+    fn drop(self) { end(self.id); }
+}
+
+public class Rows {
+    id: i64
+    // Stays open while there are rows to read.
+    bank: Connection
+    // How many were read. A `Row` is gone once this changes.
+    number: i64 = 0
+
+    // Goes to the next row, and tells whether there is one.
+    public fn bool next(self) throws {
+        self.number += 1;
+        return step(self.id);
+    }
+
+    // The row that `next` found.
+    public fn Row item(self) { return Row(rows: self, number: self.number); }
+
+    // The first of the rows that are left. Fails if there is none.
+    public fn Row first(self) throws {
+        if !self.next() { throw "the query gave no rows"; }
+        return self.item();
+    }
+
+    // The names of the columns, until the last row was read.
+    public fn list[string] columns(self) throws {
+        if !is_open(self.id) { throw "the rows of this query are over"; }
+        var names: list[string] = [];
+        for i in 0..column_count(self.id) { names.append(column_name(self.id, i)); }
+        return names;
+    }
+
+    fn drop(self) { free_statement(self.id); }
+}
+
+// One row of a query, until the next one is read. The name of a column can have small or capital
+// letters. `otherwise` is what NULL gives, which fails without it.
+public struct Row {
+    rows: Rows,
+    number: i64,
+
+    public fn bool is_null(self, name: string) throws {
+        return kind(self.rows.id, self.find(name)) == IS_NULL;
+    }
+
+    public fn i64 int(self, name: string, otherwise: any = false) throws {
+        let id: i64 = self.rows.id;
+        let column: i64 = self.find(name);
+        let found: i64 = kind(id, column);
+        if found == IS_INT { return get_int(id, column); }
+        if found == IS_FLOAT {
+            let value: f64 = get_float(id, column);
+            // Past this, not every whole number is a `float`.
+            if value >= -9007199254740992.0 && value <= 9007199254740992.0 {
+                let whole: i64 = value as i64;
+                if whole as f64 == value { return whole; }
+            }
+            throw "column `{name}` has {value}, which is not whole";
+        }
+        if found != IS_NULL { throw wrong_kind(name, found, "an `int`"); }
+        let given: Whole = whole_in(otherwise);
+        if !given.is_whole { throw no_value(name, "int", "0", otherwise, "an `int`"); }
+        return given.value;
+    }
+
+    public fn f64 float(self, name: string, otherwise: any = false) throws {
+        let id: i64 = self.rows.id;
+        let column: i64 = self.find(name);
+        let found: i64 = kind(id, column);
+        if found == IS_FLOAT { return get_float(id, column); }
+        if found == IS_INT { return get_int(id, column) as f64; }
+        if found != IS_NULL { throw wrong_kind(name, found, "a `float`"); }
+        match otherwise {
+            f64 as value => { return value; }
+            f32 as value => { return value as f64; }
+            else => {}
+        }
+        let given: Whole = whole_in(otherwise);
+        if !given.is_whole { throw no_value(name, "float", "0", otherwise, "a `float`"); }
+        return given.value as f64;
+    }
+
+    // A database without exact numbers gives the digits that its `float` is written with.
+    public fn decimal decimal(self, name: string, otherwise: any = false) throws {
+        let id: i64 = self.rows.id;
+        let column: i64 = self.find(name);
+        let found: i64 = kind(id, column);
+        if found == IS_FLOAT { return get_float(id, column) as decimal; }
+        if found == IS_INT { return get_int(id, column) as decimal; }
+        if found == IS_TEXT { return get_text(id, column).parse::<decimal>(); }
+        if found != IS_NULL { throw wrong_kind(name, found, "a `decimal`"); }
+        match otherwise {
+            decimal as value => { return value; }
+            f64 as value => { return value as decimal; }
+            else => {}
+        }
+        let given: Whole = whole_in(otherwise);
+        if !given.is_whole { throw no_value(name, "decimal", "0", otherwise, "a `decimal`"); }
+        return given.value as decimal;
+    }
+
+    // Some databases have 0 and 1 for these.
+    public fn bool bool(self, name: string, otherwise: any = 0) throws {
+        let id: i64 = self.rows.id;
+        let column: i64 = self.find(name);
+        let found: i64 = kind(id, column);
+        if found == IS_INT {
+            let value: i64 = get_int(id, column);
+            if value == 0 || value == 1 { return value == 1; }
+            throw "column `{name}` has {value}, not 0 or 1 as for a `bool`";
+        }
+        if found != IS_NULL { throw wrong_kind(name, found, "a `bool`"); }
+        match otherwise {
+            bool as value => { return value; }
+            else => {}
+        }
+        throw no_value(name, "bool", "false", otherwise, "a `bool`");
+    }
+
+    // Numbers as they are printed, too.
+    public fn string string(self, name: string, otherwise: any = false) throws {
+        let id: i64 = self.rows.id;
+        let column: i64 = self.find(name);
+        let found: i64 = kind(id, column);
+        if found == IS_TEXT {
+            try { return get_text(id, column); } catch error { throw "column `{name}` has {error}"; }
+        }
+        if found == IS_INT { return "{get_int(id, column)}"; }
+        if found == IS_FLOAT { return "{get_float(id, column)}"; }
+        if found != IS_NULL { throw wrong_kind(name, found, "text"); }
+        match otherwise {
+            string as value => { return value; }
+            else => {}
+        }
+        throw no_value(name, "string", "\"\"", otherwise, "a `string`");
+    }
+
+    // The bytes of a column that has no text, or of one that has. Fails for NULL.
+    public fn list[u8] bytes(self, name: string) throws {
+        let id: i64 = self.rows.id;
+        let column: i64 = self.find(name);
+        let found: i64 = kind(id, column);
+        if found == IS_NULL { throw "column `{name}` is NULL; ask with `is_null` first"; }
+        if found != IS_TEXT && found != IS_BYTES { throw wrong_kind(name, found, "bytes"); }
+        var all: list[u8] = [];
+        let count: i64 = size(id, column);
+        unsafe {
+            let copy: *u8 = memory.alloc::<u8>(count);
+            copy_bytes(id, column, copy[0..count]);
+            for i in 0..count { all.append(copy[i]); }
+            memory.free(copy);
+        }
+        return all;
+    }
+
+    // The position of a column.
+    fn i64 find(self, name: string) throws {
+        let id: i64 = self.rows.id;
+        if self.number != self.rows.number || !is_open(id) {
+            throw "this row is gone, as another one was read";
+        }
+        let found: i64 = find_column(id, name);
+        if found >= 0 { return found; }
+        if found == -2 { throw "there are two columns `{name}`; name one with `as`"; }
+        let names: string = string.join(self.rows.columns(), "`, `");
+        let verb: string = "is" if column_count(id) == 1 else "are";
+        throw "there is no column `{name}`; there {verb} `{names}`";
+    }
+}
+
+// The rows of a query as structs, one at a time.
+public class Results[T] {
+    rows: Rows
+
+    public fn bool next(self) throws { return self.rows.next(); }
+
+    public fn T item(self) throws { return build::<T>(self.rows.item()); }
+
+    // The first of those that are left. Fails if there is none.
+    public fn T first(self) throws { return build::<T>(self.rows.first()); }
+
+    // All that are left. They have to fit in memory.
+    public fn list[T] all(self) throws {
+        var found: list[T] = [];
+        while self.next() { found.append(self.item()); }
+        return found;
+    }
+}
+
+fn string wrong_kind(name: string, found: i64, wanted: string) {
+    let shown: string = "text" if found == IS_TEXT else "bytes" if found == IS_BYTES else "a number";
+    return "column `{name}` has {shown}, not {wanted}";
+}
+
+// The error for a NULL without a value to use in its place, or with one of another type.
+fn string no_value(name: string, method: string, example: string, otherwise: any, wanted: string) {
+    let was_left_out: bool = otherwise == false if method != "bool" else is_zero(otherwise);
+    if !was_left_out { return "the value for NULL is not {wanted}"; }
+    return "column `{name}` is NULL; give a value for that, as in `row.{method}(\"{name}\", {example})`, or ask with `is_null`";
+}
+
+fn bool is_zero(value: any) {
+    match value {
+        i32 as number => { return number == 0; }
+        else => { return false; }
+    }
+}
+
+struct Whole { is_whole: bool, value: i64 }
+
+// Whether a value is a whole number that databases have, and which one.
+fn Whole whole_in(value: any) throws {
+    match value {
+        i64 as number => { return Whole(is_whole: true, value: number); }
+        i32 as number => { return Whole(is_whole: true, value: number as i64); }
+        i16 as number => { return Whole(is_whole: true, value: number as i64); }
+        i8 as number => { return Whole(is_whole: true, value: number as i64); }
+        u8 as number => { return Whole(is_whole: true, value: number as i64); }
+        u16 as number => { return Whole(is_whole: true, value: number as i64); }
+        u32 as number => { return Whole(is_whole: true, value: number as i64); }
+        u64 as number => { return Whole(is_whole: true, value: in_range(number as i128)); }
+        i128 as number => { return Whole(is_whole: true, value: in_range(number)); }
+        u128 as number => {
+            if number > 9223372036854775807 { throw "{number} is too large for a database"; }
+            return Whole(is_whole: true, value: number as i64);
+        }
+        else => { return Whole(is_whole: false, value: 0); }
+    }
+}
+
+fn i64 in_range(number: i128) throws {
+    if number > 9223372036854775807 || number < -9223372036854775808 {
+        throw "{number} is too large for a database";
+    }
+    return number as i64;
+}
+
+fn give_values(id: i64, values: list[any]) throws {
+    let wanted: i64 = places(id);
+    let given: i64 = len(values) as i64;
+    if wanted != given {
+        let verb: string = "value was" if given == 1 else "values were";
+        throw "the statement has {wanted} `?`, but {given} {verb} given";
+    }
+    for i, value in values { give_value(id, i as i64 + 1, value); }
+}
+
+fn give_value(id: i64, place: i64, value: any) throws {
+    match value {
+        string as text => { set_text(id, place, text); return; }
+        bool as flag => { set_int(id, place, 1 if flag else 0); return; }
+        f64 as number => { set_float(id, place, number); return; }
+        f32 as number => { set_float(id, place, number as f64); return; }
+        decimal as number => { set_decimal(id, place, number); return; }
+        Nothing => { set_null(id, place); return; }
+        list[u8] as bytes => { set_list(id, place, bytes); return; }
+        else => {}
+    }
+    let whole: Whole = whole_in(value);
+    if !whole.is_whole { throw "value {place} has a type that databases do not have"; }
+    set_int(id, place, whole.value);
+}
+
+// SQLite has no exact fractions. A `float` keeps every number of 15 digits, so that `decimal`
+// gives the same one back.
+fn set_decimal(id: i64, place: i64, number: decimal) throws {
+    let near: f64 = number as f64;
+    if near >= -9007199254740992.0 && near <= 9007199254740992.0 && (near as i64) as decimal == number {
+        set_int(id, place, near as i64);
+        return;
+    }
+    var digits: string = string.replace(string.replace("{number}", ".", ""), "-", "");
+    while string.starts_with(digits, "0") { digits = string.slice(digits, 1, string.length(digits)); }
+    if string.length(digits) > 15 {
+        throw "SQLite cannot keep {number} exactly; pass it as text";
+    }
+    set_float(id, place, near);
+}
+
+fn set_list(id: i64, place: i64, bytes: list[u8]) throws {
+    let count: i64 = len(bytes) as i64;
+    unsafe {
+        let copy: *u8 = memory.alloc::<u8>(count);
+        for i, byte in bytes { copy[i] = byte; }
+        try { set_bytes(id, place, copy[0..count]); } finally { memory.free(copy); }
+    }
+}
+
+const EXAMPLE: string = "`sqlite:shop.db`";
+
+// Opens the database at an address, which starts with its kind. SQLite creates the file if there
+// is none. With `read_only`, the database itself refuses every change.
+public fn Connection open(address: string, read_only: bool = false) throws {
+    let end: i64 = string.find(address, ":");
+    if end < 1 { throw "an address starts with the kind of database, as in {EXAMPLE}"; }
+    let name: string = string.slice(address, 0, end);
+    let rest: string = string.slice(address, end + 1, string.length(address));
+    if name != "sqlite" {
+        // The rest can have a password.
+        throw "there is no support for `{name}`; an address starts with `sqlite:`";
+    }
+    if rest == "" { throw "the address has no path, as in {EXAMPLE}"; }
+    return Connection(id: open_sqlite(rest, read_only));
+}
+
+// The same with the address that a variable of the system has, so that no password is in the code.
+public fn Connection open_from(variable: string, read_only: bool = false) throws {
+    if !env.has(variable) { throw "the variable `{variable}` is not set"; }
+    return open(env.get(variable), read_only: read_only);
+}

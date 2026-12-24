@@ -732,6 +732,8 @@ pub enum ExprKind {
     Method {
         base: Box<Expr>,
         name: Name,
+        /// Those that the call gives, as in `rows().first[User]()`.
+        types: Vec<TypeRef>,
         args: Vec<Arg>,
     },
 }

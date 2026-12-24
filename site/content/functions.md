@@ -336,7 +336,7 @@ Hi, Bia!
 
 <!-- all -->
 
-A default is a number, `true`, `false` or a string. The parameters with one come last.
+A default is a number, `true`, `false`, a string, or a list or map of these, such as `[]`. The parameters with one come last.
 
 ## Arguments with names
 

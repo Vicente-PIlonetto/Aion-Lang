@@ -119,7 +119,9 @@ fn show(e: &Expr) -> String {
             let end_of = |end: &Option<Box<Expr>>| end.as_deref().map(show).unwrap_or_default();
             format!("({})[{}..{}]", show(base), end_of(start), end_of(end))
         }
-        ExprKind::Method { base, name, args } => {
+        ExprKind::Method {
+            base, name, args, ..
+        } => {
             let args: Vec<_> = args.iter().map(|arg| show(&arg.value)).collect();
             format!("({}).{}[{}]", show(base), name.text, args.join(" "))
         }

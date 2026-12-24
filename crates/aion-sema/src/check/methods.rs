@@ -6,8 +6,8 @@ use super::items::Item;
 use super::lists::parts;
 use super::objects::{INIT, OwnerKey, hidden_as};
 use super::uses::Meaning;
-use super::{Checker, Type};
-use crate::hir;
+use super::{Binding, Checker, LocalKind, Type};
+use crate::hir::{self, LocalId};
 use aion_ast as ast;
 use aion_diagnostics::{Diagnostic, Span};
 
@@ -84,12 +84,128 @@ impl<'a> Checker<'a> {
         }
     }
 
+    /// The types that a call gives to a method, after those of the object. `Ok(None)` if it
+    /// gives none, and an error if they are wrong.
+    fn types_for_method(
+        &mut self,
+        owner: Type,
+        item: Item,
+        name: &ast::Name,
+        written: &[ast::TypeRef],
+    ) -> Result<Option<Vec<Type>>, ()> {
+        if written.is_empty() {
+            return Ok(None);
+        }
+        let function = self.function_of(item);
+        let mut all = self.types_of(self.declaring(owner, item));
+        let own = &function.types[all.len().min(function.types.len())..];
+        if own.is_empty() {
+            let message = format!("`{}` does not take a type", name.text);
+            self.error(written[0].name.span, message);
+            return Err(());
+        }
+        all.extend(self.given_types(name, own, written).ok_or(())?);
+        Ok(Some(all))
+    }
+
+    /// Whether `for` can go through an object, which gives one value at a time.
+    pub(super) fn gives_values(&self, ty: Type) -> bool {
+        let has = |name| self.method_of(ty, name).is_some();
+        matches!(ty, Type::Class(_)) && has("next") && has("item")
+    }
+
+    /// Checks `for value in object`: `next` goes to the next value and tells whether there is
+    /// one, and `item` gives it.
+    pub(super) fn for_object(
+        &mut self,
+        name: &'a ast::Name,
+        object: hir::Expr,
+        body: &mut dyn FnMut(&mut Self) -> Vec<hir::Stmt>,
+    ) -> Option<hir::Stmt> {
+        let (span, ty) = (object.span, object.ty);
+        let Type::Class(id) = ty else {
+            unreachable!("`gives_values` tells");
+        };
+        // It is let go after the loop, also below a `break`.
+        let kept = self.hidden(Type::Optional(id));
+        let next = self.ask_object((kept, Type::Optional(id)), "next", span);
+        let item = self.ask_object((kept, Type::Optional(id)), "item", span);
+        let shown = self.show(ty);
+        if next.as_ref().is_some_and(|next| next.ty != Type::Bool) {
+            self.error(span, format!("`next` of `{shown}` has to give a `bool`"));
+        }
+        let gives_none = item.as_ref().is_some_and(|item| item.ty == Type::Void);
+        if gives_none {
+            self.error(span, format!("`item` of `{shown}` gives no value"));
+        }
+        let item = item.filter(|_| !gives_none);
+        let is_new = !self.is_declared(&name.text);
+        let variable = self.declare(name, LocalKind::Loop, item.as_ref().map(|item| item.ty));
+        let body = body(self);
+        if is_new {
+            self.leave(name.text.as_str());
+        }
+        let set = |local, value| hir::Stmt::Store {
+            local,
+            path: Vec::new(),
+            value,
+        };
+        let mut rounds = vec![set(variable?, item?)];
+        rounds.extend(body);
+        let expr = |kind| hir::Expr {
+            kind,
+            ty: Type::Optional(id),
+            span,
+        };
+        Some(hir::Stmt::Block(vec![
+            set(kept, expr(object.kind)),
+            hir::Stmt::Loop {
+                condition: Some(next.filter(|next| next.ty == Type::Bool)?),
+                body: rounds,
+                step: Vec::new(),
+            },
+            set(kept, expr(hir::ExprKind::Null)),
+        ]))
+    }
+
+    /// Calls a method without arguments of an object in a variable that has no name.
+    fn ask_object(
+        &mut self,
+        local: (LocalId, Type),
+        method: &str,
+        span: Span,
+    ) -> Option<hir::Expr> {
+        const OBJECT: &str = "(object)";
+        let binding = Binding {
+            kind: LocalKind::Loop,
+            local: Some(local),
+            defined: None,
+        };
+        let outer = self.scope.insert(OBJECT, binding);
+        let base = ast::Expr {
+            kind: ast::ExprKind::Name(OBJECT.to_string()),
+            span,
+        };
+        let callee = ast::Name {
+            text: method.to_string(),
+            span,
+        };
+        let called = self.method(&base, &callee, &[], span, None);
+        self.scope.remove(OBJECT);
+        if let Some(outer) = outer {
+            self.scope.insert(OBJECT, outer);
+        }
+        let (kind, ty) = called?;
+        Some(hir::Expr { kind, ty, span })
+    }
+
     /// Checks a call of a method that the program declares. The outer `None` means that
     /// there is none for this value, whose errors are then not reported yet.
     pub(super) fn own_method(
         &mut self,
         base: &ast::Expr,
         name: &ast::Name,
+        types: &[ast::TypeRef],
         args: &[ast::Arg],
         span: Span,
         wanted: Option<Type>,
@@ -133,6 +249,12 @@ impl<'a> Checker<'a> {
                 self.diagnostics.truncate(errors);
                 self.locals.truncate(locals);
                 return None;
+            }
+            if !types.is_empty() {
+                let shown = self.show(owner);
+                self.error(name.span, format!("`{shown}` has no `{text}`"));
+                self.unused_arguments(args);
+                return Some(None);
             }
             self.receivers.push(value);
             let called = self.known_method(&receiver, name, args, span, wanted);
@@ -208,7 +330,17 @@ impl<'a> Checker<'a> {
         }];
         all.extend_from_slice(args);
         self.receivers.push(value);
-        let mut called = self.call_item(item, text, &all, span, wanted);
+        let given = self.types_for_method(owner, item, name, types);
+        let mut called = match (given, item) {
+            (Ok(None), _) => self.call_item(item, text, &all, span, wanted),
+            (Ok(given), Item::Generic(id)) => {
+                self.call_generic(id, text, given, &all, span, wanted)
+            }
+            _ => {
+                self.unused_arguments(args);
+                None
+            }
+        };
         if let (Some((hir::ExprKind::Call(id, _), _)), false) = (&mut called, is_super) {
             // The object can be of a class that has its own.
             if let Some(chooser) = self.chooser_of(owner, item, *id) {

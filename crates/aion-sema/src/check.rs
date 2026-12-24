@@ -1981,6 +1981,19 @@ impl<'a> Checker<'a> {
                 callee,
                 types,
                 args,
+            } if !types.is_empty()
+                && path.first().is_some_and(|first| {
+                    path.len() > 1 || self.scope.contains_key(first.text.as_str())
+                }) =>
+            {
+                let base = lists::expression(path);
+                self.method_with_types(&base, callee, types, args, expr.span, wanted)?
+            }
+            ast::ExprKind::Call {
+                path,
+                callee,
+                types,
+                args,
             } if !types.is_empty() => {
                 let item = self.takes_type(path, callee);
                 self.call_with_types(item, callee, types, args, expr.span, wanted)?
@@ -2040,9 +2053,17 @@ impl<'a> Checker<'a> {
                 value,
                 clauses,
             } => self.comprehension(key.as_deref(), value, clauses, wanted, expr.span)?,
-            ast::ExprKind::Method { base, name, args } => {
-                self.method(base, name, args, expr.span, wanted)?
+            ast::ExprKind::Method {
+                base,
+                name,
+                types,
+                args,
+            } if !types.is_empty() => {
+                self.method_with_types(base, name, types, args, expr.span, wanted)?
             }
+            ast::ExprKind::Method {
+                base, name, args, ..
+            } => self.method(base, name, args, expr.span, wanted)?,
         };
         Some(hir::Expr {
             kind,
@@ -2918,7 +2939,7 @@ impl<'a> Checker<'a> {
         for param in &params[args.len()..] {
             // Any other was reported, and could need this same call.
             let default = param.default.as_ref();
-            let mut value = default.filter(|value| items::is_literal(value))?.clone();
+            let mut value = default.filter(|value| objects::is_plain(value))?.clone();
             // Errors about it belong to this call.
             value.span = span;
             all.push(ast::Arg { name: None, value });
@@ -2995,7 +3016,7 @@ impl<'a> Checker<'a> {
                 (None, Some(default)) => {
                     // Any other was reported, and could need this same call.
                     let mut value = Some(default)
-                        .filter(|value| items::is_literal(value))?
+                        .filter(|value| objects::is_plain(value))?
                         .clone();
                     value.span = span;
                     value
