@@ -152,7 +152,8 @@ impl<'a> Lexer<'a> {
             // A forgotten `)` should not hide the structure of what follows.
             let rest = &self.text[self.pos..];
             let word = rest.split(|c| !is_word_part(c)).next().unwrap_or_default();
-            if !TokenKind::from_word(word).starts_statement() {
+            let word = TokenKind::from_word(word);
+            if !word.starts_statement() || goes_on_in_brackets(&word, rest) {
                 return;
             }
         }
@@ -732,6 +733,47 @@ fn is_word_start(c: char) -> bool {
 
 fn is_decimal_part(c: char) -> bool {
     c == '_' || c.is_ascii_digit()
+}
+
+/// Whether a line in brackets that begins with `for`, `if` or `else` is a part of the expression
+/// there, and not a statement after a bracket that was forgotten. Only statements have a `:`
+/// that is neither in brackets of its own nor after a `,`.
+fn goes_on_in_brackets(word: &TokenKind, line: &str) -> bool {
+    if !matches!(word, TokenKind::For | TokenKind::If | TokenKind::Else) {
+        return false;
+    }
+    let mut depth = 0;
+    let mut quote = None;
+    let mut chars = line.char_indices();
+    while let Some((at, c)) = chars.next() {
+        match (quote, c) {
+            (_, '\n') => return true,
+            (Some(_), '\\') => {
+                chars.next();
+            }
+            (Some(open), _) => {
+                if c == open {
+                    quote = None;
+                }
+            }
+            (None, '"' | '\'') => quote = Some(c),
+            (None, '#') => return true,
+            (None, '(' | '[' | '{') => depth += 1,
+            (None, ')' | ']' | '}' | ',') if depth == 0 => return true,
+            (None, ')' | ']' | '}') => depth -= 1,
+            // The key of a map can end with `if a else b`.
+            (None, ':') if depth == 0 => {
+                let mut words = line[..at].split(|c| !is_word_part(c));
+                return match word {
+                    TokenKind::If => words.any(|word| word == "else"),
+                    TokenKind::Else => line[..at].trim_end() != "else",
+                    _ => false,
+                };
+            }
+            _ => {}
+        }
+    }
+    true
 }
 
 fn is_word_part(c: char) -> bool {

@@ -21,6 +21,12 @@ change nothing else when they change databases, apart from their SQL.
 - **Exact numbers in SQLite.** It keeps fractions as `float`. A `decimal` of up to 15 digits comes back the same, and one
   with more is refused rather than rounded.
 
+- **Firebird through its functions in C from before version 3**, the `isc_` ones. The newer interface is made of C++
+  objects. Outside `begin`, each statement is a transaction of its own, as in the other databases. Reading only is an
+  option of every transaction, which the server enforces.
+- **Exact numbers in Firebird.** They go as whole numbers with a scale or as text, never as `float`. The runtime writes
+  dates itself, as version 3 and later ones write them differently.
+
 Three things in the language came with it:
 
 - `for` goes through an object that has `next`, which tells whether there is another value, and `item`, which gives it.

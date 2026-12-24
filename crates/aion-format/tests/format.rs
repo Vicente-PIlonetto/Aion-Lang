@@ -59,6 +59,14 @@ fn what_is_in_brackets_follows_the_line_that_opens_them() {
 }
 
 #[test]
+fn lists_made_with_for_can_have_several_lines() {
+    becomes(
+        "a = [b\nfor b in c\n  if b]\nd = (1\n\nif a else 2)\n",
+        "a = [b\n    for b in c\n    if b]\nd = (1\n\n    if a else 2)\n",
+    );
+}
+
+#[test]
 fn a_line_that_goes_on_is_indented() {
     becomes(
         "levelDefine: medium\nfn f() {\nlet a = 1 +\n2 +\n3\nif a > 1 &&\na < 5 {\ng()\n}\nlet b = 1,\nc = 2\n}\n",

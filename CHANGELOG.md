@@ -4,8 +4,8 @@
 
 ### Added
 
-- `std.db` opens SQLite databases: rows as structs or by column, values apart from the statement, transactions and
-  connections that can only read (ADR 0069).
+- `std.db` opens SQLite databases and Firebird servers: rows as structs or by column, values apart from the statement,
+  transactions and connections that can only read (ADR 0069).
 - `for` goes through objects with the methods `next` and `item`, one value at a time (ADR 0069).
 - Methods can take types of their own, as in `bank.query[User](sql)`, and a parameter can have `[]` or `{}` as default.
 - `decimal`, a number of up to 38 digits that keeps them exactly, as prices need (ADR 0067), and `math.round_to`.
@@ -29,6 +29,11 @@
   counted. Calling the methods of many objects takes an eighth of the time it took in 0.9 (ADR 0063).
 - The benchmarks also have a graph, objects of several classes and files, compare with C++ and with Rust that checks
   overflow, and show how much the runs differ.
+
+### Fixed
+
+- In high-level files, a line in brackets can begin with `for`, `if` or `else`, as in a list made with `for` over several
+  lines.
 
 ## 0.9.0
 

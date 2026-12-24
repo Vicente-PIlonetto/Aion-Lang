@@ -1,0 +1,101 @@
+levelDefine: high
+
+# What came into a stock and left it in a period, on the terminal and as a CSV file:
+#
+#     aion run stock_report.aion 2027-01-01 2027-01-31 january.csv
+#
+# STOCK_DB has the address of the database, such as `firebird://ana:secret@host/shop`. Without it
+# the file stock.db is used. A database without the tables gets some to try this with. Without
+# days, the period is that January.
+import std.db
+import std.env
+import std.io
+import std.string
+
+struct Move:
+    name: string
+    moved_on: string
+    amount: decimal
+    price: decimal
+
+struct Line:
+    name: string
+    before: decimal
+    came: decimal
+    left: decimal
+    price: decimal
+
+    fn after(self): return self.before + self.came - self.left
+
+fn connect(read_only: bool):
+    if env.get("STOCK_DB", "") == "": return db.open("sqlite:stock.db", read_only: read_only)
+    return db.open_from("STOCK_DB", read_only: read_only)
+
+fn has_tables(bank: db.Connection) -> bool:
+    try: return bank.rows("select count(*) as n from stock_moves").first().int("n") >= 0
+    except: return false
+
+fn create(bank: db.Connection):
+    bank.run("create table stock_products (id int not null primary key, name varchar(40) not null, price numeric(9, 2) not null)")
+    bank.run("create table stock_moves (product_id int not null references stock_products (id), moved_on date not null, amount numeric(12, 3) not null)")
+    bank.begin()
+    products = [(1, "Coffee, ground", "38.90"), (2, "Rice", "6.45"), (3, "Tea", "12.00")]
+    for id, name, price in products:
+        bank.run("insert into stock_products values (?, ?, ?)", [id, name, decimal(price)])
+    moves = [(1, "2026-12-20", "10"), (2, "2026-12-28", "50.5"), (1, "2027-01-04", "-2.250"), (2, "2027-01-04", "-0.1"),
+        (2, "2027-01-15", "-0.2"), (1, "2027-01-31", "5"), (3, "2027-02-01", "8")]
+    for product, day, amount in moves:
+        bank.run("insert into stock_moves values (?, ?, ?)", [product, day, decimal(amount)])
+    bank.commit()
+
+# Goes through the moves up to the end of the period, which the database sorts by product.
+fn lines_of(bank: db.Connection, start: string, end: string) -> list[Line]:
+    sql = "select p.name, m.moved_on, m.amount, p.price from stock_moves m join stock_products p on p.id = m.product_id where m.moved_on <= ? order by p.name, m.moved_on"
+    lines: list[Line] = []
+    for one in bank.query[Move](sql, [end]):
+        if len(lines) == 0 or lines[-1].name != one.name:
+            lines.append(Line(name: one.name, before: 0, came: 0, left: 0, price: one.price))
+        if one.moved_on < start: lines[-1].before += one.amount
+        elif one.amount > 0: lines[-1].came += one.amount
+        else: lines[-1].left -= one.amount
+    return lines
+
+fn show(cells: list[string]):
+    text = cells[0] + " " * (16 - len(cells[0]))
+    for cell in cells[1:]: text += " " * (10 - len(cell)) + cell
+    println(text)
+
+# A cell with a comma or a quote goes in quotes.
+fn csv(cells: list[string]) -> string:
+    made: list[string] = []
+    for cell in cells:
+        if "," in cell or "\"" in cell or "\n" in cell:
+            made.append("\"" + string.replace(cell, "\"", "\"\"") + "\"")
+        else: made.append(cell)
+    return string.join(made, ",") + "\r\n"
+
+args = env.args()
+start = args[0] if len(args) > 1 else "2027-01-01"
+end = args[1] if len(args) > 1 else "2027-01-31"
+
+fn prepare():
+    bank = connect(false)
+    if not has_tables(bank): create(bank)
+prepare()
+
+# The report itself cannot change anything.
+lines = lines_of(connect(true), start, end)
+titles = ["product", "before", "in", "out", "after", "worth"]
+text = csv(titles)
+total = decimal("0")
+show(titles)
+for line in lines:
+    worth = round(line.after() * line.price, 2)
+    total += worth
+    cells = [line.name, "{line.before}", "{line.came}", "{line.left}", "{line.after()}", "{worth}"]
+    show(cells)
+    text += csv(cells)
+println("All of it is worth {total}")
+if len(args) > 2:
+    io.write_file(args[2], text)
+    println("wrote {args[2]}")

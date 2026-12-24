@@ -8124,7 +8124,8 @@ void aion_rt_channel_close(AionHandle *channel) {
  * its makers offer. The library is loaded by the first connection, so other programs do not need
  * it. A connection stays in one thread, as an object with a `drop` cannot leave it. */
 
-enum { DB_NULL, DB_INT, DB_FLOAT, DB_TEXT, DB_BYTES };
+/* A `DB_DECIMAL` is read as text, and a `DB_BOOL` as a whole number. */
+enum { DB_NULL, DB_INT, DB_FLOAT, DB_TEXT, DB_BYTES, DB_DECIMAL, DB_BOOL, DB_OTHER };
 
 typedef struct DbStatement {
     /* NULL once the connection is closed. */
@@ -8136,15 +8137,20 @@ typedef struct DbStatement {
 
 /* What fails leaves the reason in `failure`. */
 typedef struct DbDriver {
-    void *(*open)(AionString *address, _Bool read_only);
     void (*close)(void *handle);
+    void (*begin)(void *handle);
+    /* Ends the transaction, and keeps or undoes what it changed. */
+    void (*finish)(void *handle, _Bool keeps);
     void *(*prepare)(void *handle, const AionString *sql);
     void (*free_statement)(void *statement);
     /* How many `?` a statement has. */
     int64_t (*places)(void *statement);
     void (*set_null)(void *handle, void *statement, int64_t place);
     void (*set_int)(void *handle, void *statement, int64_t place, int64_t value);
+    void (*set_bool)(void *handle, void *statement, int64_t place, _Bool value);
     void (*set_float)(void *handle, void *statement, int64_t place, double value);
+    /* Takes the digits as text. NULL if the database has no exact fractions. */
+    void (*set_decimal)(void *handle, void *statement, int64_t place, const AionString *text);
     void (*set_text)(void *handle, void *statement, int64_t place, const AionString *text);
     void (*set_bytes)(void *handle, void *statement, int64_t place, const char *bytes,
                       int64_t length);
@@ -8173,6 +8179,13 @@ static void *known_or_panic(void *memory) {
         aion_rt_panic(message, sizeof message - 1);
     }
     return memory;
+}
+
+static int64_t new_connection(const DbDriver *driver, void *handle) {
+    DbConnection *connection = known_or_panic(calloc(1, sizeof *connection));
+    connection->driver = driver;
+    connection->handle = handle;
+    return (int64_t)(intptr_t)connection;
 }
 
 /* The functions of a library in use, each as `F(result, name, parameters)`. */
@@ -8209,6 +8222,10 @@ static struct {
 
 static void *load_library(const char *name) {
 #ifdef _WIN32
+    /* The libraries that one needs are next to it. */
+    if (strchr(name, ':') != NULL) {
+        return (void *)LoadLibraryExA(name, NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
+    }
     /* Not from the current folder, where anybody could have put one. */
     return (void *)LoadLibraryExA(name, NULL, LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
 #else
@@ -8424,14 +8441,38 @@ static const char *sqlite_get_bytes(void *statement, int64_t column, int64_t *le
     return bytes;
 }
 
+static void sqlite_set_bool(void *handle, void *statement, int64_t place, _Bool value) {
+    sqlite_set_int(handle, statement, place, value);
+}
+
+static void sqlite_command(void *handle, const char *text) {
+    void *statement = NULL;
+    if (sqlite.sqlite3_prepare_v2(handle, text, -1, &statement, NULL) != 0) {
+        sqlite_fails(handle);
+        return;
+    }
+    (void)sqlite_step(handle, statement);
+    (void)sqlite.sqlite3_finalize(statement);
+}
+
+static void sqlite_begin(void *handle) {
+    sqlite_command(handle, "begin");
+}
+
+static void sqlite_finish(void *handle, _Bool keeps) {
+    sqlite_command(handle, keeps ? "commit" : "rollback");
+}
+
 static const DbDriver sqlite_driver = {
-    .open = sqlite_open,
     .close = sqlite_close,
+    .begin = sqlite_begin,
+    .finish = sqlite_finish,
     .prepare = sqlite_prepare,
     .free_statement = sqlite_free_statement,
     .places = sqlite_places,
     .set_null = sqlite_set_null,
     .set_int = sqlite_set_int,
+    .set_bool = sqlite_set_bool,
     .set_float = sqlite_set_float,
     .set_text = sqlite_set_text,
     .set_bytes = sqlite_set_bytes,
@@ -8447,13 +8488,947 @@ static const DbDriver sqlite_driver = {
 
 int64_t aion_rt_db_open_sqlite(AionString *path, _Bool read_only) {
     void *handle = sqlite_open(path, read_only);
-    if (handle == NULL) {
+    return handle == NULL ? 0 : new_connection(&sqlite_driver, handle);
+}
+
+/* Firebird, through the functions in C that its client library has had since before version 2.5.
+ * The numbers are those of its `ibase.h`. */
+
+typedef intptr_t FbStatus;
+typedef unsigned int FbHandle;
+
+typedef struct FbVariable {
+    short type, scale, subtype, length;
+    char *data;
+    short *is_null;
+    short name_length;
+    char name[32];
+    short relation_length;
+    char relation[32];
+    short owner_length;
+    char owner[32];
+    short alias_length;
+    char alias[32];
+} FbVariable;
+
+typedef struct FbVariables {
+    short version;
+    char id[8];
+    int bytes;
+    short room, count;
+    FbVariable all[1];
+} FbVariables;
+
+typedef struct FbBlobId {
+    int high;
+    unsigned int low;
+} FbBlobId;
+
+typedef struct FbStart {
+    FbHandle *database;
+    int length;
+    const char *options;
+} FbStart;
+
+#define FIREBIRD_FUNCTIONS(F)                                                                      \
+    F(FbStatus, isc_attach_database,                                                               \
+      (FbStatus *, short, const char *, FbHandle *, short, const char *))                          \
+    F(FbStatus, isc_detach_database, (FbStatus *, FbHandle *))                                     \
+    F(FbStatus, isc_start_multiple, (FbStatus *, FbHandle *, short, void *))                       \
+    F(FbStatus, isc_commit_transaction, (FbStatus *, FbHandle *))                                  \
+    F(FbStatus, isc_rollback_transaction, (FbStatus *, FbHandle *))                                \
+    F(FbStatus, isc_dsql_allocate_statement, (FbStatus *, FbHandle *, FbHandle *))                 \
+    F(FbStatus, isc_dsql_prepare,                                                                  \
+      (FbStatus *, FbHandle *, FbHandle *, unsigned short, const char *, unsigned short,           \
+       FbVariables *))                                                                             \
+    F(FbStatus, isc_dsql_describe, (FbStatus *, FbHandle *, unsigned short, FbVariables *))        \
+    F(FbStatus, isc_dsql_describe_bind, (FbStatus *, FbHandle *, unsigned short, FbVariables *))   \
+    F(FbStatus, isc_dsql_execute,                                                                  \
+      (FbStatus *, FbHandle *, FbHandle *, unsigned short, const FbVariables *))                   \
+    F(FbStatus, isc_dsql_execute2,                                                                 \
+      (FbStatus *, FbHandle *, FbHandle *, unsigned short, const FbVariables *,                    \
+       const FbVariables *))                                                                       \
+    F(FbStatus, isc_dsql_fetch, (FbStatus *, FbHandle *, unsigned short, const FbVariables *))     \
+    F(FbStatus, isc_dsql_free_statement, (FbStatus *, FbHandle *, unsigned short))                 \
+    F(FbStatus, isc_dsql_sql_info,                                                                 \
+      (FbStatus *, FbHandle *, short, const char *, short, char *))                                \
+    F(FbStatus, isc_create_blob2,                                                                  \
+      (FbStatus *, FbHandle *, FbHandle *, FbHandle *, FbBlobId *, short, const char *))           \
+    F(FbStatus, isc_open_blob2,                                                                    \
+      (FbStatus *, FbHandle *, FbHandle *, FbHandle *, FbBlobId *, unsigned short,                 \
+       const unsigned char *))                                                                     \
+    F(FbStatus, isc_put_segment, (FbStatus *, FbHandle *, unsigned short, const char *))           \
+    F(FbStatus, isc_get_segment,                                                                   \
+      (FbStatus *, FbHandle *, unsigned short *, unsigned short, char *))                          \
+    F(FbStatus, isc_close_blob, (FbStatus *, FbHandle *))                                          \
+    F(FbStatus, isc_cancel_blob, (FbStatus *, FbHandle *))                                         \
+    F(int, fb_interpret, (char *, unsigned int, const FbStatus **))
+
+static struct {
+    _Bool is_loaded;
+#define DECLARE(result, name, parameters) result(*name) parameters;
+    FIREBIRD_FUNCTIONS(DECLARE)
+#undef DECLARE
+} firebird;
+
+enum {
+    FB_DIALECT = 3,
+    FB_VARYING = 448,
+    FB_TEXT = 452,
+    FB_DOUBLE = 480,
+    FB_FLOAT = 482,
+    FB_LONG = 496,
+    FB_SHORT = 500,
+    FB_TIMESTAMP = 510,
+    FB_BLOB = 520,
+    FB_ARRAY = 540,
+    FB_TIME = 560,
+    FB_DATE = 570,
+    FB_INT64 = 580,
+    FB_BOOLEAN = 32764,
+    /* Those between this and `FB_BOOLEAN` have forms of their own: time zones and wide numbers. */
+    FB_FIRST_NEW = 32748,
+    FB_OCTETS = 1,
+    FB_UTF8 = 4
+};
+
+typedef struct FbConnection {
+    FbHandle handle;
+    /* The transaction between `begin` and its end, or 0. */
+    FbHandle transaction;
+    /* Which one it is, as handles are used again. */
+    int64_t number;
+    _Bool read_only;
+} FbConnection;
+
+typedef struct FbStatement {
+    FbConnection *connection;
+    FbHandle handle;
+    /* One of its own, or 0 if it is part of that of the connection. */
+    FbHandle own;
+    int64_t number;
+    int kind;
+    _Bool has_run, has_failed, is_done;
+    FbVariables *in, *out;
+    /* A type that every column was asked for in, and room for each. */
+    int64_t *kinds;
+    char *rows;
+    /* The names of the columns, each with a zero after it. */
+    char (*names)[32];
+    /* What `get_bytes` gave last, if it is not in `rows`. */
+    char *made;
+    int64_t made_length;
+    int64_t made_column;
+} FbStatement;
+
+static _Bool load_firebird(void) {
+    const char *chosen = getenv("AION_FIREBIRD_LIBRARY");
+#ifdef _WIN32
+    static const char *const names[] = {
+        "fbclient.dll",
+        "C:\\Program Files\\Firebird\\Firebird_5_0\\fbclient.dll",
+        "C:\\Program Files\\Firebird\\Firebird_4_0\\fbclient.dll",
+        "C:\\Program Files\\Firebird\\Firebird_3_0\\fbclient.dll",
+        "C:\\Program Files\\Firebird\\Firebird_2_5\\bin\\fbclient.dll",
+    };
+#elif defined(__APPLE__)
+    static const char *const names[] = {
+        "/Library/Frameworks/Firebird.framework/Versions/A/Libraries/libfbclient.dylib",
+        "libfbclient.dylib"};
+#else
+    static const char *const names[] = {"libfbclient.so.2", "/opt/firebird/lib/libfbclient.so.2",
+                                        "libfbclient.so"};
+#endif
+    _Bool is_chosen = chosen != NULL && chosen[0] != 0;
+    size_t count = is_chosen ? 1 : sizeof names / sizeof *names;
+    LOCK(files_mutex);
+    for (size_t i = 0; i < count && !firebird.is_loaded; i++) {
+        void *library = load_library(is_chosen ? chosen : names[i]);
+        if (library == NULL) {
+            continue;
+        }
+        _Bool has_all = 1;
+        void *found;
+#define FIND(result, name, parameters)                                                             \
+    found = function_in(library, #name);                                                           \
+    memcpy(&firebird.name, &found, sizeof found);                                                  \
+    has_all = has_all && found != NULL;
+        FIREBIRD_FUNCTIONS(FIND)
+#undef FIND
+        firebird.is_loaded = has_all;
+    }
+    _Bool is_loaded = firebird.is_loaded;
+    UNLOCK(files_mutex);
+    if (!is_loaded && is_chosen) {
+        AionString *reason = text_of(", which `AION_FIREBIRD_LIBRARY` names");
+#ifndef _WIN32
+        /* It can also be there and need another library that is not. */
+        const char *known = dlerror();
+        if (known != NULL) {
+            reason = aion_rt_string_append(aion_rt_string_append(reason, text_of(": ")),
+                                           text_of(known));
+        }
+#endif
+        fail_about("cannot load the client library of Firebird from ", text_of(chosen), reason);
+    } else if (!is_loaded) {
+        failure = text_of("the client library of Firebird was not found: install `libfbclient2`, "
+                          "`libfbclient` or Firebird itself, or put the path of the library in "
+                          "`AION_FIREBIRD_LIBRARY`");
+    }
+    return is_loaded;
+}
+
+/* The lines of an error, without those that only have its number. */
+static AionString *firebird_reason(const FbStatus *status) {
+    AionString *all = text_of("");
+    char line[1024];
+    while (firebird.fb_interpret(line, sizeof line, &status) > 0) {
+        if (strcmp(line, "Dynamic SQL Error") == 0 ||
+            strncmp(line, "SQL error code", strlen("SQL error code")) == 0) {
+            continue;
+        }
+        /* Before it knows the connection, the library writes as the system does. */
+        for (char *at = line; !is_utf8(line, (int64_t)strlen(line)) && *at != 0; at++) {
+            *at = (unsigned char)*at < 128 ? *at : '?';
+        }
+        if (all->length > 0) {
+            all = aion_rt_string_append(all, text_of(", "));
+        }
+        all = aion_rt_string_append(all, text_of(line[0] == '-' ? line + 1 : line));
+    }
+    return all;
+}
+
+static void firebird_fails(const FbStatus *status) {
+    failure = aion_rt_string_append(text_of("Firebird: "), firebird_reason(status));
+}
+
+/* Starts a transaction that sees what others have committed, and waits up to 5 seconds for them. */
+static FbHandle firebird_start(FbConnection *connection) {
+    enum { VERSION = 3, WAIT = 6, READ = 8, WRITE = 9, COMMITTED = 15, NEWEST = 17, LIMIT = 21 };
+    const char options[] = {
+        VERSION, COMMITTED, NEWEST, WAIT, LIMIT, 4, 5, 0, 0, 0,
+        (char)(connection->read_only ? READ : WRITE)};
+    FbStatus status[20];
+    FbHandle transaction = 0;
+    FbStart start = {&connection->handle, sizeof options, options};
+    if (firebird.isc_start_multiple(status, &transaction, 1, &start) != 0) {
+        firebird_fails(status);
         return 0;
     }
-    DbConnection *connection = known_or_panic(calloc(1, sizeof *connection));
-    connection->driver = &sqlite_driver;
+    return transaction;
+}
+
+/* Adds an option to those of a connection. Returns the new length, or 0 if it does not fit. */
+static size_t firebird_option(char *options, size_t at, char kind, const AionString *value) {
+    if (value->length > 255) {
+        return 0;
+    }
+    options[at] = kind;
+    options[at + 1] = (char)value->length;
+    memcpy(options + at + 2, value->bytes, (size_t)value->length);
+    return at + 2 + (size_t)value->length;
+}
+
+static void firebird_close(void *handle) {
+    FbConnection *connection = handle;
+    FbStatus status[20];
+    if (connection->transaction != 0) {
+        (void)firebird.isc_rollback_transaction(status, &connection->transaction);
+    }
+    (void)firebird.isc_detach_database(status, &connection->handle);
+    free(connection);
+}
+
+static void firebird_free_statement(void *handle) {
+    enum { DROP = 2 };
+    FbStatement *statement = handle;
+    FbStatus status[20];
+    if (statement->handle != 0) {
+        (void)firebird.isc_dsql_free_statement(status, &statement->handle, DROP);
+    }
+    if (statement->own != 0) {
+        /* A row that `returning` gave counts, also if nobody asked for the next one. */
+        if (statement->has_failed || !statement->has_run ||
+            firebird.isc_commit_transaction(status, &statement->own) != 0) {
+            (void)firebird.isc_rollback_transaction(status, &statement->own);
+        }
+    }
+    if (statement->in != NULL) {
+        for (int i = 0; i < statement->in->count; i++) {
+            free(statement->in->all[i].data);
+            free(statement->in->all[i].is_null);
+        }
+    }
+    free(statement->in);
+    free(statement->out);
+    free(statement->kinds);
+    free(statement->rows);
+    free(statement->names);
+    free(statement->made);
+    free(statement);
+}
+
+static FbVariables *new_variables(short count) {
+    size_t size = sizeof(FbVariables) + (size_t)count * sizeof(FbVariable);
+    FbVariables *made = known_or_panic(calloc(1, size));
+    made->version = 1;
+    made->room = count;
+    return made;
+}
+
+static int little_endian(const char *bytes, int length) {
+    unsigned int value = 0;
+    for (int i = 0; i < length && i < 4; i++) {
+        value |= (unsigned int)(unsigned char)bytes[i] << (8 * i);
+    }
+    return (int)value;
+}
+
+/* Chooses how each column comes, and makes room for a row. */
+static void firebird_prepare_row(FbStatement *statement) {
+    FbVariables *out = statement->out;
+    size_t count = (size_t)out->count;
+    statement->kinds = known_or_panic(calloc(count + 1, sizeof *statement->kinds));
+    statement->names = known_or_panic(calloc(count + 1, sizeof *statement->names));
+    size_t size = 0;
+    for (size_t i = 0; i < count; i++) {
+        FbVariable *column = &out->all[i];
+        int length = column->alias_length < 31 ? column->alias_length : 31;
+        memcpy(statement->names[i], column->alias, length < 0 ? 0 : (size_t)length);
+        int type = column->type & ~1;
+        _Bool is_new = type >= FB_FIRST_NEW && type < FB_BOOLEAN;
+        int64_t kind = DB_TEXT;
+        if (type == FB_SHORT || type == FB_LONG || type == FB_INT64) {
+            kind = column->scale < 0 ? DB_DECIMAL : DB_INT;
+        } else if (type == FB_FLOAT || type == FB_DOUBLE) {
+            kind = DB_FLOAT;
+        } else if (type == FB_BOOLEAN) {
+            kind = DB_BOOL;
+        } else if (type == FB_BLOB) {
+            kind = column->subtype == 1 ? DB_TEXT : DB_BYTES;
+        } else if (type == FB_TEXT || type == FB_VARYING) {
+            kind = (column->subtype & 255) == FB_OCTETS ? DB_BYTES : DB_TEXT;
+        } else if (type == FB_DATE || type == FB_TIME || type == FB_TIMESTAMP) {
+            kind = DB_TEXT;
+        } else if (is_new) {
+            /* The server writes these. */
+            enum { INT128 = 32752, DECIMAL16 = 32760, DECIMAL34 = 32762 };
+            _Bool is_number = type == INT128 || type == DECIMAL16 || type == DECIMAL34;
+            kind = is_number ? DB_DECIMAL : DB_TEXT;
+            type = FB_VARYING;
+            /* The server counts four bytes for each letter. */
+            column->length = 512;
+            column->scale = 0;
+            column->subtype = FB_UTF8;
+        } else {
+            kind = DB_OTHER;
+        }
+        statement->kinds[i] = kind;
+        /* An odd type can be NULL. */
+        column->type = (short)(type | 1);
+        size += (size_t)(unsigned short)column->length + 2 * sizeof(int64_t) + 2;
+    }
+    statement->rows = known_or_panic(calloc(1, size + 1));
+    size_t at = 0;
+    for (size_t i = 0; i < count; i++) {
+        FbVariable *column = &out->all[i];
+        /* First the flag, in the place of a whole number, so that the data is aligned. */
+        column->is_null = (short *)(void *)(statement->rows + at);
+        column->data = statement->rows + at + sizeof(int64_t);
+        size_t length = sizeof(int64_t) + (size_t)(unsigned short)column->length + 2;
+        at += (length + sizeof(int64_t) - 1) / sizeof(int64_t) * sizeof(int64_t);
+    }
+}
+
+static void *firebird_prepare(void *handle, const AionString *sql) {
+    enum { TYPE = 21, START = 9, COMMIT = 10, ROLLBACK = 11 };
+    FbConnection *connection = handle;
+    FbStatus status[20];
+    _Bool is_empty = 1;
+    for (int64_t i = 0; i < sql->length; i++) {
+        is_empty = is_empty && strchr(" \t\r\n;", sql->bytes[i]) != NULL && sql->bytes[i] != 0;
+    }
+    if (is_empty) {
+        failure = text_of("there is no statement to run");
+        return NULL;
+    }
+    if (memchr(sql->bytes, 0, (size_t)sql->length) != NULL) {
+        failure = text_of("a statement cannot contain a zero byte or be this long");
+        return NULL;
+    }
+    FbStatement *statement = known_or_panic(calloc(1, sizeof *statement));
+    char *text = known_or_panic(malloc((size_t)sql->length + 1));
+    memcpy(text, sql->bytes, (size_t)sql->length);
+    text[sql->length] = 0;
+    statement->connection = connection;
+    statement->number = connection->number;
+    statement->made_column = -1;
+    statement->out = new_variables(1);
+    statement->in = new_variables(1);
+    if (connection->transaction == 0) {
+        statement->own = firebird_start(connection);
+        if (statement->own == 0) {
+            free(text);
+            firebird_free_statement(statement);
+            return NULL;
+        }
+    }
+    FbHandle *transaction = statement->own != 0 ? &statement->own : &connection->transaction;
+    const char question[] = {TYPE};
+    char answer[16] = {0};
+    /* Without a length, the text ends at its zero. */
+    _Bool is_right =
+        firebird.isc_dsql_allocate_statement(status, &connection->handle, &statement->handle) ==
+            0 &&
+        firebird.isc_dsql_prepare(status, transaction, &statement->handle, 0, text, FB_DIALECT,
+                                  statement->out) == 0 &&
+        firebird.isc_dsql_sql_info(status, &statement->handle, sizeof question, question,
+                                   sizeof answer, answer) == 0 &&
+        firebird.isc_dsql_describe_bind(status, &statement->handle, 1, statement->in) == 0;
+    free(text);
+    if (is_right && statement->out->count > statement->out->room) {
+        short count = statement->out->count;
+        free(statement->out);
+        statement->out = new_variables(count);
+        is_right =
+            firebird.isc_dsql_describe(status, &statement->handle, 1, statement->out) == 0;
+    }
+    if (is_right && statement->in->count > statement->in->room) {
+        short count = statement->in->count;
+        free(statement->in);
+        statement->in = new_variables(count);
+        is_right =
+            firebird.isc_dsql_describe_bind(status, &statement->handle, 1, statement->in) == 0;
+    }
+    if (!is_right) {
+        firebird_fails(status);
+        /* Nothing in them was allocated. */
+        statement->in->count = 0;
+        firebird_free_statement(statement);
+        return NULL;
+    }
+    statement->kind =
+        answer[0] == TYPE ? little_endian(answer + 3, little_endian(answer + 1, 2)) : 0;
+    if (statement->kind == START || statement->kind == COMMIT || statement->kind == ROLLBACK) {
+        failure = text_of(statement->kind == START    ? "for a transaction, use `begin()`"
+                          : statement->kind == COMMIT ? "to end a transaction, use `commit()`"
+                                                      : "to end a transaction, use `rollback()`");
+        firebird_free_statement(statement);
+        return NULL;
+    }
+    firebird_prepare_row(statement);
+    return statement;
+}
+
+static int64_t firebird_places(void *statement) {
+    return ((FbStatement *)statement)->in->count;
+}
+
+/* Room for the value of a `?`, which comes in the type that it has here. The server converts it. */
+static FbVariable *firebird_place(FbStatement *statement, int64_t place, int type, size_t length) {
+    FbVariable *variable = &statement->in->all[place - 1];
+    variable->type = (short)(type | 1);
+    variable->scale = 0;
+    variable->length = (short)length;
+    variable->data = known_or_panic(calloc(1, length + 1));
+    variable->is_null = known_or_panic(calloc(1, sizeof(short)));
+    return variable;
+}
+
+static void firebird_set_null(void *handle, void *statement, int64_t place) {
+    (void)handle;
+    FbVariable *variable = firebird_place(statement, place, FB_TEXT, 1);
+    *variable->is_null = -1;
+}
+
+static void firebird_set_int(void *handle, void *statement, int64_t place, int64_t value) {
+    (void)handle;
+    FbVariable *variable = firebird_place(statement, place, FB_INT64, sizeof value);
+    memcpy(variable->data, &value, sizeof value);
+}
+
+static void firebird_set_bool(void *handle, void *statement, int64_t place, _Bool value) {
+    /* Before version 3 there was no such type, and columns with 0 and 1 stand for it. */
+    int type = ((FbStatement *)statement)->in->all[place - 1].type & ~1;
+    if (type != FB_BOOLEAN) {
+        firebird_set_int(handle, statement, place, value);
+        return;
+    }
+    firebird_place(statement, place, FB_BOOLEAN, 1)->data[0] = (char)value;
+}
+
+static void firebird_set_float(void *handle, void *statement, int64_t place, double value) {
+    (void)handle;
+    FbVariable *variable = firebird_place(statement, place, FB_DOUBLE, sizeof value);
+    memcpy(variable->data, &value, sizeof value);
+}
+
+/* Text and bytes. Those for a BLOB are written to one, which the value then names. */
+static void firebird_set_all(FbStatement *statement, int64_t place, const char *bytes,
+                             int64_t length, short set) {
+    enum { MOST = 32765, PIECE = 32000 };
+    int type = statement->in->all[place - 1].type & ~1;
+    if (type != FB_BLOB) {
+        if (length > MOST) {
+            failure = text_of("Firebird takes at most 32765 bytes in a value that is not a BLOB");
+            return;
+        }
+        FbVariable *variable = firebird_place(statement, place, FB_TEXT, (size_t)length);
+        variable->subtype = set;
+        if (length > 0) {
+            memcpy(variable->data, bytes, (size_t)length);
+        }
+        return;
+    }
+    FbConnection *connection = statement->connection;
+    FbHandle *transaction = statement->own != 0 ? &statement->own : &connection->transaction;
+    FbStatus status[20], ignored[20];
+    FbHandle blob = 0;
+    FbBlobId id = {0, 0};
+    _Bool is_right = firebird.isc_create_blob2(status, &connection->handle, transaction, &blob,
+                                               &id, 0, NULL) == 0;
+    for (int64_t at = 0; is_right && at < length;) {
+        int64_t size = length - at < PIECE ? length - at : PIECE;
+        /* A letter of several bytes stays whole. */
+        while (set == FB_UTF8 && at + size < length && ((unsigned char)bytes[at + size] & 192) == 128) {
+            size--;
+        }
+        is_right =
+            firebird.isc_put_segment(status, &blob, (unsigned short)size, bytes + at) == 0;
+        at += size;
+    }
+    is_right = is_right && firebird.isc_close_blob(status, &blob) == 0;
+    if (!is_right) {
+        firebird_fails(status);
+        if (blob != 0) {
+            (void)firebird.isc_cancel_blob(ignored, &blob);
+        }
+        return;
+    }
+    FbVariable *variable = firebird_place(statement, place, FB_BLOB, sizeof id);
+    memcpy(variable->data, &id, sizeof id);
+}
+
+static void firebird_set_text(void *handle, void *statement, int64_t place,
+                              const AionString *text) {
+    (void)handle;
+    firebird_set_all(statement, place, text->bytes, text->length, FB_UTF8);
+}
+
+static void firebird_set_bytes(void *handle, void *statement, int64_t place, const char *bytes,
+                               int64_t length) {
+    (void)handle;
+    firebird_set_all(statement, place, bytes, length, FB_OCTETS);
+}
+
+/* The digits are exact, so they can go as a whole number with a scale, or as text if it is large. */
+static void firebird_set_decimal(void *handle, void *statement, int64_t place,
+                                 const AionString *text) {
+    uint64_t digits = 0;
+    int scale = 0;
+    _Bool is_negative = text->bytes[0] == '-', is_after = 0;
+    for (int64_t i = is_negative; i < text->length; i++) {
+        if (text->bytes[i] == '.') {
+            is_after = 1;
+            continue;
+        }
+        uint64_t digit = (uint64_t)(text->bytes[i] - '0');
+        if (digits > ((uint64_t)INT64_MAX - digit) / 10) {
+            firebird_set_text(handle, statement, place, text);
+            return;
+        }
+        digits = digits * 10 + digit;
+        scale -= is_after;
+    }
+    /* A scale past the digits of the type is refused. */
+    if (scale < -18) {
+        firebird_set_text(handle, statement, place, text);
+        return;
+    }
+    int64_t value = is_negative ? -(int64_t)digits : (int64_t)digits;
+    firebird_set_int(handle, statement, place, value);
+    ((FbStatement *)statement)->in->all[place - 1].scale = (short)scale;
+}
+
+/* Runs the statement if it did not yet. A failure leaves nothing of what it changed. */
+static _Bool firebird_execute(FbStatement *statement) {
+    enum { PROCEDURE = 8 };
+    FbConnection *connection = statement->connection;
+    FbHandle *transaction = statement->own != 0 ? &statement->own : &connection->transaction;
+    FbStatus status[20];
+    statement->has_run = 1;
+    FbStatus code =
+        statement->kind == PROCEDURE && statement->out->count > 0
+            ? firebird.isc_dsql_execute2(status, transaction, &statement->handle, 1, statement->in,
+                                         statement->out)
+            : firebird.isc_dsql_execute(status, transaction, &statement->handle, 1,
+                                        statement->in);
+    if (code != 0) {
+        statement->has_failed = 1;
+        firebird_fails(status);
+    }
+    return code == 0;
+}
+
+static _Bool firebird_step(void *handle, void *of) {
+    enum { SELECT = 1, PROCEDURE = 8, SELECT_FOR_UPDATE = 12, NO_MORE = 100 };
+    FbStatement *statement = of;
+    FbConnection *connection = handle;
+    FbStatus status[20];
+    statement->made_column = -1;
+    if (statement->own == 0 && statement->number != connection->number) {
+        failure = text_of("the transaction that these rows were part of is over");
+        /* Its handles went with it. */
+        statement->has_failed = 1;
+        return 0;
+    }
+    _Bool is_first = !statement->has_run;
+    if (is_first && !firebird_execute(statement)) {
+        return 0;
+    }
+    if (statement->kind == PROCEDURE) {
+        return is_first && statement->out->count > 0;
+    }
+    if (statement->kind != SELECT && statement->kind != SELECT_FOR_UPDATE) {
+        return 0;
+    }
+    FbStatus code = firebird.isc_dsql_fetch(status, &statement->handle, 1, statement->out);
+    if (code != 0 && code != NO_MORE) {
+        statement->has_failed = 1;
+        firebird_fails(status);
+    }
+    return code == 0;
+}
+
+/* Commits a statement that is a transaction of its own, whose failure counts. */
+static void firebird_settle(FbStatement *statement) {
+    FbStatus status[20];
+    statement->is_done = 1;
+    if (statement->own != 0 && !statement->has_failed &&
+        firebird.isc_commit_transaction(status, &statement->own) != 0) {
+        statement->has_failed = 1;
+        firebird_fails(status);
+    }
+}
+
+/* The next row, for a program that reads them. What the statement changed is kept as soon as
+ * nothing else needs its transaction: a BLOB of the row is read from it. */
+static _Bool firebird_next(void *handle, void *of) {
+    enum { PROCEDURE = 8 };
+    FbStatement *statement = of;
+    if (statement->is_done) {
+        return 0;
+    }
+    _Bool has_row = firebird_step(handle, statement);
+    _Bool is_last = !has_row || statement->kind == PROCEDURE;
+    for (int i = 0; has_row && i < statement->out->count; i++) {
+        is_last = is_last && (statement->out->all[i].type & ~1) != FB_BLOB;
+    }
+    if (is_last && failure == NULL) {
+        firebird_settle(statement);
+    }
+    return has_row && failure == NULL;
+}
+
+static int64_t firebird_run(void *handle, void *of) {
+    enum { RECORDS = 23, SELECTED = 13, END = 1 };
+    FbStatement *statement = of;
+    FbStatus status[20];
+    while (firebird_step(handle, statement)) {
+    }
+    if (failure != NULL) {
+        return 0;
+    }
+    const char question[] = {RECORDS};
+    char answer[128] = {0};
+    int64_t changed = 0;
+    if (firebird.isc_dsql_sql_info(status, &statement->handle, sizeof question, question,
+                                   sizeof answer, answer) == 0 &&
+        answer[0] == RECORDS) {
+        /* A kind of change, the length of its number and the number, until the end. */
+        size_t at = 3;
+        while (at + 3 <= sizeof answer && answer[at] != END && answer[at] != 0) {
+            int length = little_endian(answer + at + 1, 2);
+            if (length < 0 || at + 3 + (size_t)length > sizeof answer) {
+                break;
+            }
+            changed += answer[at] == SELECTED ? 0 : little_endian(answer + at + 3, length);
+            at += 3 + (size_t)length;
+        }
+    }
+    firebird_settle(statement);
+    return changed;
+}
+
+static int64_t firebird_columns(void *statement) {
+    return ((FbStatement *)statement)->out->count;
+}
+
+static const char *firebird_column_name(void *statement, int64_t column) {
+    return ((FbStatement *)statement)->names[column];
+}
+
+static int64_t firebird_kind(void *of, int64_t column) {
+    FbStatement *statement = of;
+    return *statement->out->all[column].is_null < 0 ? DB_NULL : statement->kinds[column];
+}
+
+static int64_t firebird_get_int(void *of, int64_t column) {
+    const FbVariable *variable = &((FbStatement *)of)->out->all[column];
+    int64_t whole = 0;
+    int medium = 0;
+    short small = 0;
+    switch (variable->type & ~1) {
+    case FB_SHORT:
+        memcpy(&small, variable->data, sizeof small);
+        return small;
+    case FB_LONG:
+        memcpy(&medium, variable->data, sizeof medium);
+        return medium;
+    case FB_BOOLEAN:
+        return variable->data[0] != 0;
+    default:
+        memcpy(&whole, variable->data, sizeof whole);
+        return whole;
+    }
+}
+
+static double firebird_get_float(void *of, int64_t column) {
+    const FbVariable *variable = &((FbStatement *)of)->out->all[column];
+    if ((variable->type & ~1) == FB_DOUBLE) {
+        double value = 0;
+        memcpy(&value, variable->data, sizeof value);
+        return value;
+    }
+    /* The digits that a number of this size has, so that 0.1 stays 0.1. */
+    float value = 0;
+    memcpy(&value, variable->data, sizeof value);
+    char text[32];
+    for (int digits = 6; digits <= 9; digits++) {
+        snprintf(text, sizeof text, "%.*g", digits, (double)value);
+        if (strtof(text, NULL) == value) {
+            break;
+        }
+    }
+    return strtod(text, NULL);
+}
+
+/* Reads a BLOB whole. */
+static void firebird_read_blob(FbStatement *statement, const FbVariable *variable) {
+    enum { PIECE = 32000 };
+    const FbStatus more = 335544366, end = 335544367;
+    FbConnection *connection = statement->connection;
+    FbHandle *transaction = statement->own != 0 ? &statement->own : &connection->transaction;
+    FbStatus status[20], ignored[20];
+    FbHandle blob = 0;
+    FbBlobId id;
+    memcpy(&id, variable->data, sizeof id);
+    FbStatus code = firebird.isc_open_blob2(status, &connection->handle, transaction, &blob, &id,
+                                            0, NULL);
+    size_t room = 0;
+    while (code == 0 || code == more) {
+        if (room - (size_t)statement->made_length < PIECE) {
+            room = room * 2 + PIECE;
+            statement->made = known_or_panic(realloc(statement->made, room));
+        }
+        unsigned short count = 0;
+        code = firebird.isc_get_segment(status, &blob, &count, PIECE,
+                                        statement->made + statement->made_length);
+        statement->made_length += code == 0 || code == more ? count : 0;
+    }
+    if (code != end) {
+        firebird_fails(status);
+    }
+    if (blob != 0) {
+        (void)firebird.isc_close_blob(ignored, &blob);
+    }
+}
+
+/* Writes a whole number with its scale, such as -1990 with 2 as -19.90. */
+static void firebird_write_decimal(FbStatement *statement, int64_t value, int places) {
+    enum { ROOM = 64 };
+    uint64_t rest = value < 0 ? 0 - (uint64_t)value : (uint64_t)value;
+    char text[ROOM];
+    int at = ROOM;
+    for (int i = 0; rest > 0 || i <= places; i++) {
+        if (i == places && places > 0) {
+            text[--at] = '.';
+        }
+        text[--at] = (char)('0' + rest % 10);
+        rest /= 10;
+    }
+    if (value < 0) {
+        text[--at] = '-';
+    }
+    statement->made = known_or_panic(realloc(statement->made, ROOM));
+    statement->made_length = ROOM - at;
+    memcpy(statement->made, text + at, (size_t)statement->made_length);
+}
+
+/* Writes a date as in 2027-01-31, a time as in 10:20:30.0000, or both. */
+static void firebird_write_moment(FbStatement *statement, const FbVariable *variable) {
+    enum { ROOM = 64, TICKS = 10000 };
+    int type = variable->type & ~1, days = 0;
+    unsigned int ticks = 0;
+    if (type != FB_TIME) {
+        memcpy(&days, variable->data, sizeof days);
+    }
+    if (type != FB_DATE) {
+        memcpy(&ticks, variable->data + (type == FB_TIMESTAMP ? sizeof days : 0), sizeof ticks);
+    }
+    /* Day 0 is 1858-11-17. The years here start in March, so that a leap day is the last one, and
+     * day 0 becomes 1 March of the year 0. An era has 400 years. No date is before the year 1. */
+    int64_t day = (int64_t)days + 678881;
+    int64_t era = day / 146097, of_era = day % 146097;
+    int64_t year = (of_era - of_era / 1460 + of_era / 36524 - of_era / 146096) / 365;
+    int64_t of_year = of_era - (365 * year + year / 4 - year / 100);
+    int64_t month = (5 * of_year + 2) / 153;
+    int64_t of_month = of_year - (153 * month + 2) / 5 + 1;
+    month += month < 10 ? 3 : -9;
+    year += era * 400 + (month <= 2);
+    unsigned int seconds = ticks / TICKS;
+    statement->made = known_or_panic(realloc(statement->made, ROOM));
+    int length = 0;
+    if (type != FB_TIME) {
+        length = snprintf(statement->made, ROOM, "%04d-%02d-%02d", (int)year, (int)month,
+                          (int)of_month);
+    }
+    if (type != FB_DATE) {
+        length += snprintf(statement->made + length, (size_t)(ROOM - length),
+                           "%s%02u:%02u:%02u.%04u", type == FB_TIMESTAMP ? " " : "",
+                           seconds / 3600, seconds / 60 % 60, seconds % 60, ticks % TICKS);
+    }
+    statement->made_length = length;
+}
+
+static const char *firebird_get_bytes(void *of, int64_t column, int64_t *length) {
+    FbStatement *statement = of;
+    const FbVariable *variable = &statement->out->all[column];
+    int type = variable->type & ~1;
+    if (type == FB_VARYING) {
+        unsigned short count = 0;
+        memcpy(&count, variable->data, sizeof count);
+        *length = count;
+        return variable->data + sizeof count;
+    }
+    if (type == FB_TEXT) {
+        *length = (unsigned short)variable->length;
+        /* It is filled up with spaces, which are no part of the value. */
+        while (statement->kinds[column] == DB_TEXT && *length > 0 &&
+               variable->data[*length - 1] == ' ') {
+            (*length)--;
+        }
+        return variable->data;
+    }
+    if (statement->made_column != column) {
+        statement->made_length = 0;
+        if (type == FB_BLOB) {
+            firebird_read_blob(statement, variable);
+        } else if (type == FB_DATE || type == FB_TIME || type == FB_TIMESTAMP) {
+            firebird_write_moment(statement, variable);
+        } else {
+            firebird_write_decimal(statement, firebird_get_int(of, column), -variable->scale);
+        }
+        statement->made_column = failure == NULL ? column : -1;
+    }
+    *length = statement->made_length;
+    return statement->made;
+}
+
+static void firebird_begin(void *handle) {
+    FbConnection *connection = handle;
+    if (connection->transaction != 0) {
+        failure = text_of("Firebird: there is a transaction already");
+        return;
+    }
+    connection->transaction = firebird_start(connection);
+    connection->number++;
+}
+
+static void firebird_finish(void *handle, _Bool keeps) {
+    FbConnection *connection = handle;
+    FbStatus status[20];
+    if (connection->transaction == 0) {
+        failure = text_of("Firebird: there is no transaction to end");
+        return;
+    }
+    /* If this fails, the transaction goes on. */
+    FbStatus code =
+        keeps ? firebird.isc_commit_transaction(status, &connection->transaction)
+              : firebird.isc_rollback_transaction(status, &connection->transaction);
+    if (code != 0) {
+        firebird_fails(status);
+        return;
+    }
+    connection->transaction = 0;
+    connection->number++;
+}
+
+static const DbDriver firebird_driver = {
+    .close = firebird_close,
+    .begin = firebird_begin,
+    .finish = firebird_finish,
+    .prepare = firebird_prepare,
+    .free_statement = firebird_free_statement,
+    .places = firebird_places,
+    .set_null = firebird_set_null,
+    .set_int = firebird_set_int,
+    .set_bool = firebird_set_bool,
+    .set_float = firebird_set_float,
+    .set_decimal = firebird_set_decimal,
+    .set_text = firebird_set_text,
+    .set_bytes = firebird_set_bytes,
+    .step = firebird_next,
+    .run = firebird_run,
+    .columns = firebird_columns,
+    .column_name = firebird_column_name,
+    .kind = firebird_kind,
+    .get_int = firebird_get_int,
+    .get_float = firebird_get_float,
+    .get_bytes = firebird_get_bytes,
+};
+
+/* `address` is as in `host/port:database`. */
+int64_t aion_rt_db_open_firebird(AionString *address, AionString *user, AionString *password,
+                                 _Bool read_only) {
+    enum { VERSION = 1, USER = 28, PASSWORD = 29, CHARSET = 48, TIMEOUT = 57, DIALECT = 63 };
+    /* Whole numbers have their length first, and the smallest byte at the start. */
+    char options[600] = {VERSION, CHARSET, 4, 'U', 'T', 'F', '8', DIALECT, 1, FB_DIALECT,
+                         TIMEOUT, 4,       30, 0,   0,   0};
+    size_t length = 16;
+    if (user->length > 0) {
+        length = firebird_option(options, length, USER, user);
+    }
+    if (length > 0 && password->length > 0) {
+        length = firebird_option(options, length, PASSWORD, password);
+    }
+    aion_rt_string_release(user);
+    aion_rt_string_release(password);
+    if (length == 0 || address->length > INT16_MAX) {
+        aion_rt_string_release(address);
+        failure = text_of("a user or password of Firebird has at most 255 bytes");
+        return 0;
+    }
+    if (!load_firebird()) {
+        aion_rt_string_release(address);
+        return 0;
+    }
+    FbStatus status[20];
+    FbHandle handle = 0;
+    FbStatus code = firebird.isc_attach_database(status, (short)address->length, address->bytes,
+                                                 &handle, (short)length, options);
+    memset(options, 0, sizeof options);
+    if (code != 0) {
+        fail_about("cannot open ", address,
+                   aion_rt_string_append(text_of(": "), firebird_reason(status)));
+        return 0;
+    }
+    aion_rt_string_release(address);
+    FbConnection *connection = known_or_panic(calloc(1, sizeof *connection));
     connection->handle = handle;
-    return (int64_t)(intptr_t)connection;
+    connection->read_only = read_only;
+    return new_connection(&firebird_driver, connection);
 }
 
 static DbConnection *connection_at(int64_t id) {
@@ -8484,6 +9459,25 @@ void aion_rt_db_end(int64_t id) {
     }
     connection->driver->close(connection->handle);
     free(connection);
+}
+
+/* Starts a transaction, or ends it. */
+void aion_rt_db_begin(int64_t id) {
+    DbConnection *connection = connection_at(id);
+    if (connection == NULL) {
+        failure = text_of("the connection is closed");
+        return;
+    }
+    connection->driver->begin(connection->handle);
+}
+
+void aion_rt_db_finish(int64_t id, _Bool keeps) {
+    DbConnection *connection = connection_at(id);
+    if (connection == NULL) {
+        failure = text_of("the connection is closed");
+        return;
+    }
+    connection->driver->finish(connection->handle, keeps);
 }
 
 int64_t aion_rt_db_prepare(int64_t id, AionString *sql) {
@@ -8538,6 +9532,24 @@ void aion_rt_db_set_int(int64_t id, int64_t place, int64_t value) {
     DbStatement *statement = statement_at(id);
     statement->connection->driver->set_int(statement->connection->handle, statement->handle, place,
                                            value);
+}
+
+void aion_rt_db_set_bool(int64_t id, int64_t place, _Bool value) {
+    DbStatement *statement = statement_at(id);
+    statement->connection->driver->set_bool(statement->connection->handle, statement->handle,
+                                            place, value);
+}
+
+/* Whether the database has exact fractions, for `set_exact`. */
+_Bool aion_rt_db_is_exact(int64_t id) {
+    return statement_at(id)->connection->driver->set_decimal != NULL;
+}
+
+void aion_rt_db_set_exact(int64_t id, int64_t place, AionString *digits) {
+    DbStatement *statement = statement_at(id);
+    statement->connection->driver->set_decimal(statement->connection->handle, statement->handle,
+                                               place, digits);
+    aion_rt_string_release(digits);
 }
 
 void aion_rt_db_set_float(int64_t id, int64_t place, double value) {
@@ -8650,6 +9662,9 @@ AionString *aion_rt_db_get_text(int64_t id, int64_t column) {
     int64_t length = 0;
     const char *bytes =
         statement->connection->driver->get_bytes(statement->handle, column, &length);
+    if (failure != NULL) {
+        return NULL;
+    }
     if (!is_utf8(length == 0 ? "" : bytes, length)) {
         failure = text_of("text that is not UTF-8");
         return NULL;

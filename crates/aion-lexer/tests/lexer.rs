@@ -422,6 +422,32 @@ fn indentation_becomes_tokens_in_high_level_files() {
 }
 
 #[test]
+fn expressions_in_brackets_go_on_in_the_next_line() {
+    let has_layout = |text: &str| {
+        let tokens = kinds_high(text);
+        tokens.contains(&T::Indent) || tokens.contains(&T::Dedent)
+    };
+    for text in [
+        "a = [b\n    for b in c]\n",
+        "a = [\n    b\n    for b in c[1:2]\n    if b != ':'\n]\n",
+        "a = (\n    b\n    if c  # one: two\n    else d)\n",
+        "f(a\n    if b else c, d: 1)\n",
+        "a = {\n    b\n    if c else d: 1}\n",
+        "a = {\n    b\n    if c\n    else d: 1}\n",
+    ] {
+        assert!(!has_layout(text), "{text}");
+    }
+    // With a `:`, they are statements after a bracket that was forgotten.
+    for text in [
+        "f(a\nfor b in c:\n    d\n",
+        "f(a\nif b[1:2]:\n    d\n",
+        "if a:\n    f(b\nelse:\n    c\n",
+    ] {
+        assert!(has_layout(text), "{text}");
+    }
+}
+
+#[test]
 fn each_level_spells_operators_and_comments_its_way() {
     assert_eq!(
         kinds_high("a and b or not c # d"),

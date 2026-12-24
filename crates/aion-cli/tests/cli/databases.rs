@@ -1,4 +1,6 @@
-//! `std.db`, with the SQLite of the system.
+//! `std.db`, with the SQLite of the system and the servers that variables name.
+
+use std::sync::{Mutex, PoisonError};
 
 use super::*;
 
@@ -210,7 +212,7 @@ column `x` has text that is not UTF-8
 this row is gone, as another one was read
 the value for NULL is not an `int`
 an address starts with the kind of database, as in `sqlite:shop.db`
-there is no support for `oracle`; an address starts with `sqlite:`
+there is no support for `oracle`; an address starts with `sqlite:` or `firebird:`
 the address has no path, as in `sqlite:shop.db`
 the variable `AION_NO_SUCH_VARIABLE` is not set
 5
@@ -289,5 +291,350 @@ println([await task for task in tasks])
     assert_eq!(
         stdout(&out),
         "[0, 4950, 9900, 14850, 19800, 24750, 29700, 34650]\n"
+    );
+}
+
+/// The address of a server to test with, from a variable such as `AION_TEST_FIREBIRD`. Without it
+/// there is nothing to test. The job `databases` of CI has all servers.
+fn server(variable: &str) -> Option<String> {
+    let address = std::env::var(variable).ok();
+    if address.is_none() {
+        eprintln!("skipped, as `{variable}` is not set");
+    }
+    address
+}
+
+/// Runs a program that opens the database in `AION_TEST_FIREBIRD` as `bank`.
+///
+/// One test at a time, as Firebird refuses to create two tables at once.
+fn run_firebird(test: &str, body: &str) -> Option<Output> {
+    static TURN: Mutex<()> = Mutex::new(());
+    server("AION_TEST_FIREBIRD")?;
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let text = format!(
+        "levelDefine: high\nimport std.db\nbank = db.open_from(\"AION_TEST_FIREBIRD\")\n{body}"
+    );
+    Some(with_files(test, &[("t.aion", &text)], &["run", "t.aion"]))
+}
+
+#[test]
+fn firebird_reads_and_writes_every_type() {
+    let Some(out) = run_firebird(
+        "firebird_types",
+        r#"bank.run("recreate table kinds (id int not null primary key, small smallint, big bigint, price numeric(9,2), wide decimal(18,4), f float, d double precision, c char(10), v varchar(50), flag boolean, on_day date, at_hour time, moment timestamp, notes blob sub_type text, photo blob, octets char(4) character set octets, latin varchar(20) character set win1252)")
+sql = "insert into kinds (id, small, big, price, wide, f, d, c, v, flag, on_day, at_hour, moment, notes, photo, octets, latin) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+photo = [u8(n % 256) for n in 0..70000]
+println(bank.run(sql, [1, -7, 9007199254740993, decimal("19.90"), decimal("-0.0500"), 0.1, 2.5, "Çá", "olá ☃", true, "2027-01-04", "10:20:30", "2027-01-04 10:20:30.1234", "text " * 9000, photo, [u8(1), u8(0), u8(255), u8(4)], "ação"]))
+println(bank.run("insert into kinds (id, price, flag) values (?, ?, ?)", [2, db.none(), false]))
+row = bank.rows("select * from kinds where id = ?", [1]).first()
+println(row.int("small"), row.int("big"), row.decimal("price"), row.decimal("wide"))
+println(row.float("f"), row.float("d"), row.float("price"), row.string("price"), row.decimal("d"))
+println(row.string("c") + "|", row.string("v"), row.bool("flag"), row.string("flag"), row.string("latin"))
+println(row.string("on_day"), row.string("at_hour"), row.string("moment"))
+println(len(row.string("notes")), row.bytes("photo") == photo, row.bytes("octets"))
+row = bank.rows("select * from kinds where id = 2").first()
+println(row.is_null("price"), row.is_null("notes"), row.is_null("photo"), row.decimal("price", 0), row.bool("flag"))
+println([r.int("id") for r in bank.rows("select id from kinds where price = ? or flag = ? order by id", [19.9, false])])
+println([r.int("id") for r in bank.rows("select id from kinds where on_day between ? and ? and v like ?", ["2027-01-01", "2027-01-31", "ol%"])])
+"#,
+    ) else {
+        return;
+    };
+    assert_eq!(stderr(&out), "");
+    assert_eq!(
+        stdout(&out),
+        "1\n1\n-7 9007199254740993 19.90 -0.0500\n\
+         0.1 2.5 19.9 19.90 2.5\nÇá| olá ☃ true true ação\n\
+         2027-01-04 10:20:30.0000 2027-01-04 10:20:30.1234\n\
+         45000 true [1, 0, 255, 4]\n\
+         true true true 0 false\n[1, 2]\n[1]\n"
+    );
+}
+
+#[test]
+fn firebird_has_wide_numbers_and_time_zones() {
+    let Some(out) = run_firebird(
+        "firebird_wide",
+        r#"version = bank.rows("select rdb$get_context('SYSTEM', 'ENGINE_VERSION') as v from rdb$database").first().string("v")
+fn show(kind: string, value: any):
+    row = bank.rows("select cast(? as {kind}) as x from rdb$database", [value]).first()
+    println(row.string("x"))
+# Version 3 has none of these.
+if version[0] != "3":
+    show("numeric(38, 6)", decimal("12345678901234567890123456789012.123456"))
+    show("numeric(38, 0)", decimal("-12345678901234567890123456789012345678"))
+    show("decfloat(34)", decimal("1.250"))
+    show("int128", 12345678901234567)
+    show("timestamp with time zone", "2027-01-04 10:00:00 America/Sao_Paulo")
+else: println("old")
+"#,
+    ) else {
+        return;
+    };
+    assert_eq!(stderr(&out), "");
+    let text = stdout(&out);
+    if text != "old\n" {
+        assert_eq!(
+            text,
+            "12345678901234567890123456789012.123456\n-12345678901234567890123456789012345678\n\
+             1.250\n12345678901234567\n2027-01-04 10:00:00.0000 America/Sao_Paulo\n"
+        );
+    }
+}
+
+#[test]
+fn firebird_writes_dates_the_same_in_every_version() {
+    let days = [
+        "0001-01-01",
+        "1600-02-29",
+        "1858-11-16",
+        "1858-11-17",
+        "1900-02-28",
+        "1900-03-01",
+        "1999-12-31",
+        "2000-02-29",
+        "2000-03-01",
+        "2027-01-31",
+        "9999-12-31",
+    ];
+    let body = format!(
+        r#"for day in {days:?}:
+    row = bank.rows("select cast(? as date) as d, cast(? as timestamp) as t from rdb$database", [day, day + " 23:59:59.9999"]).first()
+    println(row.string("d"), row.string("t"))
+"#
+    );
+    let Some(out) = run_firebird("firebird_dates", &body) else {
+        return;
+    };
+    assert_eq!(stderr(&out), "");
+    let text = stdout(&out);
+    assert_eq!(text.lines().count(), days.len());
+    for (line, day) in text.lines().zip(days) {
+        assert_eq!(line, format!("{day} {day} 23:59:59.9999"));
+    }
+}
+
+#[test]
+fn firebird_runs_transactions_and_structs() {
+    let Some(out) = run_firebird(
+        "firebird_transactions",
+        r#"struct Item:
+    id: int
+    name: string
+    price: decimal
+bank.run("recreate table items (id int generated by default as identity primary key, name varchar(20) not null, price numeric(9,2))")
+fn add(name: string, price: decimal) -> int:
+    return bank.rows("insert into items (name, price) values (?, ?) returning id", [name, price]).first().int("id")
+println(add("pen", 1.20), add("lamp", 35.90))
+for item in bank.query[Item]("select id, name, price from items order by id"): println(item)
+fn count(): return bank.rows("select count(*) as n from items").first().int("n")
+bank.begin()
+println(bank.run("delete from items"), count())
+bank.rollback()
+println(count())
+bank.begin()
+println(bank.run("update items set price = price * 2 where name = ?", ["pen"]))
+bank.commit()
+println(bank.query[Item]("select * from items order by id").first().price)
+fn leave():
+    other = db.open_from("AION_TEST_FIREBIRD")
+    other.begin()
+    other.run("delete from items")
+leave()
+println(count())
+println(bank.run("update items set price = 1 where id = 99"), bank.rows("select * from items where id = 99").next())
+n = 0
+for row in bank.rows("execute block returns (x int) as begin x = 0; while (x < 20000) do begin x = x + 1; suspend; end end"): n += row.int("x")
+println(n)
+fn attempt(sql: string, values: list[any] = []):
+    try: println(bank.run(sql, values))
+    except error: println(error)
+bank.begin()
+attempt("insert into items (id, name) values (1, 'again')")
+bank.run("insert into items (name) values ('kept')")
+try: bank.begin()
+except error: println(error)
+rows = bank.rows("select id from items")
+rows.next()
+bank.commit()
+try: rows.next()
+except error: println(error)
+println(count())
+try: bank.commit()
+except error: println(error)
+attempt("commit")
+attempt("selec 1")
+attempt("select * from missing_table")
+attempt("select id from items where id = ?")
+attempt("insert into items (name) values (?)", [db.none()])
+attempt("insert into items (name) values (?)", ["a name that is longer than twenty"])
+attempt("")
+for i in 0..300: bank.rows("select id from items").next()
+bank.close()
+attempt("select 1 from items")
+"#,
+    ) else {
+        return;
+    };
+    assert_eq!(stderr(&out), "");
+    let text = stdout(&out);
+    let start = "1 2\nItem(id: 1, name: \"pen\", price: 1.20)\nItem(id: 2, name: \"lamp\", price: 35.90)\n\
+        2 0\n2\n1\n2.40\n2\n0 false\n200010000\n";
+    assert!(text.starts_with(start), "{text}");
+    let errors: Vec<_> = text[start.len()..].lines().collect();
+    let wanted = [
+        "Firebird: violation of PRIMARY or UNIQUE KEY constraint",
+        "Firebird: there is a transaction already",
+        "the transaction that these rows were part of is over",
+        "3",
+        "Firebird: there is no transaction to end",
+        "use `commit()`",
+        "Firebird: Token unknown",
+        "Firebird: Table unknown, MISSING_TABLE",
+        "the statement has 1 `?`, but 0 values were given",
+        "Firebird: validation error for column",
+        "Firebird: arithmetic exception, numeric overflow, or string truncation",
+        "there is no statement to run",
+        "the connection is closed",
+    ];
+    assert_eq!(errors.len(), wanted.len(), "{text}");
+    for (error, wanted) in errors.iter().zip(wanted) {
+        assert!(error.contains(wanted), "{error}\nwanted: {wanted}");
+    }
+}
+
+#[test]
+fn firebird_can_be_only_read() {
+    let Some(out) = run_firebird(
+        "firebird_read_only",
+        r#"bank.run("recreate table looked_at (x int)")
+bank.run("recreate sequence numbers")
+bank.run("insert into looked_at values (5)")
+reader = db.open_from("AION_TEST_FIREBIRD", read_only: true)
+println(reader.rows("select x from looked_at").first().int("x"))
+for sql in ["delete from looked_at", "insert into looked_at values (1)", "create table looked_too (x int)", "execute block as begin insert into looked_at values (2); end", "execute block as begin in autonomous transaction do insert into looked_at values (3); end"]:
+    try: println("changed", reader.run(sql))
+    except error: println("refused")
+reader.begin()
+try: println("changed", reader.run("delete from looked_at"))
+except error: println(error)
+reader.rollback()
+println(bank.rows("select count(*) as n from looked_at").first().int("n"))
+"#,
+    ) else {
+        return;
+    };
+    assert_eq!(stderr(&out), "");
+    assert_eq!(
+        stdout(&out),
+        "5\nrefused\nrefused\nrefused\nrefused\nrefused\n\
+         Firebird: attempted update during read-only transaction\n1\n"
+    );
+}
+
+#[test]
+fn addresses_of_servers_are_checked() {
+    let text = r#"levelDefine: high
+import std.db
+for address in ["firebird://", "firebird://host", "firebird://host/", "firebird:shop.fdb", "firebird://ana:secret@host:x/shop", "firebird://ana:sec%zzret@host/shop", "firebird://ana:secret@127.0.0.1:1/shop"]:
+    try: db.open(address)
+    except error: println(error)
+"#;
+    let dir = workdir("server_addresses");
+    fs::write(dir.join("t.aion"), text).unwrap();
+    let run = |library: Option<&str>| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_aion"));
+        command.current_dir(&dir).args(["run", "t.aion"]);
+        if let Some(library) = library {
+            command.env("AION_FIREBIRD_LIBRARY", library);
+        }
+        command.output().unwrap()
+    };
+    let out = run(Some("nowhere/libfbclient.so"));
+    let text = stdout(&out);
+    let start = format!(
+        "{}`x` is not a port\n`%` in an address needs two digits after it, as in `%40` for `@`\n\
+         cannot load the client library of Firebird from \"nowhere/libfbclient.so\", \
+         which `AION_FIREBIRD_LIBRARY` names",
+        "write the address as in `firebird://user:password@host/database`\n".repeat(4)
+    );
+    assert!(text.starts_with(&start), "{text}{}", stderr(&out));
+    if server("AION_TEST_FIREBIRD").is_some() {
+        let out = stdout(&run(None));
+        let last = out.lines().last().unwrap();
+        assert!(
+            last.starts_with("cannot open \"127.0.0.1/1:shop\": "),
+            "{last}"
+        );
+        assert!(!last.contains("secret"), "{last}");
+    }
+}
+
+/// The report of a stock, as in `examples`, is the same in every database.
+#[test]
+fn the_stock_report_example_works() {
+    let dir = workdir("stock_report");
+    let program = repo_root().join("examples/high/stock_report.aion");
+    let run = |address: &str, file: &str| {
+        let out = Command::new(env!("CARGO_BIN_EXE_aion"))
+            .current_dir(&dir)
+            .env("STOCK_DB", address)
+            .arg("run")
+            .arg(&program)
+            .args(["2027-01-01", "2027-01-31", file])
+            .output()
+            .unwrap();
+        assert_eq!(stderr(&out), "");
+        assert!(
+            stdout(&out).contains("All of it is worth 819.77\n"),
+            "{}",
+            stdout(&out)
+        );
+        fs::read_to_string(dir.join(file)).unwrap()
+    };
+    let made = run("", "first.csv");
+    assert_eq!(
+        made,
+        "product,before,in,out,after,worth\r\n\
+         \"Coffee, ground\",10,5,2.25,12.75,495.98\r\n\
+         Rice,50.5,0,0.3,50.2,323.79\r\n"
+    );
+    assert_eq!(run("", "again.csv"), made);
+    if let Some(address) = server("AION_TEST_FIREBIRD") {
+        assert_eq!(
+            run(&address, "firebird.csv"),
+            "product,before,in,out,after,worth\r\n\
+             \"Coffee, ground\",10.000,5.000,2.250,12.750,495.98\r\n\
+             Rice,50.500,0,0.300,50.200,323.79\r\n"
+        );
+    }
+}
+
+/// Not only once the rows are let go, where a failure could not be told.
+#[test]
+fn firebird_keeps_what_a_statement_with_rows_changed() {
+    let Some(out) = run_firebird(
+        "firebird_returning",
+        r#"bank.run("recreate table kept (id int, notes blob sub_type text)")
+other = db.open_from("AION_TEST_FIREBIRD")
+fn count(): return other.rows("select count(*) as n from kept").first().int("n")
+one = bank.rows("insert into kept values (1, 'a') returning id")
+println(one.next(), one.item().int("id"), count())
+with_notes = bank.rows("insert into kept values (2, 'long') returning notes")
+println(with_notes.next(), with_notes.item().string("notes"), with_notes.next(), count())
+bank.begin()
+println(one.next())
+bank.rollback()
+all = bank.rows("select id from kept order by id")
+while all.next(): println(all.item().int("id"))
+println(all.next())
+"#,
+    ) else {
+        return;
+    };
+    assert_eq!(stderr(&out), "");
+    assert_eq!(
+        stdout(&out),
+        "true 1 1\ntrue long false 2\nfalse\n1\n2\nfalse\n"
     );
 }
