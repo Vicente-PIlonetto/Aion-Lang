@@ -34,6 +34,15 @@ change nothing else when they change databases, apart from their SQL.
 - **Reading only in PostgreSQL.** Every statement is in a transaction that only reads, and in which a query already ran, as
   the server lets a program take that back until then. An option of the connection could be changed by a statement.
 
+- **MySQL through its library or that of MariaDB**, whose functions and structures are the same. Only some numbers of options
+  differ. Rows go into memory when another statement has to run, as with PostgreSQL. The statement that ended last stays
+  prepared, as many run several times.
+- **Transactions in MySQL.** The server ends one without a word at `create`, `drop` and the like, and undoes one whole after a
+  deadlock. What came next would then be kept on its own. So the first are refused inside a transaction, and after the
+  second everything is, until `rollback`.
+- **Reading only in MySQL.** The server has transactions that only read, but some statements leave them. So the first word has
+  to be one that reads, and the server refuses what still changes something, such as `with` before a `delete`.
+
 Three things in the language came with it:
 
 - `for` goes through an object that has `next`, which tells whether there is another value, and `item`, which gives it.

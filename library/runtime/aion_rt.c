@@ -9611,9 +9611,9 @@ static void postgres_is_quiet(void *of, const char *message) {
     (void)message;
 }
 
-/* What went wrong with a connection, in one line. */
-static AionString *postgres_reason(void *handle) {
-    AionString *text = text_of(postgres.PQerrorMessage(handle));
+/* A message of a server in one line. */
+static AionString *one_line(const char *message) {
+    AionString *text = text_of(message);
     while (text->length > 0 && strchr(" \r\n", text->bytes[text->length - 1]) != NULL) {
         text->length--;
     }
@@ -9632,7 +9632,8 @@ static AionString *postgres_error(PgConnection *connection, void *result) {
     enum { PRIMARY = 'M' };
     const char *message = result == NULL ? NULL : postgres.PQresultErrorField(result, PRIMARY);
     AionString *reason =
-        message != NULL ? text_of(message) : postgres_reason(connection->handle);
+        message != NULL ? text_of(message)
+                        : one_line(postgres.PQerrorMessage(connection->handle));
     return aion_rt_string_append(text_of("PostgreSQL: "), reason);
 }
 
@@ -10281,7 +10282,8 @@ int64_t aion_rt_db_open_postgres(AionString *host, AionString *port, AionString 
     }
     if (postgres.PQstatus(handle) != 0) {
         fail_about("cannot open ", database,
-                   aion_rt_string_append(text_of(": "), postgres_reason(handle)));
+                   aion_rt_string_append(text_of(": "),
+                                         one_line(postgres.PQerrorMessage(handle))));
         postgres.PQfinish(handle);
         return 0;
     }
@@ -10298,6 +10300,1092 @@ int64_t aion_rt_db_open_postgres(AionString *host, AionString *port, AionString 
         return 0;
     }
     return new_connection(&postgres_driver, connection);
+}
+
+/* MySQL, through libmysqlclient or the library of MariaDB that works like it. The numbers and
+ * structures are those of their `mysql.h`, in which both agree unless said otherwise. */
+
+typedef struct MyBind {
+    unsigned long *length;
+    _Bool *is_null;
+    void *buffer;
+    _Bool *error;
+    void *of_library[4];
+    unsigned long buffer_length, offset, length_value;
+    unsigned int number, pack_length;
+    int type;
+    _Bool error_value, is_unsigned, long_data_used, is_null_value;
+    void *extension;
+} MyBind;
+
+typedef struct MyField {
+    char *name, *org_name, *table, *org_table, *db, *catalog, *def;
+    unsigned long length, max_length;
+    unsigned int name_length, org_name_length, table_length, org_table_length, db_length,
+        catalog_length, def_length, flags, decimals, charset;
+    int type;
+    void *extension;
+} MyField;
+
+typedef struct MyTime {
+    unsigned int year, month, day, hour, minute, second;
+    unsigned long micros;
+    _Bool is_negative;
+    int type, zone;
+} MyTime;
+
+#define MYSQL_FUNCTIONS(F)                                                                         \
+    F(int, mysql_server_init, (int, char **, char **))                                             \
+    F(unsigned long, mysql_get_client_version, (void))                                             \
+    F(void *, mysql_init, (void *))                                                                \
+    F(int, mysql_options, (void *, int, const void *))                                             \
+    F(void *, mysql_real_connect,                                                                  \
+      (void *, const char *, const char *, const char *, const char *, unsigned int,               \
+       const char *, unsigned long))                                                               \
+    F(const char *, mysql_get_ssl_cipher, (void *))                                                \
+    F(void, mysql_close, (void *))                                                                 \
+    F(unsigned int, mysql_errno, (void *))                                                         \
+    F(const char *, mysql_error, (void *))                                                         \
+    F(int, mysql_real_query, (void *, const char *, unsigned long))                                \
+    F(void *, mysql_store_result, (void *))                                                        \
+    F(void, mysql_free_result, (void *))                                                           \
+    F(unsigned long long, mysql_affected_rows, (void *))                                           \
+    F(void *, mysql_stmt_init, (void *))                                                           \
+    F(int, mysql_stmt_prepare, (void *, const char *, unsigned long))                              \
+    F(unsigned long, mysql_stmt_param_count, (void *))                                             \
+    F(_Bool, mysql_stmt_bind_param, (void *, MyBind *))                                            \
+    F(int, mysql_stmt_execute, (void *))                                                           \
+    F(unsigned int, mysql_stmt_field_count, (void *))                                              \
+    F(void *, mysql_stmt_result_metadata, (void *))                                                \
+    F(MyField *, mysql_fetch_fields, (void *))                                                     \
+    F(_Bool, mysql_stmt_bind_result, (void *, MyBind *))                                           \
+    F(int, mysql_stmt_fetch, (void *))                                                             \
+    F(int, mysql_stmt_fetch_column, (void *, MyBind *, unsigned int, unsigned long))               \
+    F(int, mysql_stmt_store_result, (void *))                                                      \
+    F(int, mysql_stmt_next_result, (void *))                                                       \
+    F(_Bool, mysql_stmt_free_result, (void *))                                                     \
+    F(unsigned long long, mysql_stmt_affected_rows, (void *))                                      \
+    F(unsigned int, mysql_stmt_errno, (void *))                                                    \
+    F(const char *, mysql_stmt_error, (void *))                                                    \
+    F(_Bool, mysql_stmt_close, (void *))
+
+static struct {
+    /* Whether the library is that of MariaDB. */
+    _Bool is_loaded, is_mariadb;
+#define DECLARE(result, name, parameters) result(*name) parameters;
+    MYSQL_FUNCTIONS(DECLARE)
+#undef DECLARE
+} mysql;
+
+enum {
+    MY_FLOAT = 4,
+    MY_DOUBLE = 5,
+    MY_NULL = 6,
+    MY_TIMESTAMP = 7,
+    MY_LONGLONG = 8,
+    MY_INT24 = 9,
+    MY_DATE = 10,
+    MY_TIME = 11,
+    MY_DATETIME = 12,
+    MY_YEAR = 13,
+    MY_BIT = 16,
+    MY_JSON = 245,
+    MY_DECIMAL = 246,
+    MY_BLOB = 252,
+    MY_STRING = 254,
+    /* An error of the server or of the library. */
+    MY_LOCK_TIMEOUT = 1205,
+    MY_DEADLOCK = 1213,
+    MY_CANNOT_PREPARE = 1295,
+    MY_OTHER_COLUMNS = 2057
+};
+
+typedef struct MyColumn {
+    char *name;
+    int type;
+    unsigned int decimals;
+    _Bool is_unsigned, is_binary;
+    /* Where the library puts the value of the next row. */
+    char *buffer;
+    unsigned long room, length;
+    _Bool is_null, is_cut;
+} MyColumn;
+
+typedef struct MyCell {
+    const char *bytes;
+    unsigned long length;
+    _Bool is_null;
+} MyCell;
+
+/* A row that came before the program asked for it. The bytes of its cells follow them. */
+typedef struct MyKept {
+    struct MyKept *next;
+    MyCell cells[];
+} MyKept;
+
+typedef struct MyConnection {
+    void *handle;
+    /* The one whose rows are on their way. There can be only one. */
+    struct MyStatement *active;
+    /* The statement that ended last, as many run several times. */
+    void *idle;
+    AionString *idle_sql;
+    /* `is_lost` once the server has undone the transaction by itself. */
+    _Bool in_transaction, is_lost, read_only;
+} MyConnection;
+
+typedef struct MyStatement {
+    MyConnection *connection;
+    /* NULL for the few that the server runs only as text. */
+    void *handle;
+    AionString *sql;
+    /* Only reads, calls a procedure, or changes no table's columns. */
+    _Bool only_reads, is_call, can_be_idle, is_reused, has_run;
+    int64_t places;
+    MyBind *values;
+    int64_t count;
+    MyColumn *columns;
+    MyBind *into;
+    /* The row that can be read. */
+    MyCell *cells, *own_cells;
+    MyKept *kept, **kept_end, *current;
+    AionString *error;
+    int64_t changed;
+    /* Text that was made out of a value. */
+    char made[64];
+} MyStatement;
+
+static _Bool load_mysql(void) {
+#ifdef _WIN32
+    static const char *const names[] = {
+        "libmysql.dll",
+        "C:\\Program Files\\MySQL\\MySQL Server 9.5\\lib\\libmysql.dll",
+        "C:\\Program Files\\MySQL\\MySQL Server 8.4\\lib\\libmysql.dll",
+        "C:\\Program Files\\MySQL\\MySQL Server 8.0\\lib\\libmysql.dll",
+        "libmariadb.dll",
+    };
+#elif defined(__APPLE__)
+    static const char *const names[] = {
+        "libmysqlclient.dylib",
+        "/opt/homebrew/opt/mysql-client/lib/libmysqlclient.dylib",
+        "/usr/local/opt/mysql-client/lib/libmysqlclient.dylib",
+        "/opt/homebrew/opt/mysql/lib/libmysqlclient.dylib",
+        "/usr/local/opt/mysql/lib/libmysqlclient.dylib",
+        "/opt/homebrew/opt/mariadb-connector-c/lib/mariadb/libmariadb.3.dylib",
+        "/usr/local/opt/mariadb-connector-c/lib/mariadb/libmariadb.3.dylib",
+    };
+#else
+    static const char *const names[] = {"libmysqlclient.so.24", "libmysqlclient.so.21",
+                                        "libmariadb.so.3", "libmysqlclient.so"};
+#endif
+    LOCK(files_mutex);
+    void *library = mysql.is_loaded ? NULL
+                                    : load_client("AION_MYSQL_LIBRARY", names,
+                                                  sizeof names / sizeof *names);
+    _Bool is_old = 0;
+    if (library != NULL) {
+        _Bool has_all = 1;
+        void *found;
+#define FIND(result, name, parameters)                                                             \
+    found = function_in(library, #name);                                                           \
+    memcpy(&mysql.name, &found, sizeof found);                                                     \
+    has_all = has_all && found != NULL;
+        MYSQL_FUNCTIONS(FIND)
+#undef FIND
+        mysql.is_mariadb = function_in(library, "mariadb_get_infov") != NULL;
+        /* Before 8.0, the options had other numbers. */
+        is_old = has_all && !mysql.is_mariadb && mysql.mysql_get_client_version() < 80000;
+        mysql.is_loaded = has_all && !is_old && mysql.mysql_server_init(0, NULL, NULL) == 0;
+    }
+    _Bool is_loaded = mysql.is_loaded;
+    UNLOCK(files_mutex);
+    if (is_old) {
+        failure = text_of("the client library of MySQL is older than 8.0");
+    } else if (!is_loaded) {
+        client_is_missing("MySQL", "AION_MYSQL_LIBRARY",
+                          "install `libmysqlclient21`, `libmariadb3`, `mariadb-libs` or MySQL itself");
+    }
+    return is_loaded;
+}
+
+/* What went wrong. A deadlock undoes the whole transaction, so that what comes after it must not
+ * run as if it were still there. After a lock that took too long, the driver undoes it as well. */
+static AionString *mysql_reason(MyConnection *connection, unsigned int code, const char *message) {
+    AionString *error = aion_rt_string_append(text_of("MySQL: "), one_line(message));
+    if (connection->in_transaction && (code == MY_DEADLOCK || code == MY_LOCK_TIMEOUT)) {
+        connection->is_lost = 1;
+        (void)mysql.mysql_real_query(connection->handle, "rollback", strlen("rollback"));
+    }
+    return error;
+}
+
+static AionString *mysql_statement_reason(MyStatement *statement) {
+    if (mysql.mysql_stmt_errno(statement->handle) == 0) {
+        /* The library of MariaDB tells only the connection about an error between rows. */
+        void *handle = statement->connection->handle;
+        return mysql_reason(statement->connection, mysql.mysql_errno(handle),
+                            mysql.mysql_error(handle));
+    }
+    return mysql_reason(statement->connection, mysql.mysql_stmt_errno(statement->handle),
+                        mysql.mysql_stmt_error(statement->handle));
+}
+
+/* Runs a command that gives no rows. Returns whether it worked. */
+static _Bool mysql_command_of(MyConnection *connection, const char *sql, size_t length) {
+    if (mysql.mysql_real_query(connection->handle, sql, (unsigned long)length) == 0) {
+        return 1;
+    }
+    failure = mysql_reason(connection, mysql.mysql_errno(connection->handle),
+                           mysql.mysql_error(connection->handle));
+    return 0;
+}
+
+static _Bool mysql_command(MyConnection *connection, const char *sql) {
+    return mysql_command_of(connection, sql, strlen(sql));
+}
+
+static void mysql_forget_idle(MyConnection *connection) {
+    if (connection->idle != NULL) {
+        (void)mysql.mysql_stmt_close(connection->idle);
+        aion_rt_string_release(connection->idle_sql);
+        connection->idle = NULL;
+    }
+}
+
+static void mysql_free_columns(MyStatement *statement) {
+    for (int64_t i = 0; i < statement->count; i++) {
+        free(statement->columns[i].name);
+        free(statement->columns[i].buffer);
+    }
+    free(statement->columns);
+    free(statement->into);
+    free(statement->own_cells);
+    statement->columns = NULL;
+    statement->into = NULL;
+    statement->own_cells = NULL;
+    statement->count = 0;
+}
+
+/* Takes over what the server says about the columns of the rows. */
+static void mysql_describe(MyStatement *statement) {
+    enum { UNSIGNED = 32, BINARY = 63 };
+    mysql_free_columns(statement);
+    void *described = mysql.mysql_stmt_result_metadata(statement->handle);
+    if (described == NULL) {
+        return;
+    }
+    size_t count = mysql.mysql_stmt_field_count(statement->handle);
+    const MyField *fields = mysql.mysql_fetch_fields(described);
+    statement->count = (int64_t)count;
+    statement->columns = known_or_panic(calloc(count + 1, sizeof *statement->columns));
+    statement->into = known_or_panic(calloc(count + 1, sizeof *statement->into));
+    statement->own_cells = known_or_panic(calloc(count + 1, sizeof *statement->own_cells));
+    for (size_t i = 0; i < count; i++) {
+        MyColumn *column = &statement->columns[i];
+        const MyField *field = &fields[i];
+        size_t length = strlen(field->name) + 1;
+        column->name = known_or_panic(malloc(length));
+        memcpy(column->name, field->name, length);
+        column->type = field->type;
+        column->decimals = field->decimals;
+        column->is_unsigned = (field->flags & UNSIGNED) != 0;
+        column->is_binary = field->charset == BINARY;
+        MyBind *into = &statement->into[i];
+        into->is_unsigned = column->is_unsigned;
+        switch (field->type) {
+        case 1: /* The whole numbers of 1, 2 and 4 bytes. */
+        case 2:
+        case 3:
+        case MY_INT24:
+        case MY_LONGLONG:
+        case MY_YEAR:
+            into->type = MY_LONGLONG;
+            column->type = MY_LONGLONG;
+            column->room = sizeof(int64_t);
+            break;
+        case MY_FLOAT:
+            into->type = MY_FLOAT;
+            column->room = sizeof(float);
+            break;
+        case MY_DOUBLE:
+            into->type = MY_DOUBLE;
+            column->room = sizeof(double);
+            break;
+        case MY_DATE:
+        case MY_TIME:
+        case MY_DATETIME:
+        case MY_TIMESTAMP:
+            into->type = field->type;
+            /* Later versions may add to its end. */
+            column->room = sizeof(MyTime) + 32;
+            break;
+        default:
+            into->type = MY_STRING;
+            column->room = 64;
+            if (field->type == 0) {
+                column->type = MY_DECIMAL;
+            }
+        }
+        column->buffer = known_or_panic(calloc(1, column->room));
+        into->buffer = column->buffer;
+        into->buffer_length = column->room;
+        into->length = &column->length;
+        into->is_null = &column->is_null;
+        into->error = &column->is_cut;
+    }
+    mysql.mysql_free_result(described);
+}
+
+/* After the last row of a statement, or an error. */
+static void mysql_settle(MyStatement *statement) {
+    MyConnection *connection = statement->connection;
+    int more = 0;
+    (void)mysql.mysql_stmt_free_result(statement->handle);
+    /* A procedure can give the rows of several queries. Only the first ones are for the program. */
+    while (statement->is_call && statement->error == NULL && more == 0) {
+        more = mysql.mysql_stmt_next_result(statement->handle);
+        if (more == 0 && mysql.mysql_stmt_field_count(statement->handle) > 0 &&
+            mysql.mysql_stmt_store_result(statement->handle) != 0) {
+            more = 1;
+        }
+        if (more > 0) {
+            statement->error = mysql_statement_reason(statement);
+        }
+        (void)mysql.mysql_stmt_free_result(statement->handle);
+    }
+    connection->active = NULL;
+    if (connection->read_only && !connection->in_transaction) {
+        (void)mysql.mysql_real_query(connection->handle, "commit", strlen("commit"));
+    }
+}
+
+/* Reads the next row of the active statement. Without one, another statement can run, and
+ * `error` tells what went wrong, if anything did. */
+static _Bool mysql_receive(MyStatement *statement) {
+    enum { AT_END = 100, CUT = 101 };
+    int status = mysql.mysql_stmt_fetch(statement->handle);
+    if (status != 0 && status != CUT) {
+        if (status != AT_END) {
+            statement->error = mysql_statement_reason(statement);
+        }
+        mysql_settle(statement);
+        return 0;
+    }
+    _Bool has_grown = 0;
+    for (int64_t i = 0; i < statement->count; i++) {
+        MyColumn *column = &statement->columns[i];
+        MyBind *into = &statement->into[i];
+        if (into->type == MY_STRING && !column->is_null && column->length > column->room) {
+            /* Room for longer ones too, so that this does not happen in each row. */
+            unsigned long length = column->length;
+            column->room = length + length / 2;
+            free(column->buffer);
+            column->buffer = known_or_panic(malloc(column->room));
+            into->buffer = column->buffer;
+            into->buffer_length = column->room;
+            has_grown = 1;
+            if (mysql.mysql_stmt_fetch_column(statement->handle, into, (unsigned int)i, 0) != 0) {
+                statement->error = mysql_statement_reason(statement);
+                mysql_settle(statement);
+                return 0;
+            }
+            column->length = length;
+        }
+        statement->own_cells[i] = (MyCell){
+            .bytes = column->buffer,
+            .length = into->type == MY_STRING ? column->length : column->room,
+            .is_null = column->is_null,
+        };
+    }
+    if (has_grown && mysql.mysql_stmt_bind_result(statement->handle, statement->into)) {
+        statement->error = mysql_statement_reason(statement);
+        mysql_settle(statement);
+        return 0;
+    }
+    return 1;
+}
+
+/* A copy of the row that the library gave last. */
+static MyKept *mysql_copy_row(const MyStatement *statement) {
+    size_t count = (size_t)statement->count, size = sizeof(MyKept) + count * sizeof(MyCell);
+    size_t at = size;
+    for (size_t i = 0; i < count; i++) {
+        size += statement->own_cells[i].is_null ? 0 : statement->own_cells[i].length;
+    }
+    MyKept *row = known_or_panic(malloc(size));
+    row->next = NULL;
+    for (size_t i = 0; i < count; i++) {
+        row->cells[i] = statement->own_cells[i];
+        if (!row->cells[i].is_null) {
+            row->cells[i].bytes = (char *)row + at;
+            memcpy((char *)row + at, statement->own_cells[i].bytes, row->cells[i].length);
+            at += row->cells[i].length;
+        }
+    }
+    return row;
+}
+
+/* Lets another statement run: the rows that are still to come go into memory. */
+static void mysql_make_way(MyConnection *connection) {
+    MyStatement *statement = connection->active;
+    if (statement == NULL) {
+        return;
+    }
+    if (statement->cells != NULL && statement->cells == statement->own_cells) {
+        /* The program may still read the row that it has. */
+        statement->current = mysql_copy_row(statement);
+        statement->cells = statement->current->cells;
+    }
+    while (mysql_receive(statement)) {
+        MyKept *row = mysql_copy_row(statement);
+        *statement->kept_end = row;
+        statement->kept_end = &row->next;
+    }
+}
+
+static void mysql_close_connection(void *handle) {
+    MyConnection *connection = handle;
+    mysql_forget_idle(connection);
+    /* The server undoes a transaction that did not end. */
+    mysql.mysql_close(connection->handle);
+    free(connection);
+}
+
+static void mysql_free_statement(void *of) {
+    MyStatement *statement = of;
+    MyConnection *connection = statement->connection;
+    if (connection->active == statement) {
+        /* This also skips the rows that nobody wants. */
+        mysql_settle(statement);
+    }
+    if (statement->handle != NULL && statement->can_be_idle && statement->error == NULL) {
+        mysql_forget_idle(connection);
+        connection->idle = statement->handle;
+        connection->idle_sql = statement->sql;
+    } else {
+        if (statement->handle != NULL) {
+            (void)mysql.mysql_stmt_close(statement->handle);
+        }
+        aion_rt_string_release(statement->sql);
+    }
+    mysql_free_columns(statement);
+    free(statement->current);
+    while (statement->kept != NULL) {
+        MyKept *next = statement->kept->next;
+        free(statement->kept);
+        statement->kept = next;
+    }
+    for (int64_t i = 0; i < statement->places; i++) {
+        free(statement->values[i].buffer);
+    }
+    free(statement->values);
+    if (statement->error != NULL) {
+        aion_rt_string_release(statement->error);
+    }
+    free(statement);
+}
+
+/* Where quotes, a comment or a word that begins at a place ends, or the place after it. */
+static size_t mysql_skip(const char *text, size_t at) {
+    char c = text[at];
+    if (c == '#' || (c == '-' && text[at + 1] == '-' && (unsigned char)text[at + 2] <= ' ')) {
+        return at + strcspn(text + at, "\n");
+    }
+    if (c == '/' && text[at + 1] == '*') {
+        if (text[at + 2] == '!') {
+            /* The server runs what is in these, from the version on that can follow. */
+            return at + 3 + strspn(text + at + 3, "0123456789");
+        }
+        const char *end = strstr(text + at + 2, "*/");
+        return end == NULL ? strlen(text) : (size_t)(end - text) + 2;
+    }
+    if (c == '\'' || c == '"' || c == '`') {
+        for (at++; text[at] != 0 && text[at] != c; at++) {
+            at += c != '`' && text[at] == '\\' && text[at + 1] != 0;
+        }
+        return at + (text[at] != 0);
+    }
+    if (is_name_part(c)) {
+        while (is_name_part(text[at])) {
+            at++;
+        }
+        return at;
+    }
+    return at + 1;
+}
+
+static _Bool is_one_of(const char *word, const char *const *words, size_t count) {
+    for (size_t i = 0; i < count; i++) {
+        if (strcmp(word, words[i]) == 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+#define IS_ONE_OF(word, words) is_one_of(word, words, sizeof(words) / sizeof *(words))
+
+/* Finds out what a statement does, or sets `failure` if it cannot run. */
+static void mysql_look_at(MyStatement *statement, const AionString *sql) {
+    enum { WORDS = 3, ROOM = 16 };
+    const MyConnection *connection = statement->connection;
+    if (memchr(sql->bytes, 0, (size_t)sql->length) != NULL || sql->length > INT32_MAX) {
+        failure = text_of("a statement cannot contain a zero byte or be this long");
+        return;
+    }
+    char *text = known_or_panic(malloc((size_t)sql->length + 1));
+    memcpy(text, sql->bytes, (size_t)sql->length);
+    text[sql->length] = 0;
+    /* The first words, which are all that tells statements apart. */
+    char words[WORDS][ROOM] = {"", "", ""};
+    size_t count = 0;
+    _Bool sets_autocommit = 0, is_empty = 1;
+    for (size_t at = 0, end; text[at] != 0; at = end) {
+        end = mysql_skip(text, at);
+        _Bool is_comment = text[at] == '#' || (text[at] == '/' && text[at + 1] == '*') ||
+                           (text[at] == '-' && end > at + 1);
+        is_empty = is_empty && (is_comment || strchr(" \t\r\n\f\v;", text[at]) != NULL);
+        if (!is_name_part(text[at])) {
+            continue;
+        }
+        sets_autocommit = sets_autocommit || is_word(text + at, end - at, "autocommit");
+        if (count < WORDS && end - at < ROOM) {
+            for (size_t i = 0; i < end - at; i++) {
+                words[count][i] = small_letter(text[at + i]);
+            }
+        }
+        count++;
+    }
+    free(text);
+    const char *first = words[0], *second = words[1];
+    static const char *const reading[] = {"select",  "with",     "values", "table", "show",
+                                          "explain", "describe", "desc",   "help"};
+    static const char *const changing[] = {"insert", "update", "delete", "replace"};
+    static const char *const ending[] = {
+        "alter",  "analyze", "cache",   "change", "check",    "create",    "drop",   "flush",
+        "grant",  "import",  "install", "lock",   "optimize", "rename",    "repair", "reset",
+        "revoke", "start",   "stop",    "truncate", "uninstall", "unlock"};
+    statement->only_reads = IS_ONE_OF(first, reading);
+    statement->is_call = strcmp(first, "call") == 0;
+    statement->can_be_idle = statement->only_reads || IS_ONE_OF(first, changing);
+    const char *wrong = NULL;
+    if (is_empty) {
+        wrong = "there is no statement to run";
+    } else if (strcmp(first, "begin") == 0 || strcmp(first, "xa") == 0 ||
+               (strcmp(first, "start") == 0 && strcmp(second, "transaction") == 0) ||
+               (strcmp(first, "set") == 0 && sets_autocommit)) {
+        wrong = "for a transaction, use `begin()`";
+    } else if (strcmp(first, "commit") == 0) {
+        wrong = "to end a transaction, use `commit()`";
+    } else if (strcmp(first, "rollback") == 0 && strcmp(second, "to") != 0 &&
+               (strcmp(second, "work") != 0 || strcmp(words[2], "to") != 0)) {
+        wrong = "to end a transaction, use `rollback()`";
+    } else if (connection->is_lost) {
+        wrong = "MySQL: the server has undone this transaction; use `rollback()` and start again";
+    }
+    if (wrong != NULL) {
+        failure = text_of(wrong);
+        return;
+    }
+    const char *before = NULL, *after = NULL;
+    if (connection->read_only && !statement->only_reads) {
+        /* Others, such as a procedure, could leave the transaction in which only reading works. */
+        before = "the connection can only read, and `";
+        after = "` does more";
+    } else if (connection->in_transaction &&
+               ((IS_ONE_OF(first, ending) && strcmp(second, "temporary") != 0) ||
+                (strcmp(first, "set") == 0 && strcmp(second, "password") == 0))) {
+        before = "MySQL ends a transaction at `";
+        after = "`, so it cannot be part of one";
+    }
+    if (before != NULL) {
+        failure = aion_rt_string_append(aion_rt_string_append(text_of(before), text_of(first)),
+                                        text_of(after));
+    }
+}
+
+/* Has the server prepare a statement, or leaves it for `mysql_run_text`. */
+static _Bool mysql_make_ready(MyStatement *statement) {
+    const AionString *sql = statement->sql;
+    statement->handle = known_or_panic(mysql.mysql_stmt_init(statement->connection->handle));
+    if (mysql.mysql_stmt_prepare(statement->handle, sql->bytes, (unsigned long)sql->length) == 0) {
+        return 1;
+    }
+    _Bool is_text = mysql.mysql_stmt_errno(statement->handle) == MY_CANNOT_PREPARE;
+    if (!is_text) {
+        failure = mysql_statement_reason(statement);
+    }
+    (void)mysql.mysql_stmt_close(statement->handle);
+    statement->handle = NULL;
+    return is_text;
+}
+
+static void *mysql_prepare(void *handle, const AionString *sql) {
+    MyConnection *connection = handle;
+    mysql_make_way(connection);
+    MyStatement *statement = known_or_panic(calloc(1, sizeof *statement));
+    statement->connection = connection;
+    statement->kept_end = &statement->kept;
+    mysql_look_at(statement, sql);
+    if (failure != NULL) {
+        free(statement);
+        return NULL;
+    }
+    if (!statement->can_be_idle) {
+        /* Tables may be others after it. */
+        mysql_forget_idle(connection);
+    }
+    if (connection->idle != NULL && connection->idle_sql->length == sql->length &&
+        memcmp(connection->idle_sql->bytes, sql->bytes, (size_t)sql->length) == 0) {
+        statement->handle = connection->idle;
+        statement->sql = connection->idle_sql;
+        statement->is_reused = 1;
+        connection->idle = NULL;
+    } else {
+        statement->sql = new_string(sql->bytes, sql->length, sql->length);
+        if (!mysql_make_ready(statement)) {
+            aion_rt_string_release(statement->sql);
+            free(statement);
+            return NULL;
+        }
+    }
+    if (statement->handle != NULL) {
+        statement->places = (int64_t)mysql.mysql_stmt_param_count(statement->handle);
+        mysql_describe(statement);
+    }
+    statement->values =
+        known_or_panic(calloc((size_t)statement->places + 1, sizeof *statement->values));
+    return statement;
+}
+
+static int64_t mysql_places(void *statement) {
+    return ((MyStatement *)statement)->places;
+}
+
+static void mysql_set(void *of, int64_t place, int type, const void *bytes, int64_t length) {
+    MyBind *value = &((MyStatement *)of)->values[place - 1];
+    if (length > INT32_MAX) {
+        failure = text_of("MySQL takes at most 2147483647 bytes in a value");
+        return;
+    }
+    value->type = type;
+    value->buffer = known_or_panic(malloc((size_t)length + 1));
+    if (length > 0) {
+        memcpy(value->buffer, bytes, (size_t)length);
+    }
+    value->buffer_length = (unsigned long)length;
+    value->length_value = (unsigned long)length;
+}
+
+static void mysql_set_null(void *handle, void *statement, int64_t place) {
+    (void)handle;
+    ((MyStatement *)statement)->values[place - 1].type = MY_NULL;
+}
+
+static void mysql_set_int(void *handle, void *statement, int64_t place, int64_t value) {
+    (void)handle;
+    mysql_set(statement, place, MY_LONGLONG, &value, sizeof value);
+}
+
+static void mysql_set_bool(void *handle, void *statement, int64_t place, _Bool value) {
+    mysql_set_int(handle, statement, place, value);
+}
+
+static void mysql_set_float(void *handle, void *statement, int64_t place, double value) {
+    (void)handle;
+    if (value != value || value - value != 0) {
+        failure = text_of("MySQL has only finite numbers");
+        return;
+    }
+    mysql_set(statement, place, MY_DOUBLE, &value, sizeof value);
+}
+
+static void mysql_set_decimal(void *handle, void *statement, int64_t place,
+                              const AionString *text) {
+    (void)handle;
+    mysql_set(statement, place, MY_DECIMAL, text->bytes, text->length);
+}
+
+static void mysql_set_text(void *handle, void *statement, int64_t place, const AionString *text) {
+    (void)handle;
+    mysql_set(statement, place, MY_STRING, text->bytes, text->length);
+}
+
+static void mysql_set_bytes(void *handle, void *statement, int64_t place, const char *bytes,
+                            int64_t length) {
+    (void)handle;
+    mysql_set(statement, place, MY_BLOB, bytes, length);
+}
+
+/* The server prepares neither procedures nor savepoints, among others. */
+static void mysql_run_text(MyStatement *statement) {
+    MyConnection *connection = statement->connection;
+    if (!mysql_command_of(connection, statement->sql->bytes, (size_t)statement->sql->length)) {
+        return;
+    }
+    void *rows = mysql.mysql_store_result(connection->handle);
+    if (rows != NULL) {
+        mysql.mysql_free_result(rows);
+        failure = text_of("there is no support for the rows of this statement");
+        return;
+    }
+    statement->changed = (int64_t)mysql.mysql_affected_rows(connection->handle);
+}
+
+static void mysql_send(MyStatement *statement) {
+    MyConnection *connection = statement->connection;
+    statement->has_run = 1;
+    mysql_make_way(connection);
+    if (connection->read_only && !connection->in_transaction &&
+        !mysql_command(connection, "start transaction read only")) {
+        return;
+    }
+    if (statement->handle == NULL) {
+        mysql_run_text(statement);
+        return;
+    }
+    connection->active = statement;
+    for (;;) {
+        if ((statement->places == 0 ||
+             !mysql.mysql_stmt_bind_param(statement->handle, statement->values)) &&
+            mysql.mysql_stmt_execute(statement->handle) == 0) {
+            break;
+        }
+        _Bool is_other = statement->is_reused && statement->only_reads &&
+                         mysql.mysql_stmt_errno(statement->handle) == MY_OTHER_COLUMNS;
+        if (!is_other) {
+            failure = mysql_statement_reason(statement);
+            statement->error = NULL;
+            statement->can_be_idle = 0;
+            mysql_settle(statement);
+            return;
+        }
+        /* Somebody has changed the table since. */
+        statement->is_reused = 0;
+        (void)mysql.mysql_stmt_close(statement->handle);
+        if (!mysql_make_ready(statement)) {
+            connection->active = NULL;
+            return;
+        }
+    }
+    int64_t changed = (int64_t)mysql.mysql_stmt_affected_rows(statement->handle);
+    if (mysql.mysql_stmt_field_count(statement->handle) == 0) {
+        mysql_free_columns(statement);
+        mysql_settle(statement);
+    } else {
+        /* A procedure tells its columns only now. */
+        mysql_describe(statement);
+        if (mysql.mysql_stmt_bind_result(statement->handle, statement->into)) {
+            statement->error = mysql_statement_reason(statement);
+            mysql_settle(statement);
+        }
+    }
+    if (statement->is_call) {
+        /* It runs to its end now, so that the program knows whether it worked. */
+        mysql_make_way(connection);
+        changed = (int64_t)mysql.mysql_stmt_affected_rows(statement->handle);
+    }
+    statement->changed = changed < 0 ? 0 : changed;
+    failure = statement->error;
+    statement->error = NULL;
+}
+
+static _Bool mysql_step(void *handle, void *of) {
+    MyConnection *connection = handle;
+    MyStatement *statement = of;
+    if (!statement->has_run) {
+        mysql_send(statement);
+        if (failure != NULL) {
+            return 0;
+        }
+    }
+    free(statement->current);
+    statement->current = statement->kept;
+    if (statement->kept != NULL) {
+        statement->kept = statement->kept->next;
+        if (statement->kept == NULL) {
+            statement->kept_end = &statement->kept;
+        }
+        statement->cells = statement->current->cells;
+        return 1;
+    }
+    statement->cells = NULL;
+    if (connection->active == statement && mysql_receive(statement)) {
+        statement->cells = statement->own_cells;
+        return 1;
+    }
+    failure = statement->error;
+    if (failure != NULL) {
+        statement->error = NULL;
+        statement->can_be_idle = 0;
+    }
+    return 0;
+}
+
+static int64_t mysql_run(void *handle, void *of) {
+    MyStatement *statement = of;
+    while (mysql_step(handle, statement)) {
+    }
+    /* A query tells how many rows it gave. */
+    return failure != NULL || statement->only_reads ? 0 : statement->changed;
+}
+
+static int64_t mysql_columns(void *statement) {
+    return ((MyStatement *)statement)->count;
+}
+
+static const char *mysql_column_name(void *statement, int64_t column) {
+    return ((MyStatement *)statement)->columns[column].name;
+}
+
+static int64_t mysql_get_int(void *of, int64_t column) {
+    const MyStatement *statement = of;
+    const MyCell *cell = &statement->cells[column];
+    int64_t value = 0;
+    if (statement->columns[column].type != MY_BIT) {
+        memcpy(&value, cell->bytes, sizeof value);
+        return value;
+    }
+    uint64_t bits = 0;
+    for (unsigned long i = 0; i < cell->length; i++) {
+        bits = bits << 8 | (unsigned char)cell->bytes[i];
+    }
+    memcpy(&value, &bits, sizeof value);
+    return value;
+}
+
+static int64_t mysql_kind(void *of, int64_t at) {
+    const MyStatement *statement = of;
+    const MyColumn *column = &statement->columns[at];
+    if (statement->cells[at].is_null) {
+        return DB_NULL;
+    }
+    switch (column->type) {
+    case MY_LONGLONG:
+    case MY_BIT:
+        /* Numbers that only fit without a sign are read as `decimal`. */
+        return (column->is_unsigned || column->type == MY_BIT) && mysql_get_int(of, at) < 0
+                   ? DB_DECIMAL
+                   : DB_INT;
+    case MY_FLOAT:
+    case MY_DOUBLE:
+        return DB_FLOAT;
+    case MY_DECIMAL:
+        return DB_DECIMAL;
+    case MY_DATE:
+    case MY_TIME:
+    case MY_DATETIME:
+    case MY_TIMESTAMP:
+    case MY_JSON:
+        return DB_TEXT;
+    default:
+        return column->is_binary ? DB_BYTES : DB_TEXT;
+    }
+}
+
+static double mysql_get_float(void *of, int64_t column) {
+    const MyStatement *statement = of;
+    const char *bytes = statement->cells[column].bytes;
+    if (statement->columns[column].type == MY_DOUBLE) {
+        double value;
+        memcpy(&value, bytes, sizeof value);
+        return value;
+    }
+    float value;
+    memcpy(&value, bytes, sizeof value);
+    /* The digits that the server would show, so that 0.1 is 0.1 and not 0.10000000149011612. */
+    char text[40];
+    for (int digits = 6; digits <= 9; digits++) {
+        snprintf(text, sizeof text, "%.*g", digits, (double)value);
+        if (strtof(text, NULL) == value) {
+            break;
+        }
+    }
+    return strtod(text, NULL);
+}
+
+static const char *mysql_get_bytes(void *of, int64_t at, int64_t *length) {
+    MyStatement *statement = of;
+    const MyColumn *column = &statement->columns[at];
+    const MyCell *cell = &statement->cells[at];
+    char *made = statement->made;
+    int room = (int)sizeof statement->made, count = 0;
+    MyTime moment = {0};
+    switch (column->type) {
+    case MY_LONGLONG:
+    case MY_BIT:
+        *length = snprintf(made, (size_t)room, "%llu", (unsigned long long)mysql_get_int(of, at));
+        return made;
+    case MY_DATE:
+    case MY_DATETIME:
+    case MY_TIMESTAMP:
+        memcpy(&moment, cell->bytes, sizeof moment);
+        count = snprintf(made, (size_t)room, "%04u-%02u-%02u%s", moment.year, moment.month,
+                         moment.day, column->type == MY_DATE ? "" : " ");
+        moment.day = 0;
+        break;
+    case MY_TIME:
+        memcpy(&moment, cell->bytes, sizeof moment);
+        count = snprintf(made, (size_t)room, "%s", moment.is_negative ? "-" : "");
+        break;
+    default:
+        *length = (int64_t)cell->length;
+        return cell->bytes;
+    }
+    if (column->type != MY_DATE) {
+        count += snprintf(made + count, (size_t)(room - count), "%02u:%02u:%02u",
+                          moment.day * 24 + moment.hour, moment.minute, moment.second);
+        /* As many digits as the column has. */
+        if (column->decimals > 0 && column->decimals <= 6) {
+            (void)snprintf(made + count, (size_t)(room - count), ".%06lu", moment.micros);
+            count += 1 + (int)column->decimals;
+        }
+    }
+    *length = count;
+    return made;
+}
+
+static void mysql_begin(void *handle) {
+    MyConnection *connection = handle;
+    if (connection->in_transaction) {
+        failure = text_of("MySQL: there is a transaction already");
+        return;
+    }
+    mysql_make_way(connection);
+    connection->is_lost = 0;
+    connection->in_transaction = mysql_command(
+        connection, connection->read_only ? "start transaction read only" : "start transaction");
+}
+
+static void mysql_finish(void *handle, _Bool keeps) {
+    MyConnection *connection = handle;
+    if (!connection->in_transaction) {
+        failure = text_of("MySQL: there is no transaction to end");
+        return;
+    }
+    mysql_make_way(connection);
+    _Bool is_lost = connection->is_lost;
+    connection->in_transaction = 0;
+    connection->is_lost = 0;
+    if (is_lost && keeps) {
+        failure = text_of("MySQL: nothing was kept, as the server has undone the transaction");
+    } else if (!is_lost) {
+        (void)mysql_command(connection, keeps ? "commit" : "rollback");
+    }
+}
+
+static const DbDriver mysql_driver = {
+    .close = mysql_close_connection,
+    .begin = mysql_begin,
+    .finish = mysql_finish,
+    .prepare = mysql_prepare,
+    .free_statement = mysql_free_statement,
+    .places = mysql_places,
+    .set_null = mysql_set_null,
+    .set_int = mysql_set_int,
+    .set_bool = mysql_set_bool,
+    .set_float = mysql_set_float,
+    .set_decimal = mysql_set_decimal,
+    .set_text = mysql_set_text,
+    .set_bytes = mysql_set_bytes,
+    .step = mysql_step,
+    .run = mysql_run,
+    .columns = mysql_columns,
+    .column_name = mysql_column_name,
+    .kind = mysql_kind,
+    .get_int = mysql_get_int,
+    .get_float = mysql_get_float,
+    .get_bytes = mysql_get_bytes,
+};
+
+enum { MY_PREFERRED = 2, MY_REQUIRED, MY_VERIFY_CA };
+
+/* Options of the connection. `encryption` is a number of `enum mysql_ssl_mode`. */
+static void mysql_set_up(void *handle, int encryption, const char *authority) {
+    enum { CONNECT_TIMEOUT = 0, CHARSET = 7, LOCAL_FILES = 8, PROTOCOL = 9, TCP = 1 };
+    unsigned int seconds = 30, protocol = TCP, no = 0;
+    (void)mysql.mysql_options(handle, CONNECT_TIMEOUT, &seconds);
+    (void)mysql.mysql_options(handle, CHARSET, "utf8mb4");
+    /* With this, a server could ask for files of the program's computer. */
+    (void)mysql.mysql_options(handle, LOCAL_FILES, &no);
+    /* `localhost` would be a file otherwise, which has another place on each system. */
+    (void)mysql.mysql_options(handle, PROTOCOL, &protocol);
+    if (mysql.is_mariadb) {
+        enum { VERIFY = 21, AUTHORITY = 27, ENFORCE = 38 };
+        _Bool enforces = encryption >= MY_PREFERRED, verifies = encryption >= MY_VERIFY_CA;
+        (void)mysql.mysql_options(handle, ENFORCE, &enforces);
+        (void)mysql.mysql_options(handle, VERIFY, &verifies);
+        if (authority[0] != 0) {
+            (void)mysql.mysql_options(handle, AUTHORITY, authority);
+        }
+    } else {
+        enum { AUTHORITY = 21, MODE = 35 };
+        unsigned int mode = (unsigned int)encryption;
+        (void)mysql.mysql_options(handle, MODE, &mode);
+        if (authority[0] != 0) {
+            (void)mysql.mysql_options(handle, AUTHORITY, authority);
+        }
+    }
+}
+
+int64_t aion_rt_db_open_mysql(AionString *host, int64_t port, AionString *user,
+                              AionString *password, AionString *database, int64_t encryption,
+                              AionString *authority, _Bool read_only) {
+    enum { GIVEN = 5, FOUND_ROWS = 2 };
+    AionString *given[GIVEN] = {host, user, password, authority, database};
+    char *copies[GIVEN];
+    _Bool is_right = 1;
+    for (int i = 0; i < GIVEN; i++) {
+        size_t length = (size_t)given[i]->length;
+        is_right = is_right && memchr(given[i]->bytes, 0, length) == NULL;
+        copies[i] = known_or_panic(calloc(1, length + 1));
+        memcpy(copies[i], given[i]->bytes, length);
+        if (given[i] != database) {
+            aion_rt_string_release(given[i]);
+        }
+    }
+    AionString *reason = NULL;
+    void *handle = NULL;
+    if (!is_right) {
+        failure = text_of("an address cannot contain a zero byte");
+    } else if (load_mysql()) {
+        handle = known_or_panic(mysql.mysql_init(NULL));
+        mysql_set_up(handle, (int)encryption, copies[3]);
+        /* Rows that an `update` finds count, also if they already are as it asks. */
+        if (mysql.mysql_real_connect(handle, copies[0], copies[1][0] != 0 ? copies[1] : NULL,
+                                     copies[2][0] != 0 ? copies[2] : NULL, copies[4],
+                                     (unsigned int)port, NULL, FOUND_ROWS) == NULL) {
+            reason = one_line(mysql.mysql_error(handle));
+        } else if (encryption >= MY_REQUIRED && mysql.mysql_get_ssl_cipher(handle) == NULL) {
+            reason = text_of("the server does not encrypt the connection");
+        }
+    }
+    for (int i = 0; i < GIVEN; i++) {
+        memset(copies[i], 0, strlen(copies[i]));
+        free(copies[i]);
+    }
+    if (reason != NULL) {
+        mysql.mysql_close(handle);
+        fail_about("cannot open ", database, aion_rt_string_append(text_of(": "), reason));
+        return 0;
+    }
+    aion_rt_string_release(database);
+    if (handle == NULL) {
+        return 0;
+    }
+    MyConnection *connection = known_or_panic(calloc(1, sizeof *connection));
+    connection->handle = handle;
+    connection->read_only = read_only;
+    /* A value that does not fit must be an error, and not be cut. As with the other databases, a
+     * statement waits up to 5 seconds. */
+    if (!mysql_command(connection,
+                       "set session sql_mode = concat_ws(',', nullif(@@sql_mode, ''), "
+                       "'STRICT_TRANS_TABLES'), autocommit = 1, innodb_lock_wait_timeout = 5, "
+                       "lock_wait_timeout = 5")) {
+        mysql_close_connection(connection);
+        return 0;
+    }
+    return new_connection(&mysql_driver, connection);
 }
 
 static DbConnection *connection_at(int64_t id) {
