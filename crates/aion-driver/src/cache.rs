@@ -76,7 +76,7 @@ pub fn folder() -> Option<PathBuf> {
 }
 
 /// The file of a program, with links followed.
-fn find(program: &OsStr) -> Option<PathBuf> {
+pub fn find(program: &OsStr) -> Option<PathBuf> {
     let name = format!("{}{}", program.to_str()?, std::env::consts::EXE_SUFFIX);
     let paths = std::env::var_os("PATH")?;
     let found = std::env::split_paths(&paths).map(|folder| folder.join(&name));

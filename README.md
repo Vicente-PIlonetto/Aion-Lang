@@ -7,12 +7,12 @@
 
 <p align="center">
   <b>A compiled, general-purpose language meant to reach from applications down to kernels.</b><br>
-  Early days: version 0.1.0-dev compiles small programs to native executables.
+  Early days: version 0.9.0 compiles small programs to native executables.
 </p>
 
 <p align="center">
   <a href="https://github.com/Vicente-PIlonetto/Aion-Lang/actions/workflows/ci.yml"><img alt="CI status" src="https://img.shields.io/github/actions/workflow/status/Vicente-PIlonetto/Aion-Lang/ci.yml?branch=main&style=flat-square&label=CI&labelColor=10141c"></a>
-  <img alt="Version 0.1.0-dev" src="https://img.shields.io/badge/version-0.1.0--dev-8bbcea?style=flat-square&labelColor=10141c">
+  <img alt="Version 0.9.0" src="https://img.shields.io/badge/version-0.9.0-8bbcea?style=flat-square&labelColor=10141c">
   <img alt="Written in Rust 1.85 or newer" src="https://img.shields.io/badge/Rust-1.85+-8bbcea?style=flat-square&labelColor=10141c&logo=rust&logoColor=f1f5f9">
   <img alt="LLVM backend" src="https://img.shields.io/badge/backend-LLVM-8bbcea?style=flat-square&labelColor=10141c&logo=llvm&logoColor=f1f5f9">
   <a href="#license"><img alt="License: MIT or Apache-2.0" src="https://img.shields.io/badge/license-MIT%20or%20Apache--2.0-8bbcea?style=flat-square&labelColor=10141c"></a>
@@ -52,14 +52,18 @@ work together in one program.
 
 ## Quick start
 
-You need Rust 1.85 and clang 18 or newer.
+You need clang 18 or newer. On Linux and macOS, this gets the newest release and adds `aion` to your `PATH`:
 
 ```bash
-git clone https://github.com/Vicente-PIlonetto/Aion-Lang.git
-cd Aion-Lang
-./install.sh                      # adds `aion` to your PATH
+curl --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/Vicente-PIlonetto/Aion-Lang/main/install.sh | sh
+```
 
-# In a new terminal:
+On Windows, download and open
+[aion-setup.exe](https://github.com/Vicente-PIlonetto/Aion-Lang/releases/latest/download/aion-setup.exe). The
+[install page](https://vicente-pilonetto.github.io/Aion-Lang/install.html) covers each system, building from the source,
+updating and removing. Then, in a new terminal and in a copy of this repository:
+
+```bash
 aion run examples/high/primes.aion     # compile and run
 aion build examples/hello.aion    # write build/hello
 aion check examples/hello.aion    # only report errors
@@ -68,9 +72,6 @@ aion fmt                          # format its files
 aion add ../shapes                # use a package
 aion debug examples/hello.aion    # stop at a line, with gdb
 ```
-
-On Windows, run `install.ps1` instead. The [install page](https://vicente-pilonetto.github.io/Aion-Lang/install.html)
-covers each system, updating and removing.
 
 ## Errors that show the problem
 

@@ -142,7 +142,19 @@ pub fn c_compiler(kind: Kind, profile: Profile) -> (OsString, Vec<&'static str>)
 }
 
 fn clang() -> OsString {
-    std::env::var_os("AION_CLANG").unwrap_or_else(|| OsString::from("clang"))
+    if let Some(chosen) = std::env::var_os("AION_CLANG") {
+        return chosen;
+    }
+    let clang = OsString::from("clang");
+    if cfg!(windows) && cache::find(&clang).is_none() {
+        // The installer of LLVM does not add this folder to `PATH`.
+        let programs = std::env::var_os("ProgramFiles").map(PathBuf::from);
+        let installed = programs.map(|folder| folder.join("LLVM\\bin\\clang").into_os_string());
+        if let Some(installed) = installed.filter(|clang| cache::find(clang).is_some()) {
+            return installed;
+        }
+    }
+    clang
 }
 
 /// Compiles LLVM IR, the runtime and the C files in `links` to machine code and links them.

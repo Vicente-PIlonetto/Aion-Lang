@@ -5,7 +5,7 @@ A direction, not a promise. ADRs may refine it. The
 
 ## Where it stands
 
-No version has been released yet: 0.1.0-dev has all of what is marked as done below.
+Version 0.9.0 has all of what is marked as done below.
 
 | Version | Theme | State |
 | --- | --- | --- |
@@ -18,7 +18,7 @@ No version has been released yet: 0.1.0-dev has all of what is marked as done be
 | 0.7 | Runtime | Done |
 | 0.8 | Library | Done |
 | 0.8 | Stabilization and performance | Done, and measured again with each version |
-| 0.9 | Ecosystem | In progress |
+| 0.9 | Ecosystem | Done |
 | After 0.9 | Performance II, other languages, VytraUI, platforms | Planned |
 | **27.1** | First stable version | Planned |
 
@@ -69,9 +69,10 @@ Checks of overflow, indexes and `null` stay in every build.
 
 ### 0.9 Ecosystem
 
-- Packaged releases, so that installing needs no Rust, with a graphical installer for Windows
-  made with Inno Setup.
-- Done: [packages](decisions/0059-packages.md) from folders and Git, and the C and Rust code of a project; [information for debuggers](decisions/0060-debuggers.md) and `aion debug`; the language server, `aion lsp`, the formatter, `aion fmt`, and the test runner, `aion test`.
+- Done: [packaged releases](decisions/0061-releases.md), so that installing needs no Rust, with a graphical installer
+  for Windows; [packages](decisions/0059-packages.md) from folders and Git, and the C and Rust code of a project;
+  [information for debuggers](decisions/0060-debuggers.md) and `aion debug`; the language server, `aion lsp`, the
+  formatter, `aion fmt`, and the test runner, `aion test`.
 
 ### After 0.9, before the first stable version
 

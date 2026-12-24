@@ -1,9 +1,15 @@
 # Changelog
 
-## Unreleased (0.1.0-dev)
+## 0.9.0
+
+The first release. It has all of what was made until now.
 
 ### Added
 
+- Releases for Linux on x86_64, macOS on Apple silicon and Windows on x86_64. Installing one needs no Rust, and
+  `aion update` gets the next (ADR 0061).
+- `aion-setup.exe`, a graphical installer for Windows, in English and Portuguese.
+- On Windows, `aion` finds clang where LLVM installs it, also when it is not in `PATH`.
 - `assert(condition)`, at all levels, ends the program if something is not true, and shows both sides of a comparison
   (ADR 0056).
 - `aion test` runs the functions whose names start with `test_`, each in a process of its own.

@@ -2,13 +2,17 @@
 # Installs the AION compiler for the current user, on Linux and macOS.
 #
 #   ./install.sh               install or update, and add it to PATH
+#   ./install.sh --source      build it from the source on GitHub, which needs Rust
 #   ./install.sh --no-path     leave PATH alone
 #   ./install.sh --uninstall   remove it, and the PATH entry
 #
-# AION_HOME chooses the folder. It is ~/.aion by default.
+# In a copy of the repository it builds that. Anywhere else, as after `curl ... | sh`, it gets the
+# newest release. AION_HOME chooses the folder. It is ~/.aion by default.
 set -eu
 
 REPOSITORY="https://github.com/Vicente-PIlonetto/Aion-Lang"
+# Another place with releases, for the tests.
+RELEASES=${AION_RELEASES:-$REPOSITORY/releases/latest/download}
 MARK="# added by the AION installer"
 
 say() { printf '%s\n' "$*"; }
@@ -95,7 +99,7 @@ clang_hint() {
 }
 
 uninstall() {
-    rm -f "$bin/aion" "$home/.crates.toml" "$home/.crates2.json"
+    rm -f "$bin/aion" "$home/release.txt" "$home/.crates.toml" "$home/.crates2.json"
     # These stay if they hold anything else.
     rmdir "$bin" "$home" 2>/dev/null || true
     for file in "${ZDOTDIR:-$HOME}/.zshrc" "$HOME/.bashrc" "$HOME/.bash_profile" \
@@ -106,7 +110,8 @@ uninstall() {
     say "Removed AION from $home and from PATH."
 }
 
-install() {
+# Builds the compiler with cargo, from this folder or from GitHub.
+build() {
     # rustup adds this folder to PATH only in new terminals.
     PATH="$PATH:${CARGO_HOME:-$HOME/.cargo}/bin"
     command -v cargo >/dev/null ||
@@ -114,13 +119,47 @@ install() {
     command -v "${AION_CLANG:-clang}" >/dev/null ||
         fail "clang is needed to compile AION programs. To get it, $(clang_hint)"
 
-    source_folder=$(dirname "$0")
-    if [ -f "$source_folder/crates/aion-cli/Cargo.toml" ]; then
+    if [ "$has_source" = yes ]; then
         # Inside the folder, so that its choice of Rust version applies.
         (cd "$source_folder" && cargo install --locked --force --path crates/aion-cli --root "$home")
     else
         cargo install --locked --force --git "$REPOSITORY" --root "$home" aion-cli
     fi
+    rm -f "$home/release.txt"
+}
+
+# Gets the newest release.
+download() {
+    case "$(uname -s) $(uname -m)" in
+    "Linux x86_64") system=linux-x86_64 ;;
+    "Darwin arm64") system=macos-aarch64 ;;
+    *) fail "there is no release for $(uname -s) on $(uname -m). To build it from the source, use --source." ;;
+    esac
+    command -v curl >/dev/null || fail "curl is needed to download AION"
+    mkdir -p "$bin"
+    # Next to its place, so that it can be moved there in one step.
+    new=$(mktemp -d "$home/new.XXXXXX")
+    trap 'rm -rf "$new"; rmdir "$bin" "$home" 2>/dev/null || true' EXIT
+    say "Downloading AION from $RELEASES"
+    curl --proto '=https,file' --fail --silent --show-error --location \
+        --output "$new/aion.tar.gz" "$RELEASES/aion-$system.tar.gz" ||
+        fail "the release could not be downloaded. To build AION from the source, use --source."
+    tar -xzf "$new/aion.tar.gz" -C "$new" || fail "the release could not be unpacked"
+    version=$("$new/aion/bin/aion" --version) || fail "the release does not run on this system"
+    mv -f "$new/aion/bin/aion" "$bin/aion"
+    # `aion update` looks for this.
+    say "${version#aion }" >"$home/release.txt"
+    rm -f "$home/.crates.toml" "$home/.crates2.json"
+}
+
+install() {
+    case "$0" in
+    */*) source_folder=${0%/*} ;;
+    *) source_folder=. ;;
+    esac
+    has_source=no
+    if [ -f "$source_folder/crates/aion-cli/Cargo.toml" ]; then has_source=yes; fi
+    if [ "$has_source" = yes ] || [ "$from_source" = yes ]; then build; else download; fi
     say ""
     say "Installed $("$bin/aion" --version) in $bin."
 
@@ -134,17 +173,21 @@ install() {
     if [ -n "$other" ] && [ "$other" != "$bin/aion" ]; then
         say "note: there is another aion at $other"
     fi
+    command -v "${AION_CLANG:-clang}" >/dev/null ||
+        say "AION also needs clang 18 or newer to compile programs. To get it, $(clang_hint)"
 }
 
 # In a function, so that a download that stops halfway runs nothing.
 main() {
     action=install
     change_path=yes
+    from_source=no
     for option in "$@"; do
         case "$option" in
         --no-path) change_path=no ;;
+        --source) from_source=yes ;;
         --uninstall) action=uninstall ;;
-        *) fail "unknown option $option. The options are --no-path and --uninstall." ;;
+        *) fail "unknown option $option. The options are --source, --no-path and --uninstall." ;;
         esac
     done
     home=${AION_HOME:-$HOME/.aion}
