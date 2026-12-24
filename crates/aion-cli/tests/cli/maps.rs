@@ -181,3 +181,53 @@ println(g[(x, x)], b.value)
     }
     assert_eq!(errors.matches("error:").count(), 3, "{errors}");
 }
+
+#[test]
+fn texts_of_every_length_are_different_keys() {
+    let program = r#"
+fn main() {
+    // Each text differs from the first of its length in one place.
+    var texts: list[string] = [""];
+    var base = "";
+    for length in 1..=20 {
+        base += "a";
+        texts.append(base);
+        for at in 0..length { texts.append(string.slice(base, 0, at) + "b" + string.slice(base, at + 1, length)); }
+    }
+    var places: map[string, int] = {};
+    for text in texts { assert(!places.contains(text)); places[text] = len(places); }
+    assert(len(places) == len(texts));
+    for i, text in texts { assert(places[text] == i); assert(places.contains("" + text)); }
+    for text in texts { places.remove(text); assert(!places.contains(text)); }
+    println(len(places));
+}
+"#;
+    assert_eq!(output_without_leaks("map_text_lengths", program), "0\n");
+}
+
+#[test]
+fn keys_that_were_missing_can_be_added_to_any_map() {
+    let program = r#"
+fn main() {
+    var first: map[int, int] = {};
+    var second: map[int, int] = {};
+    for key in 0..500 {
+        assert(!first.contains(key));
+        // The other map changes between looking for the key and adding it.
+        second[key * 7] = key;
+        first[key] = key + 1;
+        assert(!second.contains(-key - 1));
+        first[-key - 1] = key;
+        second.remove(key * 7);
+        assert(!second.contains(key * 7));
+    }
+    var sum = 0;
+    for key, value in first { assert(first[key] == value); sum += value; }
+    println("{len(first)} {len(second)} {sum} {first[0]}");
+}
+"#;
+    assert_eq!(
+        output_without_leaks("map_missing_keys", program),
+        "1000 0 250000 1\n"
+    );
+}

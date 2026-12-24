@@ -3,16 +3,20 @@
   "times_of_rust": {
     "fib/high.aion": 4,
     "fib/low.aion": 4,
-    "maps/high.aion": 5,
+    "files/high.aion": 3,
+    "graph/high.aion": 3,
+    "maps/high.aion": 3,
+    "maps/low.aion": 3,
     "matrix/high.aion": 2,
     "matrix/low.aion": 2,
-    "nbody/high.aion": 4,
+    "nbody/high.aion": 3,
     "nbody/low.aion": 3,
-    "sieve/high.aion": 3,
-    "sieve/low.aion": 3,
-    "sort/high.aion": 4,
-    "sort/low.aion": 4,
-    "text/high.aion": 4,
-    "trees/high.aion": 3
+    "shapes/high.aion": 4,
+    "sieve/high.aion": 2.5,
+    "sieve/low.aion": 2.5,
+    "sort/high.aion": 3,
+    "sort/low.aion": 3,
+    "text/high.aion": 3,
+    "trees/high.aion": 2.5
   }
 }

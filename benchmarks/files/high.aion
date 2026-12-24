@@ -1,0 +1,12 @@
+# Writes numbers to a file, one on each line, and reads them again.
+import std.io
+
+lines: list[string] = []
+for i in 0..300000:
+    lines.append(string(i * 7 % 100003))
+io.write_file("numbers.txt", "\n".join(lines))
+total = 0
+for line in io.read_lines("numbers.txt"):
+    total += int(line)
+io.delete_file("numbers.txt")
+println(total)
