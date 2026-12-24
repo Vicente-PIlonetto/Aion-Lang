@@ -8491,6 +8491,47 @@ int64_t aion_rt_db_open_sqlite(AionString *path, _Bool read_only) {
     return handle == NULL ? 0 : new_connection(&sqlite_driver, handle);
 }
 
+/* The client library of a server: the one that a variable names, or the first of these. */
+static void *load_client(const char *variable, const char *const *names, size_t count) {
+    const char *chosen = getenv(variable);
+    if (chosen != NULL && chosen[0] != 0) {
+        return load_library(chosen);
+    }
+    void *library = NULL;
+    for (size_t i = 0; i < count && library == NULL; i++) {
+        library = load_library(names[i]);
+    }
+    return library;
+}
+
+static void client_is_missing(const char *database, const char *variable, const char *install) {
+    AionString *start = text_of("the client library of ");
+    const char *chosen = getenv(variable);
+    if (chosen == NULL || chosen[0] == 0) {
+        const char *const parts[] = {database, " was not found: ", install,
+                                     ", or put the path of the library in `", variable, "`"};
+        for (size_t i = 0; i < sizeof parts / sizeof *parts; i++) {
+            start = aion_rt_string_append(start, text_of(parts[i]));
+        }
+        failure = start;
+        return;
+    }
+    start = aion_rt_string_append(aion_rt_string_append(text_of("cannot load "), start),
+                                  aion_rt_string_append(text_of(database), text_of(" from ")));
+    AionString *reason = aion_rt_string_append(
+        aion_rt_string_append(text_of(", which `"), text_of(variable)), text_of("` names"));
+#ifndef _WIN32
+    /* It can also be there and need another library that is not. */
+    const char *known = dlerror();
+    if (known != NULL) {
+        reason = aion_rt_string_append(aion_rt_string_append(reason, text_of(": ")),
+                                       text_of(known));
+    }
+#endif
+    fail_about("", text_of(chosen), reason);
+    failure = aion_rt_string_append(start, failure);
+}
+
 /* Firebird, through the functions in C that its client library has had since before version 2.5.
  * The numbers are those of its `ibase.h`. */
 
@@ -8622,7 +8663,6 @@ typedef struct FbStatement {
 } FbStatement;
 
 static _Bool load_firebird(void) {
-    const char *chosen = getenv("AION_FIREBIRD_LIBRARY");
 #ifdef _WIN32
     static const char *const names[] = {
         "fbclient.dll",
@@ -8639,14 +8679,12 @@ static _Bool load_firebird(void) {
     static const char *const names[] = {"libfbclient.so.2", "/opt/firebird/lib/libfbclient.so.2",
                                         "libfbclient.so"};
 #endif
-    _Bool is_chosen = chosen != NULL && chosen[0] != 0;
-    size_t count = is_chosen ? 1 : sizeof names / sizeof *names;
     LOCK(files_mutex);
-    for (size_t i = 0; i < count && !firebird.is_loaded; i++) {
-        void *library = load_library(is_chosen ? chosen : names[i]);
-        if (library == NULL) {
-            continue;
-        }
+    void *library =
+        firebird.is_loaded
+            ? NULL
+            : load_client("AION_FIREBIRD_LIBRARY", names, sizeof names / sizeof *names);
+    if (library != NULL) {
         _Bool has_all = 1;
         void *found;
 #define FIND(result, name, parameters)                                                             \
@@ -8659,21 +8697,9 @@ static _Bool load_firebird(void) {
     }
     _Bool is_loaded = firebird.is_loaded;
     UNLOCK(files_mutex);
-    if (!is_loaded && is_chosen) {
-        AionString *reason = text_of(", which `AION_FIREBIRD_LIBRARY` names");
-#ifndef _WIN32
-        /* It can also be there and need another library that is not. */
-        const char *known = dlerror();
-        if (known != NULL) {
-            reason = aion_rt_string_append(aion_rt_string_append(reason, text_of(": ")),
-                                           text_of(known));
-        }
-#endif
-        fail_about("cannot load the client library of Firebird from ", text_of(chosen), reason);
-    } else if (!is_loaded) {
-        failure = text_of("the client library of Firebird was not found: install `libfbclient2`, "
-                          "`libfbclient` or Firebird itself, or put the path of the library in "
-                          "`AION_FIREBIRD_LIBRARY`");
+    if (!is_loaded) {
+        client_is_missing("Firebird", "AION_FIREBIRD_LIBRARY",
+                          "install `libfbclient2`, `libfbclient` or Firebird itself");
     }
     return is_loaded;
 }
@@ -9429,6 +9455,849 @@ int64_t aion_rt_db_open_firebird(AionString *address, AionString *user, AionStri
     connection->handle = handle;
     connection->read_only = read_only;
     return new_connection(&firebird_driver, connection);
+}
+
+/* PostgreSQL, through libpq. The numbers are those of its `libpq-fe.h` and `pg_type_d.h`. */
+
+typedef void (*PgNotices)(void *of, const char *message);
+
+#define POSTGRES_FUNCTIONS(F)                                                                      \
+    F(void *, PQconnectdbParams, (const char *const *, const char *const *, int))                  \
+    F(int, PQstatus, (const void *))                                                               \
+    F(char *, PQerrorMessage, (const void *))                                                      \
+    F(void, PQfinish, (void *))                                                                    \
+    F(PgNotices, PQsetNoticeProcessor, (void *, PgNotices, void *))                                \
+    F(void *, PQexec, (void *, const char *))                                                      \
+    F(void *, PQprepare, (void *, const char *, const char *, int, const unsigned int *))          \
+    F(void *, PQdescribePrepared, (void *, const char *))                                          \
+    F(int, PQsendQueryPrepared,                                                                    \
+      (void *, const char *, int, const char *const *, const int *, const int *, int))             \
+    F(int, PQsendQueryParams,                                                                      \
+      (void *, const char *, int, const unsigned int *, const char *const *, const int *,          \
+       const int *, int))                                                                          \
+    F(int, PQsetSingleRowMode, (void *))                                                           \
+    F(void *, PQgetResult, (void *))                                                               \
+    F(int, PQputCopyEnd, (void *, const char *))                                                   \
+    F(int, PQgetCopyData, (void *, char **, int))                                                  \
+    F(int, PQresultStatus, (const void *))                                                         \
+    F(char *, PQresultErrorField, (const void *, int))                                             \
+    F(char *, PQcmdStatus, (void *))                                                               \
+    F(char *, PQcmdTuples, (void *))                                                               \
+    F(int, PQntuples, (const void *))                                                              \
+    F(int, PQnfields, (const void *))                                                              \
+    F(char *, PQfname, (const void *, int))                                                        \
+    F(unsigned int, PQftype, (const void *, int))                                                  \
+    F(int, PQnparams, (const void *))                                                              \
+    F(unsigned int, PQparamtype, (const void *, int))                                              \
+    F(char *, PQgetvalue, (const void *, int, int))                                                \
+    F(int, PQgetlength, (const void *, int, int))                                                  \
+    F(int, PQgetisnull, (const void *, int, int))                                                  \
+    F(unsigned char *, PQunescapeBytea, (const unsigned char *, size_t *))                         \
+    F(void, PQfreemem, (void *))                                                                   \
+    F(void, PQclear, (void *))
+
+static struct {
+    _Bool is_loaded;
+#define DECLARE(result, name, parameters) result(*name) parameters;
+    POSTGRES_FUNCTIONS(DECLARE)
+#undef DECLARE
+} postgres;
+
+enum {
+    PG_COMMAND_OK = 1,
+    PG_TUPLES_OK = 2,
+    PG_COPY_OUT = 3,
+    PG_COPY_IN = 4,
+    PG_SINGLE_TUPLE = 9,
+    PG_BOOL = 16,
+    PG_BYTEA = 17,
+    PG_INT8 = 20,
+    PG_INT2 = 21,
+    PG_INT4 = 23,
+    PG_OID = 26,
+    PG_FLOAT4 = 700,
+    PG_FLOAT8 = 701,
+    PG_BPCHAR = 1042,
+    PG_NUMERIC = 1700
+};
+
+/* What the server says about a statement. Those that run it again share this. */
+typedef struct PgPlan {
+    int64_t users;
+    /* As the program wrote it, and with `$1` for the first `?`. */
+    AionString *written;
+    char *sql;
+    int places;
+    /* Whether it only reads, so that its rows can come one by one. The others go to their end at
+     * once, as what they change counts only then. */
+    _Bool only_reads;
+    void *described;
+} PgPlan;
+
+typedef struct PgConnection {
+    void *handle;
+    /* The one whose rows are on their way. There can be only one. */
+    struct PgStatement *active;
+    /* What the server has as its statement without a name, or NULL. */
+    PgPlan *plan;
+    _Bool in_transaction, read_only;
+} PgConnection;
+
+typedef struct PgStatement {
+    PgConnection *connection;
+    PgPlan *plan;
+    char **values;
+    int *lengths, *formats;
+    _Bool has_run;
+    /* The rows that are being read, and which of them is next. */
+    void *result;
+    int row;
+    /* Those that came before the program asked for them, as another statement needed the
+     * connection, and why there are no more. */
+    void **kept;
+    size_t kept_count, kept_room, kept_at;
+    AionString *error;
+    int64_t changed;
+    /* A `bytea` that was asked for last, and its column. */
+    unsigned char *bytes;
+    size_t bytes_length;
+    int64_t bytes_column;
+} PgStatement;
+
+static _Bool load_postgres(void) {
+#ifdef _WIN32
+    static const char *const names[] = {
+        "libpq.dll",
+        "C:\\Program Files\\PostgreSQL\\18\\bin\\libpq.dll",
+        "C:\\Program Files\\PostgreSQL\\17\\bin\\libpq.dll",
+        "C:\\Program Files\\PostgreSQL\\16\\bin\\libpq.dll",
+        "C:\\Program Files\\PostgreSQL\\15\\bin\\libpq.dll",
+        "C:\\Program Files\\PostgreSQL\\14\\bin\\libpq.dll",
+    };
+#elif defined(__APPLE__)
+    static const char *const names[] = {"libpq.5.dylib",
+                                        "/opt/homebrew/opt/libpq/lib/libpq.5.dylib",
+                                        "/usr/local/opt/libpq/lib/libpq.5.dylib"};
+#else
+    static const char *const names[] = {"libpq.so.5", "libpq.so"};
+#endif
+    LOCK(files_mutex);
+    void *library =
+        postgres.is_loaded
+            ? NULL
+            : load_client("AION_POSTGRES_LIBRARY", names, sizeof names / sizeof *names);
+    if (library != NULL) {
+        _Bool has_all = 1;
+        void *found;
+#define FIND(result, name, parameters)                                                             \
+    found = function_in(library, #name);                                                           \
+    memcpy(&postgres.name, &found, sizeof found);                                                  \
+    has_all = has_all && found != NULL;
+        POSTGRES_FUNCTIONS(FIND)
+#undef FIND
+        postgres.is_loaded = has_all;
+    }
+    _Bool is_loaded = postgres.is_loaded;
+    UNLOCK(files_mutex);
+    if (!is_loaded) {
+        client_is_missing("PostgreSQL", "AION_POSTGRES_LIBRARY",
+                          "install `libpq5`, `postgresql-libs` or PostgreSQL itself");
+    }
+    return is_loaded;
+}
+
+static void postgres_is_quiet(void *of, const char *message) {
+    (void)of;
+    (void)message;
+}
+
+/* What went wrong with a connection, in one line. */
+static AionString *postgres_reason(void *handle) {
+    AionString *text = text_of(postgres.PQerrorMessage(handle));
+    while (text->length > 0 && strchr(" \r\n", text->bytes[text->length - 1]) != NULL) {
+        text->length--;
+    }
+    for (int64_t i = 0; i < text->length; i++) {
+        text->bytes[i] = strchr("\r\n\t", text->bytes[i]) != NULL ? ' ' : text->bytes[i];
+    }
+    /* Before it knows the connection, the server writes as its system does. */
+    for (int64_t i = 0; !is_utf8(text->bytes, text->length) && i < text->length; i++) {
+        text->bytes[i] = (unsigned char)text->bytes[i] < 128 ? text->bytes[i] : '?';
+    }
+    return text;
+}
+
+/* Why a result has an error. The values that the server tells about apart are left out. */
+static AionString *postgres_error(PgConnection *connection, void *result) {
+    enum { PRIMARY = 'M' };
+    const char *message = result == NULL ? NULL : postgres.PQresultErrorField(result, PRIMARY);
+    AionString *reason =
+        message != NULL ? text_of(message) : postgres_reason(connection->handle);
+    return aion_rt_string_append(text_of("PostgreSQL: "), reason);
+}
+
+static void postgres_free_plan(PgPlan *plan) {
+    if (plan == NULL || --plan->users > 0) {
+        return;
+    }
+    aion_rt_string_release(plan->written);
+    postgres.PQclear(plan->described);
+    free(plan->sql);
+    free(plan);
+}
+
+static void postgres_forget_plan(PgConnection *connection) {
+    postgres_free_plan(connection->plan);
+    connection->plan = NULL;
+}
+
+/* Runs a command as text. The server then forgets its statement without a name. */
+static void *postgres_exec(PgConnection *connection, const char *sql) {
+    postgres_forget_plan(connection);
+    return postgres.PQexec(connection->handle, sql);
+}
+
+/* Runs a command of its own that gives no rows to anybody. Returns whether it worked. */
+static _Bool postgres_command(PgConnection *connection, const char *sql) {
+    void *result = postgres_exec(connection, sql);
+    int status = result == NULL ? -1 : postgres.PQresultStatus(result);
+    _Bool is_right = status == PG_COMMAND_OK || status == PG_TUPLES_OK;
+    if (!is_right) {
+        failure = postgres_error(connection, result);
+    }
+    postgres.PQclear(result);
+    return is_right;
+}
+
+/* The next rows of the active statement, or NULL after the last ones. Then another statement can
+ * run, and `error` tells what went wrong, if anything did. */
+static void *postgres_receive(PgStatement *statement) {
+    PgConnection *connection = statement->connection;
+    void *handle = connection->handle;
+    void *result;
+    while ((result = postgres.PQgetResult(handle)) != NULL) {
+        int status = postgres.PQresultStatus(result);
+        if (status == PG_SINGLE_TUPLE ||
+            (status == PG_TUPLES_OK && postgres.PQntuples(result) > 0)) {
+            if (status == PG_TUPLES_OK) {
+                statement->changed = strtoll(postgres.PQcmdTuples(result), NULL, 10);
+            }
+            return result;
+        }
+        if (status == PG_COPY_IN || status == PG_COPY_OUT) {
+            /* It ends with an error, which is not the one to tell. */
+            char *data = NULL;
+            if (status == PG_COPY_IN) {
+                (void)postgres.PQputCopyEnd(handle, "not supported");
+            }
+            while (status == PG_COPY_OUT && postgres.PQgetCopyData(handle, &data, 0) > 0) {
+                postgres.PQfreemem(data);
+            }
+            if (statement->error == NULL) {
+                statement->error = text_of(
+                    "there is no support for `copy` between PostgreSQL and the program");
+            }
+        } else if (status == PG_COMMAND_OK || status == PG_TUPLES_OK) {
+            statement->changed = strtoll(postgres.PQcmdTuples(result), NULL, 10);
+        } else if (statement->error == NULL) {
+            statement->error = postgres_error(connection, result);
+        }
+        postgres.PQclear(result);
+        if (postgres.PQstatus(handle) != 0) {
+            break;
+        }
+    }
+    connection->active = NULL;
+    if (connection->read_only && !connection->in_transaction) {
+        /* This undoes it after an error. */
+        postgres.PQclear(postgres_exec(connection, "commit"));
+    }
+    if (statement->error != NULL || !statement->plan->only_reads) {
+        /* Tables may be others now. */
+        postgres_forget_plan(connection);
+    }
+    return NULL;
+}
+
+/* Lets another statement run: the rows that are still to come go into memory. */
+static void postgres_make_way(PgConnection *connection) {
+    PgStatement *statement = connection->active;
+    void *result;
+    while (statement != NULL && (result = postgres_receive(statement)) != NULL) {
+        if (statement->kept_count == statement->kept_room) {
+            statement->kept_room = statement->kept_room * 2 + 8;
+            statement->kept = known_or_panic(
+                realloc(statement->kept, statement->kept_room * sizeof *statement->kept));
+        }
+        statement->kept[statement->kept_count++] = result;
+    }
+}
+
+static void postgres_close(void *handle) {
+    PgConnection *connection = handle;
+    postgres_forget_plan(connection);
+    /* The server undoes a transaction that did not end. */
+    postgres.PQfinish(connection->handle);
+    free(connection);
+}
+
+static void postgres_free_statement(void *of) {
+    PgStatement *statement = of;
+    PgConnection *connection = statement->connection;
+    void *result;
+    while (connection->active == statement && (result = postgres_receive(statement)) != NULL) {
+        postgres.PQclear(result);
+    }
+    postgres.PQclear(statement->result);
+    while (statement->kept_at < statement->kept_count) {
+        postgres.PQclear(statement->kept[statement->kept_at++]);
+    }
+    for (int i = 0; i < statement->plan->places; i++) {
+        free(statement->values[i]);
+    }
+    if (statement->error != NULL) {
+        aion_rt_string_release(statement->error);
+    }
+    postgres.PQfreemem(statement->bytes);
+    postgres_free_plan(statement->plan);
+    free(statement->kept);
+    free(statement->values);
+    free(statement->lengths);
+    free(statement->formats);
+    free(statement);
+}
+
+static char small_letter(char c) {
+    return c >= 'A' && c <= 'Z' ? (char)(c - 'A' + 'a') : c;
+}
+
+static _Bool is_name_part(char c) {
+    char small = small_letter(c);
+    return (small >= 'a' && small <= 'z') || is_digit(c) || c == '_' || (unsigned char)c >= 128;
+}
+
+/* Where quotes, a comment or a word that begins at a place ends, or the place after it. */
+static size_t postgres_skip(const char *text, size_t at) {
+    char c = text[at];
+    if (c == '-' && text[at + 1] == '-') {
+        return at + strcspn(text + at, "\n");
+    }
+    if (c == '/' && text[at + 1] == '*') {
+        int depth = 0;
+        do {
+            if (text[at] == '/' && text[at + 1] == '*') {
+                depth++;
+                at += 2;
+            } else if (text[at] == '*' && text[at + 1] == '/') {
+                depth--;
+                at += 2;
+            } else {
+                at++;
+            }
+        } while (depth > 0 && text[at] != 0);
+        return at;
+    }
+    if (c == '\'' || c == '"') {
+        /* Only after a single `E` does `\` hide a quote. Two quotes are read as two texts. */
+        _Bool has_escapes = c == '\'' && at > 0 && (text[at - 1] == 'e' || text[at - 1] == 'E') &&
+                            (at == 1 || !is_name_part(text[at - 2]));
+        for (at++; text[at] != 0 && text[at] != c; at++) {
+            at += has_escapes && text[at] == '\\' && text[at + 1] != 0;
+        }
+        return at + (text[at] != 0);
+    }
+    if (c == '$' && !is_digit(text[at + 1])) {
+        size_t end = at + 1;
+        while (is_name_part(text[end])) {
+            end++;
+        }
+        if (text[end] != '$') {
+            return at + 1;
+        }
+        size_t length = end + 1 - at;
+        for (size_t next = end + 1; text[next] != 0; next++) {
+            if (strncmp(text + next, text + at, length) == 0) {
+                return next + length;
+            }
+        }
+        return strlen(text);
+    }
+    if (is_name_part(c)) {
+        while (is_name_part(text[at]) || text[at] == '$') {
+            at++;
+        }
+        return at;
+    }
+    return at + 1;
+}
+
+static _Bool is_word(const char *text, size_t length, const char *word) {
+    for (size_t i = 0; i < length; i++) {
+        if (small_letter(text[i]) != word[i]) {
+            return 0;
+        }
+    }
+    return word[length] == 0;
+}
+
+/* Writes `$1` for the first `?`, and so on, and finds out what the statement is. Returns NULL
+ * and sets `failure` if it cannot run. */
+static PgPlan *postgres_plan(const AionString *written) {
+    enum { DIGITS = 11 };
+    if (memchr(written->bytes, 0, (size_t)written->length) != NULL) {
+        failure = text_of("a statement cannot contain a zero byte or be this long");
+        return NULL;
+    }
+    size_t length = (size_t)written->length, places = 0;
+    char *text = known_or_panic(malloc(length + 1));
+    memcpy(text, written->bytes, length);
+    text[length] = 0;
+    for (size_t i = 0; i < length; i++) {
+        places += text[i] == '?';
+    }
+    PgPlan *plan = known_or_panic(calloc(1, sizeof *plan));
+    plan->users = 1;
+    plan->written = text_of(text);
+    plan->sql = known_or_panic(malloc(length + places * DIGITS + 1));
+    /* The first two words, and whether any other changes something. */
+    const char *words[2] = {"", ""};
+    size_t lengths[2] = {0, 0}, words_count = 0, out = 0;
+    _Bool changes = 0, is_empty = 1;
+    const char *wrong = NULL;
+    for (size_t at = 0; at < length;) {
+        size_t end = postgres_skip(text, at);
+        _Bool is_comment = (text[at] == '-' && text[at + 1] == '-') ||
+                           (text[at] == '/' && text[at + 1] == '*');
+        is_empty = is_empty && (is_comment || strchr(" \t\r\n\f\v;", text[at]) != NULL);
+        if (text[at] == '?' && text[at + 1] == '?') {
+            /* An operator of PostgreSQL. */
+            plan->sql[out++] = '?';
+            at += 2;
+            continue;
+        }
+        if (text[at] == '?') {
+            out += (size_t)snprintf(plan->sql + out, DIGITS + 1, "$%d", ++plan->places);
+            at++;
+            continue;
+        }
+        if (text[at] == '$' && is_digit(text[at + 1])) {
+            wrong = "a value is written `?`, not `$1`";
+        }
+        if (is_name_part(text[at])) {
+            if (words_count < 2) {
+                words[words_count] = text + at;
+                lengths[words_count] = end - at;
+            }
+            words_count++;
+            static const char *const changing[] = {"insert", "update", "delete", "merge", "into"};
+            for (size_t i = 0; i < sizeof changing / sizeof *changing; i++) {
+                changes = changes || is_word(text + at, end - at, changing[i]);
+            }
+        }
+        memcpy(plan->sql + out, text + at, end - at);
+        out += end - at;
+        at = end;
+    }
+    plan->sql[out] = 0;
+    static const char *const reading[] = {"select", "with", "values", "table", "show"};
+    for (size_t i = 0; i < sizeof reading / sizeof *reading; i++) {
+        plan->only_reads =
+            plan->only_reads || (!changes && is_word(words[0], lengths[0], reading[i]));
+    }
+    if (is_empty) {
+        wrong = "there is no statement to run";
+    } else if (is_word(words[0], lengths[0], "begin") || is_word(words[0], lengths[0], "start")) {
+        wrong = "for a transaction, use `begin()`";
+    } else if (is_word(words[0], lengths[0], "commit") || is_word(words[0], lengths[0], "end") ||
+               (is_word(words[0], lengths[0], "prepare") &&
+                is_word(words[1], lengths[1], "transaction"))) {
+        wrong = "to end a transaction, use `commit()`";
+    } else if (is_word(words[0], lengths[0], "abort") ||
+               (is_word(words[0], lengths[0], "rollback") && !is_word(words[1], lengths[1], "to"))) {
+        wrong = "to end a transaction, use `rollback()`";
+    }
+    free(text);
+    if (wrong != NULL) {
+        failure = text_of(wrong);
+        postgres_free_plan(plan);
+        return NULL;
+    }
+    return plan;
+}
+
+static void *postgres_prepare(void *handle, const AionString *sql) {
+    PgConnection *connection = handle;
+    postgres_make_way(connection);
+    PgPlan *plan = connection->plan;
+    if (plan == NULL || plan->written->length != sql->length ||
+        memcmp(plan->written->bytes, sql->bytes, (size_t)sql->length) != 0) {
+        postgres_forget_plan(connection);
+        plan = postgres_plan(sql);
+        if (plan == NULL) {
+            return NULL;
+        }
+        void *result = postgres.PQprepare(connection->handle, "", plan->sql, 0, NULL);
+        if (result != NULL && postgres.PQresultStatus(result) == PG_COMMAND_OK) {
+            postgres.PQclear(result);
+            result = postgres.PQdescribePrepared(connection->handle, "");
+        }
+        if (result == NULL || postgres.PQresultStatus(result) != PG_COMMAND_OK) {
+            failure = postgres_error(connection, result);
+            postgres.PQclear(result);
+            postgres_free_plan(plan);
+            return NULL;
+        }
+        plan->described = result;
+        connection->plan = plan;
+    }
+    plan->users++;
+    size_t places = (size_t)plan->places + 1;
+    PgStatement *statement = known_or_panic(calloc(1, sizeof *statement));
+    statement->connection = connection;
+    statement->plan = plan;
+    statement->values = known_or_panic(calloc(places, sizeof *statement->values));
+    statement->lengths = known_or_panic(calloc(places, sizeof *statement->lengths));
+    statement->formats = known_or_panic(calloc(places, sizeof *statement->formats));
+    return statement;
+}
+
+static int64_t postgres_places(void *statement) {
+    return ((PgStatement *)statement)->plan->places;
+}
+
+/* Values go as text, which the server reads as the type that the place has. */
+static void postgres_set(PgStatement *statement, int64_t place, const char *bytes, int64_t length) {
+    if (length > INT32_MAX) {
+        failure = text_of("PostgreSQL takes at most 2147483647 bytes in a value");
+        return;
+    }
+    char *copy = known_or_panic(malloc((size_t)length + 1));
+    if (length > 0) {
+        memcpy(copy, bytes, (size_t)length);
+    }
+    copy[length] = 0;
+    statement->values[place - 1] = copy;
+    statement->lengths[place - 1] = (int)length;
+}
+
+static unsigned int postgres_type_of(PgStatement *statement, int64_t place) {
+    return postgres.PQparamtype(statement->plan->described, (int)place - 1);
+}
+
+static void postgres_set_null(void *handle, void *statement, int64_t place) {
+    (void)handle;
+    (void)statement;
+    /* A value that is not there stands for it. */
+    (void)place;
+}
+
+static void postgres_set_int(void *handle, void *statement, int64_t place, int64_t value) {
+    (void)handle;
+    char text[32];
+    int length = snprintf(text, sizeof text, "%lld", (long long)value);
+    postgres_set(statement, place, text, length);
+}
+
+static void postgres_set_bool(void *handle, void *statement, int64_t place, _Bool value) {
+    unsigned int type = postgres_type_of(statement, place);
+    if (type == PG_INT2 || type == PG_INT4 || type == PG_INT8 || type == PG_NUMERIC) {
+        postgres_set_int(handle, statement, place, value);
+        return;
+    }
+    postgres_set(statement, place, value ? "true" : "false", value ? 4 : 5);
+}
+
+static void postgres_set_float(void *handle, void *statement, int64_t place, double value) {
+    (void)handle;
+    char text[40];
+    /* As few digits as say the same, so that 0.1 is also 0.1 in a `numeric`. */
+    for (int digits = 15; digits <= 17; digits++) {
+        snprintf(text, sizeof text, "%.*g", digits, value);
+        if (strtod(text, NULL) == value) {
+            break;
+        }
+    }
+    postgres_set(statement, place, text, (int64_t)strlen(text));
+}
+
+static void postgres_set_text(void *handle, void *of, int64_t place, const AionString *text) {
+    (void)handle;
+    PgStatement *statement = of;
+    if (postgres_type_of(statement, place) == PG_BYTEA) {
+        /* In text, `\` would have a meaning. */
+        statement->formats[place - 1] = 1;
+    } else if (memchr(text->bytes, 0, (size_t)text->length) != NULL) {
+        failure = text_of("PostgreSQL does not take text with a zero byte");
+        return;
+    }
+    postgres_set(statement, place, text->bytes, text->length);
+}
+
+static void postgres_set_bytes(void *handle, void *of, int64_t place, const char *bytes,
+                               int64_t length) {
+    (void)handle;
+    PgStatement *statement = of;
+    if (postgres_type_of(statement, place) != PG_BYTEA) {
+        failure = text_of("PostgreSQL takes bytes only for a `bytea`");
+        return;
+    }
+    statement->formats[place - 1] = 1;
+    postgres_set(statement, place, bytes, length);
+}
+
+/* In a transaction that only reads, `set transaction` could still allow changes until the first
+ * query, so there is one. */
+static const char postgres_reading[] = "begin transaction read only; select 1";
+
+static void postgres_send(PgStatement *statement) {
+    PgConnection *connection = statement->connection;
+    PgPlan *plan = statement->plan;
+    const char *const *values = (const char *const *)statement->values;
+    statement->has_run = 1;
+    postgres_make_way(connection);
+    if (connection->read_only && !connection->in_transaction &&
+        !postgres_command(connection, postgres_reading)) {
+        return;
+    }
+    int is_sent;
+    if (connection->plan == plan) {
+        is_sent = postgres.PQsendQueryPrepared(connection->handle, "", plan->places, values,
+                                               statement->lengths, statement->formats, 0);
+    } else {
+        /* Another one was prepared since. */
+        unsigned int *types = known_or_panic(calloc((size_t)plan->places + 1, sizeof *types));
+        for (int i = 0; i < plan->places; i++) {
+            types[i] = postgres.PQparamtype(plan->described, i);
+        }
+        postgres_forget_plan(connection);
+        is_sent = postgres.PQsendQueryParams(connection->handle, plan->sql, plan->places, types,
+                                             values, statement->lengths, statement->formats, 0);
+        free(types);
+    }
+    if (!is_sent) {
+        failure = postgres_error(connection, NULL);
+        return;
+    }
+    connection->active = statement;
+    if (plan->only_reads) {
+        (void)postgres.PQsetSingleRowMode(connection->handle);
+    } else {
+        postgres_make_way(connection);
+        failure = statement->error;
+        statement->error = NULL;
+    }
+}
+
+static _Bool postgres_step(void *handle, void *of) {
+    PgConnection *connection = handle;
+    PgStatement *statement = of;
+    statement->bytes_column = -1;
+    if (!statement->has_run) {
+        postgres_send(statement);
+        if (failure != NULL) {
+            return 0;
+        }
+    }
+    if (statement->result != NULL && ++statement->row < postgres.PQntuples(statement->result)) {
+        return 1;
+    }
+    postgres.PQclear(statement->result);
+    statement->result = NULL;
+    statement->row = 0;
+    if (statement->kept_at < statement->kept_count) {
+        statement->result = statement->kept[statement->kept_at++];
+    } else if (connection->active == statement) {
+        statement->result = postgres_receive(statement);
+    }
+    if (statement->result == NULL && statement->error != NULL) {
+        failure = statement->error;
+        statement->error = NULL;
+    }
+    return statement->result != NULL;
+}
+
+static int64_t postgres_run(void *handle, void *of) {
+    PgStatement *statement = of;
+    while (postgres_step(handle, statement)) {
+    }
+    /* A query tells how many rows it gave. */
+    return failure != NULL || statement->plan->only_reads ? 0 : statement->changed;
+}
+
+static int64_t postgres_columns(void *statement) {
+    return postgres.PQnfields(((PgStatement *)statement)->plan->described);
+}
+
+static const char *postgres_column_name(void *statement, int64_t column) {
+    return postgres.PQfname(((PgStatement *)statement)->plan->described, (int)column);
+}
+
+static int64_t postgres_kind(void *of, int64_t column) {
+    PgStatement *statement = of;
+    if (postgres.PQgetisnull(statement->result, statement->row, (int)column)) {
+        return DB_NULL;
+    }
+    switch (postgres.PQftype(statement->result, (int)column)) {
+    case PG_BOOL:
+        return DB_BOOL;
+    case PG_INT2:
+    case PG_INT4:
+    case PG_INT8:
+    case PG_OID:
+        return DB_INT;
+    case PG_FLOAT4:
+    case PG_FLOAT8:
+        return DB_FLOAT;
+    case PG_NUMERIC:
+        return DB_DECIMAL;
+    case PG_BYTEA:
+        return DB_BYTES;
+    default:
+        return DB_TEXT;
+    }
+}
+
+static int64_t postgres_get_int(void *of, int64_t column) {
+    PgStatement *statement = of;
+    const char *text = postgres.PQgetvalue(statement->result, statement->row, (int)column);
+    return text[0] == 't' ? 1 : strtoll(text, NULL, 10);
+}
+
+static double postgres_get_float(void *of, int64_t column) {
+    PgStatement *statement = of;
+    return strtod(postgres.PQgetvalue(statement->result, statement->row, (int)column), NULL);
+}
+
+static const char *postgres_get_bytes(void *of, int64_t column, int64_t *length) {
+    PgStatement *statement = of;
+    const char *text = postgres.PQgetvalue(statement->result, statement->row, (int)column);
+    *length = postgres.PQgetlength(statement->result, statement->row, (int)column);
+    unsigned int type = postgres.PQftype(statement->result, (int)column);
+    /* It is filled up with spaces, which are no part of the value. */
+    while (type == PG_BPCHAR && *length > 0 && text[*length - 1] == ' ') {
+        (*length)--;
+    }
+    if (type != PG_BYTEA) {
+        return text;
+    }
+    if (statement->bytes_column != column) {
+        postgres.PQfreemem(statement->bytes);
+        statement->bytes = known_or_panic(
+            postgres.PQunescapeBytea((const unsigned char *)text, &statement->bytes_length));
+        statement->bytes_column = column;
+    }
+    *length = (int64_t)statement->bytes_length;
+    return (const char *)statement->bytes;
+}
+
+static void postgres_begin(void *handle) {
+    PgConnection *connection = handle;
+    if (connection->in_transaction) {
+        failure = text_of("PostgreSQL: there is a transaction already");
+        return;
+    }
+    postgres_make_way(connection);
+    connection->in_transaction =
+        postgres_command(connection, connection->read_only ? postgres_reading : "begin");
+}
+
+static void postgres_finish(void *handle, _Bool keeps) {
+    PgConnection *connection = handle;
+    if (!connection->in_transaction) {
+        failure = text_of("PostgreSQL: there is no transaction to end");
+        return;
+    }
+    postgres_make_way(connection);
+    connection->in_transaction = 0;
+    void *result = postgres_exec(connection, keeps ? "commit" : "rollback");
+    if (result == NULL || postgres.PQresultStatus(result) != PG_COMMAND_OK) {
+        failure = postgres_error(connection, result);
+    } else if (keeps && strcmp(postgres.PQcmdStatus(result), "ROLLBACK") == 0) {
+        /* The server does not call this an error. */
+        failure =
+            text_of("PostgreSQL: nothing was kept, as a statement of the transaction failed");
+    }
+    postgres.PQclear(result);
+}
+
+static const DbDriver postgres_driver = {
+    .close = postgres_close,
+    .begin = postgres_begin,
+    .finish = postgres_finish,
+    .prepare = postgres_prepare,
+    .free_statement = postgres_free_statement,
+    .places = postgres_places,
+    .set_null = postgres_set_null,
+    .set_int = postgres_set_int,
+    .set_bool = postgres_set_bool,
+    .set_float = postgres_set_float,
+    .set_decimal = postgres_set_text,
+    .set_text = postgres_set_text,
+    .set_bytes = postgres_set_bytes,
+    .step = postgres_step,
+    .run = postgres_run,
+    .columns = postgres_columns,
+    .column_name = postgres_column_name,
+    .kind = postgres_kind,
+    .get_int = postgres_get_int,
+    .get_float = postgres_get_float,
+    .get_bytes = postgres_get_bytes,
+};
+
+/* An empty text leaves the choice to libpq, which has variables and files for some. */
+int64_t aion_rt_db_open_postgres(AionString *host, AionString *port, AionString *user,
+                                 AionString *password, AionString *database, AionString *encryption,
+                                 _Bool read_only) {
+    enum { GIVEN = 6, ALL = 9 };
+    AionString *given[GIVEN] = {host, port, user, password, database, encryption};
+    const char *names[ALL] = {"host",    "port",            "user",            "password", "dbname",
+                              "sslmode", "client_encoding", "connect_timeout", NULL};
+    const char *values[ALL] = {NULL, NULL, NULL, NULL, NULL, NULL, "UTF8", "30", NULL};
+    char *copies[GIVEN];
+    _Bool is_right = 1;
+    for (int i = 0; i < GIVEN; i++) {
+        size_t length = (size_t)given[i]->length;
+        is_right = is_right && memchr(given[i]->bytes, 0, length) == NULL;
+        copies[i] = known_or_panic(calloc(1, length + 1));
+        memcpy(copies[i], given[i]->bytes, length);
+        values[i] = copies[i];
+        if (i != 4) {
+            aion_rt_string_release(given[i]);
+        }
+    }
+    void *handle = NULL;
+    if (!is_right) {
+        failure = text_of("an address cannot contain a zero byte");
+    } else if (load_postgres()) {
+        handle = known_or_panic(postgres.PQconnectdbParams(names, values, 0));
+    }
+    for (int i = 0; i < GIVEN; i++) {
+        memset(copies[i], 0, strlen(copies[i]));
+        free(copies[i]);
+    }
+    if (handle == NULL) {
+        aion_rt_string_release(database);
+        return 0;
+    }
+    if (postgres.PQstatus(handle) != 0) {
+        fail_about("cannot open ", database,
+                   aion_rt_string_append(text_of(": "), postgres_reason(handle)));
+        postgres.PQfinish(handle);
+        return 0;
+    }
+    aion_rt_string_release(database);
+    (void)postgres.PQsetNoticeProcessor(handle, postgres_is_quiet, NULL);
+    PgConnection *connection = known_or_panic(calloc(1, sizeof *connection));
+    connection->handle = handle;
+    connection->read_only = read_only;
+    /* What is read depends on these, and `postgres_skip` on the second one. As with the other
+     * databases, a statement waits up to 5 seconds. */
+    if (!postgres_command(connection, "set datestyle = 'ISO'; set standard_conforming_strings = on; "
+                                      "set lock_timeout = '5s'")) {
+        postgres_close(connection);
+        return 0;
+    }
+    return new_connection(&postgres_driver, connection);
 }
 
 static DbConnection *connection_at(int64_t id) {

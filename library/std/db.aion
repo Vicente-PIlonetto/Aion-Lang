@@ -15,6 +15,8 @@ fn i64 open_sqlite(path: string, read_only: bool) throws;
 
 fn i64 open_firebird(address: string, user: string, password: string, read_only: bool) throws;
 
+fn i64 open_postgres(host: string, port: string, user: string, password: string, database: string, encryption: string, read_only: bool) throws;
+
 fn end(id: i64);
 
 fn begin(id: i64) throws;
@@ -519,8 +521,29 @@ public fn Connection open(address: string, read_only: bool = false) throws {
         let place: string = "{parts.host}{port}:{parts.name}";
         return Connection(id: open_firebird(place, parts.user, parts.password, read_only));
     }
+    if name == "postgres" || name == "postgresql" {
+        // What comes after `?` is about the connection.
+        let question: i64 = string.find(rest, "?");
+        var encryption: string = "";
+        var before: string = rest;
+        if question >= 0 {
+            before = string.slice(rest, 0, question);
+            for option in string.split(string.slice(rest, question + 1, string.length(rest)), "&") {
+                let equals: i64 = string.find(option, "=");
+                let key: string = option if equals < 0 else string.slice(option, 0, equals);
+                if key != "sslmode" || equals < 0 {
+                    throw "there is no support for `{key}` in an address of PostgreSQL";
+                }
+                encryption = string.slice(option, equals + 1, string.length(option));
+            }
+        }
+        let parts: Address = parts_of("postgres", before);
+        let port: string = "" if parts.port == 0 else "{parts.port}";
+        let host: string = string.replace(string.replace(decoded(parts.host), "[", ""), "]", "");
+        return Connection(id: open_postgres(host, port, parts.user, parts.password, parts.name, encryption, read_only));
+    }
     // The rest can have a password.
-    throw "there is no support for `{name}`; an address starts with `sqlite:` or `firebird:`";
+    throw "there is no support for `{name}`; an address starts with `sqlite:`, `firebird:` or `postgres:`";
 }
 
 // The same with the address that a variable of the system has, so that no password is in the code.

@@ -82,8 +82,9 @@ In this order. Each part ends with programs that prove it and with a page that s
 2. **The system and databases.** Done: `std.os`, the same on each system: its name and version, processors, memory,
    the user and their folders, permissions, links and signals. Also `decimal`, whose digits are exact, and structs
    made by reading each field by its name, both needed for databases, and
-   `std.db` with SQLite and Firebird: parameters, transactions and connections that can only read. Next: PostgreSQL and
-   MySQL with the same functions, through the C libraries of their makers.
+   `std.db` with SQLite, Firebird and PostgreSQL: parameters, transactions and connections that can only read. Next:
+   MySQL with the same functions, through the C library of its makers.
+   Right after it come functions without a name and sorting by a field, which programs with windows need too.
 3. **Other languages.** One way to use code of other languages in a project, whatever connects them: the C ABI,
    generated bindings, an embedded runtime or another process. A tool that reads C headers and writes the declarations
    comes first, and with it modules for what only Windows or only Linux has. Then Python, JavaScript and TypeScript.
@@ -97,8 +98,7 @@ After the first stable version come tools for games: a library for 2D ones on to
 
 Also before the first stable version, whenever one fits the part being done:
 
-- **Language**: functions without a name, sorting by a field, and more in `const fn`, such as `try`, classes and
-  changes between text and fractions.
+- **Language**: more in `const fn`, such as `try`, classes and changes between text and fractions.
 - **Networks**: encrypted servers, UDP, and HTTP connections that stay open between requests.
 - **Editors**: renaming a name everywhere it is used.
 

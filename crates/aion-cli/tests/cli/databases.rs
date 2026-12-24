@@ -212,7 +212,7 @@ column `x` has text that is not UTF-8
 this row is gone, as another one was read
 the value for NULL is not an `int`
 an address starts with the kind of database, as in `sqlite:shop.db`
-there is no support for `oracle`; an address starts with `sqlite:` or `firebird:`
+there is no support for `oracle`; an address starts with `sqlite:`, `firebird:` or `postgres:`
 the address has no path, as in `sqlite:shop.db`
 the variable `AION_NO_SUCH_VARIABLE` is not set
 5
@@ -600,6 +600,14 @@ fn the_stock_report_example_works() {
          Rice,50.5,0,0.3,50.2,323.79\r\n"
     );
     assert_eq!(run("", "again.csv"), made);
+    if let Some(address) = server("AION_TEST_POSTGRES") {
+        assert_eq!(
+            run(&address, "postgres.csv"),
+            "product,before,in,out,after,worth\r\n\
+             \"Coffee, ground\",10.000,5.000,2.250,12.750,495.98\r\n\
+             Rice,50.500,0,0.300,50.200,323.79\r\n"
+        );
+    }
     if let Some(address) = server("AION_TEST_FIREBIRD") {
         assert_eq!(
             run(&address, "firebird.csv"),
@@ -637,4 +645,315 @@ println(all.next())
         stdout(&out),
         "true 1 1\ntrue long false 2\nfalse\n1\n2\nfalse\n"
     );
+}
+
+/// Runs a program that opens the database in `AION_TEST_POSTGRES` as `bank`. The tests take turns
+/// there too.
+fn run_postgres(test: &str, body: &str) -> Option<Output> {
+    static TURN: Mutex<()> = Mutex::new(());
+    server("AION_TEST_POSTGRES")?;
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let text = format!(
+        "levelDefine: high\nimport std.db\nbank = db.open_from(\"AION_TEST_POSTGRES\")\n{body}"
+    );
+    Some(with_files(test, &[("t.aion", &text)], &["run", "t.aion"]))
+}
+
+#[test]
+fn postgres_reads_and_writes_every_type() {
+    let Some(out) = run_postgres(
+        "postgres_types",
+        r#"bank.run("drop table if exists kinds")
+bank.run("create table kinds (id int primary key, small smallint, big bigint, price numeric(9,2), huge numeric(38,6), free numeric, f real, d double precision, c char(10), v varchar(50), t text, flag boolean, on_day date, at_hour time, moment timestamp, zoned timestamptz, photo bytea, code uuid, data jsonb, tags text[])")
+sql = "insert into kinds values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+photo = [u8(n % 256) for n in 0..70000]
+bank.run("set timezone = 'UTC'")
+println(bank.run(sql, [1, -7, 9007199254740993, decimal("19.90"), decimal("12345678901234567890123456789012.123456"), 0.1, 0.1, 2.5, "Çá", "olá ☃", "text " * 9000, true, "2027-01-04", "10:20:30", "2027-01-04 10:20:30.1234", "2027-01-04 10:00:00-03", photo, "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11", "\{\"a\": [1, 2]}", "\{x,y}"]))
+println(bank.run("insert into kinds (id, price, flag, photo) values (?, ?, ?, ?)", [2, db.none(), 0, "a\\b"]))
+row = bank.rows("select * from kinds where id = ?", [1]).first()
+println(row.int("small"), row.int("big"), row.decimal("price"), row.decimal("huge"), row.decimal("free"))
+println(row.float("f"), row.float("d"), row.float("price"), row.string("price"), row.decimal("d"))
+println(row.string("c") + "|", row.string("v"), len(row.string("t")), row.bool("flag"), row.string("flag"))
+println(row.string("on_day"), row.string("at_hour"), row.string("moment"), row.string("zoned"))
+println(row.bytes("photo") == photo, row.string("code"), row.string("data"), row.string("tags"))
+row = bank.rows("select * from kinds where id = 2").first()
+println(row.is_null("price"), row.is_null("t"), row.decimal("price", 0), row.bool("flag"), row.bytes("photo"))
+println([r.int("id") for r in bank.rows("select id from kinds where price = ? or flag = ? order by id", [19.9, false])])
+println([r.int("id") for r in bank.rows("select id from kinds where on_day between ? and ? and v like ?", ["2027-01-01", "2027-01-31", "ol%"])])
+println(bank.rows("select sum(big) as n from kinds").first().int("n"), bank.rows("select cast(? as boolean) as b", [true]).first().bool("b"))
+"#,
+    ) else {
+        return;
+    };
+    assert_eq!(stderr(&out), "");
+    assert_eq!(
+        stdout(&out),
+        "1\n1\n-7 9007199254740993 19.90 12345678901234567890123456789012.123456 0.1\n\
+         0.1 2.5 19.9 19.90 2.5\nÇá| olá ☃ 45000 true true\n\
+         2027-01-04 10:20:30 2027-01-04 10:20:30.1234 2027-01-04 13:00:00+00\n\
+         true a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11 {\"a\": [1, 2]} {x,y}\n\
+         true true 0 false [97, 92, 98]\n[1, 2]\n[1]\n9007199254740993 true\n"
+    );
+}
+
+#[test]
+fn postgres_finds_the_places_of_values() {
+    let Some(out) = run_postgres(
+        "postgres_places",
+        r#"fn show(sql: string, values: list[any]):
+    try: println(bank.rows(sql, values).first().string("x"))
+    except error: println(error)
+show("select '?' || \"?\" || ? as x from (select 'q' as \"?\") t -- ?", ["a"])
+show("select /* ? /* ? */ ? */ E'\\'?' || $$?$$ || $a$ $$ ? $a$ || ? as x", ["b"])
+show("select '\{\"k\": 1}'::jsonb ?? ? as x", ["k"])
+show("select 'it''s?' || cast(? as text) || a$b as x from (select 1 as a$b) t", ["c"])
+show("select $1 as x", ["d"])
+show("select ? as x", ["a\0b"])
+show("select cast(? as int) as x", ["seven"])
+show("select cast(? as int) as x", [[u8(1)]])
+show("select cast(? as int) as x", [])
+"#,
+    ) else {
+        return;
+    };
+    assert_eq!(stderr(&out), "");
+    assert_eq!(
+        stdout(&out),
+        "?qa\n'?? $$ ? b\ntrue\nit's?c1\n\
+         a value is written `?`, not `$1`\n\
+         PostgreSQL does not take text with a zero byte\n\
+         PostgreSQL: invalid input syntax for type integer: \"seven\"\n\
+         PostgreSQL takes bytes only for a `bytea`\n\
+         the statement has 1 `?`, but 0 values were given\n"
+    );
+}
+
+#[test]
+fn postgres_runs_transactions_and_structs() {
+    let Some(out) = run_postgres(
+        "postgres_transactions",
+        r#"struct Item:
+    id: int
+    name: string
+    price: decimal
+bank.run("drop table if exists items")
+bank.run("create table items (id int generated by default as identity primary key, name varchar(20) not null, price numeric(9,2))")
+other = db.open_from("AION_TEST_POSTGRES")
+fn count(of: db.Connection): return of.rows("select count(*) as n from items").first().int("n")
+added = bank.rows("insert into items (name, price) values (?, ?), ('lamp', 35.90) returning id", ["pen", 1.20])
+println(added.next(), added.item().int("id"), count(other), added.next(), added.item().int("id"), added.next())
+for item in bank.query[Item]("select id, name, price from items order by id"): println(item)
+bank.begin()
+println(bank.run("delete from items"), count(bank), count(other))
+bank.rollback()
+bank.begin()
+println(bank.run("update items set price = price * 2 where name = ?", ["pen"]))
+bank.commit()
+println(bank.query[Item]("select * from items order by id").first().price)
+fn leave():
+    left = db.open_from("AION_TEST_POSTGRES")
+    left.begin()
+    left.run("delete from items")
+leave()
+println(count(bank), bank.run("update items set price = 1 where id = 99"), bank.run("select * from items"))
+# Two results that are read at the same time, and changes in between.
+total = 0
+for a in bank.rows("select n from generate_series(1, 300) as n"):
+    for b in bank.rows("select n from generate_series(1, 3) as n where n <= ?", [a.int("n")]): total += b.int("n")
+    if a.int("n") % 100 == 0: bank.run("insert into items (name) values (?)", ["loop"])
+println(total, count(bank))
+first = bank.rows("select n from generate_series(1, 100000) as n").first().int("n")
+println(first, bank.run("delete from items where name = 'loop'"))
+kept = bank.rows("select n, 10 / (n - 3) as d from generate_series(1, 5) as n")
+println(kept.next(), kept.item().int("n"), count(bank))
+try:
+    while kept.next(): println(kept.item().int("n"))
+except error: println(error)
+"#,
+    ) else {
+        return;
+    };
+    assert_eq!(stderr(&out), "");
+    assert_eq!(
+        stdout(&out),
+        "true 1 2 true 2 false\nItem(id: 1, name: \"pen\", price: 1.20)\n\
+         Item(id: 2, name: \"lamp\", price: 35.90)\n2 0 2\n1\n2.40\n2 0 0\n1792 5\n1 3\ntrue 1 2\n2\n\
+         PostgreSQL: division by zero\n"
+    );
+}
+
+#[test]
+fn postgres_tells_what_is_wrong() {
+    let Some(out) = run_postgres(
+        "postgres_errors",
+        r#"bank.run("drop table if exists wrongs")
+bank.run("create table wrongs (id int primary key, name varchar(5) not null)")
+bank.run("insert into wrongs values (1, 'a')")
+fn attempt(sql: string, values: list[any] = []):
+    try: println(bank.run(sql, values))
+    except error: println(error)
+attempt("insert into wrongs values (1, 'again')")
+attempt("insert into wrongs values (2, ?)", [db.none()])
+attempt("selec 1")
+attempt("select * from missing_table")
+attempt("select 1; select 2")
+attempt(" -- nothing\n ;")
+attempt("commit")
+attempt("/* a */ Begin")
+attempt("rollback")
+attempt("copy wrongs from stdin")
+attempt("copy wrongs to stdout")
+try: bank.commit()
+except error: println(error)
+bank.begin()
+try: bank.begin()
+except error: println(error)
+attempt("insert into wrongs values (3, 'c')")
+attempt("insert into wrongs values (1, 'b')")
+attempt("select 1")
+try: bank.commit()
+except error: println(error)
+println(bank.rows("select count(*) as n from wrongs").first().int("n"))
+bank.begin()
+bank.run("savepoint here")
+attempt("insert into wrongs values (1, 'b')")
+bank.run("rollback to here")
+bank.run("insert into wrongs values (4, 'd')")
+bank.commit()
+println(bank.rows("select count(*) as n from wrongs").first().int("n"))
+bank.run("alter table wrongs add extra int")
+println(bank.rows("select * from wrongs").columns())
+bank.close()
+attempt("select 1")
+"#,
+    ) else {
+        return;
+    };
+    assert_eq!(stderr(&out), "");
+    assert_eq!(
+        stdout(&out),
+        "PostgreSQL: duplicate key value violates unique constraint \"wrongs_pkey\"\n\
+         PostgreSQL: null value in column \"name\" of relation \"wrongs\" violates not-null constraint\n\
+         PostgreSQL: syntax error at or near \"selec\"\n\
+         PostgreSQL: relation \"missing_table\" does not exist\n\
+         PostgreSQL: cannot insert multiple commands into a prepared statement\n\
+         there is no statement to run\n\
+         to end a transaction, use `commit()`\n\
+         for a transaction, use `begin()`\n\
+         to end a transaction, use `rollback()`\n\
+         there is no support for `copy` between PostgreSQL and the program\n\
+         there is no support for `copy` between PostgreSQL and the program\n\
+         PostgreSQL: there is no transaction to end\n\
+         PostgreSQL: there is a transaction already\n1\n\
+         PostgreSQL: duplicate key value violates unique constraint \"wrongs_pkey\"\n\
+         PostgreSQL: current transaction is aborted, commands ignored until end of transaction block\n\
+         PostgreSQL: nothing was kept, as a statement of the transaction failed\n1\n\
+         PostgreSQL: duplicate key value violates unique constraint \"wrongs_pkey\"\n2\n\
+         [\"id\", \"name\", \"extra\"]\nthe connection is closed\n"
+    );
+}
+
+#[test]
+fn postgres_can_be_only_read() {
+    let Some(out) = run_postgres(
+        "postgres_read_only",
+        r#"bank.run("drop table if exists looked_at")
+bank.run("create table looked_at (x int)")
+bank.run("insert into looked_at values (5)")
+reader = db.open_from("AION_TEST_POSTGRES", read_only: true)
+println(reader.rows("select x from looked_at").first().int("x"))
+fn attempt(sql: string):
+    try: println("done", reader.run(sql))
+    except error: println(error)
+changes = ["delete from looked_at", "create table looked_too (x int)", "do $$ begin insert into looked_at values (2); end $$", "do $$ begin commit; insert into looked_at values (2); end $$", "with a as (insert into looked_at values (3) returning x) select * from a"]
+for sql in changes: attempt(sql)
+attempt("set transaction read write")
+attempt("set transaction_read_only = off")
+attempt("set default_transaction_read_only = off")
+attempt("set session characteristics as transaction read write")
+attempt("delete from looked_at")
+reader.begin()
+attempt("set transaction read write")
+reader.rollback()
+reader.begin()
+attempt("delete from looked_at")
+reader.rollback()
+total = 0
+for a in reader.rows("select n from generate_series(1, 3) as n"):
+    for b in reader.rows("select x from looked_at"): total += a.int("n") * b.int("x")
+println(total, bank.rows("select count(*) as n from looked_at").first().int("n"))
+"#,
+    ) else {
+        return;
+    };
+    assert_eq!(stderr(&out), "");
+    let refused =
+        |what: &str| format!("PostgreSQL: cannot execute {what} in a read-only transaction\n");
+    let late = "PostgreSQL: transaction read-write mode must be set before any query\n";
+    assert_eq!(
+        stdout(&out),
+        [
+            "5\n",
+            &refused("DELETE"),
+            &refused("CREATE TABLE"),
+            &refused("INSERT"),
+            "PostgreSQL: invalid transaction termination\n",
+            &refused("SELECT"),
+            late,
+            late,
+            "done 0\ndone 0\n",
+            &refused("DELETE"),
+            late,
+            &refused("DELETE"),
+            "30 1\n",
+        ]
+        .concat()
+    );
+}
+
+#[test]
+fn addresses_of_postgres_are_checked() {
+    let text = r#"levelDefine: high
+import std.db
+for address in ["postgres://host", "postgresql://host:0/shop", "postgres://ana:secret@host/shop?color=red", "postgres://ana:secret@127.0.0.1:1/shop?sslmode=disable"]:
+    try: db.open(address)
+    except error: println(error)
+"#;
+    let dir = workdir("postgres_addresses");
+    fs::write(dir.join("t.aion"), text).unwrap();
+    let run = |library: Option<&str>| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_aion"));
+        command.current_dir(&dir).args(["run", "t.aion"]);
+        if let Some(library) = library {
+            command.env("AION_POSTGRES_LIBRARY", library);
+        }
+        command.output().unwrap()
+    };
+    let out = run(Some("nowhere/libpq.so"));
+    let text = stdout(&out);
+    let start = "write the address as in `postgres://user:password@host/database`\n`0` is not a port\n\
+                 there is no support for `color` in an address of PostgreSQL\n\
+                 cannot load the client library of PostgreSQL from \"nowhere/libpq.so\", \
+                 which `AION_POSTGRES_LIBRARY` names";
+    assert!(text.starts_with(start), "{text}{}", stderr(&out));
+    if let Some(address) = server("AION_TEST_POSTGRES") {
+        let out = stdout(&run(None));
+        let last = out.lines().last().unwrap();
+        assert!(
+            last.starts_with(
+                "cannot open \"shop\": connection to server at \"127.0.0.1\", port 1 failed"
+            ),
+            "{last}"
+        );
+        assert!(!last.contains("secret"), "{last}");
+        let text = format!(
+            "levelDefine: high\nimport std.db\ntry: db.open(\"{address}?sslmode=require\")\nexcept error: println(error)\n"
+        );
+        fs::write(dir.join("t.aion"), text).unwrap();
+        let out = stdout(&run(None));
+        assert!(
+            out.contains("server does not support SSL, but SSL was required"),
+            "{out}"
+        );
+    }
 }

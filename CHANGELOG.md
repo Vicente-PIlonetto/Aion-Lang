@@ -4,7 +4,7 @@
 
 ### Added
 
-- `std.db` opens SQLite databases and Firebird servers: rows as structs or by column, values apart from the statement,
+- `std.db` opens SQLite databases, and those of Firebird and PostgreSQL servers: rows as structs or by column, values apart from the statement,
   transactions and connections that can only read (ADR 0069).
 - `for` goes through objects with the methods `next` and `item`, one value at a time (ADR 0069).
 - Methods can take types of their own, as in `bank.query[User](sql)`, and a parameter can have `[]` or `{}` as default.

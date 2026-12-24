@@ -27,6 +27,13 @@ change nothing else when they change databases, apart from their SQL.
 - **Exact numbers in Firebird.** They go as whole numbers with a scale or as text, never as `float`. The runtime writes
   dates itself, as version 3 and later ones write them differently.
 
+- **Several queries at once in PostgreSQL.** Its library has one at a time in each connection. Rows come one by one, and if
+  another statement has to run, the rest goes into memory. A cursor in the server would need a transaction that the
+  program did not ask for, and always reading everything would need memory for whole tables. Statements that change
+  something run to their end at once, so that their errors are known.
+- **Reading only in PostgreSQL.** Every statement is in a transaction that only reads, and in which a query already ran, as
+  the server lets a program take that back until then. An option of the connection could be changed by a statement.
+
 Three things in the language came with it:
 
 - `for` goes through an object that has `next`, which tells whether there is another value, and `item`, which gives it.

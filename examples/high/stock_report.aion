@@ -4,7 +4,7 @@ levelDefine: high
 #
 #     aion run stock_report.aion 2027-01-01 2027-01-31 january.csv
 #
-# STOCK_DB has the address of the database, such as `firebird://ana:secret@host/shop`. Without it
+# STOCK_DB has the address of the database, such as `postgres://ana:secret@host/shop`. Without it
 # the file stock.db is used. A database without the tables gets some to try this with. Without
 # days, the period is that January.
 import std.db

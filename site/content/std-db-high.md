@@ -1,6 +1,6 @@
 # std.db at the high level
 
-Reads and changes databases. Import it with `import std.db`. It has the same functions at the [medium](std-db-medium.md) and [low](std-db-low.md) levels. It opens [SQLite](https://sqlite.org), which keeps a database in one file, and servers of [Firebird](https://firebirdsql.org) 3 to 5. PostgreSQL and MySQL come next, with the same functions.
+Reads and changes databases. Import it with `import std.db`. It has the same functions at the [medium](std-db-medium.md) and [low](std-db-low.md) levels. It opens [SQLite](https://sqlite.org), which keeps a database in one file, and servers of [Firebird](https://firebirdsql.org) 3 to 5 and [PostgreSQL](https://www.postgresql.org). MySQL comes next, with the same functions.
 
 | Function | Gives | |
 | --- | --- | --- |
@@ -44,6 +44,7 @@ An address starts with the kind of database:
 - `sqlite:shop.db` is a file, which is created if it is not there.
 - `sqlite::memory:` is a database that only this connection has, and that ends with it.
 - `firebird://ana:secret@host/shop` is a database of a [Firebird](#firebird) server.
+- `postgres://ana:secret@host/shop` is a database of a [PostgreSQL](#postgresql) server.
 
 `db.open(address, read_only: true)` opens it only for reading. The database itself then refuses every change, whatever a statement says, and SQLite does not create a file that is not there.
 
@@ -200,7 +201,35 @@ Values go the same way, so a date is given as `"2027-01-31"`. Arrays are not sup
 - Transactions see what others have committed. A statement waits up to 5 seconds for another transaction, and then fails.
 - Older versions of Firebird may work, but are not tested.
 
-The [report of a stock](examples.md#report-of-a-stock) is one program for both databases.
+The [report of a stock](examples.md#report-of-a-stock) is one program for all these databases.
+
+## PostgreSQL
+
+An address has the user, the password, the server and the name of the database. `postgresql://` is the same:
+
+- `postgres://ana:secret@host/shop` uses the usual port, and `host:5433` another one.
+- `postgres://ana:secret@host/shop?sslmode=verify-full` also checks that the connection is encrypted and that the server is the right one. Without `sslmode`, it is encrypted if the server can, but nothing is checked. No other option can be in an address.
+
+As with Firebird, letters with a meaning are written with `%`, and an error never shows the password. What is left out, such as the password, can come from the [variables of PostgreSQL](https://www.postgresql.org/docs/current/libpq-envars.html).
+
+The program needs `libpq`, the client library: `libpq5` on Debian and Ubuntu, `postgresql-libs` on Arch Linux, `brew install libpq` on macOS, and `libpq.dll` on Windows, which comes with PostgreSQL. If it is elsewhere, put its path in the variable `AION_POSTGRES_LIBRARY`.
+
+| In PostgreSQL | Read with |
+| --- | --- |
+| `smallint`, `integer`, `bigint` | `int`, `float` or `decimal` |
+| `numeric` | `decimal`, with every digit, up to 38 |
+| `real`, `double precision` | `float` |
+| `boolean` | `bool` |
+| `bytea` | `bytes` |
+| Any other, such as `text`, `date`, `timestamptz`, `uuid`, `jsonb` and arrays | `string`, as PostgreSQL writes it. The spaces that fill up a `char` are left out |
+
+- The server decides the type of each `?` by what is around it. If it cannot, write it, as in `cast(? as int)`.
+- The operators of PostgreSQL that have a `?` are written with two, so `data ?? 'name'` asks whether `data` has `name`.
+- After an error in a transaction, PostgreSQL refuses everything until `rollback`, and a `commit` is an error. To go on, use `savepoint`.
+- Rows come one by one. If the program runs another statement before it has read them all, the others go into memory. Rows that nobody reads still come from the server, so use `limit` when you need only a few.
+- A statement waits up to 5 seconds for what another transaction locked, and then fails.
+
+This was tested with versions 14 and 18.
 
 ## Good to know
 

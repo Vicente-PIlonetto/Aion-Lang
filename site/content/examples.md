@@ -169,7 +169,7 @@ In January:
 
 ## Report of a stock
 
-What came into a stock and left it in a period, on the terminal and as a CSV file. The variable `STOCK_DB` chooses the database, SQLite or [Firebird](std-db-high.md#firebird).
+What came into a stock and left it in a period, on the terminal and as a CSV file. The variable `STOCK_DB` chooses the database: SQLite, [Firebird](std-db-high.md#firebird) or [PostgreSQL](std-db-high.md#postgresql).
 
 ```aion from=examples/high/stock_report.aion
 ```
