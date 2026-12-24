@@ -49,9 +49,15 @@ fn parse_modules(modules: &[(&str, &str)]) -> Vec<Module> {
         .collect()
 }
 
+/// The statements of the first function, without the marks of where they are from.
+fn statements(program: &Program) -> impl Iterator<Item = &Stmt> {
+    let all = program.functions[0].body.iter();
+    all.filter(|statement| !matches!(statement, Stmt::At(_)))
+}
+
 fn first_expr(program: &Program) -> &Expr {
-    match &program.functions[0].body[0] {
-        Stmt::Expr(expr) => expr,
+    match statements(program).next() {
+        Some(Stmt::Expr(expr)) => expr,
         other => panic!("not an expression: {other:?}"),
     }
 }
@@ -656,9 +662,7 @@ fn a_module_and_a_function_can_share_a_name() {
         ("f", "public fn f() {}\npublic fn g() {}"),
     ])
     .unwrap();
-    let calls: Vec<_> = program.functions[0]
-        .body
-        .iter()
+    let calls: Vec<_> = statements(&program)
         .map(|statement| match statement {
             Stmt::Expr(Expr {
                 kind: ExprKind::Call(id, _),
@@ -2101,4 +2105,26 @@ fn nothing_but_an_error_leaves_a_defer() {
 
 fn low_errors_none(body: &str) -> bool {
     check(&format!("levelDefine: low\nfn main() {{ {body} }}")).is_ok()
+}
+
+#[test]
+fn constants_do_not_run_functions_that_use_something_wrong() {
+    for (wrong, name) in [
+        ("const Q: nope = 1", "Q"),
+        ("var q: nope = 1", "q"),
+        ("const fn nope q() { return 1 }", "q()"),
+    ] {
+        for body in [
+            format!("return {name}"),
+            format!("let n = {name}; return n"),
+            format!("var n = 0; n = {name}; return 1 / n"),
+            format!("if {name} == 1 {{ return 1 }}\nlet zero = 0; return 1 / zero"),
+            format!("var n = 0; while n < 1 {{ n += {name} }}\nreturn n"),
+        ] {
+            let text = format!(
+                "{wrong}\nconst P = f()\nconst fn int f() {{ {body} }}\nfn main() {{ println(P) }}"
+            );
+            assert_eq!(errors(&text), ["unknown type `nope`"], "{text}");
+        }
+    }
 }

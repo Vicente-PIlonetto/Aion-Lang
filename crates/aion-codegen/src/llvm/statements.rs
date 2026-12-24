@@ -5,11 +5,29 @@ use super::*;
 impl Body<'_, '_> {
     /// Emits statements up to the first that no path reaches.
     pub(super) fn statements(&mut self, statements: &[Stmt]) {
+        let scope = self.block_scope();
+        self.scope.depth += 1;
+        self.statements_here(statements);
+        self.scope.depth -= 1;
+        self.close_scope(scope);
+    }
+
+    /// The same without a scope for the variables declared in them.
+    fn statements_here(&mut self, statements: &[Stmt]) {
         for statement in statements {
             if self.terminated {
                 return;
             }
             self.statement(statement);
+            match statement {
+                Stmt::Store { local, .. } | Stmt::Declare(local) => self.declare_variable(*local),
+                Stmt::StoreAll(stores) => {
+                    for (local, ..) in stores {
+                        self.declare_variable(*local);
+                    }
+                }
+                _ => {}
+            }
         }
     }
 
@@ -24,6 +42,7 @@ impl Body<'_, '_> {
         let end = self.label("endif");
         let mut reaches_end = false;
         for (condition, body) in branches {
+            self.move_to(condition.span);
             let condition = self.value(condition);
             let then = self.label("then");
             let next = self.label("else");
@@ -59,6 +78,7 @@ impl Body<'_, '_> {
         self.jump(&next);
         self.start_block(next.clone());
         if let Some(condition) = condition {
+            self.move_to(condition.span);
             let condition = self.value(condition);
             let inside = self.label("body");
             self.line(&format!("br i1 {condition}, label %{inside}, label %{end}"));
@@ -94,6 +114,7 @@ impl Body<'_, '_> {
     ) {
         let slot = format!("%v{}", variable.0);
         let int = start.ty;
+        let (place, scope) = (start.span, self.block_scope());
         let ty = llvm_type(int);
         let start = self.value(start);
         let last = self.value(end);
@@ -115,6 +136,7 @@ impl Body<'_, '_> {
         self.line(&format!("br i1 {more}, label %{inside}, label %{end}"));
 
         self.start_block(inside);
+        self.declare_variable(variable);
         self.loops.push(LoopLabels {
             cleanups: self.cleanups.len(),
             next: next.clone(),
@@ -125,6 +147,8 @@ impl Body<'_, '_> {
         self.loops.pop();
         self.jump(&next);
 
+        self.close_scope(scope);
+        self.move_to(place);
         self.start_block(next);
         if inclusive {
             // Stop before adding, since the last value may be the largest of its type.
@@ -207,7 +231,12 @@ impl Body<'_, '_> {
                 ..
             } => self.try_statement(body, *error, handler),
             Stmt::Finally { body, error, last } => self.finally_statement(body, *error, last),
-            Stmt::Block(statements) => self.statements(statements),
+            // Without that at the end, its variables are for what comes afterwards.
+            Stmt::Block(statements) if matches!(statements.last(), Some(Stmt::Release(_))) => {
+                self.statements(statements);
+            }
+            Stmt::Block(statements) => self.statements_here(statements),
+            Stmt::At(span) => self.move_to(*span),
             Stmt::Release(locals) => self.release_block(locals),
             Stmt::Finished(local, classes) => self.finished(*local, *classes),
             Stmt::Break(depth) => {
@@ -501,7 +530,10 @@ impl Body<'_, '_> {
         let mut reaches_end = !self.terminated;
         self.jump(&end);
         self.start_block(label);
+        let scope = self.block_scope();
+        self.declare_variable(error);
         self.statements(handler);
+        self.close_scope(scope);
         reaches_end |= !self.terminated;
         self.jump(&end);
         if reaches_end {

@@ -47,6 +47,8 @@ pub struct Settings {
     pub kind: Kind,
     pub profile: Profile,
     pub has_threads: bool,
+    /// Whether debuggers can follow the program.
+    pub has_debug: bool,
 }
 
 /// The files and libraries that the `from` of the blocks `extern "C"` name, as clang takes
@@ -129,9 +131,13 @@ pub fn c_compiler(kind: Kind, profile: Profile) -> (OsString, Vec<&'static str>)
         kind,
         profile,
         has_threads: false,
+        has_debug: false,
     });
     // Those for the linker would only cause warnings.
     options.retain(|option| !option.starts_with("-Wl,") && *option != "-fuse-ld=lld");
+    if profile == Profile::Debug {
+        options.push("-g");
+    }
     (clang(), options)
 }
 
@@ -176,6 +182,9 @@ pub fn link(
         command.args(["-Xclang", "-mlink-builtin-bitcode", "-Xclang"]);
     }
     command.arg(&runtime);
+    if settings.has_debug {
+        command.arg("-g");
+    }
     // After what uses them, as linkers look for names in that order.
     for link in links {
         // Says where in memory each part goes.

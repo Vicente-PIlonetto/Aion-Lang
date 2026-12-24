@@ -117,3 +117,4 @@ were none.
 - [ADR 0057: A formatter that only changes the space between tokens](decisions/0057-formatter.md)
 - [ADR 0058: A language server that asks the checker](decisions/0058-language-server.md)
 - [ADR 0059: Packages, and the C and Rust code of a project](decisions/0059-packages.md)
+- [ADR 0060: Information for debuggers](decisions/0060-debuggers.md)

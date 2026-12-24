@@ -271,7 +271,9 @@ impl<'a> Checker<'a> {
         loop {
             self.waits_for.clear();
             self.misses_constant = false;
+            self.leaves_out = false;
             let function = self.check_function(id);
+            let is_whole = !self.leaves_out;
             let errors = std::mem::take(&mut self.diagnostics);
             if self.misses_constant {
                 return Known::Waits;
@@ -294,7 +296,7 @@ impl<'a> Checker<'a> {
             if has_found {
                 continue;
             }
-            let is_valid = errors.is_empty() && !self.signatures[id.0].is_pending;
+            let is_valid = errors.is_empty() && is_whole && !self.signatures[id.0].is_pending;
             let can_run = self.check_can_run(&function.body, None, &function.locals);
             let body = self.bodies[id.0];
             if let (Err(error), Some(_), true) = (&can_run, body.version, is_valid) {

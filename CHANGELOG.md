@@ -9,6 +9,8 @@
 - `aion test` runs the functions whose names start with `test_`, each in a process of its own.
 - `aion fmt` writes files with the usual spaces and indentation, and `aion fmt --check` finds those that need it
   (ADR 0057). The VS Code extension uses it for *Format Document*.
+- Debuggers can stop at the lines of a program and show its variables, unless it was built with `--release`.
+  On Linux, `aion debug` opens it in gdb, where strings, lists and maps show what is in them (ADR 0060).
 - Packages: a project can use others, from folders or Git repositories, with `[dependencies]` in `aion.toml`. `aion add`
   and `aion remove` change them, `aion fetch` downloads them, and `aion.lock` keeps their commits (ADR 0059).
 - `aion new --lib` makes a library, which other projects import by its name.
@@ -232,6 +234,8 @@
 
 ### Fixed
 
+- A `const fn` that uses something with an error, such as a constant of an unknown type, only shows that error. It ended
+  the compiler when a constant called it.
 - A file that ends right after `case 6` of a `switch`, or after the comma of `for a: i32 = 0,`, is an error. It ended
   the compiler without a message.
 - A default that needs itself, as in `fn f(x = f())`, is an error. It ended the compiler without a message.

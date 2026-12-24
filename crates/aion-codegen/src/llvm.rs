@@ -1,3 +1,4 @@
+mod debug;
 mod definitions;
 mod expressions;
 mod lists;
@@ -21,6 +22,7 @@ use aion_sema::hir::{
     Step, Stmt, StructId, SyncKind, SyncOp, Type, ViewId,
 };
 
+use debug::{Debug, Scope};
 use definitions::*;
 use moves::Moves;
 use signs::Signs;
@@ -139,8 +141,14 @@ declare i32 @aion_rt_finish()
 /// The code that a program with tests ends with if the test got to its end.
 pub const TEST_PASSED: i32 = 113;
 
-/// `sources` must hold the file of each module; panic messages cite them.
-pub fn generate(program: &Program, sources: &[SourceFile], target: Target) -> String {
+/// `sources` must hold the file of each module; panic messages cite them. With a folder, from
+/// which their names start, debuggers can follow the program.
+pub fn generate(
+    program: &Program,
+    sources: &[SourceFile],
+    target: Target,
+    debug_from: Option<&str>,
+) -> String {
     let mut module = Module {
         target,
         attributes: if target == Target::Host { "" } else { " #0" },
@@ -153,6 +161,7 @@ pub fn generate(program: &Program, sources: &[SourceFile], target: Target) -> St
         tasks: String::new(),
         task_count: 0,
         intrinsics: BTreeSet::new(),
+        debug: debug_from.map(|folder| Debug::new(folder, sources[0].name())),
     };
     let mut structs = String::new();
     // LLVM takes only structs before they are defined. An array inside another one has a
@@ -193,9 +202,10 @@ pub fn generate(program: &Program, sources: &[SourceFile], target: Target) -> St
     for (index, global) in program.globals.iter().enumerate() {
         let Some(value) = &global.value else {
             let (name, ty) = (global_name(program, index), llvm_type(global.ty));
+            let note = global_note(&mut module, index);
             let _ = writeln!(
                 functions,
-                "@\"{name}\" = internal global {ty} zeroinitializer"
+                "@\"{name}\" = internal global {ty} zeroinitializer{note}"
             );
             continue;
         };
@@ -206,10 +216,11 @@ pub fn generate(program: &Program, sources: &[SourceFile], target: Target) -> St
             "constant"
         };
         let name = global_name(program, index);
+        let note = global_note(&mut module, index);
         // Functions find the address of a variable where they would have one of their own.
         let _ = writeln!(
             functions,
-            "@\"{name}\" = internal {kind} {} {value}\n\
+            "@\"{name}\" = internal {kind} {} {value}{note}\n\
              @\"{name}.at\" = internal constant ptr @\"{name}\"",
             llvm_type(global.ty)
         );
@@ -232,6 +243,8 @@ pub fn generate(program: &Program, sources: &[SourceFile], target: Target) -> St
     } else {
         define_start(program)
     };
+    let debug = module.debug.take().map(|debug| debug.text(target));
+    let debug = debug.unwrap_or_default();
     let intrinsics: String = module.intrinsics.into_iter().collect();
     // Each thread has its own of these.
     let per_thread = if program.has_threads() {
@@ -244,11 +257,24 @@ pub fn generate(program: &Program, sources: &[SourceFile], target: Target) -> St
          @aion_rt_map_position = external {per_thread}global i64\n"
     );
     format!(
-        "{PRELUDE}{globals}{structs}{intrinsics}\n{}{functions}{}\n{main}{}",
+        "{PRELUDE}{globals}{structs}{intrinsics}\n{}{functions}{}\n{main}{}{debug}",
         module.constants,
         module.tasks,
         target.attributes()
     )
+}
+
+/// What debuggers are told about a variable outside functions.
+fn global_note(module: &mut Module, index: usize) -> String {
+    let global = &module.program.globals[index];
+    if module.program.modules[global.module].starts_with("std.") {
+        return String::new();
+    }
+    let source = &module.sources[global.module];
+    let debug = module.debug.as_mut();
+    debug.map_or_else(String::new, |debug| {
+        debug.global(module.program, source, &global.name, global.ty)
+    })
 }
 
 /// The LLVM type of the entries of a type of map.
@@ -388,6 +414,8 @@ struct Module<'a> {
     task_count: usize,
     /// Declarations of the LLVM intrinsics in use.
     intrinsics: BTreeSet<String>,
+    /// Only if debuggers should follow the program.
+    debug: Option<Debug>,
 }
 
 impl Module<'_> {
@@ -491,6 +519,7 @@ struct Body<'m, 'a> {
     moves: Moves,
     /// The variables of the function that are never negative.
     signs: Signs,
+    scope: Scope,
 }
 
 /// The kinds of counted references, by their names in the runtime. A map is released and
@@ -717,11 +746,12 @@ impl<'m, 'a> Body<'m, 'a> {
             references: Vec::new(),
             moves: Moves::default(),
             signs: Signs::default(),
+            scope: Scope::default(),
         }
     }
 
     fn line(&mut self, instruction: &str) {
-        let _ = writeln!(self.code, "  {instruction}");
+        let _ = writeln!(self.code, "  {instruction}{}", self.scope.end);
     }
 
     /// Emits an instruction that produces a value and returns its name.

@@ -8,7 +8,7 @@ kind=${AION_SANITIZE:-address,undefined}
 for arg in "$@"; do
     # Clang only looks at the functions of an IR file that ask for it.
     if [[ $arg == */program.ll ]]; then
-        sed -i -E "/^define /s/ \{$/ sanitize_${kind%%,*} {/" "$arg"
+        sed -i -E "/^define /s/( !dbg ![0-9]+)? \{$/ sanitize_${kind%%,*}\1 {/" "$arg"
     fi
 done
 options=()

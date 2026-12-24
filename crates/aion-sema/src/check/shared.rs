@@ -596,6 +596,7 @@ pub(super) fn visit(statement: &Stmt, depth: usize, tell: &mut dyn FnMut(Found))
         Stmt::PassOn(_)
         | Stmt::Declare(_)
         | Stmt::Release(_)
+        | Stmt::At(_)
         | Stmt::Finished(..)
         | Stmt::Break(_)
         | Stmt::Continue(_) => {}

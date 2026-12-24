@@ -22,6 +22,7 @@
         "configuration": "./language-configuration.json"
       }
     ],
+    "breakpoints": [{ "language": "aion" }],
     "grammars": [
       { "language": "aion", "scopeName": "source.aion", "path": "./syntaxes/aion.tmLanguage.json" }
     ],

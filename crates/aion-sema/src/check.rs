@@ -156,6 +156,10 @@ fn check_items(modules: &[Module]) -> (hir::Program, Vec<(usize, Diagnostic)>) {
             .iter()
             .map(|module| module.program.level == ast::Level::Low)
             .collect(),
+        keeps_variables: modules
+            .iter()
+            .map(|module| module.program.level == ast::Level::High)
+            .collect(),
         structs,
         lists: checker.lists,
         maps: checker.maps,
@@ -317,6 +321,9 @@ struct Checker<'a> {
     constants: HashMap<objects::OwnerKey<'a>, Vec<constants::Constant<'a>>>,
     /// Whether what was checked needs a constant whose value is not known yet.
     misses_constant: bool,
+    /// Whether something wrong was left out of what was checked. The error can be elsewhere, as
+    /// where a constant that it uses is declared.
+    leaves_out: bool,
     /// The constants whose value cannot be found because of an error elsewhere.
     unknown_constants: Vec<(usize, Diagnostic)>,
     /// The functions that ran while compiling, and those being checked for that.
@@ -466,6 +473,7 @@ impl<'a> Checker<'a> {
             methods: HashMap::new(),
             constants: HashMap::new(),
             misses_constant: false,
+            leaves_out: false,
             unknown_constants: Vec::new(),
             known_functions: HashMap::new(),
             open_functions: Vec::new(),
@@ -762,6 +770,7 @@ impl<'a> Checker<'a> {
                 completes &= last_completes;
                 continue;
             }
+            statements.extend(start_of(statement).map(hir::Stmt::At));
             let (checked, statement_completes) = self.statement(statement);
             // Failed statements are dropped, which is safe because each one
             // left a diagnostic and so no program is returned.
@@ -834,6 +843,7 @@ impl<'a> Checker<'a> {
         );
         let first = self.locals.len();
         let (checked, completes) = self.any_statement(statement);
+        self.leaves_out |= checked.is_none();
         match (checked, self.release_from(first)) {
             (Some(checked), Some(release)) if has_blocks => {
                 (Some(hir::Stmt::Block(vec![checked, release])), completes)
@@ -1260,7 +1270,9 @@ impl<'a> Checker<'a> {
     fn condition(&mut self, condition: &ast::Expr) -> Option<hir::Expr> {
         let condition = self.expr(condition, None);
         let condition = self.truth(condition);
-        self.expect(condition, Some(Type::Bool))
+        let condition = self.expect(condition, Some(Type::Bool));
+        self.leaves_out |= condition.is_none();
+        condition
     }
 
     /// Checks a loop that only a `break` ends, and tells whether one can.
@@ -3018,6 +3030,40 @@ fn as_number(value: hir::Expr, ty: Type) -> hir::Expr {
 }
 
 /// The variable that a declaration or assignment is about.
+/// The first place of a statement that does something, if it is known.
+fn start_of(statement: &ast::Stmt) -> Option<Span> {
+    Some(match statement {
+        ast::Stmt::Let { name, .. }
+        | ast::Stmt::Declare { name, .. }
+        | ast::Stmt::For { name, .. }
+        | ast::Stmt::ForEach { name, .. }
+        | ast::Stmt::Lock { name, .. } => name.span,
+        ast::Stmt::Assign { target, .. } => target.variable.span,
+        ast::Stmt::Return { span, .. }
+        | ast::Stmt::Throw { span, .. }
+        | ast::Stmt::Break(span, _)
+        | ast::Stmt::Continue(span, _) => *span,
+        ast::Stmt::Together(parts) | ast::Stmt::Unpack { parts, .. } => {
+            return parts.first().and_then(start_of);
+        }
+        ast::Stmt::ForSteps { first, .. } => return first.first().and_then(start_of),
+        ast::Stmt::If { branches, .. } => branches[0].condition.span,
+        ast::Stmt::While { condition, .. } => condition.span,
+        ast::Stmt::Labeled { statement, .. } | ast::Stmt::LoopElse { statement, .. } => {
+            return start_of(statement);
+        }
+        ast::Stmt::Match { subject, .. } => subject.span,
+        ast::Stmt::Expr(expr) => expr.span,
+        // These only have other statements.
+        ast::Stmt::Loop { .. }
+        | ast::Stmt::DoWhile { .. }
+        | ast::Stmt::Try { .. }
+        | ast::Stmt::Global(_)
+        | ast::Stmt::Unsafe(_)
+        | ast::Stmt::Defer(_) => return None,
+    })
+}
+
 fn variable_of(statement: &ast::Stmt) -> &ast::Name {
     match statement {
         ast::Stmt::Let { name, .. } | ast::Stmt::Declare { name, .. } => name,

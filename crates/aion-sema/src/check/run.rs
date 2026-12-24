@@ -523,7 +523,7 @@ impl Checker<'_> {
             }
             Stmt::Declare(local) => frame.values[local.0] = Value::Nothing,
             Stmt::Block(statements) => return self.run_block(frame, statements),
-            Stmt::Release(_) => {}
+            Stmt::Release(_) | Stmt::At(_) => {}
             Stmt::Break(depth) => return Ok(Flow::Break(*depth)),
             Stmt::Continue(depth) => return Ok(Flow::Continue(*depth)),
             Stmt::Expr(value) => {

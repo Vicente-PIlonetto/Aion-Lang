@@ -6,6 +6,7 @@ mod classes;
 mod commands;
 mod constants;
 mod control_flow;
+mod debugger;
 mod enums;
 mod errors;
 mod examples;

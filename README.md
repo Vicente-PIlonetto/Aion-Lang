@@ -66,6 +66,7 @@ aion check examples/hello.aion    # only report errors
 aion test                         # run the tests of a project
 aion fmt                          # format its files
 aion add ../shapes                # use a package
+aion debug examples/hello.aion    # stop at a line, with gdb
 ```
 
 On Windows, run `install.ps1` instead. The [install page](https://vicente-pilonetto.github.io/Aion-Lang/install.html)
