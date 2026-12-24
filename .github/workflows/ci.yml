@@ -93,6 +93,8 @@ jobs:
           sudo docker cp firebird-files:/opt/firebird /opt/firebird
       - run: cargo test -p aion-cli --test cli --locked -- databases
         env:
+          # Ubuntu can have one of version 3, which does not know the newer types.
+          AION_FIREBIRD_LIBRARY: /opt/firebird/lib/libfbclient.so.2
           AION_TEST_FIREBIRD: firebird://aion:secret@127.0.0.1//var/lib/firebird/data/shop.fdb
 
   # The oldest clang that AION promises to work with.
