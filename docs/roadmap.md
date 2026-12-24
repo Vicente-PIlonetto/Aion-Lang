@@ -19,7 +19,7 @@ Version 0.9.0 has all of what is marked as done below.
 | 0.8 | Library | Done |
 | 0.8 | Stabilization and performance | Done, and measured again with each version |
 | 0.9 | Ecosystem | Done |
-| After 0.9 | Performance II, other languages, VytraUI, platforms | Planned |
+| After 0.9 | Performance II, the system and databases, other languages, VytraUI, platforms | Planned |
 | **27.1** | First stable version | Planned |
 
 Memory and systems used to come after objects. They moved ahead because calling C, and later
@@ -81,12 +81,16 @@ In this order. Each part ends with programs that prove it and with a page that s
 1. **Performance II.** A representation between HIR and LLVM IR (MIR), added in steps, for analyses that need all
    paths of a function: fewer counted references, fewer checks where they are proven useless, objects on the stack.
    Profiles for speed and for size, PGO, compiling only what changed, and more benchmarks, also against C++ and Zig.
-2. **Other languages.** One way to use code of other languages in a project, whatever connects them: the C ABI,
-   generated bindings, an embedded runtime or another process. Python, JavaScript and TypeScript come first.
-3. **[VytraUI](https://github.com/Vicente-PIlonetto/VytraUI)** as the official way to make programs with windows on
+2. **The system and databases.** `std.os`, the same on each system: its name and version, processors, memory, the user
+   and their folders, permissions, links and signals. `std.db`, one way to use SQLite, Firebird, PostgreSQL and MySQL
+   through the drivers that exist for them, with parameters, transactions and connections that can only read.
+3. **Other languages.** One way to use code of other languages in a project, whatever connects them: the C ABI,
+   generated bindings, an embedded runtime or another process. A tool that reads C headers and writes the declarations
+   comes first, and with it modules for what only Windows or only Linux has. Then Python, JavaScript and TypeScript.
+4. **[VytraUI](https://github.com/Vicente-PIlonetto/VytraUI)** as the official way to make programs with windows on
    Windows, Linux and macOS. What it draws with is decided after a review of what it has; Qt is one option.
-4. **Platforms.** First parts of `aionWeb` for servers and browsers, and a design for Android and iOS.
-5. **Towards a compiler written in AION**: a specification, tests of conformance, and a list of what is missing. The
+5. **Platforms.** First parts of `aionWeb` for servers and browsers, and a design for Android and iOS.
+6. **Towards a compiler written in AION**: a specification, tests of conformance, and a list of what is missing. The
    compiler in Rust stays the one to trust until the other is proven. LLVM stays.
 
 Also before the first stable version, whenever one fits the part being done:
@@ -95,8 +99,6 @@ Also before the first stable version, whenever one fits the part being done:
   changes between text and fractions.
 - **Networks**: encrypted servers, UDP, and HTTP connections that stay open between requests.
 - **Editors**: renaming a name everywhere it is used.
-- **Databases**: `std.db`, one way to use SQLite, Firebird, PostgreSQL and MySQL through the drivers that exist for
-  them, with parameters, transactions and connections that can only read.
 
 ### After the first stable version
 
