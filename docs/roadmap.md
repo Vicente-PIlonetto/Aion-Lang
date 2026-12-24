@@ -39,7 +39,7 @@ objects, 0.5 for memory and 0.6 for systems.
   and abstract methods, interfaces, generics with bounds, `any`, tuples, and `Node?` for an
   object or `null`. A collector frees objects that lead back to themselves.
 - **Library**: `std.io` for the keyboard and files, `std.string` for text, `std.env` for the
-  arguments of a program, `std.math`, `std.time`, `std.random`, `std.path`, `std.process` for other
+  arguments of a program, `std.math`, `std.time`, `std.random`, `std.os`, `std.path`, `std.process` for other
   programs, and `std.net` for connections.
 - **Runtime**: threads with `async` and `await`, values that they share with `Shared`, and channels between them.
 - **Tools**: `aion build`, `run`, `check`, `test` and `fmt`, a language server for editors, installers, a VS Code
@@ -60,10 +60,7 @@ Python. Done, as [ADR 0050](decisions/0050-performance.md) describes: `--release
 joined with the program, and lists that move instead of being copied. [ADR 0051](decisions/0051-objects-and-maps.md)
 added cheaper objects, maps and indexes. Next, in the order that the measurements suggest:
 
-- Cheaper checks of the stack and fewer counted references, with an analysis of whole programs. This waits for a
-  representation between HIR and LLVM IR, after 0.9.
 - Smaller tables for maps, and cheaper short strings.
-- Builds for size, by profile (PGO), and of only the files that changed.
 
 Checks of overflow, indexes and `null` stay in every build.
 
@@ -78,15 +75,13 @@ Checks of overflow, indexes and `null` stay in every build.
 
 In this order. Each part ends with programs that prove it and with a page that says what works.
 
-1. **Performance II.** A representation between HIR and LLVM IR (MIR), added in steps, for analyses that need all
-   paths of a function: fewer counted references, fewer checks where they are proven useless, objects on the stack.
-   More benchmarks, also against Zig.
-   Done so far: faster maps, values that functions and loops borrow, strings that take less memory, builds for size,
-   profiles of what a program does most, compiling only the parts that changed, and benchmarks with more kinds of
-   programs, C++ and Rust that checks overflow.
-2. **The system and databases.** `std.os`, the same on each system: its name and version, processors, memory, the user
-   and their folders, permissions, links and signals. `std.db`, one way to use SQLite, Firebird, PostgreSQL and MySQL
-   through the drivers that exist for them, with parameters, transactions and connections that can only read.
+1. **Performance II.** Done: faster maps, values that functions and loops borrow, strings that take less memory,
+   builds for size, profiles of what a program does most, compiling only the parts that changed, and benchmarks with
+   more kinds of programs, C++ and Rust that checks overflow. A representation between HIR and LLVM IR (MIR) waits until the
+   language needs it, as for checked ownership: without any check, most benchmarks would gain little.
+2. **The system and databases.** Done: `std.os`, the same on each system: its name and version, processors, memory,
+   the user and their folders, permissions, links and signals. Next: `std.db`, one way to use SQLite,
+   Firebird, PostgreSQL and MySQL through the drivers that exist for them, with parameters, transactions and connections that can only read.
 3. **Other languages.** One way to use code of other languages in a project, whatever connects them: the C ABI,
    generated bindings, an embedded runtime or another process. A tool that reads C headers and writes the declarations
    comes first, and with it modules for what only Windows or only Linux has. Then Python, JavaScript and TypeScript.

@@ -35,7 +35,7 @@ public fn list[string] list_folder(path: string) throws;
 fn i64 kind(path: string);
 
 // Whether a path is itself a link to another place.
-fn bool is_link(path: string);
+public fn bool is_link(path: string);
 
 // Whether there is something with this path. A link that leads to nothing is not.
 public fn bool exists(path: string) { return kind(path) != 0; }

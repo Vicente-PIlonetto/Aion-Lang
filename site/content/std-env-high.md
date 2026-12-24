@@ -7,6 +7,8 @@ Tells what a program was started with, and what the system tells it. Import it w
 | [`env.args()`](std-env-high.md#args) | `list[string]` |
 | [`env.get(name, otherwise)`](std-env-high.md#get) | `string` |
 | [`env.has(name)`](std-env-high.md#get) | `bool` |
+| [`env.set(name, value)`](std-env-high.md#set) |  |
+| [`env.remove(name)`](std-env-high.md#set) |  |
 
 The functions are the same at the [medium](std-env-medium.md) and [low](std-env-low.md) levels.
 
@@ -58,3 +60,27 @@ false
 ```
 
 A variable with an empty text is there: `has` gives `true` and `get` gives the empty text.
+
+## set
+
+`env.set(name, value)` changes a variable, and `env.remove(name)` takes it away:
+
+```aion
+levelDefine: high
+
+import std.env
+
+env.set("AION_COLOR", "green")
+println(env.get("AION_COLOR", "blue"))
+env.remove("AION_COLOR")
+println(env.get("AION_COLOR", "blue"))
+```
+
+```output
+green
+blue
+```
+
+- This is for the program itself and for those that it [starts](std-process-high.md) afterwards. The terminal keeps its own.
+- A name that is empty or has a `=` in it is an [error](errors.md).
+- In a program with [threads](threads.md), change variables before the first thread starts. C libraries may read them at any time.

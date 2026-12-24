@@ -1112,3 +1112,271 @@ fn main() {
     );
     assert_eq!(stdout(&out), "no connection\n", "{}", stderr(&out));
 }
+
+#[test]
+fn std_os_knows_the_system() {
+    let dir = workdir("std_os");
+    let text = "import std.os
+import std.io
+import std.path
+println(os.name(), os.architecture())
+println(os.version() != '', os.description() != '')
+println(os.processors() >= 1, os.memory() > 2 ** 24, 0 < os.free_memory() <= os.memory())
+println(os.user() != '', os.computer() != '')
+for folder in [os.home_folder(), os.temporary_folder(), os.config_folder(), os.data_folder(), os.cache_folder()]:
+    println(path.is_absolute(folder), folder.contains('\\\\'), folder.ends_with('/'))
+println(io.is_folder(os.temporary_folder()))
+";
+    fs::write(dir.join("t.aion"), text).unwrap();
+    let out = aion(&dir, &["run", "t.aion"]);
+    let expected = format!(
+        "{} {}\ntrue true\ntrue true true\ntrue true\n{}true\n",
+        std::env::consts::OS,
+        std::env::consts::ARCH,
+        "true false false\n".repeat(5)
+    );
+    assert_eq!(stdout(&out), expected, "{}", stderr(&out));
+}
+
+#[test]
+fn std_os_finds_the_folders_of_the_user() {
+    let dir = workdir("std_os_folders");
+    let text = "import std.os
+println(os.home_folder(), os.temporary_folder())
+println(os.config_folder(), os.data_folder(), os.cache_folder())
+";
+    fs::write(dir.join("t.aion"), text).unwrap();
+    let built = aion(&dir, &["build", "t.aion", "-o", "t.exe"]);
+    assert!(built.status.success(), "{}", stderr(&built));
+    let run = |variables: &[(&str, &str)]| {
+        let mut command = Command::new(dir.join("t.exe"));
+        for name in ["XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME"] {
+            command.env_remove(name);
+        }
+        let out = command.envs(variables.iter().copied()).output().unwrap();
+        assert!(out.status.success(), "{}", stderr(&out));
+        stdout(&out)
+    };
+    if cfg!(windows) {
+        let found = run(&[
+            ("USERPROFILE", "C:\\Users\\Ana"),
+            ("TMP", "C:\\Temp\\"),
+            ("APPDATA", "C:\\Roaming"),
+            ("LOCALAPPDATA", "C:\\Local"),
+        ]);
+        assert_eq!(
+            found,
+            "C:/Users/Ana C:/Temp\nC:/Roaming C:/Local C:/Local\n"
+        );
+        return;
+    }
+    let found = run(&[("HOME", "/home/ana"), ("TMPDIR", "/own/tmp/")]);
+    let folders = if cfg!(target_os = "macos") {
+        "/home/ana/Library/Application Support /home/ana/Library/Application Support \
+         /home/ana/Library/Caches"
+    } else {
+        "/home/ana/.config /home/ana/.local/share /home/ana/.cache"
+    };
+    assert_eq!(found, format!("/home/ana /own/tmp\n{folders}\n"));
+    if cfg!(target_os = "linux") {
+        // A path that is not absolute does not count.
+        let found = run(&[
+            ("HOME", "/home/ana"),
+            ("TMPDIR", ""),
+            ("XDG_CONFIG_HOME", "/c"),
+            ("XDG_DATA_HOME", "d"),
+        ]);
+        assert_eq!(
+            found,
+            "/home/ana /tmp\n/c /home/ana/.local/share /home/ana/.cache\n"
+        );
+    }
+}
+
+#[test]
+fn std_os_changes_permissions() {
+    let dir = workdir("std_os_permissions");
+    let text = "import std.os
+import std.io
+io.write_file('a.txt', 'text')
+println(os.can_read('a.txt'), os.can_write('a.txt'), os.can_run('a.txt'))
+os.set_writable('a.txt', false)
+println(os.can_read('a.txt'), os.can_write('a.txt') and os.user() != 'root')
+os.set_writable('a.txt', true)
+println(os.can_write('a.txt'))
+try:
+    os.set_runnable('a.txt', true)
+    println(os.can_run('a.txt'))
+    os.set_runnable('a.txt', false)
+    println(os.can_run('a.txt'))
+except error: println(error)
+println(os.can_read('none'), os.can_write('none'), os.can_run('none'))
+try: os.set_writable('none', true)
+except error: println(error)
+println(os.can_run('.'))
+";
+    fs::write(dir.join("t.aion"), text).unwrap();
+    let out = aion(&dir, &["run", "t.aion"]);
+    let runs = if cfg!(windows) {
+        "cannot change \"a.txt\": Windows runs what has the ending of a program, such as `.exe`"
+    } else {
+        "true\nfalse"
+    };
+    let expected = format!(
+        "true true false\ntrue false\ntrue\n{runs}\nfalse false false\n\
+         cannot change \"none\": No such file or directory\ntrue\n"
+    );
+    assert_eq!(stdout(&out), expected, "{}", stderr(&out));
+}
+
+#[test]
+fn std_os_makes_links() {
+    let dir = workdir("std_os_links");
+    let text = "import std.os
+import std.io
+io.create_folder('inside/more')
+io.write_file('inside/a.txt', 'text')
+os.create_link('link', 'inside/a.txt')
+os.create_link('inside/up', 'more')
+os.create_link('olá', 'gone')
+println(io.read_file('link'), io.is_link('link'), io.is_folder('inside/up'), io.exists('olá'))
+println(os.link_target('link'), os.link_target('inside/up'), os.link_target('olá'))
+try: os.create_link('link', 'other')
+except error: println(error)
+try: os.link_target('inside/a.txt')
+except error: println(error)
+try: os.link_target('none')
+except error: println(error)
+";
+    fs::write(dir.join("t.aion"), text).unwrap();
+    let out = aion(&dir, &["run", "t.aion"]);
+    if cfg!(windows) && stderr(&out).contains("may not make links") {
+        return;
+    }
+    assert_eq!(
+        stdout(&out),
+        "text true true false\ninside/a.txt more gone\n\
+         cannot create \"link\": File exists\n\
+         cannot read \"inside/a.txt\": it is not a link\n\
+         cannot read \"none\": No such file or directory\n",
+        "{}",
+        stderr(&out)
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn std_os_lets_a_program_finish_when_asked_to_stop() {
+    use std::io::{BufRead, BufReader};
+    use std::os::unix::process::ExitStatusExt;
+    use std::process::Stdio;
+
+    let dir = workdir("std_os_stop");
+    let text = "import std.os
+import std.time
+import std.env
+os.should_stop()
+if env.has('ONLY_WAIT'):
+    println('ready')
+    os.wait_for_stop()
+else:
+    println('ready')
+    while not os.should_stop(): time.sleep(0.01)
+println('saved')
+if env.has('STAY'): time.sleep(60)
+";
+    fs::write(dir.join("t.aion"), text).unwrap();
+    let built = aion(&dir, &["build", "t.aion", "-o", "t"]);
+    assert!(built.status.success(), "{}", stderr(&built));
+    // What runs the tests in the background can have chosen that they ignore Ctrl+C.
+    let start = "import os, signal, sys
+signal.signal(getattr(signal, sys.argv[1]), getattr(signal, sys.argv[2]))
+os.execv(sys.argv[3], sys.argv[3:])";
+    let command = |signal: &str, action: &str| {
+        let mut command = Command::new("python3");
+        command.args(["-c", start, &format!("SIG{signal}"), action]);
+        command.arg(dir.join("t"));
+        command
+    };
+    for (signal, variable) in [("INT", "NONE"), ("TERM", "ONLY_WAIT"), ("HUP", "STAY")] {
+        let mut child = command(signal, "SIG_DFL")
+            .env(variable, "1")
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+        let mut next = || lines.next().unwrap().unwrap();
+        let id = child.id().to_string();
+        let send = || {
+            Command::new("kill")
+                .args(["-s", signal, &id])
+                .status()
+                .unwrap()
+        };
+        assert_eq!(next(), "ready");
+        assert!(send().success());
+        assert_eq!(next(), "saved");
+        if variable == "STAY" {
+            // The second time it ends at once.
+            assert!(send().success());
+            assert_eq!(child.wait().unwrap().signal(), Some(1));
+        } else {
+            assert!(child.wait().unwrap().success());
+        }
+    }
+    // One that it was started to ignore, as `nohup` does, stays ignored.
+    let mut child = command("HUP", "SIG_IGN")
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+    assert_eq!(lines.next().unwrap().unwrap(), "ready");
+    for signal in ["HUP", "HUP", "TERM"] {
+        let id = child.id().to_string();
+        let sent = Command::new("kill").args(["-s", signal, &id]).status();
+        assert!(sent.unwrap().success());
+    }
+    assert_eq!(lines.next().unwrap().unwrap(), "saved");
+    assert!(child.wait().unwrap().success());
+}
+
+#[test]
+fn std_env_changes_variables() {
+    let dir = workdir("env_set");
+    fs::write(
+        dir.join("helper.aion"),
+        "import std.env\nprint(env.get('AION_NEW', 'none'))\n",
+    )
+    .unwrap();
+    let built = aion(&dir, &["build", "helper.aion", "-o", "helper.exe"]);
+    assert!(built.status.success(), "{}", stderr(&built));
+    let text = "import std.env
+import std.path
+import std.process
+helper = path.absolute('helper.exe')
+env.set('AION_NEW', 'olá = 1')
+println(env.get('AION_NEW'), process.run(helper, []).output)
+env.set('AION_NEW', '')
+println(env.has('AION_NEW'), '[' + env.get('AION_NEW', 'x') + ']')
+env.remove('AION_NEW')
+env.remove('AION_NEW')
+println(env.has('AION_NEW'), process.run(helper, []).output)
+for name in ['', 'a=b', 'a\\0b']:
+    try: env.set(name, 'x')
+    except error: println(error)
+try: env.set('AION_NEW', 'a\\0b')
+except error: println(error)
+";
+    fs::write(dir.join("t.aion"), text).unwrap();
+    let out = aion(&dir, &["run", "t.aion"]);
+    assert_eq!(
+        stdout(&out),
+        "olá = 1 olá = 1\ntrue []\nfalse none\n\
+         cannot change the variable \"\": a name needs text without `=` and zero bytes\n\
+         cannot change the variable \"a=b\": a name needs text without `=` and zero bytes\n\
+         cannot change the variable \"a\\0b\": a name needs text without `=` and zero bytes\n\
+         cannot change the variable \"AION_NEW\": a value cannot contain a zero byte\n",
+        "{}",
+        stderr(&out)
+    );
+}
