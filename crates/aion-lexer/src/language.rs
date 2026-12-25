@@ -5,22 +5,23 @@ use crate::TokenKind;
 use aion_ast::Level;
 use aion_diagnostics::Language;
 
-/// Each reserved word in English, Portuguese and Spanish. `fn` is an abbreviation that all share.
+/// Each reserved word in English, Portuguese and Spanish, without accents. `fn` is an abbreviation
+/// that all share.
 const WORDS: &[[&str; 3]] = &[
     ["abstract", "abstrata", "abstracta"],
     ["and", "e", "y"],
     ["as", "como", "como"],
-    ["async", "assíncrona", "asíncrona"],
+    ["async", "assincrona", "asincrona"],
     ["await", "espere", "espera"],
     ["break", "pare", "rompe"],
     ["catch", "capture", "captura"],
     ["class", "classe", "clase"],
     ["const", "constante", "constante"],
-    ["continue", "continue", "continúa"],
+    ["continue", "continue", "continua"],
     ["defer", "adie", "aplaza"],
-    ["elif", "senão se", "sino si"],
-    ["else", "senão", "sino"],
-    ["enum", "enumeração", "enumeración"],
+    ["elif", "senao se", "sino si"],
+    ["else", "senao", "sino"],
+    ["enum", "enumeracao", "enumeracion"],
     ["except", "capture", "captura"],
     ["extern", "externa", "externa"],
     ["false", "falso", "falso"],
@@ -33,25 +34,42 @@ const WORDS: &[[&str; 3]] = &[
     ["interface", "interface", "interfaz"],
     ["let", "seja", "sea"],
     ["loop", "repita", "repite"],
-    ["match", "escolha", "según"],
-    ["namespace", "espaço", "espacio"],
-    ["not", "não", "no"],
+    ["match", "escolha", "segun"],
+    ["namespace", "espaco", "espacio"],
+    ["not", "nao", "no"],
     ["null", "nulo", "nulo"],
     ["or", "ou", "o"],
     ["pass", "passe", "pasa"],
     ["private", "privado", "privado"],
     ["protected", "protegido", "protegido"],
-    ["public", "público", "público"],
+    ["public", "publico", "publico"],
     ["raise", "lance", "lanza"],
     ["return", "retorne", "devuelve"],
     ["struct", "estrutura", "estructura"],
     ["throw", "lance", "lanza"],
-    ["throws", "lança", "arroja"],
+    ["throws", "lanca", "arroja"],
     ["true", "verdadeiro", "verdadero"],
     ["try", "tente", "intenta"],
     ["unsafe", "inseguro", "inseguro"],
-    ["var", "variável", "variable"],
+    ["var", "variavel", "variable"],
     ["while", "enquanto", "mientras"],
+];
+
+/// The words that have accents outside of programs, which can be written with them too.
+const ACCENTED: &[&str] = &[
+    "assíncrona",
+    "asíncrona",
+    "continúa",
+    "enumeración",
+    "enumeração",
+    "espaço",
+    "lança",
+    "não",
+    "público",
+    "según",
+    "senão",
+    "senão se",
+    "variável",
 ];
 
 /// The reserved words of a language.
@@ -59,7 +77,7 @@ pub trait ReservedWords: Sized {
     /// The word of this language for a reserved word in English.
     fn word(self, english: &str) -> Option<&'static str>;
 
-    /// The usual way to write a word of this language, with its accents. `None` if it is
+    /// The usual way to write a word of this language, without accents. `None` if it is
     /// written in another language.
     fn spell(self, word: &str) -> Option<&'static str>;
 
@@ -119,8 +137,8 @@ fn of(language: Language, row: &[&'static str; 3]) -> &'static str {
     }
 }
 
-/// What a word of this language means in a file of a level. Accents can be left out, but
-/// not added: in Spanish `sí` is a name, and `si` is not.
+/// What a word of this language means in a file of a level. Only the usual accents can be
+/// there: in Spanish `sí` is a name, and `si` is not.
 pub(crate) fn read(language: Language, word: &str, level: Level) -> Option<TokenKind> {
     let is_high = level == Level::High;
     let row = WORDS.iter().find(|row| {
@@ -136,8 +154,7 @@ pub(crate) fn read(language: Language, word: &str, level: Level) -> Option<Token
 }
 
 fn is_same(word: &str, known: &str) -> bool {
-    word == known
-        || !known.is_ascii() && word.is_ascii() && known.chars().map(plain).eq(word.chars())
+    word == known || ACCENTED.contains(&word) && word.chars().map(plain).eq(known.chars())
 }
 
 /// A letter without its accent.
@@ -165,10 +182,8 @@ mod tests {
                     let english = TokenKind::from_word(row[0]);
                     assert!(!matches!(english, TokenKind::Ident(_)), "{}", row[0]);
                     let word = of(language, row);
-                    let without: String = word.chars().map(plain).collect();
-                    assert!(without.is_ascii(), "{word}");
-                    assert_eq!(read(language, word, level), read(language, &without, level));
-                    assert_eq!(language.spell(&without), Some(word));
+                    assert!(word.is_ascii(), "{word}");
+                    assert_eq!(language.spell(word), Some(word));
                     if let Some(kind) = read(language, word, level) {
                         if kind == english {
                             assert!(!seen.contains(&kind), "{word}");
@@ -184,12 +199,25 @@ mod tests {
     }
 
     #[test]
+    fn words_can_have_their_usual_accents() {
+        let read = |word| read(Language::Portuguese, word, Level::High);
+        for word in ACCENTED.iter().filter(|word| !word.contains(' ')) {
+            let known = Language::ALL.map(|language| language.spell(word));
+            let usual = known.into_iter().flatten().next();
+            assert!(usual.is_some_and(str::is_ascii), "{word}");
+        }
+        assert_eq!(read("senão"), read("senao"));
+        assert_eq!(read("sé"), None);
+        assert_eq!(Language::Spanish.spell("sí"), None);
+    }
+
+    #[test]
     fn the_code_of_messages_has_the_words_of_a_language() {
         let cases = [
             ("`break` outside of a loop", "`pare` outside of a loop"),
             (
                 "a break, as in `a if ready else b`",
-                "a break, as in `a se ready senão b`",
+                "a break, as in `a se ready senao b`",
             ),
             // Not after a dot, in a text, or as a part of a name.
             (
@@ -198,7 +226,7 @@ mod tests {
             ),
             (
                 "`else if` is written `elif`",
-                "`else if` is written `senão se`",
+                "`else if` is written `senao se`",
             ),
         ];
         for (message, wanted) in cases {

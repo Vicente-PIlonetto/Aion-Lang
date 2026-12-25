@@ -152,10 +152,10 @@ fn wrong_uses_of_the_import_are_errors() {
 }
 
 #[test]
-fn the_formatter_adds_accents() {
+fn the_formatter_takes_accents_out() {
     let dir = workdir("language_format");
-    let text = "import language.portuguese\nfn f(n):\n  se n: retorne \"nao\"\n  senao   se nao n: retorne 1 # senao\n";
-    let nice = "import language.portuguese\nfn f(n):\n    se n: retorne \"nao\"\n    senão se não n: retorne 1 # senao\n";
+    let text = "import language.portuguese\nfn f(n):\n  se n: retorne \"não\"\n  senão   se não n: retorne 1 # senão\n";
+    let nice = "import language.portuguese\nfn f(n):\n    se n: retorne \"não\"\n    senao se nao n: retorne 1 # senão\n";
     let out = aion_with_input(&dir, &["fmt", "--stdin"], text);
     assert_eq!(stdout(&out), nice, "{}", stderr(&out));
     let out = aion_with_input(&dir, &["fmt", "--stdin"], nice);

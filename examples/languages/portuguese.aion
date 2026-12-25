@@ -9,8 +9,8 @@ estrutura Aluno:
 
 fn situação(aluno: Aluno):
     se aluno.média() >= 7: retorne "aprovado"
-    senão se aluno.média() >= 5: retorne "em recuperação"
-    senão: retorne "reprovado"
+    senao se aluno.média() >= 5: retorne "em recuperação"
+    senao: retorne "reprovado"
 
 alunos = [
     Aluno(nome: "Ana", notas: [8.5, 9.5]),

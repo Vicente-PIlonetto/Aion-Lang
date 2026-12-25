@@ -153,8 +153,8 @@ import language.portuguese
 
 fn situação(nota: float):
     se nota >= 7: retorne "aprovado"
-    senão se nota >= 5: retorne "recuperação"
-    senão: retorne "reprovado"
+    senao se nota >= 5: retorne "recuperação"
+    senao: retorne "reprovado"
 
 para nota em [8.5, 6.0, 3.0]:
     println(situação(nota))
@@ -166,24 +166,24 @@ recuperação
 reprovado
 ```
 
-The words in English still work there. Accents can be left out, and [`aion fmt`](command-line.md) adds them. The names of types and of the library stay the same. The errors of the compiler are in the language of the file.
+The words in English still work there. They have no accents. If you write one, as in `senão`, it works too, and [`aion fmt`](command-line.md) takes it out. The names of types and of the library stay the same. The errors of the compiler are in the language of the file.
 
 | English | Portuguese | Spanish |
 | --- | --- | --- |
 | `abstract` | `abstrata` | `abstracta` |
 | `and` | `e` | `y` |
 | `as` | `como` | `como` |
-| `async` | `assíncrona` | `asíncrona` |
+| `async` | `assincrona` | `asincrona` |
 | `await` | `espere` | `espera` |
 | `break` | `pare` | `rompe` |
 | `catch` | `capture` | `captura` |
 | `class` | `classe` | `clase` |
 | `const` | `constante` | `constante` |
-| `continue` | `continue` | `continúa` |
+| `continue` | `continue` | `continua` |
 | `defer` | `adie` | `aplaza` |
-| `elif` | `senão se` | `sino si` |
-| `else` | `senão` | `sino` |
-| `enum` | `enumeração` | `enumeración` |
+| `elif` | `senao se` | `sino si` |
+| `else` | `senao` | `sino` |
+| `enum` | `enumeracao` | `enumeracion` |
 | `except` | `capture` | `captura` |
 | `extern` | `externa` | `externa` |
 | `false` | `falso` | `falso` |
@@ -196,24 +196,24 @@ The words in English still work there. Accents can be left out, and [`aion fmt`]
 | `interface` | `interface` | `interfaz` |
 | `let` | `seja` | `sea` |
 | `loop` | `repita` | `repite` |
-| `match` | `escolha` | `según` |
-| `namespace` | `espaço` | `espacio` |
-| `not` | `não` | `no` |
+| `match` | `escolha` | `segun` |
+| `namespace` | `espaco` | `espacio` |
+| `not` | `nao` | `no` |
 | `null` | `nulo` | `nulo` |
 | `or` | `ou` | `o` |
 | `pass` | `passe` | `pasa` |
 | `private` | `privado` | `privado` |
 | `protected` | `protegido` | `protegido` |
-| `public` | `público` | `público` |
+| `public` | `publico` | `publico` |
 | `raise` | `lance` | `lanza` |
 | `return` | `retorne` | `devuelve` |
 | `struct` | `estrutura` | `estructura` |
 | `throw` | `lance` | `lanza` |
-| `throws` | `lança` | `arroja` |
+| `throws` | `lanca` | `arroja` |
 | `true` | `verdadeiro` | `verdadero` |
 | `try` | `tente` | `intenta` |
 | `unsafe` | `inseguro` | `inseguro` |
-| `var` | `variável` | `variable` |
+| `var` | `variavel` | `variable` |
 | `while` | `enquanto` | `mientras` |
 
 The words for `and`, `or` and `not` are only for high-level files, where a variable cannot be called `e` in Portuguese, or `y` or `o` in Spanish. Fields can: `point.y` works.
