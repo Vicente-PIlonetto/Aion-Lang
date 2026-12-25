@@ -144,7 +144,10 @@ def fingerprint(text):
 def shape(text):
     """What a translation has in common with the original."""
     outside = re.sub(FENCE, lambda block: f"```{block[1]}", text)
-    return re.findall(r"^(?:```.*|#+(?= )|<!-- [a-z ]+ -->$)", outside, re.M)
+    lines = outside.splitlines()
+    # Of a heading, only its level.
+    return [line.split(" ")[0] if line.startswith("#") else line
+            for line in lines if line.startswith(("```", "#", "<!--"))]
 
 
 def fill(text, original):
