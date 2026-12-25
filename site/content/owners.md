@@ -174,6 +174,7 @@ fn main() {
 - An owner leads to what a [pointer](pointers.md) can, or to other owners. It has no lists or strings.
 - Lists, maps, arrays, tuples, enums, classes and variables outside functions cannot have owners.
 - [Functions for any type](generics.md), functions without a name and other [threads](threads.md) cannot take them.
+- A [method](structs.md) gets its struct as a value, so calling one gives away a struct with an owner. Write a function that takes a `ref` instead.
 - Two parts of the same memory cannot be lent with `ref var` at once, even if they do not overlap.
 
 Some correct programs are refused because of these rules. They can use pointers.

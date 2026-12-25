@@ -1,4 +1,4 @@
-<!-- english: 25c022c81ced -->
+<!-- english: 97a6cf9b1874 -->
 
 # Donos
 
@@ -72,6 +72,7 @@ Código que precisa de um ponteiro, como para C, o consegue em `unsafe`. `memory
 - Um dono leva ao que um [ponteiro](pointers.md) pode levar, ou a outros donos. Ele não tem listas nem textos.
 - Listas, mapas, arrays, tuplas, enums, classes e variáveis fora de funções não podem ter donos.
 - [Funções para qualquer tipo](generics.md), funções sem nome e outras [threads](threads.md) não podem recebê-los.
+- Um [método](structs.md) recebe a struct como valor, então chamá-lo entrega uma struct que tem um dono. Escreva uma função que receba um `ref` no lugar.
 - Duas partes da mesma memória não podem ser emprestadas com `ref var` ao mesmo tempo, mesmo que não se sobreponham.
 
 Alguns programas corretos são recusados por causa dessas regras. Eles podem usar ponteiros.

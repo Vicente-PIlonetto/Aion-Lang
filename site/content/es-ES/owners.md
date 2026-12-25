@@ -1,4 +1,4 @@
-<!-- english: 25c022c81ced -->
+<!-- english: 97a6cf9b1874 -->
 
 # Dueños
 
@@ -72,6 +72,7 @@ El código que necesita un puntero, como para C, lo consigue en `unsafe`. `memor
 - Un dueño lleva a lo que puede llevar un [puntero](pointers.md), o a otros dueños. No tiene listas ni textos.
 - Listas, mapas, arrays, tuplas, enums, clases y variables fuera de funciones no pueden tener dueños.
 - [Las funciones para cualquier tipo](generics.md), las funciones sin nombre y otros [hilos](threads.md) no pueden recibirlos.
+- Un [método](structs.md) recibe la struct como valor, así que llamarlo entrega una struct que tiene un dueño. Escribe en su lugar una función que reciba un `ref`.
 - Dos partes de la misma memoria no pueden prestarse con `ref var` a la vez, aunque no se superpongan.
 
 Algunos programas correctos se rechazan por estas reglas. Pueden usar punteros.

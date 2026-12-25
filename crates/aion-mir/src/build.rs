@@ -11,6 +11,9 @@ use crate::{Action, Block, BlockId, Body, Statement, Touch, Value};
 /// inside each other have a copy for each way to leave them, which could be too many.
 const MOST: usize = 1 << 22;
 
+/// The most blocks of a function with owners, which has to be checked.
+const MOST_BLOCKS: usize = 1 << 16;
+
 /// The blocks of a function, unless it has no pointers or is too large.
 pub(crate) fn body(program: &Program, function: &Function) -> Option<Body> {
     let mut followed: Vec<_> = function
@@ -55,15 +58,16 @@ pub(crate) fn body(program: &Program, function: &Function) -> Option<Body> {
             locals: function.locals.len(),
             followed,
             has_owners,
+            is_large: false,
+            is_too_large: false,
         },
         watched,
         current: BlockId(0),
         at: function.name_span,
         frames: Vec::new(),
-        is_too_large: false,
     };
     builder.statements(&function.body);
-    (!builder.is_too_large).then_some(builder.body)
+    (has_owners || !builder.body.is_too_large).then_some(builder.body)
 }
 
 fn is_pointer(ty: Type) -> bool {
@@ -143,7 +147,6 @@ struct Builder<'a> {
     /// Where the current statement is.
     at: Span,
     frames: Vec<Frame>,
-    is_too_large: bool,
     /// The variables that can be moved or lent.
     watched: Vec<bool>,
 }
@@ -151,7 +154,14 @@ struct Builder<'a> {
 impl Builder<'_> {
     fn block(&mut self) -> BlockId {
         self.body.blocks.push(Block::default());
-        self.is_too_large |= self.body.blocks.len() * self.body.locals.max(1) > MOST;
+        let blocks = self.body.blocks.len();
+        let is_large = blocks * self.body.locals.max(1) > MOST;
+        self.body.is_large |= is_large;
+        self.body.is_too_large |= if self.body.has_owners {
+            blocks > MOST_BLOCKS
+        } else {
+            is_large
+        };
         BlockId(self.body.blocks.len() - 1)
     }
 
@@ -279,7 +289,7 @@ impl Builder<'_> {
 
     fn statements(&mut self, statements: &[Stmt]) {
         for statement in statements {
-            if self.is_too_large {
+            if self.body.is_too_large {
                 return;
             }
             self.statement(statement);
@@ -381,7 +391,7 @@ impl Builder<'_> {
                 self.statements(last);
                 let after = self.current;
                 for (exit, block) in exits {
-                    if self.is_too_large {
+                    if self.body.is_too_large {
                         return;
                     }
                     self.current = block;

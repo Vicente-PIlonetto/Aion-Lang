@@ -264,6 +264,10 @@ fn what_is_lent_cannot_change_or_go() {
                 "3: `pair` cannot change while `x` lends it",
             ),
             (
+                "for i, x in nums { nums[i] = x + 1 }",
+                "1: `nums` cannot change while a loop goes through it",
+            ),
+            (
                 "let x: ref *Node = node\nmemory.free(node)\nprintln(x.value)",
                 "2: `node` cannot be given away while `x` lends it",
             ),
@@ -293,6 +297,7 @@ fn what_is_lent_cannot_change_or_go() {
             "var at: ref *Node = node\nlet first: ref *Node = at\nat = at.next\nprintln(first.value)",
             "let other: own []i32 = memory.own::<i32>(1)\nboth(nums, other)\nboth(other, nums)",
             "for x in nums { println(x + nums[0]) }",
+            "for i, x in nums { println(nums[i] + x) }",
             "for i in 0..len(nums) { nums[i] = nums[0] + 1 }",
             "change(nums)\nchange(nums[1..2])\nlook(nums)",
             "while early { change(nums) }",
@@ -300,6 +305,19 @@ fn what_is_lent_cannot_change_or_go() {
             "var x: ref var []i32 = nums\nfor i in 0..3 { x = nums }\nx[0] = 1",
         ],
     );
+}
+
+#[test]
+fn owners_are_followed_in_functions_of_any_size() {
+    let mut body = String::new();
+    for index in 0..1500 {
+        body.push_str(&format!(
+            "var v{index}: i32 = 1\nif early {{ v{index} = nums[0] }}\n"
+        ));
+    }
+    body.push_str("consume(nums)\nlook(nums)");
+    let expected = "3002: `nums` was given away and cannot be used";
+    assert_eq!(problems("owners_large", &body), [expected]);
 }
 
 const PROGRAM: &str = r#"levelDefine: low

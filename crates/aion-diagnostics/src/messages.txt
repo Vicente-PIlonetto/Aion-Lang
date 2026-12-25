@@ -2698,3 +2698,9 @@ what a field, an element or a pointer has cannot be moved out of it
 `memory.take` moves an owner out and leaves `null` there
   pt `memory.take` tira um dono dali e deixa `null` no lugar
   es `memory.take` saca un dueño de ahí y deja `null` en su lugar
+this function is too large to follow its owners
+  pt esta função é grande demais para seguir os donos dela
+  es esta función es demasiado grande para seguir a sus dueños
+make several of it
+  pt divida-a em várias
+  es divídela en varias

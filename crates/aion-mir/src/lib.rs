@@ -22,7 +22,10 @@ pub fn check(program: &Program, sources: &[SourceFile]) -> Vec<(usize, Diagnosti
             continue;
         };
         let source = &sources[function.module];
-        let mut problems = freed::check(function, &body, source);
+        let mut problems = Vec::new();
+        if !body.is_large {
+            problems = freed::check(function, &body, source);
+        }
         problems.extend(lent::check(function, &body, source));
         found.extend(
             problems
@@ -52,6 +55,10 @@ struct Body {
     followed: Vec<bool>,
     /// Whether it has owners or loans.
     has_owners: bool,
+    /// Whether pointers are not followed in it, as that needs room for each variable in each block.
+    is_large: bool,
+    /// Whether it ends before the function does.
+    is_too_large: bool,
 }
 
 /// Statements that run one after the other. Then one of the next blocks runs, or the function ends if

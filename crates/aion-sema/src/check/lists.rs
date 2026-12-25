@@ -572,7 +572,11 @@ impl<'a> Checker<'a> {
         for name in outer {
             self.leave(name);
         }
-        let (list, (key_type, value_type), key, value) = (list?, types?, key?, value?);
+        let (mut list, (key_type, value_type), key, value) = (list?, types?, key?, value?);
+        if let Some(held) = list.ty.held() {
+            // Lent until the loop ends.
+            list = self.lend_to(&list, Type::Loan(held, false))??;
+        }
         let other = match other {
             Some(other) => Some(other?),
             None => None,
@@ -624,6 +628,10 @@ impl<'a> Checker<'a> {
             rounds = vec![set(key, expr(hir::ExprKind::Local(position), Type::INT))];
         }
         let read = || Box::new(expr(hir::ExprKind::Local(values.0), values.1));
+        let read = || match values.1.held() {
+            Some(held) => Box::new(expr(hir::ExprKind::Lend(read()), held.like())),
+            None => read(),
+        };
         if let Some(ty) = pair {
             let (pair, ty_of_pair) = (self.hidden(ty), ty);
             let part = |index, ty| {

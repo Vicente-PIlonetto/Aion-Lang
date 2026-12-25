@@ -39,8 +39,13 @@ pub(crate) fn check(function: &Function, body: &Body, source: &SourceFile) -> Ve
     if !body.has_owners {
         return Vec::new();
     }
-    let states = states(body);
+    if body.is_too_large {
+        let message = "this function is too large to follow its owners";
+        let problem = Diagnostic::error(function.name_span, message);
+        return vec![problem.with_help("make several of it")];
+    }
     let live = live(body);
+    let states = states(body, &live);
     let mut problems = BTreeMap::new();
     for (index, state) in states.into_iter().enumerate() {
         let Some(mut state) = state else { continue };
@@ -210,7 +215,7 @@ fn still_lent(name: &str, span: Span) -> Diagnostic {
 }
 
 /// What is known when each block begins. `None` for those that no path reaches.
-fn states(body: &Body) -> Vec<Option<State>> {
+fn states(body: &Body, live: &[Live]) -> Vec<Option<State>> {
     let mut states = vec![None; body.blocks.len()];
     states[0] = Some(State::default());
     let mut waiting = VecDeque::from([BlockId(0)]);
@@ -223,6 +228,8 @@ fn states(body: &Body) -> Vec<Option<State>> {
         for statement in &body.blocks[index].statements {
             step(&mut state, &statement.kind, statement.span);
         }
+        // The others cannot be used anymore.
+        state.loans.retain(|loan, _| live[index].contains_key(loan));
         for next in &body.blocks[index].next {
             let has_changed = match &mut states[next.0] {
                 Some(known) => join(known, &state),
