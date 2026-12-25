@@ -235,6 +235,11 @@ keyword        = "namespace" | "import" | "as" | "public" | "private" | "fn" | "
                | "null" | "unsafe" | "defer" | "extern"
                | "async" | "await" ;
 
+(* After "import language.portuguese" or "import language.spanish", a file has these keywords in
+   that language too. The words are in crates/aion-lexer/src/language.rs. They are names after a
+   ".", and so are those for "and", "or" and "not" before a ":". See
+   docs/decisions/0070-reserved-words-in-other-languages.md. *)
+
 (* Reserved for later versions; using one is an error today. *)
 reserved word  = "borrow" | "comptime" | "constructor"
                | "destructor" | "export" | "file" | "include" | "internal"

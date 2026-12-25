@@ -10,7 +10,7 @@ use aion_ast::{
     TemplatePart, TypeRef, UnaryOp, Variant, VariantValue,
 };
 use aion_diagnostics::{Diagnostic, Span};
-use aion_lexer::{Token, TokenKind};
+use aion_lexer::{Language, Token, TokenKind};
 
 /// Limits that keep recursion over the tree, here and in later stages, well
 /// within the stack.
@@ -384,6 +384,20 @@ impl<'a> Parser<'a> {
                         span,
                         "imports must come before functions and types",
                     ));
+                }
+                if let [first, language] = import.path.segments.as_slice() {
+                    // The lexer already did what it asks for.
+                    if first.text == "language" && Language::from_name(&language.text).is_some() {
+                        let is_plain = matches!(&import.kind,
+                            ImportKind::Module { name } if name.span == language.span);
+                        if !is_plain {
+                            return Err(Diagnostic::error(
+                                span,
+                                "this import only chooses the reserved words, so it has no names",
+                            ));
+                        }
+                        return Ok(());
+                    }
                 }
                 program.imports.push(import);
             }

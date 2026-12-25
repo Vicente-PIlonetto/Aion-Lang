@@ -19,6 +19,7 @@ mod functions;
 mod generics;
 mod interfaces;
 mod iteration;
+mod languages;
 mod levels;
 mod library;
 mod lists;

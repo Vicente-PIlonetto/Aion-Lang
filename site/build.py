@@ -213,6 +213,23 @@ AION_TOKEN = re.compile(
     rf"|(?P<type>\b(?:{'|'.join(TYPES)}|[A-Z]\w*)\b)"
     r"|(?P<call>\b[a-z_]\w*(?=\())", re.S)
 AION_HIGH_TOKEN = re.compile(AION_TOKEN.pattern.replace("(?://|#)", "#"), re.S)
+# The reserved words of `import language.portuguese` and the like, from the table of the compiler.
+TRANSLATED = re.findall(r'^    \["(.+?)", "(.+?)", "(.+?)"\],$',
+                        (ROOT / "crates/aion-lexer/src/language.rs").read_text(encoding="utf-8"), re.M)
+
+
+def translated_token(token, code):
+    chosen = re.search(r"^import +language *\. *(portuguese|spanish)\b(?! *\.)", code, re.M)
+    if not chosen:
+        return token
+    column = 1 if chosen[1] == "portuguese" else 2
+    words = sorted((row[column] for row in TRANSLATED), key=len, reverse=True)
+    # After a dot, or before a colon if it is an operator, such a word is a name.
+    names = {row[column] for row in TRANSLATED if row[0] in ("and", "or", "not")}
+    words = [word + "(?! *:)" if word in names else word for word in words]
+    return re.compile(token.pattern.replace("(?P<keyword>", rf"(?P<keyword>(?<!\.)\b(?:{'|'.join(words)})\b|", 1), re.S)
+
+
 LLVM_TOKEN = re.compile(
     r"(?P<comment>;[^\n]*)|(?P<string>c?\"[^\"\n]*\")|(?P<type>\b(?:i\d+|ptr|void|double|label)\b)"
     r"|(?P<keyword>\b(?:define|internal|call|ret|br|alloca|store|load|extractvalue|icmp|"
@@ -230,6 +247,8 @@ def highlight(code, language):
     is_high = language == "aion" and not re.search(r"levelDefine: *(medium|low)", code)
     if is_high:
         token = AION_HIGH_TOKEN
+    if language == "aion":
+        token = translated_token(token, code)
     out, end = [], 0
     for match in token.finditer(code):
         out.append(html.escape(code[end:match.start()]))

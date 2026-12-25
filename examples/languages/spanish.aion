@@ -1,0 +1,13 @@
+# Las palabras reservadas de este archivo están en español.
+import language.spanish
+
+función es_primo(n: int):
+    si n < 2: devuelve falso
+    divisor = 2
+    mientras divisor * divisor <= n:
+        si n % divisor == 0: devuelve falso
+        divisor += 1
+    devuelve verdadero
+
+para n en 1..=20:
+    si es_primo(n) y no (n == 2): println(n)

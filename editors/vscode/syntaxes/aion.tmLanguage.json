@@ -7,6 +7,12 @@
       "include": "#braces-file"
     },
     {
+      "include": "#portuguese-high"
+    },
+    {
+      "include": "#spanish-high"
+    },
+    {
       "include": "#high-comments"
     },
     {
@@ -30,6 +36,12 @@
       },
       "end": "(?!)",
       "patterns": [
+        {
+          "include": "#portuguese-braces"
+        },
+        {
+          "include": "#spanish-braces"
+        },
         {
           "include": "#comments"
         },
@@ -243,6 +255,368 @@
           "patterns": [
             {
               "include": "#code"
+            }
+          ]
+        }
+      ]
+    },
+    "portuguese-words": {
+      "patterns": [
+        {
+          "match": "(?<![\\p{L}\\p{N}_.])(função|funcao)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)",
+          "captures": {
+            "1": {
+              "name": "storage.type.function.aion"
+            },
+            "2": {
+              "name": "entity.name.function.aion"
+            }
+          }
+        },
+        {
+          "match": "(?<![\\p{L}\\p{N}_.])(enumeração|enumeracao|interface|estrutura|classe)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)",
+          "captures": {
+            "1": {
+              "name": "storage.type.aion"
+            },
+            "2": {
+              "name": "entity.name.type.aion"
+            }
+          }
+        },
+        {
+          "name": "storage.modifier.aion",
+          "match": "(?<![\\p{L}\\p{N}_.])(protegido|abstrata|externa|privado|público|publico)(?![\\p{L}\\p{N}_])"
+        },
+        {
+          "name": "storage.type.aion",
+          "match": "(?<![\\p{L}\\p{N}_.])(enumeração|enumeracao|constante|interface|estrutura|variável|variavel|classe|função|funcao|seja)(?![\\p{L}\\p{N}_])"
+        },
+        {
+          "name": "keyword.other.aion",
+          "match": "(?<![\\p{L}\\p{N}_.])(importe|espaço|espaco|como)(?![\\p{L}\\p{N}_])"
+        },
+        {
+          "name": "keyword.control.aion",
+          "match": "(?<![\\p{L}\\p{N}_.])(assíncrona|assincrona|finalmente|continue|senão se|senao se|inseguro|enquanto|capture|escolha|retorne|espere|repita|senão|senao|passe|lance|lança|lanca|tente|pare|adie|para|se|em)(?![\\p{L}\\p{N}_])"
+        },
+        {
+          "name": "keyword.operator.logical.aion",
+          "match": "(?<![\\p{L}\\p{N}_.])(não|nao|ou|e)(?![\\p{L}\\p{N}_])(?!\\s*:)"
+        },
+        {
+          "name": "constant.language.aion",
+          "match": "(?<![\\p{L}\\p{N}_.])(verdadeiro|falso|nulo)(?![\\p{L}\\p{N}_])"
+        }
+      ]
+    },
+    "portuguese-high": {
+      "comment": "From the import that chooses the reserved words to the end of the file.",
+      "begin": "\\b(import)\\s+(language\\s*\\.\\s*portuguese)\\b(?!\\s*\\.)",
+      "beginCaptures": {
+        "1": {
+          "name": "keyword.other.aion"
+        }
+      },
+      "end": "(?!)",
+      "patterns": [
+        {
+          "include": "#high-comments"
+        },
+        {
+          "include": "#strings-portuguese"
+        },
+        {
+          "include": "#portuguese-words"
+        },
+        {
+          "include": "#code"
+        }
+      ]
+    },
+    "portuguese-braces": {
+      "comment": "From the import that chooses the reserved words to the end of the file.",
+      "begin": "\\b(import)\\s+(language\\s*\\.\\s*portuguese)\\b(?!\\s*\\.)",
+      "beginCaptures": {
+        "1": {
+          "name": "keyword.other.aion"
+        }
+      },
+      "end": "(?!)",
+      "patterns": [
+        {
+          "include": "#comments"
+        },
+        {
+          "include": "#strings-portuguese"
+        },
+        {
+          "include": "#portuguese-words"
+        },
+        {
+          "include": "#code"
+        }
+      ]
+    },
+    "strings-portuguese": {
+      "patterns": [
+        {
+          "include": "#bytes"
+        },
+        {
+          "name": "string.quoted.double.aion",
+          "begin": "\"",
+          "end": "\"|$",
+          "patterns": [
+            {
+              "name": "constant.character.escape.aion",
+              "match": "\\\\(u\\{[0-9a-fA-F]+\\}|[nrt0\\\\\"'{}])"
+            },
+            {
+              "name": "invalid.illegal.escape.aion",
+              "match": "\\\\."
+            },
+            {
+              "name": "meta.embedded.aion",
+              "begin": "\\{",
+              "end": "\\}|(?=$)",
+              "beginCaptures": {
+                "0": {
+                  "name": "punctuation.section.embedded.begin.aion"
+                }
+              },
+              "endCaptures": {
+                "0": {
+                  "name": "punctuation.section.embedded.end.aion"
+                }
+              },
+              "patterns": [
+                {
+                  "include": "#portuguese-words"
+                },
+                {
+                  "include": "#code"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "string.quoted.single.aion",
+          "begin": "'",
+          "end": "'|$",
+          "patterns": [
+            {
+              "name": "constant.character.escape.aion",
+              "match": "\\\\(u\\{[0-9a-fA-F]+\\}|[nrt0\\\\\"'{}])"
+            },
+            {
+              "name": "invalid.illegal.escape.aion",
+              "match": "\\\\."
+            },
+            {
+              "name": "meta.embedded.aion",
+              "begin": "\\{",
+              "end": "\\}|(?=$)",
+              "beginCaptures": {
+                "0": {
+                  "name": "punctuation.section.embedded.begin.aion"
+                }
+              },
+              "endCaptures": {
+                "0": {
+                  "name": "punctuation.section.embedded.end.aion"
+                }
+              },
+              "patterns": [
+                {
+                  "include": "#portuguese-words"
+                },
+                {
+                  "include": "#code"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "spanish-words": {
+      "patterns": [
+        {
+          "match": "(?<![\\p{L}\\p{N}_.])(función|funcion)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)",
+          "captures": {
+            "1": {
+              "name": "storage.type.function.aion"
+            },
+            "2": {
+              "name": "entity.name.function.aion"
+            }
+          }
+        },
+        {
+          "match": "(?<![\\p{L}\\p{N}_.])(enumeración|enumeracion|estructura|interfaz|clase)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)",
+          "captures": {
+            "1": {
+              "name": "storage.type.aion"
+            },
+            "2": {
+              "name": "entity.name.type.aion"
+            }
+          }
+        },
+        {
+          "name": "storage.modifier.aion",
+          "match": "(?<![\\p{L}\\p{N}_.])(abstracta|protegido|externa|privado|público|publico)(?![\\p{L}\\p{N}_])"
+        },
+        {
+          "name": "storage.type.aion",
+          "match": "(?<![\\p{L}\\p{N}_.])(enumeración|enumeracion|estructura|constante|interfaz|variable|función|funcion|clase|sea)(?![\\p{L}\\p{N}_])"
+        },
+        {
+          "name": "keyword.other.aion",
+          "match": "(?<![\\p{L}\\p{N}_.])(importa|espacio|como)(?![\\p{L}\\p{N}_])"
+        },
+        {
+          "name": "keyword.control.aion",
+          "match": "(?<![\\p{L}\\p{N}_.])(finalmente|asíncrona|asincrona|continúa|continua|devuelve|inseguro|mientras|captura|sino si|intenta|espera|aplaza|repite|arroja|rompe|según|segun|lanza|sino|para|pasa|si|en)(?![\\p{L}\\p{N}_])"
+        },
+        {
+          "name": "keyword.operator.logical.aion",
+          "match": "(?<![\\p{L}\\p{N}_.])(no|y|o)(?![\\p{L}\\p{N}_])(?!\\s*:)"
+        },
+        {
+          "name": "constant.language.aion",
+          "match": "(?<![\\p{L}\\p{N}_.])(verdadero|falso|nulo)(?![\\p{L}\\p{N}_])"
+        }
+      ]
+    },
+    "spanish-high": {
+      "comment": "From the import that chooses the reserved words to the end of the file.",
+      "begin": "\\b(import)\\s+(language\\s*\\.\\s*spanish)\\b(?!\\s*\\.)",
+      "beginCaptures": {
+        "1": {
+          "name": "keyword.other.aion"
+        }
+      },
+      "end": "(?!)",
+      "patterns": [
+        {
+          "include": "#high-comments"
+        },
+        {
+          "include": "#strings-spanish"
+        },
+        {
+          "include": "#spanish-words"
+        },
+        {
+          "include": "#code"
+        }
+      ]
+    },
+    "spanish-braces": {
+      "comment": "From the import that chooses the reserved words to the end of the file.",
+      "begin": "\\b(import)\\s+(language\\s*\\.\\s*spanish)\\b(?!\\s*\\.)",
+      "beginCaptures": {
+        "1": {
+          "name": "keyword.other.aion"
+        }
+      },
+      "end": "(?!)",
+      "patterns": [
+        {
+          "include": "#comments"
+        },
+        {
+          "include": "#strings-spanish"
+        },
+        {
+          "include": "#spanish-words"
+        },
+        {
+          "include": "#code"
+        }
+      ]
+    },
+    "strings-spanish": {
+      "patterns": [
+        {
+          "include": "#bytes"
+        },
+        {
+          "name": "string.quoted.double.aion",
+          "begin": "\"",
+          "end": "\"|$",
+          "patterns": [
+            {
+              "name": "constant.character.escape.aion",
+              "match": "\\\\(u\\{[0-9a-fA-F]+\\}|[nrt0\\\\\"'{}])"
+            },
+            {
+              "name": "invalid.illegal.escape.aion",
+              "match": "\\\\."
+            },
+            {
+              "name": "meta.embedded.aion",
+              "begin": "\\{",
+              "end": "\\}|(?=$)",
+              "beginCaptures": {
+                "0": {
+                  "name": "punctuation.section.embedded.begin.aion"
+                }
+              },
+              "endCaptures": {
+                "0": {
+                  "name": "punctuation.section.embedded.end.aion"
+                }
+              },
+              "patterns": [
+                {
+                  "include": "#spanish-words"
+                },
+                {
+                  "include": "#code"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "string.quoted.single.aion",
+          "begin": "'",
+          "end": "'|$",
+          "patterns": [
+            {
+              "name": "constant.character.escape.aion",
+              "match": "\\\\(u\\{[0-9a-fA-F]+\\}|[nrt0\\\\\"'{}])"
+            },
+            {
+              "name": "invalid.illegal.escape.aion",
+              "match": "\\\\."
+            },
+            {
+              "name": "meta.embedded.aion",
+              "begin": "\\{",
+              "end": "\\}|(?=$)",
+              "beginCaptures": {
+                "0": {
+                  "name": "punctuation.section.embedded.begin.aion"
+                }
+              },
+              "endCaptures": {
+                "0": {
+                  "name": "punctuation.section.embedded.end.aion"
+                }
+              },
+              "patterns": [
+                {
+                  "include": "#spanish-words"
+                },
+                {
+                  "include": "#code"
+                }
+              ]
             }
           ]
         }

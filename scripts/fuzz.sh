@@ -23,7 +23,7 @@ for page in pathlib.Path("site/content").glob("*.md"):
         pathlib.Path(sys.argv[1], f"{page.stem}-{number}.aion").write_text(program, encoding="utf-8")
 # Words that it would take long to find.
 words = set(re.findall(r'"([A-Za-z_]+)" =>', pathlib.Path("crates/aion-lexer/src/lib.rs").read_text()))
-words |= {"levelDefine: low\n", "levelDefine: medium\n", "import std.", "..=", "->", "=>", "**", "//="}
+words |= {"levelDefine: low\n", "levelDefine: medium\n", "import std.", "import language.portuguese\n", "import language.spanish\n", "..=", "->", "=>", "**", "//="}
 lines = ['"' + word.replace("\n", "\\x0a") + '"' for word in sorted(words)]
 pathlib.Path(sys.argv[1], "..", "words.dict").write_text("\n".join(lines) + "\n")
 PYTHON

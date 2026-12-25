@@ -4,6 +4,7 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
 fn workdir(test: &str) -> PathBuf {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("complete-{test}"));
@@ -206,7 +207,10 @@ fn offers_modules_and_what_they_share() {
     fs::write(dir.join("shapes/round/circle.aion"), shapes).unwrap();
     fs::write(dir.join("tools.aion"), "public fn one(): return 1\n").unwrap();
     fs::write(dir.join("main.aion"), "").unwrap();
-    assert_eq!(own(&dir, "import |"), ["shapes", "std", "tools"]);
+    assert_eq!(
+        own(&dir, "import |"),
+        ["language", "shapes", "std", "tools"]
+    );
     assert_eq!(
         own(&dir, "import std.|\nprint(1)\n"),
         [
@@ -245,7 +249,10 @@ fn offers_modules_and_what_they_share() {
     );
     fs::create_dir_all(dir.join("deep/b/c")).unwrap();
     fs::write(dir.join("deep/b/c/d.aion"), "").unwrap();
-    assert_eq!(own(&dir, "import d|"), ["deep", "shapes", "std", "tools"]);
+    assert_eq!(
+        own(&dir, "import d|"),
+        ["deep", "language", "shapes", "std", "tools"]
+    );
     // An import that leads nowhere does not hide the others.
     assert_eq!(
         own(&dir, "import missing\nimport tools\ntools.|"),
@@ -366,37 +373,48 @@ fn offers_nothing_where_nothing_is_known() {
 #[test]
 fn survives_every_place_of_the_examples() {
     let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/high");
-    let mut places = 0;
-    for entry in fs::read_dir(&examples).unwrap() {
-        let path = entry.unwrap().path();
-        if path.extension().is_none_or(|end| end != "aion") {
-            continue;
-        }
-        let text = fs::read_to_string(&path).unwrap();
-        for (index, line) in text.lines().enumerate() {
-            // Whole files and files that end here, as when they are written.
-            let until: String = text.split_inclusive('\n').take(index).collect();
-            for column in (1..=line.chars().count() + 1).step_by(5) {
-                let start: String = line.chars().take(column - 1).collect();
-                for text in [text.clone(), format!("{until}{start}")] {
-                    {
-                        let mut open = aion_driver::OpenFiles::default();
-                        open.add(&path, text);
-                        aion_driver::complete(
-                            &path,
-                            &aion_driver::Imports::default(),
-                            &open,
-                            index + 1,
-                            column,
-                        )
-                        .unwrap()
-                    };
-                    places += 1;
+    let entries = fs::read_dir(&examples).unwrap();
+    let paths: Vec<_> = entries.map(|entry| entry.unwrap().path()).collect();
+    let is_program = |path: &&PathBuf| path.extension().is_some_and(|end| end == "aion");
+    let mut lines = Vec::new();
+    for path in paths.iter().filter(is_program) {
+        let text = fs::read_to_string(path).unwrap();
+        let count = text.lines().count();
+        lines.extend((0..count).map(|index| (path, text.clone(), index)));
+    }
+    let next = AtomicUsize::new(0);
+    let places = AtomicUsize::new(0);
+    let workers = std::thread::available_parallelism().map_or(1, |count| count.get().min(8));
+    std::thread::scope(|scope| {
+        for _ in 0..workers {
+            scope.spawn(|| {
+                while let Some((path, text, index)) = lines.get(next.fetch_add(1, Relaxed)) {
+                    places.fetch_add(complete_along(path, text, *index), Relaxed);
                 }
-            }
+            });
+        }
+    });
+    let places = places.into_inner();
+    assert!(places > 100, "{places}");
+}
+
+/// Completes at places of a line, in the whole file and in one that ends there, as when it is
+/// written. Returns how many there were.
+fn complete_along(path: &Path, text: &str, index: usize) -> usize {
+    let line = text.lines().nth(index).unwrap();
+    let until: String = text.split_inclusive('\n').take(index).collect();
+    let mut places = 0;
+    for column in (1..=line.chars().count() + 1).step_by(5) {
+        let start: String = line.chars().take(column - 1).collect();
+        for text in [text.to_string(), format!("{until}{start}")] {
+            let mut open = aion_driver::OpenFiles::default();
+            open.add(path, text);
+            let imports = aion_driver::Imports::default();
+            aion_driver::complete(path, &imports, &open, index + 1, column).unwrap();
+            places += 1;
         }
     }
-    assert!(places > 100, "{places}");
+    places
 }
 
 #[test]
@@ -557,4 +575,19 @@ fn offers_the_parts_of_a_field() {
     assert_eq!(found, ["name: string", "value: int"]);
     has(&format!("{text}x = |\n"), &["type_name"], &["fields"]);
     has(&format!("{text}for f in |\n"), &["fields"], &[]);
+}
+
+#[test]
+fn reserved_words_come_in_the_language_of_the_file() {
+    let dir = workdir("languages");
+    let found = lines_at(&dir, "import language.portuguese\n|\n").join("\n");
+    for word in ["função", "senão se", "enquanto"] {
+        assert!(found.contains(word), "{word}\n{found}");
+    }
+    assert!(!found.contains("while"), "{found}");
+    let found = lines_at(&dir, "import language.|\n").join("\n");
+    assert!(
+        found.contains("portuguese") && found.contains("spanish"),
+        "{found}"
+    );
 }
