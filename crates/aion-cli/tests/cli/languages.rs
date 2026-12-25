@@ -19,18 +19,18 @@ enumeração Forma:
 
 classe Conta:
     privado saldo: int
-    função init(self): self.saldo = 0
-    público função deposite(self, valor: int):
+    fn init(self): self.saldo = 0
+    público fn deposite(self, valor: int):
         se valor <= 0: lance "valor inválido"
         self.saldo += valor
-    função total(self): retorne self.saldo
+    fn total(self): retorne self.saldo
 
-função area(forma: Forma) -> int:
+fn area(forma: Forma) -> int:
     escolha forma:
         Quadrado(lado): retorne lado * lado
         Vazia: retorne 0
 
-funcao nome(n: int):
+fn nome(n: int):
     se n < 0: retorne "negativo"
     senão se n == 0: retorne "zero"
     senao: retorne "positivo"
@@ -77,7 +77,7 @@ estructura Punto:
     x: int
     y: int
 
-función signo(n: int):
+fn signo(n: int):
     si n < 0: devuelve "negativo"
     sino si n == 0: devuelve "cero"
     sino: devuelve "positivo"
@@ -99,9 +99,9 @@ fn other_levels_have_the_words_too() {
     let text = r#"levelDefine: medium
 import language.spanish;
 
-función int doble(o: int) { devuelve o * 2; }
+fn int doble(o: int) { devuelve o * 2; }
 
-función main() {
+fn main() {
     variable y = 1
     mientras y < 10 && verdadero {
         si y == 4 { rompe } sino si y == 1 { println("uno") } sino { println("otro") }
@@ -151,8 +151,8 @@ fn wrong_uses_of_the_import_are_errors() {
 #[test]
 fn the_formatter_adds_accents() {
     let dir = workdir("language_format");
-    let text = "import language.portuguese\nfuncao f(n):\n  se n: retorne \"nao\"\n  senao   se nao n: retorne 1 # senao\n";
-    let nice = "import language.portuguese\nfunção f(n):\n    se n: retorne \"nao\"\n    senão se não n: retorne 1 # senao\n";
+    let text = "import language.portuguese\nfn f(n):\n  se n: retorne \"nao\"\n  senao   se nao n: retorne 1 # senao\n";
+    let nice = "import language.portuguese\nfn f(n):\n    se n: retorne \"nao\"\n    senão se não n: retorne 1 # senao\n";
     let out = aion_with_input(&dir, &["fmt", "--stdin"], text);
     assert_eq!(stdout(&out), nice, "{}", stderr(&out));
     let out = aion_with_input(&dir, &["fmt", "--stdin"], nice);

@@ -1,0 +1,90 @@
+<!-- english: 63090a138c9c -->
+
+# std.memory en el nivel bajo
+
+Toma memoria del sistema y la devuelve. Impórtala con `import std.memory`. Solo el nivel bajo la tiene, pues trabaja con [punteros](pointers.md).
+
+| Función | Da | Necesita `unsafe` |
+| --- | --- | --- |
+| [`memory.alloc::<T>(count)`](std-memory-low.md#alloc) | `*T` | No |
+| [`memory.try_alloc::<T>(count)`](std-memory-low.md#try-alloc) | `*T` | No |
+| [`memory.free(pointer)`](std-memory-low.md#free) | | Sí |
+| [`memory.resize(pointer, count)`](std-memory-low.md#resize) | `*T` | Sí |
+| [`memory.copy(from, to, count)`](std-memory-low.md#copy) | | Sí |
+| [`memory.size_of::<T>()`](std-memory-low.md#size-of) | `i64` | No |
+| [`memory.read_volatile(from)`](std-memory-low.md#volatile) | `T` | Sí |
+| [`memory.write_volatile(to, value)`](std-memory-low.md#volatile) | | Sí |
+
+`T` representa el tipo de los valores, que puede ser un número, `bool`, un puntero, una [view](arrays.md#views), o un array o una struct que solo contenga eso. Las cantidades son de valores, no de bytes.
+
+Las [listas](lists.md) y los textos toman y devuelven su memoria solos. Usa este módulo cuando necesites controlarla.
+
+## alloc
+
+`*T memory.alloc::<T>(count: i64)` da memoria para `count` valores uno al lado del otro, todos cero. Si no hay suficiente, el programa se detiene.
+
+```aion
+```
+
+```output
+```
+
+Escribe el `free` justo después del `alloc`, con [`defer`](pointers.md#defer). Así se ejecuta termine como termine la función.
+
+## try_alloc
+
+`*T memory.try_alloc::<T>(count: i64)` hace lo mismo, pero da `null` cuando no hay suficiente memoria, para que el programa pueda seguir.
+
+```aion
+```
+
+```output
+```
+
+## free
+
+`memory.free(pointer: *T)` devuelve la memoria. Recibe el puntero que dio `alloc`, `try_alloc` o `resize`, y no hace nada con `null`.
+
+Después, la memoria pertenece a otro. Usar el puntero otra vez, o devolverla dos veces, rompe el programa de formas que nada detecta.
+
+## resize
+
+`*T memory.resize(pointer: *T, count: i64)` hace sitio para más o menos valores y conserva los que caben. Los nuevos son cero. Los valores pueden cambiar de lugar, así que usa solo el puntero que da. Con `null` funciona como `alloc`.
+
+```aion
+```
+
+```output
+```
+
+## copy
+
+`memory.copy(from: *T, to: *T, count: i64)` copia valores de un lugar a otro, y los dos se pueden solapar.
+
+```aion
+```
+
+```output
+```
+
+## size_of
+
+`i64 memory.size_of::<T>()` dice cuántos bytes ocupa un valor en la memoria. En una struct incluye el espacio que mantiene alineado cada campo.
+
+```aion
+```
+
+```output
+```
+
+## Acceso volátil
+
+`T memory.read_volatile(from: *T)` y `memory.write_volatile(to: *T, value: T)` leen y escriben un número, `bool` o puntero exactamente una vez y en el orden escrito. El compilador puede omitir otras lecturas y escrituras que parecen inútiles, lo que es incorrecto para los registros de un dispositivo o un valor que cambia una interrupción.
+
+```aion
+```
+
+```output
+```
+
+También funcionan en programas [sin un sistema](kernels.md), igual que `copy` y `size_of`.

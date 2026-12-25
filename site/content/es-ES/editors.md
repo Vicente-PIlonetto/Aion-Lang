@@ -1,0 +1,44 @@
+<!-- english: ea7cb741e5bc -->
+
+# Editores
+
+`aion lsp` cuenta a un editor lo que el compilador sabe de tu código. Puede usarlo cualquier editor que hable el [Language Server Protocol](https://microsoft.github.io/language-server-protocol/).
+
+## Lo que funciona
+
+| Función | Qué hace |
+| --- | --- |
+| Errores | Muestra los errores del compilador mientras escribes, también en archivos que importan lo que cambias |
+| Sugerencias | Enumera los nombres, campos, métodos, tipos y palabras reservadas que caben donde estás |
+| Pasar el ratón | Muestra el tipo de una variable o cómo se declara una función, y el comentario que está justo encima |
+| Ir a la definición | Va al lugar donde se declara un nombre, en cualquier archivo |
+| Buscar referencias | Encuentra un nombre en todo el [proyecto](command-line.md#projects), o en los archivos abiertos fuera de uno |
+| Esquema | Enumera los tipos, funciones, constantes y variables de un archivo |
+| Formato | Escribe el archivo como lo hace [`aion fmt`](command-line.md#format-code) |
+
+Cuenta el texto que hay en el editor, aunque no esté guardado.
+
+Hay límites:
+
+- La biblioteca estándar está dentro del compilador, así que pasar el ratón explica sus nombres, pero no hay un archivo al que ir.
+- Una función con parámetros sin tipo solo se entiende por sus llamadas. Si nada la llama, se sabe menos de lo que contiene.
+- Todavía no se puede cambiar el nombre de algo.
+
+## VS Code
+
+La extensión también colorea el código, añade un botón que ejecuta el archivo abierto y puede [detenerse en una línea](debugging.md#vs-code). [Instálala](install.md#set-up-vs-code) desde el repositorio.
+
+Busca el compilador en `PATH` y en `~/.aion/bin`. Después de un `aion update`, recarga la ventana para usar la versión nueva.
+
+## Neovim
+
+Con Neovim 0.11 o más reciente, añade esto a `init.lua`:
+
+```lua
+```
+
+## Otros editores
+
+Configura el editor para que inicie `aion lsp` con los archivos que terminan en `.aion`. Habla por la entrada y la salida estándar, y no necesita opciones.
+
+Se ha probado con VS Code y Neovim. Si no funciona en el tuyo, [abre una issue](https://github.com/Vicente-PIlonetto/Aion-Lang/issues).

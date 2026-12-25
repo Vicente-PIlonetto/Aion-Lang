@@ -7,6 +7,7 @@ const path = require("path");
 const { test } = require("node:test");
 const { pathToFileURL } = require("url");
 const { findCompiler, connect, levelOf } = require("../compiler");
+const { MESSAGES, languageFor, message } = require("../messages");
 
 const EXE = process.platform === "win32" ? "aion.exe" : "aion";
 const BUILT = path.join(__dirname, "../../../target/debug", EXE);
@@ -127,4 +128,25 @@ test("finds the level after any comments, in little time", () => {
     levelOf(`${text.repeat(5000)}x`);
   }
   assert.ok(Date.now() - start < 2000);
+});
+
+test("speaks the language of the settings, or else of the editor", () => {
+  assert.strictEqual(languageFor("auto", "pt-br"), "pt-BR");
+  assert.strictEqual(languageFor("auto", "es"), "es-ES");
+  assert.strictEqual(languageFor("auto", "de"), "en");
+  assert.strictEqual(languageFor("en", "pt-br"), "en");
+  assert.strictEqual(languageFor("pt-BR", "en"), "pt-BR");
+  assert.match(message("pt-BR", "wrongPath", "/a$&b"), /em "\/a\$&b"/);
+  const names = Object.keys(MESSAGES.en);
+  for (const messages of Object.values(MESSAGES)) {
+    assert.deepStrictEqual(Object.keys(messages), names);
+  }
+});
+
+test("each text of package.json exists in each language", () => {
+  const wanted = fs.readFileSync(path.join(__dirname, "../package.json"), "utf8").match(/(?<="%)[\w.]+(?=%")/g);
+  for (const file of ["package.nls.json", "package.nls.pt-br.json", "package.nls.es.json"]) {
+    const texts = JSON.parse(fs.readFileSync(path.join(__dirname, "..", file), "utf8"));
+    assert.deepStrictEqual(Object.keys(texts).sort(), [...new Set(wanted)].sort(), file);
+  }
 });

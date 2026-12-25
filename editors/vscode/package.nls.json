@@ -1,0 +1,7 @@
+{
+  "description": "Colors, errors, suggestions, types and definitions for AION code, from its own compiler.",
+  "run": "Run File",
+  "path": "Full path of the aion compiler. If empty, it is looked for in PATH and in ~/.aion/bin.",
+  "language": "The language of the messages of this extension. Those of the compiler are in English.",
+  "language.auto": "The one of VS Code"
+}

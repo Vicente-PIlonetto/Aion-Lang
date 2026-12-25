@@ -1,3 +1,8 @@
+// What this file says, in the language of the page. In English there is no list.
+
+const words = JSON.parse(document.getElementById("words")?.textContent ?? "{}");
+const t = (text) => words[text] ?? text;
+
 // Theme
 
 const root = document.documentElement;
@@ -44,6 +49,27 @@ document.querySelector(".theme").addEventListener("focusout", (event) => {
   if (event.relatedTarget && !event.relatedTarget.closest(".theme")) openThemes(false);
 });
 showTheme();
+
+// Languages. The same place of the page is open in the other one.
+
+const closeLanguages = () => document.querySelector(".languages").removeAttribute("open");
+document.addEventListener("click", (event) => {
+  const list = event.target.closest(".languages");
+  if (!list) return closeLanguages();
+  const link = event.target.closest("a");
+  if (link) link.hash = location.hash;
+});
+document.querySelector(".top nav").addEventListener("keydown", (event) => {
+  const list = event.target.closest(".languages[open]");
+  if (event.key !== "Escape" || !list) return;
+  closeLanguages();
+  list.querySelector("summary").focus();
+});
+document.querySelector(".top nav").addEventListener("focusout", (event) => {
+  if (event.target.closest(".languages") && event.relatedTarget && !event.relatedTarget.closest(".languages")) {
+    closeLanguages();
+  }
+});
 
 // The light version, which theme.js chooses before the page is drawn
 
@@ -103,9 +129,40 @@ function showCurrent() {
   }
 }
 
+// The reserved words of the examples, in English or in the language of the page. One choice
+// is for all of them.
+
+function showWords() {
+  // A browser can still have the theme.js of an older visit.
+  root.dataset.words ??= "english";
+  for (const button of document.querySelectorAll(".words button")) {
+    button.setAttribute("aria-pressed", button.dataset.words === root.dataset.words);
+  }
+}
+
+document.addEventListener("click", (event) => {
+  const button = event.target.closest(".words button");
+  if (!button) return;
+  const top = button.getBoundingClientRect().top;
+  root.dataset.words = button.dataset.words;
+  try {
+    localStorage.setItem("words", button.dataset.words);
+  } catch {
+    // The choice lasts for this visit only.
+  }
+  showWords();
+  // The examples above can have other heights now, and this one should stay in its place.
+  scrollBy({ top: button.getBoundingClientRect().top - top, behavior: "instant" });
+});
+
+/** The text of a block, in the version that is shown. */
+const textOf = (block) =>
+  (block.querySelector(root.dataset.words === "own" ? ".in-own" : ".in-english") ?? block).textContent;
+
 /** Prepares the content of a page, which changes without the header. */
 function start() {
   fit();
+  showWords();
 
   // Copy buttons
 
@@ -113,15 +170,15 @@ function start() {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "copy vytra-btn";
-    button.textContent = "Copy";
+    button.textContent = t("Copy");
     button.addEventListener("click", async () => {
       try {
-        await navigator.clipboard.writeText(block.querySelector("pre").textContent);
-        button.textContent = "Copied";
+        await navigator.clipboard.writeText(textOf(block.querySelector("pre")));
+        button.textContent = t("Copied");
       } catch {
-        button.textContent = "Select the text to copy it";
+        button.textContent = t("Select the text to copy it");
       }
-      setTimeout(() => { button.textContent = "Copy"; }, 2000);
+      setTimeout(() => { button.textContent = t("Copy"); }, 2000);
     });
     block.append(button);
   }
@@ -157,14 +214,14 @@ function start() {
         heading.classList.toggle("done", isDone);
         if (button) {
           button.setAttribute("aria-pressed", isDone);
-          button.textContent = isDone ? "Done" : "Mark as done";
+          button.textContent = isDone ? t("Done") : t("Mark as done");
         }
       }
       const bar = progress.lastChild;
       bar.max = activities.size;
       bar.value = count;
-      bar.setAttribute("aria-label", "Activities done");
-      progress.firstChild.textContent = `${count} of ${activities.size} done`;
+      bar.setAttribute("aria-label", t("Activities done"));
+      progress.firstChild.textContent = t("{count} of {all} done").replace("{count}", count).replace("{all}", activities.size);
     };
     const mark = (id, isDone) => {
       if (isDone) done.add(id);
@@ -189,11 +246,11 @@ function start() {
           event.preventDefault();
           const typed = clean(part.querySelector("textarea").value);
           if (!typed) {
-            status.textContent = "Write what you think it prints.";
+            status.textContent = t("Write what you think it prints.");
             return;
           }
-          const isRight = typed === clean(answer.querySelector("pre").textContent);
-          status.textContent = isRight ? "Right!" : "Not quite. Follow the program line by line and try again.";
+          const isRight = typed === clean(textOf(answer.querySelector("pre")));
+          status.textContent = isRight ? t("Right!") : t("Not quite. Follow the program line by line and try again.");
           if (isRight) {
             answer.open = true;
             mark(id, true);
@@ -234,13 +291,16 @@ async function load() {
   }
 }
 
+/** Text without accents or capitals, as people search. */
+const fold = (text) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
 function find(all, query) {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const wanted = fold(query).split(/\s+/).filter(Boolean);
   const score = (entry) => {
-    const title = entry.title.toLowerCase();
-    const text = entry.text.toLowerCase();
+    const title = fold(entry.title);
+    const text = fold(entry.text);
     let total = 0;
-    for (const word of words) {
+    for (const word of wanted) {
       if (title.startsWith(word)) total += 20;
       else if (title.includes(word)) total += 10;
       else if (text.includes(word)) total += 1;
@@ -299,8 +359,8 @@ async function search() {
     item.append(link);
     return item;
   }));
-  if (!all) results.append(message("The search could not be loaded. Check your connection."));
-  else if (!found.length) results.append(message(`Nothing matches "${query}". Try a single word.`));
+  if (!all) results.append(message(t("The search could not be loaded. Check your connection.")));
+  else if (!found.length) results.append(message(t("Nothing matches \"{query}\". Try a single word.").replace("{query}", () => query)));
   results.hidden = false;
   input.setAttribute("aria-expanded", "true");
 }
@@ -425,6 +485,7 @@ async function go(url, { y, isBack = false } = {}) {
   document.body.dataset.level = next.body.dataset.level;
   const tabs = next.querySelectorAll(".top nav > a");
   header.querySelectorAll("nav > a").forEach((tab, index) => tab.replaceWith(tabs[index]));
+  header.querySelector(".languages").replaceWith(next.querySelector(".languages"));
   header.nextElementSibling.replaceWith(next.querySelector(".top").nextElementSibling);
   start();
 

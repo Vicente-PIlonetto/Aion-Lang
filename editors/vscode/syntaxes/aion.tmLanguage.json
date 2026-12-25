@@ -263,17 +263,6 @@
     "portuguese-words": {
       "patterns": [
         {
-          "match": "(?<![\\p{L}\\p{N}_.])(função|funcao)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)",
-          "captures": {
-            "1": {
-              "name": "storage.type.function.aion"
-            },
-            "2": {
-              "name": "entity.name.function.aion"
-            }
-          }
-        },
-        {
           "match": "(?<![\\p{L}\\p{N}_.])(enumeração|enumeracao|interface|estrutura|classe)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)",
           "captures": {
             "1": {
@@ -290,7 +279,7 @@
         },
         {
           "name": "storage.type.aion",
-          "match": "(?<![\\p{L}\\p{N}_.])(enumeração|enumeracao|constante|interface|estrutura|variável|variavel|classe|função|funcao|seja)(?![\\p{L}\\p{N}_])"
+          "match": "(?<![\\p{L}\\p{N}_.])(enumeração|enumeracao|constante|interface|estrutura|variável|variavel|classe|seja)(?![\\p{L}\\p{N}_])"
         },
         {
           "name": "keyword.other.aion",
@@ -444,17 +433,6 @@
     "spanish-words": {
       "patterns": [
         {
-          "match": "(?<![\\p{L}\\p{N}_.])(función|funcion)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)",
-          "captures": {
-            "1": {
-              "name": "storage.type.function.aion"
-            },
-            "2": {
-              "name": "entity.name.function.aion"
-            }
-          }
-        },
-        {
           "match": "(?<![\\p{L}\\p{N}_.])(enumeración|enumeracion|estructura|interfaz|clase)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)",
           "captures": {
             "1": {
@@ -471,7 +449,7 @@
         },
         {
           "name": "storage.type.aion",
-          "match": "(?<![\\p{L}\\p{N}_.])(enumeración|enumeracion|estructura|constante|interfaz|variable|función|funcion|clase|sea)(?![\\p{L}\\p{N}_])"
+          "match": "(?<![\\p{L}\\p{N}_.])(enumeración|enumeracion|estructura|constante|interfaz|variable|clase|sea)(?![\\p{L}\\p{N}_])"
         },
         {
           "name": "keyword.other.aion",

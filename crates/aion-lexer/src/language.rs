@@ -11,7 +11,7 @@ pub enum Language {
     Spanish,
 }
 
-/// Each reserved word in English, Portuguese and Spanish.
+/// Each reserved word in English, Portuguese and Spanish. `fn` is an abbreviation that all share.
 const WORDS: &[[&str; 3]] = &[
     ["abstract", "abstrata", "abstracta"],
     ["and", "e", "y"],
@@ -31,7 +31,7 @@ const WORDS: &[[&str; 3]] = &[
     ["extern", "externa", "externa"],
     ["false", "falso", "falso"],
     ["finally", "finalmente", "finalmente"],
-    ["fn", "função", "función"],
+    ["fn", "fn", "fn"],
     ["for", "para", "para"],
     ["if", "se", "si"],
     ["import", "importe", "importa"],

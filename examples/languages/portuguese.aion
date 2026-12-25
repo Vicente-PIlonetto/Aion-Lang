@@ -5,9 +5,9 @@ estrutura Aluno:
     nome: string
     notas: list[float]
 
-    função média(self): retorne sum(self.notas) / len(self.notas)
+    fn média(self): retorne sum(self.notas) / len(self.notas)
 
-função situação(aluno: Aluno):
+fn situação(aluno: Aluno):
     se aluno.média() >= 7: retorne "aprovado"
     senão se aluno.média() >= 5: retorne "em recuperação"
     senão: retorne "reprovado"

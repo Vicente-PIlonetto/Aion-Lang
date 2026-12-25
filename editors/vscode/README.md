@@ -17,6 +17,9 @@ The extension needs the `aion` compiler, which has its own
 [installer](https://vicente-pilonetto.github.io/Aion-Lang/install.html). It looks for it in
 `PATH` and in `~/.aion/bin`. To use another one, set `aion.path` to its full path.
 
+The extension speaks English, Portuguese and Spanish. It follows VS Code, unless you choose a
+language in `aion.language`. The messages of the compiler are in English.
+
 ## Install
 
 The extension is not in the Marketplace yet. From a copy of the repository, with Python 3:

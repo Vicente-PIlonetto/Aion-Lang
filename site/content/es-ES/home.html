@@ -1,0 +1,48 @@
+<!-- english: a487ad7f183f -->
+
+<main id="main">
+  <section class="intro">
+    <div>
+    <h1>Un lenguaje. Todos los niveles.</h1>
+    <p>AION es un lenguaje compilado pensado para llegar desde las aplicaciones hasta los kernels. Comprueba tus tipos, se detiene cuando un número se desborda en vez de adivinar y genera ejecutables nativos.</p>
+    <p class="actions"><a class="vytra-btn vytra-btn--primary" href="install.html">Instalar AION</a> <a class="vytra-btn" href="first-program-high.html">Escribir el primer programa</a></p>
+    <p class="status">Versión 0.9.0, al inicio de su desarrollo. El lenguaje todavía cambia, y la <a href="roadmap.html">hoja de ruta</a> muestra lo que falta.</p>
+    </div>
+    <figure>
+      <img src="{{base}}images/aion-mosaic.jpg" width="1200" height="722" alt="Mosaico romano del dios Aion de pie dentro de un anillo dorado con los signos del zodiaco">
+      <figcaption>Aion, el dios griego del tiempo sin fin, en un mosaico romano de Sentino. <a href="name.html">Por qué el lenguaje lleva su nombre</a></figcaption>
+    </figure>
+  </section>
+  <section class="descent" aria-label="Una función en tres niveles">
+    <figure class="vytra-surface">
+      <figcaption><strong>Tú escribes esto</strong> AION</figcaption>
+      <pre tabindex="0"><code>{{aion}}</code></pre>
+    </figure>
+    <figure class="vytra-surface">
+      <figcaption><strong>El compilador lo comprueba y lo traduce</strong> LLVM IR, con las comprobaciones de desbordamiento y de pila a la vista</figcaption>
+      <pre tabindex="0"><code>{{llvm}}</code></pre>
+    </figure>
+    <figure class="vytra-surface">
+      <figcaption><strong>El procesador ejecuta esto</strong> Ensamblador, antes de cualquier optimización</figcaption>
+      <pre tabindex="0"><code>{{asm}}</code></pre>
+    </figure>
+  </section>
+  <section class="facts">
+    <div class="vytra-surface vytra-card">
+      <h2 class="vytra-card__title">Los errores se detienen y dicen dónde</h2>
+      <p class="vytra-card__body">El desbordamiento, la división por cero, la recursión sin fin y las conversiones que no caben terminan el programa e indican la línea. Mira <a href="errors-high.html">Errores y pánicos</a>.</p>
+    </div>
+    <div class="vytra-surface vytra-card">
+      <h2 class="vytra-card__title">Copias sin sorpresas</h2>
+      <p class="vytra-card__body">Asignar una struct o una <a href="lists-high.html">lista</a> la copia, así que nada cambia sin que lo sepas. La memoria se comparte y se libera por ti, sin recolector de basura. Mira <a href="structs-high.html">Structs</a>.</p>
+    </div>
+    <div class="vytra-surface vytra-card">
+      <h2 class="vytra-card__title">Tres formas de escribirlo</h2>
+      <p class="vytra-card__body">Escribe como en Python, con llaves o cerca de Rust y C, con el tamaño de cada número a la vista. Los archivos de cada tipo funcionan juntos en un programa. Mira <a href="levels.html">Niveles</a>.</p>
+    </div>
+    <div class="vytra-surface vytra-card">
+      <h2 class="vytra-card__title">Documentación probada</h2>
+      <p class="vytra-card__body">Cada ejemplo de AION de estas páginas se compila y se ejecuta cada vez que se construye el sitio, y su salida se compara con lo que lees aquí.</p>
+    </div>
+  </section>
+</main>

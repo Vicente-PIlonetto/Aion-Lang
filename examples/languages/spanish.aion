@@ -1,7 +1,7 @@
 # Las palabras reservadas de este archivo están en español.
 import language.spanish
 
-función es_primo(n: int):
+fn es_primo(n: int):
     si n < 2: devuelve falso
     divisor = 2
     mientras divisor * divisor <= n:

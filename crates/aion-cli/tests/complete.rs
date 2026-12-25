@@ -581,7 +581,7 @@ fn offers_the_parts_of_a_field() {
 fn reserved_words_come_in_the_language_of_the_file() {
     let dir = workdir("languages");
     let found = lines_at(&dir, "import language.portuguese\n|\n").join("\n");
-    for word in ["função", "senão se", "enquanto"] {
+    for word in ["fn", "senão se", "enquanto"] {
         assert!(found.contains(word), "{word}\n{found}");
     }
     assert!(!found.contains("while"), "{found}");

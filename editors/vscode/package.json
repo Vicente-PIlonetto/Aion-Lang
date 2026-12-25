@@ -1,7 +1,7 @@
 {
   "name": "aion-lang",
   "displayName": "AION",
-  "description": "Colors, errors, suggestions, types and definitions for AION code, from its own compiler.",
+  "description": "%description%",
   "version": "0.9.0",
   "publisher": "aion-lang",
   "icon": "icons/aion.png",
@@ -27,7 +27,7 @@
       { "language": "aion", "scopeName": "source.aion", "path": "./syntaxes/aion.tmLanguage.json" }
     ],
     "commands": [
-      { "command": "aion.run", "title": "Run File", "category": "AION", "icon": "$(play)" }
+      { "command": "aion.run", "title": "%run%", "category": "AION", "icon": "$(play)" }
     ],
     "menus": {
       "editor/title/run": [
@@ -43,7 +43,14 @@
           "type": "string",
           "default": "",
           "scope": "machine",
-          "description": "Full path of the aion compiler. If empty, it is looked for in PATH and in ~/.aion/bin."
+          "description": "%path%"
+        },
+        "aion.language": {
+          "type": "string",
+          "enum": ["auto", "en", "pt-BR", "es-ES"],
+          "enumItemLabels": ["%language.auto%", "English", "Português", "Español"],
+          "default": "auto",
+          "description": "%language%"
         }
       }
     }

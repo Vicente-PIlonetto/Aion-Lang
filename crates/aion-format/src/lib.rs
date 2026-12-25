@@ -41,7 +41,7 @@ pub fn format(text: &str) -> Option<String> {
     says_the_same(text, &out).then_some(out)
 }
 
-/// Writes the reserved words of other languages as usual, such as `função` for `funcao`.
+/// Writes the reserved words of other languages as usual, such as `senão` for `senao`.
 fn with_accents(text: &str, lexed: LexOutput) -> Option<(String, LexOutput)> {
     let Some(language) = lexed.language else {
         return Some((text.to_string(), lexed));
