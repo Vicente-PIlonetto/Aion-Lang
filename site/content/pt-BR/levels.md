@@ -1,4 +1,4 @@
-<!-- english: c3e396c7af6e -->
+<!-- english: 400eec71505d -->
 
 # Níveis
 
@@ -127,7 +127,7 @@ As palavras em inglês continuam funcionando ali. Os acentos podem ser omitidos,
 | `extern` | `externa` | `externa` |
 | `false` | `falso` | `falso` |
 | `finally` | `finalmente` | `finalmente` |
-| `fn` | `função` | `función` |
+| `fn` | `fn` | `fn` |
 | `for` | `para` | `para` |
 | `if` | `se` | `si` |
 | `import` | `importe` | `importa` |

@@ -294,10 +294,59 @@ button { font: inherit; cursor: pointer; }
 .typed pre { padding: .85rem 1.15rem; }
 
 .file {
-  padding: .4rem 1.15rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .4rem 1rem;
+  min-height: 2.35rem;
+  padding: .3rem 1.15rem;
   border-bottom: 1px solid var(--vytra-border);
   color: var(--vytra-muted);
   font-size: .8125rem;
+}
+
+/* The reserved words of an example, in English or in the language of the page. */
+.words {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin-left: -.5rem;
+  padding: 2px;
+  border: 1px solid var(--vytra-border);
+  border-radius: var(--vytra-radius-md);
+}
+
+.words::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 2px 50% 2px 2px;
+  background: var(--vytra-accent);
+  border-radius: var(--vytra-radius-sm);
+  transition: transform .24s cubic-bezier(.2, .7, .3, 1);
+}
+
+[data-words="own"] .words::before { transform: translateX(100%); }
+
+.words button {
+  padding: .1rem .6rem;
+  background: none;
+  border: 0;
+  color: var(--vytra-muted);
+  font-family: Inter, system-ui, sans-serif;
+  font-size: .8125rem;
+}
+
+.words button:hover { color: var(--vytra-text); }
+
+.words button[aria-pressed="true"] { color: var(--vytra-on-accent); }
+
+/* Without scripts there is only one version. */
+:root:not([data-words]) .words, :root:not([data-words="own"]) .in-own, [data-words="own"] .in-english { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .words::before { transition: none; }
 }
 
 .copy {

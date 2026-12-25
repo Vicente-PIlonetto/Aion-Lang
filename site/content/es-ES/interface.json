@@ -65,5 +65,6 @@
   "Right!": "¡Correcto!",
   "Not quite. Follow the program line by line and try again.": "Todavía no. Sigue el programa línea por línea e inténtalo de nuevo.",
   "The search could not be loaded. Check your connection.": "No se pudo cargar la búsqueda. Comprueba tu conexión.",
-  "Nothing matches \"{query}\". Try a single word.": "Nada coincide con \"{query}\". Prueba con una sola palabra."
+  "Nothing matches \"{query}\". Try a single word.": "Nada coincide con \"{query}\". Prueba con una sola palabra.",
+  "Reserved words of the examples": "Palabras reservadas de los ejemplos"
 }

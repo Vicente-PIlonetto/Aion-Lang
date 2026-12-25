@@ -129,9 +129,40 @@ function showCurrent() {
   }
 }
 
+// The reserved words of the examples, in English or in the language of the page. One choice
+// is for all of them.
+
+function showWords() {
+  // A browser can still have the theme.js of an older visit.
+  root.dataset.words ??= "english";
+  for (const button of document.querySelectorAll(".words button")) {
+    button.setAttribute("aria-pressed", button.dataset.words === root.dataset.words);
+  }
+}
+
+document.addEventListener("click", (event) => {
+  const button = event.target.closest(".words button");
+  if (!button) return;
+  const top = button.getBoundingClientRect().top;
+  root.dataset.words = button.dataset.words;
+  try {
+    localStorage.setItem("words", button.dataset.words);
+  } catch {
+    // The choice lasts for this visit only.
+  }
+  showWords();
+  // The examples above can have other heights now, and this one should stay in its place.
+  scrollBy({ top: button.getBoundingClientRect().top - top, behavior: "instant" });
+});
+
+/** The text of a block, in the version that is shown. */
+const textOf = (block) =>
+  (block.querySelector(root.dataset.words === "own" ? ".in-own" : ".in-english") ?? block).textContent;
+
 /** Prepares the content of a page, which changes without the header. */
 function start() {
   fit();
+  showWords();
 
   // Copy buttons
 
@@ -142,7 +173,7 @@ function start() {
     button.textContent = t("Copy");
     button.addEventListener("click", async () => {
       try {
-        await navigator.clipboard.writeText(block.querySelector("pre").textContent);
+        await navigator.clipboard.writeText(textOf(block.querySelector("pre")));
         button.textContent = t("Copied");
       } catch {
         button.textContent = t("Select the text to copy it");
@@ -218,7 +249,7 @@ function start() {
             status.textContent = t("Write what you think it prints.");
             return;
           }
-          const isRight = typed === clean(answer.querySelector("pre").textContent);
+          const isRight = typed === clean(textOf(answer.querySelector("pre")));
           status.textContent = isRight ? t("Right!") : t("Not quite. Follow the program line by line and try again.");
           if (isRight) {
             answer.open = true;

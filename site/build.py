@@ -27,10 +27,15 @@ says which levels the text after it is for, and `<!-- all -->` ends that.
 A translation is in a folder of `site/content` with the same name, such as
 `pt-BR/lists.md`. It starts with `<!-- english: ... -->`, which says what text in English
 it was made from, and has the same headings, markers and blocks in the same order. An empty
-block is the same as in English. Pages without a translation are shown in English, with a
+block is the same as in English, and one with only lines such as `~ "Hello" => "Olá"` changes
+that in it. `--bless` writes its output. Pages without a translation are shown in English, with a
 note, and the build lists the translations that are behind. After you update one:
 
     python3 site/build.py --updated site/content/pt-BR/lists.md
+
+In the other languages, a switch shows each example with the reserved words of that language.
+That version is made here, compiled and run too. If it does not work, such as when a variable
+has the name of a word of that language, the example has no switch and the build lists it.
 """
 
 import hashlib
@@ -147,7 +152,14 @@ def fill(text, original):
 
     def filled(block):
         info, code = next(blocks)
-        return f"```{info}\n{block[2] or code}```"
+        if block[2] and not block[2].startswith("~ "):
+            return block[0]
+        for line in block[2].splitlines():
+            old, arrow, new = line.removeprefix("~ ").partition(" => ")
+            if not arrow or old not in code:
+                raise Failure(f"`{line}` changes nothing in:\n{code}")
+            code = code.replace(old, new)
+        return f"```{info}\n{code}```"
 
     return FENCE.sub(filled, text)
 
@@ -225,14 +237,70 @@ def text_for(level, text):
 FENCE = re.compile(r"^```([^\n]*)\n(.*?)^```$", re.M | re.S)
 
 
-def check_examples(path, bless):
+# What `import language.` calls each language, and its column in the table of the compiler.
+WORDS = {"pt-BR": ("portuguese", 1), "es-ES": ("spanish", 2)}
+# The examples with the words of each language, and what they print, by the example in English.
+OWN_CODE, OWN_OUTPUT, WITHOUT_OWN = {}, {}, set()
+
+
+def in_own_words(code, language):
+    """An example with the reserved words of a language, or `None` if it has none to change."""
+    name, column = WORDS[language]
+    words = {row[0]: row[column] for row in TRANSLATED}
+    # After a dot it is a name, but not after the two of a range.
+    word = rf"(?:(?<![.\w])|(?<=\.\.))(?:{'|'.join(words)})\b"
+    start = "#" if not re.search(r"levelDefine: *(medium|low)", code) else "//"
+    token = re.compile(rf'(?P<comment>{start}[^\n]*|/\*.*?\*/)|(?P<string>"(?:\\.|\{{[^{{}}\n]*\}}|[^"\\\n])*")'
+                       rf"|(?P<word>{word})", re.S)
+    count = 0
+
+    def change(match):
+        nonlocal count
+        if match["comment"]:
+            return match[0]
+        if match["string"]:
+            # Between braces there is code.
+            return re.sub(r"\{[^{}\n]*\}", lambda part: re.sub(word, lambda m: words[m[0]], part[0]), match[0])
+        if match[0] in ("and", "or", "not") and re.match(" *:", code[match.end():]):
+            return match[0]
+        count += 1
+        return words[match[0]]
+
+    changed = token.sub(change, code)
+    if not count or re.search(r"^import +language\b", code, re.M):
+        return None
+    head, rest = re.match(r"((?:levelDefine[^\n]*\n+)?)(.*)", changed, re.S).groups()
+    gap = "" if rest.startswith(words["import"] + " ") else "\n"
+    return f"{head}import language.{name}\n{gap}{rest}"
+
+
+def run_in_own_words(files, kind, typed, arguments, printed, language, where):
+    changed = [(name, name.endswith(".aion") and in_own_words(code, language)) for name, code in files]
+    if not any(code for _, code in changed):
+        return
+    changed = [(name, new or old) for (name, new), (_, old) in zip(changed, files)]
+    try:
+        output = run_example(tuple(changed), kind, typed, arguments)
+    except Failure as failure:
+        WITHOUT_OWN.add((language, where, str(failure)))
+        return
+    if kind in ("", "predict", "solution") and output != printed:
+        WITHOUT_OWN.add((language, where, f"it prints something else:\n{output}"))
+        return
+    for (_, old), (_, new) in zip(files, changed):
+        if new != old:
+            OWN_CODE[language, old.rstrip("\n")] = new.rstrip("\n")
+    if output != printed:
+        OWN_OUTPUT[language, files[-1][1].rstrip("\n"), printed] = output
+
+
+def check_examples(path, bless, language="en"):
     """Runs the examples of a page and compares them with their output blocks."""
     text = path.read_text(encoding="utf-8")
-    if path.parent != CONTENT:
-        found = translation(path)
-        if found is None:
-            return
-        text = found[0]
+    if language != "en":
+        found = translation(CONTENT / language / path.name)
+        if found:
+            path, text = CONTENT / language / path.name, found[0]
     blocks = list(FENCE.finditer(text))
     changes = {}
     files = []
@@ -283,6 +351,9 @@ def check_examples(path, bless):
             printed = run_example(tuple(files), kind, typed, tuple(arguments))
         except Failure as failure:
             raise Failure(f"{path.name}: {failure}\n---\n{code}") from None
+        if language != "en":
+            run_in_own_words(files, "" if "=" in kind else kind, typed, tuple(arguments),
+                             printed, language, f"{path.relative_to(ROOT)}: {code.strip().splitlines()[-1]}")
         files = []
         has_output = following is not None and following[1] == "output"
         if not has_output:
@@ -361,35 +432,52 @@ def highlight(code, language):
     return "".join(out) + html.escape(code[end:])
 
 
-def code_block(info, code):
+def both(code, own, show):
+    """Something in English and in the words of the language of the page, of which one is seen."""
+    if own is None:
+        return show(code)
+    return f'<span class="in-english">{show(code)}</span><span class="in-own">{show(own)}</span>'
+
+
+def words_switch():
+    names = [("english", "English"), ("own", LANGUAGES[LANGUAGE[-1]])]
+    buttons = "".join(f'<button type="button" data-words="{key}">{name}</button>' for key, name in names)
+    return f'<div class="words" role="group" aria-label="{t("Reserved words of the examples")}">{buttons}</div>'
+
+
+def code_block(info, code, before=""):
+    """A block of code. `before` is the code before it, which an output comes from."""
     words = info.split()
     language = words[0] if words else ""
     code = code.rstrip("\n")
     kind = words[1] if len(words) > 1 else ""
     if language == "output":
-        return f'<pre class="output" tabindex="0" aria-label="{t("Output")}">{html.escape(code)}</pre>'
+        return (f'<pre class="output" tabindex="0" aria-label="{t("Output")}">'
+                f"{both(code, OWN_OUTPUT.get((LANGUAGE[-1], before, code)), html.escape)}</pre>")
     if language == "arguments":
         return (f'<div class="typed"><div class="file">{t("Started with")}</div>'
                 f'<pre tabindex="0">{html.escape(code)}</pre></div>')
     if language == "input":
         return (f'<div class="typed"><div class="file">{t("Typed")}</div>'
                 f'<pre tabindex="0">{html.escape(code)}</pre></div>')
-    name = f'<div class="file">{html.escape(kind[5:])}</div>' if kind.startswith("file=") else ""
+    name = html.escape(kind[5:]) if kind.startswith("file=") else ""
     if kind.startswith("from="):
         path = kind.removeprefix("from=")
         code = (ROOT / path).read_text(encoding="utf-8").rstrip("\n")
-        name = f'<div class="file"><a href="{REPOSITORY}/blob/main/{path}">{html.escape(path)}</a></div>'
+        name = f'<a href="{REPOSITORY}/blob/main/{path}">{html.escape(path)}</a>'
     if language == "hint":
         return f'<details class="hint"><summary>{t("Hint")}</summary><p>{inline(code)}</p></details>'
-    return (f'<div class="code vytra-surface">{name}<pre tabindex="0"><code>{highlight(code, language)}'
-            "</code></pre></div>")
+    own = OWN_CODE.get((LANGUAGE[-1], code)) if language == "aion" else None
+    bar = name + (words_switch() if own else "")
+    return (f'<div class="code vytra-surface">{bar and f'<div class="file">{bar}</div>'}<pre tabindex="0"><code>'
+            f"{both(code, own, lambda text: highlight(text, language))}</code></pre></div>")
 
 
 def activity(kind, program, following):
     """An exercise: what it prints and a solution, or a program and a question about it."""
     given = "".join(code_block(info, code) for info, code in following if info != "output")
     output = next((code for info, code in following if info == "output"), "").rstrip("\n")
-    shown = code_block("output", output)
+    shown = code_block("output", output, program.rstrip("\n"))
     if kind == "solution":
         return (f'{given}<p class="wanted">{t("It should print:")}</p>{shown}<details class="solution">'
                 f'<summary>{t("Show a solution")}</summary>{code_block("aion", program)}</details>')
@@ -489,6 +577,7 @@ def markdown(text, headings):
     """Converts a document. Adds (level, id, title) to `headings`."""
     lines = text.split("\n")
     out = []
+    before = ""
     i = 0
     while i < len(lines):
         line = lines[i]
@@ -500,7 +589,11 @@ def markdown(text, headings):
             i = end + 1
             kind = info.removeprefix("aion ")
             if kind not in ("predict", "solution"):
-                out.append(code_block(info, code))
+                out.append(code_block(info, code, before))
+                if info.startswith("aion from="):
+                    before = (ROOT / info.removeprefix("aion from=")).read_text(encoding="utf-8").rstrip("\n")
+                elif info not in ("output", "input", "arguments"):
+                    before = code.rstrip("\n")
                 continue
             following = []
             while i + 1 < len(lines) and lines[i + 1] in ("```input", "```output"):
@@ -946,7 +1039,8 @@ def main():
     with ThreadPoolExecutor() as pool:
         list(pool.map(lambda path: check_examples(path, bless), sorted(CONTENT.glob("*.md"))))
         # After those in English, whose programs most of these share.
-        list(pool.map(lambda path: check_examples(path, bless), sorted(CONTENT.glob("*/*.md"))))
+        others = [(path, language) for language in WORDS for path in sorted(CONTENT.glob("*.md"))]
+        list(pool.map(lambda other: check_examples(other[0], bless, other[1]), others))
 
     shutil.rmtree(OUT, ignore_errors=True)
     shutil.copytree(ASSETS, OUT)
@@ -970,6 +1064,9 @@ def main():
     for language in LANGUAGES:
         if files := {file for other, file in MISSING if other == language}:
             print(f"Files without a translation in {language}: {len(files)}")
+    for language, where, reason in sorted(WITHOUT_OWN):
+        details = f"\n{reason}" if "--reasons" in sys.argv[1:] else ""
+        print(f"Without the words of {language}: {where}{details}")
     if BEHIND:
         print(f"Behind the page in English: {', '.join(sorted(set(BEHIND)))}")
     print(f"Built {sum(map(len, ids.values())) + 1} pages in {OUT.relative_to(ROOT)}")
