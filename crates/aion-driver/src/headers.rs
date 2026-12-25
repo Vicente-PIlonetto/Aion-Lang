@@ -52,14 +52,7 @@ pub fn bind(header: &str, from: &[String], options: &[String]) -> Result<String,
     };
     let text = run(&["-E", "-dD"])?;
     let found = macros::read(&text, header);
-    let tree = run(&[
-        "-fsyntax-only",
-        "-w",
-        "-Xclang",
-        "-skip-function-bodies",
-        "-Xclang",
-        "-ast-dump=json",
-    ])?;
+    let tree = run(&["-fsyntax-only", "-w", "-Xclang", "-ast-dump=json"])?;
     let tree = Json::parse(&tree).ok_or_else(|| {
         Error::Environment(format!("cannot understand what clang says of `{header}`"))
     })?;
