@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use aion_driver::json::Json;
+use aion_driver::{Edit, json::Json};
 
 /// The byte at a place of a text. A place after the end of its line is at that end.
 pub fn offset(text: &str, position: &Json) -> Option<usize> {
@@ -35,6 +35,24 @@ pub fn range(text: &str, start: usize, end: usize) -> Json {
         ("start", position(text, start)),
         ("end", position(text, end)),
     ])
+}
+
+/// How to change a text.
+pub fn edit(text: &str, edit: &Edit) -> Json {
+    Json::object([
+        ("range", range(text, edit.start, edit.end)),
+        ("newText", edit.text.as_str().into()),
+    ])
+}
+
+/// An object whose parts are only known when it is made.
+pub fn object<'a>(parts: impl IntoIterator<Item = (&'a str, Json)>) -> Json {
+    let parts = parts.into_iter();
+    Json::Object(
+        parts
+            .map(|(name, value)| (name.to_string(), value))
+            .collect(),
+    )
 }
 
 /// The line and column of a byte as the compiler counts them: characters, and from 1.

@@ -7,6 +7,10 @@
   that exist, with their types.
 - The type of a name and its comment when you hover over it, *Go to Definition*, *Find All
   References*, and the outline of a file.
+- The `import` of a module of the library, added when you choose a suggestion after its name or
+  *Quick Fix* on the error.
+- Lines that find their place as you type, such as an `else`. Turn it off with
+  `editor.formatOnType`.
 - *Format Document*, which writes the file with the usual spaces and indentation.
 - A button that runs the open file.
 - An icon for `.aion` files, in icon themes that have none for them.

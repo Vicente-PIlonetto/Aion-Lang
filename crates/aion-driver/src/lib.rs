@@ -19,9 +19,10 @@ use aion_sema::{Module, hir};
 
 pub use aion_codegen::Target;
 pub use aion_diagnostics::{json, json_string};
+pub use aion_format::{Edit, indent};
 pub use aion_sema::{Completion, Use};
 pub use cache::{folder as cache_folder, identity as clang_identity};
-pub use complete::{complete, is_name};
+pub use complete::{complete, complete_with_imports, import_module, is_name};
 pub use headers::{MADE as MADE_BY_BIND, bind};
 pub use imports::{Imports, Package};
 pub use link::{Kind, Profile, Usage, c_compiler, library};
@@ -61,13 +62,16 @@ impl Problem {
         }
     }
 
-    /// The error in the language of the reserved words of its file, or else in the one that
-    /// `AION_LANGUAGE` names. It is in English without them.
+    /// Whether it is about a name that would be right as that of a module.
+    pub fn is_unknown_module(&self) -> bool {
+        self.diagnostic.message.starts_with("unknown module `")
+    }
+
+    /// The error in the language of its file.
     fn translated(&self) -> Diagnostic {
         let mut error = self.diagnostic.clone();
-        let of_file = aion_lexer::lex(self.source.text()).language;
-        let chosen = || Language::from_tag(&std::env::var("AION_LANGUAGE").ok()?);
-        if let Some(language) = of_file.or_else(chosen) {
+        let (of_file, language) = language_of(self.source.text());
+        if let Some(language) = language {
             error = error.in_language(language);
         }
         if let Some(language) = of_file {
@@ -92,6 +96,23 @@ impl Problem {
     pub fn to_json(&self) -> String {
         self.translated().to_json(&self.source)
     }
+}
+
+/// The language of the reserved words of a file, and the one for messages about it: the same, or
+/// else the one that `AION_LANGUAGE` names. They are in English without it.
+fn language_of(text: &str) -> (Option<Language>, Option<Language>) {
+    let of_file = aion_lexer::lex(text).language;
+    let chosen = || Language::from_tag(&std::env::var("AION_LANGUAGE").ok()?);
+    (of_file, of_file.or_else(chosen))
+}
+
+/// A text of `messages.txt` in the language for messages about a file.
+pub fn translate_for(text: &str, message: &str) -> String {
+    let (_, language) = language_of(text);
+    language.map_or_else(
+        || message.to_string(),
+        |language| aion_diagnostics::translate(message, language),
+    )
 }
 
 /// How to check a file.

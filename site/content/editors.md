@@ -8,11 +8,13 @@
 | --- | --- |
 | Errors | Shows the errors of the compiler as you type, also in files that import what you change |
 | Suggestions | Lists the names, fields, methods, types and keywords that fit where you are |
+| Missing imports | Adds the `import` of a module of the library when you choose a suggestion after its name, as in `io.`, or a quick fix on the error |
 | Hover | Shows the type of a variable or how a function is declared, and the comment right above it |
 | Go to definition | Goes to where a name is declared, in any file |
 | Find references | Finds a name in the whole [project](command-line.md#projects), or in the open files outside one |
 | Outline | Lists the types, functions, constants and variables of a file |
 | Format | Writes the file as [`aion fmt`](command-line.md#format-code) does |
+| Indentation | Moves `else`, `elif`, `except` and `finally` to their place as you type them, and the line after a `return`, in high-level files |
 
 The text in the editor counts, even if it is not saved.
 

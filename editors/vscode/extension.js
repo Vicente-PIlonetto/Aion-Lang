@@ -26,6 +26,8 @@ function activate(context) {
     languages.registerReferenceProvider(files, { provideReferences }),
     languages.registerDocumentSymbolProvider(files, { provideDocumentSymbols }),
     languages.registerDocumentFormattingEditProvider(files, { provideDocumentFormattingEdits }),
+    languages.registerOnTypeFormattingEditProvider(files, { provideOnTypeFormattingEdits }, ":", "\n"),
+    languages.registerCodeActionsProvider(files, { provideCodeActions }),
     workspace.onDidOpenTextDocument(opened),
     workspace.onDidChangeTextDocument(({ document }) => {
       if (isAion(document)) {
@@ -177,16 +179,19 @@ const toRange = ({ start, end }) =>
   new vscode.Range(start.line, start.character, end.line, end.character);
 const toLocation = ({ uri, range }) => new vscode.Location(vscode.Uri.parse(uri), toRange(range));
 
-function toDiagnostic({ range, message, source }) {
+const toEdit = ({ range, newText }) => vscode.TextEdit.replace(toRange(range), newText);
+
+function toDiagnostic({ range, message, source, code }) {
   const severity = vscode.DiagnosticSeverity.Error;
   const diagnostic = new vscode.Diagnostic(toRange(range), message, severity);
   diagnostic.source = source;
+  diagnostic.code = code;
   return diagnostic;
 }
 
 async function provideCompletionItems(document, position, token) {
   const found = await ask("completion", document, token, at(position));
-  return (found || []).map(({ label, kind, detail, sortText, insertText }) => {
+  return (found || []).map(({ label, kind, detail, sortText, insertText, additionalTextEdits }) => {
     // The protocol counts the kinds from 1, and the editor from 0.
     const item = new vscode.CompletionItem(label, kind - 1);
     item.detail = detail;
@@ -194,6 +199,7 @@ async function provideCompletionItems(document, position, token) {
     if (insertText) {
       item.insertText = new vscode.SnippetString(insertText);
     }
+    item.additionalTextEdits = additionalTextEdits?.map(toEdit);
     return item;
   });
 }
@@ -227,7 +233,34 @@ async function provideDocumentSymbols(document, token) {
 async function provideDocumentFormattingEdits(document, { tabSize, insertSpaces }, token) {
   const options = { options: { tabSize, insertSpaces } };
   const found = await ask("formatting", document, token, options);
-  return (found || []).map(({ range, newText }) => vscode.TextEdit.replace(toRange(range), newText));
+  return (found || []).map(toEdit);
+}
+
+async function provideOnTypeFormattingEdits(document, position, ch, { tabSize, insertSpaces }, token) {
+  const params = { ...at(position), ch, options: { tabSize, insertSpaces } };
+  return ((await ask("onTypeFormatting", document, token, params)) || []).map(toEdit);
+}
+
+async function provideCodeActions(document, range, context, token) {
+  const known = context.diagnostics.filter(({ source, code }) => source === "aion" && code);
+  if (known.length === 0) {
+    return [];
+  }
+  const { start, end } = range;
+  const errors = known.map(({ range: { start, end }, code, message, source }) => {
+    return { range: { start, end }, code, message, source };
+  });
+  const params = { range: { start, end }, context: { diagnostics: errors } };
+  return ((await ask("codeAction", document, token, params)) || []).map(({ title, edit }) => {
+    const action = new vscode.CodeAction(title, vscode.CodeActionKind.QuickFix);
+    action.diagnostics = known;
+    action.isPreferred = true;
+    action.edit = new vscode.WorkspaceEdit();
+    for (const [uri, edits] of Object.entries(edit.changes)) {
+      action.edit.set(vscode.Uri.parse(uri), edits.map(toEdit));
+    }
+    return action;
+  });
 }
 
 function compilerOrWarn() {

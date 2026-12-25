@@ -13,6 +13,9 @@
   "scripts": { "test": "node --test test/compiler.test.js" },
   "capabilities": { "untrustedWorkspaces": { "supported": true } },
   "contributes": {
+    "configurationDefaults": {
+      "[aion]": { "editor.formatOnType": true }
+    },
     "languages": [
       {
         "id": "aion",

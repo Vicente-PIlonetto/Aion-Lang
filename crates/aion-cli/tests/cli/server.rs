@@ -306,6 +306,86 @@ fn errors_follow_the_text() {
     assert_eq!(found, Json::Null);
 }
 
+/// The text of a file after an edit of the server.
+fn edited(text: &str, edit: &Json) -> String {
+    let offset = |name: &str| {
+        let place = edit.get("range").get(name);
+        let line = place.get("line").count().unwrap();
+        let before: usize = text.split_inclusive('\n').take(line).map(str::len).sum();
+        before + place.get("character").count().unwrap()
+    };
+    let new = edit.get("newText").text().unwrap();
+    format!(
+        "{}{new}{}",
+        &text[..offset("start")],
+        &text[offset("end")..]
+    )
+}
+
+#[test]
+fn a_module_of_the_library_is_imported_when_it_is_missing() {
+    let mut editor = Editor::new("lsp_add_import");
+    let text = "import language.portuguese\nx = io.input()\ny = io.input()\nz = none.a()\n";
+    editor.open("a.aion", text);
+    let unknown = ["io", "io", "none"].map(|name| format!("módulo desconhecido `{name}`"));
+    let errors = editor.wait_for_errors("a.aion", &unknown.each_ref().map(String::as_str));
+    let uri = editor.uri("a.aion");
+    let found = editor.ask(
+        "textDocument/codeAction",
+        &format!(
+            r#"{{"textDocument":{{"uri":"{uri}"}},"range":{},"context":{{"diagnostics":{errors}}}}}"#,
+            errors.list()[0].get("range")
+        ),
+    );
+    let [action] = found.list() else {
+        panic!("{found}");
+    };
+    assert_eq!(
+        action.get("title").text(),
+        Some("Adicionar o import de `std.io`")
+    );
+    let edits = action.get("edit").get("changes").get(&uri);
+    assert_eq!(
+        edited(text, &edits.list()[0]),
+        text.replacen('\n', "\nimporte std.io\n", 1)
+    );
+
+    // Choosing a suggestion does the same.
+    let text = "x = 1\nprintln(io.)\n";
+    editor.change("a.aion", text);
+    let found = editor.at("completion", "a.aion", (1, 11));
+    let is_input = |item: &&Json| item.get("label").text() == Some("input");
+    let item = found.list().iter().find(is_input).expect("`io` has it");
+    let edit = &item.get("additionalTextEdits").list()[0];
+    assert_eq!(edited(text, edit), format!("import std.io\n\n{text}"));
+
+    // Not for a variable, nor for a module that is there.
+    editor.change("a.aion", "io = 1\nprintln(io.)\n");
+    assert!(
+        !editor
+            .labels("a.aion", (1, 11))
+            .contains(&"input".to_string())
+    );
+    editor.change("a.aion", "import std.io\nprintln(io.)\n");
+    let found = editor.at("completion", "a.aion", (1, 11));
+    assert!(!found.list().is_empty());
+    assert_eq!(found.list()[0].get("additionalTextEdits"), &Json::Null);
+}
+
+#[test]
+fn lines_are_indented_while_typing() {
+    let mut editor = Editor::new("lsp_indent");
+    let text = "if true:\n    pass\n    else:\n";
+    editor.open("a.aion", text);
+    let found = editor.at("onTypeFormatting", "a.aion", (2, 9));
+    assert_eq!(
+        edited(text, &found.list()[0]),
+        "if true:\n    pass\nelse:\n"
+    );
+    let found = editor.at("onTypeFormatting", "a.aion", (1, 8));
+    assert_eq!(found, Json::List(Vec::new()));
+}
+
 #[test]
 fn errors_of_other_files_show_there() {
     let mut editor = Editor::new("lsp_imports");

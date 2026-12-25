@@ -37,6 +37,9 @@ struct Errors {
     list: Vec<Json>,
 }
 
+/// What marks the errors that an import may put right.
+pub const UNKNOWN_MODULE: &str = "unknown-module";
+
 impl Documents {
     pub fn new(workspace: Workspace) -> Self {
         Self {
@@ -69,6 +72,17 @@ impl Documents {
             ("referencesProvider", Json::Bool(true)),
             ("documentSymbolProvider", Json::Bool(true)),
             ("documentFormattingProvider", Json::Bool(true)),
+            (
+                "documentOnTypeFormattingProvider",
+                Json::object([
+                    ("firstTriggerCharacter", ":".into()),
+                    ("moreTriggerCharacter", Json::List(vec!["\n".into()])),
+                ]),
+            ),
+            (
+                "codeActionProvider",
+                Json::object([("codeActionKinds", Json::List(vec!["quickfix".into()]))]),
+            ),
         ];
         let info = [
             ("name", "aion".into()),
@@ -147,12 +161,16 @@ impl Documents {
                 let errors = errors
                     .entry(whole_path(place.file))
                     .or_insert_with(|| self.errors_of(place.file));
-                errors.list.push(Json::object([
+                let mut error = vec![
                     ("range", text::range(place.text, place.start, place.end)),
                     ("severity", 1.into()),
                     ("source", "aion".into()),
                     ("message", problem.message().as_str().into()),
-                ]));
+                ];
+                if problem.is_unknown_module() {
+                    error.push(("code", UNKNOWN_MODULE.into()));
+                }
+                errors.list.push(text::object(error));
             }
         }
         self.found.insert(whole, errors);
