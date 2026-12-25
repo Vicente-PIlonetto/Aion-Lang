@@ -5,11 +5,11 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use aion_driver::{
-    Completion, Place, Symbol, Symbols, Use, complete, format, mentions, outline, symbols,
-    whole_path,
+    Completion, Edit, Place, Symbol, Symbols, Use, complete_with_imports, format, import_module,
+    indent, mentions, outline, symbols, translate_for, whole_path,
 };
 
-use crate::documents::Documents;
+use crate::documents::{Documents, UNKNOWN_MODULE};
 use crate::text;
 use aion_driver::json::Json;
 
@@ -24,6 +24,8 @@ pub fn find(method: &str) -> Option<Answer> {
         "textDocument/references" => references,
         "textDocument/documentSymbol" => document_symbols,
         "textDocument/formatting" => formatting,
+        "textDocument/onTypeFormatting" => indentation,
+        "textDocument/codeAction" => corrections,
         _ => return None,
     })
 }
@@ -38,18 +40,25 @@ fn asked(documents: &Documents, params: &Json) -> Option<(PathBuf, String, usize
 
 fn completion(documents: &Documents, params: &Json) -> Option<Json> {
     let (path, text, offset) = asked(documents, params)?;
-    let (line, column) = text::line_and_column(&text, offset);
+    let place = text::line_and_column(&text, offset);
     let imports = documents.imports(&path);
-    let found = complete(&path, &imports, &documents.open, line, column).ok()?;
+    let (found, import) = complete_with_imports(&path, &imports, &documents.open, place).ok()?;
     let is_part = |c: char| c == '_' || c.is_alphanumeric();
     let is_called = text[offset..].trim_start_matches(is_part).starts_with('(');
     let calls = documents.has_snippets && !is_called;
-    let items = found.iter().map(|found| completion_item(found, calls));
+    let import = import.map(|import| text::edit(&text, &import));
+    let items = found.iter().map(|found| {
+        let mut item = completion_item(found, calls);
+        if let Some(import) = &import {
+            item.push(("additionalTextEdits", Json::List(vec![import.clone()])));
+        }
+        text::object(item)
+    });
     Some(Json::List(items.collect()))
 }
 
 /// `calls` tells whether to write the parentheses of a call too.
-fn completion_item(found: &Completion, calls: bool) -> Json {
+fn completion_item(found: &Completion, calls: bool) -> Vec<(&'static str, Json)> {
     let kind: usize = match found.kind {
         "method" => 2,
         "function" => 3,
@@ -85,11 +94,7 @@ fn completion_item(found: &Completion, calls: bool) -> Json {
         item.push(("insertText", format!("{label}{end}").as_str().into()));
         item.push(("insertTextFormat", 2.into()));
     }
-    let item = item.into_iter();
-    Json::Object(
-        item.map(|(name, value)| (name.to_string(), value))
-            .collect(),
-    )
+    item
 }
 
 /// The names of a program, and the one at the place that a request is about.
@@ -222,10 +227,60 @@ fn formatting(documents: &Documents, params: &Json) -> Option<Json> {
     let text = documents.open.read_main(&path).ok()?;
     let formatted = format(&path, &documents.open).ok().flatten();
     let edits = formatted.map(|formatted| {
-        Json::object([
-            ("range", text::range(&text, 0, text.len())),
-            ("newText", formatted.as_str().into()),
-        ])
+        let edit = Edit {
+            start: 0,
+            end: text.len(),
+            text: formatted,
+        };
+        text::edit(&text, &edit)
     });
     Some(Json::List(edits.into_iter().collect()))
+}
+
+/// Where a line goes, after a `:` or a line break was written.
+fn indentation(documents: &Documents, params: &Json) -> Option<Json> {
+    let (_, text, offset) = asked(documents, params)?;
+    let edit = indent(&text, offset).map(|edit| text::edit(&text, &edit));
+    Some(Json::List(edit.into_iter().collect()))
+}
+
+/// What would put the errors of a place right: the import of a module of the library.
+fn corrections(documents: &Documents, params: &Json) -> Option<Json> {
+    let path = documents.path(params)?;
+    let text = documents.open.read_main(&path).ok()?;
+    let errors = params.get("context").get("diagnostics").list();
+    let mut names = BTreeSet::new();
+    let mut found = Vec::new();
+    for error in errors {
+        if error.get("code").text() != Some(UNKNOWN_MODULE) {
+            continue;
+        }
+        let range = error.get("range");
+        let place = |name| text::offset(&text, range.get(name));
+        // The text may have changed since the error was found.
+        let name = place("start").zip(place("end"));
+        let Some(name) = name.and_then(|(start, end)| text.get(start..end)) else {
+            continue;
+        };
+        let Some(import) = import_module(&text, name).filter(|_| names.insert(name)) else {
+            continue;
+        };
+        let title = translate_for(&text, &format!("add the import of `std.{name}`"));
+        let uri = documents.uri(&path);
+        let changes = vec![(uri.as_str(), Json::List(vec![text::edit(&text, &import)]))];
+        found.push(Json::object([
+            ("title", capitalized(&title).as_str().into()),
+            ("kind", "quickfix".into()),
+            ("diagnostics", Json::List(vec![error.clone()])),
+            ("isPreferred", Json::Bool(true)),
+            ("edit", Json::object([("changes", text::object(changes))])),
+        ]));
+    }
+    Some(Json::List(found))
+}
+
+fn capitalized(text: &str) -> String {
+    let mut chars = text.chars();
+    let first = chars.next().map(|first| first.to_uppercase());
+    first.into_iter().flatten().chain(chars).collect()
 }

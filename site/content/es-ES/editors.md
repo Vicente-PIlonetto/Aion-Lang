@@ -1,4 +1,4 @@
-<!-- english: 24f6bded98ff -->
+<!-- english: a9f26eb93359 -->
 
 # Editores
 
@@ -10,11 +10,13 @@
 | --- | --- |
 | Errores | Muestra los errores y [advertencias](command-line.md#warnings) del compilador mientras escribes, también en archivos que importan lo que cambias |
 | Sugerencias | Enumera los nombres, campos, métodos, tipos y palabras reservadas que caben donde estás |
+| Imports que faltan | Añade el `import` de un módulo de la biblioteca cuando eliges una sugerencia después de su nombre, como en `io.`, o una corrección rápida en el error |
 | Pasar el ratón | Muestra el tipo de una variable o cómo se declara una función, y el comentario que está justo encima |
 | Ir a la definición | Va al lugar donde se declara un nombre, en cualquier archivo |
 | Buscar referencias | Encuentra un nombre en todo el [proyecto](command-line.md#projects), o en los archivos abiertos fuera de uno |
 | Esquema | Enumera los tipos, funciones, constantes y variables de un archivo |
 | Formato | Escribe el archivo como lo hace [`aion fmt`](command-line.md#format-code) |
+| Sangría | Lleva `else`, `elif`, `except` y `finally` a su sitio mientras los escribes, y también la línea después de un `return`, en archivos high-level |
 
 Cuenta el texto que hay en el editor, aunque no esté guardado.
 

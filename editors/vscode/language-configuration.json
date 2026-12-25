@@ -12,6 +12,6 @@
   "folding": { "offSide": true },
   "indentationRules": {
     "increaseIndentPattern": "^[^\"#]*(\"(\\\\.|[^\"\\\\])*\"[^\"#]*)*(:|\\{)\\s*((#|//).*)?$",
-    "decreaseIndentPattern": "^\\s*(\\}|(elif|except)\\b)"
+    "decreaseIndentPattern": "^\\s*\\}"
   }
 }

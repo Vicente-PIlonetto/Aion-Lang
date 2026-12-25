@@ -3,10 +3,12 @@
 //! Only what is between the tokens changes, and accents of reserved words, which programs do
 //! without: the author chooses where lines break, and the comments stay. See ADR 0057.
 
+mod edits;
 mod spacing;
 
 use aion_lexer::{Level, LexOutput, ReservedWords, Token, TokenKind, lex};
 
+pub use edits::{Edit, import, indent};
 use spacing::{Side, Spacing};
 
 const INDENTATION: usize = 4;

@@ -10,7 +10,7 @@ use aion_ast::Level;
 use aion_lexer::{Language, ReservedWords, Token, TokenKind};
 use aion_sema::{Completion, MARKER};
 
-use crate::{Error, Imports, OpenFiles, load};
+use crate::{Edit, Error, Imports, OpenFiles, load};
 
 /// Lists what could be written in a file at a line and column, both counted from 1, by
 /// name. The file may have errors.
@@ -22,7 +22,58 @@ pub fn complete(
     column: usize,
 ) -> Result<Vec<Completion>, Error> {
     let text = open.read_main(input)?;
-    let Some((before, after)) = around_word(&text, line, column) else {
+    complete_text(input, imports, open, &text, (line, column))
+}
+
+/// The same, but after the name of a module of the library that is not imported, it lists what the
+/// module has. Then the edit that imports it comes too.
+pub fn complete_with_imports(
+    input: &Path,
+    imports: &Imports,
+    open: &OpenFiles,
+    (line, column): (usize, usize),
+) -> Result<(Vec<Completion>, Option<Edit>), Error> {
+    let text = open.read_main(input)?;
+    let found = complete_text(input, imports, open, &text, (line, column))?;
+    let edit = around_word(&text, line, column)
+        .filter(|_| found.is_empty())
+        .and_then(|(before, _)| {
+            let edit = import_module(&text, module_before(before)?)?;
+            (edit.end <= before.len()).then_some(edit)
+        });
+    let Some(edit) = edit else {
+        return Ok((found, None));
+    };
+    let imported = format!("{}{}{}", &text[..edit.start], edit.text, &text[edit.end..]);
+    let line = line + edit.text.matches('\n').count();
+    let found = complete_text(input, imports, open, &imported, (line, column))?;
+    Ok((found, Some(edit)))
+}
+
+/// How to import a module of the library, by its name after `std`. `None` if there is none of that
+/// name or if it is there already.
+pub fn import_module(text: &str, name: &str) -> Option<Edit> {
+    let is_known = |known: &str| known != aion_sema::BUILTINS && known["std.".len()..] == *name;
+    let is_module = load::LIBRARY.iter().any(|(known, _)| is_known(known));
+    is_module.then(|| aion_format::import(text, name))?
+}
+
+/// The name before a dot that ends the text, unless it belongs to something else.
+fn module_before(text: &str) -> Option<&str> {
+    let text = text.strip_suffix('.')?;
+    let is_part = |c: char| c == '_' || c.is_alphanumeric();
+    let before = text.trim_end_matches(is_part);
+    (!before.ends_with('.')).then(|| &text[before.len()..])
+}
+
+fn complete_text(
+    input: &Path,
+    imports: &Imports,
+    open: &OpenFiles,
+    text: &str,
+    (line, column): (usize, usize),
+) -> Result<Vec<Completion>, Error> {
+    let Some((before, after)) = around_word(text, line, column) else {
         return Ok(Vec::new());
     };
     let line_before = before.rsplit('\n').next().unwrap_or(before);

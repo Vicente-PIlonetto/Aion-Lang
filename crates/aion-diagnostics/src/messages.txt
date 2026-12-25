@@ -1282,6 +1282,9 @@ the type of a tuple is written `(int, string)`
 `{}` is a function, not a type
   pt `{}` é uma função, e não um tipo
   es `{}` es una función, y no un tipo
+add the import of `{}`
+  pt adicionar o import de `{}`
+  es añadir el import de `{}`
 unknown module `{}`
   pt módulo desconhecido `{}`
   es módulo desconocido `{}`

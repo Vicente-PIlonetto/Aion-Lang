@@ -103,6 +103,32 @@ async function run() {
   const names = await suggest("total = 1\nprint(t)", 1, 7);
   assert.strictEqual(names.find((item) => item.label === "total").detail, "int");
 
+  // What the library has is imported when it is used.
+  await replace(editor, "x = io.exists(1)\n");
+  await until("the unknown module", () => errorsOf(main)[0]?.code === "unknown-module");
+  const spot = new vscode.Range(0, 5, 0, 5);
+  const fixes = await vscode.commands.executeCommand("vscode.executeCodeActionProvider", main, spot);
+  const fix = fixes.find(({ title }) => title === "Add the import of `std.io`");
+  assert.ok(await vscode.workspace.applyEdit(fix.edit));
+  assert.strictEqual(editor.document.getText(), "import std.io\n\nx = io.exists(1)\n");
+  const [added] = await suggest("x = io.", 0, 7);
+  assert.strictEqual(added.additionalTextEdits[0].newText, "import std.io\n\n");
+
+  // Lines find their place while they are typed. Typing for real needs a window with the focus.
+  assert.ok(vscode.workspace.getConfiguration("editor", editor.document).get("formatOnType"));
+  await replace(editor, "if true:\n    pass\n    else:\n");
+  const moves = await vscode.commands.executeCommand(
+    "vscode.executeFormatOnTypeProvider",
+    main,
+    new vscode.Position(2, 9),
+    ":",
+    { tabSize: 4, insertSpaces: true },
+  );
+  const moved = new vscode.WorkspaceEdit();
+  moved.set(main, moves);
+  assert.ok(await vscode.workspace.applyEdit(moved));
+  assert.strictEqual(editor.document.getText(), "if true:\n    pass\nelse:\n");
+
   // What a name is, where it comes from and where else it is.
   await replace(editor, "import lib\nprintln(lib.one())\nlast = lib.one()\n");
   const place = new vscode.Position(1, 13);

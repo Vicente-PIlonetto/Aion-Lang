@@ -8,6 +8,8 @@
   (ADR 0074).
 - Warnings, for what may be wrong. The first are for memory that nothing frees or that only some paths have freed.
   `--strict` makes `check`, `build`, `run` and `test` fail if there are any.
+- Editors add the missing `import` of a module of the library, with a quick fix or a suggestion, and put `else` and the
+  like in their place as you type them.
 - `std.db` opens SQLite databases, and those of Firebird, PostgreSQL and MySQL servers: rows as structs or by column, values apart from the statement,
   transactions and connections that can only read (ADR 0069).
 - `import language.portuguese` and `import language.spanish` give a file its reserved words in that language, such as
