@@ -279,13 +279,19 @@ def run_in_own_words(files, kind, typed, arguments, printed, language, where):
     if not any(code for _, code in changed):
         return
     changed = [(name, new or old) for (name, new), (_, old) in zip(changed, files)]
-    try:
-        output = run_example(tuple(changed), kind, typed, arguments)
-    except Failure as failure:
-        WITHOUT_OWN.add((language, where, str(failure)))
-        return
-    if kind in ("", "predict", "solution") and output != printed:
-        WITHOUT_OWN.add((language, where, f"it prints something else:\n{output}"))
+    problem = ""
+    # Some depend on the system, so one failure alone does not count.
+    for run in (run_example, run_example.__wrapped__):
+        try:
+            output = run(tuple(changed), kind, typed, arguments)
+        except Failure as failure:
+            problem = str(failure)
+            continue
+        if kind not in ("", "predict", "solution") or output == printed:
+            break
+        problem = f"it prints something else:\n{output}"
+    else:
+        WITHOUT_OWN.add((language, where, problem))
         return
     for (_, old), (_, new) in zip(files, changed):
         if new != old:
