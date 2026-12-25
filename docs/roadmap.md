@@ -100,6 +100,7 @@ After the first stable version come tools for games: a library for 2D ones on to
 Also before the first stable version, whenever one fits the part being done:
 
 - **Language**: more in `const fn`, such as `try`, classes and changes between text and fractions.
+- **Runtime**: `select`, to wait on several channels at once, and `async` tasks lighter than a thread each.
 - **Networks**: encrypted servers, UDP, and HTTP connections that stay open between requests.
 - **Editors**: renaming a name everywhere it is used.
 
