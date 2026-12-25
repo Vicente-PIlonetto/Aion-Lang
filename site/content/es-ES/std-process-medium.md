@@ -1,0 +1,57 @@
+<!-- english: 094a2b61a497 -->
+
+# std.process en el nivel medio
+
+Inicia otros programas y termina este. Impórtala con `import std.process`. Tiene las mismas funciones en los niveles [alto](std-process-high.md) y [bajo](std-process-low.md).
+
+| Función | Da | |
+| --- | --- | --- |
+| `process.run(program, args)` | `Output` | Ejecuta un programa hasta que termina y guarda lo que escribe. Pueden seguir `input` y `folder` |
+| `process.start(program, args)` | `Process` | Inicia un programa que comparte la pantalla y el teclado, y sigue. Puede seguir `folder` |
+| `process.exit(code)` |  | Termina este programa, con 0 o un código hasta 255 |
+| `process.id()` | `int` | El número que el sistema dio a este programa |
+
+| De un `Output` | Da | |
+| --- | --- | --- |
+| `code` | `int` | 0 si todo fue bien |
+| `output` | `string` | Lo que escribió el programa |
+| `errors` | `string` | Lo que escribió como errores |
+| `ok()` | `bool` | Si el código es 0 |
+
+| De un `Process` | Da | |
+| --- | --- | --- |
+| `wait()` | `int` | Espera hasta que termina y da su código |
+| `is_running()` | `bool` | Si todavía se está ejecutando |
+| `stop()` |  | Lo termina al instante |
+
+`run`, `start` y las funciones de un `Process` pueden fallar, lo que lanza un [error](errors.md): la función que las llama lleva `throws`, o lo trata con `try`. Un archivo que nombra el tipo `string` también necesita [`std.string`](std-string-medium.md).
+
+## run
+
+Los argumentos son una lista y llegan al programa como están. Ningún shell los lee, así que un texto que escribió un usuario no puede iniciar otra cosa. El programa lee `input` y empieza en `folder`:
+
+```aion
+~ "pear\napple\n" => "uva\npera\n"
+~ "it did not start" => "no se inició"
+```
+
+```output
+pera
+uva
+true
+no se inició
+```
+
+## Códigos
+
+Que un programa falle no es un error de este: mira `code`. Si lo terminó una señal, el código es 128 más el número de la señal.
+
+## exit
+
+`process.exit(2)` termina el programa al instante. Lo que se escribió se conserva, pero no se ejecuta ningún `finally` ni ningún `drop`.
+
+## Límites
+
+- Lo que escribe un programa tiene que ser texto UTF-8. En Windows, el texto en la página de códigos de la consola se convierte.
+- Para usar lo que ofrece un shell, como `|` o `*`, inicia el shell: `process.run("sh", ["-c", "ls *.txt"])`. Nunca pongas un texto de fuera en un comando así.
+- En Windows, los archivos `.bat` y `.cmd` no se inician directamente, ya que `cmd` lee los argumentos con reglas con las que un texto podría iniciar otros programas.
