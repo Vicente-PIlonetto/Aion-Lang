@@ -244,7 +244,7 @@ fn what_is_lent_cannot_change_or_go() {
                 "3: `node` cannot be given away while `y` lends it",
             ),
             (
-                "var x: ref []i32 = nums\nif early {\nlet a: own []i32 = memory.own::<i32>(1)\nx = a\n}\nprintln(x[0])",
+                "var x: ref []i32 = nums\nif early {\nlet a: own []i32 = memory.own::<i32>(1)\nx = a\nprintln(1)\n}\nprintln(x[0])",
                 "4: `a` is gone at the end of its block, but `x` still lends it",
             ),
             (
@@ -295,6 +295,9 @@ fn what_is_lent_cannot_change_or_go() {
             "for x in nums { println(x + nums[0]) }",
             "for i in 0..len(nums) { nums[i] = nums[0] + 1 }",
             "change(nums)\nchange(nums[1..2])\nlook(nums)",
+            "while early { change(nums) }",
+            "var one: [i32; 2] = [1, 2]\nwhile early { change(&one) }\nfor i in 0..2 { both(&one, nums) }",
+            "var x: ref var []i32 = nums\nfor i in 0..3 { x = nums }\nx[0] = 1",
         ],
     );
 }

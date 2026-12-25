@@ -9,10 +9,16 @@ use std::collections::{BTreeMap, VecDeque};
 use aion_diagnostics::{Diagnostic, SourceFile, Span};
 use aion_sema::hir::{Function, LocalId};
 
-use crate::{Action, BlockId, Body, Touch};
+use crate::{Action, BlockId, Body, Statement, Touch};
 
-/// What a loan is of, and whether it can change that.
-type Sources = BTreeMap<usize, bool>;
+/// The variables that a loan is of.
+type Sources = BTreeMap<usize, Lent>;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Lent {
+    can_change: bool,
+    place: Span,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Moved {
@@ -47,13 +53,12 @@ pub(crate) fn check(function: &Function, body: &Body, source: &SourceFile) -> Ve
             before(&mut after, &statement.kind, statement.span);
         }
         for (statement, needed) in statements.iter().zip(&needed) {
-            let found = conflict(function, &state, &statement.kind, needed, source)
-                .or_else(|| moved_before(function, &state, &statement.kind, source));
-            if let Some((message, help)) = found {
+            let found = conflict(function, &state, statement, needed, source)
+                .or_else(|| moved_before(function, &state, statement, source));
+            if let Some(problem) = found {
                 // The first is enough, also of the copies that `defer` makes of a block.
-                problems
-                    .entry((statement.span.start, statement.span.end))
-                    .or_insert_with(|| Diagnostic::error(statement.span, message).with_help(help));
+                let place = (problem.span.start, problem.span.end);
+                problems.entry(place).or_insert(problem);
             }
             step(&mut state, &statement.kind, statement.span);
         }
@@ -82,14 +87,14 @@ fn needs(action: &Action) -> Option<LocalId> {
 fn moved_before(
     function: &Function,
     state: &State,
-    action: &Action,
+    statement: &Statement,
     source: &SourceFile,
-) -> Option<(String, String)> {
-    let local = needs(action)?.0;
+) -> Option<Diagnostic> {
+    let local = needs(&statement.kind)?.0;
     let moved = state.moved.get(&local)?;
     let name = name(function, local);
     let line = line(source, moved.place);
-    Some(if moved.is_certain {
+    let (message, help) = if moved.is_certain {
         (
             format!("`{name}` was given away and cannot be used"),
             format!("it was given away in line {line}"),
@@ -99,52 +104,62 @@ fn moved_before(
             format!("`{name}` may have been given away and cannot be used"),
             format!("line {line} can give it away before"),
         )
-    })
+    };
+    Some(Diagnostic::error(statement.span, message).with_help(help))
 }
 
 /// A loan that something still uses, and that a statement would break.
 fn conflict(
     function: &Function,
     state: &State,
-    action: &Action,
+    statement: &Statement,
     needed: &Live,
     source: &SourceFile,
-) -> Option<(String, String)> {
-    let (local, touch) = match action {
-        Action::Touch(local, touch) => (local.0, *touch),
+) -> Option<Diagnostic> {
+    let (local, touch, new) = match &statement.kind {
+        Action::Touch(local, touch) => (local.0, *touch, None),
         Action::Lend {
+            to,
             from: Some(from),
             can_change,
-            ..
         } => {
             let touch = if *can_change {
                 Touch::Change
             } else {
                 Touch::Look
             };
-            (from.0, touch)
+            (from.0, touch, Some(to.0))
         }
         _ => return None,
     };
     let is_kept = |loan: usize| loan < function.locals.len();
-    if !is_kept(local) && touch == Touch::Change {
-        return twice(function, state, local, needed);
+    if !is_kept(local) && touch == Touch::Change && new.is_none() {
+        return twice(function, state, local, needed, statement.span);
     }
     let broken = |(loan, sources): (&usize, &Sources)| {
         // An argument only changes what it lends once the function is called.
-        let can_change = *sources.get(&local)? && is_kept(*loan);
+        let lent = sources.get(&local)?;
+        let can_change = lent.can_change && is_kept(*loan);
         let next = needed.get(loan)?;
-        // A loan that gets another value leaves alone what others got from it.
-        (*loan != local && (can_change || touch != Touch::Look)).then_some((*loan, *next))
+        // A loan that gets another value leaves alone what others got from it. In a loop, an
+        // argument still has what it lent the last time.
+        let is_other = *loan != local && Some(*loan) != new;
+        (is_other && (can_change || touch != Touch::Look)).then_some((*loan, *next, lent.place))
     };
     let mut all = state.loans.iter().filter_map(broken);
-    let (loan, next) = all.next()?;
+    let (loan, next, lent) = all.next()?;
     // A loop has a variable without a name for what it goes through.
     let is_loop = is_kept(loan);
+    // The end of a block is no place to look at, but where the loan was made is.
+    let place = if touch == Touch::End {
+        lent
+    } else {
+        statement.span
+    };
     let (kept, loan) = (name(function, local), name(function, loan));
     let next = line(source, next);
     if loan.is_empty() {
-        return Some(match (is_loop, touch) {
+        let (message, help) = match (is_loop, touch) {
             (true, Touch::Move | Touch::End) => (
                 format!("`{kept}` cannot be given away while a loop goes through it"),
                 "do it after the loop".to_string(),
@@ -153,8 +168,9 @@ fn conflict(
                 format!("`{kept}` cannot change while a loop goes through it"),
                 "go through its indexes, as in `for i in 0..len(items)`".to_string(),
             ),
-            (false, _) => still_lent(kept),
-        });
+            (false, _) => return Some(still_lent(kept, place)),
+        };
+        return Some(Diagnostic::error(place, message).with_help(help));
     }
     let message = match touch {
         Touch::Look => format!("`{kept}` cannot be used while `{loan}` can change it"),
@@ -164,7 +180,8 @@ fn conflict(
             format!("`{kept}` is gone at the end of its block, but `{loan}` still lends it")
         }
     };
-    Some((message, format!("`{loan}` is used again in line {next}")))
+    let help = format!("`{loan}` is used again in line {next}");
+    Some(Diagnostic::error(place, message).with_help(help))
 }
 
 /// What a function would change through one argument while another one lends it.
@@ -173,9 +190,10 @@ fn twice(
     state: &State,
     argument: usize,
     needed: &Live,
-) -> Option<(String, String)> {
+    span: Span,
+) -> Option<Diagnostic> {
     let mine = state.loans.get(&argument)?;
-    let mut changed = mine.iter().filter(|(_, can_change)| **can_change);
+    let mut changed = mine.iter().filter(|(_, lent)| lent.can_change);
     let (source, _) = changed.find(|(source, _)| {
         let mut others = state.loans.iter();
         others.any(|(loan, sources)| {
@@ -183,14 +201,12 @@ fn twice(
             is_argument && needed.contains_key(loan) && sources.contains_key(source)
         })
     })?;
-    Some(still_lent(name(function, *source)))
+    Some(still_lent(name(function, *source), span))
 }
 
-fn still_lent(name: &str) -> (String, String) {
-    (
-        format!("`{name}` is still lent here"),
-        "do one of the two first, and keep its result in a variable".to_string(),
-    )
+fn still_lent(name: &str, span: Span) -> Diagnostic {
+    Diagnostic::error(span, format!("`{name}` is still lent here"))
+        .with_help("do one of the two first, and keep its result in a variable")
 }
 
 /// What is known when each block begins. `None` for those that no path reaches.
@@ -253,10 +269,14 @@ fn step(state: &mut State, action: &Action, span: Span) {
             if let Some(from) = from {
                 sources.clone_from(state.loans.get(&from.0).unwrap_or(&Sources::new()));
                 // What the one before could change is only read through this one.
-                for change in sources.values_mut() {
-                    *change &= can_change;
+                for lent in sources.values_mut() {
+                    lent.can_change &= can_change;
                 }
-                sources.insert(from.0, *can_change);
+                let lent = Lent {
+                    can_change: *can_change,
+                    place: span,
+                };
+                sources.insert(from.0, lent);
             }
             state.loans.insert(to.0, sources);
         }
@@ -294,8 +314,12 @@ fn join(known: &mut State, other: &State) -> bool {
     }
     for (loan, sources) in &other.loans {
         let found = known.loans.entry(*loan).or_default();
-        for (source, can_change) in sources {
-            *found.entry(*source).or_insert(false) |= can_change;
+        for (source, lent) in sources {
+            let found = found.entry(*source).or_insert(*lent);
+            found.can_change |= lent.can_change;
+            if lent.place.start < found.place.start {
+                found.place = lent.place;
+            }
         }
     }
     before != *known
