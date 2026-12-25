@@ -8,6 +8,7 @@
   transactions and connections that can only read (ADR 0069).
 - `import language.portuguese` and `import language.spanish` give a file its reserved words in that language, such as
   `função` and `mientras`, to teach with (ADR 0070).
+- The documentation can be read in Portuguese and Spanish. Pages without a translation are shown in English for now.
 - `for` goes through objects with the methods `next` and `item`, one value at a time (ADR 0069).
 - Methods can take types of their own, as in `bank.query[User](sql)`, and a parameter can have `[]` or `{}` as default.
 - `decimal`, a number of up to 38 digits that keeps them exactly, as prices need (ADR 0067), and `math.round_to`.

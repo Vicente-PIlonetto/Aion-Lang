@@ -190,13 +190,19 @@ button { font: inherit; cursor: pointer; }
 
 [data-effects="light"] .top { background: var(--vytra-glass-solid); }
 
-.theme { position: relative; margin-left: .25rem; }
+.theme, .languages { position: relative; }
 
-#theme { width: 2.25rem; min-height: 2.25rem; padding: 0; color: var(--vytra-muted); }
+.languages { margin-left: .25rem; }
 
-#theme:hover, #theme[aria-expanded="true"] { color: var(--vytra-text); }
+.languages summary { list-style: none; }
 
-#themes {
+.languages summary::-webkit-details-marker { display: none; }
+
+#theme, .languages summary { width: 2.25rem; min-height: 2.25rem; padding: 0; color: var(--vytra-muted); }
+
+#theme:hover, #theme[aria-expanded="true"], .languages summary:hover, .languages[open] summary { color: var(--vytra-text); }
+
+#themes, .languages div {
   position: absolute;
   z-index: 1;
   top: calc(100% + .5rem);
@@ -207,9 +213,13 @@ button { font: inherit; cursor: pointer; }
 
 #themes[hidden] { display: none; }
 
-#themes .vytra-list__item { min-height: 2.25rem; padding: .35rem .65rem; font-size: .875rem; }
+#themes .vytra-list__item, .languages .vytra-list__item { min-height: 2.25rem; padding: .35rem .65rem; font-size: .875rem; }
 
 #themes svg { flex: none; color: var(--vytra-muted); }
+
+.languages .vytra-list__item { text-decoration: none; }
+
+.languages [aria-current]::after { content: "✓"; margin-left: auto; color: var(--vytra-accent); }
 
 #light { border-top: 1px solid var(--vytra-border); border-radius: 0; }
 
@@ -326,6 +336,14 @@ button { font: inherit; cursor: pointer; }
 }
 
 .docs main { min-width: 0; }
+
+.note {
+  margin: 1.5rem 0 0;
+  padding: .6rem 1rem;
+  border-left: 2px solid var(--vytra-accent);
+  background: var(--deep);
+  color: var(--vytra-muted);
+}
 
 /* The same page at each level, above the list of pages. */
 .levels {

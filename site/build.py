@@ -23,8 +23,17 @@ A block "```hint" is hidden too.
 
 A lesson is one file that makes a page for each level. A line such as `<!-- medium low -->`
 says which levels the text after it is for, and `<!-- all -->` ends that.
+
+A translation is in a folder of `site/content` with the same name, such as
+`pt-BR/lists.md`. It starts with `<!-- english: ... -->`, which says what text in English
+it was made from, and has the same headings, markers and blocks in the same order. An empty
+block is the same as in English. Pages without a translation are shown in English, with a
+note, and the build lists the translations that are behind. After you update one:
+
+    python3 site/build.py --updated site/content/pt-BR/lists.md
 """
 
+import hashlib
 import html
 import json
 import re
@@ -34,6 +43,7 @@ import subprocess
 import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
+from functools import cache
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -42,6 +52,9 @@ ASSETS = ROOT / "site" / "assets"
 OUT = ROOT / "build" / "site"
 AION = ROOT / "target" / "debug" / "aion"
 REPOSITORY = "https://github.com/Vicente-PIlonetto/Aion-Lang"
+ADDRESS = "https://vicente-pilonetto.github.io/Aion-Lang/"
+# The site is at the root in English, and in a folder in each of the others.
+LANGUAGES = {"en": "English", "pt-BR": "Português", "es-ES": "Español"}
 # The pages that are documents of the project, whose links start from their folders.
 DOCUMENTS = {"roadmap": "docs/roadmap.md", "changelog": "CHANGELOG.md",
              "branding": "assets/branding/BRANDING.md"}
@@ -90,9 +103,92 @@ class Failure(Exception):
     pass
 
 
+# ---- Languages ----
+
+
+@cache
+def words_of(language):
+    """What the site itself says, by the text in English."""
+    if language == "en":
+        return {}
+    return json.loads((CONTENT / language / "interface.json").read_text(encoding="utf-8"))
+
+
+def t(text, language=None):
+    language = language or LANGUAGE[-1]
+    if language == "en":
+        return text
+    if text not in words_of(language):
+        raise Failure(f"site/content/{language}/interface.json has no `{text}`")
+    return words_of(language)[text]
+
+
+def base():
+    """The way from a page to the root of the site."""
+    return "" if LANGUAGE[-1] == "en" else "../"
+
+
+STAMP = re.compile(r"<!-- english: (\w+) -->\n+")
+
+
+def fingerprint(text):
+    return hashlib.sha256(text.encode()).hexdigest()[:12]
+
+
+def shape(text):
+    """What a translation has in common with the original."""
+    outside = re.sub(FENCE, lambda block: f"```{block[1]}", text)
+    return re.findall(r"^(?:```.*|#+(?= )|<!-- [a-z ]+ -->$)", outside, re.M)
+
+
+def fill(text, original):
+    """Puts the blocks in English where a translation left them empty."""
+    blocks = iter(FENCE.findall(original))
+
+    def filled(block):
+        info, code = next(blocks)
+        return f"```{info}\n{block[2] or code}```"
+
+    return FENCE.sub(filled, text)
+
+
+def translation(path):
+    """A translated file as it is shown, and whether the original changed since. `None` without
+    one, or if the original changed too much to show it."""
+    if not path.exists():
+        return None
+    text = path.read_text(encoding="utf-8")
+    original = (CONTENT / path.name).read_text(encoding="utf-8")
+    stamp = STAMP.match(text)
+    where = path.relative_to(ROOT)
+    if not stamp:
+        raise Failure(f"{where} must start with `<!-- english: {fingerprint(original)} -->`")
+    text = text[stamp.end():]
+    is_behind = stamp[1] != fingerprint(original)
+    if path.suffix != ".md":
+        return text, is_behind
+    if shape(text) != shape(original):
+        if is_behind:
+            return None
+        ours, theirs = shape(text), shape(original)
+        at = next((i for i, (a, b) in enumerate(zip(ours, theirs)) if a != b), min(len(ours), len(theirs)))
+        raise Failure(f"{where} differs from the page in English: {ours[at:at + 3]} instead of {theirs[at:at + 3]}")
+    return fill(text, original), is_behind
+
+
+def mark_updated(names):
+    for name in names:
+        path = Path(name).resolve()
+        original = (CONTENT / path.name).read_text(encoding="utf-8")
+        text = STAMP.sub("", path.read_text(encoding="utf-8"), count=1)
+        path.write_text(f"<!-- english: {fingerprint(original)} -->\n\n{text}", encoding="utf-8")
+
+
 # ---- Examples ----
 
 
+# Most programs are the same in each language, and run once.
+@cache
 def run_example(files, kind, typed, arguments):
     """Compiles and runs a program that reads `typed`. Returns what it prints."""
     with tempfile.TemporaryDirectory() as directory:
@@ -132,8 +228,13 @@ FENCE = re.compile(r"^```([^\n]*)\n(.*?)^```$", re.M | re.S)
 def check_examples(path, bless):
     """Runs the examples of a page and compares them with their output blocks."""
     text = path.read_text(encoding="utf-8")
+    if path.parent != CONTENT:
+        found = translation(path)
+        if found is None:
+            return
+        text = found[0]
     blocks = list(FENCE.finditer(text))
-    changes = []
+    changes = {}
     files = []
     for index, block in enumerate(blocks):
         info, code = block[1].split(), block[2]
@@ -179,7 +280,7 @@ def check_examples(path, bless):
             typed = following[2]
             following = blocks[index + 2] if index + 2 < len(blocks) else None
         try:
-            printed = run_example(files, kind, typed, arguments)
+            printed = run_example(tuple(files), kind, typed, tuple(arguments))
         except Failure as failure:
             raise Failure(f"{path.name}: {failure}\n---\n{code}") from None
         files = []
@@ -190,10 +291,13 @@ def check_examples(path, bless):
         elif following[2].rstrip("\n") != printed:
             if not bless:
                 raise Failure(f"{path.name}: the output changed to:\n{printed}\n---\n{code}")
-            changes.append((following.start(2), following.end(2), printed + "\n"))
-    for start, end, printed in reversed(changes):
-        text = text[:start] + printed + text[end:]
+            changes[blocks.index(following)] = printed + "\n"
     if changes:
+        # In a translation, the blocks that are empty stay so.
+        text = path.read_text(encoding="utf-8")
+        for index, block in reversed(list(enumerate(FENCE.finditer(text)))):
+            if index in changes:
+                text = text[:block.start(2)] + changes[index] + text[block.end(2):]
         path.write_text(text, encoding="utf-8")
 
 
@@ -263,12 +367,12 @@ def code_block(info, code):
     code = code.rstrip("\n")
     kind = words[1] if len(words) > 1 else ""
     if language == "output":
-        return f'<pre class="output" tabindex="0" aria-label="Output">{html.escape(code)}</pre>'
+        return f'<pre class="output" tabindex="0" aria-label="{t("Output")}">{html.escape(code)}</pre>'
     if language == "arguments":
-        return ('<div class="typed"><div class="file">Started with</div>'
+        return (f'<div class="typed"><div class="file">{t("Started with")}</div>'
                 f'<pre tabindex="0">{html.escape(code)}</pre></div>')
     if language == "input":
-        return ('<div class="typed"><div class="file">Typed</div>'
+        return (f'<div class="typed"><div class="file">{t("Typed")}</div>'
                 f'<pre tabindex="0">{html.escape(code)}</pre></div>')
     name = f'<div class="file">{html.escape(kind[5:])}</div>' if kind.startswith("file=") else ""
     if kind.startswith("from="):
@@ -276,7 +380,7 @@ def code_block(info, code):
         code = (ROOT / path).read_text(encoding="utf-8").rstrip("\n")
         name = f'<div class="file"><a href="{REPOSITORY}/blob/main/{path}">{html.escape(path)}</a></div>'
     if language == "hint":
-        return f'<details class="hint"><summary>Hint</summary><p>{inline(code)}</p></details>'
+        return f'<details class="hint"><summary>{t("Hint")}</summary><p>{inline(code)}</p></details>'
     return (f'<div class="code vytra-surface">{name}<pre tabindex="0"><code>{highlight(code, language)}'
             "</code></pre></div>")
 
@@ -287,14 +391,14 @@ def activity(kind, program, following):
     output = next((code for info, code in following if info == "output"), "").rstrip("\n")
     shown = code_block("output", output)
     if kind == "solution":
-        return (f'{given}<p class="wanted">It should print:</p>{shown}<details class="solution">'
-                f'<summary>Show a solution</summary>{code_block("aion", program)}</details>')
+        return (f'{given}<p class="wanted">{t("It should print:")}</p>{shown}<details class="solution">'
+                f'<summary>{t("Show a solution")}</summary>{code_block("aion", program)}</details>')
     rows = output.count("\n") + 1
     return (f'{code_block("aion", program)}{given}<form class="predict" hidden>'
-            f'<label>What does it print?<textarea class="vytra-input" rows="{rows}" spellcheck="false" '
+            f'<label>{t("What does it print?")}<textarea class="vytra-input" rows="{rows}" spellcheck="false" '
             'autocapitalize="off" autocomplete="off"></textarea></label>'
-            '<button class="vytra-btn">Check</button><p role="status"></p></form>'
-            f'<details class="answer"><summary>Show the answer</summary>{shown}</details>')
+            f'<button class="vytra-btn">{t("Check")}</button><p role="status"></p></form>'
+            f'<details class="answer"><summary>{t("Show the answer")}</summary>{shown}</details>')
 
 
 # ---- Markdown ----
@@ -303,6 +407,17 @@ def activity(kind, program, following):
 
 def slug(text):
     return re.sub(r"[^a-z0-9]+", "-", re.sub(r"<[^>]*>|&\w+;", "", text).lower()).strip("-")
+
+
+def with_original_ids(content, headings, original):
+    """Gives the headings of a translation the addresses of the original, so that a link to a
+    section works in every language, and so does what the reader marked as done."""
+    ids = []
+    markdown(original, ids)
+    names = iter([name for level, name, _ in ids if level > 1])
+    content = re.sub(r'<(h[2-6]) id="[^"]*"><a href="[^"]*">',
+                     lambda m: '<{0} id="{1}"><a href="#{1}">'.format(m[1], next(names)), content)
+    return content, [(level, name, title) for (_, name, _), (level, _, title) in zip(ids, headings)]
 
 
 def level_of(name):
@@ -323,7 +438,8 @@ def link_target(target):
             at_level = f"{stem}-{level_of(CURRENT[-1]) or 'high'}"
             stem = next((n for n in (at_level, f"{stem}-low") if n in PAGES), stem)
         if stem in PAGES:
-            return f"{stem}.html" + (f"#{anchor}" if anchor else "")
+            folder = "" if stem in PAGES_HERE else base()
+            return f"{folder}{stem}.html" + (f"#{anchor}" if anchor else "")
         if stem.lower() in PAGES:
             return f"{stem.lower()}.html"
     page = CURRENT[-1] if CURRENT else ""
@@ -406,7 +522,7 @@ def markdown(text, headings):
             i += 1
         elif match := IMAGE.fullmatch(line):
             width, height = jpeg_size(ASSETS / match[2])
-            out.append(f'<figure><img src="{match[2]}" alt="{html.escape(match[1])}" '
+            out.append(f'<figure><img src="{base()}{match[2]}" alt="{html.escape(match[1])}" '
                        f'width="{width}" height="{height}">'
                        f"<figcaption>{inline(match[3])}</figcaption></figure>")
             i += 1
@@ -457,42 +573,70 @@ def list_item(lines):
 
 def grammar_page():
     text = (ROOT / "docs/grammar/aion.ebnf").read_text(encoding="utf-8")
-    return ("# Grammar\n\nThe complete syntax in EBNF, for people who write tools. For "
-            "everyone else, [Levels](levels.md) and the syntax pages after it are easier to read.\n\n"
-            f"```\n{text}```\n")
+    about = t("The complete syntax in EBNF, for people who write tools. For everyone else, [Levels](levels.md) "
+              "and the syntax pages after it are easier to read.")
+    return f"# {t('Grammar')}\n\n{about}\n\n```\n{text}```\n"
 
 
 def decisions_page():
     entries = "".join(f"- [{title_of(path.read_text(encoding='utf-8'))}]({path.stem}.md)\n"
                       for path in ADRS)
-    return ("# Design decisions\n\nEach page records one decision, why it was made and what "
-            f"follows from it.\n\n{entries}")
+    about = t("Each page records one decision, why it was made and what follows from it.")
+    return f"# {t('Design decisions')}\n\n{about}\n\n{entries}"
 
 
 def title_of(text):
     return re.match(r"# (.*)", text)[1].replace("`", "")
 
 
+def source_of(name):
+    """The Markdown of a page in English and its file."""
+    lesson, _, level = name.rpartition("-")
+    if name in DOCUMENTS:
+        return (ROOT / DOCUMENTS[name]).read_text(encoding="utf-8"), DOCUMENTS[name]
+    if lesson in {*BY_LEVEL, *ONLY_LOW}:
+        text = (CONTENT / f"{lesson}.md").read_text(encoding="utf-8")
+        return text_for(level, text), f"site/content/{lesson}.md"
+    return (CONTENT / f"{name}.md").read_text(encoding="utf-8"), f"site/content/{name}.md"
+
+
+class Page:
+    """A page in the language of the site being built. `original` is its text in English, if it
+    was translated, and `note` is about a translation that is missing or behind."""
+
+    def __init__(self, text, source, language, original=None, note=None):
+        self.text, self.source, self.language = text, source, language
+        self.original, self.note = original, note
+
+
 def sources():
-    """The Markdown and the file to edit for each page."""
+    language = LANGUAGE[-1]
     pages = {}
     for name in (name for tab in TABS for name in names_of(tab)):
-        path = CONTENT / f"{name}.md"
+        if name == "grammar":
+            pages[name] = Page(grammar_page(), "docs/grammar/aion.ebnf", language)
+            continue
+        if name == "decisions":
+            pages[name] = Page(decisions_page(), None, language)
+            continue
+        text, source = source_of(name)
+        if language == "en":
+            pages[name] = Page(text, source, "en")
+            continue
         lesson, _, level = name.rpartition("-")
+        file = f"{lesson}.md" if lesson in {*BY_LEVEL, *ONLY_LOW} else f"{name}.md"
+        found = translation(CONTENT / language / file) if name not in DOCUMENTS else None
+        if found is None:
+            pages[name] = Page(text, source, "en", note=t("This page has not been translated yet."))
+            continue
+        translated, is_behind = found
         if lesson in {*BY_LEVEL, *ONLY_LOW}:
-            text = (CONTENT / f"{lesson}.md").read_text(encoding="utf-8")
-            pages[name] = (text_for(level, text), f"site/content/{lesson}.md")
-        elif name == "grammar":
-            pages[name] = (grammar_page(), "docs/grammar/aion.ebnf")
-        elif name == "decisions":
-            pages[name] = (decisions_page(), None)
-        elif name in DOCUMENTS:
-            file = DOCUMENTS[name]
-            pages[name] = ((ROOT / file).read_text(encoding="utf-8"), file)
-        else:
-            pages[name] = (path.read_text(encoding="utf-8"), f"site/content/{name}.md")
-    for path in ADRS:
-        pages[path.stem] = (path.read_text(encoding="utf-8"), str(path.relative_to(ROOT)))
+            translated = text_for(level, translated)
+        note = t("The page in English is newer than this translation.") if is_behind else None
+        pages[name] = Page(translated, f"site/content/{language}/{file}", language, text, note)
+    if language == "en":
+        for path in ADRS:
+            pages[path.stem] = Page(path.read_text(encoding="utf-8"), str(path.relative_to(ROOT)), "en")
     return pages
 
 
@@ -519,8 +663,14 @@ def nearby(name):
 
 def short_title(name):
     """The title of a page where its level is known."""
-    title = TITLES[name].removesuffix(f" at the {level_of(name)} level").removeprefix("Practice: ")
+    language = PAGES[name].language
+    title = TITLES[name].removesuffix(at_level(name, language)).removeprefix(t("Practice: ", language))
     return title[0].upper() + title[1:]
+
+
+def at_level(name, language):
+    level = level_of(name)
+    return t(f" at the {level} level", language) if level else ""
 
 
 def tab_of(name):
@@ -528,19 +678,60 @@ def tab_of(name):
     return next((tab for tab in TABS if name in names_of(tab)), "docs")
 
 
-def layout(title, description, body, kind, tab="", level=""):
+def layout(title, description, body, kind, tab="", level="", name="index"):
     template = (ROOT / "site" / "template.html").read_text(encoding="utf-8")
     values = {"title": html.escape(title), "description": html.escape(description, quote=True),
               "logo": LOGO, "repository": REPOSITORY, "body": body, "kind": kind,
-              "tabs": tabs(tab), "level": level}
+              "tabs": tabs(tab), "level": level, "base": base(), "language": LANGUAGE[-1],
+              "languages": language_links(name), "alternates": alternates(name), "words": words_for_script()}
+    template = re.sub(r"\{\{_ (.+?)\}\}", lambda m: html.escape(t(m[1])), template)
     return re.sub(r"\{\{(\w+)\}\}", lambda m: values[m[1]], template)
+
+
+def folder_of(language):
+    return "" if language == "en" else f"{language}/"
+
+
+def exists_in(name, language):
+    """Decisions are only in English."""
+    return language == "en" or not name[:4].isdigit()
+
+
+def language_links(name):
+    links = []
+    for language, title in LANGUAGES.items():
+        state = ' aria-current="true"' if language == LANGUAGE[-1] else ""
+        page = name if exists_in(name, language) else "decisions"
+        links.append(f'<a class="vytra-list__item" href="{base()}{folder_of(language)}{page}.html" '
+                     f'lang="{language}" hreflang="{language}"{state}>{title}</a>')
+    return "".join(links)
+
+
+def alternates(name):
+    """Tells search engines where the same page is in each language."""
+    if name[:4].isdigit():
+        return ""
+    page = "" if name == "index" else f"{name}.html"
+    links = [(language, folder_of(language)) for language in LANGUAGES] + [("x-default", "")]
+    return "\n".join(f'<link rel="alternate" hreflang="{language}" href="{ADDRESS}{folder}{page}">'
+                     for language, folder in links)
+
+
+def words_for_script():
+    """What site.js says, for the pages that are not in English."""
+    texts = re.findall(r'\bt\("((?:[^"\\]|\\.)*)"', (ASSETS / "site.js").read_text(encoding="utf-8"))
+    if LANGUAGE[-1] == "en":
+        return ""
+    texts = [json.loads(f'"{text}"') for text in texts]
+    words = json.dumps({text: t(text) for text in texts}, ensure_ascii=False).replace("<", "\\u003c")
+    return f'<script type="application/json" id="words">{words}</script>\n'
 
 
 def tabs(current):
     links = []
     for tab in TABS:
         state = ' aria-current="page"' if tab == current else ""
-        links.append(f'<a class="vytra-nav__link" href="{names_of(tab)[0]}.html"{state}>{tab.capitalize()}</a>')
+        links.append(f'<a class="vytra-nav__link" href="{names_of(tab)[0]}.html"{state}>{t(tab.capitalize())}</a>')
     return "\n    ".join(links)
 
 
@@ -548,7 +739,7 @@ def full_title(name):
     """The title of a page where nothing around it tells its level."""
     title = TITLES[name]
     if name.rpartition("-")[0] in {*BY_LEVEL, *ONLY_LOW}:
-        return f"{title} at the {level_of(name)} level"
+        return title + at_level(name, PAGES[name].language)
     return title
 
 
@@ -565,8 +756,8 @@ def level_switch(name):
         page = f"{subject}-{other}"
         first = "libraries" if subject.startswith("std-") else LESSONS[0]
         page = page if page in PAGES else f"{first}-{other}"
-        links.append(f'<a href="{page}.html"{state}>{other.capitalize()}</a>')
-    return f'<div class="levels" role="group" aria-label="Level of this page">{"".join(links)}</div>'
+        links.append(f'<a href="{page}.html"{state}>{t(other.capitalize())}</a>')
+    return f'<div class="levels" role="group" aria-label="{t('Level of this page')}">{"".join(links)}</div>'
 
 
 def navigation(current):
@@ -578,14 +769,17 @@ def navigation(current):
             state = ' aria-current="page"' if here else ""
             links.append(f'<li><a class="vytra-sidebar__item" href="{name}.html"{state}>'
                          f"{html.escape(short_title(name))}</a></li>")
-        out.append(f'<h2 class="vytra-sidebar__label">{section}</h2><ul>{"".join(links)}</ul>')
+        out.append(f'<h2 class="vytra-sidebar__label">{t(section)}</h2><ul>{"".join(links)}</ul>')
     return "".join(out)
 
 
-def page(name, text, source):
+def page(name, document):
     headings = []
     CURRENT.append(name)
-    content = markdown(text, headings)
+    source = document.source
+    content = markdown(document.text, headings)
+    if document.original:
+        content, headings = with_original_ids(content, headings, document.original)
     order = [other for _, names in nearby(name) for other in names]
     if name not in order:
         order = [path.stem for path in ADRS]
@@ -595,22 +789,24 @@ def page(name, text, source):
         if 0 <= index < len(order):
             other = order[index]
             turns.append(f'<a class="{label.lower()} vytra-surface vytra-card vytra-card--interactive" '
-                         f'href="{other}.html"><span>{label}</span>{html.escape(short_title(other))}</a>')
-    edit = (f'<p class="edit"><a href="{REPOSITORY}/blob/main/{source}">View the source of this '
-            "page</a></p>" if source else "")
+                         f'href="{other}.html"><span>{t(label)}</span>{html.escape(short_title(other))}</a>')
+    edit = (f'<p class="edit"><a href="{REPOSITORY}/blob/main/{source}">'
+            f"{t('View the source of this page')}</a></p>" if source else "")
     contents = [h for h in headings if h[0] == 2]
     aside = ""
     if len(contents) > 1:
         links = "".join(f'<li><a href="#{i}">{t}</a></li>' for _, i, t in contents)
-        aside = f'<nav class="contents" aria-label="On this page"><h2>On this page</h2><ul>{links}</ul></nav>'
-    body = (f'<div class="docs"><nav class="pages vytra-surface vytra-sidebar" aria-label="Documentation">'
-            f"{level_switch(name)}<details><summary>All pages</summary>{navigation(name)}</details></nav>"
-            f'<main id="main"><article>{content}</article>{edit}'
-            f'<nav class="turns" aria-label="Nearby pages">{"".join(turns)}</nav></main>{aside}</div>')
+        aside = f'<nav class="contents" aria-label="{t('On this page')}"><h2>{t('On this page')}</h2><ul>{links}</ul></nav>'
+    note = f'<p class="note" role="note">{document.note}</p>' if document.note else ""
+    language = f' lang="{document.language}"' if document.language != LANGUAGE[-1] else ""
+    body = (f'<div class="docs"><nav class="pages vytra-surface vytra-sidebar" aria-label="{t('Documentation')}">'
+            f"{level_switch(name)}<details><summary>{t('All pages')}</summary>{navigation(name)}</details></nav>"
+            f'<main id="main">{note}<article{language}>{content}</article>{edit}'
+            f'<nav class="turns" aria-label="{t("Nearby pages")}">{"".join(turns)}</nav></main>{aside}</div>')
     first = re.search(r"<p>(.*?)</p>", content, re.S)
     description = re.sub(r"<[^>]*>", "", first[1]) if first else TITLES[name]
     return layout(f"{full_title(name)} | AION", html.unescape(description), body, "inner",
-                  tab_of(name), level_of(name) or ""), headings
+                  tab_of(name), level_of(name) or "", name), headings, content
 
 
 def search_entries(name, content):
@@ -634,8 +830,9 @@ fn area(width: int, height: int):
 """
 
 
-def home():
-    """The front page, with one function as AION, LLVM IR and assembly."""
+@cache
+def home_code():
+    """One function as AION, LLVM IR and assembly."""
     with tempfile.TemporaryDirectory() as directory:
         source, module = Path(directory) / "area.aion", Path(directory) / "area.ll"
         source.write_text(HOME_PROGRAM, encoding="utf-8")
@@ -652,13 +849,21 @@ def home():
     # Directives describe the file, not what runs.
     lines = [line for line in lines[:end] if not re.match(r"\s*(\.(?!LBB)|#)", line)]
     assembly = "aion.area:\n" + "\n".join(line.split("#")[0].rstrip() for line in lines)
+    return (("aion", function, "aion"), ("llvm", ir, "llvm"), ("asm", assembly, "asm"))
+
+
+def home():
+    language = LANGUAGE[-1]
     text = (CONTENT / "home.html").read_text(encoding="utf-8")
-    for name, code, language in (("aion", function, "aion"), ("llvm", ir, "llvm"),
-                                 ("asm", assembly, "asm")):
-        text = text.replace(f"{{{{{name}}}}}", highlight(code.strip("\n"), language))
-    return layout("AION, a compiled language for every level",
-                  "AION is a compiled, general-purpose language meant to reach from "
-                  "applications down to kernels.", text, "home")
+    if language != "en":
+        text, is_behind = translation(CONTENT / language / "home.html")
+        if is_behind:
+            BEHIND.append(f"site/content/{language}/home.html")
+    for name, code, kind in home_code():
+        text = text.replace(f"{{{{{name}}}}}", highlight(code.strip("\n"), kind))
+    return layout(t("AION, a compiled language for every level"),
+                  t("AION is a compiled, general-purpose language meant to reach from "
+                    "applications down to kernels."), text.replace("{{base}}", base()), "home")
 
 
 def check_all_shown():
@@ -670,57 +875,112 @@ def check_all_shown():
                 raise Failure(f"{folder}/{path.name} is not in site/content/examples.md")
 
 
+def build_site():
+    """Builds the pages in a language. Returns the addresses in them."""
+    language = LANGUAGE[-1]
+    folder = OUT / folder_of(language)
+    folder.mkdir(exist_ok=True)
+    pages = sources()
+    PAGES_HERE.clear()
+    PAGES_HERE.update(pages)
+    PAGES.update(pages)
+    TITLES.update({name: title_of(document.text) for name, document in pages.items()})
+    ids, search = {}, []
+    for name, document in pages.items():
+        try:
+            built, headings, content = page(name, document)
+        except Failure as failure:
+            raise Failure(f"{name}: {failure}") from None
+        (folder / f"{name}.html").write_text(built, encoding="utf-8")
+        ids[name] = {i for _, i, _ in headings}
+        search += search_entries(name, content)
+        if language != "en" and document.note:
+            if document.original:
+                BEHIND.append(document.source)
+            else:
+                MISSING.append((language, document.source))
+    CURRENT.append("index")
+    (folder / "index.html").write_text(home(), encoding="utf-8")
+    ids["index"] = set()
+    (folder / "search.json").write_text(json.dumps(search, ensure_ascii=False), encoding="utf-8")
+    return ids
+
+
+def not_found():
+    """One page for every language, as it has one address."""
+    texts = []
+    for language in LANGUAGES:
+        LANGUAGE.append(language)
+        tag = "h1" if language == "en" else "h2"
+        link = f'<a href="/Aion-Lang/{folder_of(language)}install.html">{t("Install")}</a>'
+        texts.append(f'<div lang="{language}"><{tag}>{t("This page does not exist")}</{tag}>'
+                     f'<p>{t("It may have moved. Search above, or start from {link}.").format(link=link)}</p></div>')
+        LANGUAGE.pop()
+    return layout("Page not found | AION", "This page does not exist.",
+                  f'<main id="main" class="missing">{"".join(texts)}</main>',
+                  "inner").replace("<head>", '<head><base href="/Aion-Lang/">')
+
+
+def check_links(ids):
+    for language in LANGUAGES:
+        folder = folder_of(language)
+        for file in (OUT / folder).glob("*.html"):
+            text = file.read_text(encoding="utf-8")
+            for target, anchor in re.findall(r'href="((?:\.\./)?(?:[a-zA-Z-]+/)?[a-z0-9-]+)\.html(?:#([^"]*))?"', text):
+                path = (Path("/") / folder / target).as_posix()
+                # `..` leads to the root, where English is.
+                path = path.split("../")[-1] if "../" in path else path.lstrip("/")
+                other, _, stem = path.rpartition("/")
+                known = ids.get(other or "en", {})
+                if stem not in known or anchor and anchor not in known[stem]:
+                    raise Failure(f"{folder}{file.name}: broken link to {target}.html#{anchor}")
+
+
 def main():
+    if "--updated" in sys.argv[1:]:
+        return mark_updated(sys.argv[sys.argv.index("--updated") + 1:])
     bless = "--bless" in sys.argv[1:]
     if not AION.exists():
         raise Failure("build the compiler first, with `cargo build`")
     check_all_shown()
     with ThreadPoolExecutor() as pool:
         list(pool.map(lambda path: check_examples(path, bless), sorted(CONTENT.glob("*.md"))))
+        # After those in English, whose programs most of these share.
+        list(pool.map(lambda path: check_examples(path, bless), sorted(CONTENT.glob("*/*.md"))))
 
-    pages = sources()
-    PAGES.update(pages)
-    TITLES.update({name: title_of(text) for name, (text, _) in pages.items()})
     shutil.rmtree(OUT, ignore_errors=True)
     shutil.copytree(ASSETS, OUT)
-    ids, search = {}, []
-    for name, (text, source) in pages.items():
-        try:
-            built, headings = page(name, text, source)
-        except Failure as failure:
-            raise Failure(f"{name}: {failure}") from None
-        (OUT / f"{name}.html").write_text(built, encoding="utf-8")
-        ids[name] = {i for _, i, _ in headings}
-        search += search_entries(name, markdown(text, []))
-    (OUT / "index.html").write_text(home(), encoding="utf-8")
-    (OUT / "404.html").write_text(layout(
-        "Page not found | AION", "This page does not exist.",
-        '<main id="main" class="missing"><h1>This page does not exist</h1><p>It may have moved. '
-        'Search above, or start from <a href="/Aion-Lang/install.html">Install</a>.</p></main>',
-        "inner").replace('<head>', '<head><base href="/Aion-Lang/">'), encoding="utf-8")
-    (OUT / "search.json").write_text(json.dumps(search, ensure_ascii=False), encoding="utf-8")
+    ids = {}
+    for language in LANGUAGES:
+        LANGUAGE.append(language)
+        ids[language] = build_site()
+        LANGUAGE.pop()
+    (OUT / "404.html").write_text(not_found(), encoding="utf-8")
 
     # These pages had these addresses before there was one for each level.
     for name in BY_LEVEL:
         target = f"{name}-high.html"
+        title = title_of(source_of(f"{name}-high")[0])
         (OUT / f"{name}.html").write_text(
-            f'<!doctype html><html lang="en"><meta charset="utf-8"><title>{TITLES[f"{name}-high"]} | AION</title>'
+            f'<!doctype html><html lang="en"><meta charset="utf-8"><title>{title} | AION</title>'
             f'<link rel="canonical" href="{target}"><script>location.replace("{target}" + location.hash)</script>'
             f'<meta http-equiv="refresh" content="1; url={target}"><a href="{target}">This page has moved</a>',
             encoding="utf-8")
-
-    for file in OUT.glob("*.html"):
-        for target in re.findall(r'href="([a-z0-9-]+)\.html(?:#([^"]*))?"',
-                                 file.read_text(encoding="utf-8")):
-            stem, anchor = target
-            if stem != "index" and (stem not in ids or anchor and anchor not in ids[stem]):
-                raise Failure(f"{file.name}: broken link to {stem}.html#{anchor}")
-    print(f"Built {len(pages) + 2} pages in {OUT.relative_to(ROOT)}")
+    check_links(ids)
+    for language in LANGUAGES:
+        if files := {file for other, file in MISSING if other == language}:
+            print(f"Files without a translation in {language}: {len(files)}")
+    if BEHIND:
+        print(f"Behind the page in English: {', '.join(sorted(set(BEHIND)))}")
+    print(f"Built {sum(map(len, ids.values())) + 1} pages in {OUT.relative_to(ROOT)}")
 
 
 PAGES, TITLES = {}, {}
-# The page being built is the last one.
-CURRENT = ["index"]
+# The pages in the folder of the language being built. The others are only in English.
+PAGES_HERE = {}
+# The page and the language being built are the last ones.
+CURRENT, LANGUAGE = ["index"], ["en"]
+MISSING, BEHIND = [], []
 
 if __name__ == "__main__":
     try:

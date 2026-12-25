@@ -1,0 +1,131 @@
+<!-- english: 2333cff9f614 -->
+
+# Instalação
+
+O instalador coloca o comando `aion` em uma pasta do seu usuário, sem precisar de permissão de administrador. O AION também precisa do [clang](https://clang.llvm.org) 18 ou mais novo, que transforma seus programas em executáveis.
+
+| Sistema | Situação |
+| --- | --- |
+| Linux em x86_64 | Testado a cada mudança, e precisa passar |
+| macOS em Apple silicon | Testado a cada mudança |
+| Windows | Testado a cada mudança |
+| Qualquer outro | Não testado |
+
+Há uma versão pronta para cada um dos sistemas testados. Em qualquer outro, [compile o AION a partir do código](#build-from-the-source).
+
+## Linux e macOS
+
+**1. Instale o clang** com o comando do seu sistema:
+
+| Sistema | Comando |
+| --- | --- |
+| Debian, Ubuntu | `sudo apt-get install clang curl` |
+| Fedora | `sudo dnf install clang` |
+| Arch | `sudo pacman -S clang` |
+| macOS | `xcode-select --install` |
+
+**2. Instale o AION.**
+
+```bash
+```
+
+**3. Abra um terminal novo** e [confira se funciona](#check-that-it-works).
+
+## Windows
+
+**1. Baixe** o [aion-setup.exe](https://github.com/Vicente-PIlonetto/Aion-Lang/releases/latest/download/aion-setup.exe) e abra. Ele não é assinado, então o Windows pode avisar que o fornecedor é desconhecido. *Mais informações* mostra o botão para executar.
+
+**2. Escolha o que instalar.** Se faltar o clang ou as ferramentas de C++ do Visual Studio, o instalador oferece baixá-los com o winget. O AION precisa dos dois para compilar programas.
+
+**3. Abra um terminal novo** e [confira se funciona](#check-that-it-works).
+
+Para fazer o mesmo sem a janela, no PowerShell:
+
+```powershell
+```
+
+O AION procura o clang no `PATH` e na pasta onde o LLVM o instala.
+
+## Confira se funciona
+
+```bash
+```
+
+Isso mostra `aion 0.9.0`. Agora salve isto como `hello.aion`:
+
+```aion
+println("Olá, AION!")
+```
+
+```output
+Olá, AION!
+```
+
+Depois execute com `aion run hello.aion`. Em seguida, [escolha um nível](levels.md#choose-one-to-learn) e escreva o primeiro programa.
+
+## O que o instalador muda
+
+- Coloca o compilador em `~/.aion/bin`. Para usar outra pasta, defina `AION_HOME` antes de executá-lo.
+- Adiciona essa pasta ao seu `PATH`. No Linux e no macOS, é uma linha no arquivo de inicialização do seu shell: zsh, bash e fish têm o seu, e outros shells usam `~/.profile`. No Windows, é uma entrada no `PATH` do seu usuário.
+
+- O `aion-setup.exe` também dá aos arquivos `.aion` o ícone deles. Você pode dispensar isso e a mudança no `PATH`.
+
+A partir de uma cópia do repositório, `./install.sh --no-path`, ou `install.ps1 -NoPath` no Windows, não mexe no `PATH`.
+
+## Compile a partir do código
+
+Assim você tem o estado mais recente do projeto, antes de ele ser lançado. É preciso ter Git, clang e [Rust](https://rustup.rs) 1.85 ou mais novo. No Windows, o Rust também precisa das ferramentas de C++ do [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/).
+
+```bash
+```
+
+No Windows, a última linha é `powershell -ExecutionPolicy Bypass -File install.ps1`.
+
+## Configure o VS Code
+
+A extensão colore o código AION, mostra erros e tipos, sugere o que cabe onde você está e adiciona um botão que executa o arquivo aberto. Baixe o [aion-lang.vsix](https://github.com/Vicente-PIlonetto/Aion-Lang/releases/latest/download/aion-lang.vsix) e execute isto na pasta dele:
+
+```bash
+```
+
+Se a extensão não encontrar o compilador, coloque o caminho completo dele em `aion.path`, nas configurações.
+
+[Outros editores](editors.md) também funcionam.
+
+## Atualize
+
+No Linux, no macOS e no Windows:
+
+```bash
+```
+
+O comando baixa a versão mais nova e troca o compilador, depois de conferir que o novo funciona. Se algo falhar, o que você tem continua lá. `aion update --check` só diz se há uma versão mais nova. O [changelog](https://github.com/Vicente-PIlonetto/Aion-Lang/blob/main/CHANGELOG.md), em inglês, conta as novidades. Até a primeira versão estável, uma versão nova pode mudar como a linguagem funciona.
+
+Se você compilou o AION a partir do código, o comando compila o código mais novo. Para passar a usar as versões prontas, instale uma como explicado acima.
+
+## Remova
+
+No Linux e no macOS:
+
+```bash
+```
+
+No Windows, se você usou o `aion-setup.exe`, remova o AION nas configurações, em *Aplicativos*. Se usou o PowerShell:
+
+```powershell
+```
+
+Isso remove o compilador e a entrada no `PATH`.
+
+## Se algo der errado
+
+**`aion` não é encontrado.** Abra um terminal novo, pois os que já estavam abertos continuam com o `PATH` antigo. Se você usa um shell diferente de zsh, bash ou fish, adicione `~/.aion/bin` ao `PATH` dele.
+
+**``cannot run `clang` ``.** O clang não está instalado ou tem outro nome. Instale-o, ou defina `AION_CLANG` com o nome ou o caminho completo dele:
+
+```bash
+```
+
+**O `clang` é antigo demais.** O AION precisa do clang 18 ou mais novo, e o pacote do Debian 12 e do Ubuntu 22.04 é mais antigo. Instale um de [apt.llvm.org](https://apt.llvm.org) e defina `AION_CLANG` com o nome dele, como acima.
+
+**O clang não encontra o linker, ou um arquivo como `stdio.h`, no Windows.** Instale as ferramentas de C++ do Visual Studio, como explicado [acima](#windows).
