@@ -13,7 +13,7 @@ use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use aion_diagnostics::{Diagnostic, Language, SourceFile};
+use aion_diagnostics::{Diagnostic, Language, Severity, SourceFile};
 use aion_lexer::ReservedWords;
 use aion_sema::{Module, hir};
 
@@ -32,13 +32,16 @@ pub use testing::{TestResult, run_tests, test_names};
 /// Why a command failed, ready to show to the user.
 #[derive(Debug)]
 pub enum Error {
-    /// The program has errors, in the order to show them.
+    /// The program has errors, in the order to show them. Warnings can be among them.
     Program(Vec<Problem>),
     /// Something around the program failed: files, tools or the system.
     Environment(String),
 }
 
-/// An error in a program and the file it is in.
+/// Gets the warnings about a program before anything is built. An error stops that.
+pub type Report<'a> = &'a mut dyn FnMut(Vec<Problem>) -> Result<(), Error>;
+
+/// An error or warning in a program and the file it is in.
 #[derive(Debug)]
 pub struct Problem {
     source: SourceFile,
@@ -77,6 +80,11 @@ impl Problem {
         error
     }
 
+    /// Whether the program can be built all the same.
+    pub fn is_warning(&self) -> bool {
+        self.diagnostic.severity == Severity::Warning
+    }
+
     /// Where it is.
     pub fn place(&self) -> Place<'_> {
         Place {
@@ -105,18 +113,16 @@ pub struct CheckOptions {
     pub target: Option<Target>,
 }
 
-/// Reports whether a file and those it imports are valid.
-pub fn check(input: &Path, options: CheckOptions) -> Result<(), Error> {
-    let load::Loaded { sources, modules } = load::load(input, &options.imports, &options.open)?;
-    let result = if let Some(target) = options.target {
-        let kind = Kind::Bare(target);
-        return check_modules(&modules, &sources, kind).map(|_| ());
-    } else if options.is_module {
-        aion_sema::check_library(&modules).map(|_| ())
-    } else {
-        aion_sema::check(&modules).map(|_| ())
+/// Checks a file and those it imports. Gives the warnings if they are valid.
+pub fn check(input: &Path, options: CheckOptions) -> Result<Vec<Problem>, Error> {
+    let loaded = load::load(input, &options.imports, &options.open)?;
+    let kind = match options.target {
+        Some(target) => Kind::Bare(target),
+        None if options.is_module => Kind::Library,
+        None => Kind::Program,
     };
-    result.map_err(|diagnostics| load::program_error(diagnostics, &sources))
+    let program = check_modules(&loaded.modules, &loaded.sources, kind)?;
+    check_memory(&program, &loaded)
 }
 
 /// The text of a file with the usual spaces and indentation, if that is not what it already
@@ -139,8 +145,9 @@ pub fn emit_llvm(
     imports: &Imports,
     open: &OpenFiles,
     kind: Kind,
+    report: Report,
 ) -> Result<String, Error> {
-    let (sources, _, program) = front_end(input, imports, open, kind)?;
+    let (load::Loaded { sources, .. }, program) = front_end(input, imports, open, kind, report)?;
     Ok(aion_codegen::generate(
         &program,
         &sources,
@@ -166,9 +173,13 @@ pub fn build(
     output: &Path,
     kind: Kind,
     profile: Profile,
+    report: Report,
 ) -> Result<(), Error> {
     let open = OpenFiles::default();
-    let (sources, modules, program) = front_end(input, &parts.imports, &open, kind)?;
+    let (loaded, program) = front_end(input, &parts.imports, &open, kind, report)?;
+    let load::Loaded {
+        sources, modules, ..
+    } = loaded;
     if kind != Kind::Program && !program.functions.iter().any(|f| f.is_exported) {
         return Err(Error::Environment(format!(
             "`{}` has no `public extern \"C\" fn`, so nothing could start or call it",
@@ -207,8 +218,12 @@ pub fn assemble(
     output: &Path,
     kind: Kind,
     profile: Profile,
+    report: Report,
 ) -> Result<(), Error> {
-    let (sources, modules, program) = front_end(input, imports, &OpenFiles::default(), kind)?;
+    let (loaded, program) = front_end(input, imports, &OpenFiles::default(), kind, report)?;
+    let load::Loaded {
+        sources, modules, ..
+    } = loaded;
     let ir = aion_codegen::generate(&program, &sources, kind.target(), None);
     prepare_output(output, &sources, &link::links(&modules, &sources, &[])?)?;
     let settings = link::Settings {
@@ -275,9 +290,18 @@ fn unit_size(profile: Profile, usage: &Usage) -> usize {
 
 /// Compiles a source file to a temporary executable, runs it and returns its
 /// exit code. The program gets `args`.
-pub fn run(input: &Path, parts: &Parts, args: &[String], profile: Profile) -> Result<i32, Error> {
+pub fn run(
+    input: &Path,
+    parts: &Parts,
+    args: &[String],
+    profile: Profile,
+    report: Report,
+) -> Result<i32, Error> {
     let open = OpenFiles::default();
-    let (sources, modules, program) = front_end(input, &parts.imports, &open, Kind::Program)?;
+    let (loaded, program) = front_end(input, &parts.imports, &open, Kind::Program, report)?;
+    let load::Loaded {
+        sources, modules, ..
+    } = loaded;
     let links = link::links(&modules, &sources, &parts.links)?;
     let temp = link::TempDir::new()?;
     let program = temporary(&program, &links, &sources, profile, &temp)?;
@@ -295,6 +319,7 @@ pub fn note_usage(
     parts: &Parts,
     args: &[String],
     output: &Path,
+    report: Report,
 ) -> Result<i32, Error> {
     let temp = link::TempDir::new()?;
     let notes = temp.path().join("usage");
@@ -305,7 +330,8 @@ pub fn note_usage(
     let program = temp
         .path()
         .join(format!("program{}", std::env::consts::EXE_SUFFIX));
-    build(input, &parts, &program, Kind::Program, Profile::Release)?;
+    let profile = Profile::Release;
+    build(input, &parts, &program, Kind::Program, profile, report)?;
     let status = std::process::Command::new(&program)
         .args(args)
         .status()
@@ -350,10 +376,27 @@ fn front_end(
     imports: &Imports,
     open: &OpenFiles,
     kind: Kind,
-) -> Result<(Vec<SourceFile>, Vec<Module>, hir::Program), Error> {
-    let load::Loaded { sources, modules } = load::load(input, imports, open)?;
-    let program = check_modules(&modules, &sources, kind)?;
-    Ok((sources, modules, program))
+    report: Report,
+) -> Result<(load::Loaded, hir::Program), Error> {
+    let loaded = load::load(input, imports, open)?;
+    let program = check_modules(&loaded.modules, &loaded.sources, kind)?;
+    report(check_memory(&program, &loaded)?)?;
+    Ok((loaded, program))
+}
+
+/// Finds mistakes with memory in a program without other errors. Gives the warnings if there are
+/// only those. Who builds a program cannot change its packages, so their warnings are left out.
+fn check_memory(program: &hir::Program, loaded: &load::Loaded) -> Result<Vec<Problem>, Error> {
+    let mut found = aion_mir::check(program, &loaded.sources);
+    let is_warning = |found: &Diagnostic| found.severity == Severity::Warning;
+    found.retain(|(file, found)| loaded.is_own[*file] || !is_warning(found));
+    let has_errors = !found.iter().all(|(_, found)| is_warning(found));
+    let problems = load::problems(found, &loaded.sources);
+    if has_errors {
+        Err(Error::Program(problems))
+    } else {
+        Ok(problems)
+    }
 }
 
 fn check_modules(

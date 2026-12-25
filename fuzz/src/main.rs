@@ -51,7 +51,9 @@ pub unsafe extern "C" fn LLVMFuzzerTestOneInput(data: *const u8, size: usize) ->
                 names.comment(found);
             }
             // Errors are a fine answer.
-            let _ = emit_llvm(path, &Imports::default(), &open, Kind::Program);
+            let _ = emit_llvm(path, &Imports::default(), &open, Kind::Program, &mut |_| {
+                Ok(())
+            });
         });
     if compiler.expect("a thread can start").join().is_err() {
         // The panic was printed.

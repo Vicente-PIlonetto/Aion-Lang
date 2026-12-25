@@ -6,7 +6,8 @@
       -> aion-lexer      tokens
       -> aion-parser     syntax tree (aion-ast)
       -> aion-sema       checked program (aion_sema::hir): names resolved, types known
-      -> aion-codegen    LLVM IR text
+      -> aion-mir        blocks and paths, only to check what is done with memory
+      -> aion-codegen    LLVM IR text, from the checked program
       -> clang           machine code, linked with library/runtime/aion_rt.c
       -> executable
 
@@ -41,6 +42,8 @@ were none.
   later stages may recurse over the tree freely.
 - **The HIR is valid by construction.** `aion_sema::check` returns a program only
   if it found no error, so code generation has no user errors to report.
+- **Certain mistakes are errors, and others warnings.** `aion-mir` follows every path of a function. Only what is wrong
+  on all of them may stop a build. `scripts/test/pointer-paths.py` compares it with runs of random functions.
 - **Editors ask the checker.** It notes what each name means where it resolves it
   (`check/uses.rs`), so a new way to resolve a name has to note it too (ADR 0058).
 - **The runtime interface is written twice**, in `library/runtime/aion_rt.c` and in the
@@ -53,8 +56,8 @@ were none.
 
 ## Planned but absent
 
-- **MIR and ownership analysis** arrive together; see ADR 0005.
-- **`aion-source`, `aion-hir`, `aion-mir`, `aion-target`** become crates when there
+- **Owners and loans**, which `aion-mir` will check, and making code from it; see ADR 0074.
+- **`aion-source`, `aion-hir`, `aion-target`** become crates when there
   is enough to put in them. Source files live in `aion-diagnostics` and the HIR in
   `aion-sema` for now.
 - **`core` and `alloc`**, parts of the library that need less than `std`, have no place yet.

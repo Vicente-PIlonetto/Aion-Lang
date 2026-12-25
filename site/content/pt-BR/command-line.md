@@ -1,4 +1,4 @@
-<!-- english: 1eeff2c74888 -->
+<!-- english: a7bb1475aaa8 -->
 
 # Linha de comando
 
@@ -116,12 +116,18 @@ O nome também é o do executável, que `aion build` escreve em `build/game`. El
 
 No VS Code, *Formatar Documento* faz o mesmo.
 
+## Avisos
+
+Um erro impede que o programa seja gerado. Um aviso fala de algo que pode estar errado, como [memória que nada libera](std-memory-low.md#mistakes-that-the-compiler-finds), e o programa é gerado e roda.
+
+Com `--strict`, `aion check`, `build`, `run` e `test` falham se houver algum, o que é útil antes de publicar um programa. Em `aion run`, a opção vem antes do arquivo. Os avisos dos [pacotes](packages.md) que você usa não aparecem.
+
 ## Códigos de saída
 
 | Código | Significado |
 | --- | --- |
 | 0 | Sucesso |
-| 1 | O programa tem erros ou não pôde ser gerado, um teste falhou, ou `aion fmt --check` encontrou algo |
+| 1 | O programa tem erros ou não pôde ser gerado, um teste falhou, `aion fmt --check` encontrou algo, ou houve avisos com `--strict` |
 | 2 | O comando não foi entendido |
 | 101 | O programa terminou em pânico |
 
@@ -143,7 +149,7 @@ Estas ajudam editores e outras ferramentas:
 
 | Opção | O que faz |
 | --- | --- |
-| `--json` | Escreve cada erro na saída padrão como uma linha de JSON, com `file`, `line`, `column`, `endLine`, `endColumn`, `message` e `help` |
+| `--json` | Escreve cada erro e aviso na saída padrão como uma linha de JSON, com `severity`, que é `error` ou `warning`, `file`, `line`, `column`, `endLine`, `endColumn`, `message` e `help` |
 | `--stdin` | Lê o texto do arquivo da entrada padrão, para mudanças que não estão salvas |
 | `--module` | Aceita um arquivo sem `main`, como um que outros importam |
 

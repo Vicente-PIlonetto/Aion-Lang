@@ -1,4 +1,4 @@
-<!-- english: ea7cb741e5bc -->
+<!-- english: 24f6bded98ff -->
 
 # Editores
 
@@ -8,7 +8,7 @@
 
 | Recurso | O que faz |
 | --- | --- |
-| Erros | Mostra os erros do compilador enquanto você digita, também em arquivos que importam o que você muda |
+| Erros | Mostra os erros e [avisos](command-line.md#warnings) do compilador enquanto você digita, também em arquivos que importam o que você muda |
 | Sugestões | Lista os nomes, campos, métodos, tipos e palavras reservadas que cabem onde você está |
 | Passar o mouse | Mostra o tipo de uma variável ou como uma função é declarada, e o comentário logo acima dela |
 | Ir para a definição | Vai para onde um nome é declarado, em qualquer arquivo |

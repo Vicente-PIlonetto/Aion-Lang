@@ -1,4 +1,4 @@
-<!-- english: 63090a138c9c -->
+<!-- english: a4b94b088014 -->
 
 # std.memory en el nivel bajo
 
@@ -45,7 +45,27 @@ Escribe el `free` justo después del `alloc`, con [`defer`](pointers.md#defer). 
 
 `memory.free(pointer: *T)` devuelve la memoria. Recibe el puntero que dio `alloc`, `try_alloc` o `resize`, y no hace nada con `null`.
 
-Después, la memoria pertenece a otro. Usar el puntero otra vez, o devolverla dos veces, rompe el programa de formas que nada detecta.
+Después, la memoria pertenece a otro. Usar el puntero otra vez, o devolverla dos veces, rompe el programa.
+
+## Errores que encuentra el compilador
+
+El compilador sigue cada puntero dentro de su función. Usar memoria que todos los caminos ya liberaron, o liberarla dos veces, es un error:
+
+```aion error
+```
+
+```output
+```
+
+Lo que puede estar mal es una [advertencia](command-line.md#warnings), y el programa se ejecuta. Así es cuando solo algunos caminos liberaron la memoria, o cuando nada la libera:
+
+```aion
+```
+
+```output
+```
+
+No lo ve todo. No se sigue lo que hace una función con un puntero que recibe, ni los punteros en structs, ni las variables que llevan a la misma memoria solo en algunos caminos.
 
 ## resize
 

@@ -110,7 +110,7 @@ fn main() {
 [0, 8, 8, 8, 0]
 ```
 
-Making a view needs [`unsafe`](pointers.md#unsafe), because nothing detects if the view is used after the array is gone. Do not return a view of a variable of the function. Using a view does not need it, since its indexes are checked.
+Making a view needs [`unsafe`](pointers.md#unsafe), because nothing detects if the view is used after the array is gone. Returning a view of a variable of the function is an error. Using a view does not need it, since its indexes are checked.
 
 A pointer gives a view too, as in `p[0..count]`. Here the end is needed, since a pointer knows no length. A part of a view is a view and needs no `unsafe`.
 
