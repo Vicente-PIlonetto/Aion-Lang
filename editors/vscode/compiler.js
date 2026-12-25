@@ -29,13 +29,19 @@ function isProgram(file) {
   }
 }
 
+/// The variables for the compiler, which speaks the language chosen in the settings. With `auto`
+/// it does as in a terminal.
+function environmentFor(chosen, env) {
+  return chosen === "auto" ? env : { ...env, AION_LANGUAGE: chosen };
+}
+
 /// How long a server has to end by itself, in milliseconds.
 const PATIENCE = 2000;
 
 /// Starts the language server of the compiler. `onNotice(method, params)` gets what it tells
 /// without being asked. `onEnd(error)` runs once it ends, with `null` if `stop` was called.
-function connect(compiler, { args = ["lsp"], onNotice, onEnd }) {
-  const child = spawn(compiler, args, { cwd: os.homedir(), windowsHide: true });
+function connect(compiler, { args = ["lsp"], env = process.env, onNotice, onEnd }) {
+  const child = spawn(compiler, args, { cwd: os.homedir(), env, windowsHide: true });
   /// By number: what waits for an answer.
   const waiting = new Map();
   let next = 0;
@@ -190,4 +196,4 @@ function afterComments(text) {
   return at;
 }
 
-module.exports = { findCompiler, connect, levelOf };
+module.exports = { environmentFor, findCompiler, connect, levelOf };

@@ -57,6 +57,7 @@ fn aion(dir: &Path, args: &[&str]) -> Output {
         args.insert(1, "--release");
     }
     Command::new(env!("CARGO_BIN_EXE_aion"))
+        .env_remove("AION_LANGUAGE")
         .current_dir(dir)
         .args(args)
         .output()
@@ -218,6 +219,7 @@ fn errors_with_files(test: &str, files: &[(&str, &str)], input: &str) -> String 
 /// Runs `aion` with this text as its standard input.
 fn aion_with_input(dir: &Path, args: &[&str], input: &str) -> Output {
     let mut child = Command::new(env!("CARGO_BIN_EXE_aion"))
+        .env_remove("AION_LANGUAGE")
         .current_dir(dir)
         .args(args)
         .stdin(std::process::Stdio::piped())
@@ -235,6 +237,7 @@ fn run_with_input(test: &str, text: &str, input: &[u8]) -> Output {
     fs::write(dir.join("a.aion"), text).unwrap();
     fs::write(dir.join("input"), input).unwrap();
     Command::new(env!("CARGO_BIN_EXE_aion"))
+        .env_remove("AION_LANGUAGE")
         .current_dir(&dir)
         .args(["run", "a.aion"])
         .stdin(fs::File::open(dir.join("input")).unwrap())

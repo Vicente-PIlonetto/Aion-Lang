@@ -6,7 +6,7 @@ const os = require("os");
 const path = require("path");
 const { test } = require("node:test");
 const { pathToFileURL } = require("url");
-const { findCompiler, connect, levelOf } = require("../compiler");
+const { environmentFor, findCompiler, connect, levelOf } = require("../compiler");
 const { MESSAGES, languageFor, message } = require("../messages");
 
 const EXE = process.platform === "win32" ? "aion.exe" : "aion";
@@ -36,13 +36,14 @@ test("finds the compiler in PATH, then where the installer puts it", () => {
 });
 
 /// Starts the language server, and collects what it tells without being asked.
-function start(compiler, args) {
+function start(compiler, args, env) {
   const notices = [];
   const waiting = [];
   let ended;
   const end = new Promise((resolve) => (ended = resolve));
   const server = connect(compiler, {
     args,
+    env,
     onNotice(method, params) {
       notices.push({ method, params });
       waiting.splice(0).forEach((check) => check());
@@ -88,6 +89,23 @@ test("talks to the language server", async () => {
   await assert.rejects(server.request("no/such", {}).result, /unknown method/);
   await server.stop();
   assert.strictEqual(await end, null);
+});
+
+test("the errors are in the language of the settings", async () => {
+  const file = path.join(folder(), "main.aion");
+  const { server, notice, end } = start(BUILT, ["lsp"], environmentFor("pt-BR", process.env));
+  await server.request("initialize", { capabilities: {} }).result;
+  server.notify("textDocument/didOpen", documentOf(file, "x = soma(1)\n"));
+  const { params } = await notice(({ params }) => params.diagnostics.length > 0);
+  assert.strictEqual(params.diagnostics[0].message, "função desconhecida `soma`");
+  await server.stop();
+  await end;
+});
+
+test("without a chosen language, the variable of the system stays", () => {
+  const env = { PATH: "/bin", AION_LANGUAGE: "es" };
+  assert.deepStrictEqual(environmentFor("auto", env), env);
+  assert.deepStrictEqual(environmentFor("en", env), { PATH: "/bin", AION_LANGUAGE: "en" });
 });
 
 test("a compiler that has no server is an error", { skip: process.platform === "win32" }, async () => {

@@ -135,6 +135,9 @@ In VS Code, *Format Document* does the same.
 
 `AION_CLANG` names the clang to use. Without it, the compiler looks for `clang` in your `PATH`.
 
+`AION_LANGUAGE` chooses the language for the errors in programs: `portuguese` or `spanish`. A file with
+[reserved words](levels.md#reserved-words-in-portuguese-and-spanish) in one of them has its errors in that language anyway.
+
 `NO_COLOR`, with any value that is not empty, turns off the colors of `aion` and `aion about`. They also stay off
 when the output goes to a file or another program.
 

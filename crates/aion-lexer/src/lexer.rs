@@ -1,3 +1,4 @@
+use crate::language::read;
 use crate::{Language, Token, TokenKind};
 use aion_ast::Level;
 use aion_diagnostics::{Diagnostic, Span};
@@ -319,7 +320,7 @@ impl<'a> Lexer<'a> {
         let is_member = self.tokens.last().is_some_and(|last| {
             last.kind == TokenKind::Dot && last.span.end <= self.pos && !self.newline
         });
-        let kind = match language.read(word, self.level) {
+        let kind = match read(language, word, self.level) {
             Some(kind) if !is_member => kind,
             _ => return TokenKind::from_word(word),
         };
@@ -337,7 +338,7 @@ impl<'a> Lexer<'a> {
         let language = self.language.filter(|_| self.level == Level::High)?;
         let rest = after.trim_start_matches(is_blank);
         let word = rest.split(|c| !is_word_part(c)).next()?;
-        let is_if = language.read(word, self.level) == Some(TokenKind::If);
+        let is_if = read(language, word, self.level) == Some(TokenKind::If);
         is_if.then_some(after.len() - rest.len() + word.len())
     }
 

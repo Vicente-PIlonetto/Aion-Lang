@@ -5,6 +5,7 @@ mod lexer;
 mod token;
 
 pub use aion_ast::Level;
-pub use language::Language;
+pub use aion_diagnostics::Language;
+pub use language::ReservedWords;
 pub use lexer::{LexOutput, lex, lex_at};
 pub use token::{Token, TokenKind};

@@ -12,7 +12,8 @@ use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use aion_diagnostics::{Diagnostic, SourceFile};
+use aion_diagnostics::{Diagnostic, Language, SourceFile};
+use aion_lexer::ReservedWords;
 use aion_sema::{Module, hir};
 
 pub use aion_codegen::Target;
@@ -45,12 +46,33 @@ pub struct Problem {
 impl Problem {
     /// The error as text for people.
     pub fn render(&self) -> String {
-        self.diagnostic.render(&self.source)
+        self.translated().render(&self.source)
     }
 
     /// What is wrong, and how to put it right if that is known.
-    pub fn message(&self) -> (&str, Option<&str>) {
-        (&self.diagnostic.message, self.diagnostic.help.as_deref())
+    pub fn message(&self) -> String {
+        let error = self.translated();
+        let (_, title) = error.titles();
+        match error.help {
+            Some(help) => format!("{}\n{title}: {help}", error.message),
+            None => error.message,
+        }
+    }
+
+    /// The error in the language of the reserved words of its file, or else in the one that
+    /// `AION_LANGUAGE` names. It is in English without them.
+    fn translated(&self) -> Diagnostic {
+        let mut error = self.diagnostic.clone();
+        let of_file = aion_lexer::lex(self.source.text()).language;
+        let chosen = || Language::from_tag(&std::env::var("AION_LANGUAGE").ok()?);
+        if let Some(language) = of_file.or_else(chosen) {
+            error = error.in_language(language);
+        }
+        if let Some(language) = of_file {
+            error.message = language.in_code(&error.message);
+            error.help = error.help.map(|help| language.in_code(&help));
+        }
+        error
     }
 
     /// Where it is.
@@ -66,7 +88,7 @@ impl Problem {
 
     /// The error as a JSON object, for tools.
     pub fn to_json(&self) -> String {
-        self.diagnostic.to_json(&self.source)
+        self.translated().to_json(&self.source)
     }
 }
 

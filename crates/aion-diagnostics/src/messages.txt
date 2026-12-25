@@ -1,0 +1,2469 @@
+# What the compiler says, in English, Portuguese and Spanish. The text in English is the one of the source,
+# with the names it gives to what goes in. A test tells which texts are not here.
+
+this is not how a level is set
+  pt não é assim que se define um nível
+  es así no se define un nivel
+write `levelDefine: {name}`
+  pt escreva `levelDefine: {name}`
+  es escribe `levelDefine: {name}`
+expected a level after `{keyword}:`
+  pt falta um nível depois de `{keyword}:`
+  es falta un nivel después de `{keyword}:`
+unknown level `{name}`
+  pt nível desconhecido `{name}`
+  es nivel desconocido `{name}`
+the levels are `high`, `medium` and `low`
+  pt os níveis são `high`, `medium` e `low`
+  es los niveles son `high`, `medium` y `low`
+expected `>`
+  pt falta `>`
+  es falta `>`
+expected a line break after the level
+  pt falta uma quebra de linha depois do nível
+  es falta un salto de línea después del nivel
+the indentation of this line matches no line above
+  pt o recuo desta linha não é igual ao de nenhuma linha acima
+  es la sangría de esta línea no es igual a la de ninguna línea anterior
+use the same spaces or tabs for every line of a block
+  pt use os mesmos espaços ou tabs em todas as linhas de um bloco
+  es usa los mismos espacios o tabuladores en todas las líneas de un bloque
+{message} in {level}-level files
+  pt {message} em arquivos de nível {level}
+  es {message} en archivos de nivel {level}
+to use braces, `//` and `&&`, make `levelDefine: medium` the first line
+  pt para usar chaves, `//` e `&&`, faça de `levelDefine: medium` a primeira linha
+  es para usar llaves, `//` y `&&`, haz que `levelDefine: medium` sea la primera línea
+{} is written {}
+  pt {} se escreve {}
+  es {} se escribe {}
+unexpected character `{c}`
+  pt caractere inesperado `{c}`
+  es carácter inesperado `{c}`
+this file already has a language for its reserved words
+  pt este arquivo já tem uma língua para as palavras reservadas
+  es este archivo ya tiene un idioma para las palabras reservadas
+the language must be chosen before other code
+  pt a língua precisa ser escolhida antes do resto do código
+  es el idioma se tiene que elegir antes del resto del código
+only `namespace` and other imports can come before it
+  pt só `namespace` e outros imports podem vir antes
+  es solo `namespace` y otros imports pueden ir antes
+carriage return without a line feed
+  pt há um retorno de carro sem quebra de linha
+  es hay un retorno de carro sin salto de línea
+save the file with LF or CRLF line endings
+  pt salve o arquivo com quebras de linha LF ou CRLF
+  es guarda el archivo con saltos de línea LF o CRLF
+comments start with `//`
+  pt comentários começam com `//`
+  es los comentarios empiezan con `//`
+comments start with `#`
+  pt comentários começam com `#`
+  es los comentarios empiezan con `#`
+unterminated block comment
+  pt este comentário nunca termina
+  es este comentario nunca termina
+number has no digits
+  pt o número não tem dígitos
+  es el número no tiene dígitos
+invalid digit `{bad}` in a {base} number
+  pt dígito inválido `{bad}` em um número {base}
+  es dígito no válido `{bad}` en un número {base}
+invalid digit `{bad}` in a decimal number
+  pt dígito inválido `{bad}` em um número decimal
+  es dígito no válido `{bad}` en un número decimal
+floating-point literal is too large
+  pt o número com fração é grande demais
+  es el número con fracción es demasiado grande
+integer literal is too large
+  pt o número inteiro é grande demais
+  es el número entero es demasiado grande
+unterminated string
+  pt este texto nunca termina
+  es este texto nunca termina
+string interpolation is never closed
+  pt o valor dentro do texto nunca é fechado
+  es el valor dentro del texto nunca se cierra
+close it with `}` on the same line, or write `\{` for a literal brace
+  pt feche com `}` na mesma linha, ou escreva `\{` para uma chave comum
+  es ciérralo con `}` en la misma línea, o escribe `\{` para una llave normal
+invalid Unicode escape
+  pt escape Unicode inválido
+  es escape Unicode no válido
+write the code point in hexadecimal, as in `\u{e9}`
+  pt escreva o código em hexadecimal, como em `\u{e9}`
+  es escribe el código en hexadecimal, como en `\u{e9}`
+unknown escape `\{c}`
+  pt escape desconhecido `\{c}`
+  es escape desconocido `\{c}`
+name `{name}`
+  pt o nome `{name}`
+  es el nombre `{name}`
+an integer
+  pt um número inteiro
+  es un número entero
+a floating-point number
+  pt um número com fração
+  es un número con fracción
+a string
+  pt um texto
+  es un texto
+text as bytes
+  pt um texto em bytes
+  es un texto en bytes
+end of file
+  pt o fim do arquivo
+  es el final del archivo
+an indented line
+  pt uma linha com recuo
+  es una línea con sangría
+the end of the block
+  pt o fim do bloco
+  es el final del bloque
+`extern` exists
+  pt `extern` existe
+  es `extern` existe
+unknown kind of function `{name}`
+  pt tipo de função desconhecido `{name}`
+  es tipo de función desconocido `{name}`
+other languages are reached through `extern "C"`
+  pt outras linguagens são acessadas com `extern "C"`
+  es a otros lenguajes se accede con `extern "C"`
+the name of a section, as a string
+  pt o nome de uma seção, como texto
+  es el nombre de una sección, como texto
+each function of the block is public or private, not the block
+  pt cada função do bloco é pública ou privada, e não o bloco
+  es cada función del bloque es pública o privada, y no el bloque
+write `public` before the functions inside it
+  pt escreva `public` antes das funções dentro dele
+  es escribe `public` antes de las funciones que contiene
+the name of a file or library, as a string
+  pt o nome de um arquivo ou biblioteca, como texto
+  es el nombre de un archivo o biblioteca, como texto
+the length of the array
+  pt o tamanho do array
+  es el tamaño del array
+the length of the array, as a number
+  pt o tamanho do array, como número
+  es el tamaño del array, como número
+an array has from 1 to {MAX_ARRAY} elements
+  pt um array tem de 1 a {MAX_ARRAY} elementos
+  es un array tiene de 1 a {MAX_ARRAY} elementos
+`memory.alloc` of `std.memory` gives more memory
+  pt `memory.alloc` de `std.memory` dá mais memória
+  es `memory.alloc` de `std.memory` da más memoria
+only a class, or a method of one, can be `abstract`
+  pt só uma classe, ou um método dela, pode ser `abstract`
+  es solo una clase, o un método suyo, puede ser `abstract`
+a class name
+  pt o nome de uma classe
+  es el nombre de una clase
+a struct name
+  pt o nome de uma struct
+  es el nombre de una struct
+a name for a type
+  pt um nome para um tipo
+  es un nombre para un tipo
+an interface name
+  pt o nome de uma interface
+  es el nombre de una interfaz
+the methods of an interface are for all that can use it
+  pt os métodos de uma interface são para todos que podem usá-la
+  es los métodos de una interfaz son para todos los que pueden usarla
+remove {written}
+  pt remova {written}
+  es quita {written}
+a method, as in `fn name(self)`
+  pt um método, como em `fn name(self)`
+  es un método, como en `fn name(self)`
+the methods of an interface have no body
+  pt os métodos de uma interface não têm corpo
+  es los métodos de una interfaz no tienen cuerpo
+each type that has the interface writes its own
+  pt cada tipo que tem a interface escreve o seu
+  es cada tipo que tiene la interfaz escribe el suyo
+`self` is the first parameter of a method
+  pt `self` é o primeiro parâmetro de um método
+  es `self` es el primer parámetro de un método
+method `{name}` does not take `self`
+  pt o método `{name}` não recebe `self`
+  es el método `{name}` no recibe `self`
+write `self` as its first parameter, or move it out of `{}`
+  pt escreva `self` como primeiro parâmetro, ou tire o método de `{}`
+  es escribe `self` como primer parámetro, o saca el método de `{}`
+the name of a constant
+  pt o nome de uma constante
+  es el nombre de una constante
+`{text}` needs its type
+  pt `{text}` precisa do seu tipo
+  es `{text}` necesita su tipo
+write it, as in `const {text}: i32 = 10`
+  pt escreva o tipo, como em `const {text}: i32 = 10`
+  es escríbelo, como en `const {text}: i32 = 10`
+a field name
+  pt o nome de um campo
+  es el nombre de un campo
+a line break or `,`
+  pt uma quebra de linha ou `,`
+  es un salto de línea o `,`
+an enum name
+  pt o nome de um enum
+  es el nombre de un enum
+a variant name
+  pt o nome de uma variante
+  es el nombre de una variante
+a parameter name
+  pt o nome de um parâmetro
+  es el nombre de un parámetro
+only the methods of a struct or enum take `self`
+  pt só os métodos de uma struct ou enum recebem `self`
+  es solo los métodos de una struct o enum reciben `self`
+the type of `self` is always that of its struct or enum
+  pt o tipo de `self` é sempre o da sua struct ou enum
+  es el tipo de `self` es siempre el de su struct o enum
+write only `self`
+  pt escreva só `self`
+  es escribe solo `self`
+parameters need a type, as in `{}: {example}`; only high-level files can leave it out
+  pt parâmetros precisam de um tipo, como em `{}: {example}`; só arquivos de nível alto podem omitir
+  es los parámetros necesitan un tipo, como en `{}: {example}`; solo los archivos de nivel alto pueden omitirlo
+a value name
+  pt o nome de um valor
+  es el nombre de un valor
+only what is in a class can be `protected`
+  pt só o que está em uma classe pode ser `protected`
+  es solo lo que está en una clase puede ser `protected`
+it is for the classes that extend that one
+  pt isso serve para as classes que estendem aquela
+  es sirve para las clases que extienden esa
+a declaration is either `public` or `private`, written once
+  pt uma declaração é `public` ou `private`, escrito uma vez só
+  es una declaración es `public` o `private`, escrito una sola vez
+only an `abstract class` can have `abstract` methods
+  pt só uma `abstract class` pode ter métodos `abstract`
+  es solo una `abstract class` puede tener métodos `abstract`
+`unsafe` exists
+  pt `unsafe` existe
+  es `unsafe` existe
+a function name
+  pt o nome de uma função
+  es el nombre de una función
+high-level files write the type of the result after the parameters
+  pt arquivos de nível alto escrevem o tipo do resultado depois dos parâmetros
+  es los archivos de nivel alto escriben el tipo del resultado después de los parámetros
+write `fn {}(...) -> {ty}`
+  pt escreva `fn {}(...) -> {ty}`
+  es escribe `fn {}(...) -> {ty}`
+the name of a type
+  pt o nome de um tipo
+  es el nombre de un tipo
+the type of the result goes before the name of the function
+  pt o tipo do resultado vem antes do nome da função
+  es el tipo del resultado va antes del nombre de la función
+write `fn {ty} {}(...)`
+  pt escreva `fn {ty} {}(...)`
+  es escribe `fn {ty} {}(...)`
+high-level functions do not declare that they can fail
+  pt funções de nível alto não declaram que podem falhar
+  es las funciones de nivel alto no declaran que pueden fallar
+remove `throws`; the compiler finds out by itself
+  pt remova `throws`; o compilador descobre sozinho
+  es quita `throws`; el compilador lo descubre solo
+an `abstract` method has no body
+  pt um método `abstract` não tem corpo
+  es un método `abstract` no tiene cuerpo
+each class that extends this one writes its own
+  pt cada classe que estende esta escreve o seu
+  es cada clase que extiende esta escribe el suyo
+this function is defined in another language
+  pt esta função é definida em outra linguagem
+  es esta función se define en otro lenguaje
+to write one that C can call, put `extern "C"` before its `fn`, outside the block
+  pt para escrever uma que C possa chamar, ponha `extern "C"` antes do `fn`, fora do bloco
+  es para escribir una que C pueda llamar, pon `extern "C"` antes de su `fn`, fuera del bloque
+`,` or `)`
+  pt `,` ou `)`
+  es `,` o `)`
+a value chosen with `if` needs one for both cases, as in `a if ready else b`
+  pt um valor escolhido com `if` precisa de um para cada caso, como em `a if ready else b`
+  es un valor elegido con `if` necesita uno para cada caso, como en `a if ready else b`
+a variable name
+  pt o nome de uma variável
+  es el nombre de una variable
+comparison operators cannot be chained
+  pt operadores de comparação não podem ser encadeados
+  es los operadores de comparación no se pueden encadenar
+group them with parentheses or join them with {}
+  pt agrupe com parênteses ou junte com {}
+  es agrúpalos con paréntesis o únelos con {}
+`as` converts numbers only at the low level
+  pt `as` só converte números no nível baixo
+  es `as` solo convierte números en el nivel bajo
+call the type instead, as in `u8(x)`
+  pt em vez disso, chame o tipo, como em `u8(x)`
+  es en su lugar, llama al tipo, como en `u8(x)`
+pointers exist
+  pt ponteiros existem
+  es los punteros existen
+text as bytes exists
+  pt textos em bytes existem
+  es los textos en bytes existen
+an expression
+  pt uma expressão
+  es una expresión
+to continue on the next line, put the expression in parentheses
+  pt para continuar na próxima linha, ponha a expressão entre parênteses
+  es para seguir en la línea siguiente, pon la expresión entre paréntesis
+to continue an expression, put the operator at the end of the previous line
+  pt para continuar uma expressão, ponha o operador no fim da linha anterior
+  es para continuar una expresión, pon el operador al final de la línea anterior
+a name
+  pt um nome
+  es un nombre
+`for`, `if` or `]`
+  pt `for`, `if` ou `]`
+  es `for`, `if` o `]`
+arrays exist
+  pt arrays existem
+  es los arrays existen
+`,` or `]`
+  pt `,` ou `]`
+  es `,` o `]`
+`:` and the value of this key
+  pt `:` e o valor desta chave
+  es `:` y el valor de esta clave
+`for`, `if` or `}`
+  pt `for`, `if` ou `}`
+  es `for`, `if` o `}`
+`,` or `}`
+  pt `,` ou `}`
+  es `,` o `}`
+a block on the same line can only hold simple statements
+  pt um bloco na mesma linha só pode ter instruções simples
+  es un bloque en la misma línea solo puede tener instrucciones simples
+put it on the next line, with more indentation
+  pt ponha na próxima linha, com mais recuo
+  es ponlo en la línea siguiente, con más sangría
+blocks are written with `:` and indentation in high-level files
+  pt em arquivos de nível alto, blocos se escrevem com `:` e recuo
+  es en archivos de nivel alto, los bloques se escriben con `:` y sangría
+to use braces, make `levelDefine: medium` the first line
+  pt para usar chaves, faça de `levelDefine: medium` a primeira linha
+  es para usar llaves, haz que `levelDefine: medium` sea la primera línea
+expected an indented block
+  pt falta um bloco com recuo
+  es falta un bloque con sangría
+indent the lines of the block, or write `pass` if it is empty
+  pt dê recuo às linhas do bloco, ou escreva `pass` se ele for vazio
+  es pon sangría a las líneas del bloque, o escribe `pass` si está vacío
+blocks are nested too deeply
+  pt há blocos demais, um dentro do outro
+  es hay demasiados bloques, uno dentro de otro
+move the inner blocks to a function
+  pt mova os blocos de dentro para uma função
+  es mueve los bloques de dentro a una función
+this block is never closed
+  pt este bloco nunca é fechado
+  es este bloque nunca se cierra
+expected `}}` before {found}
+  pt falta `}}` antes de {found}
+  es falta `}}` antes de {found}
+functions are declared with `fn`
+  pt funções são declaradas com `fn`
+  es las funciones se declaran con `fn`
+unexpected indentation
+  pt recuo inesperado
+  es sangría inesperada
+only the lines of a block, after a `:`, have more indentation
+  pt só as linhas de um bloco, depois de `:`, têm mais recuo
+  es solo las líneas de un bloque, después de `:`, tienen más sangría
+`defer` exists
+  pt `defer` existe
+  es `defer` existe
+a label
+  pt um rótulo
+  es una etiqueta
+only high-level files have an `else` after a loop
+  pt só arquivos de nível alto têm um `else` depois de um laço
+  es solo los archivos de nivel alto tienen un `else` después de un bucle
+`while` after the block of `do`
+  pt `while` depois do bloco de `do`
+  es `while` después del bloque de `do`
+`default` must be the last case of a `switch`
+  pt `default` precisa ser o último caso de um `switch`
+  es `default` tiene que ser el último caso de un `switch`
+`case` or `default`
+  pt `case` ou `default`
+  es `case` o `default`
+this case does nothing
+  pt este caso não faz nada
+  es este caso no hace nada
+a case never goes on with the next one: write `case 1, 2:` for several values, or `break` to do nothing
+  pt um caso nunca continua no próximo: escreva `case 1, 2:` para vários valores, ou `break` para não fazer nada
+  es un caso nunca sigue en el siguiente: escribe `case 1, 2:` para varios valores, o `break` para no hacer nada
+{keyword} after the block of `try`
+  pt {keyword} depois do bloco de `try`
+  es {keyword} después del bloque de `try`
+a name for the error
+  pt um nome para o erro
+  es un nombre para el error
+`else` must be the last case of a `match`
+  pt `else` precisa ser o último caso de um `match`
+  es `else` tiene que ser el último caso de un `match`
+a name for the value
+  pt um nome para o valor
+  es un nombre para el valor
+the variants of a `match` are written without the name of the enum
+  pt as variantes de um `match` se escrevem sem o nome do enum
+  es las variantes de un `match` se escriben sin el nombre del enum
+`else if` is written `elif` in high-level files
+  pt em arquivos de nível alto, `else if` se escreve `elif`
+  es en archivos de nivel alto, `else if` se escribe `elif`
+`{}` never gets a value
+  pt `{}` nunca recebe um valor
+  es `{}` nunca recibe un valor
+give it one here, or declare it with `var` to do so later
+  pt dê um valor aqui, ou declare com `var` para fazer isso depois
+  es dale uno aquí, o declárala con `var` para hacerlo después
+the variable of this `for` has to change
+  pt a variável deste `for` precisa mudar
+  es la variable de este `for` tiene que cambiar
+use `var`
+  pt use `var`
+  es usa `var`
+expected `;` or something such as `i = 0`
+  pt falta `;` ou algo como `i = 0`
+  es falta `;` o algo como `i = 0`
+to count, write `for {name} in range(10)` or `for {name} = 0; {name} < 10; {name}++`
+  pt para contar, escreva `for {name} in range(10)` ou `for {name} = 0; {name} < 10; {name}++`
+  es para contar, escribe `for {name} in range(10)` o `for {name} = 0; {name} < 10; {name}++`
+variables are declared by giving them a value in high-level files
+  pt em arquivos de nível alto, variáveis são declaradas ao receber um valor
+  es en archivos de nivel alto, las variables se declaran al darles un valor
+several variables get values at once only in high-level files
+  pt várias variáveis só recebem valores de uma vez em arquivos de nível alto
+  es varias variables solo reciben valores a la vez en archivos de nivel alto
+write one assignment for each
+  pt escreva uma atribuição para cada uma
+  es escribe una asignación para cada una
+`=` after the variables
+  pt `=` depois das variáveis
+  es `=` después de las variables
+{wanted} variables, but {found} {noun}
+  pt número de variáveis: {wanted}, e de valores: {found}
+  es número de variables: {wanted}, y de valores: {found}
+give each variable its own value, as in `a, b = 0, 1`
+  pt dê a cada variável o seu valor, como em `a, b = 0, 1`
+  es da a cada variable su propio valor, como en `a, b = 0, 1`
+a `for` has one or two variables
+  pt um `for` tem uma ou duas variáveis
+  es un `for` tiene una o dos variables
+to take tuples apart, write `for (a, b, c) in items`
+  pt para separar tuplas, escreva `for (a, b, c) in items`
+  es para separar tuplas, escribe `for (a, b, c) in items`
+{what} only in low-level files
+  pt {what} só em arquivos de nível baixo
+  es {what} solo en archivos de nivel bajo
+put this in a file that starts with `levelDefine: low`, and import it
+  pt ponha isto em um arquivo que começa com `levelDefine: low`, e o importe
+  es pon esto en un archivo que empiece con `levelDefine: low`, e impórtalo
+a type
+  pt um tipo
+  es un tipo
+arrays and views exist
+  pt arrays e views existem
+  es los arrays y las views existen
+pointers to functions exist
+  pt ponteiros para funções existem
+  es los punteros a funciones existen
+`{word}` is
+  pt `{word}`
+  es `{word}`
+in one, write `MAX = 10`
+  pt em um deles, escreva `MAX = 10`
+  es en uno, escribe `MAX = 10`
+in one, `let` gives a name to a value that never changes
+  pt em um deles, `let` dá um nome a um valor que nunca muda
+  es en uno, `let` da un nombre a un valor que nunca cambia
+a constant goes outside functions, or in a type
+  pt uma constante fica fora das funções, ou em um tipo
+  es una constante va fuera de las funciones, o en un tipo
+expected {expected}, found {}
+  pt o esperado era {expected}, e não {}
+  es se esperaba {expected}, y no {}
+{keyword} must come before statements
+  pt {keyword} precisa vir antes das instruções
+  es {keyword} tiene que ir antes de las instrucciones
+statements outside functions already are the `main` of this file
+  pt as instruções fora de funções já são o `main` deste arquivo
+  es las instrucciones fuera de funciones ya son el `main` de este archivo
+give this function another name, or move them into it
+  pt dê outro nome a esta função, ou mova as instruções para dentro dela
+  es da otro nombre a esta función, o mueve las instrucciones a ella
+`namespace` must appear once, at the top of the file
+  pt `namespace` precisa aparecer uma vez, no começo do arquivo
+  es `namespace` tiene que aparecer una vez, al principio del archivo
+imports must come before functions and types
+  pt os imports precisam vir antes das funções e dos tipos
+  es los imports tienen que ir antes de las funciones y los tipos
+this import only chooses the reserved words, so it has no names
+  pt este import só escolhe as palavras reservadas, então não tem nomes
+  es este import solo elige las palabras reservadas, así que no tiene nombres
+`{}` needs a first value
+  pt `{}` precisa de um primeiro valor
+  es `{}` necesita un primer valor
+any function could use it before it gets one
+  pt qualquer função poderia usar a variável antes de ela receber um
+  es cualquier función podría usarla antes de que reciba uno
+variables outside functions get their values one by one in low-level files
+  pt em arquivos de nível baixo, variáveis fora de funções recebem seus valores uma a uma
+  es en archivos de nivel bajo, las variables fuera de funciones reciben sus valores una a una
+write a `let` or `var` for each
+  pt escreva um `let` ou `var` para cada uma
+  es escribe un `let` o `var` para cada una
+a function or type
+  pt uma função ou um tipo
+  es una función o un tipo
+a function or type name
+  pt o nome de uma função ou de um tipo
+  es el nombre de una función o de un tipo
+a line break or `;`
+  pt uma quebra de linha ou `;`
+  es un salto de línea o `;`
+a tuple has from 2 to {MAX_TUPLE} values
+  pt uma tupla tem de 2 a {MAX_TUPLE} valores
+  es una tupla tiene de 2 a {MAX_TUPLE} valores
+only a variable or a part of it can be assigned to
+  pt só uma variável ou uma parte dela pode receber um valor
+  es solo una variable o una parte de ella puede recibir un valor
+the level must be the first line of the file
+  pt o nível precisa ser a primeira linha do arquivo
+  es el nivel tiene que ser la primera línea del archivo
+{what} not supported yet
+  pt {what} ainda sem suporte
+  es {what} todavía sin soporte
+expression is too complex
+  pt a expressão é complexa demais
+  es la expresión es demasiado compleja
+split it into smaller expressions
+  pt divida em expressões menores
+  es divídela en expresiones más pequeñas
+variables outside functions that are not in a low-level file
+  pt variáveis fora de funções que não estão em um arquivo de nível baixo
+  es variables fuera de funciones que no están en un archivo de nivel bajo
+move them to one, where their values are known while compiling
+  pt mova para um deles, onde os valores são conhecidos ao compilar
+  es muévelas a uno, donde sus valores se conocen al compilar
+{what} need an operating system
+  pt sem um sistema operacional não há {what}
+  es sin un sistema operativo no hay {what}
+return a number that says what happened
+  pt retorne um número que diga o que aconteceu
+  es devuelve un número que diga qué pasó
+use bytes, as in `b"text"`
+  pt use bytes, como em `b"text"`
+  es usa bytes, como en `b"text"`
+lists and maps
+  pt listas e mapas
+  es listas ni mapas
+use an array or a view
+  pt use um array ou uma view
+  es usa un array o una view
+objects of classes
+  pt objetos de classes
+  es objetos de clases
+use a struct
+  pt use uma struct
+  es usa una struct
+write the type
+  pt escreva o tipo
+  es escribe el tipo
+call the function without `async`
+  pt chame a função sem `async`
+  es llama a la función sin `async`
+values of type `any`
+  pt valores do tipo `any`
+  es valores de tipo `any`
+values of type `decimal`
+  pt valores do tipo `decimal`
+  es valores de tipo `decimal`
+use integers, as in cents
+  pt use números inteiros, como em centavos
+  es usa números enteros, como en céntimos
+numbers with a fraction are not available without an operating system
+  pt números com fração não estão disponíveis sem um sistema operacional
+  es los números con fracción no están disponibles sin un sistema operativo
+a kernel must save their registers first, so use integers
+  pt um kernel precisa guardar os registradores deles antes, então use inteiros
+  es un kernel tiene que guardar antes sus registros, así que usa enteros
+numbers of 128 bits are not available without an operating system
+  pt números de 128 bits não estão disponíveis sem um sistema operacional
+  es los números de 128 bits no están disponibles sin un sistema operativo
+write to a device, with `asm` or `memory.write_volatile`
+  pt escreva em um dispositivo, com `asm` ou `memory.write_volatile`
+  es escribe en un dispositivo, con `asm` o `memory.write_volatile`
+`print` and `println`
+  pt `print` e `println`
+  es `print` ni `println`
+write an `if`
+  pt escreva um `if`
+  es escribe un `if`
+use an array, or addresses that the machine is known to have
+  pt use um array, ou endereços que a máquina com certeza tem
+  es usa un array, o direcciones que se sabe que la máquina tiene
+functions that take or give back memory
+  pt funções que tomam ou devolvem memória
+  es funciones que toman o devuelven memoria
+only `std.memory` has functions that work without one
+  pt só `std.memory` tem funções que funcionam sem um
+  es solo `std.memory` tiene funciones que funcionan sin uno
+functions such as `{name}`
+  pt funções como `{name}`
+  es funciones como `{name}`
+arrays and views cannot be compared without an operating system
+  pt arrays e views não podem ser comparados sem um sistema operacional
+  es los arrays y las views no se pueden comparar sin un sistema operativo
+compare their elements, in a loop
+  pt compare os elementos, em um laço
+  es compara sus elementos, en un bucle
+`{shown}` has {length} elements, not {given}
+  pt `{shown}` tem {length} elementos, e não {given}
+  es `{shown}` tiene {length} elementos, y no {given}
+`[0; 64]` repeats a value
+  pt `[0; 64]` repete um valor
+  es `[0; 64]` repite un valor
+making a view of an array
+  pt criar uma view de um array
+  es crear una view de un array
+only an array in a variable has views
+  pt só um array em uma variável tem views
+  es solo un array en una variable tiene views
+keep it in a `var` first
+  pt guarde em um `var` antes
+  es guárdalo antes en un `var`
+making a view from a pointer
+  pt criar uma view a partir de um ponteiro
+  es crear una view a partir de un puntero
+a pointer does not know where its values end
+  pt um ponteiro não sabe onde os valores dele terminam
+  es un puntero no sabe dónde terminan sus valores
+write the end, as in `p[0..10]`
+  pt escreva o fim, como em `p[0..10]`
+  es escribe el final, como en `p[0..10]`
+write them first, as in `asm("hlt")`
+  pt escreva primeiro as instruções, como em `asm("hlt")`
+  es escríbelas primero, como en `asm("hlt")`
+`asm` needs the instructions, as a string
+  pt `asm` precisa das instruções, como texto
+  es `asm` necesita las instrucciones, como texto
+each value goes in a register
+  pt cada valor vai em um registrador
+  es cada valor va en un registro
+name it, as in `rax: value`
+  pt diga qual, como em `rax: value`
+  es di cuál, como en `rax: value`
+there is only one result
+  pt só há um resultado
+  es solo hay un resultado
+`{register}` already has a value
+  pt `{register}` já tem um valor
+  es `{register}` ya tiene un valor
+`{register}` is in the same register as `{known}`
+  pt `{register}` está no mesmo registrador que `{known}`
+  es `{register}` está en el mismo registro que `{known}`
+a result needs both its type and its register
+  pt um resultado precisa do tipo e do registrador
+  es un resultado necesita su tipo y su registro
+write them as in `asm::<u8>("in al, dx", out: "al")`
+  pt escreva os dois, como em `asm::<u8>("in al, dx", out: "al")`
+  es escríbelos como en `asm::<u8>("in al, dx", out: "al")`
+this must be a string without values in it
+  pt isto precisa ser um texto sem valores dentro
+  es esto tiene que ser un texto sin valores dentro
+`{name}` is not the name of a register
+  pt `{name}` não é o nome de um registrador
+  es `{name}` no es el nombre de un registro
+`{shown}` does not go in a register
+  pt `{shown}` não cabe em um registrador
+  es `{shown}` no cabe en un registro
+integers of up to 64 bits and pointers do
+  pt inteiros de até 64 bits e ponteiros cabem
+  es los enteros de hasta 64 bits y los punteros sí
+`{ASSERT}` takes 1 or 2 arguments, but {given} {verb} given
+  pt `{ASSERT}` recebe 1 ou 2 argumentos, e não {given}
+  es `{ASSERT}` recibe 1 o 2 argumentos, y no {given}
+only the fields of a struct are given by name
+  pt só os campos de uma struct são dados pelo nome
+  es solo los campos de una struct se dan por su nombre
+a test takes no parameters
+  pt um teste não recebe parâmetros
+  es una prueba no recibe parámetros
+functions that start with `{TEST_PREFIX}` are tests
+  pt funções que começam com `{TEST_PREFIX}` são testes
+  es las funciones que empiezan con `{TEST_PREFIX}` son pruebas
+a test runs with the program, and a `const fn` while compiling
+  pt um teste roda com o programa, e uma `const fn`, ao compilar
+  es una prueba se ejecuta con el programa, y una `const fn`, al compilar
+take the `const` out, and call another `const fn`
+  pt tire o `const`, e chame outra `const fn`
+  es quita el `const`, y llama a otra `const fn`
+a test gives no value
+  pt um teste não dá valor
+  es una prueba no da ningún valor
+a part that goes backwards takes the whole list
+  pt uma parte que vai para trás pega a lista inteira
+  es una parte que va hacia atrás toma la lista entera
+take the part first, as in `items[1:4][::-1]`
+  pt pegue a parte antes, como em `items[1:4][::-1]`
+  es toma antes la parte, como en `items[1:4][::-1]`
+`{name}` is not loaded
+  pt `{name}` não foi carregado
+  es `{name}` no se ha cargado
+the arguments of `{name}` have no names
+  pt os argumentos de `{name}` não têm nomes
+  es los argumentos de `{name}` no tienen nombres
+a number
+  pt um número
+  es un número
+a list of numbers
+  pt uma lista de números
+  es una lista de números
+a list of numbers, strings or tuples of them
+  pt uma lista de números, textos ou tuplas deles
+  es una lista de números, textos o tuplas de ellos
+a list
+  pt uma lista
+  es una lista
+`{name}` takes {takes}, found `{shown}`
+  pt `{name}` recebe {takes}, e não `{shown}`
+  es `{name}` recibe {takes}, y no `{shown}`
+cannot make a list from `{shown}`
+  pt não dá para criar uma lista a partir de `{shown}`
+  es no se puede crear una lista a partir de `{shown}`
+write the elements between brackets, as in `[1, 2]`
+  pt escreva os elementos entre colchetes, como em `[1, 2]`
+  es escribe los elementos entre corchetes, como en `[1, 2]`
+{article} {noun} cannot extend the class `{shown}`
+  pt só uma classe pode estender a classe `{shown}`, e não {noun}
+  es solo una clase puede extender la clase `{shown}`, y no {noun}
+class `{}` extends itself
+  pt a classe `{}` estende a si mesma
+  es la clase `{}` se extiende a sí misma
+`{shown}` is not public, but `{}` is
+  pt `{shown}` não é `public`, mas `{}` é
+  es `{shown}` no es `public`, pero `{}` sí
+declare it as `public class {shown}`
+  pt declare como `public class {shown}`
+  es declárala como `public class {shown}`
+`{base_name}` already has a field `{text}`
+  pt `{base_name}` já tem um campo `{text}`
+  es `{base_name}` ya tiene un campo `{text}`
+`{base_name}` already has a method `{text}`
+  pt `{base_name}` já tem um método `{text}`
+  es `{base_name}` ya tiene un método `{text}`
+an interface cannot have a `drop`, as nothing calls it
+  pt uma interface não pode ter um `drop`, pois nada o chama
+  es una interfaz no puede tener un `drop`, pues nada lo llama
+only a class can have a `drop`, as other values are copied
+  pt só uma classe pode ter um `drop`, pois os outros valores são copiados
+  es solo una clase puede tener un `drop`, pues los demás valores se copian
+`drop` takes only `self`, as nothing calls it
+  pt `drop` recebe só `self`, pois nada o chama
+  es `drop` recibe solo `self`, pues nada lo llama
+`drop` cannot give a result, as nothing calls it
+  pt `drop` não pode dar um resultado, pois nada o chama
+  es `drop` no puede dar un resultado, pues nada lo llama
+`drop` cannot fail, as nothing can handle its error
+  pt `drop` não pode falhar, pois nada pode tratar o erro
+  es `drop` no puede fallar, pues nada puede tratar su error
+`drop` cannot be `unsafe`, as it runs by itself
+  pt `drop` não pode ser `unsafe`, pois roda sozinho
+  es `drop` no puede ser `unsafe`, pues se ejecuta solo
+`{name}` is a function of `{shown}`, so it cannot be a method here
+  pt `{name}` é uma função de `{shown}`, então não pode ser um método aqui
+  es `{name}` es una función de `{shown}`, así que aquí no puede ser un método
+`{name}` of `{shown}` is private, so it cannot be replaced
+  pt `{name}` de `{shown}` é `private`, então não pode ser substituído
+  es `{name}` de `{shown}` es `private`, así que no se puede reemplazar
+`{name}` is {hidden} here, but public in `{shown}`
+  pt o acesso a `{name}` aqui é {hidden}, mas em `{shown}` é público
+  es el acceso a `{name}` aquí es {hidden}, pero en `{shown}` es público
+`{name}` is {hidden} here, but not in `{shown}`
+  pt o acesso a `{name}` aqui é {hidden}, mas em `{shown}` não
+  es el acceso a `{name}` aquí es {hidden}, pero en `{shown}` no
+`{name}` is {hidden} here, but {wider} in `{shown}`
+  pt o acesso a `{name}` aqui é {hidden}, mas em `{shown}` é {wider}
+  es el acceso a `{name}` aquí es {hidden}, pero en `{shown}` es {wider}
+`{name}` of `{shown}` cannot be replaced
+  pt `{name}` de `{shown}` não pode ser substituído
+  es `{name}` de `{shown}` no se puede reemplazar
+write the types of the parameters of that one
+  pt escreva os tipos dos parâmetros daquele
+  es escribe los tipos de los parámetros de ese
+an `unsafe` method cannot be replaced
+  pt um método `unsafe` não pode ser substituído
+  es un método `unsafe` no se puede reemplazar
+`{name}` is a method of `{shown}`, so here it takes `self` too
+  pt `{name}` é um método de `{shown}`, então aqui também recebe `self`
+  es `{name}` es un método de `{shown}`, así que aquí también recibe `self`
+`super` is only for methods of a class that extends another
+  pt `super` é só para métodos de uma classe que estende outra
+  es `super` es solo para métodos de una clase que extiende otra
+`{name}` is already defined
+  pt `{name}` já foi definido
+  es `{name}` ya está definido
+`{}` already has a `{name}`
+  pt `{}` já tem `{name}`
+  es `{}` ya tiene `{name}`
+the value of `{}` depends on itself
+  pt o valor de `{}` depende dele mesmo
+  es el valor de `{}` depende de sí mismo
+this runs while compiling, to find the value of `{name}`
+  pt isto roda ao compilar, para descobrir o valor de `{name}`
+  es esto se ejecuta al compilar, para averiguar el valor de `{name}`
+the value of `{}` cannot be found
+  pt não dá para descobrir o valor de `{}`
+  es no se puede averiguar el valor de `{}`
+a constant has at most {MAX_VALUES} values in it
+  pt uma constante tem no máximo {MAX_VALUES} valores
+  es una constante tiene como máximo {MAX_VALUES} valores
+write `{short}.{right}`
+  pt escreva `{short}.{right}`
+  es escribe `{short}.{right}`
+module `{path}` has no `{text}`
+  pt o módulo `{path}` não tem `{text}`
+  es el módulo `{path}` no tiene `{text}`
+`{text}` of module `{path}` is not public
+  pt `{text}` do módulo `{path}` não é `public`
+  es `{text}` del módulo `{path}` no es `public`
+declare it as `public const {text}`
+  pt declare como `public const {text}`
+  es declárala como `public const {text}`
+`{text}` is not a constant
+  pt `{text}` não é uma constante
+  es `{text}` no es una constante
+an array has a fixed length: a number, or `const {text}: i32 = 8` outside functions
+  pt um array tem um tamanho fixo: um número, ou `const {text}: i32 = 8` fora das funções
+  es un array tiene un tamaño fijo: un número, o `const {text}: i32 = 8` fuera de las funciones
+the value of `{text}` is found too late for this
+  pt o valor de `{text}` é descoberto tarde demais para isto
+  es el valor de `{text}` se averigua demasiado tarde para esto
+outside functions, a length can use numbers and other constants, but call no function
+  pt fora das funções, um tamanho pode usar números e outras constantes, mas não chamar funções
+  es fuera de las funciones, un tamaño puede usar números y otras constantes, pero no llamar a funciones
+an array has from 1 to {limit} elements, but `{text}` is {found}
+  pt um array tem de 1 a {limit} elementos, mas `{text}` é {found}
+  es un array tiene de 1 a {limit} elementos, pero `{text}` es {found}
+{noun} `{shown}` has no function or constant `{text}`
+  pt {noun} `{shown}` não tem função nem constante `{text}`
+  es {noun} `{shown}` no tiene función ni constante `{text}`
+enum `{shown}` has no variant `{}`
+  pt o enum `{shown}` não tem variante `{}`
+  es el enum `{shown}` no tiene variante `{}`
+variant `{name}` of `{shown}` needs its values
+  pt a variante `{name}` de `{shown}` precisa dos seus valores
+  es la variante `{name}` de `{shown}` necesita sus valores
+write them, as in `{name}({values})`
+  pt escreva os valores, como em `{name}({values})`
+  es escríbelos, como en `{name}({values})`
+variant `{name}` of `{shown}` holds no values
+  pt a variante `{name}` de `{shown}` não tem valores
+  es la variante `{name}` de `{shown}` no tiene valores
+write `{name}` without parentheses
+  pt escreva `{name}` sem parênteses
+  es escribe `{name}` sin paréntesis
+a range is a pattern for integers, but this `match` is on `{shown}`
+  pt um intervalo é um padrão para inteiros, mas este `match` é sobre `{shown}`
+  es un rango es un patrón para enteros, pero este `match` es sobre `{shown}`
+no number is in this range
+  pt não há nenhum número neste intervalo
+  es no hay ningún número en este rango
+a `match` cannot be on `{ty}`
+  pt um `match` não pode ser sobre `{ty}`
+  es un `match` no puede ser sobre `{ty}`
+it works on enums, integers, `bool`, `string` and `any`
+  pt ele funciona com enums, inteiros, `bool`, `string` e `any`
+  es funciona con enums, enteros, `bool`, `string` y `any`
+`{text}` is a variant of an enum, but this `match` is on `{shown}`
+  pt `{text}` é uma variante de um enum, mas este `match` é sobre `{shown}`
+  es `{text}` es una variante de un enum, pero este `match` es sobre `{shown}`
+use `else` for all other values, or `n if n > 9` to give the value a name
+  pt use `else` para todos os outros valores, ou `n if n > 9` para dar um nome ao valor
+  es usa `else` para todos los demás valores, o `n if n > 9` para dar un nombre al valor
+variant `{text}` of `{shown}` holds {count} {noun}, but the pattern has {given}
+  pt número de valores da variante `{text}` de `{shown}`: {count}, e do padrão: {given}
+  es número de valores de la variante `{text}` de `{shown}`: {count}, y del patrón: {given}
+use `_` for what you do not need, as in `{text}({blanks})`
+  pt use `_` para o que você não precisa, como em `{text}({blanks})`
+  es usa `_` para lo que no necesitas, como en `{text}({blanks})`
+this value is always `{shown}`, so its type is no pattern
+  pt este valor é sempre `{shown}`, então o tipo não serve de padrão
+  es este valor es siempre `{shown}`, así que su tipo no sirve de patrón
+a `{interface}` is never `{shown}`
+  pt um `{interface}` nunca é `{shown}`
+  es un `{interface}` nunca es `{shown}`
+the value in an `any` has a type of its own
+  pt o valor em um `any` tem um tipo próprio
+  es el valor de un `any` tiene su propio tipo
+use `else` for the types that are left
+  pt use `else` para os tipos que faltam
+  es usa `else` para los tipos que faltan
+a case with several patterns cannot name values
+  pt um caso com vários padrões não pode dar nome a valores
+  es un caso con varios patrones no puede dar nombre a valores
+use `_`, or split the case
+  pt use `_`, ou divida o caso
+  es usa `_`, o divide el caso
+a `match` on `{shown}` tells types apart
+  pt um `match` sobre `{shown}` distingue tipos
+  es un `match` sobre `{shown}` distingue tipos
+write a type, as in `int as n`, and look at the value inside
+  pt escreva um tipo, como em `int as n`, e olhe o valor lá dentro
+  es escribe un tipo, como en `int as n`, y mira el valor dentro
+a pattern must be a variant or a literal
+  pt um padrão precisa ser uma variante ou um literal
+  es un patrón tiene que ser una variante o un literal
+a literal is an integer, `true`, `false` or a plain string
+  pt um literal é um inteiro, `true`, `false` ou um texto simples
+  es un literal es un entero, `true`, `false` o un texto simple
+only integers, `bool` and strings can be patterns
+  pt só inteiros, `bool` e textos podem ser padrões
+  es solo enteros, `bool` y textos pueden ser patrones
+`{text}` is already covered
+  pt `{text}` já está coberto
+  es `{text}` ya está cubierto
+a `match` on `{ty}` needs an `else`
+  pt um `match` sobre `{ty}` precisa de um `else`
+  es un `match` sobre `{ty}` necesita un `else`
+{} and {last}
+  pt {} e {last}
+  es {} y {last}
+this `match` does not cover {list}
+  pt falta neste `match`: {list}
+  es falta en este `match`: {list}
+add what is missing, or an `else`
+  pt adicione o que falta, ou um `else`
+  es añade lo que falta, o un `else`
+an error is a `string`, struct, enum or object, but this is `{ty}`
+  pt um erro é uma `string`, struct, enum ou objeto, mas isto é `{ty}`
+  es un error es una `string`, struct, enum u objeto, pero esto es `{ty}`
+convert it with `string(...)`
+  pt converta com `string(...)`
+  es conviértelo con `string(...)`
+the one before it already handles every error
+  pt o anterior já trata todos os erros
+  es el anterior ya trata todos los errores
+put this one before it
+  pt ponha este antes dele
+  es pon este antes de él
+the errors of this type are already handled above
+  pt os erros deste tipo já são tratados acima
+  es los errores de este tipo ya se tratan arriba
+`{shown}` is not a struct, enum or class
+  pt `{shown}` não é uma struct, enum ou classe
+  es `{shown}` no es una struct, enum o clase
+`{keyword} error` handles every error, as a text
+  pt `{keyword} error` trata todos os erros, como texto
+  es `{keyword} error` trata todos los errores, como texto
+add `catch error { }` after the others, or write `throws` before the `{` of this function
+  pt adicione `catch error { }` depois dos outros, ou escreva `throws` antes do `{` desta função
+  es añade `catch error { }` después de los otros, o escribe `throws` antes del `{` de esta función
+put it inside a `try`, or write `throws` before the `{` of this function
+  pt ponha dentro de um `try`, ou escreva `throws` antes do `{` desta função
+  es ponlo dentro de un `try`, o escribe `throws` antes del `{` de esta función
+`{name}` can fail with other errors than those handled here
+  pt `{name}` pode falhar com outros erros além dos tratados aqui
+  es `{name}` puede fallar con otros errores además de los tratados aquí
+`{name}` can fail, but nothing handles its error
+  pt `{name}` pode falhar, mas nada trata o erro
+  es `{name}` puede fallar, pero nada trata su error
+call it in a function that handles the error, such as `main`
+  pt chame em uma função que trata o erro, como `main`
+  es llámala en una función que trate el error, como `main`
+nothing handles this error
+  pt nada trata este erro
+  es nada trata este error
+a string may not hold a number, and nothing handles that error
+  pt um texto pode não conter um número, e nada trata esse erro
+  es un texto puede no contener un número, y nada trata ese error
+the task can fail, and nothing handles its error
+  pt a tarefa pode falhar, e nada trata o erro
+  es la tarea puede fallar, y nada trata su error
+the channel may be closed, and nothing handles that error
+  pt o canal pode estar fechado, e nada trata esse erro
+  es el canal puede estar cerrado, y nada trata ese error
+`{shown}` cannot go to or come from C
+  pt `{shown}` não pode ir para C nem vir de C
+  es `{shown}` no puede ir a C ni venir de C
+pass a pointer, as in `view as *u8`, and the length
+  pt passe um ponteiro, como em `view as *u8`, e o tamanho
+  es pasa un puntero, como en `view as *u8`, y el tamaño
+pass a pointer to it
+  pt passe um ponteiro para o valor
+  es pasa un puntero al valor
+pass a pointer to its bytes, which must end with a zero
+  pt passe um ponteiro para os bytes, que precisam terminar com um zero
+  es pasa un puntero a sus bytes, que tienen que terminar con un cero
+numbers of up to 64 bits, `bool` and pointers can
+  pt números de até 64 bits, `bool` e ponteiros podem
+  es los números de hasta 64 bits, `bool` y los punteros sí pueden
+`{}` is not the name of a section
+  pt `{}` não é o nome de uma seção
+  es `{}` no es el nombre de una sección
+this name is for what handles panics
+  pt este nome é para o que trata pânicos
+  es este nombre es para lo que trata los pánicos
+declare it as `public extern "C" fn aion_panic(message: *u8, length: i64)`
+  pt declare como `public extern "C" fn aion_panic(message: *u8, length: i64)`
+  es declárala como `public extern "C" fn aion_panic(message: *u8, length: i64)`
+an error cannot go through C
+  pt um erro não pode passar por C
+  es un error no puede pasar por C
+remove `throws`, handle the error inside and return a number instead
+  pt remova `throws`, trate o erro dentro da função e retorne um número
+  es quita `throws`, trata el error dentro y devuelve un número
+C already has a `{}` in every program
+  pt C já tem `{}` em todo programa
+  es C ya tiene `{}` en todos los programas
+two files define a function `{}` for C
+  pt dois arquivos definem uma função `{}` para C
+  es dos archivos definen una función `{}` para C
+`{}` of C has other types in another file
+  pt `{}` de C tem outros tipos em outro arquivo
+  es `{}` de C tiene otros tipos en otro archivo
+all files of a program share the names of C
+  pt todos os arquivos de um programa compartilham os nomes de C
+  es todos los archivos de un programa comparten los nombres de C
+`{name}` takes {} arguments or more, but {} were given
+  pt `{name}` recebe {} argumentos ou mais, e não {}
+  es `{name}` recibe {} argumentos o más, y no {}
+write `extern "C"` before its `fn`
+  pt escreva `extern "C"` antes do `fn`
+  es escribe `extern "C"` antes de su `fn`
+it takes any number of values
+  pt ela recebe qualquer quantidade de valores
+  es recibe cualquier cantidad de valores
+`{}` has no address that C can call
+  pt `{}` não tem um endereço que C possa chamar
+  es `{}` no tiene una dirección que C pueda llamar
+calling through a pointer
+  pt chamar por um ponteiro
+  es llamar a través de un puntero
+this function
+  pt esta função
+  es esta función
+calling `{name}`
+  pt chamar `{name}`
+  es llamar a `{name}`
+`{name}` is called with too many combinations of types
+  pt `{name}` é chamada com combinações demais de tipos
+  es `{name}` se llama con demasiadas combinaciones de tipos
+write the types of its parameters
+  pt escreva os tipos dos parâmetros dela
+  es escribe los tipos de sus parámetros
+variables need a type in low-level files
+  pt em arquivos de nível baixo, variáveis precisam de um tipo
+  es en archivos de nivel bajo, las variables necesitan un tipo
+write it, as in `{}: i32`
+  pt escreva o tipo, como em `{}: i32`
+  es escríbelo, como en `{}: i32`
+the first value of a variable outside functions must be known
+  pt o primeiro valor de uma variável fora de funções precisa ser conhecido
+  es el primer valor de una variable fuera de funciones tiene que ser conocido
+use literals, and arrays and structs of them, and change it later
+  pt use literais, e arrays e structs deles, e mude depois
+  es usa literales, y arrays y structs de ellos, y cámbialo después
+`{}` is also a parameter of `{function}`
+  pt `{}` também é um parâmetro de `{function}`
+  es `{}` también es un parámetro de `{function}`
+using `{name}`, which all functions share,
+  pt usar `{name}`, que todas as funções compartilham,
+  es usar `{name}`, que comparten todas las funciones,
+the parameters of an interface need a type
+  pt os parâmetros de uma interface precisam de um tipo
+  es los parámetros de una interfaz necesitan un tipo
+write it, as in `{}: int`
+  pt escreva o tipo, como em `{}: int`
+  es escríbelo, como en `{}: int`
+a method of an interface cannot take types
+  pt um método de uma interface não pode receber tipos
+  es un método de una interfaz no puede recibir tipos
+an interface cannot have an `init`, as it has no objects
+  pt uma interface não pode ter um `init`, pois não tem objetos
+  es una interfaz no puede tener un `init`, pues no tiene objetos
+a method of an interface cannot be `unsafe`
+  pt um método de uma interface não pode ser `unsafe`
+  es un método de una interfaz no puede ser `unsafe`
+an interface needs at least one method
+  pt uma interface precisa de pelo menos um método
+  es una interfaz necesita al menos un método
+`{name}` is an interface, not a value
+  pt `{name}` é uma interface, e não um valor
+  es `{name}` es una interfaz, y no un valor
+make a value of a type that has it
+  pt crie um valor de um tipo que a tenha
+  es crea un valor de un tipo que la tenga
+a class can extend only one other
+  pt uma classe só pode estender uma outra
+  es una clase solo puede extender otra
+`{shown}` is not an interface
+  pt `{shown}` não é uma interface
+  es `{shown}` no es una interfaz
+`{}` is named twice
+  pt `{}` aparece duas vezes
+  es `{}` aparece dos veces
+`{own}` has no method `{method}`, which `{interface}` needs
+  pt `{own}` não tem o método `{method}`, de que `{interface}` precisa
+  es `{own}` no tiene el método `{method}`, que `{interface}` necesita
+write it, or leave it to others as `abstract fn {method}`
+  pt escreva o método, ou deixe para outros com `abstract fn {method}`
+  es escríbelo, o déjalo a otros con `abstract fn {method}`
+be `unsafe`
+  pt ser `unsafe`
+  es ser `unsafe`
+take types
+  pt receber tipos
+  es recibir tipos
+`{name}` cannot {what}, as `{interface}` has it without
+  pt `{name}` não pode {what}, pois em `{interface}` não é assim
+  es `{name}` no puede {what}, pues en `{interface}` no es así
+`{name}` takes {own}, but {wanted} {noun} after `self` in `{interface}`
+  pt número de parâmetros de `{name}` depois de `self`: {own}, e em `{interface}`: {wanted}
+  es número de parámetros de `{name}` después de `self`: {own}, y en `{interface}`: {wanted}
+`{name}` can fail, but not in `{interface}`
+  pt `{name}` pode falhar, mas em `{interface}` não
+  es `{name}` puede fallar, pero en `{interface}` no
+write `throws` after the method of the interface too
+  pt escreva `throws` depois do método da interface também
+  es escribe `throws` también después del método de la interfaz
+`{name}` is `{own}` here, but `{wanted}` in `{interface}`
+  pt `{name}` é `{own}` aqui, mas `{wanted}` em `{interface}`
+  es `{name}` es `{own}` aquí, pero `{wanted}` en `{interface}`
+to give it the interface, declare it as `{noun} {name}({interface})`
+  pt para dar a interface a ele, declare como `{noun} {name}({interface})`
+  es para darle la interfaz, decláralo como `{noun} {name}({interface})`
+`{name}` gives `{own}`, but `{wanted}` in `{interface}`
+  pt `{name}` dá `{own}`, mas em `{interface}` dá `{wanted}`
+  es `{name}` da `{own}`, pero en `{interface}` da `{wanted}`
+only the main file can have statements other than `name = value` outside functions
+  pt só o arquivo principal pode ter, fora das funções, instruções além de `name = value`
+  es solo el archivo principal puede tener, fuera de las funciones, instrucciones distintas de `name = value`
+move them into a function
+  pt mova as instruções para uma função
+  es muévelas a una función
+`{text}` is a built-in function and cannot be redefined
+  pt `{text}` é uma função da linguagem e não pode ser redefinida
+  es `{text}` es una función del lenguaje y no se puede redefinir
+a module named `{text}` is already imported
+  pt um módulo chamado `{text}` já foi importado
+  es ya se ha importado un módulo llamado `{text}`
+give it another name, as in `import {path} as other`
+  pt dê outro nome a ele, como em `import {path} as other`
+  es dale otro nombre, como en `import {path} as other`
+`{name}` is declared here, but nothing defines it
+  pt `{name}` é declarada aqui, mas nada a define
+  es `{name}` se declara aquí, pero nada la define
+write the function with its body in this file
+  pt escreva a função com o corpo neste arquivo
+  es escribe la función con su cuerpo en este archivo
+`{name}` is defined in another way than it is declared here
+  pt `{name}` é definida de um jeito diferente do que foi declarada aqui
+  es `{name}` se define de otra forma que la declarada aquí
+it is `{found_text}`, but this is `{wanted_text}`
+  pt é `{found_text}`, mas isto é `{wanted_text}`
+  es es `{found_text}`, pero esto es `{wanted_text}`
+`{text}` is already defined or imported
+  pt `{text}` já foi definido ou importado
+  es `{text}` ya está definido o importado
+`{text}` is a constant, not a function
+  pt `{text}` é uma constante, e não uma função
+  es `{text}` es una constante, y no una función
+declare it as `public {keyword} {text}`
+  pt declare como `public {keyword} {text}`
+  es decláralo como `public {keyword} {text}`
+`{text}` is a built-in type and cannot be redefined
+  pt `{text}` é um tipo da linguagem e não pode ser redefinido
+  es `{text}` es un tipo del lenguaje y no se puede redefinir
+a struct needs at least one field
+  pt uma struct precisa de pelo menos um campo
+  es una struct necesita al menos un campo
+field `{name}` is already declared
+  pt o campo `{name}` já foi declarado
+  es el campo `{name}` ya está declarado
+`{name}` is already the name of a method
+  pt `{name}` já é o nome de um método
+  es `{name}` ya es el nombre de un método
+this field
+  pt este campo
+  es este campo
+an enum needs at least one variant
+  pt um enum precisa de pelo menos uma variante
+  es un enum necesita al menos una variante
+variant `{name}` is already declared
+  pt a variante `{name}` já foi declarada
+  es la variante `{name}` ya está declarada
+value `{text}` is already declared
+  pt o valor `{text}` já foi declarado
+  es el valor `{text}` ya está declarado
+variant `{name}`
+  pt a variante `{name}`
+  es la variante `{name}`
+{noun} `{name}` contains itself
+  pt {noun} `{name}` contém a si mesmo
+  es {noun} `{name}` se contiene a sí mismo
+its values are held directly, so it would never end
+  pt os valores ficam diretamente dentro, então isso nunca acabaria
+  es sus valores están directamente dentro, así que nunca terminaría
+{noun} `{}` is too large
+  pt {noun} `{}` é grande demais
+  es {noun} `{}` es demasiado grande
+it can hold {MAX_STRUCT_SIZE} values, counting those inside its fields
+  pt cabem {MAX_STRUCT_SIZE} valores, contando os que estão dentro dos campos
+  es caben {MAX_STRUCT_SIZE} valores, contando los que están dentro de sus campos
+function `{}`
+  pt a função `{}`
+  es la función `{}`
+a function that takes types has no name for C
+  pt uma função que recebe tipos não tem nome para C
+  es una función que recibe tipos no tiene nombre para C
+`main` cannot take types
+  pt `main` não pode receber tipos
+  es `main` no puede recibir tipos
+`main` cannot take parameters or return a value
+  pt `main` não pode receber parâmetros nem retornar um valor
+  es `main` no puede recibir parámetros ni devolver un valor
+`{}` needs a default too, since the parameter before it has one
+  pt `{}` também precisa de um valor padrão, já que o parâmetro anterior tem um
+  es `{}` también necesita un valor por defecto, ya que el parámetro anterior tiene uno
+a default
+  pt um valor padrão
+  es un valor por defecto
+`{name}` is not public, but {user} is
+  pt `{name}` não é `public`, mas {user} é
+  es `{name}` no es `public`, pero {user} sí
+`{shown}` cannot be `null`
+  pt `{shown}` não pode ser `null`
+  es `{shown}` no puede ser `null`
+only objects of classes can, so remove the `?`
+  pt só objetos de classes podem, então remova o `?`
+  es solo los objetos de clases pueden, así que quita el `?`
+`{}` takes no types
+  pt `{}` não recebe tipos
+  es `{}` no recibe tipos
+a `map` needs the types of its keys and values
+  pt um `map` precisa dos tipos das chaves e dos valores
+  es un `map` necesita los tipos de sus claves y valores
+write them in brackets, as in `map[string, bool]`
+  pt escreva os tipos entre colchetes, como em `map[string, bool]`
+  es escríbelos entre corchetes, como en `map[string, bool]`
+a `list` has a single type of elements
+  pt uma `list` tem um só tipo de elementos
+  es una `list` tiene un solo tipo de elementos
+a `list` needs the type of its elements
+  pt uma `list` precisa do tipo dos elementos
+  es una `list` necesita el tipo de sus elementos
+write it in brackets, as in `list[{example}]`
+  pt escreva o tipo entre colchetes, como em `list[{example}]`
+  es escríbelo entre corchetes, como en `list[{example}]`
+there is no `{text}` at the low level
+  pt não existe `{text}` no nível baixo
+  es no existe `{text}` en el nivel bajo
+name the size, as in `{sized}`, which is the same type
+  pt diga o tamanho, como em `{sized}`, que é o mesmo tipo
+  es di el tamaño, como en `{sized}`, que es el mismo tipo
+unknown type `{}`
+  pt tipo desconhecido `{}`
+  es tipo desconocido `{}`
+the type of a tuple is written `(int, string)`
+  pt o tipo de uma tupla se escreve `(int, string)`
+  es el tipo de una tupla se escribe `(int, string)`
+`{}` is a function, not a type
+  pt `{}` é uma função, e não um tipo
+  es `{}` es una función, y no un tipo
+unknown module `{}`
+  pt módulo desconhecido `{}`
+  es módulo desconocido `{}`
+`void` can only be used as a result type
+  pt `void` só pode ser usado como tipo de resultado
+  es `void` solo se puede usar como tipo de resultado
+this list
+  pt esta lista
+  es esta lista
+using what a pointer points to
+  pt usar aquilo para que um ponteiro aponta
+  es usar aquello a lo que apunta un puntero
+cannot take an element of `{ty}`
+  pt não dá para pegar um elemento de `{ty}`
+  es no se puede tomar un elemento de `{ty}`
+only lists and maps have elements
+  pt só listas e mapas têm elementos
+  es solo las listas y los mapas tienen elementos
+`len` takes a list, a map or a string, found `{found}`
+  pt `len` recebe uma lista, um mapa ou um texto, e não `{found}`
+  es `len` recibe una lista, un mapa o un texto, y no `{found}`
+`{ty}` has no `append`
+  pt `{ty}` não tem `append`
+  es `{ty}` no tiene `append`
+cannot take a part of `{shown}`
+  pt não dá para pegar uma parte de `{shown}`
+  es no se puede tomar una parte de `{shown}`
+only lists and strings have parts
+  pt só listas e textos têm partes
+  es solo las listas y los textos tienen partes
+`{text}` does not take a type
+  pt `{text}` não recebe um tipo
+  es `{text}` no recibe un tipo
+`{shown}` has no `{text}`
+  pt `{shown}` não tem `{text}`
+  es `{shown}` no tiene `{text}`
+`append` gives no value
+  pt `append` não dá um valor
+  es `append` no da ningún valor
+it changes the list, so write it as a statement of its own
+  pt ele muda a lista, então escreva como uma instrução separada
+  es cambia la lista, así que escríbelo como una instrucción aparte
+`parse` converts a string, found `{found}`
+  pt `parse` converte um texto, e não `{found}`
+  es `parse` convierte un texto, y no `{found}`
+nothing tells the type to convert to
+  pt nada diz para qual tipo converter
+  es nada dice a qué tipo convertir
+write it, as in `text.parse::<{ty}>()`
+  pt escreva o tipo, como em `text.parse::<{ty}>()`
+  es escríbelo, como en `text.parse::<{ty}>()`
+`{}` needs a variable to change
+  pt `{}` precisa de uma variável para mudar
+  es `{}` necesita una variable que cambiar
+put the list in a variable first
+  pt ponha a lista em uma variável antes
+  es pon antes la lista en una variable
+`fields` gives one name in each round
+  pt `fields` dá um só nome em cada volta
+  es `fields` da un solo nombre en cada vuelta
+it has both, as in `field.name` and `field.value`
+  pt ele tem os dois, como em `field.name` e `field.value`
+  es tiene los dos, como en `field.name` y `field.value`
+`zip` takes two lists
+  pt `zip` recebe duas listas
+  es `zip` recibe dos listas
+a list gives one value at a time
+  pt uma lista dá um valor de cada vez
+  es una lista da un valor cada vez
+to count them too, write `enumerate(...)` around it
+  pt para contar também, escreva `enumerate(...)` em volta
+  es para contarlos también, escribe `enumerate(...)` alrededor
+cannot go through `{shown}` in pairs
+  pt não dá para percorrer `{shown}` em pares
+  es no se puede recorrer `{shown}` en pares
+cannot sort values of type `{shown}`
+  pt não dá para ordenar valores do tipo `{shown}`
+  es no se pueden ordenar valores de tipo `{shown}`
+only numbers, strings and tuples of them have an order
+  pt só números, textos e tuplas deles têm uma ordem
+  es solo los números, los textos y las tuplas de ellos tienen un orden
+cannot go through `{ty}`
+  pt não dá para percorrer `{ty}`
+  es no se puede recorrer `{ty}`
+write a range, as in `0..10`
+  pt escreva um intervalo, como em `0..10`
+  es escribe un rango, como en `0..10`
+`for` takes a list, a map, a string, a range or an object with `next` and `item`
+  pt `for` recebe uma lista, um mapa, um texto, um intervalo ou um objeto com `next` e `item`
+  es `for` recibe una lista, un mapa, un texto, un rango o un objeto con `next` e `item`
+nothing tells the type of the elements of {what}
+  pt nada diz o tipo dos elementos para {what}
+  es nada dice el tipo de los elementos de {what}
+write it, as in `items: list[{example}] = []`
+  pt escreva o tipo, como em `items: list[{example}] = []`
+  es escríbelo, como en `items: list[{example}] = []`
+the keys of a map cannot be `{ty}`
+  pt as chaves de um mapa não podem ser `{ty}`
+  es las claves de un mapa no pueden ser `{ty}`
+they can be integers, `bool`, `string`, or tuples of these
+  pt podem ser inteiros, `bool`, `string`, ou tuplas deles
+  es pueden ser enteros, `bool`, `string`, o tuplas de ellos
+this map
+  pt este mapa
+  es este mapa
+nothing tells the types of the keys and values of {what}
+  pt nada diz os tipos das chaves e dos valores para {what}
+  es nada dice los tipos de las claves y los valores de {what}
+write them, as in `ages: map[string, int] = {}`
+  pt escreva os tipos, como em `ages: map[string, int] = {}`
+  es escríbelos, como en `ages: map[string, int] = {}`
+expected a pointer, found `{shown}`
+  pt o esperado era um ponteiro, e não `{shown}`
+  es se esperaba un puntero, y no `{shown}`
+write it, as in `{name}::<u8>(...)`
+  pt escreva o tipo, como em `{name}::<u8>(...)`
+  es escríbelo, como en `{name}::<u8>(...)`
+nothing tells the type for `{name}`
+  pt nada diz o tipo para `{name}`
+  es nada dice el tipo para `{name}`
+`{name}` cannot access a `{shown}` at once
+  pt `{name}` não consegue acessar um `{shown}` de uma vez
+  es `{name}` no puede acceder a un `{shown}` de una vez
+use it for each number in it
+  pt use para cada número dentro dele
+  es úsalo para cada número que contiene
+the receiver
+  pt o receptor
+  es el receptor
+`next` of `{shown}` has to give a `bool`
+  pt `next` de `{shown}` precisa dar um `bool`
+  es `next` de `{shown}` tiene que dar un `bool`
+`item` of `{shown}` gives no value
+  pt `item` de `{shown}` não dá um valor
+  es `item` de `{shown}` no da ningún valor
+`{shown}` has no `init` to call
+  pt `{shown}` não tem um `init` para chamar
+  es `{shown}` no tiene un `init` que llamar
+give its fields a value here, as in `self.name = ...`
+  pt dê um valor aos campos aqui, como em `self.name = ...`
+  es da un valor a sus campos aquí, como en `self.name = ...`
+method `{text}` of `{shown}` is {hidden}
+  pt o acesso ao método `{text}` de `{shown}` é {hidden}
+  es el acceso al método `{text}` de `{shown}` es {hidden}
+`init` cannot be called on an object
+  pt `init` não pode ser chamado em um objeto
+  es `init` no se puede llamar sobre un objeto
+it runs when one is created, as in `{shown}(...)`
+  pt ele roda quando um é criado, como em `{shown}(...)`
+  es se ejecuta cuando se crea uno, como en `{shown}(...)`
+only an `init` can call `super.init(...)`
+  pt só um `init` pode chamar `super.init(...)`
+  es solo un `init` puede llamar a `super.init(...)`
+`{text}` of `{shown}` is abstract, so it has nothing to run
+  pt `{text}` de `{shown}` é `abstract`, então não há nada para rodar
+  es `{text}` de `{shown}` es `abstract`, así que no hay nada que ejecutar
+`drop` cannot be called
+  pt `drop` não pode ser chamado
+  es `drop` no se puede llamar
+it runs by itself, once nothing leads to the object
+  pt ele roda sozinho, quando nada mais leva ao objeto
+  es se ejecuta solo, cuando ya nada lleva al objeto
+not public
+  pt restrito ao arquivo
+  es limitado al archivo
+{what} has to be a plain value
+  pt {what} precisa ser simples
+  es {what} tiene que ser simple
+write a number, `true`, `false`, a string or a list of them
+  pt escreva um número, `true`, `false`, um texto ou uma lista deles
+  es escribe un número, `true`, `false`, un texto o una lista de ellos
+`{name}` is a constant of `{shown}`
+  pt `{name}` é uma constante de `{shown}`
+  es `{name}` es una constante de `{shown}`
+`{name}` is a function of `{shown}`, not of its values
+  pt `{name}` é uma função de `{shown}`, e não dos seus valores
+  es `{name}` es una función de `{shown}`, y no de sus valores
+call it as `{shown}.{name}(...)`
+  pt chame como `{shown}.{name}(...)`
+  es llámala como `{shown}.{name}(...)`
+constant `{text}` of `{shown}` is {hidden}
+  pt o acesso à constante `{text}` de `{shown}` é {hidden}
+  es el acceso a la constante `{text}` de `{shown}` es {hidden}
+`{text}` of `{shown}` is a constant, not a function
+  pt `{text}` de `{shown}` é uma constante, e não uma função
+  es `{text}` de `{shown}` es una constante, y no una función
+`{text}` of `{shown}` is a method, which needs a value
+  pt `{text}` de `{shown}` é um método, que precisa de um valor
+  es `{text}` de `{shown}` es un método, que necesita un valor
+call it on one, as in `value.{text}(...)`
+  pt chame em um valor, como em `value.{text}(...)`
+  es llámalo sobre uno, como en `value.{text}(...)`
+function `{text}` of `{shown}` is {hidden}
+  pt o acesso à função `{text}` de `{shown}` é {hidden}
+  es el acceso a la función `{text}` de `{shown}` es {hidden}
+`{text}` is a function of `{shown}`
+  pt `{text}` é uma função de `{shown}`
+  es `{text}` es una función de `{shown}`
+call it, as in `{shown}.{text}(...)`
+  pt chame a função, como em `{shown}.{text}(...)`
+  es llámala, como en `{shown}.{text}(...)`
+`{shown}` is abstract, so it has no objects of its own
+  pt `{shown}` é `abstract`, então não tem objetos próprios
+  es `{shown}` es `abstract`, así que no tiene objetos propios
+create one of a class that extends it
+  pt crie um de uma classe que a estende
+  es crea uno de una clase que la extienda
+`{shown}` cannot be created here, as its `init` is {hidden}
+  pt `{shown}` não pode ser criado aqui, pois o acesso ao `init` é {hidden}
+  es `{shown}` no se puede crear aquí, pues el acceso a su `init` es {hidden}
+use a function of the class that creates it
+  pt use uma função da classe que o crie
+  es usa una función de la clase que lo cree
+`{name}` takes {needed} to {most} arguments, but {given} {verb} given
+  pt `{name}` recebe de {needed} a {most} argumentos, e não {given}
+  es `{name}` recibe de {needed} a {most} argumentos, y no {given}
+`init` takes `self` first, which is the new object
+  pt `init` recebe primeiro `self`, que é o novo objeto
+  es `init` recibe primero `self`, que es el nuevo objeto
+only a class can have an `init`
+  pt só uma classe pode ter um `init`
+  es solo una clase puede tener un `init`
+write a function without `self` that gives a new value
+  pt escreva uma função sem `self` que dê um novo valor
+  es escribe una función sin `self` que dé un nuevo valor
+`init` cannot give a result, as the call gives the object
+  pt `init` não pode dar um resultado, pois a chamada dá o objeto
+  es `init` no puede dar un resultado, pues la llamada da el objeto
+`init` cannot be `unsafe`
+  pt `init` não pode ser `unsafe`
+  es `init` no puede ser `unsafe`
+`init` cannot be `abstract`
+  pt `init` não pode ser `abstract`
+  es `init` no puede ser `abstract`
+`init` cannot take types of its own
+  pt `init` não pode receber tipos próprios
+  es `init` no puede recibir tipos propios
+`drop` cannot be `abstract`
+  pt `drop` não pode ser `abstract`
+  es `drop` no puede ser `abstract`
+an `abstract` method takes `self` first
+  pt um método `abstract` recebe primeiro `self`
+  es un método `abstract` recibe primero `self`
+an `abstract` method cannot be `private`
+  pt um método `abstract` não pode ser `private`
+  es un método `abstract` no puede ser `private`
+the classes that write it have to see it, so use `protected`
+  pt as classes que o escrevem precisam vê-lo, então use `protected`
+  es las clases que lo escriben tienen que verlo, así que usa `protected`
+the parameters of an `abstract` method need a type
+  pt os parâmetros de um método `abstract` precisam de um tipo
+  es los parámetros de un método `abstract` necesitan un tipo
+`{own}` has no method `{method}`, which `{class}` leaves to it
+  pt `{own}` não tem o método `{method}`, que `{class}` deixa para ele
+  es `{own}` no tiene el método `{method}`, que `{class}` le deja
+write it, or declare an `abstract class {own}`
+  pt escreva o método, ou declare uma `abstract class {own}`
+  es escríbelo, o declara una `abstract class {own}`
+`{own}` needs an `init`, as that of `{base}` gives `{field}` no value
+  pt `{own}` precisa de um `init`, pois o de `{base}` não dá valor a `{field}`
+  es `{own}` necesita un `init`, pues el de `{base}` no da valor a `{field}`
+write one, or a default for `{field}`
+  pt escreva um, ou um valor padrão para `{field}`
+  es escribe uno, o un valor por defecto para `{field}`
+this has to call `super.init(...)`, as `{base}` has an `init`
+  pt isto precisa chamar `super.init(...)`, pois `{base}` tem um `init`
+  es esto tiene que llamar a `super.init(...)`, pues `{base}` tiene un `init`
+`self` is used before `super.init(...)` made its part
+  pt `self` é usado antes de `super.init(...)` fazer a parte dele
+  es `self` se usa antes de que `super.init(...)` haga su parte
+call `super.init(...)` before this
+  pt chame `super.init(...)` antes disto
+  es llama a `super.init(...)` antes de esto
+the `init` of `{base}` uses the whole object, but `{name}` has no value yet
+  pt o `init` de `{base}` usa o objeto inteiro, mas `{name}` ainda não tem valor
+  es el `init` de `{base}` usa el objeto entero, pero `{name}` todavía no tiene valor
+write `self.{name} = ...` before `super.init(...)`
+  pt escreva `self.{name} = ...` antes de `super.init(...)`
+  es escribe `self.{name} = ...` antes de `super.init(...)`
+`init` can end without a value for `{name}` of `{shown}`
+  pt `init` pode terminar sem um valor para `{name}` de `{shown}`
+  es `init` puede terminar sin un valor para `{name}` de `{shown}`
+`{name}` of `{shown}` may not have a value yet
+  pt `{name}` de `{shown}` pode ainda não ter um valor
+  es `{name}` de `{shown}` puede no tener todavía un valor
+write `self.{name} = ...` on every way through it
+  pt escreva `self.{name} = ...` em todos os caminhos
+  es escribe `self.{name} = ...` en todos los caminos
+write `self.{name} = ...` before this
+  pt escreva `self.{name} = ...` antes disto
+  es escribe `self.{name} = ...` antes de esto
+put it in a block, as in `unsafe { ... }`
+  pt ponha em um bloco, como em `unsafe { ... }`
+  es ponlo en un bloque, como en `unsafe { ... }`
+only low-level files have it, so do this in a function of one
+  pt só arquivos de nível baixo têm isso, então faça em uma função de um deles
+  es solo los archivos de nivel bajo lo tienen, así que hazlo en una función de uno
+{what} needs `unsafe`
+  pt {what} exige `unsafe`
+  es {what} exige `unsafe`
+an array cannot hold
+  pt um array não pode conter
+  es un array no puede contener
+a view cannot lead to
+  pt uma view não pode levar a
+  es una view no puede llevar a
+a pointer cannot lead to
+  pt um ponteiro não pode levar a
+  es un puntero no puede llevar a
+{user} `{shown}`
+  pt {user} `{shown}`
+  es {user} `{shown}`
+only numbers, `bool`, pointers, views, and arrays and structs of these
+  pt só números, `bool`, ponteiros, views, e arrays e structs deles
+  es solo números, `bool`, punteros, views, y arrays y structs de ellos
+`{shown}` takes more than {MAX_ARRAY} bytes
+  pt `{shown}` ocupa mais de {MAX_ARRAY} bytes
+  es `{shown}` ocupa más de {MAX_ARRAY} bytes
+`*` needs a pointer, found `{ty}`
+  pt `*` precisa de um ponteiro, e não de `{ty}`
+  es `*` necesita un puntero, y no `{ty}`
+only a variable or a part of it has an address
+  pt só uma variável ou uma parte dela tem um endereço
+  es solo una variable o una parte de ella tiene una dirección
+keep the value in a `var` first
+  pt guarde o valor em um `var` antes
+  es guarda antes el valor en un `var`
+a part of `{shown}` has no lasting address
+  pt uma parte de `{shown}` não tem um endereço fixo
+  es una parte de `{shown}` no tiene una dirección duradera
+its elements move when it changes
+  pt os elementos se movem quando ele muda
+  es sus elementos se mueven cuando cambia
+nothing tells the type of this `null`
+  pt nada diz o tipo deste `null`
+  es nada dice el tipo de este `null`
+write it, as in `null as *u8`
+  pt escreva o tipo, como em `null as *u8`
+  es escríbelo, como en `null as *u8`
+write it where the variable is declared, as in `node: Node? = null`
+  pt escreva onde a variável é declarada, como em `node: Node? = null`
+  es escríbelo donde se declara la variable, como en `node: Node? = null`
+moving a pointer
+  pt mover um ponteiro
+  es mover un puntero
+changing the type of a pointer
+  pt mudar o tipo de um ponteiro
+  es cambiar el tipo de un puntero
+making a pointer from an address
+  pt criar um ponteiro a partir de um endereço
+  es crear un puntero a partir de una dirección
+cannot convert `{from}` to `{to}`
+  pt não dá para converter `{from}` em `{to}`
+  es no se puede convertir `{from}` en `{to}`
+the address of a pointer is a `u64`
+  pt o endereço de um ponteiro é um `u64`
+  es la dirección de un puntero es un `u64`
+`{BUILD}` makes structs, not `{shown}`
+  pt `{BUILD}` cria structs, e não `{shown}`
+  es `{BUILD}` crea structs, y no `{shown}`
+field `{name}` of `{shown}` is private
+  pt o campo `{name}` de `{shown}` é `private`
+  es el campo `{name}` de `{shown}` es `private`
+only the file that declares it can make one, or let others do it
+  pt só o arquivo que a declara pode criar uma, ou deixar que outros criem
+  es solo el archivo que la declara puede crear una, o dejar que otros lo hagan
+`{BUILD}` cannot read a `{shown}`
+  pt `{BUILD}` não sabe ler um `{shown}`
+  es `{BUILD}` no sabe leer un `{shown}`
+field `{name}` can be a number, a `bool` or a string
+  pt o campo `{name}` pode ser um número, um `bool` ou um texto
+  es el campo `{name}` puede ser un número, un `bool` o un texto
+it is needed for the field `{name}`
+  pt é necessário para o campo `{name}`
+  es se necesita para el campo `{name}`
+`{shown}` has no fields
+  pt `{shown}` não tem campos
+  es `{shown}` no tiene campos
+`fields` takes a struct or an object of a class
+  pt `fields` recebe uma struct ou um objeto de uma classe
+  es `fields` recibe una struct o un objeto de una clase
+no field of `{shown}` can be used here
+  pt nenhum campo de `{shown}` pode ser usado aqui
+  es ningún campo de `{shown}` se puede usar aquí
+write `public` before those that other files may see
+  pt escreva `public` antes dos que outros arquivos podem ver
+  es escribe `public` antes de los que otros archivos pueden ver
+here `{variable}.name` is `{name}`
+  pt aqui `{variable}.name` é `{name}`
+  es aquí `{variable}.name` es `{name}`
+{help} ({here})
+  pt {help} ({here})
+  es {help} ({here})
+a field has a `name` and a `value`, but no `{text}`
+  pt um campo tem um `name` e um `value`, mas não `{text}`
+  es un campo tiene un `name` y un `value`, pero no `{text}`
+`{name}` is a field, and not a value
+  pt `{name}` é um campo, e não um valor
+  es `{name}` es un campo, y no un valor
+write `{name}.name` or `{name}.value`
+  pt escreva `{name}.name` ou `{name}.value`
+  es escribe `{name}.name` o `{name}.value`
+the result type of `{name}` depends on itself
+  pt o tipo do resultado de `{name}` depende dele mesmo
+  es el tipo del resultado de `{name}` depende de sí mismo
+write it after the parameters, as in `-> int`
+  pt escreva o tipo depois dos parâmetros, como em `-> int`
+  es escríbelo después de los parámetros, como en `-> int`
+cannot return a value of type `void`
+  pt não dá para retornar um valor do tipo `void`
+  es no se puede devolver un valor de tipo `void`
+`{name}` is not public, but function `{user}` is
+  pt `{name}` não é `public`, mas a função `{user}` é
+  es `{name}` no es `public`, pero la función `{user}` sí
+index out of range
+  pt índice fora do intervalo
+  es índice fuera de rango
+the map does not have this key
+  pt o mapa não tem esta chave
+  es el mapa no tiene esta clave
+integer overflow
+  pt estouro de inteiro
+  es desbordamiento de entero
+division by zero
+  pt divisão por zero
+  es división por cero
+shift by more bits than the number has
+  pt deslocamento por mais bits do que o número tem
+  es desplazamiento de más bits de los que tiene el número
+an integer to a negative power; use a `float`
+  pt um inteiro elevado a uma potência negativa; use um `float`
+  es un entero elevado a una potencia negativa; usa un `float`
+finding a value while compiling takes too long here
+  pt descobrir um valor ao compilar demora demais aqui
+  es averiguar un valor al compilar tarda demasiado aquí
+`{}` calls itself too deeply
+  pt `{}` chama a si mesma fundo demais
+  es `{}` se llama a sí misma demasiadas veces
+this ends with an error: {text}
+  pt isto termina com um erro: {text}
+  es esto termina con un error: {text}
+this ends with an error
+  pt isto termina com um erro
+  es esto termina con un error
+value does not fit in `{name}`
+  pt o valor não cabe em `{name}`
+  es el valor no cabe en `{name}`
+cannot take an element from an empty list
+  pt não dá para tirar um elemento de uma lista vazia
+  es no se puede sacar un elemento de una lista vacía
+the list does not have this value
+  pt a lista não tem este valor
+  es la lista no tiene este valor
+`finally` or `defer`
+  pt `finally` ou `defer`
+  es `finally` o `defer`
+{what} cannot run while compiling
+  pt isto não roda ao compilar: {what}
+  es esto no se ejecuta al compilar: {what}
+`{name}` is a variable outside functions, which has no value while compiling
+  pt `{name}` é uma variável fora de funções, que não tem valor ao compilar
+  es `{name}` es una variable fuera de funciones, que no tiene valor al compilar
+give it to the function, or make it a `const`
+  pt passe o valor para a função, ou faça dela um `const`
+  es dásela a la función, o conviértela en un `const`
+`{name}` is not a `const fn`, so it cannot run while compiling
+  pt `{name}` não é uma `const fn`, então não pode rodar ao compilar
+  es `{name}` no es una `const fn`, así que no se puede ejecutar al compilar
+declare it as `const fn {name}`
+  pt declare como `const fn {name}`
+  es declárala como `const fn {name}`
+calculating with a `decimal`
+  pt calcular com um `decimal`
+  es calcular con un `decimal`
+comparing the order of a `decimal`
+  pt comparar a ordem de um `decimal`
+  es comparar el orden de un `decimal`
+turning text into a number
+  pt transformar texto em número
+  es convertir texto en un número
+turning a `{ty}` into text
+  pt transformar um `{ty}` em texto
+  es convertir un `{ty}` en texto
+`**` with a `float`
+  pt `**` com um `float`
+  es `**` con un `float`
+comparing the order of tuples
+  pt comparar a ordem de tuplas
+  es comparar el orden de tuplas
+sorting anything but numbers and strings
+  pt ordenar algo que não seja números e textos
+  es ordenar algo que no sean números y textos
+this use of `{ty}`
+  pt este uso de `{ty}`
+  es este uso de `{ty}`
+a `{ty}` cannot exist while compiling
+  pt um `{ty}` não pode existir ao compilar
+  es un `{ty}` no puede existir al compilar
+numbers, `bool`, strings, and tuples, structs, enums, lists, maps and arrays of them can
+  pt números, `bool`, textos, e tuplas, structs, enums, listas, mapas e arrays deles podem
+  es los números, `bool`, los textos, y las tuplas, structs, enums, listas, mapas y arrays de ellos sí pueden
+the type of `{name}` depends on itself
+  pt o tipo de `{name}` depende dele mesmo
+  es el tipo de `{name}` depende de sí mismo
+write it, as in `{name}: int = ...`
+  pt escreva o tipo, como em `{name}: int = ...`
+  es escríbelo, como en `{name}: int = ...`
+the function gives `{name}` a value, which makes it a variable of its own; to use the one outside, write `global {name}` first
+  pt a função dá um valor a `{name}`, o que cria uma variável só dela; para usar a de fora, escreva `global {name}` antes
+  es la función da un valor a `{name}`, lo que crea una variable propia; para usar la de fuera, escribe antes `global {name}`
+functions only see `{name}` if it gets its first value outside of blocks such as `if` and `for`
+  pt funções só veem `{name}` se o primeiro valor vier fora de blocos como `if` e `for`
+  es las funciones solo ven `{name}` si recibe su primer valor fuera de bloques como `if` y `for`
+`global` is only for functions
+  pt `global` é só para funções
+  es `global` es solo para funciones
+`{text}` already is a variable outside them
+  pt `{text}` já é uma variável fora delas
+  es `{text}` ya es una variable fuera de ellas
+there is no variable `{text}` outside functions
+  pt não há variável `{text}` fora de funções
+  es no hay ninguna variable `{text}` fuera de funciones
+give it a value there, as in `{text} = 0`
+  pt dê um valor a ela lá, como em `{text} = 0`
+  es dale un valor allí, como en `{text} = 0`
+`{text}` is also a parameter of this function
+  pt `{text}` também é um parâmetro desta função
+  es `{text}` también es un parámetro de esta función
+`{callee}` uses `{name}`, which has no value here yet
+  pt `{callee}` usa `{name}`, que ainda não tem valor aqui
+  es `{callee}` usa `{name}`, que todavía no tiene valor aquí
+give `{name}` its first value before this line
+  pt dê o primeiro valor a `{name}` antes desta linha
+  es da a `{name}` su primer valor antes de esta línea
+`drop` uses `{name}`, which may be gone by then
+  pt `drop` usa `{name}`, que pode já não existir nessa hora
+  es `drop` usa `{name}`, que puede no existir ya en ese momento
+it can only use numbers, and what else needs no memory of its own, outside functions
+  pt fora das funções, ele só pode usar números e o que mais não precisa de memória própria
+  es fuera de las funciones, solo puede usar números y lo demás que no necesita memoria propia
+field `{}` is given twice
+  pt o campo `{}` é dado duas vezes
+  es el campo `{}` se da dos veces
+field `{}` of `{shown}` is {hidden}
+  pt o acesso ao campo `{}` de `{shown}` é {hidden}
+  es el acceso al campo `{}` de `{shown}` es {hidden}
+`{shown}` cannot be created here, as its field `{name}` is {hidden}
+  pt `{shown}` não pode ser criado aqui, pois o acesso ao campo `{name}` é {hidden}
+  es `{shown}` no se puede crear aquí, pues el acceso a su campo `{name}` es {hidden}
+use a function of its module that creates it
+  pt use uma função do módulo dele que o crie
+  es usa una función de su módulo que lo cree
+write one, as in `{shown}.{example}`
+  pt escreva uma, como em `{shown}.{example}`
+  es escribe una, como en `{shown}.{example}`
+`{shown}` is an enum, so one of its variants must be named
+  pt `{shown}` é um enum, então é preciso dizer uma das variantes
+  es `{shown}` es un enum, así que hay que decir una de sus variantes
+the fields of `{shown}` must be given by name
+  pt os campos de `{shown}` precisam ser dados pelo nome
+  es los campos de `{shown}` se tienen que dar por su nombre
+write the names, as in `{example}: ...`
+  pt escreva os nomes, como em `{example}: ...`
+  es escribe los nombres, como en `{example}: ...`
+{noun} `{missing}` of `{shown}` {verb} no value
+  pt {noun} sem valor em `{shown}`: `{missing}`
+  es {noun} sin valor en `{shown}`: `{missing}`
+{noun} `{shown}` has no field `{}`
+  pt {noun} `{shown}` não tem campo `{}`
+  es {noun} `{shown}` no tiene campo `{}`
+function `{}` must be called
+  pt a função `{}` precisa ser chamada
+  es hay que llamar a la función `{}`
+`{text}` is a method of `{shown}`
+  pt `{text}` é um método de `{shown}`
+  es `{text}` es un método de `{shown}`
+call it, as in `{text}(...)`
+  pt chame, como em `{text}(...)`
+  es llámalo, como en `{text}(...)`
+its values are `[0]`, `[1]` and so on
+  pt os valores dela são `[0]`, `[1]` e assim por diante
+  es sus valores son `[0]`, `[1]`, etc.
+use `match` to get the values of an enum
+  pt use `match` para obter os valores de um enum
+  es usa `match` para obtener los valores de un enum
+type `{text}` is already declared
+  pt o tipo `{text}` já foi declarado
+  es el tipo `{text}` ya está declarado
+`{name}` is used with too many combinations of types
+  pt `{name}` é usado com combinações demais de tipos
+  es `{name}` se usa con demasiadas combinaciones de tipos
+each one seems to need another, without end
+  pt cada uma parece precisar de outra, sem fim
+  es cada una parece necesitar otra, sin fin
+`{}` has to be an interface or a class here
+  pt `{}` precisa ser uma interface ou uma classe aqui
+  es `{}` tiene que ser aquí una interfaz o una clase
+name what the type has to have, as in `[T: Named]`
+  pt diga o que o tipo precisa ter, como em `[T: Named]`
+  es di qué tiene que tener el tipo, como en `[T: Named]`
+the types that `{name}` takes need others without end
+  pt os tipos que `{name}` recebe precisam de outros, sem fim
+  es los tipos que recibe `{name}` necesitan otros, sin fin
+`{own}` does not have the interface `{wanted_name}`, which `{taken}` of `{name}` needs
+  pt `{own}` não tem a interface `{wanted_name}`, de que `{taken}` de `{name}` precisa
+  es `{own}` no tiene la interfaz `{wanted_name}`, que `{taken}` de `{name}` necesita
+`{own}` does not extend the class `{wanted_name}`, which `{taken}` of `{name}` needs
+  pt `{own}` não estende a classe `{wanted_name}`, de que `{taken}` de `{name}` precisa
+  es `{own}` no extiende la clase `{wanted_name}`, que `{taken}` de `{name}` necesita
+`{name}` is `{}`
+  pt `{name}` é `{}`
+  es `{name}` es `{}`
+{help} (here {names})
+  pt {help} (aqui {names})
+  es {help} (aquí {names})
+here {names}
+  pt aqui {names}
+  es aquí {names}
+as in `{text}[{}]`
+  pt como em `{text}[{}]`
+  es como en `{text}[{}]`
+`{text}` needs the {noun} for `{}`
+  pt `{text}` precisa de {noun} para `{}`
+  es `{text}` necesita {noun} para `{}`
+write them in brackets, {example}
+  pt escreva os tipos entre colchetes, {example}
+  es escríbelos entre corchetes, {example}
+`{text}` takes {} {noun}, but {} {verb} given
+  pt número de tipos que `{text}` recebe: {}, e não {}
+  es número de tipos que recibe `{text}`: {}, y no {}
+nothing tells the type `{missing}` of `{name}`
+  pt nada diz o tipo `{missing}` de `{name}`
+  es nada dice el tipo `{missing}` de `{name}`
+write it, as in `{example}`
+  pt escreva o tipo, como em `{example}`
+  es escríbelo, como en `{example}`
+it is called `{other}`
+  pt o nome é `{other}`
+  es se llama `{other}`
+write the separator first, as in `", ".join(items)`
+  pt escreva o separador primeiro, como em `", ".join(items)`
+  es escribe primero el separador, como en `", ".join(items)`
+methods of strings need `import std.string` here
+  pt métodos de textos precisam de `import std.string` aqui
+  es los métodos de textos necesitan aquí `import std.string`
+going through text needs `import std.string` here
+  pt percorrer um texto precisa de `import std.string` aqui
+  es recorrer un texto necesita aquí `import std.string`
+the arguments of `range` have no names
+  pt os argumentos de `range` não têm nomes
+  es los argumentos de `range` no tienen nombres
+`range` takes 1 to 3 numbers
+  pt `range` recebe de 1 a 3 números
+  es `range` recibe de 1 a 3 números
+write `range(end)`, `range(start, end)` or `range(start, end, step)`
+  pt escreva `range(end)`, `range(start, end)` ou `range(start, end, step)`
+  es escribe `range(end)`, `range(start, end)` o `range(start, end, step)`
+a range cannot go on by 0
+  pt um intervalo não pode avançar de 0 em 0
+  es un rango no puede avanzar de 0 en 0
+a range with a step cannot be of type `{found}`
+  pt um intervalo com um passo não pode ser do tipo `{found}`
+  es un rango con un paso no puede ser de tipo `{found}`
+`{name}` needs the type of its {}
+  pt `{name}` precisa do tipo do seu {}
+  es `{name}` necesita el tipo de su {}
+write it in brackets, as in `{name}[{example}]`
+  pt escreva o tipo entre colchetes, como em `{name}[{example}]`
+  es escríbelo entre corchetes, como en `{name}[{example}]`
+write `await` before it, which gives the result
+  pt escreva `await` antes, o que dá o resultado
+  es escribe `await` antes, lo que da el resultado
+write `.get()` after it, which gives the value
+  pt escreva `.get()` depois, o que dá o valor
+  es escribe `.get()` después, lo que da el valor
+write `.receive()` after it, which gives the next value
+  pt escreva `.receive()` depois, o que dá o próximo valor
+  es escribe `.receive()` después, lo que da el siguiente valor
+`async` takes a call of a function or method
+  pt `async` recebe uma chamada de função ou método
+  es `async` recibe una llamada a una función o método
+put what the thread does in a function, as in `async load(path)`
+  pt ponha o que a thread faz em uma função, como em `async load(path)`
+  es pon lo que hace el hilo en una función, como en `async load(path)`
+`async` cannot call `{name}`, a function of C
+  pt `async` não pode chamar `{name}`, uma função de C
+  es `async` no puede llamar a `{name}`, una función de C
+call it in a function of AION, and give that to `async`
+  pt chame em uma função de AION, e passe essa para `async`
+  es llámala en una función de AION, y da esa a `async`
+`await` takes a task, found `{ty}`
+  pt `await` recebe uma tarefa, e não `{ty}`
+  es `await` recibe una tarea, y no `{ty}`
+a task is what `async` gives, as in `task = async load(path)`
+  pt uma tarefa é o que `async` dá, como em `task = async load(path)`
+  es una tarea es lo que da `async`, como en `task = async load(path)`
+only `async` makes a task
+  pt só `async` cria uma tarefa
+  es solo `async` crea una tarea
+write it before a call, as in `task = async load(path)`
+  pt escreva antes de uma chamada, como em `task = async load(path)`
+  es escríbelo antes de una llamada, como en `task = async load(path)`
+a `Channel` needs the type of its values
+  pt um `Channel` precisa do tipo dos seus valores
+  es un `Channel` necesita el tipo de sus valores
+write it in brackets, as in `Channel[{example}]()`
+  pt escreva o tipo entre colchetes, como em `Channel[{example}]()`
+  es escríbelo entre corchetes, como en `Channel[{example}]()`
+`await task` gives its result, which has more
+  pt `await task` dá o resultado, que tem mais
+  es `await task` da su resultado, que tiene más
+to use its value, write `lock value in shared` and a block
+  pt para usar o valor, escreva `lock value in shared` e um bloco
+  es para usar su valor, escribe `lock value in shared` y un bloque
+it has `send`, `receive` and `close`
+  pt ele tem `send`, `receive` e `close`
+  es tiene `send`, `receive` y `close`
+`lock` takes a `Shared`, found `{ty}`
+  pt `lock` recebe um `Shared`, e não `{ty}`
+  es `lock` recibe un `Shared`, y no `{ty}`
+make one with `Shared(value)`
+  pt crie um com `Shared(value)`
+  es crea uno con `Shared(value)`
+this runs in another thread, which cannot use `{name}`
+  pt isto roda em outra thread, que não pode usar `{name}`
+  es esto se ejecuta en otro hilo, que no puede usar `{name}`
+this runs in another thread, where `{through}` cannot use `{name}`
+  pt isto roda em outra thread, onde `{through}` não pode usar `{name}`
+  es esto se ejecuta en otro hilo, donde `{through}` no puede usar `{name}`
+give `{name}` to the function as a parameter, or let threads share it with `{name} = Shared(...)`
+  pt passe `{name}` à função como parâmetro, ou deixe as threads compartilharem com `{name} = Shared(...)`
+  es da `{name}` a la función como parámetro, o deja que los hilos lo compartan con `{name} = Shared(...)`
+a view such as `{shown}` cannot go to another thread
+  pt uma view como `{shown}` não pode ir para outra thread
+  es una view como `{shown}` no puede ir a otro hilo
+it leads to memory that may be gone by then, so give an array or a list
+  pt ela leva a uma memória que pode já não existir, então passe um array ou uma lista
+  es lleva a memoria que puede no existir ya, así que da un array o una lista
+an object of `{shown}` cannot go to another thread, as it has a `drop`
+  pt um objeto de `{shown}` não pode ir para outra thread, pois tem um `drop`
+  es un objeto de `{shown}` no puede ir a otro hilo, pues tiene un `drop`
+threads get copies, and each would run it; make the object in the thread that uses it
+  pt as threads recebem cópias, e cada uma o rodaria; crie o objeto na thread que o usa
+  es los hilos reciben copias, y cada uno lo ejecutaría; crea el objeto en el hilo que lo usa
+the place of a value in a tuple has to be a plain number
+  pt o lugar de um valor em uma tupla precisa ser um número simples
+  es el lugar de un valor en una tupla tiene que ser un número simple
+`{}` has only {count} values
+  pt `{}` tem só {count} valores
+  es `{}` solo tiene {count} valores
+expected a tuple of {count} values, found `{shown}`
+  pt o esperado era uma tupla de {count} valores, e não `{shown}`
+  es se esperaba una tupla de {count} valores, y no `{shown}`
+strings need `import std.string` at this level
+  pt neste nível, textos precisam de `import std.string`
+  es en este nivel, los textos necesitan `import std.string`
+find out the type of an `any` with `match`, as in `int as n`
+  pt descubra o tipo de um `any` com `match`, como em `int as n`
+  es averigua el tipo de un `any` con `match`, como en `int as n`
+add statements outside the functions
+  pt adicione instruções fora das funções
+  es añade instrucciones fuera de las funciones
+add `fn main() { }`
+  pt adicione `fn main() { }`
+  es añade `fn main() { }`
+program has no `main` function
+  pt o programa não tem a função `main`
+  es el programa no tiene la función `main`
+without it, text can only be printed, thrown or passed on
+  pt sem ele, um texto só pode ser escrito na tela, lançado ou passado adiante
+  es sin él, un texto solo se puede escribir en pantalla, lanzar o pasar
+function `{name}` can end without returning `{result}`
+  pt a função `{name}` pode terminar sem retornar `{result}`
+  es la función `{name}` puede terminar sin devolver `{result}`
+`{name}` may not have a value yet
+  pt `{name}` pode ainda não ter um valor
+  es `{name}` puede no tener todavía un valor
+give it one where it is declared, or on every way that leads here
+  pt dê um valor onde é declarada, ou em todos os caminhos que levam até aqui
+  es dale uno donde se declara, o en todos los caminos que llevan hasta aquí
+`return` cannot leave a `{keyword}`
+  pt `return` não pode sair de um `{keyword}`
+  es `return` no puede salir de un `{keyword}`
+`{text}` is already the name of a loop around this
+  pt `{text}` já é o nome de um laço em volta deste
+  es `{text}` ya es el nombre de un bucle que rodea a este
+unknown name `{text}`
+  pt nome desconhecido `{text}`
+  es nombre desconocido `{text}`
+declare it here, as in `for {text}: {ty} = 0; ...`
+  pt declare aqui, como em `for {text}: {ty} = 0; ...`
+  es declárala aquí, como en `for {text}: {ty} = 0; ...`
+cannot leave a `{keyword}`
+  pt não pode sair de um `{keyword}`
+  es no puede salir de un `{keyword}`
+outside of a loop
+  pt fora de um laço
+  es fuera de un bucle
+no loop around this is called `{}`
+  pt nenhum laço em volta deste se chama `{}`
+  es ningún bucle alrededor se llama `{}`
+write the name before the loop, as in `{}: for ...`
+  pt escreva o nome antes do laço, como em `{}: for ...`
+  es escribe el nombre antes del bucle, como en `{}: for ...`
+`{keyword}` {problem}
+  pt `{keyword}` {problem}
+  es `{keyword}` {problem}
+`continue` needs a loop, and this is the name of a `switch`
+  pt `continue` precisa de um laço, e este é o nome de um `switch`
+  es `continue` necesita un bucle, y este es el nombre de un `switch`
+write it, as in `{}: {ty}`
+  pt escreva o tipo, como em `{}: {ty}`
+  es escríbelo, como en `{}: {ty}`
+expected a value of type `{ty}`
+  pt o esperado era um valor do tipo `{ty}`
+  es se esperaba un valor de tipo `{ty}`
+function `{name}` does not return a value
+  pt a função `{name}` não retorna um valor
+  es la función `{name}` no devuelve ningún valor
+the first `return` decided the type; to choose another, write it after the parameters, as in `-> {found}`
+  pt o primeiro `return` decidiu o tipo; para escolher outro, escreva depois dos parâmetros, como em `-> {found}`
+  es el primer `return` decidió el tipo; para elegir otro, escríbelo después de los parámetros, como en `-> {found}`
+expected `{wanted}`, found `{found}`
+  pt o esperado era `{wanted}`, e não `{found}`
+  es se esperaba `{wanted}`, y no `{found}`
+`self` is what a method is called on
+  pt `self` é aquilo em que um método é chamado
+  es `self` es aquello sobre lo que se llama a un método
+`{name_text}` is already declared
+  pt `{name_text}` já foi declarado
+  es `{name_text}` ya está declarado
+`{name_text}` is `{known}` elsewhere in this function
+  pt `{name_text}` é `{known}` em outro lugar desta função
+  es `{name_text}` es `{known}` en otro lugar de esta función
+`{name}` is a constant
+  pt `{name}` é uma constante
+  es `{name}` es una constante
+it never changes, and no variable can have its name
+  pt ela nunca muda, e nenhuma variável pode ter esse nome
+  es nunca cambia, y ninguna variable puede tener su nombre
+`{name}` may have no value here
+  pt `{name}` pode não ter um valor aqui
+  es `{name}` puede no tener un valor aquí
+give it a value before, so that every path to this line sets it
+  pt dê um valor antes, em todos os caminhos até esta linha
+  es dale un valor antes, en todos los caminos hasta esta línea
+what module `{name}` has cannot change
+  pt o que o módulo `{name}` tem não pode mudar
+  es lo que tiene el módulo `{name}` no puede cambiar
+it is written `{}`
+  pt se escreve `{}`
+  es se escribe `{}`
+`{}` is given two values at once
+  pt `{}` recebe dois valores ao mesmo tempo
+  es `{}` recibe dos valores a la vez
+function `{name}` cannot be assigned to
+  pt a função `{name}` não pode receber um valor
+  es a la función `{name}` no se le puede dar un valor
+type `{name}` cannot be assigned to
+  pt o tipo `{name}` não pode receber um valor
+  es al tipo `{name}` no se le puede dar un valor
+declare it first, as in `{example}{name} = ...`
+  pt declare antes, como em `{example}{name} = ...`
+  es declárala antes, como en `{example}{name} = ...`
+copy it into another variable first
+  pt copie para outra variável antes
+  es cópialo antes en otra variable
+copy it into a `var` first
+  pt copie para um `var` antes
+  es cópialo antes en un `var`
+`{name}` is declared with `let` and cannot change
+  pt `{name}` é declarada com `let` e não pode mudar
+  es `{name}` se declara con `let` y no puede cambiar
+declare it with `var` instead
+  pt declare com `var`
+  es declárala con `var`
+`self` cannot change
+  pt `self` não pode mudar
+  es `self` no puede cambiar
+a method has a copy of the value, so return a changed one
+  pt um método tem uma cópia do valor, então retorne um alterado
+  es un método tiene una copia del valor, así que devuelve uno cambiado
+parameter `{name}` cannot change
+  pt o parâmetro `{name}` não pode mudar
+  es el parámetro `{name}` no puede cambiar
+loop variable `{name}` cannot change
+  pt a variável de laço `{name}` não pode mudar
+  es la variable de bucle `{name}` no puede cambiar
+copy it into another variable, or use `while` to control the steps
+  pt copie para outra variável, ou use `while` para controlar os passos
+  es cópiala en otra variable, o usa `while` para controlar los pasos
+copy it into a `var`, or use `while` to control the steps
+  pt copie para um `var`, ou use `while` para controlar os passos
+  es cópiala en un `var`, o usa `while` para controlar los pasos
+`{name}` cannot change
+  pt `{name}` não pode mudar
+  es `{name}` no puede cambiar
+a field changes through its own name, as in `item.count = 1`
+  pt um campo muda pelo próprio nome, como em `item.count = 1`
+  es un campo cambia por su propio nombre, como en `item.count = 1`
+`{name}` comes from a `{keyword}` and cannot change
+  pt `{name}` vem de um `{keyword}` e não pode mudar
+  es `{name}` viene de un `{keyword}` y no puede cambiar
+`{name}` comes from a `match` and cannot change
+  pt `{name}` vem de um `match` e não pode mudar
+  es `{name}` viene de un `match` y no puede cambiar
+a `{shown}` cannot be `null`
+  pt um `{shown}` não pode ser `null`
+  es un `{shown}` no puede ser `null`
+write its type as `{shown}?` to allow that
+  pt escreva o tipo como `{shown}?` para permitir isso
+  es escribe su tipo como `{shown}?` para permitirlo
+`/` gives a `float`; for a whole number, use `//`
+  pt `/` dá um `float`; para um número inteiro, use `//`
+  es `/` da un `float`; para un número entero, usa `//`
+convert it with `x as {shown}`
+  pt converta com `x as {shown}`
+  es conviértelo con `x as {shown}`
+convert it with `{shown}(...)`
+  pt converta com `{shown}(...)`
+  es conviértelo con `{shown}(...)`
+expected an integer, found `{found}`
+  pt o esperado era um número inteiro, e não `{found}`
+  es se esperaba un número entero, y no `{found}`
+cannot store a value of type `void`
+  pt não dá para guardar um valor do tipo `void`
+  es no se puede guardar un valor de tipo `void`
+type `{name}` is not a value
+  pt o tipo `{name}` não é um valor
+  es el tipo `{name}` no es un valor
+module `{name}` is not a value
+  pt o módulo `{name}` não é um valor
+  es el módulo `{name}` no es un valor
+only something that takes types can have them here
+  pt só algo que recebe tipos pode ter tipos aqui
+  es solo algo que recibe tipos puede tenerlos aquí
+a key of several parts needs parentheses, as in `m[(a, b)]`
+  pt uma chave de várias partes precisa de parênteses, como em `m[(a, b)]`
+  es una clave de varias partes necesita paréntesis, como en `m[(a, b)]`
+floating-point literal does not fit in `f32`
+  pt o número com fração não cabe em `f32`
+  es el número con fracción no cabe en `f32`
+this number has too many digits for a `decimal`
+  pt este número tem dígitos demais para um `decimal`
+  es este número tiene demasiados dígitos para un `decimal`
+it holds 38 digits, with up to 38 of them after the point
+  pt cabem 38 dígitos, com até 38 deles depois do ponto
+  es caben 38 dígitos, con hasta 38 de ellos después del punto
+integer literal has no exact `{shown}` value
+  pt o número inteiro não tem um valor exato em `{shown}`
+  es el número entero no tiene un valor exacto en `{shown}`
+integer literal does not fit in `{shown}`
+  pt o número inteiro não cabe em `{shown}`
+  es el número entero no cabe en `{shown}`
+write its type, as in `{sign}{magnitude} as {larger}`
+  pt escreva o tipo, como em `{sign}{magnitude} as {larger}`
+  es escribe su tipo, como en `{sign}{magnitude} as {larger}`
+write its type, as in `{larger}({sign}{magnitude})`
+  pt escreva o tipo, como em `{larger}({sign}{magnitude})`
+  es escribe su tipo, como en `{larger}({sign}{magnitude})`
+operator `{symbol}` cannot be applied to `{ty}`
+  pt o operador `{symbol}` não funciona com `{ty}`
+  es el operador `{symbol}` no funciona con `{ty}`
+operator `{symbol}` cannot be applied to `{shown}` and `{other}`
+  pt o operador `{symbol}` não funciona com `{shown}` e `{other}`
+  es el operador `{symbol}` no funciona con `{shown}` y `{other}`
+a `{shown}` is not exact; convert it with `x as decimal`
+  pt um `{shown}` não é exato; converta com `x as decimal`
+  es un `{shown}` no es exacto; conviértelo con `x as decimal`
+a `{shown}` is not exact; convert it with `decimal(...)`
+  pt um `{shown}` não é exato; converta com `decimal(...)`
+  es un `{shown}` no es exacto; conviértelo con `decimal(...)`
+convert one side, as in `x as {shown}`
+  pt converta um dos lados, como em `x as {shown}`
+  es convierte uno de los lados, como en `x as {shown}`
+convert one side, as in `{shown}(...)`
+  pt converta um dos lados, como em `{shown}(...)`
+  es convierte uno de los lados, como en `{shown}(...)`
+add one value with `append`, or put it in a list, as in `[value]`
+  pt adicione um valor com `append`, ou ponha em uma lista, como em `[value]`
+  es añade un valor con `append`, o ponlo en una lista, como en `[value]`
+write the value inside a string, as in `"total: {value}"`
+  pt escreva o valor dentro de um texto, como em `"total: {value}"`
+  es escribe el valor dentro de un texto, como en `"total: {value}"`
+`{name}` is a variable, not a module
+  pt `{name}` é uma variável, e não um módulo
+  es `{name}` es una variable, y no un módulo
+`{name}` is a variable, not a function
+  pt `{name}` é uma variável, e não uma função
+  es `{name}` es una variable, y no una función
+`build` needs the type to make
+  pt `build` precisa do tipo a criar
+  es `build` necesita el tipo que crear
+`fields` is only for a `for` with a block
+  pt `fields` é só para um `for` com um bloco
+  es `fields` es solo para un `for` con un bloque
+go through it, as in `for field in fields(item)`
+  pt percorra os campos, como em `for field in fields(item)`
+  es recórrelo, como en `for field in fields(item)`
+`{name}` is only for a `for`
+  pt `{name}` é só para um `for`
+  es `{name}` es solo para un `for`
+go through it, as in `for i in range(10)`
+  pt percorra o intervalo, como em `for i in range(10)`
+  es recórrelo, como en `for i in range(10)`
+unknown function `{name}`
+  pt função desconhecida `{name}`
+  es función desconocida `{name}`
+`{name}(...)` does not convert at the low level
+  pt `{name}(...)` não converte no nível baixo
+  es `{name}(...)` no convierte en el nivel bajo
+write `x as {sized}` for a number, or `text.parse::<{sized}>()` for a string
+  pt escreva `x as {sized}` para um número, ou `text.parse::<{sized}>()` para um texto
+  es escribe `x as {sized}` para un número, o `text.parse::<{sized}>()` para un texto
+cannot print a value of type `{ty}`
+  pt não dá para mostrar um valor do tipo `{ty}`
+  es no se puede mostrar un valor de tipo `{ty}`
+cannot convert `{ty}` to `string`
+  pt não dá para converter `{ty}` em `string`
+  es no se puede convertir `{ty}` en `string`
+a value without a name cannot follow one with a name
+  pt um valor sem nome não pode vir depois de um com nome
+  es un valor sin nombre no puede ir después de uno con nombre
+`{name}` has no parameter `{text}`
+  pt `{name}` não tem parâmetro `{text}`
+  es `{name}` no tiene parámetro `{text}`
+`{text}` comes before `{later}`
+  pt `{text}` vem antes de `{later}`
+  es `{text}` va antes de `{later}`
+arguments run as they are written, so their order is that of the parameters
+  pt os argumentos rodam na ordem em que são escritos, então ela é a dos parâmetros
+  es los argumentos se ejecutan en el orden en que se escriben, así que es el de los parámetros
+parameter `{param}` of `{name}` has no value
+  pt o parâmetro `{param}` de `{name}` não tem valor
+  es el parámetro `{param}` de `{name}` no tiene valor
+the arguments of this call have no names
+  pt os argumentos desta chamada não têm nomes
+  es los argumentos de esta llamada no tienen nombres
+cannot convert to `{shown}`
+  pt não dá para converter em `{shown}`
+  es no se puede convertir en `{shown}`
+cannot convert `{found}` to `{shown}` with `as`
+  pt não dá para converter `{found}` em `{shown}` com `as`
+  es no se puede convertir `{found}` en `{shown}` con `as`
+write `text.parse::<{shown}>()`
+  pt escreva `text.parse::<{shown}>()`
+  es escribe `text.parse::<{shown}>()`
+cannot read `{}`: {e}
+  pt não foi possível ler `{}`: {e}
+  es no se pudo leer `{}`: {e}
+`{}` is not valid UTF-8
+  pt `{}` não é UTF-8 válido
+  es `{}` no es UTF-8 válido
+the namespace `std` belongs to the standard library
+  pt o namespace `std` pertence à biblioteca padrão
+  es el namespace `std` pertenece a la biblioteca estándar
+namespace `{namespace}` does not match the path of this file
+  pt o namespace `{namespace}` não corresponde ao caminho deste arquivo
+  es el namespace `{namespace}` no corresponde a la ruta de este archivo
+save it as `{}`, or change the namespace
+  pt salve como `{}`, ou mude o namespace
+  es guárdalo como `{}`, o cambia el namespace
+the standard library has no module `{name}`
+  pt a biblioteca padrão não tem o módulo `{name}`
+  es la biblioteca estándar no tiene el módulo `{name}`
+it has {}
+  pt ela tem {}
+  es tiene {}
+`{first}` is both a package and a module of this project
+  pt `{first}` é ao mesmo tempo um pacote e um módulo deste projeto
+  es `{first}` es a la vez un paquete y un módulo de este proyecto
+give the dependency another name in `aion.toml`
+  pt dê outro nome à dependência em `aion.toml`
+  es da otro nombre a la dependencia en `aion.toml`
+package `{first}` has no module `{inside}`
+  pt o pacote `{first}` não tem o módulo `{inside}`
+  es el paquete `{first}` no tiene el módulo `{inside}`
+package `{first}` is a program, so it cannot be imported
+  pt o pacote `{first}` é um programa, então não pode ser importado
+  es el paquete `{first}` es un programa, así que no se puede importar
+a library names its file in `lib`, in its `aion.toml`
+  pt uma biblioteca diz o seu arquivo em `lib`, no seu `aion.toml`
+  es una biblioteca dice su archivo en `lib`, en su `aion.toml`
+the reserved words can come from {}
+  pt as palavras reservadas podem vir de {}
+  es las palabras reservadas pueden venir de {}
+expected it at `{}`
+  pt deveria estar em `{}`
+  es debería estar en `{}`
+cannot find module `{name}`
+  pt não foi encontrado o módulo `{name}`
+  es no se encontró el módulo `{name}`
+module `{name}` does not match the case of `{actual}`
+  pt o módulo `{name}` difere de `{actual}` em maiúsculas e minúsculas
+  es el módulo `{name}` difiere de `{actual}` en mayúsculas y minúsculas
+some systems tell upper and lower case apart, so the names must agree
+  pt alguns sistemas distinguem maiúsculas de minúsculas, então os nomes precisam ser iguais
+  es algunos sistemas distinguen mayúsculas de minúsculas, así que los nombres tienen que ser iguales
+this file is imported as `{name}`, but its namespace is `{declared}`
+  pt este arquivo é importado como `{name}`, mas o namespace dele é `{declared}`
+  es este archivo se importa como `{name}`, pero su namespace es `{declared}`
+value
+  pt valor
+  es valor
+field
+  pt campo
+  es campo
+fields
+  pt campos
+  es campos
+type
+  pt tipo
+  es tipo
+types
+  pt tipos
+  es tipos
+result
+  pt resultado
+  es resultado
+strings
+  pt textos
+  es textos
+errors
+  pt erros
+  es errores
+interfaces
+  pt interfaces
+  es interfaces
+threads
+  pt threads
+  es hilos
+hexadecimal
+  pt hexadecimal
+  es hexadecimal
+binary
+  pt binário
+  es binario
+octal
+  pt octal
+  es octal
+expected `{ty}`, found `null`
+  pt o esperado era `{ty}`, e não `null`
+  es se esperaba `{ty}`, y no `null`
+write it in brackets, {example}
+  pt escreva o tipo entre colchetes, {example}
+  es escríbelo entre corchetes, {example}
+here `{variable}.name` is `{name}`, of type `{ty}`
+  pt aqui `{variable}.name` é `{name}`, do tipo `{ty}`
+  es aquí `{variable}.name` es `{name}`, de tipo `{ty}`
+{} or {last}
+  pt {} ou {last}
+  es {} o {last}
+high
+  pt alto
+  es alto
+medium
+  pt médio
+  es medio
+low
+  pt baixo
+  es bajo
+struct
+  pt struct
+  es struct
+enum
+  pt enum
+  es enum
+class
+  pt classe
+  es clase
+interface
+  pt interface
+  es interfaz
+private
+  pt privado
+  es privado
+protected
+  pt protegido
+  es protegido
+public
+  pt público
+  es público
+this package is not downloaded yet; run `aion fetch`
+  pt este pacote ainda não foi baixado; rode `aion fetch`
+  es este paquete todavía no se ha descargado; ejecuta `aion fetch`

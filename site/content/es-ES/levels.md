@@ -1,4 +1,4 @@
-<!-- english: 400eec71505d -->
+<!-- english: 926bab6e7d37 -->
 
 # Niveles
 
@@ -105,7 +105,7 @@ En archivos de nivel medio y bajo, una variable vive hasta el final del bloque q
 ```output
 ```
 
-Las palabras en inglés siguen funcionando ahí. Los acentos se pueden omitir, y [`aion fmt`](command-line.md) los añade. Los nombres de los tipos y de la biblioteca no cambian, y los mensajes tampoco.
+Las palabras en inglés siguen funcionando ahí. Los acentos se pueden omitir, y [`aion fmt`](command-line.md) los añade. Los nombres de los tipos y de la biblioteca no cambian. Los errores del compilador están en el idioma del archivo.
 
 | Inglés | Portugués | Español |
 | --- | --- | --- |

@@ -1,4 +1,4 @@
-<!-- english: d4fad8b30556 -->
+<!-- english: af37cfe3517c -->
 
 # Linha de comando
 
@@ -128,6 +128,9 @@ No VS Code, *Formatar Documento* faz o mesmo.
 ## Variáveis de ambiente
 
 `AION_CLANG` indica qual clang usar. Sem ela, o compilador procura `clang` no seu `PATH`.
+
+`AION_LANGUAGE` escolhe a língua dos erros nos programas: `portuguese` ou `spanish`. Um arquivo com
+[palavras reservadas](levels.md#reserved-words-in-portuguese-and-spanish) em uma delas já tem os erros nessa língua.
 
 `NO_COLOR`, com qualquer valor que não seja vazio, desliga as cores de `aion` e `aion about`. Elas também ficam desligadas
 quando a saída vai para um arquivo ou outro programa.

@@ -25,5 +25,5 @@ files with and without it work together.
 ## Consequences
 
 - `e` cannot be a variable in high-level files in Portuguese, nor `y` and `o` in Spanish.
-- Messages are in English and call the words by their names in English.
+- Messages are in that language too, with its words ([ADR 0071](0071-messages-in-other-languages.md)).
 - Words that are names elsewhere, such as `switch`, `case`, `do` and `self`, stay in English.
