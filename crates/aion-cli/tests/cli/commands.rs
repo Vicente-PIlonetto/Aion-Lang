@@ -343,7 +343,7 @@ fn check_can_report_errors_as_json() {
     assert_eq!(stderr(&out), "");
     assert_eq!(
         stdout(&out),
-        "{\"file\":\"a.aion\",\"line\":3,\"column\":1,\"endLine\":3,\"endColumn\":1,\
+        "{\"severity\":\"error\",\"file\":\"a.aion\",\"line\":3,\"column\":1,\"endLine\":3,\"endColumn\":1,\
          \"message\":\"expected `,` or `)`, found end of file\",\"help\":null}\n"
     );
     fs::write(
@@ -356,7 +356,7 @@ fn check_can_report_errors_as_json() {
     assert_eq!(text.lines().count(), 2, "{text}");
     assert!(
         text.starts_with(
-            "{\"file\":\"a.aion\",\"line\":3,\"column\":5,\"endLine\":3,\"endColumn\":12,"
+            "{\"severity\":\"error\",\"file\":\"a.aion\",\"line\":3,\"column\":5,\"endLine\":3,\"endColumn\":12,"
         ),
         "{text}"
     );

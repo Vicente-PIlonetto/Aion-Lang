@@ -157,7 +157,7 @@ fn each_message_of_the_source_has_translations() {
         .map(without_names)
         .collect();
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-    let mut folders: Vec<_> = ["lexer", "parser", "sema", "driver"]
+    let mut folders: Vec<_> = ["lexer", "parser", "sema", "mir", "driver"]
         .map(|name| crates.join(format!("aion-{name}/src")))
         .into();
     let mut missing = Vec::new();

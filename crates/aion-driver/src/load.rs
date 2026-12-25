@@ -56,6 +56,8 @@ fn is_library(path: &ast::Path) -> bool {
 pub struct Loaded {
     pub sources: Vec<SourceFile>,
     pub modules: Vec<Module>,
+    /// Whether each file is of the project, not of a package or the standard library.
+    pub is_own: Vec<bool>,
 }
 
 /// The texts of files that are open in an editor, which count instead of what the disk has.
@@ -163,6 +165,7 @@ fn load_all<'a>(
         loaded: Loaded {
             sources: Vec::new(),
             modules: Vec::new(),
+            is_own: Vec::new(),
         },
         indices: HashMap::new(),
         uses_methods: HashSet::new(),
@@ -201,17 +204,18 @@ fn load_all<'a>(
 
 /// Pairs diagnostics, each with the index of its file, with those files, in the
 /// order of the files.
-pub fn program_error(mut diagnostics: Vec<(usize, Diagnostic)>, sources: &[SourceFile]) -> Error {
+pub fn problems(mut diagnostics: Vec<(usize, Diagnostic)>, sources: &[SourceFile]) -> Vec<Problem> {
     diagnostics.sort_by_key(|(file, _)| *file);
-    Error::Program(
-        diagnostics
-            .into_iter()
-            .map(|(file, diagnostic)| Problem {
-                source: sources[file].clone(),
-                diagnostic,
-            })
-            .collect(),
-    )
+    let problems = diagnostics.into_iter().map(|(file, diagnostic)| Problem {
+        source: sources[file].clone(),
+        diagnostic,
+    });
+    problems.collect()
+}
+
+/// The error with these diagnostics.
+pub fn program_error(diagnostics: Vec<(usize, Diagnostic)>, sources: &[SourceFile]) -> Error {
+    Error::Program(problems(diagnostics, sources))
 }
 
 struct Loader<'a> {
@@ -462,6 +466,7 @@ impl Loader<'_> {
             self.uses_builtins.insert(index);
         }
         self.owners.push(owner);
+        self.loaded.is_own.push(owner == 0 && !is_library);
         self.loaded.sources.push(source);
         self.loaded.modules.push(Module {
             name,

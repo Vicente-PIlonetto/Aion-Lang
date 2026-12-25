@@ -45,7 +45,12 @@ pub struct Symbol {
 /// Finds what the names of a program mean.
 pub fn symbols(input: &Path, imports: &Imports, open: &OpenFiles) -> Result<Symbols, Error> {
     let text = open.read_main(input)?;
-    let (_, load::Loaded { sources, modules }) = load::load_partly(input, imports, text, open);
+    let (
+        _,
+        load::Loaded {
+            sources, modules, ..
+        },
+    ) = load::load_partly(input, imports, text, open);
     let is_library = |name: &str| LIBRARY.iter().any(|(known, _)| *known == name);
     let is_library: Vec<_> = modules.iter().map(|m| is_library(&m.name)).collect();
     let mut uses = aion_sema::uses(&modules);

@@ -279,6 +279,11 @@ def in_own_words(code, language):
     return f"{head}import language.{name}\n{gap}{rest}"
 
 
+def without_warnings(output):
+    """What a program printed, without the warnings after it, which are in the language of its file."""
+    return re.split(r"^(?:warning|aviso|advertencia): ", output, maxsplit=1, flags=re.M)[0]
+
+
 def run_in_own_words(files, kind, typed, arguments, printed, language, where):
     changed = [(name, name.endswith(".aion") and in_own_words(code, language)) for name, code in files]
     if not any(code for _, code in changed):
@@ -292,7 +297,7 @@ def run_in_own_words(files, kind, typed, arguments, printed, language, where):
         except Failure as failure:
             problem = str(failure)
             continue
-        if kind not in ("", "predict", "solution") or output == printed:
+        if kind not in ("", "predict", "solution") or without_warnings(output) == without_warnings(printed):
             break
         problem = f"it prints something else:\n{output}"
     else:

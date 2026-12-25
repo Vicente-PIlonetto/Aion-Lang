@@ -1,4 +1,4 @@
-<!-- english: feb8dcb28f19 -->
+<!-- english: 352351b8f897 -->
 
 # Ponteiros
 
@@ -35,7 +35,7 @@ Estes casos precisam dele:
 
 Criar um ponteiro com `&x`, comparar dois com `==` e ler o endereço com `p as u64` não precisam.
 
-Um ponteiro para uma variável só vale até o fim do bloco dela. Nada detecta o uso depois disso. Para valores que vivem mais, pegue memória com [`std.memory`](std-memory-low.md).
+Um ponteiro para uma variável só vale até o fim do bloco dela. Retornar o endereço dela é um erro, mas nada detecta outros usos depois disso. Para valores que vivem mais, pegue memória com [`std.memory`](std-memory-low.md).
 
 Uma função que não pode garantir ser segura é declarada como `unsafe fn`. As chamadas dela também precisam de `unsafe`, e o corpo dela já é um bloco assim.
 

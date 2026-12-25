@@ -307,6 +307,18 @@ fn errors_follow_the_text() {
 }
 
 #[test]
+fn warnings_are_not_errors() {
+    let mut editor = Editor::new("lsp_warnings");
+    let text = "levelDefine: low\nimport std.memory\nfn main() {\n\
+                let p: *i32 = memory.alloc::<i32>(1)\nprintln(p == null)\n}\n";
+    editor.open("a.aion", text);
+    let message = "nothing frees the memory of `p`\n\
+                   help: write `defer unsafe { memory.free(p) }` after it";
+    let found = editor.wait_for_errors("a.aion", &[message]);
+    assert_eq!(found.list()[0].get("severity"), &Json::Number(2.0));
+}
+
+#[test]
 fn errors_of_other_files_show_there() {
     let mut editor = Editor::new("lsp_imports");
     editor.write("lib.aion", "public fn one(): return missing\n");

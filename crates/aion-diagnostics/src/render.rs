@@ -1,8 +1,18 @@
 use crate::{Language, SourceFile, Span, translate};
 
-/// A compile error tied to a place in the source.
+/// How bad something is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Severity {
+    /// It has no meaning, is certainly wrong or breaks a promise of the language. Nothing is built.
+    Error,
+    /// It may be wrong, or wastes something. The program is built.
+    Warning,
+}
+
+/// An error or warning tied to a place in the source.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Diagnostic {
+    pub severity: Severity,
     pub message: String,
     pub span: Span,
     pub label: Option<String>,
@@ -14,11 +24,19 @@ pub struct Diagnostic {
 impl Diagnostic {
     pub fn error(span: Span, message: impl Into<String>) -> Self {
         Self {
+            severity: Severity::Error,
             message: message.into(),
             span,
             label: None,
             help: None,
             language: None,
+        }
+    }
+
+    pub fn warning(span: Span, message: impl Into<String>) -> Self {
+        Self {
+            severity: Severity::Warning,
+            ..Self::error(span, message)
         }
     }
 
@@ -38,6 +56,7 @@ impl Diagnostic {
     pub fn in_language(self, language: Language) -> Self {
         let translate = |text: String| translate(&text, language);
         Self {
+            severity: self.severity,
             message: translate(self.message),
             span: self.span,
             label: self.label.map(translate),
@@ -48,9 +67,13 @@ impl Diagnostic {
 
     /// What goes before the message and before the suggestion.
     pub fn titles(&self) -> (&'static str, &'static str) {
+        let is_warning = self.severity == Severity::Warning;
         match self.language {
+            None if is_warning => ("warning", "help"),
             None => ("error", "help"),
+            Some(Language::Portuguese) if is_warning => ("aviso", "ajuda"),
             Some(Language::Portuguese) => ("erro", "ajuda"),
+            Some(Language::Spanish) if is_warning => ("advertencia", "ayuda"),
             Some(Language::Spanish) => ("error", "ayuda"),
         }
     }
@@ -60,9 +83,14 @@ impl Diagnostic {
     pub fn to_json(&self, source: &SourceFile) -> String {
         let start = source.location(self.span.start);
         let end = source.location(self.span.end);
+        // The same in every language.
+        let severity = match self.severity {
+            Severity::Error => "error",
+            Severity::Warning => "warning",
+        };
         let help = self.help.as_deref().map_or("null".to_string(), json_string);
         format!(
-            "{{\"file\":{},\"line\":{},\"column\":{},\"endLine\":{},\"endColumn\":{},\
+            "{{\"severity\":\"{severity}\",\"file\":{},\"line\":{},\"column\":{},\"endLine\":{},\"endColumn\":{},\
              \"message\":{},\"help\":{help}}}",
             json_string(source.name()),
             start.line,

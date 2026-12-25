@@ -165,6 +165,36 @@ fn a_package_in_a_folder_is_imported_by_name() {
 }
 
 #[test]
+fn warnings_of_packages_are_not_shown() {
+    let library = "levelDefine: low\nimport std.memory\npublic fn void lose() {\n\
+                   let p: *i32 = memory.alloc::<i32>(1)\nunsafe { p[0] = 1 }\n}\n";
+    let dir = files(
+        "package_warnings",
+        &[
+            (
+                "shapes/aion.toml",
+                "[package]\nname = \"shapes\"\nlib = \"lib.aion\"\n",
+            ),
+            ("shapes/lib.aion", library),
+            (
+                "app/aion.toml",
+                "[package]\nname = \"app\"\nmain = \"main.aion\"\n\n[dependencies]\n\
+                 shapes = { path = \"../shapes\" }\n",
+            ),
+            (
+                "app/main.aion",
+                "import shapes\nshapes.lose()\nprintln(1)\n",
+            ),
+        ],
+    );
+    let out = aion_in(&dir, "app", &["check", "--strict"]);
+    works(&out);
+    assert_eq!(stderr(&out), "");
+    let own = aion_in(&dir, "shapes", &["check", "--strict"]);
+    assert!(fails(&own).contains("nothing frees the memory of `p`"));
+}
+
+#[test]
 fn a_library_is_checked_and_tested_but_does_not_run() {
     let dir = workdir("packages_library");
     let made = works(&aion_in(&dir, ".", &["new", "shapes", "--lib"]));
