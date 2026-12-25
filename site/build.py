@@ -764,7 +764,7 @@ def short_title(name):
     """The title of a page where its level is known."""
     language = PAGES[name].language
     title = TITLES[name].removesuffix(at_level(name, language)).removeprefix(t("Practice: ", language))
-    return title[0].upper() + title[1:]
+    return title if title.startswith("std.") else title[0].upper() + title[1:]
 
 
 def at_level(name, language):
