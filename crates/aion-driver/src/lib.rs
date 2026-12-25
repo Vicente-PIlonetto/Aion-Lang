@@ -2,6 +2,7 @@
 
 mod cache;
 mod complete;
+mod headers;
 mod imports;
 mod link;
 mod load;
@@ -21,6 +22,7 @@ pub use aion_diagnostics::{json, json_string};
 pub use aion_sema::{Completion, Use};
 pub use cache::{folder as cache_folder, identity as clang_identity};
 pub use complete::{complete, is_name};
+pub use headers::{MADE as MADE_BY_BIND, bind};
 pub use imports::{Imports, Package};
 pub use link::{Kind, Profile, Usage, c_compiler, library};
 pub use load::{OpenFiles, whole_path};
@@ -182,6 +184,44 @@ pub fn build(
     let folder = folder.as_ref().map(|folder| folder.to_string_lossy());
     let size = unit_size(profile, &parts.usage);
     let ir = units(&program, &sources, kind, folder.as_deref(), size);
+    prepare_output(output, &sources, &links)?;
+    link::link(
+        &ir,
+        &links,
+        &parts.usage,
+        link::Settings {
+            kind,
+            profile,
+            has_threads: program.has_threads(),
+            has_debug: folder.is_some(),
+        },
+        output,
+        &link::TempDir::new()?,
+    )
+}
+
+/// Compiles a source file to the assembly of the processor.
+pub fn assemble(
+    input: &Path,
+    imports: &Imports,
+    output: &Path,
+    kind: Kind,
+    profile: Profile,
+) -> Result<(), Error> {
+    let (sources, modules, program) = front_end(input, imports, &OpenFiles::default(), kind)?;
+    let ir = aion_codegen::generate(&program, &sources, kind.target(), None);
+    prepare_output(output, &sources, &link::links(&modules, &sources, &[])?)?;
+    let settings = link::Settings {
+        kind,
+        profile,
+        has_threads: program.has_threads(),
+        has_debug: false,
+    };
+    link::assemble(&ir, settings, output, &link::TempDir::new()?)
+}
+
+/// Makes the folder of what is built, which cannot be a file that it is made of.
+fn prepare_output(output: &Path, sources: &[SourceFile], links: &[OsString]) -> Result<(), Error> {
     let is_link = |link: &OsString| is_same_file(Path::new(link), output);
     if links.iter().any(is_link) {
         return Err(Error::Environment(format!(
@@ -203,19 +243,7 @@ pub fn build(
             Error::Environment(format!("cannot create `{}`: {e}", parent.display()))
         })?;
     }
-    link::link(
-        &ir,
-        &links,
-        &parts.usage,
-        link::Settings {
-            kind,
-            profile,
-            has_threads: program.has_threads(),
-            has_debug: folder.is_some(),
-        },
-        output,
-        &link::TempDir::new()?,
-    )
+    Ok(())
 }
 
 /// How many bytes of LLVM IR are worth a clang of their own.

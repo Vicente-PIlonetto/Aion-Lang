@@ -62,6 +62,9 @@ fn a_problem_is_shown_in_a_language() {
 const OTHERS: &[&str] = &[
     "aion-driver/src/cache.rs",
     "aion-driver/src/complete.rs",
+    "aion-driver/src/headers.rs",
+    "aion-driver/src/headers/macros.rs",
+    "aion-driver/src/headers/types.rs",
     "aion-driver/src/lib.rs",
     "aion-driver/src/link.rs",
     "aion-driver/src/symbols.rs",

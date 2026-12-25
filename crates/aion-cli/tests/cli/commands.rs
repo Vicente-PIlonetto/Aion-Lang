@@ -180,6 +180,53 @@ fn emit_llvm_prints_the_ir() {
 }
 
 #[test]
+fn emit_asm_writes_the_assembly() {
+    let dir = workdir("emit_asm");
+    let text = "levelDefine: low\npublic extern \"C\" fn i32 twice(x: i32) { return x * 2 }\n\
+                fn main() { println(twice(2)) }\n";
+    fs::write(dir.join("a.aion"), text).unwrap();
+    for (args, path) in [
+        (&["build", "a.aion", "--emit-asm"][..], "build/a.s"),
+        (
+            &["build", "a.aion", "--emit-asm", "--release", "-o", "b.s"],
+            "b.s",
+        ),
+        (
+            &["build", "a.aion", "--emit-asm", "--shared", "-o", "c.s"],
+            "c.s",
+        ),
+    ] {
+        let out = aion(&dir, args);
+        assert!(out.status.success(), "{args:?}: {}", stderr(&out));
+        assert!(stdout(&out).is_empty());
+        let written = fs::read_to_string(dir.join(path)).unwrap();
+        let has_label = |line: &str| line.starts_with("twice:") || line.starts_with("_twice:");
+        assert!(written.lines().any(has_label), "{args:?}: {written}");
+    }
+
+    fs::write(dir.join("bare.aion"), text.split("fn main").next().unwrap()).unwrap();
+    let args = [
+        "build",
+        "bare.aion",
+        "--emit-asm",
+        "--target",
+        "aarch64-none",
+    ];
+    let out = aion(&dir, &args);
+    assert!(out.status.success(), "{}", stderr(&out));
+    let written = fs::read_to_string(dir.join("build/bare.s")).unwrap();
+    assert!(written.contains("w0"), "{written}");
+
+    let out = aion(&dir, &["build", "a.aion", "--emit-asm", "-o", "a.aion"]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(stderr(&out).contains("would overwrite a source file"));
+    assert_eq!(fs::read_to_string(dir.join("a.aion")).unwrap(), text);
+    let out = aion(&dir, &["build", "a.aion", "--emit-asm", "--emit-llvm"]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(stderr(&out).contains("`--emit-asm` cannot be combined with `--emit-llvm`"));
+}
+
+#[test]
 fn unreadable_input_is_an_error() {
     let dir = workdir("input");
     let out = aion(&dir, &["check", "missing.aion"]);

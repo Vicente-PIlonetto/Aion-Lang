@@ -1,4 +1,4 @@
-<!-- english: d4e76c002145 -->
+<!-- english: a49433870936 -->
 
 # C y Rust
 
@@ -56,6 +56,41 @@ Las rutas parten de la carpeta del archivo de AION. Un proyecto también puede e
 Nada más puede ser un parámetro o un resultado. Pasa una struct o un array con un puntero. Una struct tiene la misma disposición en memoria que una de C con los mismos campos en el mismo orden. Para una view, pasa `view as *u8` y su tamaño.
 
 Quien toma la memoria la devuelve. La memoria que C tomó con `malloc` se devuelve con su `free`, y no con [`std.memory`](std-memory-low.md).
+
+## Declaraciones a partir de una cabecera
+
+`aion bind` lee una cabecera de C y escribe en AION sus funciones, structs, enums y constantes:
+
+```bash
+aion bind shapes.h --from shapes.c -o shapes.aion
+```
+
+`--from` es lo que va después de [`from`](#your-own-c-files). Sin `-o`, el texto solo se muestra.
+
+El programa `main.aion` importa el `shapes.aion` que hace a partir de este `shapes.h`:
+
+```aion file=main.aion
+```
+
+```aion file=shapes.aion
+```
+
+```c file=shapes.h
+```
+
+```c file=shapes.c
+```
+
+```output
+```
+
+- La cabecera puede ser un archivo, o una que clang encuentra por su nombre. Las opciones para clang van al final, como en `aion bind shapes.h -- -Iinclude -DSHAPES_3D`.
+- Una cabecera tuya viene con las otras que incluye, pero sin las del sistema.
+- Un `#define` con un número es una constante. Uno con un texto es una función que devuelve sus bytes, con el `0` al final: `NAME() as *u8`.
+- Un nombre que AION usa recibe un `_`: un campo `type` pasa a ser `type_`.
+- Lo que no se puede usar queda en una lista al final del archivo, con el motivo, como las funciones que reciben un struct sin un puntero. Las uniones, y los structs con campos de algunos bits, solo tienen punteros.
+
+Los tamaños son los de tu sistema, y una cabecera puede ser distinta en otro. Ejecútalo de nuevo allí, o cuando cambie la cabecera. Un archivo que no hizo `aion bind` nunca se sobrescribe.
 
 ## Funciones a las que llama C
 

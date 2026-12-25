@@ -87,8 +87,9 @@ In this order. Each part ends with programs that prove it and with a page that s
    This site is in these languages too, and so are the errors in programs. Functions are
    [values](decisions/0072-functions-as-values.md), as programs with windows need, and lists are sorted by a field.
 3. **Other languages.** One way to use code of other languages in a project, whatever connects them: the C ABI,
-   generated bindings, an embedded runtime or another process. A tool that reads C headers and writes the declarations
-   comes first, and with it modules for what only Windows or only Linux has. Then Python, JavaScript and TypeScript.
+   generated bindings, an embedded runtime or another process. Done: `aion bind`, which
+   [reads C headers](decisions/0073-c-headers.md) and writes the declarations. Next come modules for what only Windows or
+   only Linux has. Then Python, JavaScript and TypeScript.
 4. **[VytraUI](https://github.com/Vicente-PIlonetto/VytraUI)** as the official way to make programs with windows on
    Windows, Linux and macOS. What it draws with is decided after a review of what it has; Qt is one option.
 5. **Platforms.** First parts of `aionWeb` for servers and browsers, and a design for Android and iOS.

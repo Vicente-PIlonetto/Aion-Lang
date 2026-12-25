@@ -23,11 +23,14 @@ Usage:
   aion build <file> [-o <path>]   Compile to a native executable
   aion build <file> --shared      Compile to a library that C can use
   aion build <file> --emit-llvm   Print the generated LLVM IR instead
+  aion build <file> --emit-asm    Write the assembly of the processor instead, to build/<name>.s
   aion run <file> [arguments]     Compile and run with these arguments
   aion profile <file> [arguments] Run and note what the program does most, for `--profile`
   aion debug <file> [arguments]   Compile and open in gdb, on Linux
   aion check <file> [options]     Report errors without compiling
   aion test [paths] [options]     Run the tests of these files and folders
+  aion bind <header> [--from <name>] [-o <path>] [-- <options of clang>]
+                                  Write the declarations of a C header in AION
   aion fmt [paths] [--check]      Write files with the usual spaces and indentation
   aion init [folder]              Make a project here, or in this folder
   aion new <folder>               Make a project in a new folder
@@ -122,6 +125,18 @@ enum Command {
     EmitLlvm {
         input: PathBuf,
         kind: Kind,
+    },
+    EmitAssembly {
+        input: PathBuf,
+        output: PathBuf,
+        kind: Kind,
+        profile: Profile,
+    },
+    Bind {
+        header: String,
+        from: Vec<String>,
+        output: Option<PathBuf>,
+        options: Vec<String>,
     },
     Run {
         input: PathBuf,
@@ -306,6 +321,7 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
         "test" => parse_test(rest),
         "fmt" => parse_format(rest),
         "check" => parse_check(rest),
+        "bind" => parse_bind(rest),
         "complete" => parse_complete(rest),
         "init" => parse_project(rest, false),
         "new" => parse_project(rest, true),
@@ -351,6 +367,70 @@ fn set<T>(place: &mut Option<T>, option: &str, value: T) -> Result<(), String> {
         None => Ok(()),
         Some(_) => Err(format!("`{option}` is there more than once")),
     }
+}
+
+fn parse_bind(args: &[String]) -> Result<Command, String> {
+    let (args, options) = match args.iter().position(|arg| arg == "--") {
+        Some(at) => (&args[..at], args[at + 1..].to_vec()),
+        None => (args, Vec::new()),
+    };
+    let mut from = Vec::new();
+    let mut output = None;
+    let mut header = None;
+    let mut args = args.iter();
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--from" => from.push(args.next().ok_or("`--from` needs a name")?.clone()),
+            "-o" => {
+                let path = args.next().ok_or("`-o` needs a path")?;
+                set(&mut output, "-o", PathBuf::from(path))?;
+            }
+            option if option.starts_with('-') => {
+                return Err(format!(
+                    "unknown option `{option}`; those of clang go after `--`"
+                ));
+            }
+            _ if header.is_some() => return Err(format!("unexpected argument `{arg}`")),
+            _ => header = Some(arg.clone()),
+        }
+    }
+    Ok(Command::Bind {
+        header: header.ok_or("`aion bind` needs a C header")?,
+        from,
+        output,
+        options,
+    })
+}
+
+/// Writes the declarations of a C header, but not over a file that someone wrote.
+fn bind(
+    header: &str,
+    from: &[String],
+    output: Option<&Path>,
+    options: &[String],
+) -> Result<ExitCode, aion_driver::Error> {
+    let environment = aion_driver::Error::Environment;
+    if let Some(output) = output.filter(|output| output.exists()) {
+        let is_made = std::fs::read_to_string(output).is_ok_and(|text| {
+            text.lines()
+                .take(3)
+                .any(|line| line.starts_with(aion_driver::MADE_BY_BIND))
+        });
+        if !is_made {
+            return Err(environment(format!(
+                "`{}` was not made by `aion bind`, so it is not written over",
+                output.display()
+            )));
+        }
+    }
+    let text = aion_driver::bind(header, from, options)?;
+    let Some(output) = output else {
+        return Ok(write_stdout(&text));
+    };
+    std::fs::write(output, text)
+        .map_err(|e| environment(format!("cannot write `{}`: {e}", output.display())))?;
+    eprintln!("Wrote {}", output.display());
+    Ok(ExitCode::SUCCESS)
 }
 
 fn parse_check(args: &[String]) -> Result<Command, String> {
@@ -624,6 +704,7 @@ fn parse_build(args: &[String]) -> Result<Command, String> {
     let mut positional = Vec::new();
     let mut output = None;
     let mut emit_llvm = false;
+    let mut emit_asm = false;
     let mut is_shared = false;
     let mut profile = None;
     let mut usage = None;
@@ -636,6 +717,7 @@ fn parse_build(args: &[String]) -> Result<Command, String> {
                 set(&mut output, "-o", PathBuf::from(path))?;
             }
             "--emit-llvm" => emit_llvm = true,
+            "--emit-asm" => emit_asm = true,
             "--shared" => is_shared = true,
             "--release" | "--small" => set_profile(&mut profile, arg)?,
             "--profile" => {
@@ -645,6 +727,12 @@ fn parse_build(args: &[String]) -> Result<Command, String> {
             "--target" => set(&mut target, "--target", parse_target(args.next())?)?,
             _ => positional.push(arg.clone()),
         }
+    }
+    if emit_asm && emit_llvm {
+        return Err("`--emit-asm` cannot be combined with `--emit-llvm`".to_string());
+    }
+    if emit_asm && usage.is_some() {
+        return Err("`--profile` cannot be combined with `--emit-asm`".to_string());
     }
     if emit_llvm && profile.is_some() {
         let option = match profile {
@@ -690,6 +778,16 @@ fn parse_build(args: &[String]) -> Result<Command, String> {
     match (emit_llvm, output) {
         (true, Some(_)) => Err("`-o` cannot be combined with `--emit-llvm`".to_string()),
         (true, None) => Ok(Command::EmitLlvm { input, kind }),
+        (false, output) if emit_asm => Ok(Command::EmitAssembly {
+            output: output.unwrap_or_else(|| {
+                let mut name = source.name.clone();
+                name.push(".s");
+                source.root.join("build").join(name)
+            }),
+            input,
+            kind,
+            profile,
+        }),
         (false, output) => Ok(Command::Build {
             output: output.unwrap_or_else(|| default_output(&source.root, &source.name, kind)),
             input,
@@ -829,6 +927,22 @@ fn execute(command: Command) -> ExitCode {
                 Ok(write_stdout(&ir))
             })
         }
+        Command::EmitAssembly {
+            input,
+            output,
+            kind,
+            profile,
+        } => project::imports(&input, Start::File).and_then(|imports| {
+            aion_driver::assemble(&input, &imports, &output, kind, profile)?;
+            eprintln!("Wrote {}", output.display());
+            Ok(ExitCode::SUCCESS)
+        }),
+        Command::Bind {
+            header,
+            from,
+            output,
+            options,
+        } => bind(&header, &from, output.as_deref(), &options),
         Command::Build {
             input,
             output,
