@@ -1,4 +1,4 @@
-<!-- english: d4e76c002145 -->
+<!-- english: a49433870936 -->
 
 # C e Rust
 
@@ -56,6 +56,41 @@ Os caminhos partem da pasta do arquivo AION. Um projeto também pode listar seus
 Nada além disso pode ser um parâmetro ou um resultado. Passe uma struct ou um array com um ponteiro para ele. Uma struct tem a mesma disposição na memória que uma de C com os mesmos campos na mesma ordem. Para uma view, passe `view as *u8` e o tamanho dela.
 
 Quem pega a memória a devolve. A memória que C pegou com `malloc` volta com o `free` dele, e não com [`std.memory`](std-memory-low.md).
+
+## Declarações a partir de um cabeçalho
+
+`aion bind` lê um cabeçalho de C e escreve em AION as funções, structs, enums e constantes dele:
+
+```bash
+aion bind shapes.h --from shapes.c -o shapes.aion
+```
+
+`--from` é o que vai depois de [`from`](#your-own-c-files). Sem `-o`, o texto só é mostrado.
+
+O programa `main.aion` importa o `shapes.aion` que ele faz a partir deste `shapes.h`:
+
+```aion file=main.aion
+```
+
+```aion file=shapes.aion
+```
+
+```c file=shapes.h
+```
+
+```c file=shapes.c
+```
+
+```output
+```
+
+- O cabeçalho pode ser um arquivo, ou um que o clang encontra pelo nome. Opções para o clang vão no fim, como em `aion bind shapes.h -- -Iinclude -DSHAPES_3D`.
+- Um cabeçalho seu vem com os outros que ele inclui, mas sem os do sistema.
+- Um `#define` com um número é uma constante. Um com um texto é uma função que retorna os bytes dele, com o `0` no fim: `NAME() as *u8`.
+- Um nome que a AION usa ganha um `_`: um campo `type` vira `type_`.
+- O que não pode ser usado fica em uma lista no fim do arquivo, com o motivo, como as funções que recebem um struct sem um ponteiro. Uniões, e structs com campos de alguns bits, só têm ponteiros.
+
+Os tamanhos são os do seu sistema, e um cabeçalho pode ser diferente em outro. Rode de novo nele, ou quando o cabeçalho mudar. Um arquivo que não foi feito por `aion bind` nunca é substituído.
 
 ## Funções que C chama
 

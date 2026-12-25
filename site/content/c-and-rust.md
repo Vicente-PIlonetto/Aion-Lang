@@ -97,6 +97,76 @@ Nothing else can be a parameter or a result. Pass a struct or an array with a po
 
 Whoever takes memory gives it back. Memory that C took with `malloc` goes back with its `free`, and not with [`std.memory`](std-memory-low.md).
 
+## Declarations from a header
+
+`aion bind` reads a C header and writes its functions, structs, enums and constants in AION:
+
+```bash
+aion bind shapes.h --from shapes.c -o shapes.aion
+```
+
+`--from` is what goes after [`from`](#your-own-c-files). Without `-o`, the text is only shown.
+
+The program `main.aion` imports the `shapes.aion` that it makes of this `shapes.h`:
+
+```aion file=main.aion
+levelDefine: low
+import shapes
+
+fn main() {
+    var shape: shapes.Shape = shapes.Shape(width: 2.0, height: 3.0)
+    unsafe { println(shapes.area(&shape)) }
+}
+```
+
+```aion file=shapes.aion
+levelDefine: low
+
+// Made by `aion bind shapes.h` for linux, x86_64. Running it again writes over changes made here.
+
+extern "C" from "shapes.c" {
+    public fn f64 area(shape: *Shape)
+}
+
+public struct Shape {
+    public width: f64
+    public height: f64
+}
+
+public const SHAPES_MAX: i32 = 100
+```
+
+```c file=shapes.h
+#define SHAPES_MAX 100
+
+typedef struct {
+    double width;
+    double height;
+} Shape;
+
+double area(const Shape *shape);
+```
+
+```c file=shapes.c
+#include "shapes.h"
+
+double area(const Shape *shape) {
+    return shape->width * shape->height;
+}
+```
+
+```output
+6.0
+```
+
+- A header can be a file, or one that clang finds by its name. Options for clang go at the end, as in `aion bind shapes.h -- -Iinclude -DSHAPES_3D`.
+- A header of yours comes with the others that it includes, but without those of the system.
+- A `#define` with a number is a constant. One with a text is a function that gives its bytes, with the `0` at the end: `NAME() as *u8`.
+- A name that AION uses gets a `_`: a field `type` is `type_`.
+- What cannot be used is listed at the end of the file with the reason, such as functions that take a struct without a pointer. Unions, and structs with fields of some bits, only have pointers.
+
+The sizes are those of your system, and a header can differ on another one. Run it again there, or when the header changes. A file that `aion bind` did not make is never written over.
+
 ## Functions that C calls
 
 `extern "C"` before `fn` makes a function that is called as C does. `&name` is a pointer to it, which C can keep and call:

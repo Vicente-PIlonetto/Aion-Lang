@@ -16,10 +16,12 @@
 | `aion build shapes.aion --shared` | Writes a [library that C can use](c-and-rust.md#a-library-for-other-programs) to `build` |
 | `aion build kernel.aion --target x86_64-none` | Writes a [program without a system](kernels.md) to `build/kernel.elf` |
 | `aion build main.aion --emit-llvm` | Prints the LLVM IR instead of building |
+| `aion build main.aion --emit-asm` | Writes the assembly of the processor to `build/main.s`, or where `-o` says. `--release` shows it optimized |
 | `aion debug main.aion` | Compiles a program and opens it in a [debugger](debugging.md) |
 | `aion check main.aion` | Reports errors without building |
 | `aion test` | Runs the [tests](testing-high.md) of the project |
 | `aion test shapes.aion` | Runs those of a file, or of the files in a folder |
+| `aion bind sqlite3.h -o sqlite.aion` | Writes the [declarations of a C header](c-and-rust.md#declarations-from-a-header) in AION |
 | `aion fmt` | Writes the files of the project with the [usual spaces](#format-code) |
 | `aion add ../shapes` | Uses a [package](packages.md), from a folder or a Git repository. `aion remove shapes` stops that |
 | `aion fetch` | Downloads the packages of the project. `--update` looks for newer ones |

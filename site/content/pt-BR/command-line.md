@@ -1,4 +1,4 @@
-<!-- english: af37cfe3517c -->
+<!-- english: 1eeff2c74888 -->
 
 # Linha de comando
 
@@ -18,10 +18,12 @@
 | `aion build shapes.aion --shared` | Escreve uma [biblioteca que C pode usar](c-and-rust.md#a-library-for-other-programs) em `build` |
 | `aion build kernel.aion --target x86_64-none` | Escreve um [programa sem um sistema](kernels.md) em `build/kernel.elf` |
 | `aion build main.aion --emit-llvm` | Mostra o LLVM IR em vez de gerar o programa |
+| `aion build main.aion --emit-asm` | Escreve o assembly do processador em `build/main.s`, ou onde o `-o` disser. `--release` mostra o código otimizado |
 | `aion debug main.aion` | Compila um programa e o abre em um [depurador](debugging.md) |
 | `aion check main.aion` | Informa os erros sem gerar o programa |
 | `aion test` | Executa os [testes](testing-high.md) do projeto |
 | `aion test shapes.aion` | Executa os de um arquivo, ou os dos arquivos de uma pasta |
+| `aion bind sqlite3.h -o sqlite.aion` | Escreve em AION as [declarações de um cabeçalho de C](c-and-rust.md#declarations-from-a-header) |
 | `aion fmt` | Escreve os arquivos do projeto com os [espaços habituais](#format-code) |
 | `aion add ../shapes` | Usa um [pacote](packages.md), de uma pasta ou de um repositório Git. `aion remove shapes` desfaz isso |
 | `aion fetch` | Baixa os pacotes do projeto. `--update` procura mais novos |

@@ -18,6 +18,7 @@ mod examples;
 mod formatting;
 mod functions;
 mod generics;
+mod headers;
 mod interfaces;
 mod iteration;
 mod languages;
@@ -54,6 +55,7 @@ fn aion(dir: &Path, args: &[&str]) -> Output {
     if is_release()
         && matches!(args.first(), Some(&"build" | &"run"))
         && !args.contains(&"--emit-llvm")
+        && !args.contains(&"--emit-asm")
     {
         args.insert(1, "--release");
     }

@@ -163,7 +163,8 @@ pub fn c_compiler(kind: Kind, profile: Profile) -> (OsString, Vec<&'static str>)
     (clang(), options)
 }
 
-fn clang() -> OsString {
+/// The clang to use.
+pub fn clang() -> OsString {
     if let Some(chosen) = std::env::var_os("AION_CLANG") {
         return chosen;
     }
@@ -433,6 +434,23 @@ fn compiled_units(
     results.into_values().collect()
 }
 
+/// Writes a program as the assembly of the processor, without the runtime.
+pub fn assemble(ir: &str, settings: Settings, output: &Path, temp: &TempDir) -> Result<(), Error> {
+    let source = temp.write("program.ll", ir)?;
+    let (clang, options) = c_compiler(settings.kind, settings.profile);
+    let mut command = Command::new(&clang);
+    command
+        .args(options.iter().filter(|option| **option != "-g"))
+        .args(["-Wno-override-module", "-Wno-unused-command-line-argument"])
+        .arg("-S")
+        .arg(source)
+        .arg("-o")
+        .arg(std::path::absolute(output).map_err(|e| {
+            Error::Environment(format!("invalid output path `{}`: {e}", output.display()))
+        })?);
+    finish(command, &clang, output)
+}
+
 /// The runtime as an object file, or as the bitcode of LLVM, compiled only the first time.
 fn compiled_runtime(
     clang: &OsString,
@@ -494,14 +512,16 @@ fn bare_options(target: Target) -> Vec<&'static str> {
     options
 }
 
+pub fn no_clang(clang: &OsStr, error: &io::Error) -> Error {
+    Error::Environment(format!(
+        "cannot run `{}`: {error}\nAION needs clang 18 or newer to produce executables. \
+         Install it, or set AION_CLANG to its path.",
+        clang.to_string_lossy()
+    ))
+}
+
 fn finish(mut command: Command, clang: &OsString, output: &Path) -> Result<(), Error> {
-    let result = command.output().map_err(|e| {
-        Error::Environment(format!(
-            "cannot run `{}`: {e}\nAION needs clang 18 or newer to produce executables. \
-             Install it, or set AION_CLANG to its path.",
-            clang.to_string_lossy()
-        ))
-    })?;
+    let result = command.output().map_err(|e| no_clang(clang, &e))?;
     if !result.status.success() {
         // What the runtime says in an `#error`.
         if String::from_utf8_lossy(&result.stderr).contains("\"AION needs clang 18 or newer\"") {
@@ -548,7 +568,7 @@ impl TempDir {
         &self.0
     }
 
-    fn write(&self, name: &str, text: &str) -> Result<PathBuf, Error> {
+    pub fn write(&self, name: &str, text: &str) -> Result<PathBuf, Error> {
         let path = self.0.join(name);
         fs::write(&path, text)
             .map_err(|e| Error::Environment(format!("cannot write `{}`: {e}", path.display())))?;

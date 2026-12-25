@@ -13,6 +13,8 @@
 - Functions are values: `fn(x): x + step` has no name and a copy of each variable it uses, and `fn int(int)` is the type
   of one, for parameters, variables and fields (ADR 0072).
 - `people.sort(by: fn(p): p.age)` sorts by what a function gives, as `sorted` does.
+- `aion bind sqlite3.h` writes the declarations of a C header in AION: functions, structs, enums and constants (ADR 0073).
+- `aion build --emit-asm` writes the assembly of a program for the processor.
 - Errors in programs can be in Portuguese and Spanish: those of a file with reserved words in that language, or all of
   them with `AION_LANGUAGE` (ADR 0071).
 - The VS Code extension speaks Portuguese and Spanish too. `aion.language` chooses one.
