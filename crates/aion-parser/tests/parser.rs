@@ -1294,6 +1294,49 @@ fn pointers_are_only_for_the_low_level() {
 }
 
 #[test]
+fn owners_and_loans_are_only_types() {
+    let written = |start: &str, ty: &str| {
+        let text = format!("levelDefine: low\n{start}fn {ty} f(a: {ty}) {{ let b: {ty} = a; }}");
+        let program = parse(&text).unwrap();
+        let function = &program.functions[0];
+        let shown = function.result.as_ref().unwrap().to_string();
+        assert_eq!(function.params[0].ty.as_ref().unwrap().to_string(), shown);
+        let Stmt::Let { ty: Some(ty), .. } = &function.body.statements[0] else {
+            panic!("a variable was expected");
+        };
+        assert_eq!(ty.to_string(), shown);
+        shown
+    };
+    for ty in [
+        "own *T",
+        "own []i32",
+        "ref *m.T",
+        "ref var *T",
+        "ref []i32",
+        "ref var []own *T",
+        "own **T",
+    ] {
+        assert_eq!(written("", ty), ty);
+        assert_eq!(written("import language.portuguese\n", ty), ty);
+    }
+    assert_eq!(written("import language.portuguese\n", "dono *T"), "own *T");
+    assert_eq!(
+        written("import language.spanish\n", "propio []T"),
+        "own []T"
+    );
+
+    // Names, even of types.
+    let text = "levelDefine: low\nfn own ref(own: own, ref: i32) { let a: i32 = own * ref; own[0] = ref; }";
+    assert!(parse(text).is_ok());
+    assert!(parse("levelDefine: low\nfn dono *T f() { }").is_err());
+
+    let message = "owners and loans exist only in low-level files";
+    assert_eq!(errors("fn f(a: own []int) { }"), [message]);
+    let message = "a pointer cannot lead to an owner or a loan";
+    assert_eq!(errors("levelDefine: low\nfn f(a: *own *T) { }"), [message]);
+}
+
+#[test]
 fn functions_can_be_unsafe_and_take_types() {
     let program = parse("levelDefine: low\npublic unsafe fn i32 f() { }\nunsafe fn g() { }\nfn main() { h(m.a::<*u8>(1), b::<u8>()) }").unwrap();
     let is_unsafe: Vec<_> = program.functions.iter().map(|f| f.is_unsafe).collect();

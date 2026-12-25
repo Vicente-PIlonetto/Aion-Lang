@@ -1285,6 +1285,15 @@ the type of a tuple is written `(int, string)`
 add the import of `{}`
   pt adicionar o import de `{}`
   es añadir el import de `{}`
+owners and loans exist
+  pt donos e empréstimos existem
+  es los dueños y los préstamos existen
+a pointer cannot lead to an owner or a loan
+  pt um ponteiro não pode levar a um dono ou a um empréstimo
+  es un puntero no puede llevar a un dueño ni a un préstamo
+put it in a field of a struct, and lead to that
+  pt coloque-o num campo de uma struct, e leve a ela
+  es ponlo en un campo de una struct, y lleva a ella
 unknown module `{}`
   pt módulo desconhecido `{}`
   es módulo desconocido `{}`

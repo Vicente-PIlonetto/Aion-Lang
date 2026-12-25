@@ -17,6 +17,18 @@ fn stays(text: &str) {
 }
 
 #[test]
+fn owners_and_loans_are_apart_from_what_they_lead_to() {
+    stays(
+        "levelDefine: low\n\nfn own *T f(a: ref var *T, b: ref []own *T, c: own []i32) {\n    \
+         let d: own []i32 = c;\n    let e: i32 = own * ref;\n}\n",
+    );
+    becomes(
+        "levelDefine: low\nimport language.portuguese\nfn f(a:dono  *T,b:ref  []T) {}\n",
+        "levelDefine: low\nimport language.portuguese\nfn f(a: dono *T, b: ref []T) {}\n",
+    );
+}
+
+#[test]
 fn high_level_blocks_have_four_spaces() {
     becomes(
         "fn area(w,h):\n  if w<0 :\n     return   0\n  return w*h\nprintln(area( 2,3 ))",

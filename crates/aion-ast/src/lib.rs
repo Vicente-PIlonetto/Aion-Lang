@@ -279,6 +279,8 @@ pub struct VariantValue {
 /// The name of a type, such as `int`, `geometry.Point` or `list[int]`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TypeRef {
+    /// Who has what the first `*` or the `[]` leads to.
+    pub holding: Holding,
     /// How many `*` are before it. The type of `**u8` is a pointer to a pointer.
     pub pointers: usize,
     pub module: Option<Name>,
@@ -292,6 +294,32 @@ pub struct TypeRef {
     pub params: Vec<TypeRef>,
     /// Whether a `?` after it allows `null`.
     pub is_optional: bool,
+}
+
+/// Who has the memory that a pointer or view leads to. See ADR 0074.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum Holding {
+    /// Nobody checks it.
+    #[default]
+    Plain,
+    /// `own *T`, which frees it.
+    Own,
+    /// `ref *T`, which only reads what something else owns.
+    Ref,
+    /// `ref var *T`, which can change it too.
+    RefVar,
+}
+
+impl Holding {
+    /// What is written before the `*` or `[]`.
+    pub fn prefix(self) -> &'static str {
+        match self {
+            Holding::Plain => "",
+            Holding::Own => "own ",
+            Holding::Ref => "ref ",
+            Holding::RefVar => "ref var ",
+        }
+    }
 }
 
 /// How many elements an array has.
@@ -335,6 +363,7 @@ pub const MAX_TUPLE: usize = 16;
 
 impl std::fmt::Display for TypeRef {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.holding.prefix())?;
         f.write_str(&"*".repeat(self.pointers))?;
         if let Some(module) = &self.module {
             write!(f, "{}.", module.text)?;
@@ -371,6 +400,7 @@ impl TypeRef {
     /// A type that is only a name.
     pub fn named(name: Name) -> Self {
         Self {
+            holding: Holding::Plain,
             pointers: 0,
             module: None,
             name,
