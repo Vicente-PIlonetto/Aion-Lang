@@ -8,7 +8,7 @@
   transactions and connections that can only read (ADR 0069).
 - `import language.portuguese` and `import language.spanish` give a file its reserved words in that language, such as
   `enquanto` and `mientras`, to teach with (ADR 0070).
-- The documentation can be read in Portuguese and Spanish. Pages without a translation are shown in English for now.
+- The documentation can be read in Portuguese and Spanish, except the roadmap, this file and the design decisions.
   A switch shows its examples with the reserved words of that language.
 - The VS Code extension speaks Portuguese and Spanish too. `aion.language` chooses one.
 - `for` goes through objects with the methods `next` and `item`, one value at a time (ADR 0069).
