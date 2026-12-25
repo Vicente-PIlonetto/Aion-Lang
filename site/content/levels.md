@@ -151,7 +151,7 @@ In medium and low files, a variable lives until the end of the block that declar
 ```aion
 import language.portuguese
 
-função situação(nota: float):
+fn situação(nota: float):
     se nota >= 7: retorne "aprovado"
     senão se nota >= 5: retorne "recuperação"
     senão: retorne "reprovado"
@@ -188,7 +188,7 @@ The words in English still work there. Accents can be left out, and [`aion fmt`]
 | `extern` | `externa` | `externa` |
 | `false` | `falso` | `falso` |
 | `finally` | `finalmente` | `finalmente` |
-| `fn` | `função` | `función` |
+| `fn` | `fn` | `fn` |
 | `for` | `para` | `para` |
 | `if` | `se` | `si` |
 | `import` | `importe` | `importa` |

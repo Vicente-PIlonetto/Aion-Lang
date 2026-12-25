@@ -5,13 +5,14 @@ Status: accepted
 ## Decision
 
 `import language.portuguese` or `import language.spanish` gives a file its reserved words in that language: `se`,
-`função`, `mientras`. It is for people who learn to program before they read English. The programs are real ones, and
+`enquanto`, `mientras`. It is for people who learn to program before they read English. The programs are real ones, and
 files with and without it work together.
 
 - **Only the lexer knows.** Each word becomes the token of the one in English, so nothing after it changes.
 - **It comes before other code**, apart from `namespace` and other imports. The line itself is in English.
 - **The words in English still work**, so examples can be mixed.
-- **Accents can be left out**, as in `funcao`, and `aion fmt` adds them. They cannot be added: `sí` is a name in Spanish.
+- **Accents can be left out**, as in `senao`, and `aion fmt` adds them. They cannot be added: `sí` is a name in Spanish.
+- **`fn` stays**, as it is short, has no accent, and stands for the word in the three languages.
 - **`elif` is two words**, `senão se` and `sino si`, as people would say it.
 - **After a dot, these words are names**, as other files may use them for what they declare. So are those for `and`,
   `or` and `not` before a `:`, so a point can have a field `y`. Only high-level files reserve these three.
