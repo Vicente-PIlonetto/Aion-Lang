@@ -1,4 +1,4 @@
-<!-- english: e0222c2eccb8 -->
+<!-- english: 0f89b160206d -->
 
 # Níveis
 
@@ -50,7 +50,7 @@ Baixo, para código em que o tamanho de cada valor importa:
 ```output
 ```
 
-O nível baixo também tem [ponteiros](pointers.md) e [arrays de tamanho fixo](arrays.md). Com [`std.memory`](std-memory-low.md), um programa pega memória e a devolve por conta própria. Ele também pode chamar [C e Rust](c-and-rust.md) e funcionar [sem um sistema operacional](kernels.md).
+O nível baixo também tem [ponteiros](pointers.md) e [arrays de tamanho fixo](arrays.md). Com [`std.memory`](std-memory-low.md), um programa pega memória e a devolve por conta própria, ou deixa isso com os [donos](owners.md). Ele também pode chamar [C e Rust](c-and-rust.md) e funcionar [sem um sistema operacional](kernels.md).
 
 ## Use os níveis juntos
 

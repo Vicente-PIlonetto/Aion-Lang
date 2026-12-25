@@ -1,4 +1,4 @@
-<!-- english: a4b94b088014 -->
+<!-- english: 45ffb95245af -->
 
 # std.memory en el nivel bajo
 
@@ -10,6 +10,11 @@ Toma memoria del sistema y la devuelve. Impórtala con `import std.memory`. Solo
 | [`memory.try_alloc::<T>(count)`](std-memory-low.md#try-alloc) | `*T` | No |
 | [`memory.free(pointer)`](std-memory-low.md#free) | | Sí |
 | [`memory.resize(pointer, count)`](std-memory-low.md#resize) | `*T` | Sí |
+| [`memory.own::<T>(count)`](std-memory-low.md#own) | `own []T` | No |
+| [`memory.new(value)`](std-memory-low.md#new) | `own *T` | No |
+| [`memory.take(place)`](std-memory-low.md#take) | el dueño | No |
+| [`memory.release(owner)`](std-memory-low.md#release-and-adopt) | `*T` | Sí |
+| [`memory.adopt(pointer, count)`](std-memory-low.md#release-and-adopt) | `own []T` | Sí |
 | [`memory.copy(from, to, count)`](std-memory-low.md#copy) | | Sí |
 | [`memory.size_of::<T>()`](std-memory-low.md#size-of) | `i64` | No |
 | [`memory.read_volatile(from)`](std-memory-low.md#volatile) | `T` | Sí |
@@ -76,6 +81,48 @@ No lo ve todo. No se sigue lo que hace una función con un puntero que recibe, n
 
 ```output
 ```
+
+## own
+
+`own []T memory.own::<T>(count: i64)` da `count` valores, todos cero, que se liberan cuando ya nadie los tiene. [Dueños](owners.md) explica cómo funcionan.
+
+```aion
+```
+
+```output
+```
+
+`memory.resize(owner, count)` hace lugar para más o menos valores y `memory.free(owner)` los libera antes. Con un dueño, ninguno de los dos necesita `unsafe`:
+
+```aion
+```
+
+```output
+```
+
+## new
+
+`own *T memory.new(value: T)` mueve un valor a una memoria solo suya, y da su dueño.
+
+```aion
+```
+
+```output
+```
+
+## take
+
+`memory.take(place)` saca un dueño de una variable, de un campo o de un elemento, y deja `null` o ningún valor en su lugar.
+
+```aion
+```
+
+```output
+```
+
+## release y adopt
+
+`*T memory.release(owner)` da el puntero de un dueño, que ya nada libera. `own []T memory.adopt(pointer: *T, count: i64)` crea un dueño con memoria de `alloc`, `try_alloc` o `resize`. Los dos necesitan `unsafe`. [Dueños](owners.md#with-pointers) tiene un ejemplo.
 
 ## copy
 

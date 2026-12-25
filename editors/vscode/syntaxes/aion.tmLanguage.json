@@ -118,7 +118,7 @@
         },
         {
           "name": "keyword.other.aion",
-          "match": "\\b(namespace|import|as)\\b"
+          "match": "\\b(namespace|import|as|(own|ref)(?=\\s+([*\\[]|var\\s)))\\b"
         },
         {
           "name": "keyword.control.aion",

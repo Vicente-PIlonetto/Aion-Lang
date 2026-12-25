@@ -2670,7 +2670,7 @@ ref var {}
   es `{shown}` no puede ir a otro hilo
 give an array or a list
   pt passe um array ou uma lista
-  es pasa un arreglo o una lista
+  es pasa un array o una lista
 `{shown}` cannot hold an owner
   pt `{shown}` não pode guardar um dono
   es `{shown}` no puede guardar un dueño

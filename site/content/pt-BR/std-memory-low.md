@@ -1,4 +1,4 @@
-<!-- english: a4b94b088014 -->
+<!-- english: 45ffb95245af -->
 
 # std.memory no nível baixo
 
@@ -10,6 +10,11 @@ Pega memória do sistema e a devolve. Importe-a com `import std.memory`. Só o n
 | [`memory.try_alloc::<T>(count)`](std-memory-low.md#try-alloc) | `*T` | Não |
 | [`memory.free(pointer)`](std-memory-low.md#free) | | Sim |
 | [`memory.resize(pointer, count)`](std-memory-low.md#resize) | `*T` | Sim |
+| [`memory.own::<T>(count)`](std-memory-low.md#own) | `own []T` | Não |
+| [`memory.new(value)`](std-memory-low.md#new) | `own *T` | Não |
+| [`memory.take(place)`](std-memory-low.md#take) | o dono | Não |
+| [`memory.release(owner)`](std-memory-low.md#release-and-adopt) | `*T` | Sim |
+| [`memory.adopt(pointer, count)`](std-memory-low.md#release-and-adopt) | `own []T` | Sim |
 | [`memory.copy(from, to, count)`](std-memory-low.md#copy) | | Sim |
 | [`memory.size_of::<T>()`](std-memory-low.md#size-of) | `i64` | Não |
 | [`memory.read_volatile(from)`](std-memory-low.md#volatile) | `T` | Sim |
@@ -76,6 +81,48 @@ Ele não vê tudo. Não são seguidos o que uma função faz com um ponteiro que
 
 ```output
 ```
+
+## own
+
+`own []T memory.own::<T>(count: i64)` dá `count` valores, todos zero, que são liberados quando ninguém mais os tem. [Donos](owners.md) explica como funcionam.
+
+```aion
+```
+
+```output
+```
+
+`memory.resize(owner, count)` abre espaço para mais ou menos valores e `memory.free(owner)` os libera antes. Com um dono, nenhum dos dois precisa de `unsafe`:
+
+```aion
+```
+
+```output
+```
+
+## new
+
+`own *T memory.new(value: T)` move um valor para uma memória só dele, e dá o seu dono.
+
+```aion
+```
+
+```output
+```
+
+## take
+
+`memory.take(place)` tira um dono de uma variável, de um campo ou de um elemento, e deixa `null` ou nenhum valor no lugar.
+
+```aion
+```
+
+```output
+```
+
+## release e adopt
+
+`*T memory.release(owner)` dá o ponteiro de um dono, que nada mais libera. `own []T memory.adopt(pointer: *T, count: i64)` cria um dono com memória de `alloc`, `try_alloc` ou `resize`. Os dois precisam de `unsafe`. [Donos](owners.md#with-pointers) tem um exemplo.
 
 ## copy
 

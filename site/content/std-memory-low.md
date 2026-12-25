@@ -8,6 +8,11 @@ Takes memory from the system and gives it back. Import it with `import std.memor
 | [`memory.try_alloc::<T>(count)`](std-memory-low.md#try-alloc) | `*T` | No |
 | [`memory.free(pointer)`](std-memory-low.md#free) | | Yes |
 | [`memory.resize(pointer, count)`](std-memory-low.md#resize) | `*T` | Yes |
+| [`memory.own::<T>(count)`](std-memory-low.md#own) | `own []T` | No |
+| [`memory.new(value)`](std-memory-low.md#new) | `own *T` | No |
+| [`memory.take(place)`](std-memory-low.md#take) | the owner | No |
+| [`memory.release(owner)`](std-memory-low.md#release-and-adopt) | `*T` | Yes |
+| [`memory.adopt(pointer, count)`](std-memory-low.md#release-and-adopt) | `own []T` | Yes |
 | [`memory.copy(from, to, count)`](std-memory-low.md#copy) | | Yes |
 | [`memory.size_of::<T>()`](std-memory-low.md#size-of) | `i64` | No |
 | [`memory.read_volatile(from)`](std-memory-low.md#volatile) | `T` | Yes |
@@ -162,6 +167,94 @@ fn main() {
 99
 127
 ```
+
+## own
+
+`own []T memory.own::<T>(count: i64)` gives `count` values, all zero, that are freed when nobody has them anymore. [Owners](owners.md) tells how they work.
+
+```aion
+levelDefine: low
+
+import std.memory
+
+fn main() {
+    let squares: own []i32 = memory.own::<i32>(5)
+    for i in 0..5 { squares[i] = (i * i) as i32 }
+    println(squares[4])
+}
+```
+
+```output
+16
+```
+
+`memory.resize(owner, count)` makes room for more or fewer values and `memory.free(owner)` frees them earlier. With an owner, neither needs `unsafe`:
+
+```aion
+levelDefine: low
+
+import std.memory
+
+fn main() {
+    var nums: own []i32 = memory.own::<i32>(2)
+    nums = memory.resize(nums, 10)
+    println(len(nums))
+    memory.free(nums)
+}
+```
+
+```output
+10
+```
+
+## new
+
+`own *T memory.new(value: T)` moves a value to memory of its own, and gives its owner.
+
+```aion
+levelDefine: low
+
+import std.memory
+
+struct Point { x: i32, y: i32 }
+
+fn main() {
+    let point: own *Point = memory.new(Point(x: 3, y: 4))
+    println(point.x + point.y)
+}
+```
+
+```output
+7
+```
+
+## take
+
+`memory.take(place)` moves an owner out of a variable, a field or an element, and leaves `null` or no values there.
+
+```aion
+levelDefine: low
+
+import std.memory
+
+struct Box { nums: own []i32 }
+
+fn main() {
+    var box: Box = Box(nums: memory.own::<i32>(3))
+    let nums: own []i32 = memory.take(box.nums)
+    println(len(nums))
+    println(len(box.nums))
+}
+```
+
+```output
+3
+0
+```
+
+## release and adopt
+
+`*T memory.release(owner)` gives the pointer of an owner, which nothing frees anymore. `own []T memory.adopt(pointer: *T, count: i64)` makes an owner of memory from `alloc`, `try_alloc` or `resize`. Both need `unsafe`. [Owners](owners.md#with-pointers) has an example.
 
 ## copy
 
