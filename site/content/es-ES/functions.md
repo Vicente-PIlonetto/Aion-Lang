@@ -1,0 +1,285 @@
+<!-- english: addf8e2152ab -->
+
+# Funciones
+
+<!-- high -->
+
+Una función enumera sus parámetros, aquí con sus tipos. `return` da su resultado:
+
+<!-- medium low -->
+
+Una función enumera sus parámetros con sus tipos. El tipo del resultado va antes del nombre, como en C, y `return` lo da:
+
+<!-- high -->
+
+```aion
+~ "Hello, {name}!" => "¡Hola, {name}!"
+```
+
+```output
+42
+¡Hola, Ana!
+```
+
+<!-- medium -->
+
+```aion
+~ "Hello, {name}!" => "¡Hola, {name}!"
+```
+
+```output
+42
+¡Hola, Ana!
+```
+
+<!-- low -->
+
+```aion
+~ "Hello, {name}!" => "¡Hola, {name}!"
+```
+
+```output
+42
+¡Hola, Ana!
+```
+
+<!-- all -->
+
+El orden de las funciones en un archivo no importa.
+
+<!-- high -->
+
+## El tipo del resultado
+
+El primer `return` decide el tipo del resultado, y los demás tienen que coincidir. También puedes escribirlo después de `->`, lo que ayuda a quien lee la función y le permite devolver números enteros como `float`:
+
+```aion
+```
+
+```output
+```
+
+Una función sin un `return` que dé un valor no devuelve nada. Si el tipo de todos los `return` depende de la propia función, hay que escribirlo.
+
+<!-- medium low -->
+
+Una función sin tipo no devuelve nada, como `greet`.
+
+<!-- all -->
+
+## Todos los caminos tienen que devolver
+
+Una función con resultado tiene que devolver uno por cualquier camino. El compilador lo comprueba:
+
+<!-- high -->
+
+```aion error
+```
+
+```output
+```
+
+<!-- medium -->
+
+```aion error
+```
+
+```output
+```
+
+<!-- low -->
+
+```aion error
+```
+
+```output
+```
+
+<!-- high -->
+
+## Los parámetros son variables
+
+Una función puede cambiar sus parámetros. Eso nunca afecta a quien la llama, que conserva sus propios valores:
+
+```aion
+```
+
+```output
+```
+
+<!-- medium low -->
+
+## Los parámetros no cambian
+
+Un parámetro no puede cambiar. Cópialo en un `var` para trabajar con él, lo que nunca afecta a quien llama:
+
+<!-- medium -->
+
+```aion
+```
+
+```output
+```
+
+<!-- low -->
+
+```aion
+```
+
+```output
+```
+
+<!-- all -->
+
+## Parámetros con un valor por defecto
+
+Da a un parámetro un valor por defecto con `=`, y las llamadas pueden omitirlo:
+
+<!-- high -->
+
+```aion
+~ "Hello" => "Hola"
+~ "Hi" => "Buenas"
+```
+
+```output
+Hola, Ana!
+Buenas, Bia!
+Buenas, Bia!
+```
+
+<!-- medium -->
+
+```aion
+~ "Hi" => "Buenas"
+~ "Hello" => "Hola"
+```
+
+```output
+Hola, Ana!
+Buenas, Bia!
+Buenas, Bia!
+```
+
+<!-- low -->
+
+```aion
+~ "Hi" => "Buenas"
+~ "Hello" => "Hola"
+```
+
+```output
+Hola, Ana!
+Buenas, Bia!
+Buenas, Bia!
+```
+
+<!-- all -->
+
+Un valor por defecto es un número, `true`, `false`, un texto, o una lista o un mapa de ellos, como `[]`. Los parámetros que lo tienen van al final.
+
+## Argumentos con nombre
+
+Un argumento puede llevar el nombre de su parámetro. Eso dice para qué sirve un valor, y llega a un parámetro sin los anteriores:
+
+<!-- high -->
+
+```aion
+~ "Hello" => "Hola"
+~ "Hi" => "Buenas"
+```
+
+```output
+Hola, Ana!
+Buenas, Bia.
+```
+
+<!-- medium -->
+
+```aion
+~ "Hi" => "Buenas"
+~ "Hello" => "Hola"
+```
+
+```output
+Hola, Ana!
+Buenas, Bia.
+```
+
+<!-- low -->
+
+```aion
+~ "Hi" => "Buenas"
+~ "Hello" => "Hola"
+```
+
+```output
+Hola, Ana!
+Buenas, Bia.
+```
+
+<!-- all -->
+
+Los nombres funcionan en funciones, métodos y el `init` de una clase. Van después de los argumentos sin nombre y en el orden de los parámetros, ya que los argumentos se calculan en el orden en que están escritos.
+
+<!-- high -->
+
+## Parámetros sin tipo
+
+Omite el tipo de un parámetro, y la función acepta valores de cualquier tipo con el que su cuerpo pueda trabajar:
+
+```aion
+~ "ship" => "tele"
+~ "yard" => "visión"
+```
+
+```output
+3
+0.75
+televisión
+```
+
+Los tipos se comprueban igualmente antes de que el programa se ejecute. Cuando una llamada no encaja, el error dice qué era cada parámetro:
+
+```aion error
+~ "yard" => "visión"
+```
+
+```output
+```
+
+El compilador hace una versión de la función para cada combinación de tipos con la que se llama, así que omitir los tipos no hace más lento un programa.
+
+<!-- all -->
+
+## Público y privado
+
+Una función es privada: solo su propio archivo puede usarla. Pon `public` antes para usarla en [otros archivos](modules.md), como en `public fn`. Escribir `private fn` es lo mismo que omitirlo, y dice que es a propósito. Las structs, los enums y los campos de las structs funcionan igual.
+
+## Recursión
+
+Una función puede llamarse a sí misma. Si nunca se detiene, el programa termina con un mensaje claro en vez de fallar sin explicación:
+
+<!-- high -->
+
+```aion panic
+```
+
+```output
+```
+
+<!-- medium -->
+
+```aion panic
+```
+
+```output
+```
+
+<!-- low -->
+
+```aion panic
+```
+
+```output
+```
