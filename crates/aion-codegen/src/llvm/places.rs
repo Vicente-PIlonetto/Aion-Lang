@@ -9,6 +9,9 @@ impl Body<'_, '_> {
     }
 
     pub(super) fn release(&mut self, reference: &str, kind: Reference) {
+        if let Reference::Owner(held) = kind {
+            return self.free_owner(reference, held);
+        }
         let kind = kind.name();
         self.line(&format!(
             "call void @aion_rt_{kind}_release(ptr {reference})"
@@ -28,6 +31,11 @@ impl Body<'_, '_> {
     /// Adds a new reference for each in a value.
     pub(super) fn retain_all(&mut self, value: &str, ty: Type) {
         for (path, kind) in references(self.module.program, ty) {
+            if let Reference::Owner(_) = kind {
+                // The checker moves them, so only functions that nothing calls get here: those of
+                // the list like a view of owners.
+                continue;
+            }
             let reference = self.extract(value, ty, &path);
             let kind = kind.name();
             self.line(&format!(
@@ -178,6 +186,7 @@ impl Body<'_, '_> {
         let mut ty = self.module.program.functions[self.function].locals[part.local.0].ty;
         let mut slot = format!("%v{}", part.local.0);
         for (at, step) in part.path.iter().enumerate() {
+            ty = seen(ty);
             match step {
                 StepRef::Field(index) => {
                     let whole = llvm_type(ty);
@@ -247,6 +256,18 @@ impl Body<'_, '_> {
         args: &[Expr],
         span: Span,
     ) -> Option<String> {
+        if matches!(
+            action,
+            Memory::Own
+                | Memory::New
+                | Memory::TakeOut
+                | Memory::Release
+                | Memory::Adopt
+                | Memory::FreeOwner
+                | Memory::ResizeOwner
+        ) {
+            return self.owner_memory(action, ty, args, span);
+        }
         let size = size_of(ty);
         let values: Vec<_> = args.iter().map(|arg| self.value(arg)).collect();
         if matches!(
@@ -302,7 +323,7 @@ impl Body<'_, '_> {
                 ));
                 return None;
             }
-            Memory::Alloc | Memory::TryAlloc | Memory::Resize => {}
+            _ => {}
         }
         let given = match action {
             Memory::Resize => format!(

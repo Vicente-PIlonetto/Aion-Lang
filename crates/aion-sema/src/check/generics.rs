@@ -135,6 +135,17 @@ impl Checker<'_> {
         left_out: Vec<Type>,
         span: Span,
     ) -> Option<FunctionId> {
+        let mut given = arguments.iter().chain(&left_out);
+        let held = given.find(|ty| matches!(ty, Type::Loan(..)) || self.owns(**ty));
+        if let Some(ty) = held.copied() {
+            let shown = self.show(ty);
+            let message = format!("a function for any type cannot take `{shown}`");
+            self.diagnostics.push(
+                Diagnostic::error(span, message)
+                    .with_help("write `own` or `ref` in the type of its parameter"),
+            );
+            return None;
+        }
         let generic = &self.generics[id.0];
         let types: Vec<_> = arguments.iter().chain(&left_out).copied().collect();
         let shares_fields = arguments.iter().any(|ty| self.shares_hidden(*ty));
@@ -190,7 +201,7 @@ impl Checker<'_> {
         let outside = std::mem::take(&mut self.diagnostics);
         let mut left_out = left_out.into_iter();
         let params = function.params.iter().map(|param| match &param.ty {
-            Some(written) => self.value_type(written),
+            Some(written) => self.variable_type(written),
             None => left_out.next(),
         });
         let params = params.collect();

@@ -314,7 +314,12 @@ impl<'a> Checker<'a> {
             return Some(None);
         }
         if let Some(ty) = pointee {
-            self.needs_unsafe(span, "using what a pointer points to");
+            self.uses_pointee(value.ty, span);
+            let Some(seen) = self.through(value) else {
+                self.unused_arguments(args);
+                return Some(None);
+            };
+            value = seen;
             value = hir::Expr {
                 span: value.span,
                 kind: hir::ExprKind::Deref(Box::new(value)),

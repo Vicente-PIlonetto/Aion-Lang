@@ -6,6 +6,9 @@ impl Body<'_, '_> {
     /// Makes each reference in the value at an address ready for another thread.
     pub(super) fn move_all(&mut self, slot: &str, ty: Type) {
         for (path, kind) in references(self.module.program, ty) {
+            if let Reference::Owner(_) = kind {
+                unreachable!("the checker keeps owners in their thread");
+            }
             let mut place = slot.to_string();
             if !path.is_empty() {
                 let mut instruction = format!(

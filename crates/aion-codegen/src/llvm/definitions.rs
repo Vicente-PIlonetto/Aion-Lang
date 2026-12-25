@@ -215,10 +215,11 @@ pub(super) fn define(module: &mut Module, index: usize) -> String {
         body.declare_variable(LocalId(index));
     }
     // Storing to a variable releases what it held before.
-    for (place, _) in body.references.clone() {
+    for (place, kind) in body.references.clone() {
         if place.local >= function.param_count {
             let slot = body.address(&place);
-            body.line(&format!("store ptr null, ptr {slot}"));
+            let ty = kind.llvm_type();
+            body.line(&format!("store {ty} zeroinitializer, ptr {slot}"));
         }
     }
     for (index, ty) in borrowed {

@@ -195,6 +195,7 @@ impl Debug {
                 let parts = [("start", start, 0, 64), ("length", length, 64, 64)];
                 self.members("view", 128, &parts)
             }
+            Type::Owner(held) | Type::Loan(held, _) => self.type_text(program, held.like()),
             Type::Function(_)
             | Type::Error
             | Type::Any
@@ -364,7 +365,7 @@ fn layout(program: &Program, ty: Type) -> (u64, u64) {
             let (size, align) = layout(program, element);
             (size.saturating_mul(count), align)
         }
-        Type::View(_) => (16, 8),
+        Type::View(_) | Type::Owner(Held::Many(_)) | Type::Loan(Held::Many(_), _) => (16, 8),
         Type::Void => (0, 1),
         _ => (8, 8),
     }

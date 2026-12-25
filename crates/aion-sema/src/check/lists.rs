@@ -162,6 +162,7 @@ impl<'a> Checker<'a> {
             return Some((hir::ExprKind::Element(base, index?), Type::String));
         }
         let ty = self.element_of(base.ty, base.span)?;
+        let base = self.through(base)?;
         Some((hir::ExprKind::Element(Box::new(base), index?), ty))
     }
 
@@ -198,6 +199,7 @@ impl<'a> Checker<'a> {
         let mut args_checked = self.arguments(args, &[]);
         self.expect_args("len", 1, args.len(), span)?;
         let list = args_checked.remove(0)?;
+        let list = self.through(list)?;
         if list.ty == Type::String {
             self.uses_string(list.span);
         } else if self.elements_of(list.ty).is_none() && !matches!(list.ty, Type::Map(_)) {
@@ -288,11 +290,19 @@ impl<'a> Checker<'a> {
         let list = self.expr(base, None);
         let start = start.map(|start| self.index(start));
         let end = end.map(|end| self.index(end));
-        let list = list?;
+        let mut list = list?;
+        let loan = list.ty.held().map(|held| {
+            let can_change = Self::only_reads(&list).is_none();
+            Type::Loan(held, can_change)
+        });
+        if loan.is_some() {
+            list = self.through(list)?;
+        }
         let ty = list.ty;
         if matches!(ty, Type::Array(_) | Type::View(_) | Type::Pointer(_)) {
             let (start, end) = (or_wrong(start)?, or_wrong(end)?);
-            return self.view(base, list, start, end, span);
+            let (kind, ty) = self.view(base, list, start, end, span)?;
+            return Some((kind, loan.unwrap_or(ty)));
         }
         if ty == Type::String {
             self.uses_string(list.span);
@@ -901,7 +911,11 @@ impl<'a> Checker<'a> {
         if is_new {
             self.leave(name.text.as_str());
         }
-        let (list, element, variable) = (list?, element?, variable?);
+        let (mut list, element, variable) = (list?, element?, variable?);
+        if let Some(held) = list.ty.held() {
+            // Lent until the loop ends.
+            list = self.lend_to(&list, Type::Loan(held, false))??;
+        }
 
         let ty = list.ty;
         let expr = |kind, ty| hir::Expr { kind, ty, span };
@@ -911,6 +925,10 @@ impl<'a> Checker<'a> {
         let index = Index {
             value: Box::new(expr(hir::ExprKind::Local(position), Type::INT)),
             from_end: false,
+        };
+        let read = || match ty.held() {
+            Some(held) => Box::new(expr(hir::ExprKind::Lend(read()), held.like())),
+            None => read(),
         };
         let set = |local, value| hir::Stmt::Store {
             local,

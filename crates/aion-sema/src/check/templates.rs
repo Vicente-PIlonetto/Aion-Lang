@@ -358,6 +358,7 @@ impl<'a> Checker<'a> {
             Type::Pointer(id) => self.pointers[id.0],
             Type::Array(id) => self.arrays[id.0].0,
             Type::View(id) => self.views[id.0],
+            Type::Owner(held) | Type::Loan(held, _) => held.like(),
             Type::Sync(id) => self.syncs[id.0].1,
             Type::Function(id) | Type::Closure(id) => {
                 let (params, result) = &self.callables[id.0];
@@ -421,6 +422,26 @@ impl<'a> Checker<'a> {
             self.check_pointee(ty, span);
             for error in std::mem::take(&mut self.diagnostics) {
                 self.report_once(module, error);
+            }
+        }
+        for (module, span, ty) in std::mem::take(&mut self.unchecked_holders) {
+            self.module = module;
+            self.check_holder(ty, span);
+            for error in std::mem::take(&mut self.diagnostics) {
+                self.report_once(module, error);
+            }
+        }
+        if self.has_owners {
+            for index in 0..self.structs.len() {
+                let found = &self.structs[index];
+                if !found.is_tuple() {
+                    self.module = found.module;
+                    let span = found.name.span;
+                    self.check_holder(self.struct_type(StructId(index)), span);
+                }
+                for error in std::mem::take(&mut self.diagnostics) {
+                    self.report_once(self.module, error);
+                }
             }
         }
         self.module = module;
@@ -674,6 +695,10 @@ impl<'a> Checker<'a> {
         ty: Type,
         found: &mut [Option<Type>],
     ) {
+        let ty = match ty.held() {
+            Some(held) if written.holding != ast::Holding::Plain => held.like(),
+            _ => ty,
+        };
         if pointers > 0 {
             if let Type::Pointer(id) = ty {
                 self.unify(names, written, pointers - 1, self.pointers[id.0], found);

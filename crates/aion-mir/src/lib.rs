@@ -4,6 +4,7 @@
 
 mod build;
 mod freed;
+mod lent;
 
 use std::collections::HashSet;
 
@@ -20,7 +21,9 @@ pub fn check(program: &Program, sources: &[SourceFile]) -> Vec<(usize, Diagnosti
         let Some(body) = build::body(program, function) else {
             continue;
         };
-        let problems = freed::check(function, &body, &sources[function.module]);
+        let source = &sources[function.module];
+        let mut problems = freed::check(function, &body, source);
+        problems.extend(lent::check(function, &body, source));
         found.extend(
             problems
                 .into_iter()
@@ -47,6 +50,8 @@ struct Body {
     locals: usize,
     /// Those whose value is followed: pointers and views that only the function itself changes.
     followed: Vec<bool>,
+    /// Whether it has owners or loans.
+    has_owners: bool,
 }
 
 /// Statements that run one after the other. Then one of the next blocks runs, or the function ends if
@@ -63,7 +68,8 @@ struct Statement {
     span: Span,
 }
 
-/// All variables in these are followed.
+/// All variables in these are followed, but for the last three, which are about owners, loans and what
+/// is lent.
 #[derive(Debug)]
 enum Action {
     /// Gives a variable a value.
@@ -75,6 +81,32 @@ enum Action {
     /// Stores the value of a variable where it is not followed, or gives it to a function.
     Give(LocalId),
     Return(Value),
+    Touch(LocalId, Touch),
+    /// Makes a loan, kept for a moment, of what a variable has or leads to, or of something that is
+    /// always there.
+    Lend {
+        to: LocalId,
+        from: Option<LocalId>,
+        can_change: bool,
+    },
+    /// Gives a variable a loan, or `null`.
+    Keep {
+        loan: LocalId,
+        value: Option<LocalId>,
+    },
+}
+
+/// What is done with a variable.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Touch {
+    Look,
+    /// Changes a part of it, or what it leads to.
+    Change,
+    /// Gives it another value.
+    Set,
+    Move,
+    /// Its block ends.
+    End,
 }
 
 /// Where a pointer or view leads to.
@@ -86,6 +118,8 @@ enum Value {
     Variable(LocalId),
     /// To memory from `alloc`.
     Alloc,
+    /// A loan that is kept for a moment.
+    Lent(LocalId),
     /// To anything else.
     Other,
     Null,

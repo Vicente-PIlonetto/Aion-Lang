@@ -2,7 +2,7 @@
 
 use super::structs::{Place, StepRef};
 use super::{Checker, arrays::MAX_ARRAY, lists};
-use crate::hir::{self, Index, PointerId, Type};
+use crate::hir::{self, Held, Index, PointerId, Type};
 use aion_ast as ast;
 use aion_diagnostics::{Diagnostic, Span};
 
@@ -45,7 +45,8 @@ impl Checker<'_> {
             }
             // The elements were checked with the type itself.
             Type::Array(id) => self.is_plain(self.arrays[id.0].0),
-            Type::View(_) => true,
+            // Moved, as the checker does with all that has one.
+            Type::View(_) | Type::Owner(_) => true,
             Type::String
             | Type::List(_)
             | Type::Map(_)
@@ -56,6 +57,7 @@ impl Checker<'_> {
             | Type::Class(_)
             | Type::Optional(_)
             | Type::Sync(_)
+            | Type::Loan(..)
             | Type::Void => false,
         }
     }
@@ -90,6 +92,9 @@ impl Checker<'_> {
 
     /// The type of `*p`, from the one of `p`.
     pub(super) fn pointee(&mut self, ty: Type, span: Span) -> Option<Type> {
+        if let Some(Held::One(id)) = ty.held() {
+            return Some(self.pointers[id.0]);
+        }
         let Type::Pointer(id) = ty else {
             let ty = self.show(ty);
             self.error(span, format!("`*` needs a pointer, found `{ty}`"));
@@ -102,10 +107,17 @@ impl Checker<'_> {
     /// The struct that a pointer leads to.
     pub(super) fn pointed_struct(&self, ty: Type) -> Option<Type> {
         match ty {
-            Type::Pointer(id) => {
+            Type::Pointer(id) | Type::Owner(Held::One(id)) | Type::Loan(Held::One(id), _) => {
                 Some(self.pointers[id.0]).filter(|ty| matches!(ty, Type::Struct(_)))
             }
             _ => None,
+        }
+    }
+
+    /// Reports a use of what a pointer leads to outside `unsafe`. Owners and loans need none.
+    pub(super) fn uses_pointee(&mut self, ty: Type, span: Span) {
+        if ty.held().is_none() {
+            self.needs_unsafe(span, "using what a pointer points to");
         }
     }
 
@@ -113,7 +125,14 @@ impl Checker<'_> {
     pub(super) fn goes_through_pointer(&self, mut ty: Type, steps: &[StepRef]) -> bool {
         for step in steps {
             ty = match (step, ty) {
-                (_, Type::Pointer(_) | Type::Class(_) | Type::Optional(_))
+                (
+                    _,
+                    Type::Pointer(_)
+                    | Type::Class(_)
+                    | Type::Optional(_)
+                    | Type::Owner(_)
+                    | Type::Loan(..),
+                )
                 | (StepRef::Index(_), Type::View(_)) => {
                     return true;
                 }
@@ -137,6 +156,7 @@ impl Checker<'_> {
     pub(super) fn address(
         &mut self,
         operand: &ast::Expr,
+        wanted: Option<Type>,
         span: Span,
     ) -> Option<(hir::ExprKind, Type)> {
         let Some((variable, steps)) = lists::parts(operand) else {
@@ -149,11 +169,46 @@ impl Checker<'_> {
         if let Some(id) = self.function_at(&variable, &steps) {
             return self.function_address(id, span);
         }
-        let place = self.place(&variable, steps)?;
+        let only_reads = matches!(wanted, Some(Type::Loan(_, false)));
+        let place = self.find_place(&variable, steps, !only_reads)?;
         self.has_address(&place, span)?;
         let ty = place.ty();
         self.check_pointee(ty, operand.span)?;
+        if let Some(loan) = wanted.filter(|ty| matches!(ty, Type::Loan(..))) {
+            return self.lend_address(place, loan, operand.span);
+        }
         let ty = self.pointer_to(ty);
+        Some((hir::ExprKind::Address(place.local, place.path()), ty))
+    }
+
+    /// Lends a variable or a part of it, where a loan is wanted.
+    fn lend_address(
+        &mut self,
+        place: Place,
+        loan: Type,
+        span: Span,
+    ) -> Option<(hir::ExprKind, Type)> {
+        let ty = place.ty();
+        if let (Type::Array(id), Type::Loan(Held::Many(view), _)) = (ty, loan) {
+            let (element, length) = self.arrays[id.0];
+            if element == self.views[view.0] {
+                let first = hir::Expr {
+                    kind: hir::ExprKind::Address(place.local, place.path()),
+                    ty: self.pointer_to(element),
+                    span,
+                };
+                let kind = hir::ExprKind::View {
+                    base: Box::new(first),
+                    length: Some(length),
+                    start: None,
+                    end: None,
+                };
+                return Some((kind, loan));
+            }
+        }
+        let address = self.pointer_to(ty);
+        let is_same = loan.held().is_some_and(|held| held.like() == address);
+        let ty = if is_same { loan } else { address };
         Some((hir::ExprKind::Address(place.local, place.path()), ty))
     }
 
@@ -181,7 +236,12 @@ impl Checker<'_> {
         span: Span,
     ) -> Option<(hir::ExprKind, Type)> {
         match wanted {
-            Some(ty @ (Type::Pointer(_) | Type::Function(_))) => {
+            Some(
+                ty @ (Type::Pointer(_)
+                | Type::Function(_)
+                | Type::Owner(Held::One(_))
+                | Type::Loan(Held::One(_), _)),
+            ) => {
                 return Some((hir::ExprKind::Null, ty));
             }
             Some(Type::Class(id) | Type::Optional(id)) => {

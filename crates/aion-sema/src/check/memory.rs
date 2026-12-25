@@ -4,7 +4,7 @@
 use super::Checker;
 use super::items::Item;
 use super::uses::Meaning;
-use crate::hir::{self, Memory, Type};
+use crate::hir::{self, Held, Memory, Type};
 use aion_ast as ast;
 use aion_diagnostics::{Diagnostic, Span};
 
@@ -48,11 +48,13 @@ impl<'a> Checker<'a> {
             "size_of" => Memory::SizeOf,
             "read_volatile" => Memory::ReadVolatile,
             "write_volatile" => Memory::WriteVolatile,
+            "own" => Memory::Own,
+            "new" => Memory::New,
+            "take" => Memory::TakeOut,
+            "release" => Memory::Release,
+            "adopt" => Memory::Adopt,
             _ => unreachable!("`{name}` is not in `std.memory`"),
         };
-        if function.is_unsafe {
-            self.needs_unsafe(span, &format!("calling `{name}`"));
-        }
         let mut known = None;
         if let Some(written) = given {
             let ty = self.value_type(written)?;
@@ -65,6 +67,32 @@ impl<'a> Checker<'a> {
             self.expect_args(name, function.params.len(), checked.len(), span)?;
             return None;
         }
+        if action == Memory::New {
+            return self.new_owner(known, &args[0].value);
+        }
+        if action == Memory::TakeOut {
+            return self.take_out(&args[0].value, span);
+        }
+        let mut owner = None;
+        if matches!(action, Memory::Free | Memory::Resize | Memory::Release) {
+            let wanted = known.map(|ty| self.pointer_to(ty));
+            let first = self.expr(&args[0].value, wanted)?;
+            if let Type::Owner(held) = first.ty {
+                return self.with_owner(action, name, held, first, args, span);
+            }
+            if action == Memory::Release {
+                let shown = self.show(first.ty);
+                self.error(
+                    first.span,
+                    format!("`release` takes an owner, found `{shown}`"),
+                );
+                return None;
+            }
+            owner = Some(first);
+        }
+        if function.is_unsafe {
+            self.needs_unsafe(span, &format!("calling `{name}`"));
+        }
 
         let type_name = function.types[0].text.as_str();
         let mut values = Vec::new();
@@ -75,7 +103,10 @@ impl<'a> Checker<'a> {
                 None if takes_pointer => None,
                 _ => self.type_with(type_name, known, written),
             };
-            let value = self.expr(&arg.value, wanted);
+            let value = match owner.take() {
+                Some(first) => Some(first),
+                None => self.expr(&arg.value, wanted),
+            };
             if let (None, Some(value)) = (wanted, &value) {
                 let Type::Pointer(id) = value.ty else {
                     let shown = self.show(value.ty);
@@ -114,6 +145,94 @@ impl<'a> Checker<'a> {
         }
         let result = self.type_with(type_name, known, function.result.as_ref()?)?;
         Some((hir::ExprKind::Memory(action, ty, values), result))
+    }
+
+    /// Checks `memory.new(value)`.
+    fn new_owner(
+        &mut self,
+        known: Option<Type>,
+        value: &ast::Expr,
+    ) -> Option<(hir::ExprKind, Type)> {
+        let given = self.expr(value, known);
+        let given = match known {
+            Some(_) => self.expect(given, known)?,
+            None => self.storable(given)?,
+        };
+        let ty = given.ty;
+        self.check_pointee(ty, value.span)?;
+        let like = self.pointer_to(ty);
+        let owner = self.held_type(ast::Holding::Own, like);
+        Some((hir::ExprKind::Memory(Memory::New, ty, vec![given]), owner))
+    }
+
+    /// Checks `memory.take(node.next)`.
+    fn take_out(&mut self, value: &ast::Expr, span: Span) -> Option<(hir::ExprKind, Type)> {
+        let Some((variable, steps)) = super::lists::parts(value) else {
+            self.diagnostics.push(
+                Diagnostic::error(value.span, "`take` needs a variable or a part of one")
+                    .with_help("other values are moved without it"),
+            );
+            return None;
+        };
+        let place = self.place(&variable, steps)?;
+        self.has_address(&place, span)?;
+        let ty = place.ty();
+        if !matches!(ty, Type::Owner(_)) {
+            let shown = self.show(ty);
+            self.error(
+                value.span,
+                format!("`take` moves an owner, found `{shown}`"),
+            );
+            return None;
+        }
+        let address = hir::Expr {
+            kind: hir::ExprKind::Address(place.local, place.path()),
+            ty: self.pointer_to(ty),
+            span: value.span,
+        };
+        Some((
+            hir::ExprKind::Memory(Memory::TakeOut, ty, vec![address]),
+            ty,
+        ))
+    }
+
+    /// Checks `free`, `resize` and `release` with an owner, which they take.
+    fn with_owner(
+        &mut self,
+        action: Memory,
+        name: &str,
+        held: Held,
+        owner: hir::Expr,
+        args: &[ast::Arg],
+        span: Span,
+    ) -> Option<(hir::ExprKind, Type)> {
+        let ty = owner.ty;
+        let inner = match held {
+            Held::One(id) => self.pointers[id.0],
+            Held::Many(id) => self.views[id.0],
+        };
+        let mut values = vec![self.moved(owner)];
+        let (action, result) = match (action, held) {
+            (Memory::Free, _) => (Memory::FreeOwner, Type::Void),
+            (Memory::Release, _) => {
+                self.needs_unsafe(span, &format!("calling `{name}`"));
+                (Memory::Release, self.pointer_to(inner))
+            }
+            (_, Held::Many(_)) => {
+                let count = self.expr(&args[1].value, Some(Type::INT));
+                values.push(self.expect(count, Some(Type::INT))?);
+                (Memory::ResizeOwner, ty)
+            }
+            (_, Held::One(_)) => {
+                let shown = self.show(ty);
+                self.error(
+                    values[0].span,
+                    format!("`{shown}` has a single value, so it has no other size"),
+                );
+                return None;
+            }
+        };
+        Some((hir::ExprKind::Memory(action, inner, values), result))
     }
 
     fn type_with(

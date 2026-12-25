@@ -59,6 +59,10 @@ impl<'a> Checker<'a> {
         };
         let found = match ty {
             Some(written) => self.value_type(written).filter(|ty| {
+                if self.owns(*ty) {
+                    self.cannot_hold(&name.text, written.name.span);
+                    return false;
+                }
                 let is_plain = self.check_pointee(*ty, written.name.span);
                 is_plain.is_some()
             }),

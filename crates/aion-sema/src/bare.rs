@@ -79,6 +79,7 @@ impl Finder<'_> {
             Type::Class(_) | Type::Optional(_) => {
                 self.report(span, "objects of classes", "use a struct")
             }
+            Type::Owner(_) => self.report(span, "owners, which free memory,", "use a pointer"),
             Type::Interface(_) => self.report(span, "interfaces", "write the type"),
             Type::Sync(_) => self.report(span, "threads", "call the function without `async`"),
             Type::Any => self.report(span, "values of type `any`", "write the type"),
@@ -212,7 +213,15 @@ impl Finder<'_> {
                 return self.report(expr.span, "`assert`", "write an `if`");
             }
             ExprKind::Memory(
-                Memory::Alloc | Memory::TryAlloc | Memory::Free | Memory::Resize,
+                Memory::Alloc
+                | Memory::TryAlloc
+                | Memory::Free
+                | Memory::Resize
+                | Memory::Own
+                | Memory::New
+                | Memory::Adopt
+                | Memory::FreeOwner
+                | Memory::ResizeOwner,
                 ..,
             ) => {
                 let help = "use an array, or addresses that the machine is known to have";

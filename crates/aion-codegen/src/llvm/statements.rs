@@ -433,10 +433,13 @@ impl Body<'_, '_> {
     }
 
     /// Releases what the variables of a block have, which then have nothing. Without a
-    /// `drop` it makes no difference when that happens, so the function does it at its end.
+    /// `drop` or an owner it makes no difference when that happens, so the function does it at its end.
     pub(super) fn release_block(&mut self, locals: &Range<usize>) {
         let program = self.module.program;
-        if program.structs.iter().all(|found| found.drops.is_empty()) {
+        let has_owner = self.references.iter().any(|(place, kind)| {
+            matches!(kind, Reference::Owner(_)) && locals.contains(&place.local)
+        });
+        if !has_owner && program.structs.iter().all(|found| found.drops.is_empty()) {
             return;
         }
         self.release_places(locals);
@@ -446,8 +449,9 @@ impl Body<'_, '_> {
         for (place, kind) in self.references.clone().into_iter().rev() {
             if locals.contains(&place.local) {
                 let slot = self.address(&place);
-                let held = self.assign(&format!("load ptr, ptr {slot}"));
-                self.line(&format!("store ptr null, ptr {slot}"));
+                let whole = kind.llvm_type();
+                let held = self.assign(&format!("load {whole}, ptr {slot}"));
+                self.line(&format!("store {whole} zeroinitializer, ptr {slot}"));
                 self.release(&held, kind);
             }
         }
@@ -457,7 +461,7 @@ impl Body<'_, '_> {
     pub(super) fn release_variables(&mut self) {
         for (place, kind) in self.references.clone().into_iter().rev() {
             let slot = self.address(&place);
-            let held = self.assign(&format!("load ptr, ptr {slot}"));
+            let held = self.assign(&format!("load {}, ptr {slot}", kind.llvm_type()));
             self.release(&held, kind);
         }
     }

@@ -19,6 +19,7 @@ mod maps;
 mod memory;
 mod methods;
 mod objects;
+mod owners;
 mod pointers;
 mod reflection;
 mod results;
@@ -317,6 +318,12 @@ struct Checker<'a> {
     /// What pointers in fields lead to, to check once all fields are known, with the module
     /// and place.
     unchecked_pointers: Vec<(usize, Span, Type)>,
+    /// The same for types that cannot hold owners.
+    unchecked_holders: Vec<(usize, Span, Type)>,
+    /// Whether anything in the program has the type of an owner or loan.
+    has_owners: bool,
+    /// Whether the next type to resolve is of a parameter or variable, which can be a loan.
+    can_be_loan: bool,
     /// Whether the current statement is in an `unsafe` block.
     in_unsafe: bool,
     /// The methods of each struct and enum, by its module and name.
@@ -478,6 +485,9 @@ impl<'a> Checker<'a> {
             in_c: HashMap::new(),
             has_fields: false,
             unchecked_pointers: Vec::new(),
+            unchecked_holders: Vec::new(),
+            has_owners: false,
+            can_be_loan: false,
             in_unsafe: false,
             methods: HashMap::new(),
             constants: HashMap::new(),
@@ -739,6 +749,9 @@ impl<'a> Checker<'a> {
                         "give it one where it is declared, or on every way that leads here",
                     ));
             }
+        }
+        if self.diagnostics.len() == errors {
+            self.check_moves(&statements);
         }
         let kept_result = (self.has_finally && result != Type::Void).then(|| self.hidden(result));
         hir::Function {
@@ -1339,7 +1352,7 @@ impl<'a> Checker<'a> {
                 value,
             } => {
                 let written = ty.is_some();
-                let annotation = ty.as_ref().map(|ty| self.value_type(ty));
+                let annotation = ty.as_ref().map(|ty| self.variable_type(ty));
                 // The value is checked first, so it cannot refer to the
                 // variable being declared.
                 let is_empty_list = lists::is_empty(value);
@@ -1383,7 +1396,7 @@ impl<'a> Checker<'a> {
                 })
             }
             ast::Stmt::Declare { name, ty } => {
-                let ty = self.value_type(ty);
+                let ty = self.variable_type(ty);
                 self.declare(name, LocalKind::Var, ty)
                     .map(hir::Stmt::Declare)
             }
@@ -1830,6 +1843,9 @@ impl<'a> Checker<'a> {
     /// Checks that a value has the wanted type, if both are known.
     fn expect(&mut self, value: Option<hir::Expr>, wanted: Option<Type>) -> Option<hir::Expr> {
         let (value, wanted) = (value?, wanted?);
+        if let Some(lent) = self.lend_to(&value, wanted) {
+            return lent;
+        }
         if self.fits_in(value.ty, wanted) {
             return Some(self.boxed(value, wanted));
         }
@@ -1878,7 +1894,7 @@ impl<'a> Checker<'a> {
             self.diagnostics.push(diagnostic);
             return None;
         }
-        Some(value)
+        Some(self.moved(value))
     }
 
     fn how_to_convert(&self, ty: Type) -> String {
@@ -1958,7 +1974,7 @@ impl<'a> Checker<'a> {
             self.error(value.span, "cannot store a value of type `void`");
             return None;
         }
-        Some(value)
+        Some(self.moved(value))
     }
 
     /// Checks an expression. `wanted` is the type its surroundings call for, if
@@ -2298,11 +2314,12 @@ impl<'a> Checker<'a> {
             _ => {}
         }
         if op == UnaryOp::Address {
-            return self.address(operand, span);
+            return self.address(operand, wanted, span);
         }
         if op == UnaryOp::Deref {
             let operand = self.expr(operand, None)?;
             let ty = self.pointee(operand.ty, span)?;
+            let operand = self.through(operand)?;
             return Some((hir::ExprKind::Deref(Box::new(operand)), ty));
         }
 
@@ -2426,6 +2443,7 @@ impl<'a> Checker<'a> {
         rhs: hir::Expr,
         span: Span,
     ) -> Option<(hir::ExprKind, Type)> {
+        let (lhs, rhs) = (self.through(lhs)?, self.through(rhs)?);
         // `any` can be compared with a value of any type.
         let is_equality = matches!(op, BinaryOp::Eq | BinaryOp::Ne);
         let (lhs, rhs) = match (lhs.ty, rhs.ty) {
@@ -2502,7 +2520,7 @@ impl<'a> Checker<'a> {
         let is_same = lhs.ty == rhs.ty;
         let numbers = is_same && ty.is_number();
         let integers = is_same && matches!(ty, Type::Int(_));
-        let comparable = is_same && !matches!(ty, Type::Void | Type::Closure(_));
+        let comparable = is_same && !matches!(ty, Type::Void | Type::Closure(_)) && !self.owns(ty);
 
         if is_same && self.has_strings(ty) && matches!(op, BinaryOp::Eq | BinaryOp::Ne) {
             self.uses_string(span);
@@ -2862,6 +2880,7 @@ impl<'a> Checker<'a> {
         }
         self.expect_args(name, 1, args.len(), span)?;
         let arg = checked.into_iter().next()??;
+        let arg = self.through(arg)?;
         if !self.has_text(arg.ty) {
             let ty = self.show(arg.ty);
             let message = format!("cannot print a value of type `{ty}`");
@@ -2923,6 +2942,7 @@ impl<'a> Checker<'a> {
 
     fn text_of(&mut self, value: hir::Expr) -> Option<hir::Expr> {
         let span = value.span;
+        let value = self.through(value)?;
         if value.ty == Type::String {
             return Some(value);
         }
@@ -3253,10 +3273,11 @@ impl<'a> Checker<'a> {
     /// Whether `print` and `string(...)` accept values of a type.
     fn has_text(&self, ty: Type) -> bool {
         // The text of a task would hide that an `await` is missing.
-        !matches!(
-            self.innermost(ty),
-            Type::Void | Type::Sync(_) | Type::Closure(_)
-        )
+        !self.owns(ty)
+            && !matches!(
+                self.innermost(ty),
+                Type::Void | Type::Sync(_) | Type::Closure(_)
+            )
     }
 
     /// Whether one side is a string and the other could be written inside it.
