@@ -123,7 +123,12 @@ build() {
         # Inside the folder, so that its choice of Rust version applies.
         (cd "$source_folder" && cargo install --locked --force --path crates/aion-cli --root "$home")
     else
-        cargo install --locked --force --git "$REPOSITORY" --root "$home" aion-cli
+        # Cargo would build in the folder for temporary files, which is often small.
+        build=${CARGO_TARGET_DIR:-$home/build-$$}
+        built=yes
+        CARGO_TARGET_DIR=$build cargo install --locked --force --git "$REPOSITORY" --root "$home" aion-cli || built=no
+        [ "$build" = "${CARGO_TARGET_DIR:-}" ] || rm -rf "$build"
+        [ "$built" = yes ] || fail "cargo could not build AION."
     fi
     rm -f "$home/release.txt"
 }

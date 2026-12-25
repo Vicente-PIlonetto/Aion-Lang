@@ -255,16 +255,26 @@ fn newest_commit(repository: &str) -> Result<String, String> {
 }
 
 fn build(repository: &str, commit: &str, home: &Path) -> Result<(), String> {
-    let status = Command::new("cargo")
+    let mut cargo = Command::new("cargo");
+    // Cargo would build in the folder for temporary files, which is often small and in memory.
+    let own = std::env::var_os("CARGO_TARGET_DIR").is_none();
+    let folder = home.join(format!("build-{}", std::process::id()));
+    if own {
+        cargo.env("CARGO_TARGET_DIR", &folder);
+    }
+    let status = cargo
         .args(["install", "--locked", "--force", "--git", repository])
         .args(["--rev", commit, "--root"])
         .arg(home)
         .arg("aion-cli")
         .env("PATH", path_with_cargo())
-        .status()
-        .map_err(|e| {
-            format!("cannot run `cargo`, which builds aion: {e}\nGet it from https://rustup.rs")
-        })?;
+        .status();
+    if own {
+        let _ = fs::remove_dir_all(&folder);
+    }
+    let status = status.map_err(|e| {
+        format!("cannot run `cargo`, which builds aion: {e}\nGet it from https://rustup.rs")
+    })?;
     if status.success() {
         Ok(())
     } else {

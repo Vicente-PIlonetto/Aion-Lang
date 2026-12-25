@@ -34,6 +34,8 @@
 
 ### Fixed
 
+- `aion update` and `install.sh` build next to the installation, so they no longer fail when the folder for temporary
+  files is small.
 - In high-level files, a line in brackets can begin with `for`, `if` or `else`, as in a list made with `for` over several
   lines.
 
