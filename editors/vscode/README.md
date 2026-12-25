@@ -1,7 +1,7 @@
 # AION for VS Code
 
 - Colors for AION code at the high, medium and low levels.
-- The errors of the compiler, shown as you type.
+- The errors and warnings of the compiler, shown as you type.
 - Suggestions as you type: the variables, functions, fields, methods, variants, modules,
   types and keywords that fit where you are. The compiler finds them, so they are the ones
   that exist, with their types.

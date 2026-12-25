@@ -6,7 +6,7 @@
 
 | Feature | What it does |
 | --- | --- |
-| Errors | Shows the errors of the compiler as you type, also in files that import what you change |
+| Errors | Shows the errors and [warnings](command-line.md#warnings) of the compiler as you type, also in files that import what you change |
 | Suggestions | Lists the names, fields, methods, types and keywords that fit where you are |
 | Hover | Shows the type of a variable or how a function is declared, and the comment right above it |
 | Go to definition | Goes to where a name is declared, in any file |

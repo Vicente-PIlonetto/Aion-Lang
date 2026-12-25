@@ -1,4 +1,4 @@
-<!-- english: ea7cb741e5bc -->
+<!-- english: 24f6bded98ff -->
 
 # Editores
 
@@ -8,7 +8,7 @@
 
 | Función | Qué hace |
 | --- | --- |
-| Errores | Muestra los errores del compilador mientras escribes, también en archivos que importan lo que cambias |
+| Errores | Muestra los errores y [advertencias](command-line.md#warnings) del compilador mientras escribes, también en archivos que importan lo que cambias |
 | Sugerencias | Enumera los nombres, campos, métodos, tipos y palabras reservadas que caben donde estás |
 | Pasar el ratón | Muestra el tipo de una variable o cómo se declara una función, y el comentario que está justo encima |
 | Ir a la definición | Va al lugar donde se declara un nombre, en cualquier archivo |
