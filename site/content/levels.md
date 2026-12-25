@@ -166,7 +166,7 @@ recuperação
 reprovado
 ```
 
-The words in English still work there. Accents can be left out, and [`aion fmt`](command-line.md) adds them. The names of types and of the library stay the same, and so do messages.
+The words in English still work there. Accents can be left out, and [`aion fmt`](command-line.md) adds them. The names of types and of the library stay the same. The errors of the compiler are in the language of the file.
 
 | English | Portuguese | Spanish |
 | --- | --- | --- |

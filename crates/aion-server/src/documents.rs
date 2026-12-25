@@ -147,14 +147,11 @@ impl Documents {
                 let errors = errors
                     .entry(whole_path(place.file))
                     .or_insert_with(|| self.errors_of(place.file));
-                let (message, help) = problem.message();
-                let help = help.map(|help| format!("\nhelp: {help}"));
-                let message = format!("{message}{}", help.unwrap_or_default());
                 errors.list.push(Json::object([
                     ("range", text::range(place.text, place.start, place.end)),
                     ("severity", 1.into()),
                     ("source", "aion".into()),
-                    ("message", message.as_str().into()),
+                    ("message", problem.message().as_str().into()),
                 ]));
             }
         }

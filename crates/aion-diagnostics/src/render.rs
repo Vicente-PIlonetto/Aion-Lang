@@ -1,4 +1,4 @@
-use crate::{SourceFile, Span};
+use crate::{Language, SourceFile, Span, translate};
 
 /// A compile error tied to a place in the source.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -7,6 +7,8 @@ pub struct Diagnostic {
     pub span: Span,
     pub label: Option<String>,
     pub help: Option<String>,
+    /// The language of the texts. English if there is none.
+    pub language: Option<Language>,
 }
 
 impl Diagnostic {
@@ -16,6 +18,7 @@ impl Diagnostic {
             span,
             label: None,
             help: None,
+            language: None,
         }
     }
 
@@ -29,6 +32,27 @@ impl Diagnostic {
     pub fn with_help(mut self, help: impl Into<String>) -> Self {
         self.help = Some(help.into());
         self
+    }
+
+    /// The error with its texts in another language. They have to be in English.
+    pub fn in_language(self, language: Language) -> Self {
+        let translate = |text: String| translate(&text, language);
+        Self {
+            message: translate(self.message),
+            span: self.span,
+            label: self.label.map(translate),
+            help: self.help.map(translate),
+            language: Some(language),
+        }
+    }
+
+    /// What goes before the message and before the suggestion.
+    pub fn titles(&self) -> (&'static str, &'static str) {
+        match self.language {
+            None => ("error", "help"),
+            Some(Language::Portuguese) => ("erro", "ajuda"),
+            Some(Language::Spanish) => ("error", "ayuda"),
+        }
     }
 
     /// The error as a JSON object, for editors and other tools. Lines and columns
@@ -81,9 +105,10 @@ impl Diagnostic {
             })
             .collect();
 
+        let (error, title) = self.titles();
         let gutter = " ".repeat(at.line.to_string().len());
         let mut out = format!(
-            "error: {}\n{gutter}--> {}:{}:{}\n{gutter} |\n{} | {line}\n{gutter} | {indent}{carets}{label}\n",
+            "{error}: {}\n{gutter}--> {}:{}:{}\n{gutter} |\n{} | {line}\n{gutter} | {indent}{carets}{label}\n",
             self.message,
             source.name(),
             at.line,
@@ -91,7 +116,7 @@ impl Diagnostic {
             at.line,
         );
         if let Some(help) = &self.help {
-            out.push_str(&format!("{gutter} = help: {help}\n"));
+            out.push_str(&format!("{gutter} = {title}: {help}\n"));
         }
         out
     }

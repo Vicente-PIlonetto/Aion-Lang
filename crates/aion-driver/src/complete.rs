@@ -7,7 +7,7 @@ use std::fs;
 use std::path::Path;
 
 use aion_ast::Level;
-use aion_lexer::{Language, Token, TokenKind};
+use aion_lexer::{Language, ReservedWords, Token, TokenKind};
 use aion_sema::{Completion, MARKER};
 
 use crate::{Error, Imports, OpenFiles, load};

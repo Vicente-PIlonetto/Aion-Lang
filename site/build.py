@@ -41,6 +41,7 @@ has the name of a word of that language, the example has no switch and the build
 import hashlib
 import html
 import json
+import os
 import re
 import shlex
 import shutil
@@ -213,7 +214,8 @@ def run_example(files, kind, typed, arguments):
             path.write_text(text, encoding="utf-8")
         command = {"error": "check", "test": "test", "failing": "test"}.get(kind, "run")
         result = subprocess.run([AION, command, files[0][0], *arguments], cwd=directory, text=True,
-                                encoding="utf-8", capture_output=True, timeout=60, input=typed)
+                                encoding="utf-8", capture_output=True, timeout=60, input=typed,
+                                env={**os.environ, "AION_LANGUAGE": ""})
     wanted = {"error": 1, "failing": 1, "panic": 101}.get(kind, 0)
     printed = result.stdout + result.stderr
     if result.returncode != wanted:

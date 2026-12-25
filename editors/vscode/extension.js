@@ -2,7 +2,7 @@
 
 const path = require("path");
 const vscode = require("vscode");
-const { findCompiler, connect, levelOf } = require("./compiler");
+const { environmentFor, findCompiler, connect, levelOf } = require("./compiler");
 const { languageFor, message } = require("./messages");
 
 /// A server that ends sooner than this after it started, in milliseconds, is not started again.
@@ -41,7 +41,7 @@ function activate(context) {
     workspace.onDidSaveTextDocument((document) => isAion(document) && tell("didSave", about(document))),
     workspace.onDidCloseTextDocument((document) => isAion(document) && tell("didClose", about(document))),
     workspace.onDidChangeConfiguration((change) => {
-      if (change.affectsConfiguration("aion.path")) {
+      if (["aion.path", "aion.language"].some((name) => change.affectsConfiguration(name))) {
         warned = false;
         stop().then(openAll);
       }
@@ -107,6 +107,7 @@ function startServer() {
   const started = Date.now();
   const own = {};
   own.connection = connect(compiler, {
+    env: environmentFor(chosenLanguage(), process.env),
     onNotice(method, params) {
       if (server === own && method === "textDocument/publishDiagnostics") {
         diagnostics.set(vscode.Uri.parse(params.uri), params.diagnostics.map(toDiagnostic));
@@ -244,8 +245,11 @@ function compilerOrWarn() {
 
 /// A message in the language of the settings, or of the editor.
 function say(name, value) {
-  const chosen = vscode.workspace.getConfiguration("aion").get("language");
-  return message(languageFor(chosen, vscode.env.language), name, value);
+  return message(languageFor(chosenLanguage(), vscode.env.language), name, value);
+}
+
+function chosenLanguage() {
+  return vscode.workspace.getConfiguration("aion").get("language");
 }
 
 async function warnOnce(text) {
@@ -289,7 +293,8 @@ async function runFile() {
   }
   const file = editor.document.fileName;
   const folder = vscode.workspace.getWorkspaceFolder(editor.document.uri);
-  const options = { cwd: path.dirname(file) };
+  const env = environmentFor(chosenLanguage(), {});
+  const options = { cwd: path.dirname(file), env };
   const task = new vscode.Task(
     { type: "aion" },
     folder || vscode.TaskScope.Workspace,

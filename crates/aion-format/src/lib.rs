@@ -5,7 +5,7 @@
 
 mod spacing;
 
-use aion_lexer::{Level, LexOutput, Token, TokenKind, lex};
+use aion_lexer::{Level, LexOutput, ReservedWords, Token, TokenKind, lex};
 
 use spacing::{Side, Spacing};
 

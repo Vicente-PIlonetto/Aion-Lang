@@ -132,13 +132,16 @@ fn wrong_uses_of_the_import_are_errors() {
         ),
         (
             "println(1)\nimport language.spanish\n",
-            "must be chosen before other code",
+            "el idioma se tiene que elegir antes del resto del código",
         ),
         (
             "import language.spanish\nimport language.portuguese\n",
-            "already has a language",
+            "já tem uma língua",
         ),
-        ("import language.spanish as es\n", "so it has no names"),
+        (
+            "import language.spanish as es\n",
+            "así que no tiene nombres",
+        ),
         ("import language.spanish\ny = 1\n", "a.aion:2:1"),
     ];
     for (index, (text, expected)) in cases.into_iter().enumerate() {
@@ -184,4 +187,52 @@ fn a_longer_path_is_a_module_of_the_program() {
         "import language . spanish\nsi verdadero: println(1)\n",
     );
     assert_eq!(stdout(&out), "1\n", "{}", stderr(&out));
+}
+
+/// Checks a file with `AION_LANGUAGE` set.
+fn check_in(test: &str, text: &str, language: &str, options: &[&str]) -> String {
+    let dir = workdir(test);
+    fs::write(dir.join("a.aion"), text).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_aion"))
+        .current_dir(&dir)
+        .args(["check", "a.aion"])
+        .args(options)
+        .env("AION_LANGUAGE", language)
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    stdout(&out) + &stderr(&out)
+}
+
+#[test]
+fn messages_are_in_the_language_of_the_file() {
+    let text = "import language.portuguese\nenquanto falta:\n    pare\n";
+    let out = check_in("messages_file", text, "spanish", &[]);
+    let expected = "erro: nome desconhecido `falta`\n --> a.aion:2:10\n";
+    assert!(out.starts_with(expected), "{out}");
+    let text = "import language.spanish\nmientras verdadero: x = 1\nrompe\n";
+    let out = check_in("messages_file_es", text, "", &[]);
+    assert!(out.contains("error: `rompe` fuera de un bucle"), "{out}");
+}
+
+#[test]
+fn a_variable_of_the_system_chooses_the_language_of_messages() {
+    let text = "a = 1\nbreak\nb = a +\n";
+    let out = check_in("messages_variable", text, "pt-BR", &[]);
+    assert!(
+        out.contains("erro: o esperado era uma expressão, e não"),
+        "{out}"
+    );
+    // The words are those of the file, which are in English.
+    let out = check_in("messages_words", "break\n", "portuguese", &[]);
+    assert!(out.contains("erro: `break` fora de um laço"), "{out}");
+    let out = check_in("messages_json", "break\n", "es", &["--json"]);
+    assert!(
+        out.contains("\"message\":\"`break` fuera de un bucle\""),
+        "{out}"
+    );
+    for language in ["", "english", "klingon"] {
+        let out = check_in("messages_english", "break\n", language, &[]);
+        assert!(out.contains("error: `break` outside of a loop"), "{out}");
+    }
 }

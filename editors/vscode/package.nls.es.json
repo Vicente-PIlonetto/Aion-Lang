@@ -2,6 +2,6 @@
   "description": "Colores, errores, sugerencias, tipos y definiciones para código AION, de su propio compilador.",
   "run": "Ejecutar archivo",
   "path": "Ruta completa del compilador aion. Si está vacía, se busca en PATH y en ~/.aion/bin.",
-  "language": "El idioma de los mensajes de esta extensión. Los del compilador están en inglés.",
+  "language": "El idioma de los mensajes de esta extensión. Si eliges uno, el compilador también lo usa.",
   "language.auto": "El de VS Code"
 }

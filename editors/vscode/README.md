@@ -18,7 +18,8 @@ The extension needs the `aion` compiler, which has its own
 `PATH` and in `~/.aion/bin`. To use another one, set `aion.path` to its full path.
 
 The extension speaks English, Portuguese and Spanish. It follows VS Code, unless you choose a
-language in `aion.language`. The messages of the compiler are in English.
+language in `aion.language`. The compiler then speaks that one too. Otherwise its messages are in the
+language of the reserved words of the file, or in English.
 
 ## Install
 

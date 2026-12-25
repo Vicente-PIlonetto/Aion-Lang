@@ -10,6 +10,8 @@
   `enquanto` and `mientras`, to teach with (ADR 0070).
 - The documentation can be read in Portuguese and Spanish, except the roadmap, this file and the design decisions.
   A switch shows its examples with the reserved words of that language.
+- Errors in programs can be in Portuguese and Spanish: those of a file with reserved words in that language, or all of
+  them with `AION_LANGUAGE` (ADR 0071).
 - The VS Code extension speaks Portuguese and Spanish too. `aion.language` chooses one.
 - `for` goes through objects with the methods `next` and `item`, one value at a time (ADR 0069).
 - Methods can take types of their own, as in `bank.query[User](sql)`, and a parameter can have `[]` or `{}` as default.
