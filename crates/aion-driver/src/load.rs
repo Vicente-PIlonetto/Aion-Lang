@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use aion_ast as ast;
 use aion_ast::Level;
 use aion_diagnostics::{Diagnostic, SourceFile};
-use aion_lexer::TokenKind;
+use aion_lexer::{Language, TokenKind};
 use aion_sema::Module;
 
 use crate::{Error, Imports, Package, Problem};
@@ -387,8 +387,13 @@ impl Loader<'_> {
         let text = open.map_or_else(|| read(file), Ok);
         let text = text.map_err(|problem| match problem {
             Unreadable::Io(e) if e.kind() == ErrorKind::NotFound => {
-                Diagnostic::error(path.span, format!("cannot find module `{name}`"))
-                    .with_help(format!("expected it at `{}`", file.display()))
+                let help = if path.segments[0].text == "language" {
+                    let known = Language::ALL.map(|known| format!("`language.{}`", known.name()));
+                    format!("the reserved words can come from {}", known.join(" or "))
+                } else {
+                    format!("expected it at `{}`", file.display())
+                };
+                Diagnostic::error(path.span, format!("cannot find module `{name}`")).with_help(help)
             }
             Unreadable::Io(e) => {
                 Diagnostic::error(path.span, format!("cannot read `{}`: {e}", file.display()))

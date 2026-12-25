@@ -1,0 +1,28 @@
+# ADR 0070: Reserved words in other languages
+
+Status: accepted
+
+## Decision
+
+`import language.portuguese` or `import language.spanish` gives a file its reserved words in that language: `se`,
+`função`, `mientras`. It is for people who learn to program before they read English. The programs are real ones, and
+files with and without it work together.
+
+- **Only the lexer knows.** Each word becomes the token of the one in English, so nothing after it changes.
+- **It comes before other code**, apart from `namespace` and other imports. The line itself is in English.
+- **The words in English still work**, so examples can be mixed.
+- **Accents can be left out**, as in `funcao`, and `aion fmt` adds them. They cannot be added: `sí` is a name in Spanish.
+- **`elif` is two words**, `senão se` and `sino si`, as people would say it.
+- **After a dot, these words are names**, as other files may use them for what they declare. So are those for `and`,
+  `or` and `not` before a `:`, so a point can have a field `y`. Only high-level files reserve these three.
+
+## Alternatives
+
+- **Translating the library too.** Every name would need two more, in each page and message.
+- **An option of the project.** A file alone would not say how to read it.
+
+## Consequences
+
+- `e` cannot be a variable in high-level files in Portuguese, nor `y` and `o` in Spanish.
+- Messages are in English and call the words by their names in English.
+- Words that are names elsewhere, such as `switch`, `case`, `do` and `self`, stay in English.

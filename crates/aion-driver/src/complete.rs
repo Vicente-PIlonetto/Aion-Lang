@@ -7,7 +7,7 @@ use std::fs;
 use std::path::Path;
 
 use aion_ast::Level;
-use aion_lexer::{Token, TokenKind};
+use aion_lexer::{Language, Token, TokenKind};
 use aion_sema::{Completion, MARKER};
 
 use crate::{Error, Imports, OpenFiles, load};
@@ -40,9 +40,13 @@ pub fn complete(
     let Some(at) = lexed.tokens.iter().position(is_marker) else {
         return Ok(Vec::new());
     };
+    let in_language = |word| {
+        let translated = lexed.language.and_then(|language| language.word(word));
+        translated.unwrap_or(word)
+    };
     let place = Place::new(&lexed.tokens, at, lexed.level);
     if !place.starts_line && *place.previous(1) == TokenKind::Const {
-        return Ok(vec![keyword("fn")]);
+        return Ok(vec![keyword(in_language("fn"))]);
     }
     if place.names_something_new() {
         return Ok(Vec::new());
@@ -93,7 +97,7 @@ pub fn complete(
         found.retain(|item| item.detail != aion_sema::FIELDS_DETAIL);
     }
     for word in place.keywords(&found) {
-        found.push(keyword(word));
+        found.push(keyword(in_language(word)));
     }
     found.sort();
     Ok(found)
@@ -377,9 +381,16 @@ fn modules(root: &Path, path: &[&str], input: &Path) -> Vec<Completion> {
         };
     }
     let mut found = modules_in(root, path, input);
+    if path == ["language"] {
+        found.extend(Language::ALL.map(|language| module(language.name())));
+        found.sort();
+        found.dedup();
+    }
     if path.is_empty() {
+        found.push(module("language"));
         found.push(module("std"));
         found.sort();
+        found.dedup();
     }
     found
 }

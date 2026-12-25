@@ -1,11 +1,11 @@
 //! Writes AION source text with the usual spaces and indentation.
 //!
-//! Only what is between the tokens changes: the author chooses where lines break, and the
+//! Only what is between the tokens changes, and accents that reserved words lack: the author chooses where lines break, and the
 //! comments stay. See ADR 0057.
 
 mod spacing;
 
-use aion_lexer::{Level, Token, TokenKind, lex};
+use aion_lexer::{Level, LexOutput, Token, TokenKind, lex};
 
 use spacing::{Side, Spacing};
 
@@ -18,6 +18,8 @@ pub fn format(text: &str) -> Option<String> {
     if !lexed.diagnostics.is_empty() {
         return None;
     }
+    let (spelled, lexed) = with_accents(text, lexed)?;
+    let text = spelled.as_str();
     let header = text[..lexed.start].trim_end();
     let items = items(text, header.len(), &lexed.tokens, lexed.level);
     let mut writer = Writer::new(header, lexed.level);
@@ -37,6 +39,37 @@ pub fn format(text: &str) -> Option<String> {
         out = out.replace('\n', "\r\n");
     }
     says_the_same(text, &out).then_some(out)
+}
+
+/// Writes the reserved words of other languages as usual, such as `função` for `funcao`.
+fn with_accents(text: &str, lexed: LexOutput) -> Option<(String, LexOutput)> {
+    let Some(language) = lexed.language else {
+        return Some((text.to_string(), lexed));
+    };
+    let mut out = String::new();
+    let mut at = 0;
+    for token in &lexed.tokens {
+        let word = &text[token.span.start..token.span.end];
+        // Names stay, and so do the tokens for indentation, which cover others.
+        if matches!(
+            token.kind,
+            TokenKind::Ident(_) | TokenKind::Indent | TokenKind::Dedent
+        ) {
+            continue;
+        }
+        if let Some(usual) = language.spell(word) {
+            out.push_str(&text[at..token.span.start]);
+            out.push_str(usual);
+            at = token.span.end;
+        }
+    }
+    out.push_str(&text[at..]);
+    let after = lex(&out);
+    let kinds = |lexed: &LexOutput| -> Vec<_> {
+        let tokens = lexed.tokens.iter();
+        tokens.map(|token| token.kind.clone()).collect()
+    };
+    (kinds(&lexed) == kinds(&after)).then_some((out, after))
 }
 
 /// Whether two texts have the same tokens and comments.

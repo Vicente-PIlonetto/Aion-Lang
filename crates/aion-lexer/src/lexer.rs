@@ -1,4 +1,4 @@
-use crate::{Token, TokenKind};
+use crate::{Language, Token, TokenKind};
 use aion_ast::Level;
 use aion_diagnostics::{Diagnostic, Span};
 
@@ -8,6 +8,8 @@ pub struct LexOutput {
     pub level: Level,
     /// Where the code begins, after the line that declares the level, if there is one.
     pub start: usize,
+    /// What `import language.portuguese` and the like chose.
+    pub language: Option<Language>,
     /// Always ends with an `Eof` token.
     pub tokens: Vec<Token>,
     pub diagnostics: Vec<Diagnostic>,
@@ -25,6 +27,7 @@ pub fn lex_at(text: &str, default: Level) -> LexOutput {
         pos: 0,
         level: default,
         is_level_declared: false,
+        language: None,
         newline: false,
         interpolations: Vec::new(),
         stray_quote: false,
@@ -41,6 +44,7 @@ pub fn lex_at(text: &str, default: Level) -> LexOutput {
     LexOutput {
         level: lexer.level,
         start,
+        language: lexer.language,
         tokens: lexer.tokens,
         diagnostics: lexer.diagnostics,
     }
@@ -51,6 +55,8 @@ struct Lexer<'a> {
     pos: usize,
     level: Level,
     is_level_declared: bool,
+    /// The language of the reserved words, besides English.
+    language: Option<Language>,
     /// Whether a line break was seen since the last token.
     newline: bool,
     /// The interpolations around the current position, innermost last.
@@ -152,8 +158,10 @@ impl<'a> Lexer<'a> {
             // A forgotten `)` should not hide the structure of what follows.
             let rest = &self.text[self.pos..];
             let word = rest.split(|c| !is_word_part(c)).next().unwrap_or_default();
-            let word = TokenKind::from_word(word);
-            if !word.starts_statement() || goes_on_in_brackets(&word, rest) {
+            let after = &rest[word.len()..];
+            let word = self.keyword(word, after);
+            let is_elif = word == TokenKind::Else && self.if_after_else(after).is_some();
+            if !word.starts_statement() || !is_elif && self.goes_on_in_brackets(&word, rest) {
                 return;
             }
         }
@@ -267,7 +275,7 @@ impl<'a> Lexer<'a> {
             } else if c.is_ascii_digit() {
                 self.number()
             } else if is_word_start(c) {
-                TokenKind::from_word(self.take_while(is_word_part))
+                self.word()
             } else if let Some(kind) = self.symbol() {
                 kind
             } else {
@@ -285,7 +293,149 @@ impl<'a> Lexer<'a> {
             }
             let kind = self.respell(start, kind);
             self.push(kind, start);
+            self.choose_language();
         }
+    }
+
+    /// Lexes a name or reserved word.
+    fn word(&mut self) -> TokenKind {
+        let word = self.take_while(is_word_part);
+        let kind = self.keyword(word, &self.text[self.pos..]);
+        if kind == TokenKind::Else {
+            if let Some(length) = self.if_after_else(&self.text[self.pos..]) {
+                self.pos += length;
+                return TokenKind::Elif;
+            }
+        }
+        kind
+    }
+
+    /// What a word means, given the text after it.
+    fn keyword(&self, word: &str, after: &str) -> TokenKind {
+        let Some(language) = self.language else {
+            return TokenKind::from_word(word);
+        };
+        // What follows a dot is a name from any file, such as `math.e`.
+        let is_member = self.tokens.last().is_some_and(|last| {
+            last.kind == TokenKind::Dot && last.span.end <= self.pos && !self.newline
+        });
+        let kind = match language.read(word, self.level) {
+            Some(kind) if !is_member => kind,
+            _ => return TokenKind::from_word(word),
+        };
+        // So that a point can have a field `y` in Spanish.
+        let is_operator = matches!(kind, TokenKind::And | TokenKind::Or | TokenKind::Not);
+        if is_operator && after.trim_start_matches(is_blank).starts_with(':') {
+            return TokenKind::from_word(word);
+        }
+        kind
+    }
+
+    /// In Portuguese and Spanish, `elif` is two words. After the first one, returns the length of
+    /// the rest.
+    fn if_after_else(&self, after: &str) -> Option<usize> {
+        let language = self.language.filter(|_| self.level == Level::High)?;
+        let rest = after.trim_start_matches(is_blank);
+        let word = rest.split(|c| !is_word_part(c)).next()?;
+        let is_if = language.read(word, self.level) == Some(TokenKind::If);
+        is_if.then_some(after.len() - rest.len() + word.len())
+    }
+
+    /// Changes the reserved words once `import language.portuguese` or the like was read.
+    fn choose_language(&mut self) {
+        let [before @ .., import, first, dot, last] = self.tokens.as_slice() else {
+            return;
+        };
+        let TokenKind::Ident(name) = &last.kind else {
+            return;
+        };
+        if import.kind != TokenKind::Import
+            || first.kind != TokenKind::Ident("language".to_string())
+            || dot.kind != TokenKind::Dot
+        {
+            return;
+        }
+        let Some(language) = Language::from_name(name) else {
+            return;
+        };
+        // A longer path leads to a module of the program.
+        let rest = self.text[self.pos..].trim_start_matches(is_blank);
+        if rest.starts_with('.') {
+            return;
+        }
+        let span = import.span.to(last.span);
+        // Anything else would have its words in two languages.
+        let is_early = before.iter().all(|token| {
+            matches!(
+                token.kind,
+                TokenKind::Namespace
+                    | TokenKind::Import
+                    | TokenKind::As
+                    | TokenKind::Ident(_)
+                    | TokenKind::Dot
+                    | TokenKind::Comma
+                    | TokenKind::Semicolon
+                    | TokenKind::LBrace
+                    | TokenKind::RBrace
+            )
+        });
+        if self.language.is_some() {
+            self.report(Diagnostic::error(
+                span,
+                "this file already has a language for its reserved words",
+            ));
+        } else if !is_early {
+            self.report(
+                Diagnostic::error(span, "the language must be chosen before other code")
+                    .with_help("only `namespace` and other imports can come before it"),
+            );
+        }
+        self.language = Some(language);
+    }
+
+    /// Whether a line in brackets that begins with `for`, `if` or `else` is a part of the expression
+    /// there, and not a statement after a bracket that was forgotten. Only statements have a `:`
+    /// that is neither in brackets of its own nor after a `,`.
+    fn goes_on_in_brackets(&self, word: &TokenKind, line: &str) -> bool {
+        if !matches!(word, TokenKind::For | TokenKind::If | TokenKind::Else) {
+            return false;
+        }
+        let mut depth = 0;
+        let mut quote = None;
+        let mut chars = line.char_indices();
+        while let Some((at, c)) = chars.next() {
+            match (quote, c) {
+                (_, '\n') => return true,
+                (Some(_), '\\') => {
+                    chars.next();
+                }
+                (Some(open), _) => {
+                    if c == open {
+                        quote = None;
+                    }
+                }
+                (None, '"' | '\'') => quote = Some(c),
+                (None, '#') => return true,
+                (None, '(' | '[' | '{') => depth += 1,
+                (None, ')' | ']' | '}' | ',') if depth == 0 => return true,
+                (None, ')' | ']' | '}') => depth -= 1,
+                // The key of a map can end with `if a else b`.
+                (None, ':') if depth == 0 => {
+                    let mut words = line[..at].split(|c| !is_word_part(c));
+                    return match word {
+                        TokenKind::If => {
+                            words.any(|word| self.keyword(word, "") == TokenKind::Else)
+                        }
+                        TokenKind::Else => {
+                            self.keyword(line[..at].trim_end(), "") != TokenKind::Else
+                        }
+                        _ => false,
+                    };
+                }
+                _ => {}
+            }
+        }
+        true
     }
 
     /// Editors disagree on whether a lone carriage return ends a line, so it
@@ -733,47 +883,6 @@ fn is_word_start(c: char) -> bool {
 
 fn is_decimal_part(c: char) -> bool {
     c == '_' || c.is_ascii_digit()
-}
-
-/// Whether a line in brackets that begins with `for`, `if` or `else` is a part of the expression
-/// there, and not a statement after a bracket that was forgotten. Only statements have a `:`
-/// that is neither in brackets of its own nor after a `,`.
-fn goes_on_in_brackets(word: &TokenKind, line: &str) -> bool {
-    if !matches!(word, TokenKind::For | TokenKind::If | TokenKind::Else) {
-        return false;
-    }
-    let mut depth = 0;
-    let mut quote = None;
-    let mut chars = line.char_indices();
-    while let Some((at, c)) = chars.next() {
-        match (quote, c) {
-            (_, '\n') => return true,
-            (Some(_), '\\') => {
-                chars.next();
-            }
-            (Some(open), _) => {
-                if c == open {
-                    quote = None;
-                }
-            }
-            (None, '"' | '\'') => quote = Some(c),
-            (None, '#') => return true,
-            (None, '(' | '[' | '{') => depth += 1,
-            (None, ')' | ']' | '}' | ',') if depth == 0 => return true,
-            (None, ')' | ']' | '}') => depth -= 1,
-            // The key of a map can end with `if a else b`.
-            (None, ':') if depth == 0 => {
-                let mut words = line[..at].split(|c| !is_word_part(c));
-                return match word {
-                    TokenKind::If => words.any(|word| word == "else"),
-                    TokenKind::Else => line[..at].trim_end() != "else",
-                    _ => false,
-                };
-            }
-            _ => {}
-        }
-    }
-    true
 }
 
 fn is_word_part(c: char) -> bool {

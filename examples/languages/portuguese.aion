@@ -1,0 +1,20 @@
+# As palavras reservadas deste arquivo estão em português.
+import language.portuguese
+
+estrutura Aluno:
+    nome: string
+    notas: list[float]
+
+    função média(self): retorne sum(self.notas) / len(self.notas)
+
+função situação(aluno: Aluno):
+    se aluno.média() >= 7: retorne "aprovado"
+    senão se aluno.média() >= 5: retorne "em recuperação"
+    senão: retorne "reprovado"
+
+alunos = [
+    Aluno(nome: "Ana", notas: [8.5, 9.5]),
+    Aluno(nome: "Bruno", notas: [6.0, 5.0]),
+    Aluno(nome: "Carla", notas: [3.0, 4.0]),
+]
+para aluno em alunos: println("{aluno.nome}: {situação(aluno)}")
