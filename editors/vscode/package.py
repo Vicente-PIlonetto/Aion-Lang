@@ -9,7 +9,8 @@ from xml.sax.saxutils import escape, quoteattr
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 FILES = [
-    "package.json", "README.md", "extension.js", "compiler.js",
+    "package.json", "package.nls.json", "package.nls.pt-br.json", "package.nls.es.json",
+    "README.md", "extension.js", "compiler.js", "messages.js",
     "language-configuration.json", "syntaxes/aion.tmLanguage.json",
     "icons/aion.png", "icons/file-dark.svg", "icons/file-light.svg",
 ]
@@ -52,6 +53,8 @@ def manifest(package):
 
 def main():
     package = json.loads((HERE / "package.json").read_text(encoding="utf-8"))
+    texts = json.loads((HERE / "package.nls.json").read_text(encoding="utf-8"))
+    package["description"] = texts["description"]
     target = ROOT / "build" / "aion-lang.vsix"
     target.parent.mkdir(exist_ok=True)
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as archive:

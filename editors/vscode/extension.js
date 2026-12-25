@@ -3,8 +3,8 @@
 const path = require("path");
 const vscode = require("vscode");
 const { findCompiler, connect, levelOf } = require("./compiler");
+const { languageFor, message } = require("./messages");
 
-const INSTALL_PAGE = "https://vicente-pilonetto.github.io/Aion-Lang/install.html";
 /// A server that ends sooner than this after it started, in milliseconds, is not started again.
 const TOO_SOON = 10000;
 
@@ -123,8 +123,8 @@ function startServer() {
       } else if (error) {
         warnOnce(
           error.message.includes("unknown command `lsp`")
-            ? "This aion compiler is too old for the extension. Run: aion update"
-            : `The AION language server ended: ${error.message}`,
+            ? say("tooOld")
+            : say("ended", error.message),
         );
       }
     },
@@ -235,20 +235,27 @@ function compilerOrWarn() {
   if (!compiler) {
     warnOnce(
       configured
-        ? `There is no aion compiler at "${configured}". Check the setting aion.path.`
-        : "The aion compiler was not found, so errors cannot be shown.",
+        ? say("wrongPath", configured)
+        : say("noCompiler"),
     );
   }
   return compiler;
 }
 
-async function warnOnce(message) {
+/// A message in the language of the settings, or of the editor.
+function say(name, value) {
+  const chosen = vscode.workspace.getConfiguration("aion").get("language");
+  return message(languageFor(chosen, vscode.env.language), name, value);
+}
+
+async function warnOnce(text) {
   if (warned) {
     return;
   }
   warned = true;
-  if ((await vscode.window.showWarningMessage(message, "How to install")) === "How to install") {
-    vscode.env.openExternal(vscode.Uri.parse(INSTALL_PAGE));
+  const install = say("install");
+  if ((await vscode.window.showWarningMessage(text, install)) === install) {
+    vscode.env.openExternal(vscode.Uri.parse(say("installPage")));
   }
 }
 
