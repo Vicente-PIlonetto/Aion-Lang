@@ -597,6 +597,25 @@ fn suggestions_know_the_open_text() {
 }
 
 #[test]
+fn functions_without_a_name_know_what_is_around_them() {
+    let mut editor = Editor::new("lsp_closures");
+    editor.open("main.aion", "step = 10\nadd = fn(x: int): x + st");
+    let labels = editor.labels("main.aion", (1, 24));
+    assert!(labels.contains(&"step".to_string()), "{labels:?}");
+    editor.open(
+        "main.aion",
+        "step = 10\nadd = fn(x: int): x + step\nprintln(add(1))\n",
+    );
+    // Where it is, and in the function.
+    for place in [(0, 1), (1, 23)] {
+        let found = editor.at("references", "main.aion", place);
+        assert_eq!(found.list().len(), 2, "{place:?}: {found}");
+    }
+    let found = editor.at("references", "main.aion", (1, 18));
+    assert_eq!(found.list().len(), 2, "{found}");
+}
+
+#[test]
 fn a_file_is_formatted_and_outlined() {
     let mut editor = Editor::new("lsp_document");
     let text =

@@ -1,4 +1,4 @@
-<!-- english: f1ca2b7053f5 -->
+<!-- english: f0cd045bc755 -->
 
 # Listas
 
@@ -176,6 +176,34 @@ O programa para se `pop` não encontrar um elemento ali, ou se `remove` não enc
 <!-- all -->
 
 Textos seguem os códigos dos seus caracteres: letras maiúsculas vêm antes das minúsculas, e letras com acento, depois das duas.
+
+Para ordenar por outra coisa, como um campo, passe uma [função](functions.md) que recebe um elemento e retorna um número, um texto ou uma tupla deles. Os elementos em que o resultado é igual continuam na ordem em que estavam:
+
+<!-- high -->
+
+```aion
+```
+
+```output
+```
+
+<!-- medium -->
+
+```aion
+```
+
+```output
+```
+
+<!-- low -->
+
+```aion
+```
+
+```output
+```
+
+<!-- all -->
 
 ## Junte
 
@@ -463,7 +491,3 @@ Uma lista pode ser feita a partir de outra em uma única linha. O `if` no fim é
 <!-- all -->
 
 Um [mapa](maps.md) pode ser feito do mesmo jeito: `{n: n * n for n in numbers}`.
-
-## O que ainda falta
-
-Listas de structs, enums ou objetos não podem ser ordenadas. Listas de [tuplas](tuples.md) podem.

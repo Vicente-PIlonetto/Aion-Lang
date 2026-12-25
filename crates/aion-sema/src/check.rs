@@ -3,6 +3,7 @@ mod asm;
 mod assert;
 mod choices;
 mod classes;
+mod closures;
 mod complete;
 mod constants;
 mod enums;
@@ -188,6 +189,8 @@ enum LocalKind {
     Pattern,
     /// The error in the handler of a `try`.
     Error,
+    /// The copy of a variable that a function without a name has.
+    Copied,
     /// Stands for a field, in a round of `for field in fields(...)`. It has no local.
     Field(reflection::FieldOf),
     /// Outside functions. The local is a pointer to it.
@@ -301,6 +304,7 @@ struct Checker<'a> {
     /// The types of handles, as in `hir::Program`.
     syncs: Vec<(hir::SyncKind, Type)>,
     callables: Vec<(Vec<Type>, Type)>,
+    closures: closures::Closures<'a>,
     globals: Vec<GlobalInfo<'a>>,
     /// They come after `globals` in the checked program.
     shared: Vec<Shared<'a>>,
@@ -398,6 +402,8 @@ struct Checker<'a> {
     current: Option<FunctionId>,
     /// Whether the current function leaves out its result type.
     is_inferred: bool,
+    /// Whether the current function has no name.
+    is_closure: bool,
     /// Whether the current function has a `return` with a value.
     returns_value: bool,
     /// Whether it leaves out its result type and has a `return null`.
@@ -465,6 +471,7 @@ impl<'a> Checker<'a> {
             views: Vec::new(),
             syncs: Vec::new(),
             callables: Vec::new(),
+            closures: closures::Closures::default(),
             globals: Vec::new(),
             shared: Vec::new(),
             starts: Vec::new(),
@@ -519,6 +526,7 @@ impl<'a> Checker<'a> {
             result: None,
             current: None,
             is_inferred: false,
+            is_closure: false,
             returns_value: false,
             returns_null: false,
             waits_for: Vec::new(),
@@ -650,8 +658,15 @@ impl<'a> Checker<'a> {
             let version = body.version.map(|(_, number)| number);
             return hir::Function { version, ..made };
         }
+        if let Some(callable) = id.and_then(|id| self.closures.calls(id)) {
+            return self.closure_caller(callable, function);
+        }
+        let closure = id.and_then(|id| self.closures.body(id)).cloned();
         let owner = function.owner.as_ref();
-        self.owner = owner.map(|owner| (body.module, owner.text.as_str()));
+        self.owner = match &closure {
+            Some(closure) => closure.owner,
+            None => owner.map(|owner| (body.module, owner.text.as_str())),
+        };
         self.scope.clear();
         self.outside.clear();
         self.is_script = function.is_script;
@@ -665,7 +680,11 @@ impl<'a> Checker<'a> {
         self.locals.clear();
         self.errors.clear();
         self.function = &function.name.text;
-        for (param, ty) in function.params.iter().zip(&signature.params) {
+        let copies = closure.as_ref().map_or(0, |closure| closure.copies.len());
+        for copy in closure.iter().flat_map(|closure| &closure.copies) {
+            self.declare_copy(copy);
+        }
+        for (param, ty) in function.params.iter().zip(&signature.params[copies..]) {
             // Like in Python, parameters are variables in high-level files.
             let is_self = param.name.text == SELF;
             let kind = if self.is_high() && !is_self {
@@ -681,7 +700,11 @@ impl<'a> Checker<'a> {
         self.function = &function.name.text;
         self.result = signature.result;
         self.current = id;
-        self.is_inferred = self.is_high() && function.result.is_none() && !function.is_script;
+        self.is_inferred = match closure {
+            Some(_) => signature.is_pending,
+            None => self.is_high() && function.result.is_none() && !function.is_script,
+        };
+        self.is_closure = closure.is_some();
         self.returns_value = false;
         self.returns_null = false;
         self.skipped_return = false;
@@ -700,10 +723,12 @@ impl<'a> Checker<'a> {
         if result != Type::Void && completes && has_body {
             let name = self.function;
             let result = self.show(result);
-            self.error(
-                function.body.close,
-                format!("function `{name}` can end without returning `{result}`"),
-            );
+            let message = if name.is_empty() {
+                format!("this function can end without returning `{result}`")
+            } else {
+                format!("function `{name}` can end without returning `{result}`")
+            };
+            self.error(function.body.close, message);
         }
         if self.diagnostics.len() == errors {
             for (local, span) in given::uses_without_value(&statements) {
@@ -719,6 +744,7 @@ impl<'a> Checker<'a> {
         hir::Function {
             module: self.module,
             name: match &function.owner {
+                _ if closure.is_some() => self.closures.symbol(id),
                 Some(owner) => format!("{}.{}", owner.text, function.name.text),
                 None => function.name.text.clone(),
             },
@@ -726,7 +752,7 @@ impl<'a> Checker<'a> {
             kept_result,
             name_span: function.name.span,
             locals: std::mem::take(&mut self.locals),
-            param_count: function.params.len(),
+            param_count: copies + function.params.len(),
             result,
             throws: function.throws,
             is_native: function.is_native,
@@ -1482,13 +1508,28 @@ impl<'a> Checker<'a> {
                 let is_inferred = self.is_inferred;
                 self.allow_null(value, None);
                 let written = value;
-                let value = self.expr(value, self.result);
+                let value = self.expr(value, self.result.filter(|ty| *ty != Type::Void));
+                if self.is_closure && self.is_high() {
+                    // It may be there for what it does and not for its value.
+                    let is_void = value.as_ref().is_some_and(|value| value.ty == Type::Void);
+                    if is_void && self.is_pending() {
+                        self.set_result(Type::Void);
+                    }
+                    if self.result == Some(Type::Void) {
+                        return Some(hir::Stmt::Expr(value?));
+                    }
+                }
                 self.allow_null(written, value.as_ref().map(|value| value.ty));
                 let value = self.infer_result(value);
                 let result = self.result?;
                 if result == Type::Void {
                     let name = self.function;
-                    self.error(span, format!("function `{name}` does not return a value"));
+                    let message = if name.is_empty() {
+                        "this function does not return a value".to_string()
+                    } else {
+                        format!("function `{name}` does not return a value")
+                    };
+                    self.error(span, message);
                     return None;
                 }
                 let value = value?;
@@ -1507,6 +1548,14 @@ impl<'a> Checker<'a> {
                 Some(hir::Stmt::Return(Some(
                     self.expect(Some(value), Some(result))?,
                 )))
+            }
+            // Its value alone would do nothing.
+            ast::Stmt::Expr(ast::Expr {
+                kind: ast::ExprKind::Name(name),
+                span,
+            }) if !self.scope.contains_key(name.as_str()) && self.is_function(name) => {
+                self.error(*span, format!("function `{name}` must be called"));
+                None
             }
             ast::Stmt::Expr(expr) => match self.append(expr) {
                 Some(statement) => statement,
@@ -1743,6 +1792,10 @@ impl<'a> Checker<'a> {
                 "`self` cannot change".to_string(),
                 "a method has a copy of the value, so return a changed one",
             ),
+            LocalKind::Copied => (
+                format!("`{name}` is a copy in this function, so it cannot change"),
+                "to change what others see too, keep it in an object",
+            ),
             LocalKind::Param => (format!("parameter `{name}` cannot change"), copy),
             LocalKind::Loop => (
                 format!("loop variable `{name}` cannot change"),
@@ -1949,6 +2002,14 @@ impl<'a> Checker<'a> {
                     let value = value?;
                     (value.kind, value.ty)
                 } else {
+                    if let Some(found) = self.function_value(name, wanted, expr.span) {
+                        let (kind, ty) = found?;
+                        return Some(hir::Expr {
+                            kind,
+                            ty,
+                            span: expr.span,
+                        });
+                    }
                     let message = if self.known.contains_key(name.as_str()) {
                         self.unknown_name(name, expr.span, None);
                         return None;
@@ -1966,6 +2027,7 @@ impl<'a> Checker<'a> {
                     return None;
                 }
             }
+            ast::ExprKind::Function(index) => self.closure(*index, wanted, expr.span)?,
             ast::ExprKind::Unary { op, operand } => self.unary(*op, operand, wanted, expr.span)?,
             ast::ExprKind::Binary { op, lhs, rhs } => {
                 self.binary(*op, lhs, rhs, wanted, expr.span)?
@@ -2440,7 +2502,7 @@ impl<'a> Checker<'a> {
         let is_same = lhs.ty == rhs.ty;
         let numbers = is_same && ty.is_number();
         let integers = is_same && matches!(ty, Type::Int(_));
-        let comparable = is_same && ty != Type::Void;
+        let comparable = is_same && !matches!(ty, Type::Void | Type::Closure(_));
 
         if is_same && self.has_strings(ty) && matches!(op, BinaryOp::Eq | BinaryOp::Ne) {
             self.uses_string(span);
@@ -3072,7 +3134,18 @@ impl<'a> Checker<'a> {
     /// Reports the errors in the arguments of a call that is itself wrong.
     fn unused_arguments(&mut self, args: &[ast::Arg]) {
         for arg in args {
-            self.expr(&arg.value, None);
+            // What its place would tell is not known.
+            let is_untyped = |index: &usize| {
+                let closure = &self.modules[self.module].program.closures[*index];
+                closure
+                    .function
+                    .params
+                    .iter()
+                    .any(|param| param.ty.is_none())
+            };
+            if !matches!(&arg.value.kind, ast::ExprKind::Function(index) if is_untyped(index)) {
+                self.expr(&arg.value, None);
+            }
         }
     }
 
@@ -3180,7 +3253,10 @@ impl<'a> Checker<'a> {
     /// Whether `print` and `string(...)` accept values of a type.
     fn has_text(&self, ty: Type) -> bool {
         // The text of a task would hide that an `await` is missing.
-        !matches!(self.innermost(ty), Type::Void | Type::Sync(_))
+        !matches!(
+            self.innermost(ty),
+            Type::Void | Type::Sync(_) | Type::Closure(_)
+        )
     }
 
     /// Whether one side is a string and the other could be written inside it.

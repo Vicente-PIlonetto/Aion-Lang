@@ -82,6 +82,11 @@ impl Finder<'_> {
             Type::Interface(_) => self.report(span, "interfaces", "write the type"),
             Type::Sync(_) => self.report(span, "threads", "call the function without `async`"),
             Type::Any => self.report(span, "values of type `any`", "write the type"),
+            Type::Closure(_) => self.report(
+                span,
+                "functions with copies of variables",
+                "use a pointer to a function",
+            ),
             Type::Error => self.report(span, "errors", "return a number that says what happened"),
             Type::Decimal => {
                 self.report(

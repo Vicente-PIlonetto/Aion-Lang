@@ -449,6 +449,97 @@ error: operator `+` cannot be applied to `int` and `string`
 
 The compiler makes one version of the function for each combination of types it is called with, so leaving types out does not make a program slower.
 
+<!-- high medium -->
+
+## Functions as values
+
+A function can be given to another one, or kept in a variable or an object. `fn int(int)` is the type of one that takes an `int` and gives another, and `fn(string)` that of one that gives nothing.
+
+<!-- high -->
+
+A function without a name has its parameters and one expression. If its place tells the types of the parameters, leave them out:
+
+```aion
+fn twice(change: fn int(int), n: int) -> int:
+    return change(change(n))
+
+fn double(n: int) -> int:
+    return n * 2
+
+step = 10
+println(twice(fn(n): n + step, 1))
+println(twice(double, 1))
+```
+
+```output
+21
+4
+```
+
+For more than an expression, give the function a name and pass that name. This is how an object keeps what to do later:
+
+```aion
+class Button:
+    label: string
+    action: fn()
+
+class Counter:
+    total: int = 0
+
+counter = Counter()
+
+fn add(to: Counter):
+    to.total += 1
+
+more = Button(label: "+1", action: fn(): add(counter))
+more.action()
+more.action()
+println(counter.total)
+```
+
+```output
+2
+```
+
+<!-- medium -->
+
+A function without a name has its parameters and a block. If its place tells the types of the parameters, leave them out:
+
+```aion
+levelDefine: medium
+
+fn main() {
+    let step = 10
+    println(twice(fn(n) { return n + step }, 1))
+    println(twice(double, 1))
+}
+
+fn int twice(change: fn int(int), n: int) {
+    return change(change(n))
+}
+
+fn int double(n: int) {
+    return n * 2
+}
+```
+
+```output
+21
+4
+```
+
+The type of the result is that of its first `return`.
+
+<!-- high medium -->
+
+It has a copy of each variable it uses, made where it is written. Changing the variable later does not change the copy, and the function cannot change it either. An object is not copied, so what the function changes in one is seen everywhere. Functions cannot be compared or printed.
+
+<!-- low -->
+
+## Functions as values
+
+A function without a name, such as `fn(n: i32) { return n + 1 }`, can be given to functions of files at the other levels, and to [`sort`](lists.md). It has copies of the variables it uses. In low-level files, `fn i32(i32)` is the type of a pointer to a function of [C](c-and-rust.md), which has no copies.
+
 <!-- all -->
 
 ## Public and private

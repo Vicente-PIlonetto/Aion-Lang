@@ -51,6 +51,17 @@ pub struct Program {
     pub functions: Vec<Function>,
     /// Functions without a body, which say what one that comes later looks like.
     pub prototypes: Vec<Function>,
+    /// Functions without a name, which `ExprKind::Function` finds by their index.
+    pub closures: Vec<Closure>,
+}
+
+/// A function without a name, as in `fn(x): x + 1`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Closure {
+    /// Its name is empty, and is where `fn` was written.
+    pub function: Function,
+    /// The names in its body, each once. Some may be variables around it.
+    pub names: Vec<Name>,
 }
 
 /// A name together with where it was written.
@@ -668,6 +679,8 @@ pub enum ExprKind {
         base: Box<Expr>,
         name: Name,
     },
+    /// `fn(x): x + 1`, an index into `Program::closures`.
+    Function(usize),
     /// `[1, 2]`
     List(Vec<Expr>),
     /// `(1, "a")`, with at least two values.

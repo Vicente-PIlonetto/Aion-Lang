@@ -384,6 +384,7 @@ pub(super) fn define_element(module: &mut Module, id: ListId) -> String {
             | Type::View(_)
             | Type::Any
             | Type::Interface(_)
+            | Type::Closure(_)
             | Type::Decimal
     )
     .then_some(ty);

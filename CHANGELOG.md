@@ -10,6 +10,9 @@
   `enquanto` and `mientras`, to teach with (ADR 0070).
 - The documentation can be read in Portuguese and Spanish, except the roadmap, this file and the design decisions.
   A switch shows its examples with the reserved words of that language.
+- Functions are values: `fn(x): x + step` has no name and a copy of each variable it uses, and `fn int(int)` is the type
+  of one, for parameters, variables and fields (ADR 0072).
+- `people.sort(by: fn(p): p.age)` sorts by what a function gives, as `sorted` does.
 - Errors in programs can be in Portuguese and Spanish: those of a file with reserved words in that language, or all of
   them with `AION_LANGUAGE` (ADR 0071).
 - The VS Code extension speaks Portuguese and Spanish too. `aion.language` chooses one.

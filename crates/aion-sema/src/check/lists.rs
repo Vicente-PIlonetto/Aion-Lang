@@ -1,5 +1,6 @@
 //! Lists: creating them, their elements, and what changes them.
 
+use super::closures::BY;
 use super::maps::unknown_types;
 use super::structs::{Place, StepRef};
 use super::{Checker, LocalKind, MARKER, Rounds, ZIP, literal_type};
@@ -809,6 +810,18 @@ impl<'a> Checker<'a> {
             "remove" => {
                 let value = self.wanted_element(name, args, place.ty(), element, span)?;
                 hir::ListChange::Remove(value)
+            }
+            "sort" if matches!(args, [arg] if arg.name.as_ref().is_some_and(|name| name.text == BY)) =>
+            {
+                return self.sort_by(place, element, &args[0].value, span);
+            }
+            "sort" if !args.is_empty() => {
+                self.unused_arguments(args);
+                self.diagnostics.push(
+                    Diagnostic::error(args[0].value.span, "`sort` only takes `by`")
+                        .with_help("give what tells how to sort, as in `by: fn(item): item.name`"),
+                );
+                return None;
             }
             _ => {
                 self.typed_arguments(text, args, &[], span)?;

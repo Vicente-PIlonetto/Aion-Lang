@@ -199,6 +199,7 @@ impl Debug {
             | Type::Error
             | Type::Any
             | Type::Interface(_)
+            | Type::Closure(_)
             | Type::Sync(_)
             | Type::Void => pointer(None),
         }

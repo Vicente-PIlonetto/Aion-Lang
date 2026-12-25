@@ -1020,7 +1020,7 @@ impl<'a> Checker<'a> {
                 format!("[{}; {length}]", self.show(element))
             }
             Type::View(id) => format!("[]{}", self.show(self.views[id.0])),
-            Type::Function(id) => {
+            Type::Function(id) | Type::Closure(id) => {
                 let (params, result) = &self.callables[id.0];
                 let result = match result {
                     Type::Void => String::new(),

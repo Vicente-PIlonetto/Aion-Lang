@@ -18,6 +18,7 @@ fn errors(text: &str) -> Vec<String> {
 /// Prints an expression as an S-expression, which makes grouping visible.
 fn show(e: &Expr) -> String {
     match &e.kind {
+        ExprKind::Function(index) => format!("(fn {index})"),
         ExprKind::Conditional {
             condition,
             value,

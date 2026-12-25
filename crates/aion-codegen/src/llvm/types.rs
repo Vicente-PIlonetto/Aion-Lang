@@ -40,6 +40,7 @@ pub(super) fn references(program: &Program, ty: Type) -> Vec<(Vec<usize>, Refere
             | Type::Error
             | Type::Any
             | Type::Interface(_)
+            | Type::Closure(_)
             | Type::Class(_)
             | Type::Optional(_) => found.push((path.clone(), Reference::List)),
             Type::Sync(_) => found.push((path.clone(), Reference::Handle)),
@@ -221,6 +222,7 @@ pub(super) fn needs_runtime(program: &Program, ty: Type) -> bool {
         | Type::Error
         | Type::Any
         | Type::Interface(_)
+        | Type::Closure(_)
         | Type::Class(_)
         | Type::Optional(_)
         | Type::Float(_)
@@ -295,6 +297,7 @@ pub(super) fn llvm_type(ty: Type) -> Cow<'static, str> {
         | Type::Error
         | Type::Any
         | Type::Interface(_)
+        | Type::Closure(_)
         | Type::Class(_)
         | Type::Optional(_)
         | Type::Sync(_) => "ptr",

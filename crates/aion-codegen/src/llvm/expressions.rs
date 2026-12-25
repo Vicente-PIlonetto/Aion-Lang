@@ -402,6 +402,7 @@ impl Body<'_, '_> {
                         | Type::View(_)
                         | Type::Any
                         | Type::Interface(_)
+                        | Type::Closure(_)
                         | Type::Class(_)
                         | Type::Optional(_)
                 ) {
@@ -729,6 +730,7 @@ impl Body<'_, '_> {
                             | Type::Error
                             | Type::Any
                             | Type::Interface(_)
+                            | Type::Closure(_)
                             | Type::Class(_)
                             | Type::Optional(_)
                     ) =>
@@ -811,9 +813,12 @@ impl Body<'_, '_> {
             Type::String => ("string", format!("ptr {value}")),
             Type::List(_) => ("list", format!("ptr {value}")),
             Type::Map(_) => ("map", format!("ptr {value}")),
-            Type::Error | Type::Any | Type::Interface(_) | Type::Class(_) | Type::Optional(_) => {
-                ("error", format!("ptr {value}"))
-            }
+            Type::Error
+            | Type::Any
+            | Type::Interface(_)
+            | Type::Closure(_)
+            | Type::Class(_)
+            | Type::Optional(_) => ("error", format!("ptr {value}")),
             Type::Pointer(_) | Type::Function(_) => ("pointer", format!("ptr {value}")),
             Type::Struct(_) | Type::Array(_) | Type::View(_) | Type::Sync(_) | Type::Void => {
                 unreachable!("these are turned into text first, and `void` has no values")
@@ -861,7 +866,7 @@ impl Body<'_, '_> {
             Type::String => "aion_rt_string_equals".to_string(),
             Type::List(_) => "aion_rt_list_equals".to_string(),
             Type::Map(_) => "aion_rt_map_equals".to_string(),
-            Type::Any | Type::Interface(_) => "aion_rt_any_equals".to_string(),
+            Type::Any | Type::Interface(_) | Type::Closure(_) => "aion_rt_any_equals".to_string(),
             Type::Struct(StructId(id)) => format!("aion.equal.{id}"),
             _ => return self.compare(CompareOp::Eq, ty, left, right),
         };

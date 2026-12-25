@@ -126,7 +126,6 @@ impl Parser<'_> {
     /// Parses `fn T(A, B)`.
     pub(super) fn function_type(&mut self) -> Parse<TypeRef> {
         let start = self.bump().span;
-        self.low_only(start, "pointers to functions exist")?;
         if self.nesting == MAX_NESTING {
             return Err(too_complex(start));
         }

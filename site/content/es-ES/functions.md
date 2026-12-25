@@ -1,4 +1,4 @@
-<!-- english: addf8e2152ab -->
+<!-- english: a72302948d54 -->
 
 # Funciones
 
@@ -249,6 +249,52 @@ Los tipos se comprueban igualmente antes de que el programa se ejecute. Cuando u
 ```
 
 El compilador hace una versión de la función para cada combinación de tipos con la que se llama, así que omitir los tipos no hace más lento un programa.
+
+<!-- high medium -->
+
+## Funciones como valores
+
+Una función se puede dar a otra, o guardar en una variable o en un objeto. `fn int(int)` es el tipo de una que recibe un `int` y devuelve otro, y `fn(string)`, el de una que no devuelve nada.
+
+<!-- high -->
+
+Una función sin nombre tiene sus parámetros y una expresión. Si el lugar donde está ya dice los tipos de los parámetros, no hace falta escribirlos:
+
+```aion
+```
+
+```output
+```
+
+Para más que una expresión, ponle un nombre a la función y da ese nombre. Así guarda un objeto lo que hay que hacer después:
+
+```aion
+```
+
+```output
+```
+
+<!-- medium -->
+
+Una función sin nombre tiene sus parámetros y un bloque. Si el lugar donde está ya dice los tipos de los parámetros, no hace falta escribirlos:
+
+```aion
+```
+
+```output
+```
+
+El tipo del resultado es el de su primer `return`.
+
+<!-- high medium -->
+
+Tiene una copia de cada variable que usa, hecha donde está escrita. Cambiar la variable después no cambia la copia, y la función tampoco puede cambiarla. Un objeto no se copia, así que lo que la función cambia en él se ve en todas partes. Las funciones no se pueden comparar ni imprimir.
+
+<!-- low -->
+
+## Funciones como valores
+
+Una función sin nombre, como `fn(n: i32) { return n + 1 }`, se puede dar a funciones de archivos de los otros niveles y a [`sort`](lists.md). Tiene copias de las variables que usa. En los archivos de nivel bajo, `fn i32(i32)` es el tipo de un puntero a una función de [C](c-and-rust.md), que no tiene copias.
 
 <!-- all -->
 
