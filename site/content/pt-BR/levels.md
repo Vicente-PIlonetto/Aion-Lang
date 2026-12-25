@@ -1,4 +1,4 @@
-<!-- english: 926bab6e7d37 -->
+<!-- english: e0222c2eccb8 -->
 
 # Níveis
 
@@ -105,24 +105,24 @@ Em arquivos de nível médio e baixo, uma variável vive até o fim do bloco que
 ```output
 ```
 
-As palavras em inglês continuam funcionando ali. Os acentos podem ser omitidos, e [`aion fmt`](command-line.md) os coloca. Os nomes dos tipos e da biblioteca continuam os mesmos. Os erros do compilador ficam na língua do arquivo.
+As palavras em inglês continuam funcionando ali. Elas não têm acentos. Se você escrever um, como em `senão`, também funciona, e [`aion fmt`](command-line.md) o tira. Os nomes dos tipos e da biblioteca continuam os mesmos. Os erros do compilador ficam na língua do arquivo.
 
 | Inglês | Português | Espanhol |
 | --- | --- | --- |
 | `abstract` | `abstrata` | `abstracta` |
 | `and` | `e` | `y` |
 | `as` | `como` | `como` |
-| `async` | `assíncrona` | `asíncrona` |
+| `async` | `assincrona` | `asincrona` |
 | `await` | `espere` | `espera` |
 | `break` | `pare` | `rompe` |
 | `catch` | `capture` | `captura` |
 | `class` | `classe` | `clase` |
 | `const` | `constante` | `constante` |
-| `continue` | `continue` | `continúa` |
+| `continue` | `continue` | `continua` |
 | `defer` | `adie` | `aplaza` |
-| `elif` | `senão se` | `sino si` |
-| `else` | `senão` | `sino` |
-| `enum` | `enumeração` | `enumeración` |
+| `elif` | `senao se` | `sino si` |
+| `else` | `senao` | `sino` |
+| `enum` | `enumeracao` | `enumeracion` |
 | `except` | `capture` | `captura` |
 | `extern` | `externa` | `externa` |
 | `false` | `falso` | `falso` |
@@ -135,24 +135,24 @@ As palavras em inglês continuam funcionando ali. Os acentos podem ser omitidos,
 | `interface` | `interface` | `interfaz` |
 | `let` | `seja` | `sea` |
 | `loop` | `repita` | `repite` |
-| `match` | `escolha` | `según` |
-| `namespace` | `espaço` | `espacio` |
-| `not` | `não` | `no` |
+| `match` | `escolha` | `segun` |
+| `namespace` | `espaco` | `espacio` |
+| `not` | `nao` | `no` |
 | `null` | `nulo` | `nulo` |
 | `or` | `ou` | `o` |
 | `pass` | `passe` | `pasa` |
 | `private` | `privado` | `privado` |
 | `protected` | `protegido` | `protegido` |
-| `public` | `público` | `público` |
+| `public` | `publico` | `publico` |
 | `raise` | `lance` | `lanza` |
 | `return` | `retorne` | `devuelve` |
 | `struct` | `estrutura` | `estructura` |
 | `throw` | `lance` | `lanza` |
-| `throws` | `lança` | `arroja` |
+| `throws` | `lanca` | `arroja` |
 | `true` | `verdadeiro` | `verdadero` |
 | `try` | `tente` | `intenta` |
 | `unsafe` | `inseguro` | `inseguro` |
-| `var` | `variável` | `variable` |
+| `var` | `variavel` | `variable` |
 | `while` | `enquanto` | `mientras` |
 
 As palavras para `and`, `or` e `not` valem só em arquivos de nível alto, onde uma variável não pode se chamar `e` em português, nem `y` ou `o` em espanhol. Campos podem: `point.y` funciona.

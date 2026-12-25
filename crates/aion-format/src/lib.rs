@@ -1,7 +1,7 @@
 //! Writes AION source text with the usual spaces and indentation.
 //!
-//! Only what is between the tokens changes, and accents that reserved words lack: the author chooses where lines break, and the
-//! comments stay. See ADR 0057.
+//! Only what is between the tokens changes, and accents of reserved words, which programs do
+//! without: the author chooses where lines break, and the comments stay. See ADR 0057.
 
 mod spacing;
 
@@ -18,7 +18,7 @@ pub fn format(text: &str) -> Option<String> {
     if !lexed.diagnostics.is_empty() {
         return None;
     }
-    let (spelled, lexed) = with_accents(text, lexed)?;
+    let (spelled, lexed) = with_usual_words(text, lexed)?;
     let text = spelled.as_str();
     let header = text[..lexed.start].trim_end();
     let items = items(text, header.len(), &lexed.tokens, lexed.level);
@@ -41,8 +41,8 @@ pub fn format(text: &str) -> Option<String> {
     says_the_same(text, &out).then_some(out)
 }
 
-/// Writes the reserved words of other languages as usual, such as `senão` for `senao`.
-fn with_accents(text: &str, lexed: LexOutput) -> Option<(String, LexOutput)> {
+/// Writes the reserved words of other languages as usual, such as `senao` for `senão`.
+fn with_usual_words(text: &str, lexed: LexOutput) -> Option<(String, LexOutput)> {
     let Some(language) = lexed.language else {
         return Some((text.to_string(), lexed));
     };

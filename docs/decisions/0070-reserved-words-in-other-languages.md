@@ -11,9 +11,10 @@ files with and without it work together.
 - **Only the lexer knows.** Each word becomes the token of the one in English, so nothing after it changes.
 - **It comes before other code**, apart from `namespace` and other imports. The line itself is in English.
 - **The words in English still work**, so examples can be mixed.
-- **Accents can be left out**, as in `senao`, and `aion fmt` adds them. They cannot be added: `sí` is a name in Spanish.
+- **They have no accents**, as in `senao`: they are quicker to type on any keyboard. One with its usual accents works
+  too, and `aion fmt` takes them out. No others can be added: `sí` is a name in Spanish.
 - **`fn` stays**, as it is short, has no accent, and stands for the word in the three languages.
-- **`elif` is two words**, `senão se` and `sino si`, as people would say it.
+- **`elif` is two words**, `senao se` and `sino si`, as people would say it.
 - **After a dot, these words are names**, as other files may use them for what they declare. So are those for `and`,
   `or` and `not` before a `:`, so a point can have a field `y`. Only high-level files reserve these three.
 
