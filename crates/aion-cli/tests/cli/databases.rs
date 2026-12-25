@@ -212,7 +212,7 @@ column `x` has text that is not UTF-8
 this row is gone, as another one was read
 the value for NULL is not an `int`
 an address starts with the kind of database, as in `sqlite:shop.db`
-there is no support for `oracle`; an address starts with `sqlite:`, `firebird:` or `postgres:`
+there is no support for `oracle`; an address starts with `sqlite:`, `firebird:`, `postgres:` or `mysql:`
 the address has no path, as in `sqlite:shop.db`
 the variable `AION_NO_SUCH_VARIABLE` is not set
 5
@@ -608,6 +608,14 @@ fn the_stock_report_example_works() {
              Rice,50.500,0,0.300,50.200,323.79\r\n"
         );
     }
+    if let Some(address) = server("AION_TEST_MYSQL") {
+        assert_eq!(
+            run(&address, "mysql.csv"),
+            "product,before,in,out,after,worth\r\n\
+             \"Coffee, ground\",10.000,5.000,2.250,12.750,495.98\r\n\
+             Rice,50.500,0,0.300,50.200,323.79\r\n"
+        );
+    }
     if let Some(address) = server("AION_TEST_FIREBIRD") {
         assert_eq!(
             run(&address, "firebird.csv"),
@@ -956,4 +964,403 @@ for address in ["postgres://host", "postgresql://host:0/shop", "postgres://ana:s
             "{out}"
         );
     }
+}
+
+/// Runs a program that opens the database in `AION_TEST_MYSQL` as `bank`. The tests take turns
+/// there too.
+fn run_mysql(test: &str, body: &str) -> Option<Output> {
+    static TURN: Mutex<()> = Mutex::new(());
+    server("AION_TEST_MYSQL")?;
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let text = format!(
+        "levelDefine: high\nimport std.db\nimport std.time\nbank = db.open_from(\"AION_TEST_MYSQL\")\n{body}"
+    );
+    Some(with_files(test, &[("t.aion", &text)], &["run", "t.aion"]))
+}
+
+#[test]
+fn mysql_reads_and_writes_every_type() {
+    let Some(out) = run_mysql(
+        "mysql_types",
+        r#"bank.run("drop table if exists kinds")
+bank.run("create table kinds (id int primary key, tiny tinyint, big bigint, huge bigint unsigned, price decimal(9,2), exact decimal(38,6), f float, d double, c char(10), v varchar(50), t longtext, flag boolean, bits bit(10), y year, on_day date, at_hour time(2), moment datetime(4), zoned timestamp null, photo longblob, code binary(3), data json, choice enum('a','b'), many set('x','y'))")
+sql = "insert into kinds values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+photo = [u8(n % 256) for n in 0..70000]
+bank.run("set time_zone = '+00:00'")
+println(bank.run(sql, [1, -7, 9007199254740993, decimal("18446744073709551615"), decimal("19.90"), decimal("12345678901234567890123456789012.123456"), 0.1, 0.1, "Çá", "olá ☃", "text " * 9000, true, 515, 2027, "2027-01-04", "-100:20:30.5", "2027-01-04 10:20:30.1234", "2027-01-04 10:00:00", photo, [u8(0), u8(255), u8(1)], "\{\"a\": [1, 2]}", "b", "x,y"]))
+println(bank.run("insert into kinds (id, price, flag, photo, v) values (?, ?, ?, ?, ?)", [2, db.none(), 0, "a\\b", ""]))
+row = bank.rows("select * from kinds where id = ?", [1]).first()
+println(row.int("tiny"), row.int("big"), row.string("huge"), row.decimal("huge"), row.decimal("price"), row.decimal("exact"))
+try: row.int("huge")
+except error: println(error)
+println(row.float("f"), row.float("d"), row.float("price"), row.string("price"), row.decimal("d"), row.string("f"))
+println(row.string("c") + "|", row.string("v"), len(row.string("t")), row.bool("flag"), row.int("bits"), row.int("y"))
+println(row.string("on_day"), row.string("at_hour"), row.string("moment"), row.string("zoned"))
+println(row.bytes("photo") == photo, row.bytes("code"), row.string("data"), row.string("choice"), row.string("many"))
+row = bank.rows("select * from kinds where id = 2").first()
+println(row.is_null("price"), row.is_null("t"), row.decimal("price", 0), row.bool("flag"), row.bytes("photo"), row.string("v") + "|")
+println([r.int("id") for r in bank.rows("select id from kinds where price = ? or flag = ? order by id", [19.9, false])])
+println([r.int("id") for r in bank.rows("select id from kinds where on_day between ? and ? and v like ?", ["2027-01-01", "2027-01-31", "ol%"])])
+println(bank.rows("select sum(big) as n from kinds").first().int("n"), bank.rows("select count(*) > 1 as b from kinds").first().bool("b"))
+# Rows whose texts get longer and shorter.
+sizes = bank.rows("select repeat('é', n) as w, n from (select 3 as n union all select 5000 union all select 0 union all select 700000 union all select 1) t")
+while sizes.next(): println(len(sizes.item().string("w")))
+"#,
+    ) else {
+        return;
+    };
+    assert_eq!(stderr(&out), "");
+    assert_eq!(
+        stdout(&out),
+        "1\n1\n-7 9007199254740993 18446744073709551615 18446744073709551615 19.90 12345678901234567890123456789012.123456\n\
+         column `huge` has 18446744073709551615, which does not fit in an `int`\n\
+         0.1 0.1 19.9 19.90 0.1 0.1\nÇá| olá ☃ 45000 true 515 2027\n\
+         2027-01-04 -100:20:30.50 2027-01-04 10:20:30.1234 2027-01-04 10:00:00\n\
+         true [0, 255, 1] {\"a\": [1, 2]} b x,y\n\
+         true true 0 false [97, 92, 98] |\n[1, 2]\n[1]\n9007199254740993 true\n\
+         3\n5000\n0\n700000\n1\n"
+    );
+}
+
+#[test]
+fn mysql_finds_the_places_of_values() {
+    let Some(out) = run_mysql(
+        "mysql_places",
+        r#"fn show(sql: string, values: list[any]):
+    try: println(bank.rows(sql, values).first().string("x"))
+    except error: println(error)
+show("select concat('?', \"?\", 'a\\'?', ?) as x from (select 1 as `?`) t -- ?", ["a"])
+show("select /* ? */ concat('it''s?', ?) as x # ?", ["b"])
+show("select ? as x", ["a\0b' or 1 = 1 -- "])
+show("select cast(? as signed) + ? as x", ["7", 1])
+show("select ? as x", [])
+show("", [])
+"#,
+    ) else {
+        return;
+    };
+    assert_eq!(stderr(&out), "");
+    assert_eq!(
+        stdout(&out),
+        "??a'?a\nit's?b\na\0b' or 1 = 1 -- \n8\n\
+         the statement has 1 `?`, but 0 values were given\nthere is no statement to run\n"
+    );
+}
+
+#[test]
+fn mysql_runs_transactions_and_structs() {
+    let Some(out) = run_mysql(
+        "mysql_transactions",
+        r#"struct Item:
+    id: int
+    name: string
+    price: decimal
+bank.run("drop table if exists items")
+bank.run("create table items (id int auto_increment primary key, name varchar(20) not null, price decimal(9,2))")
+other = db.open_from("AION_TEST_MYSQL")
+fn count(of: db.Connection): return of.rows("select count(*) as n from items").first().int("n")
+println(bank.run("insert into items (name, price) values (?, ?), ('lamp', 35.90)", ["pen", 1.20]), bank.rows("select last_insert_id() as n").first().int("n"))
+for item in bank.query[Item]("select id, name, price from items order by id"): println(item)
+bank.begin()
+println(bank.run("delete from items"), count(bank), count(other))
+bank.rollback()
+bank.begin()
+println(bank.run("update items set price = price * 2 where name = ?", ["pen"]))
+bank.commit()
+println(bank.query[Item]("select * from items order by id").first().price)
+fn leave():
+    left = db.open_from("AION_TEST_MYSQL")
+    left.begin()
+    left.run("delete from items")
+leave()
+# Rows that already are as asked count too, as in the other databases.
+println(count(bank), bank.run("update items set price = 1 where id = 99"), bank.run("update items set name = name"), bank.run("select * from items"))
+# Two results that are read at the same time, and changes in between.
+bank.run("set session cte_max_recursion_depth = 200000")
+series = "with recursive s(n) as (select 1 union all select n + 1 from s where n < ?) "
+total = 0
+for a in bank.rows(series + "select n from s", [300]):
+    for b in bank.rows(series + "select n from s where n <= ?", [3, a.int("n")]): total += b.int("n")
+    if a.int("n") % 100 == 0: bank.run("insert into items (name) values (?)", ["loop"])
+println(total, count(bank))
+first = bank.rows(series + "select n from s", [100000]).first().int("n")
+println(first, bank.run("delete from items where name = 'loop'"))
+kept = bank.rows(series + "select n, if(n = 4, (select 1 union select 2), n) as d from s", [5])
+println(kept.next(), kept.item().int("n"), count(bank))
+try:
+    while kept.next(): println(kept.item().int("n"))
+except error: println(error)
+# The same statement with other columns.
+again = "select * from items where id = 1"
+println(bank.rows(again).first().string("name"))
+bank.run("alter table items add extra int, drop price")
+println(bank.rows(again).columns(), bank.rows(again).first().is_null("extra"))
+other.run("alter table items add more int")
+println(bank.rows(again).first().is_null("more"))
+"#,
+    ) else {
+        return;
+    };
+    assert_eq!(stderr(&out), "");
+    assert_eq!(
+        stdout(&out),
+        "2 1\nItem(id: 1, name: \"pen\", price: 1.20)\n\
+         Item(id: 2, name: \"lamp\", price: 35.90)\n2 0 2\n1\n2.40\n2 0 2 0\n1792 5\n1 3\ntrue 1 2\n2\n3\n\
+         MySQL: Subquery returns more than 1 row\npen\n\
+         [\"id\", \"name\", \"extra\"] true\ntrue\n"
+    );
+}
+
+#[test]
+fn mysql_tells_what_is_wrong() {
+    let Some(out) = run_mysql(
+        "mysql_errors",
+        r#"bank.run("drop table if exists wrongs")
+bank.run("create table wrongs (id int primary key, name varchar(5) not null)")
+bank.run("insert into wrongs values (1, 'a')")
+fn attempt(sql: string, values: list[any] = []):
+    try: println(bank.run(sql, values))
+    except error: println(error)
+fn count(): return bank.rows("select count(*) as n from wrongs").first().int("n")
+attempt("insert into wrongs values (1, 'again')")
+attempt("insert into wrongs values (2, ?)", [db.none()])
+attempt("insert into wrongs values (2, 'too long')")
+attempt("select * from missing_table")
+attempt("select 1; drop table wrongs")
+attempt(" # nothing\n -- more\n ;")
+attempt("commit")
+attempt("/* a */ Begin")
+attempt("/*!50000 commit */")
+attempt("start  /* b */ transaction")
+attempt("rollback")
+attempt("set @a = 1, autocommit = 0")
+attempt("xa start 'a'")
+try: bank.commit()
+except error: println(error)
+bank.begin()
+try: bank.begin()
+except error: println(error)
+attempt("insert into wrongs values (3, 'c')")
+attempt("insert into wrongs values (1, 'b')")
+attempt("create table wrongs_too (id int)")
+attempt("truncate table wrongs")
+attempt("create temporary table for_now (id int)")
+bank.rollback()
+println(count())
+bank.begin()
+bank.run("savepoint here")
+bank.run("insert into wrongs values (3, 'c')")
+bank.run("rollback to here")
+bank.run("insert into wrongs values (4, 'd')")
+bank.commit()
+println(count())
+# These cannot be prepared by the server.
+bank.run("drop procedure if exists twice")
+bank.run("create procedure twice(in x int) begin select x * 2 as y; select 'left out' as z; insert into wrongs values (x, 'p'); end")
+twice = bank.rows("call twice(?)", [5])
+println(twice.next(), twice.item().int("y"), twice.next(), count())
+attempt("call twice(?)", [5])
+println(count())
+bank.close()
+attempt("select 1")
+"#,
+    ) else {
+        return;
+    };
+    assert_eq!(stderr(&out), "");
+    let ends =
+        |what: &str| format!("MySQL ends a transaction at `{what}`, so it cannot be part of one\n");
+    assert_eq!(
+        stdout(&out),
+        [
+            "MySQL: Duplicate entry '1' for key 'wrongs.PRIMARY'\n\
+             MySQL: Column 'name' cannot be null\n\
+             MySQL: Data too long for column 'name' at row 1\n\
+             MySQL: Table 'shop.missing_table' doesn't exist\n\
+             MySQL: You have an error in your SQL syntax; check the manual that corresponds to your \
+             MySQL server version for the right syntax to use near 'drop table wrongs' at line 1\n\
+             there is no statement to run\n\
+             to end a transaction, use `commit()`\n\
+             for a transaction, use `begin()`\n\
+             to end a transaction, use `commit()`\n\
+             for a transaction, use `begin()`\n\
+             to end a transaction, use `rollback()`\n\
+             for a transaction, use `begin()`\n\
+             for a transaction, use `begin()`\n\
+             MySQL: there is no transaction to end\n\
+             MySQL: there is a transaction already\n1\n\
+             MySQL: Duplicate entry '1' for key 'wrongs.PRIMARY'\n",
+            &ends("create"),
+            &ends("truncate"),
+            "0\n1\n2\ntrue 10 false 3\n\
+             MySQL: Duplicate entry '5' for key 'wrongs.PRIMARY'\n3\nthe connection is closed\n",
+        ]
+        .concat()
+    );
+}
+
+/// The server undoes the whole transaction then. What comes after must not be kept without it.
+#[test]
+fn mysql_keeps_nothing_after_a_deadlock() {
+    let Some(out) = run_mysql(
+        "mysql_deadlock",
+        r#"bank.run("drop table if exists locks")
+bank.run("create table locks (id int primary key, n int)")
+bank.run("insert into locks values (1, 0), (2, 0), (3, 0)")
+fn other():
+    mine = db.open_from("AION_TEST_MYSQL")
+    mine.begin()
+    # The server gives up the transaction that changed less.
+    mine.run("update locks set n = 5 where id in (2, 3)")
+    time.sleep(0.5)
+    mine.run("update locks set n = 6 where id = 1")
+    mine.commit()
+bank.begin()
+bank.run("update locks set n = 1 where id = 1")
+task = async other()
+time.sleep(0.2)
+try: bank.run("update locks set n = 1 where id = 2")
+except error: println(error)
+try: bank.run("insert into locks values (9, 9)")
+except error: println(error)
+try: bank.commit()
+except error: println(error)
+await task
+println([r.int("n") for r in bank.rows("select n from locks order by id")])
+bank.begin()
+bank.run("insert into locks values (4, 4)")
+bank.commit()
+println(bank.rows("select count(*) as n from locks").first().int("n"))
+"#,
+    ) else {
+        return;
+    };
+    assert_eq!(stderr(&out), "");
+    let lost = "MySQL: the server has undone this transaction; use `rollback()` and start again\n";
+    assert_eq!(
+        stdout(&out),
+        [
+            "MySQL: Deadlock found when trying to get lock; try restarting transaction\n",
+            lost,
+            "MySQL: nothing was kept, as the server has undone the transaction\n[6, 5, 5]\n4\n",
+        ]
+        .concat()
+    );
+}
+
+#[test]
+fn mysql_can_be_only_read() {
+    let Some(out) = run_mysql(
+        "mysql_read_only",
+        r#"bank.run("drop table if exists looked_at")
+bank.run("create table looked_at (x int)")
+bank.run("insert into looked_at values (5)")
+bank.run("drop procedure if exists sneak")
+bank.run("create procedure sneak() begin commit; insert into looked_at values (2); end")
+reader = db.open_from("AION_TEST_MYSQL", read_only: true)
+println(reader.rows("select x from looked_at").first().int("x"))
+fn attempt(sql: string):
+    try: println("done", reader.run(sql))
+    except error: println(error)
+changes = ["delete from looked_at", "create table looked_too (x int)", "call sneak()", "set session transaction read write", "/*! drop */ table looked_at"]
+for sql in changes: attempt(sql)
+attempt("with a as (select 1 as x) delete from looked_at where x in (select x from a)")
+attempt("(select 1)")
+attempt("explain select * from looked_at")
+attempt("show tables")
+reader.begin()
+attempt("delete from looked_at")
+attempt("with a as (select 1 as x) delete from looked_at where x in (select x from a)")
+println(reader.rows("select x from looked_at").first().int("x"))
+reader.rollback()
+total = 0
+for a in reader.rows("select 1 as n union all select 2 union all select 3"):
+    for b in reader.rows("select x from looked_at"): total += a.int("n") * b.int("x")
+println(total, bank.rows("select count(*) as n from looked_at").first().int("n"))
+"#,
+    ) else {
+        return;
+    };
+    assert_eq!(stderr(&out), "");
+    let only = |what: &str| format!("the connection can only read, and `{what}` does more\n");
+    let refused = "MySQL: Cannot execute statement in a READ ONLY transaction.\n";
+    assert_eq!(
+        stdout(&out),
+        [
+            "5\n",
+            &only("delete"),
+            &only("create"),
+            &only("call"),
+            &only("set"),
+            &only("drop"),
+            refused,
+            "done 0\ndone 0\ndone 0\n",
+            &only("delete"),
+            refused,
+            "5\n30 1\n",
+        ]
+        .concat()
+    );
+}
+
+#[test]
+fn addresses_of_mysql_are_checked() {
+    let text = r#"levelDefine: high
+import std.db
+for address in ["mysql://host", "mysql://host:0/shop", "mysql://ana:secret@host/shop?color=red", "mysql://ana:secret@host/shop?ssl-mode=maybe", "mysql://ana:secret@127.0.0.1:1/shop"]:
+    try: db.open(address)
+    except error: println(error)
+"#;
+    let dir = workdir("mysql_addresses");
+    fs::write(dir.join("t.aion"), text).unwrap();
+    let run = |library: Option<&str>| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_aion"));
+        command.current_dir(&dir).args(["run", "t.aion"]);
+        if let Some(library) = library {
+            command.env("AION_MYSQL_LIBRARY", library);
+        }
+        command.output().unwrap()
+    };
+    let out = run(Some("nowhere/libmysqlclient.so"));
+    let text = stdout(&out);
+    let start = "write the address as in `mysql://user:password@host/database`\n`0` is not a port\n\
+                 there is no support for `color` in an address of MySQL\n\
+                 `ssl-mode` is `disabled`, `preferred`, `required`, `verify_ca` or `verify_identity`\n\
+                 cannot load the client library of MySQL from \"nowhere/libmysqlclient.so\", \
+                 which `AION_MYSQL_LIBRARY` names";
+    assert!(text.starts_with(start), "{text}{}", stderr(&out));
+    let Some(address) = server("AION_TEST_MYSQL") else {
+        return;
+    };
+    let out = stdout(&run(None));
+    let last = out.lines().last().unwrap();
+    assert!(
+        last.starts_with("cannot open \"shop\": Can't connect to"),
+        "{last}"
+    );
+    assert!(!last.contains("secret"), "{last}");
+    // The server signs its certificate itself, so nobody else says that it is the right one.
+    let text = format!(
+        r#"levelDefine: high
+import std.db
+fn attempt(address: string):
+    try: println(db.open(address).rows("select variable_value <> '' as is_on from performance_schema.session_status where variable_name = 'Ssl_cipher'").first().bool("is_on"))
+    except error: println(error)
+attempt("{address}")
+attempt("{address}?ssl-mode=required")
+attempt("{address}?ssl-mode=verify_identity&ssl-ca=nowhere.pem")
+attempt("{}")
+"#,
+        address.replace("secret", "wrong")
+    );
+    fs::write(dir.join("t.aion"), text).unwrap();
+    let out = stdout(&run(None));
+    let lines: Vec<&str> = out.lines().collect();
+    assert_eq!(lines.len(), 4, "{out}");
+    assert_eq!(lines[..2], ["true", "true"], "{out}");
+    assert!(lines[2].starts_with("cannot open \"shop\": "), "{out}");
+    assert!(
+        lines[3].starts_with("cannot open \"shop\": Access denied for user 'aion'"),
+        "{out}"
+    );
 }

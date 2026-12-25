@@ -1,6 +1,6 @@
 # std.db at the low level
 
-Reads and changes databases. Import it with `import std.db`. It has the same functions at the [high](std-db-high.md) and [medium](std-db-medium.md) levels. It opens [SQLite](https://sqlite.org), which keeps a database in one file, and servers of [Firebird](https://firebirdsql.org) 3 to 5 and [PostgreSQL](https://www.postgresql.org). MySQL comes next, with the same functions.
+Reads and changes databases. Import it with `import std.db`. It has the same functions at the [high](std-db-high.md) and [medium](std-db-medium.md) levels. It opens [SQLite](https://sqlite.org), which keeps a database in one file, and servers of [Firebird](https://firebirdsql.org) 3 to 5, [PostgreSQL](https://www.postgresql.org) and [MySQL](https://www.mysql.com).
 
 | Function | Gives | |
 | --- | --- | --- |
@@ -50,6 +50,7 @@ An address starts with the kind of database:
 - `sqlite::memory:` is a database that only this connection has, and that ends with it.
 - `firebird://ana:secret@host/shop` is a database of a [Firebird](#firebird) server.
 - `postgres://ana:secret@host/shop` is a database of a [PostgreSQL](#postgresql) server.
+- `mysql://ana:secret@host/shop` is a database of a [MySQL](#mysql) server.
 
 `db.open(address, read_only: true)` opens it only for reading. The database itself then refuses every change, whatever a statement says, and SQLite does not create a file that is not there.
 
@@ -245,6 +246,37 @@ The program needs `libpq`, the client library: `libpq5` on Debian and Ubuntu, `p
 - A statement waits up to 5 seconds for what another transaction locked, and then fails.
 
 This was tested with versions 14 and 18.
+
+## MySQL
+
+An address has the user, the password, the server and the name of the database:
+
+- `mysql://ana:secret@host/shop` uses the usual port, and `host:3307` another one. The connection is always over the network, also with `localhost`.
+- `mysql://ana:secret@host/shop?ssl-mode=verify_identity&ssl-ca=/etc/shop/ca.pem` also checks that the connection is encrypted and that the server is the right one, whose certificate the file vouches for. `ssl-mode` can also be `verify_ca`, `required`, `preferred` or `disabled`. Without it, the connection is encrypted if the server can, but nothing is checked. No other option can be in an address.
+
+As with the other servers, letters with a meaning are written with `%`, and an error never shows the password.
+
+The program needs the client library of MySQL 8 or newer, or that of MariaDB, which works like it: `libmysqlclient21` or `libmysqlclient24` on Ubuntu, `libmariadb3` on Debian, `mariadb-libs` on Arch Linux, `brew install mysql-client` on macOS, and `libmysql.dll` on Windows, which comes with MySQL. If it is elsewhere, put its path in the variable `AION_MYSQL_LIBRARY`.
+
+| In MySQL | Read with |
+| --- | --- |
+| `TINYINT` to `BIGINT`, `YEAR`, `BIT` | `int`, `float` or `decimal`. Of `BIGINT UNSIGNED`, only `decimal` has every number |
+| `BOOLEAN`, which is a `TINYINT` | `bool` or `int` |
+| `DECIMAL` | `decimal`, with every digit, up to 38 |
+| `FLOAT`, `DOUBLE` | `float` |
+| `BINARY`, `VARBINARY`, `BLOB` | `bytes` |
+| `DATE`, `TIME`, `DATETIME`, `TIMESTAMP` | `string`, as in `2027-01-31 10:20:30` |
+| `CHAR`, `VARCHAR`, `TEXT`, `JSON`, `ENUM`, `SET` | `string` |
+
+- MySQL has no `returning`. After an `insert`, `select last_insert_id() as id` gives the number that `auto_increment` made.
+- **MySQL ends a transaction by itself** at `create`, `alter`, `drop`, `truncate` and others that change more than rows. Between `begin` and `commit` these are an error, so that `rollback` always undoes everything. A procedure that does it is not noticed.
+- If two transactions wait for each other, the server undoes one of them whole. Its statement fails, and so does everything after it until `rollback`.
+- A value that does not fit in its column is an error, also if the server is set up to cut it.
+- `call` runs a procedure to its end at once. Its first rows are for the program, and those of its other queries are left out.
+- A connection that can only read takes only statements that begin with `select`, `with`, `show` and the like, and the server refuses those that change something anyway.
+- Rows come one by one, as from PostgreSQL. A statement waits up to 5 seconds for what another transaction locked, and then fails.
+
+This was tested with versions 8.4 and 9. Servers of MariaDB are not tested.
 
 ## Good to know
 
