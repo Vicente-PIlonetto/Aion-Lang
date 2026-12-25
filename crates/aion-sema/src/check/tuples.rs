@@ -27,6 +27,13 @@ impl<'a> Checker<'a> {
         if let Some(id) = self.tuples.get(&types) {
             return Type::Struct(*id);
         }
+        let id = self.nameless_struct(types.clone());
+        self.tuples.insert(types, id);
+        Type::Struct(id)
+    }
+
+    /// Makes a new struct that the program cannot name, with fields of these types.
+    pub(super) fn nameless_struct(&mut self, types: Vec<Type>) -> StructId {
         let id = StructId(self.structs.len());
         let fields = types.iter().map(|ty| Field {
             access: ast::Access::Public,
@@ -54,11 +61,10 @@ impl<'a> Checker<'a> {
             arguments: types.clone(),
             weight: weights.fold(1, usize::saturating_add),
         });
-        self.tuples.insert(types, id);
         if self.has_fields {
             self.finish_structs();
         }
-        Type::Struct(id)
+        id
     }
 
     pub(super) fn is_tuple(&self, ty: Type) -> bool {

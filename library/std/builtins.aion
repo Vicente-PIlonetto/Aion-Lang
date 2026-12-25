@@ -33,6 +33,16 @@ public const fn list[T] sorted[T](items: list[T]) {
     return copy
 }
 
+// `items.sort(by: key)`. Those with the same key stay in their order, as the places come next.
+public fn list[T] sorted_by[T, K](items: list[T], key: fn K(T)) {
+    var order: list[(K, int)] = []
+    for i, item in items { order.append((key(item), i)) }
+    order.sort()
+    var result: list[T] = []
+    for (_, i) in order { result.append(items[i]) }
+    return result
+}
+
 public const fn list[T] reversed[T](items: list[T]) {
     var result: list[T] = []
     let last = len(items) - 1

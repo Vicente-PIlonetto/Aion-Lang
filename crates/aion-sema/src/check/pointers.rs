@@ -52,6 +52,7 @@ impl Checker<'_> {
             | Type::Error
             | Type::Any
             | Type::Interface(_)
+            | Type::Closure(_)
             | Type::Class(_)
             | Type::Optional(_)
             | Type::Sync(_)

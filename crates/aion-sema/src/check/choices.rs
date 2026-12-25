@@ -4,6 +4,7 @@
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
 
+use super::closures::BY;
 use super::{BUILTINS, Checker, ENUMERATE, LocalKind, Rounds, STRINGS, ZIP};
 use crate::hir::{self, CompareOp, ExprKind, LocalId, Step, Stmt, Type};
 use aion_ast::{self as ast, BinaryOp};
@@ -51,7 +52,7 @@ fn set(local: LocalId, value: hir::Expr) -> Stmt {
 
 impl<'a> Checker<'a> {
     /// Keeps a value for later uses.
-    fn keep(&mut self, value: hir::Expr) -> (Stmt, hir::Expr) {
+    pub(super) fn keep(&mut self, value: hir::Expr) -> (Stmt, hir::Expr) {
         let (ty, span) = (value.ty, value.span);
         let local = self.hidden(ty);
         let read = hir::Expr {
@@ -471,6 +472,20 @@ impl<'a> Checker<'a> {
         wanted: Option<Type>,
     ) -> Option<(ExprKind, Type)> {
         let name = callee.text.as_str();
+        if let ("sorted", [items, by]) = (name, args) {
+            if by.name.as_ref().is_some_and(|name| name.text == BY) {
+                let items = self.expr(&items.value, None)?;
+                let Some(element) = self.elements_of(items.ty) else {
+                    let shown = self.show(items.ty);
+                    let message = format!("`{name}` takes a list, found `{shown}`");
+                    self.error(items.span, message);
+                    return None;
+                };
+                let key = self.sort_key(&by.value, element)?;
+                let call = self.library_call("sorted_by", vec![items, key], span)?;
+                return Some((call.kind, call.ty));
+            }
+        }
         if let Some(named) = args.iter().find_map(|arg| arg.name.as_ref()) {
             self.error(
                 named.span,

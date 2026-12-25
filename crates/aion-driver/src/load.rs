@@ -472,9 +472,17 @@ impl Loader<'_> {
     }
 }
 
-/// Whether a file is at the high level and has something like `max(a, b)` or `items[::2]`.
+/// Whether a file has something like `items.sort(by: name)`, or is at the high level and has
+/// something like `max(a, b)` or `items[::2]`.
 fn calls_builtins(text: &str) -> bool {
     let lexed = aion_lexer::lex(text);
+    let sorts_by = |tokens: &[aion_lexer::Token]| {
+        let named = |at: usize, wanted| matches!(&tokens[at].kind, TokenKind::Ident(name) if name == wanted);
+        named(0, "sort") && tokens[1].kind == TokenKind::LParen && named(2, "by")
+    };
+    if lexed.tokens.windows(3).any(sorts_by) {
+        return true;
+    }
     let mut colons = 0;
     lexed.level == Level::High
         && lexed.tokens.windows(2).any(|tokens| {

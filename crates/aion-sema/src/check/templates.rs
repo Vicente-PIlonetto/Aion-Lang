@@ -359,7 +359,7 @@ impl<'a> Checker<'a> {
             Type::Array(id) => self.arrays[id.0].0,
             Type::View(id) => self.views[id.0],
             Type::Sync(id) => self.syncs[id.0].1,
-            Type::Function(id) => {
+            Type::Function(id) | Type::Closure(id) => {
                 let (params, result) = &self.callables[id.0];
                 let types = params.iter().chain([result]);
                 return types.fold(1, |sum, ty| sum.saturating_add(self.weight(*ty)));
@@ -550,13 +550,40 @@ impl<'a> Checker<'a> {
         let mut values: Vec<Option<hir::Expr>> = args.iter().map(|_| None).collect();
         // A literal takes the type that the other values decide.
         let is_high = self.is_high();
-        let is_late: Vec<_> = args.iter().map(|arg| adapts(arg, is_high)).collect();
-        for late in [false, true] {
+        // Functions come last, as the other values tell the types of their parameters.
+        let round_of = |arg: &&ast::Expr| match &arg.kind {
+            ast::ExprKind::Function(_) => 2,
+            ast::ExprKind::Name(name) if !self.scope.contains_key(name.as_str()) => 2,
+            _ => usize::from(adapts(arg, is_high)),
+        };
+        let rounds: Vec<_> = args.iter().map(round_of).collect();
+        for round in 0..3 {
             for (index, arg) in args.iter().enumerate() {
-                if is_late[index] != late {
+                if rounds[index] != round {
                     continue;
                 }
                 let param = params.get(index).and_then(Option::as_ref);
+                // The parameters of a function can be known before what it gives.
+                if let Some(param) = param.filter(|param| {
+                    param.written.shape == ast::Shape::Function
+                        && self.modules[module].program.level != ast::Level::Low
+                }) {
+                    let mut wanted = Vec::new();
+                    for written in &param.written.params {
+                        let path = param.path.clone();
+                        let known = found.iter().zip(&hints).map(|(ty, hint)| ty.or(*hint));
+                        let part = Param { written, path };
+                        wanted.push(self.type_of_param(module, types, known.collect(), &part));
+                    }
+                    if let Some(value) = self.function_argument(arg, &wanted) {
+                        if let Some(value) = &value {
+                            let written = param.written;
+                            self.learn(types, &param.path, written, value.ty, &mut found);
+                        }
+                        values[index] = value;
+                        continue;
+                    }
+                }
                 let wanted = param.and_then(|param| {
                     let known = found.iter().zip(&hints).map(|(ty, hint)| ty.or(*hint));
                     self.type_of_param(module, types, known.collect(), param)
@@ -669,7 +696,7 @@ impl<'a> Checker<'a> {
                 (element.collect(), vec![self.arrays[id.0].0])
             }
             (ast::Shape::View, Type::View(id)) => (element.collect(), vec![self.views[id.0]]),
-            (ast::Shape::Function, Type::Function(id)) => {
+            (ast::Shape::Function, Type::Function(id) | Type::Closure(id)) => {
                 let (params, result) = &self.callables[id.0];
                 if params.len() != written.params.len() {
                     return;

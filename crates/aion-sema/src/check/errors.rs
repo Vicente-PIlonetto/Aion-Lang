@@ -2,10 +2,10 @@
 //! fail.
 
 use super::items::Item;
-use super::{Branches, Checker, LocalKind, MARKER};
+use super::{BUILTINS, Branches, Checker, LocalKind, MARKER};
 use std::collections::HashSet;
 
-use crate::hir::{Expr, ExprKind, Function, ListId, LocalId, Step, Stmt, SyncOp, Type};
+use crate::hir::{Expr, ExprKind, Function, FunctionId, ListId, LocalId, Step, Stmt, SyncOp, Type};
 use aion_ast as ast;
 use aion_diagnostics::{Diagnostic, Span};
 
@@ -278,7 +278,14 @@ impl<'a> Checker<'a> {
         let failures: Vec<Failures> = functions.iter().map(Failures::of).collect();
         let is_high: Vec<bool> = functions
             .iter()
-            .map(|function| self.modules[function.module].program.level == ast::Level::High)
+            .enumerate()
+            .map(|(index, function)| {
+                let module = &self.modules[function.module];
+                // What sorts can fail if what it is given can.
+                module.program.level == ast::Level::High
+                    || module.name == BUILTINS
+                    || self.closures.is_made_for(FunctionId(index))
+            })
             .collect();
         let mut callers = vec![Vec::new(); functions.len()];
         let mut found = Vec::new();
@@ -315,8 +322,14 @@ impl<'a> Checker<'a> {
             for (callee, span, is_partial) in &failures.calls {
                 if functions[*callee].throws {
                     let name = &functions[*callee].name;
-                    let message = if *is_partial {
+                    let is_unnamed = self.closures.is_made_for(FunctionId(*callee));
+                    let message = if *is_partial && is_unnamed {
+                        "this function can fail with other errors than those handled here"
+                            .to_string()
+                    } else if *is_partial {
                         format!("`{name}` can fail with other errors than those handled here")
+                    } else if is_unnamed {
+                        "a function given here can fail, but nothing handles its error".to_string()
                     } else {
                         format!("`{name}` can fail, but nothing handles its error")
                     };

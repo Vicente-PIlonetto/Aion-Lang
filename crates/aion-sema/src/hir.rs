@@ -41,6 +41,9 @@ pub enum Type {
     Any,
     /// A value of any type that has an interface, kept as in `Any`.
     Interface(InterfaceId),
+    /// A function with copies of the variables it uses, kept as in `Any`. `Function` only is the
+    /// address of one, as C has.
+    Closure(CallableId),
     /// A `Task`, `Shared` or `Channel`, which threads share.
     Sync(SyncId),
     Void,
@@ -80,7 +83,7 @@ pub struct InterfaceId(pub usize);
 impl Type {
     /// Whether its values are kept together with a type of their own.
     pub fn is_boxed(self) -> bool {
-        matches!(self, Type::Any | Type::Interface(_))
+        matches!(self, Type::Any | Type::Interface(_) | Type::Closure(_))
     }
 
     /// The type of integers when nothing else decides: 64 bits, signed.

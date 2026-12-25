@@ -340,6 +340,72 @@ fn main() {
 
 Strings follow the codes of their characters: capital letters come before small ones, and letters with accents after both.
 
+To sort by something else, such as a field, give a [function](functions.md) that takes an element and gives a number, a string or a tuple of them. Elements with the same one stay in their order:
+
+<!-- high -->
+
+```aion
+struct Person:
+    name: string
+    age: int
+
+people = [Person(name: "Ana", age: 30), Person(name: "Bia", age: 25)]
+people.sort(by: fn(person): person.age)
+for person in people:
+    println(person.name)
+println(sorted(["ccc", "a", "bb"], by: fn(text): len(text)))
+```
+
+```output
+Bia
+Ana
+["a", "bb", "ccc"]
+```
+
+<!-- medium -->
+
+```aion
+levelDefine: medium
+
+import std.string
+
+struct Person { name: string; age: int }
+
+fn main() {
+    var people = [Person(name: "Ana", age: 30), Person(name: "Bia", age: 25)]
+    people.sort(by: fn(person) { return person.age })
+    for person in people { println(person.name) }
+}
+```
+
+```output
+Bia
+Ana
+```
+
+<!-- low -->
+
+```aion
+levelDefine: low
+
+import std.string
+
+struct Person { name: string; age: i32 }
+
+fn main() {
+    var people: list[Person] = [Person(name: "Ana", age: 30), Person(name: "Bia", age: 25)]
+    people.sort(by: fn(person) { return person.age })
+    for person in people { println(person.name) }
+}
+```
+
+```output
+Bia
+Ana
+```
+
+<!-- all -->
+
 ## Join
 
 `+` makes a new list out of two of the same type, and `+=` adds all the elements of one to a variable:
@@ -898,7 +964,3 @@ fn main() {
 <!-- all -->
 
 A [map](maps.md) can be made in the same way: `{n: n * n for n in numbers}`.
-
-## Not there yet
-
-Lists of structs, enums or objects cannot be sorted. Lists of [tuples](tuples.md) can.

@@ -378,6 +378,7 @@ impl Parser<'_> {
                     kind: inner.kind,
                 });
             }
+            TokenKind::Fn => return self.closure(),
             TokenKind::Match => return self.match_value(),
             TokenKind::LBracket => return self.list(),
             TokenKind::LBrace => return self.map(),
@@ -387,6 +388,103 @@ impl Parser<'_> {
         Ok(Expr {
             kind,
             span: token.span,
+        })
+    }
+
+    /// Parses `fn(x): x + 1`, or `fn(x) { return x + 1 }` where blocks have braces.
+    fn closure(&mut self) -> Parse<Expr> {
+        let start = self.bump().span;
+        self.expect(&TokenKind::LParen)?;
+        let params = self.list_after(Vec::new(), Self::closure_param)?;
+        let first = self.pos;
+        let parens = self.parens;
+        let body = if self.is_high() {
+            self.expect(&TokenKind::Colon)?;
+            let starts_block = self.at(&TokenKind::Indent) || self.at(&TokenKind::Return);
+            if starts_block || self.peek().newline_before && parens == 0 {
+                let message = "a function without a name has only an expression";
+                return Err(Diagnostic::error(start, message)
+                    .with_help("give it a name to write more, and pass that name"));
+            }
+            let value = self.whole_expr()?;
+            Block {
+                close: value.span,
+                statements: vec![Stmt::Return {
+                    span: value.span,
+                    value: Some(value),
+                }],
+            }
+        } else {
+            // Line breaks end statements again.
+            self.parens = 0;
+            let operators = std::mem::take(&mut self.operators);
+            let nesting = self.nesting;
+            let body = self.block();
+            self.operators = operators;
+            self.nesting = nesting;
+            self.parens = parens;
+            body?
+        };
+        let mut names: Vec<Name> = Vec::new();
+        for at in first..self.pos {
+            // After a dot it is a field or method.
+            if let (TokenKind::Ident(name), false) = (
+                &self.tokens[at].kind,
+                self.tokens[at - 1].kind == TokenKind::Dot,
+            ) {
+                let is_param = params.iter().any(|param| param.name.text == *name);
+                if !is_param && !names.iter().any(|known| known.text == *name) {
+                    names.push(Name {
+                        text: name.clone(),
+                        span: self.tokens[at].span,
+                    });
+                }
+            }
+        }
+        let span = start.to(self.tokens[self.pos - 1].span);
+        self.closures.push(Closure {
+            names,
+            function: Function {
+                is_public: false,
+                access: Access::File,
+                is_abstract: false,
+                is_const: false,
+                is_unsafe: false,
+                owner: None,
+                name: Name {
+                    text: String::new(),
+                    span: start,
+                },
+                types: Vec::new(),
+                bounds: Vec::new(),
+                params,
+                result: None,
+                throws: false,
+                body,
+                is_native: false,
+                linkage: Linkage::Aion,
+                section: None,
+                is_script: false,
+            },
+        });
+        Ok(Expr {
+            kind: ExprKind::Function(self.closures.len() - 1),
+            span,
+        })
+    }
+
+    /// Its type can be left out at any level, as the place of the function tells it.
+    fn closure_param(&mut self) -> Parse<Param> {
+        let name = self.name("a parameter name")?;
+        let ty = if self.eat(&TokenKind::Colon) {
+            Some(self.type_ref()?)
+        } else {
+            None
+        };
+        Ok(Param {
+            name,
+            ty,
+            default: None,
         })
     }
 

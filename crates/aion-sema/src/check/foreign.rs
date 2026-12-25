@@ -14,17 +14,20 @@ const RUNTIME: &str = "aion_rt_";
 const ON_PANIC: &str = "aion_panic";
 
 impl<'a> Checker<'a> {
-    fn callable_of(&mut self, params: Vec<Type>, result: Type) -> Type {
+    pub(super) fn callable_of(&mut self, params: Vec<Type>, result: Type) -> CallableId {
         let wanted = (params, result);
         let known = self.callables.iter().position(|known| *known == wanted);
-        Type::Function(CallableId(known.unwrap_or_else(|| {
+        CallableId(known.unwrap_or_else(|| {
             self.callables.push(wanted);
             self.callables.len() - 1
-        })))
+        }))
     }
 
     /// Resolves `fn T(A, B)`.
     pub(super) fn function_type(&mut self, ty: &ast::TypeRef) -> Option<Type> {
+        if !self.is_low() {
+            return self.closure_type(ty);
+        }
         let mut params = Vec::new();
         for param in &ty.params {
             let found = self.value_type(param);
@@ -41,7 +44,7 @@ impl<'a> Checker<'a> {
             }
         };
         let params = params.into_iter().collect::<Option<Vec<_>>>()?;
-        Some(self.callable_of(params, result))
+        Some(Type::Function(self.callable_of(params, result)))
     }
 
     /// Whether C has the same type. Reports it if not.
@@ -217,7 +220,7 @@ impl<'a> Checker<'a> {
                 let signature = self.signatures[id.0].clone();
                 let params = signature.params.into_iter().collect::<Option<Vec<_>>>()?;
                 let ty = self.callable_of(params, signature.result?);
-                return Some((hir::ExprKind::FunctionAddress(id), ty));
+                return Some((hir::ExprKind::FunctionAddress(id), Type::Function(ty)));
             }
         };
         let message = format!("`{}` has no address that C can call", function.name.text);
@@ -233,7 +236,7 @@ impl<'a> Checker<'a> {
         if matches!(binding.kind, LocalKind::Global { .. }) {
             ty = self.innermost_pointee(ty);
         }
-        if !matches!(ty, Type::Function(_)) {
+        if !matches!(ty, Type::Function(_) | Type::Closure(_)) {
             return None;
         }
         self.expr(
@@ -254,7 +257,7 @@ impl<'a> Checker<'a> {
         let errors = self.diagnostics.len();
         let span = base.span.to(name.span);
         let field = self.field(base, name, span, None);
-        if let Some((kind, ty @ Type::Function(_))) = field {
+        if let Some((kind, ty @ (Type::Function(_) | Type::Closure(_)))) = field {
             return Some(hir::Expr { kind, ty, span });
         }
         self.diagnostics.truncate(errors);
@@ -267,6 +270,9 @@ impl<'a> Checker<'a> {
         args: &[ast::Arg],
         span: Span,
     ) -> Option<(hir::ExprKind, Type)> {
+        if let Type::Closure(id) = function.ty {
+            return self.call_closure(id, function, args, span);
+        }
         let Type::Function(id) = function.ty else {
             unreachable!("the caller checks it");
         };

@@ -545,6 +545,11 @@ impl<'a> Checker<'a> {
             Type::List(id) => self.stays(self.lists[id.0], seen),
             Type::Array(id) => self.stays(self.arrays[id.0].0, seen),
             Type::Map(id) => self.stays(self.maps[id.0].1, seen),
+            Type::Closure(id) => {
+                let kept = self.closures.structs(id);
+                kept.into_iter()
+                    .find_map(|own| self.stays(Type::Struct(own), seen))
+            }
             // What is in a handle was checked where it was made.
             _ => None,
         }

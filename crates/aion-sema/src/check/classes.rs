@@ -758,7 +758,7 @@ impl<'a> Checker<'a> {
             while let Some(ty) = types.pop() {
                 let found = match ty {
                     // These can hold an object of any class.
-                    Type::Any | Type::Interface(_) | Type::Error => return true,
+                    Type::Any | Type::Interface(_) | Type::Closure(_) | Type::Error => return true,
                     Type::Class(found) | Type::Optional(found) => self.descendants(found),
                     Type::Struct(found) => vec![found],
                     Type::List(list) => {

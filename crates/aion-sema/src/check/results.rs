@@ -9,6 +9,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 use super::Checker;
 use super::generics::GenericId;
+use super::interfaces::never;
 use crate::hir::{self, FunctionId, Type};
 use aion_ast as ast;
 use aion_diagnostics::{Diagnostic, Span};
@@ -56,6 +57,8 @@ impl Checker<'_> {
         }
         let mut has_errors = vec![false; self.generics.len()];
         let mut result = Vec::new();
+        self.closures.forget_uses();
+        let mut in_closures = HashSet::new();
         // `infer_results` has found all versions, so none is added here.
         for index in 0..self.bodies.len() {
             let id = FunctionId(index);
@@ -64,6 +67,18 @@ impl Checker<'_> {
             result.push(self.check_work(Work::Function(id)));
             self.reports_cycles = false;
             let mut found = std::mem::take(&mut self.diagnostics);
+            if self.closures.body(id).is_some() {
+                if !self.closures.is_used(id) {
+                    // It was made while less was known.
+                    let made: Option<&mut hir::Function> = result.last_mut();
+                    made.expect("it was just added").body = never();
+                    continue;
+                }
+                // Each version of the function around it has one.
+                found.retain(|error| {
+                    in_closures.insert((body.module, error.span.start, error.message.clone()))
+                });
+            }
             if let Some((generic, _)) = body.version {
                 // One version is enough to show what is wrong.
                 if has_errors[generic.0] {
@@ -103,7 +118,8 @@ impl Checker<'_> {
     /// pending.
     fn infer_results(&mut self) {
         // Any body can need a new version of a function.
-        let has_versions = !self.generics.is_empty();
+        let has_closures = self.modules.iter().any(|m| !m.program.closures.is_empty());
+        let has_versions = !self.generics.is_empty() || has_closures;
         // By function: those that need its result type.
         let mut waiting: HashMap<FunctionId, BTreeSet<Work>> = HashMap::new();
         // Those that use a variable outside functions whose type is not known yet.
@@ -179,7 +195,11 @@ impl Checker<'_> {
                 // They may need versions of the methods they call.
                 self.try_dispatchers();
                 self.find_drops();
-                if added == self.bodies.len() {
+                if has_closures && added == self.bodies.len() {
+                    // More is known now, which can change what a function without a name uses.
+                    stack.extend(self.changed_by_closures());
+                }
+                if added == self.bodies.len() && stack.is_empty() {
                     return;
                 }
             }
@@ -194,9 +214,25 @@ impl Checker<'_> {
         }
     }
 
+    /// Checks all functions again. Returns those whose result is known only since then.
+    fn changed_by_closures(&mut self) -> Vec<Work> {
+        let mut changed = Vec::new();
+        for index in 0..self.bodies.len() {
+            let was_pending = self.signatures[index].is_pending;
+            let work = Work::Function(FunctionId(index));
+            self.try_work(work);
+            if was_pending && !self.signatures[index].is_pending {
+                changed.push(work);
+            }
+        }
+        changed
+    }
+
     /// Whether the compiler makes this function up, to find out which method to call.
     fn is_made(&self, id: FunctionId) -> bool {
-        self.dispatchers.contains_key(&id) || self.choosers.contains_key(&id)
+        self.dispatchers.contains_key(&id)
+            || self.choosers.contains_key(&id)
+            || self.closures.calls(id).is_some()
     }
 
     fn try_dispatchers(&mut self) {
@@ -236,7 +272,10 @@ impl Checker<'_> {
         let types = signature.arguments.iter().copied().map(Some);
         let types = types.chain(std::iter::repeat(None));
         let names = body.function.types.iter().map(|name| name.text.as_str());
-        self.type_arguments = names.zip(types).collect();
+        self.type_arguments = match id.and_then(|id| self.closures.body(id)) {
+            Some(closure) => closure.type_arguments.clone(),
+            None => names.zip(types).collect(),
+        };
         self.shares_fields = body.shares_fields;
         let hidden = self.empty_lists.hidden.len();
         let function = self.function(body, id, &signature);
@@ -252,7 +291,7 @@ impl Checker<'_> {
     }
 
     /// Whether the result type of the current function is left out and not found.
-    fn is_pending(&self) -> bool {
+    pub(super) fn is_pending(&self) -> bool {
         self.current
             .is_some_and(|id| self.signatures[id.0].is_pending)
     }
@@ -321,7 +360,7 @@ impl Checker<'_> {
         }
     }
 
-    fn set_result(&mut self, ty: Type) {
+    pub(super) fn set_result(&mut self, ty: Type) {
         let ty = match ty {
             Type::Class(id) if self.returns_null => Type::Optional(id),
             _ => ty,

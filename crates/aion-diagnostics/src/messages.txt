@@ -2467,3 +2467,72 @@ public
 this package is not downloaded yet; run `aion fetch`
   pt este pacote ainda não foi baixado; rode `aion fetch`
   es este paquete todavía no se ha descargado; ejecuta `aion fetch`
+a function given here can fail, but nothing handles its error
+  pt uma função passada aqui pode falhar, mas nada trata o erro dela
+  es una función dada aquí puede fallar, pero nada trata su error
+this function can fail with other errors than those handled here
+  pt esta função pode falhar com outros erros além dos tratados aqui
+  es esta función puede fallar con otros errores además de los tratados aquí
+this function can end without returning `{result}`
+  pt esta função pode terminar sem retornar `{result}`
+  es esta función puede terminar sin devolver `{result}`
+this function does not return a value
+  pt esta função não retorna um valor
+  es esta función no devuelve un valor
+`sort` only takes `by`
+  pt `sort` só recebe `by`
+  es `sort` solo recibe `by`
+functions with copies of variables
+  pt funções com cópias de variáveis
+  es funciones con copias de variables
+use a pointer to a function
+  pt use um ponteiro para uma função
+  es usa un puntero a una función
+`{name}` is a copy in this function, so it cannot change
+  pt `{name}` é uma cópia nesta função, por isso não pode mudar
+  es `{name}` es una copia en esta función, así que no puede cambiar
+to change what others see too, keep it in an object
+  pt para mudar o que os outros também veem, guarde em um objeto
+  es para cambiar lo que otros también ven, guárdalo en un objeto
+`{name}` takes a list, found `{shown}`
+  pt `{name}` recebe uma lista, e não `{shown}`
+  es `{name}` recibe una lista, y no `{shown}`
+give what tells how to sort, as in `by: fn(item): item.name`
+  pt passe o que diz como ordenar, como em `by: fn(item): item.name`
+  es da lo que dice cómo ordenar, como en `by: fn(item): item.name`
+a function without a name has no address
+  pt uma função sem nome não tem endereço
+  es una función sin nombre no tiene dirección
+declare one with a name and `extern`, and give its address
+  pt declare uma com nome e `extern`, e passe o endereço dela
+  es declara una con nombre y `extern`, y da su dirección
+nothing tells the type of `{name}`
+  pt nada diz o tipo de `{name}`
+  es nada dice el tipo de `{name}`
+write it, as in `fn({name}: int)`
+  pt escreva o tipo, como em `fn({name}: int)`
+  es escríbelo, como en `fn({name}: int)`
+expected a function with {wanted} {noun}, found one with {found}
+  pt o esperado era uma função com {wanted} {noun}, e não com {found}
+  es se esperaba una función con {wanted} {noun}, y no con {found}
+expected a function that takes `{shown}`, found `{found}`
+  pt o esperado era uma função que recebe `{shown}`, e não `{found}`
+  es se esperaba una función que recibe `{shown}`, y no `{found}`
+give one, as in `by: fn(item): item.name`
+  pt passe uma, como em `by: fn(item): item.name`
+  es da una, como en `by: fn(item): item.name`
+cannot sort by values of type `{shown}`
+  pt não dá para ordenar por valores do tipo `{shown}`
+  es no se puede ordenar por valores de tipo `{shown}`
+a function without a name has only an expression
+  pt uma função sem nome só tem uma expressão
+  es una función sin nombre solo tiene una expresión
+give it a name to write more, and pass that name
+  pt dê um nome a ela para escrever mais, e passe esse nome
+  es ponle un nombre para escribir más, y da ese nombre
+parameter
+  pt parâmetro
+  es parámetro
+parameters
+  pt parâmetros
+  es parámetros

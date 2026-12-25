@@ -4,10 +4,10 @@ mod statements;
 mod types;
 
 use aion_ast::{
-    Access, Arg, BinaryOp, Block, Bound, Branch, Case, Clause, Constant, Enum, Expr, ExprKind,
-    Field, Function, Handler, Import, ImportKind, Interface, Length, Level, Link, Linkage,
-    MAX_ARRAY, MAX_TUPLE, Name, Param, Path, Pattern, Place, Program, Shape, Step, Stmt, Struct,
-    TemplatePart, TypeRef, UnaryOp, Variant, VariantValue,
+    Access, Arg, BinaryOp, Block, Bound, Branch, Case, Clause, Closure, Constant, Enum, Expr,
+    ExprKind, Field, Function, Handler, Import, ImportKind, Interface, Length, Level, Link,
+    Linkage, MAX_ARRAY, MAX_TUPLE, Name, Param, Path, Pattern, Place, Program, Shape, Step, Stmt,
+    Struct, TemplatePart, TypeRef, UnaryOp, Variant, VariantValue,
 };
 use aion_diagnostics::{Diagnostic, Span};
 use aion_lexer::{Language, Token, TokenKind};
@@ -80,6 +80,7 @@ fn parse_with_errors(
         constants: Vec::new(),
         is_prototype: false,
         methods: Vec::new(),
+        closures: Vec::new(),
     };
     let program = parser.program();
     (program, parser.diagnostics)
@@ -123,6 +124,8 @@ struct Parser<'a> {
     constants: Vec<Constant>,
     /// The methods of the struct or enum being parsed.
     methods: Vec<Function>,
+    /// The functions without a name so far.
+    closures: Vec<Closure>,
 }
 
 impl<'a> Parser<'a> {
@@ -279,6 +282,7 @@ impl<'a> Parser<'a> {
             // No function can have this name.
             self.add_script(&mut program, "variables$", variables, span);
         }
+        program.closures = std::mem::take(&mut self.closures);
         program.level = self.level;
         program
     }

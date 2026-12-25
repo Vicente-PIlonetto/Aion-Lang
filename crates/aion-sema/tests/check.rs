@@ -1446,10 +1446,7 @@ fn lists_have_elements_of_one_type() {
         ("a = 1\na.sort()", "`int` has no `sort`"),
         ("a = 1\na.find(1)", "`int` has no `find`"),
         ("a = [true]\na.sort()", "cannot sort values of type `bool`"),
-        (
-            "a = [1]\na.sort(1)",
-            "`sort` takes 0 arguments, but 1 was given",
-        ),
+        ("a = [1]\na.sort(1)", "`sort` only takes `by`"),
         (
             "a = [1]\na.insert(true, 1)",
             "expected an integer, found `bool`",

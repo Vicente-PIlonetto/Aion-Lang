@@ -5,6 +5,7 @@ mod any;
 mod borrows;
 mod builds;
 mod classes;
+mod closures;
 mod commands;
 mod constants;
 mod control_flow;
