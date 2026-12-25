@@ -166,7 +166,9 @@ fn each_message_of_the_source_has_translations() {
             if path.is_dir() {
                 folders.push(path);
             } else if !OTHERS.iter().any(|other| shown.ends_with(other)) {
-                for text in strings(&fs::read_to_string(&path).unwrap()) {
+                // Git writes other line endings on Windows.
+                let code = fs::read_to_string(&path).unwrap().replace("\r\n", "\n");
+                for text in strings(&code) {
                     if !is_prose(&text) || PIECES.contains(&text.as_str()) {
                         continue;
                     }
