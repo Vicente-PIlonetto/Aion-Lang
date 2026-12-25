@@ -122,12 +122,18 @@ The name is also that of the executable, which `aion build` writes to `build/gam
 
 In VS Code, *Format Document* does the same.
 
+## Warnings
+
+An error stops the build. A warning tells of something that may be wrong, such as [memory that nothing frees](std-memory-low.md#mistakes-that-the-compiler-finds), and the program is built and runs.
+
+With `--strict`, `aion check`, `build`, `run` and `test` fail if there are any, as you may want before you publish a program. In `aion run` it goes before the file. Warnings of the [packages](packages.md) that you use are not shown.
+
 ## Exit codes
 
 | Code | Meaning |
 | --- | --- |
 | 0 | Success |
-| 1 | The program has errors or could not be built, a test failed, or `aion fmt --check` found something |
+| 1 | The program has errors or could not be built, a test failed, `aion fmt --check` found something, or there were warnings with `--strict` |
 | 2 | The command was not understood |
 | 101 | The program panicked |
 
@@ -149,7 +155,7 @@ These help editors and other tools:
 
 | Option | What it does |
 | --- | --- |
-| `--json` | Prints each error to standard output as a line of JSON, with `file`, `line`, `column`, `endLine`, `endColumn`, `message` and `help` |
+| `--json` | Prints each error and warning to standard output as a line of JSON, with `severity`, which is `error` or `warning`, `file`, `line`, `column`, `endLine`, `endColumn`, `message` and `help` |
 | `--stdin` | Reads the text of the file from standard input, for changes that are not saved |
 | `--module` | Accepts a file without `main`, such as one that others import |
 

@@ -8,12 +8,13 @@ mod testing;
 mod update;
 mod welcome;
 
+use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use aion_driver::{CheckOptions, Kind, OpenFiles, Parts, Profile, Target, Usage};
+use aion_driver::{CheckOptions, Kind, OpenFiles, Parts, Problem, Profile, Target, Usage};
 use project::Start;
 
 const HELP: &str = "\
@@ -59,6 +60,8 @@ Options:
   --profile <file>
                   For build, with `--release` or `--small`: make faster what this file, from
                   `aion profile`, says that the program does most
+  --strict        For build, run, check and test: fail if there are warnings. For run it goes before
+                  the file
   --script        For debug: only print what shows the values of AION in gdb, for editors
   --only <text>   For test: only those with this in their name
   --check         For update: only say whether there is a newer version. For fmt: only say which
@@ -73,7 +76,7 @@ Options:
                   format that and write it to standard output
   --open-files    For check and complete: read from standard input every file that an editor has
                   open, each after a line with its size in bytes and its path
-  --json          For check: print each error as a line of JSON
+  --json          For check: print each error and warning as a line of JSON
   -h, --help      Show this help
   -V, --version   Show the version
 
@@ -121,16 +124,19 @@ enum Command {
         kind: Kind,
         profile: Profile,
         usage: Usage,
+        is_strict: bool,
     },
     EmitLlvm {
         input: PathBuf,
         kind: Kind,
+        is_strict: bool,
     },
     EmitAssembly {
         input: PathBuf,
         output: PathBuf,
         kind: Kind,
         profile: Profile,
+        is_strict: bool,
     },
     Bind {
         header: String,
@@ -142,6 +148,7 @@ enum Command {
         input: PathBuf,
         args: Vec<String>,
         profile: Profile,
+        is_strict: bool,
     },
     Serve,
     Test(testing::Plan),
@@ -151,6 +158,7 @@ enum Command {
         is_module: bool,
         input_has: InputHas,
         is_json: bool,
+        is_strict: bool,
         target: Option<Target>,
     },
     Complete {
@@ -278,11 +286,16 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
         "-V" | "--version" => alone(rest, Command::Version),
         "build" => parse_build(rest),
         "run" => {
-            let (profile, rest) = match rest {
-                [first, rest @ ..] if first == "--release" => (Profile::Release, rest),
-                [first, rest @ ..] if first == "--small" => (Profile::Small, rest),
-                _ => (Profile::Debug, rest),
-            };
+            let (mut profile, mut is_strict) = (None, false);
+            let mut rest = rest;
+            while let [first, after @ ..] = rest {
+                match first.as_str() {
+                    "--release" | "--small" => set_profile(&mut profile, first)?,
+                    "--strict" => is_strict = true,
+                    _ => break,
+                }
+                rest = after;
+            }
             // What follows the file is for the program.
             let (input, args) = match rest {
                 [first, args @ ..] if first == "--" => (&[][..], args),
@@ -293,7 +306,8 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
                 Ok(source) => Command::Run {
                     input: source.input,
                     args: args.to_vec(),
-                    profile,
+                    profile: profile.unwrap_or(Profile::Debug),
+                    is_strict,
                 },
                 Err(message) => Command::BrokenProject(message),
             })
@@ -434,7 +448,7 @@ fn bind(
 }
 
 fn parse_check(args: &[String]) -> Result<Command, String> {
-    let (mut is_module, mut is_json) = (false, false);
+    let (mut is_module, mut is_json, mut is_strict) = (false, false, false);
     let mut input_has = InputHas::Nothing;
     let mut positional = Vec::new();
     let mut target = None;
@@ -446,6 +460,7 @@ fn parse_check(args: &[String]) -> Result<Command, String> {
             "--stdin" => input_has.set(InputHas::Text)?,
             "--open-files" => input_has.set(InputHas::OpenFiles)?,
             "--json" => is_json = true,
+            "--strict" => is_strict = true,
             _ => positional.push(arg.clone()),
         }
     }
@@ -455,6 +470,7 @@ fn parse_check(args: &[String]) -> Result<Command, String> {
             is_module: is_module || source.is_library,
             input_has,
             is_json,
+            is_strict,
             target,
         },
         Err(message) => Command::BrokenProject(message),
@@ -478,10 +494,12 @@ fn parse_test(args: &[String]) -> Result<Command, String> {
     let mut paths = Vec::new();
     let mut only = None;
     let mut profile = None;
+    let mut is_strict = false;
     let mut args = args.iter();
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--release" | "--small" => set_profile(&mut profile, arg)?,
+            "--strict" => is_strict = true,
             "--only" => {
                 let text = args.next().ok_or("`--only` needs a part of a name")?;
                 set(&mut only, "--only", text.clone())?;
@@ -500,6 +518,7 @@ fn parse_test(args: &[String]) -> Result<Command, String> {
         paths,
         only,
         profile: profile.unwrap_or(Profile::Debug),
+        is_strict,
     }))
 }
 
@@ -706,6 +725,7 @@ fn parse_build(args: &[String]) -> Result<Command, String> {
     let mut emit_llvm = false;
     let mut emit_asm = false;
     let mut is_shared = false;
+    let mut is_strict = false;
     let mut profile = None;
     let mut usage = None;
     let mut target = None;
@@ -719,6 +739,7 @@ fn parse_build(args: &[String]) -> Result<Command, String> {
             "--emit-llvm" => emit_llvm = true,
             "--emit-asm" => emit_asm = true,
             "--shared" => is_shared = true,
+            "--strict" => is_strict = true,
             "--release" | "--small" => set_profile(&mut profile, arg)?,
             "--profile" => {
                 let file = args.next().ok_or("`--profile` needs a file")?;
@@ -777,7 +798,11 @@ fn parse_build(args: &[String]) -> Result<Command, String> {
     }
     match (emit_llvm, output) {
         (true, Some(_)) => Err("`-o` cannot be combined with `--emit-llvm`".to_string()),
-        (true, None) => Ok(Command::EmitLlvm { input, kind }),
+        (true, None) => Ok(Command::EmitLlvm {
+            input,
+            kind,
+            is_strict,
+        }),
         (false, output) if emit_asm => Ok(Command::EmitAssembly {
             output: output.unwrap_or_else(|| {
                 let mut name = source.name.clone();
@@ -787,6 +812,7 @@ fn parse_build(args: &[String]) -> Result<Command, String> {
             input,
             kind,
             profile,
+            is_strict,
         }),
         (false, output) => Ok(Command::Build {
             output: output.unwrap_or_else(|| default_output(&source.root, &source.name, kind)),
@@ -794,6 +820,7 @@ fn parse_build(args: &[String]) -> Result<Command, String> {
             kind,
             profile,
             usage,
+            is_strict,
         }),
     }
 }
@@ -895,6 +922,7 @@ fn execute(command: Command) -> ExitCode {
             is_module,
             input_has,
             is_json,
+            is_strict,
             target,
         } => input_has.read(&input).and_then(|open| {
             // Editors ask with `--json`, and should not wait for a download.
@@ -909,7 +937,7 @@ fn execute(command: Command) -> ExitCode {
                 is_module,
                 target,
             };
-            check(&input, options, is_json)
+            check(&input, options, is_json, is_strict)
         }),
         Command::Complete {
             input,
@@ -920,20 +948,24 @@ fn execute(command: Command) -> ExitCode {
         Command::Serve => serve(),
         Command::Test(plan) => testing::run(&plan),
         Command::Format(plan) => format::run(&plan),
-        Command::EmitLlvm { input, kind } => {
-            project::imports(&input, Start::File).and_then(|imports| {
-                let open = OpenFiles::default();
-                let ir = aion_driver::emit_llvm(&input, &imports, &open, kind)?;
-                Ok(write_stdout(&ir))
-            })
-        }
+        Command::EmitLlvm {
+            input,
+            kind,
+            is_strict,
+        } => project::imports(&input, Start::File).and_then(|imports| {
+            let open = OpenFiles::default();
+            let ir = aion_driver::emit_llvm(&input, &imports, &open, kind, &mut warn(is_strict))?;
+            Ok(write_stdout(&ir))
+        }),
         Command::EmitAssembly {
             input,
             output,
             kind,
             profile,
+            is_strict,
         } => project::imports(&input, Start::File).and_then(|imports| {
-            aion_driver::assemble(&input, &imports, &output, kind, profile)?;
+            let warn = &mut warn(is_strict);
+            aion_driver::assemble(&input, &imports, &output, kind, profile, warn)?;
             eprintln!("Wrote {}", output.display());
             Ok(ExitCode::SUCCESS)
         }),
@@ -949,9 +981,11 @@ fn execute(command: Command) -> ExitCode {
             kind,
             profile,
             usage,
+            is_strict,
         } => project::parts(&input, Start::File, kind, profile).and_then(|parts| {
             let parts = Parts { usage, ..parts };
-            aion_driver::build(&input, &parts, &output, kind, profile)?;
+            let warn = &mut warn(is_strict);
+            aion_driver::build(&input, &parts, &output, kind, profile, warn)?;
             eprintln!("Built {}", output.display());
             Ok(ExitCode::SUCCESS)
         }),
@@ -962,7 +996,8 @@ fn execute(command: Command) -> ExitCode {
         } => {
             let profile = Profile::Debug;
             project::parts(&input, Start::File, Kind::Program, profile).and_then(|parts| {
-                aion_driver::build(&input, &parts, &output, Kind::Program, profile)?;
+                let (kind, warn) = (Kind::Program, &mut warn(false));
+                aion_driver::build(&input, &parts, &output, kind, profile, warn)?;
                 debug::start(&output, &args).map_err(aion_driver::Error::Environment)
             })
         }
@@ -972,7 +1007,8 @@ fn execute(command: Command) -> ExitCode {
             args,
         } => {
             project::parts(&input, Start::File, Kind::Program, Profile::Release).and_then(|parts| {
-                let code = aion_driver::note_usage(&input, &parts, &args, &output)?;
+                let code =
+                    aion_driver::note_usage(&input, &parts, &args, &output, &mut warn(false))?;
                 let file = output.display();
                 eprintln!("Wrote {file}, for `aion build --release --profile {file}`");
                 std::process::exit(code)
@@ -984,8 +1020,9 @@ fn execute(command: Command) -> ExitCode {
             input,
             args,
             profile,
+            is_strict,
         } => project::parts(&input, Start::File, Kind::Program, profile).and_then(|parts| {
-            let code = aion_driver::run(&input, &parts, &args, profile)?;
+            let code = aion_driver::run(&input, &parts, &args, profile, &mut warn(is_strict))?;
             std::process::exit(code)
         }),
     };
@@ -1004,11 +1041,26 @@ fn about_project(result: Result<String, String>) -> Result<ExitCode, aion_driver
 
 fn show_error(error: aion_driver::Error) {
     match error {
-        aion_driver::Error::Program(problems) => {
-            let texts: Vec<_> = problems.iter().map(|problem| problem.render()).collect();
-            eprint!("{}", texts.join("\n"));
-        }
+        aion_driver::Error::Program(problems) => show(&problems),
         aion_driver::Error::Environment(message) => eprintln!("error: {message}"),
+    }
+}
+
+fn show(problems: &[Problem]) {
+    let texts: Vec<_> = problems.iter().map(Problem::render).collect();
+    eprint!("{}", texts.join("\n"));
+}
+
+/// Shows warnings, each once. If it is strict, they are errors.
+fn warn(is_strict: bool) -> impl FnMut(Vec<Problem>) -> Result<(), aion_driver::Error> {
+    let mut shown = HashSet::new();
+    move |mut problems| {
+        if is_strict && !problems.is_empty() {
+            return Err(aion_driver::Error::Program(problems));
+        }
+        problems.retain(|problem| shown.insert(problem.render()));
+        show(&problems);
+        Ok(())
     }
 }
 
@@ -1016,19 +1068,24 @@ fn check(
     input: &Path,
     options: CheckOptions,
     is_json: bool,
+    is_strict: bool,
 ) -> Result<ExitCode, aion_driver::Error> {
-    match aion_driver::check(input, options) {
-        Err(aion_driver::Error::Program(problems)) if is_json => {
-            let lines: String = problems
-                .iter()
-                .map(|problem| problem.to_json() + "\n")
-                .collect();
-            // This fails either way.
-            let _ = write_stdout(&lines);
-            Ok(ExitCode::FAILURE)
+    let (problems, is_valid) = match aion_driver::check(input, options) {
+        Ok(warnings) => {
+            let is_valid = !is_strict || warnings.is_empty();
+            (warnings, is_valid)
         }
-        result => result.map(|()| ExitCode::SUCCESS),
+        Err(aion_driver::Error::Program(problems)) => (problems, false),
+        Err(error) => return Err(error),
+    };
+    let mut written = ExitCode::SUCCESS;
+    if is_json {
+        let lines = problems.iter().map(|problem| problem.to_json() + "\n");
+        written = write_stdout(&lines.collect::<String>());
+    } else {
+        show(&problems);
     }
+    Ok(if is_valid { written } else { ExitCode::FAILURE })
 }
 
 /// Prints each completion as a line of JSON.

@@ -4,7 +4,9 @@
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-use crate::{Error, OpenFiles, Parts, Profile, exit_code, link, load, temporary};
+use crate::{
+    Error, OpenFiles, Parts, Profile, Report, check_memory, exit_code, link, load, temporary,
+};
 
 /// How a test went.
 #[derive(Debug)]
@@ -28,12 +30,16 @@ pub fn run_tests(
     parts: &Parts,
     names: &[String],
     profile: Profile,
+    warn: Report,
     report: &mut dyn FnMut(&str, TestResult),
 ) -> Result<(), Error> {
-    let load::Loaded { sources, modules } =
-        load::load(input, &parts.imports, &OpenFiles::default())?;
-    let program = aion_sema::check_tests(&modules, names)
-        .map_err(|diagnostics| load::program_error(diagnostics, &sources))?;
+    let loaded = load::load(input, &parts.imports, &OpenFiles::default())?;
+    let program = aion_sema::check_tests(&loaded.modules, names)
+        .map_err(|diagnostics| load::program_error(diagnostics, &loaded.sources))?;
+    warn(check_memory(&program, &loaded)?)?;
+    let load::Loaded {
+        sources, modules, ..
+    } = loaded;
     let links = link::links(&modules, &sources, &parts.links)?;
     let temp = link::TempDir::new()?;
     let program = temporary(&program, &links, &sources, profile, &temp)?;

@@ -67,7 +67,59 @@ true
 
 `memory.free(pointer: *T)` gives memory back. It takes the pointer that `alloc`, `try_alloc` or `resize` gave, and does nothing with `null`.
 
-After it, the memory belongs to someone else. Using the pointer again, or giving it back twice, breaks the program in ways that nothing detects.
+After it, the memory belongs to someone else. Using the pointer again, or giving it back twice, breaks the program.
+
+## Mistakes that the compiler finds
+
+The compiler follows each pointer through its function. Using memory that every path has freed, or freeing it twice, is an error:
+
+```aion error
+levelDefine: low
+
+import std.memory
+
+fn main() {
+    let numbers: *i32 = memory.alloc::<i32>(3)
+    unsafe {
+        memory.free(numbers)
+        println(numbers[0])
+    }
+}
+```
+
+```output
+error: `numbers` is used after its memory was freed
+ --> main.aion:9:17
+  |
+9 |         println(numbers[0])
+  |                 ^^^^^^^^^^
+  = help: it was freed in line 8
+```
+
+What may be wrong is a [warning](command-line.md#warnings), and the program runs. So it is when only some paths freed the memory, or when nothing frees it:
+
+```aion
+levelDefine: low
+
+import std.memory
+
+fn main() {
+    let numbers: *i32 = memory.alloc::<i32>(3)
+    unsafe { println(numbers[0]) }
+}
+```
+
+```output
+0
+warning: nothing frees the memory of `numbers`
+ --> main.aion:6:25
+  |
+6 |     let numbers: *i32 = memory.alloc::<i32>(3)
+  |                         ^^^^^^^^^^^^^^^^^^^^^^
+  = help: write `defer unsafe { memory.free(numbers) }` after it
+```
+
+It does not see everything. What a function does with a pointer that it is given, pointers in structs, and variables that lead to the same memory on some paths only are not followed.
 
 ## resize
 

@@ -1,6 +1,6 @@
 # ADR 0005: Structured control flow, without a MIR for now
 
-Status: accepted, 2026-12-22
+Status: accepted, 2026-12-22. The MIR arrived with ADR 0074
 
 ## Context
 

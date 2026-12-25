@@ -181,9 +181,9 @@ const toLocation = ({ uri, range }) => new vscode.Location(vscode.Uri.parse(uri)
 
 const toEdit = ({ range, newText }) => vscode.TextEdit.replace(toRange(range), newText);
 
-function toDiagnostic({ range, message, source, code }) {
-  const severity = vscode.DiagnosticSeverity.Error;
-  const diagnostic = new vscode.Diagnostic(toRange(range), message, severity);
+function toDiagnostic({ range, message, severity, source, code }) {
+  // The protocol counts these from 1, and the editor from 0.
+  const diagnostic = new vscode.Diagnostic(toRange(range), message, severity - 1);
   diagnostic.source = source;
   diagnostic.code = code;
   return diagnostic;

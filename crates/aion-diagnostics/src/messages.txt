@@ -2539,3 +2539,33 @@ parameter
 parameters
   pt parâmetros
   es parámetros
+`{name}` is used after its memory was freed
+  pt `{name}` é usado depois que sua memória foi liberada
+  es `{name}` se usa después de que se liberó su memoria
+`{name}` may be used after its memory was freed
+  pt `{name}` pode ser usado depois que sua memória foi liberada
+  es `{name}` puede usarse después de que se liberó su memoria
+the memory of `{name}` is freed twice
+  pt a memória de `{name}` é liberada duas vezes
+  es la memoria de `{name}` se libera dos veces
+the memory of `{name}` may be freed twice
+  pt a memória de `{name}` pode ser liberada duas vezes
+  es la memoria de `{name}` puede liberarse dos veces
+it was freed in line {line}
+  pt ela foi liberada na linha {line}
+  es se liberó en la línea {line}
+line {line} can free it before
+  pt a linha {line} pode liberá-la antes
+  es la línea {line} puede liberarla antes
+`{name}` is gone when the function returns, so its address leads nowhere
+  pt `{name}` deixa de existir quando a função retorna, então seu endereço não leva a nada
+  es `{name}` deja de existir cuando la función retorna, así que su dirección no lleva a nada
+return its value, or take memory with `memory.alloc`
+  pt retorne o valor dela, ou peça memória com `memory.alloc`
+  es retorna su valor, o pide memoria con `memory.alloc`
+nothing frees the memory of `{name}`
+  pt nada libera a memória de `{name}`
+  es nada libera la memoria de `{name}`
+write `defer unsafe {{ memory.free({name}) }}` after it
+  pt escreva `defer unsafe {{ memory.free({name}) }}` depois dela
+  es escribe `defer unsafe {{ memory.free({name}) }}` después

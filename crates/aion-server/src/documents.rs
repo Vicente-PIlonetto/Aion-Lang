@@ -155,7 +155,7 @@ impl Documents {
         };
         let result = check(&path, options);
         let mut errors = BTreeMap::from([(whole.clone(), self.errors_of(&path))]);
-        if let Err(Error::Program(problems)) = result {
+        if let Ok(problems) | Err(Error::Program(problems)) = result {
             for problem in &problems {
                 let place = problem.place();
                 let errors = errors
@@ -163,7 +163,7 @@ impl Documents {
                     .or_insert_with(|| self.errors_of(place.file));
                 let mut error = vec![
                     ("range", text::range(place.text, place.start, place.end)),
-                    ("severity", 1.into()),
+                    ("severity", if problem.is_warning() { 2 } else { 1 }.into()),
                     ("source", "aion".into()),
                     ("message", problem.message().as_str().into()),
                 ];

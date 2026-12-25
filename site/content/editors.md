@@ -6,7 +6,7 @@
 
 | Feature | What it does |
 | --- | --- |
-| Errors | Shows the errors of the compiler as you type, also in files that import what you change |
+| Errors | Shows the errors and [warnings](command-line.md#warnings) of the compiler as you type, also in files that import what you change |
 | Suggestions | Lists the names, fields, methods, types and keywords that fit where you are |
 | Missing imports | Adds the `import` of a module of the library when you choose a suggestion after its name, as in `io.`, or a quick fix on the error |
 | Hover | Shows the type of a variable or how a function is declared, and the comment right above it |

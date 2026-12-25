@@ -4,6 +4,10 @@
 
 ### Added
 
+- The compiler finds memory that is used after `memory.free` or freed twice, and addresses of variables that are gone
+  (ADR 0074).
+- Warnings, for what may be wrong. The first are for memory that nothing frees or that only some paths have freed.
+  `--strict` makes `check`, `build`, `run` and `test` fail if there are any.
 - Editors add the missing `import` of a module of the library, with a quick fix or a suggestion, and put `else` and the
   like in their place as you type them.
 - `std.db` opens SQLite databases, and those of Firebird, PostgreSQL and MySQL servers: rows as structs or by column, values apart from the statement,

@@ -1,4 +1,4 @@
-<!-- english: 0b07eb7cf24c -->
+<!-- english: a9f26eb93359 -->
 
 # Editores
 
@@ -8,7 +8,7 @@
 
 | Función | Qué hace |
 | --- | --- |
-| Errores | Muestra los errores del compilador mientras escribes, también en archivos que importan lo que cambias |
+| Errores | Muestra los errores y [advertencias](command-line.md#warnings) del compilador mientras escribes, también en archivos que importan lo que cambias |
 | Sugerencias | Enumera los nombres, campos, métodos, tipos y palabras reservadas que caben donde estás |
 | Imports que faltan | Añade el `import` de un módulo de la biblioteca cuando eliges una sugerencia después de su nombre, como en `io.`, o una corrección rápida en el error |
 | Pasar el ratón | Muestra el tipo de una variable o cómo se declara una función, y el comentario que está justo encima |

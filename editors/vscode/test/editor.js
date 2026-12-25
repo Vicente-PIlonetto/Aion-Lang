@@ -45,6 +45,15 @@ async function run() {
   assert.deepStrictEqual([range.start.line, range.start.character], [1, 4]);
   assert.strictEqual(range.end.character, 'x = "🦀" + lib.one()'.length);
 
+  assert.strictEqual(errorsOf(main)[0].severity, vscode.DiagnosticSeverity.Error);
+
+  // A warning does not look like an error.
+  await replace(
+    editor,
+    "levelDefine: low\nimport std.memory\nfn main() {\n    let p: *i32 = memory.alloc::<i32>(1)\n}\n",
+  );
+  await until("the warning", () => errorsOf(main)[0]?.severity === vscode.DiagnosticSeverity.Warning);
+
   // Text that is not saved is checked too.
   await replace(editor, "import lib\nprintln(lib.one())\n");
   await until("the error to go away", () => errorsOf(main).length === 0);

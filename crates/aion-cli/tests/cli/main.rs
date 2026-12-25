@@ -16,6 +16,7 @@ mod enums;
 mod errors;
 mod examples;
 mod formatting;
+mod freed;
 mod functions;
 mod generics;
 mod headers;

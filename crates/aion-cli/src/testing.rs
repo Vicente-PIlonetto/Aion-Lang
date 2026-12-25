@@ -13,6 +13,8 @@ pub struct Plan {
     /// Only the tests with this in their names.
     pub only: Option<String>,
     pub profile: Profile,
+    /// Whether a file with warnings counts as one that does not compile.
+    pub is_strict: bool,
 }
 
 pub fn run(plan: &Plan) -> Result<ExitCode, Error> {
@@ -20,6 +22,7 @@ pub fn run(plan: &Plan) -> Result<ExitCode, Error> {
     let (mut passed, mut broken) = (0, 0);
     let mut failures = Vec::new();
     let mut known = project::KnownParts::default();
+    let mut warn = crate::warn(plan.is_strict);
     for file in &files {
         let show = |error| {
             write_stdout(&format!("{}\n  does not compile\n", file.display()));
@@ -41,20 +44,28 @@ pub fn run(plan: &Plan) -> Result<ExitCode, Error> {
         }
         let parts = known.of(file, plan.profile)?;
         let mut is_first = true;
-        let result = run_tests(file, &parts, &names, plan.profile, &mut |name, result| {
-            let title = if std::mem::take(&mut is_first) {
-                format!("{}\n", file.display())
-            } else {
-                String::new()
-            };
-            let word = if result.passed { "ok    " } else { "failed" };
-            write_stdout(&format!("{title}  {word}  {name}\n"));
-            if result.passed {
-                passed += 1;
-            } else {
-                failures.push((name.to_string(), file, result.output));
-            }
-        });
+        let warn = &mut warn;
+        let result = run_tests(
+            file,
+            &parts,
+            &names,
+            plan.profile,
+            warn,
+            &mut |name, result| {
+                let title = if std::mem::take(&mut is_first) {
+                    format!("{}\n", file.display())
+                } else {
+                    String::new()
+                };
+                let word = if result.passed { "ok    " } else { "failed" };
+                write_stdout(&format!("{title}  {word}  {name}\n"));
+                if result.passed {
+                    passed += 1;
+                } else {
+                    failures.push((name.to_string(), file, result.output));
+                }
+            },
+        );
         match result {
             Ok(()) => {}
             Err(error @ Error::Program(_)) => {

@@ -30,6 +30,7 @@ dependencies = [
  "aion-diagnostics",
  "aion-format",
  "aion-lexer",
+ "aion-mir",
  "aion-parser",
  "aion-sema",
 ]
@@ -55,6 +56,14 @@ version = "0.9.0"
 dependencies = [
  "aion-ast",
  "aion-diagnostics",
+]
+
+[[package]]
+name = "aion-mir"
+version = "0.9.0"
+dependencies = [
+ "aion-diagnostics",
+ "aion-sema",
 ]
 
 [[package]]

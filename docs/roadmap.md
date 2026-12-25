@@ -77,8 +77,9 @@ In this order. Each part ends with programs that prove it and with a page that s
 
 1. **Performance II.** Done: faster maps, values that functions and loops borrow, strings that take less memory,
    builds for size, profiles of what a program does most, compiling only the parts that changed, and benchmarks with
-   more kinds of programs, C++ and Rust that checks overflow. A representation between HIR and LLVM IR (MIR) waits until the
-   language needs it, as for checked ownership: without any check, most benchmarks would gain little.
+   more kinds of programs, C++ and Rust that checks overflow. Also a representation between HIR and LLVM IR (MIR), with
+   warnings, and errors for pointers to memory that is gone. Next, so that low-level programs can be trusted:
+   [memory with an owner that the compiler checks](decisions/0074-ownership.md).
 2. **The system and databases.** Done: `std.os`, the same on each system: its name and version, processors, memory,
    the user and their folders, permissions, links and signals. Also `decimal`, whose digits are exact, and structs
    made by reading each field by its name, both needed for databases, and
@@ -108,8 +109,6 @@ Also before the first stable version, whenever one fits the part being done:
 ### After the first stable version
 
 - More languages and platforms, as they are ready.
-- Ownership that the compiler checks, for pointers at the low level. References are counted, so programs
-  do not need it to free memory.
 - More of `aionWeb`, with VytraUI on the web.
 - The compiler written in AION, part by part: lexer and parser, types, optimizations, and at last itself.
 

@@ -16,5 +16,6 @@ aion-codegen.workspace = true
 aion-diagnostics.workspace = true
 aion-format.workspace = true
 aion-lexer.workspace = true
+aion-mir.workspace = true
 aion-parser.workspace = true
 aion-sema.workspace = true

@@ -1,4 +1,4 @@
-<!-- english: 2041e0b52e5c -->
+<!-- english: 54d2c6294357 -->
 
 # Arrays y views
 
@@ -47,7 +47,7 @@ Los índices se comprueban. Uno fuera del array detiene el programa y muestra la
 ```output
 ```
 
-Crear una view necesita [`unsafe`](pointers.md#unsafe), porque nada detecta si la view se usa cuando el array ya no existe. No devuelvas una view de una variable de la función. Usar una view no lo necesita, ya que sus índices se comprueban.
+Crear una view necesita [`unsafe`](pointers.md#unsafe), porque nada detecta si la view se usa cuando el array ya no existe. Devolver una view de una variable de la función es un error. Usar una view no lo necesita, ya que sus índices se comprueban.
 
 Un puntero también da una view, como en `p[0..count]`. Aquí el final es necesario, pues un puntero no conoce ningún tamaño. Una parte de una view es una view y no necesita `unsafe`.
 
