@@ -46,6 +46,7 @@ aion="$HOME/.aion/bin/aion"
 export AION_UPDATE_REPOSITORY="file://$source"
 [[ "$("$aion" update --check)" = *"newer aion: ${commit:0:7}"* ]] || fail "it must find the new version"
 "$aion" update || fail "it must update"
+[ -z "$(find "$HOME/.aion" -maxdepth 1 -name "build-*")" ] || fail "updating must leave no build behind"
 [[ "$("$aion" update)" = *"up to date"* ]] || fail "it must know that it is up to date"
 [ "$("$aion" run examples/hello.aion)" = "Hello, AION!" ] || fail "the new aion must work"
 if AION_UPDATE_REPOSITORY="file://$HOME/none" "$aion" update 2>/dev/null; then fail "it must need the repository"; fi
