@@ -30,13 +30,17 @@
       { "language": "aion", "scopeName": "source.aion", "path": "./syntaxes/aion.tmLanguage.json" }
     ],
     "commands": [
-      { "command": "aion.run", "title": "%run%", "category": "AION", "icon": "$(play)" }
+      { "command": "aion.run", "title": "%run%", "category": "AION", "icon": "$(play)" },
+      { "command": "aion.convert", "title": "%convert%", "category": "AION" }
     ],
     "menus": {
       "editor/title/run": [
         { "command": "aion.run", "when": "resourceLangId == aion", "group": "navigation" }
       ],
-      "commandPalette": [{ "command": "aion.run", "when": "editorLangId == aion" }]
+      "commandPalette": [
+        { "command": "aion.run", "when": "editorLangId == aion" },
+        { "command": "aion.convert", "when": "editorLangId == aion" }
+      ]
     },
     "taskDefinitions": [{ "type": "aion" }],
     "configuration": {

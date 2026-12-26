@@ -1,5 +1,6 @@
 //! The `aion` command line tool.
 
+mod convert;
 mod debug;
 mod files;
 mod format;
@@ -14,7 +15,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use aion_driver::{CheckOptions, Kind, OpenFiles, Parts, Problem, Profile, Target, Usage};
+use aion_driver::{CheckOptions, Kind, Level, OpenFiles, Parts, Problem, Profile, Target, Usage};
 use project::Start;
 
 const HELP: &str = "\
@@ -33,6 +34,8 @@ Usage:
   aion bind <header> [--from <name>] [-o <path>] [-- <options of clang>]
                                   Write the declarations of a C header in AION
   aion fmt [paths] [--check]      Write files with the usual spaces and indentation
+  aion convert <file> --to <level>
+                                  Write a file at another level: high, medium or low
   aion init [folder]              Make a project here, or in this folder
   aion new <folder>               Make a project in a new folder
   aion add <folder or address>    Use a package, from a folder or a Git repository
@@ -66,14 +69,15 @@ Options:
   --only <text>   For test: only those with this in their name
   --check         For update: only say whether there is a newer version. For fmt: only say which
                   files would change, and fail if any would
+  --to <level>    For convert: the level to write the file at
   --level <name>  For init and new: high, medium or low (default: high)
   --lib           For init and new: a library, which other projects can use
   --name <name>   For init and new: the name of the project (default: that of the folder).
                   For add: the name to import the package by (default: its own)
   --no-git        For init and new: do not start a Git repository
   --module        For check: the file needs no `main`
-  --stdin         For check and complete: read the text of the file from standard input. For fmt:
-                  format that and write it to standard output
+  --stdin         For check and complete: read the text of the file from standard input. For fmt
+                  and convert: change that and write it to standard output
   --open-files    For check and complete: read from standard input every file that an editor has
                   open, each after a line with its size in bytes and its path
   --json          For check: print each error and warning as a line of JSON
@@ -153,6 +157,7 @@ enum Command {
     Serve,
     Test(testing::Plan),
     Format(format::Plan),
+    Convert(convert::Plan),
     Check {
         input: PathBuf,
         is_module: bool,
@@ -334,6 +339,7 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
         }
         "test" => parse_test(rest),
         "fmt" => parse_format(rest),
+        "convert" => parse_convert(rest),
         "check" => parse_check(rest),
         "bind" => parse_bind(rest),
         "complete" => parse_complete(rest),
@@ -519,6 +525,34 @@ fn parse_test(args: &[String]) -> Result<Command, String> {
         only,
         profile: profile.unwrap_or(Profile::Debug),
         is_strict,
+    }))
+}
+
+fn parse_convert(args: &[String]) -> Result<Command, String> {
+    let (mut input, mut level) = (None, None);
+    let mut is_filter = false;
+    let mut args = args.iter();
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--to" => {
+                let name = args.next().ok_or("`--to` needs a level")?;
+                let known = Level::from_name(name).ok_or_else(|| {
+                    format!("unknown level `{name}`; the levels are `high`, `medium` and `low`")
+                })?;
+                set(&mut level, "--to", known)?;
+            }
+            "--stdin" => is_filter = true,
+            option if option.starts_with('-') => {
+                return Err(format!("unknown option `{option}`"));
+            }
+            _ if input.is_some() => return Err(format!("unexpected argument `{arg}`")),
+            _ => input = Some(PathBuf::from(arg)),
+        }
+    }
+    Ok(Command::Convert(convert::Plan {
+        input: input.ok_or("`aion convert` needs a file")?,
+        level: level.ok_or("`aion convert` needs a level, as in `--to medium`")?,
+        is_filter,
     }))
 }
 
@@ -948,6 +982,7 @@ fn execute(command: Command) -> ExitCode {
         Command::Serve => serve(),
         Command::Test(plan) => testing::run(&plan),
         Command::Format(plan) => format::run(&plan),
+        Command::Convert(plan) => convert::run(&plan),
         Command::EmitLlvm {
             input,
             kind,

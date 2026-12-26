@@ -1,4 +1,4 @@
-<!-- english: c5264c8fc0e7 -->
+<!-- english: f58244ea7e84 -->
 
 # Enums e match
 
@@ -167,7 +167,7 @@ Coloque `public` antes de um enum para usá-lo em outros arquivos. Todas as vari
 
 ## O que ainda falta
 
-`match` não pode olhar uma variante dentro de outra variante nem dar um valor.
+`match` não pode olhar uma variante dentro de outra variante.
 
 <!-- all -->
 

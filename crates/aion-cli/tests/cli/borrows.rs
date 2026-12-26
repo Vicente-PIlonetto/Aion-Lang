@@ -187,3 +187,56 @@ fn main() {
         "a1a2b2b2 [[\"b2\"], [\"a1a2b2b2\"]] a1a20\nxynone\nn1n1n2n2\n"
     );
 }
+
+#[test]
+fn a_number_in_a_map_changes_with_one_search() {
+    let program = r#"levelDefine: high
+class Shop:
+    sold: map[string, int]
+
+fn count(words: list[string]) -> map[string, int]:
+    counts: map[string, int] = {}
+    for word in words:
+        if word in counts:
+            counts[word] += 1
+        else:
+            counts[word] = 1
+    return counts
+
+counts = count(["a" + "b", "c", "ab"])
+before = counts
+counts["ab"] *= counts["ab"] + len(counts)
+println("{before} {counts}")
+
+shop = Shop(sold: {"tea": 3})
+name = "te" + "a"
+shop.sold[name] -= 1
+prices = {1: {"x": 2.5}}
+prices[1]["x"] /= 2
+println("{shop.sold} {prices}")
+
+fn more() -> int:
+    counts["new"] = 7
+    return 1
+
+counts["c"] += more()
+println(counts)
+"#;
+    assert_eq!(
+        output_without_leaks("borrows_map", program),
+        "{\"ab\": 2, \"c\": 1} {\"ab\": 8, \"c\": 1}\n{\"tea\": 2} {1: {\"x\": 1.25}}\n\
+         {\"ab\": 8, \"c\": 2, \"new\": 7}\n"
+    );
+    let missing = format!("{program}counts[\"none\"] += 1\n");
+    let out = output_of_program("borrows_map_whole", program);
+    let message = "the map does not have this key at t.aion:32:8";
+    assert_program_panics("borrows_map_missing", &missing, &out, message);
+    let dir = workdir("borrows_map_ir");
+    fs::write(dir.join("t.aion"), program).unwrap();
+    let ir = stdout(&aion(&dir, &["build", "t.aion", "--emit-llvm"]));
+    let start = ir.find("@\"aion.count\"(").unwrap();
+    let count = &ir[start..start + ir[start..].find("\n}\n").unwrap()];
+    // For `in` and for `+=`, and once more to add a key.
+    assert_eq!(count.matches("@aion_rt_map_find(").count(), 2, "{count}");
+    assert_eq!(count.matches("@aion_rt_map_add(").count(), 1, "{count}");
+}

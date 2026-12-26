@@ -254,15 +254,22 @@ From the one that binds tightest to the loosest:
 | Operators | Meaning |
 | --- | --- |
 | `a.b`, `a[i]`, `f(x)` | Field, element, call |
-| `-a` | Negative |
+| `a ** b` | Power, from right to left: `2 ** 3 ** 2` is `2 ** 9` |
+| `-a`, `~a` | Negative, all bits the other way |
 | `*`, `/`, `//`, `%` | Multiply, divide, divide and round down, remainder |
 | `+`, `-` | Add or join strings, subtract |
+| `<<`, `>>` | Move the bits to the left or to the right |
+| `&` | Bits that both have |
+| `^` | Bits that only one has |
+| `\|` | Bits that at least one has |
 | `==`, `!=`, `<`, `<=`, `>`, `>=` | Compare numbers or strings, also in a chain such as `0 <= x < 10` |
+| `in`, `not in` | Whether a list, a map or a text has something. They bind like the comparisons |
 | `not` | Not |
 | `and` | And |
 | `or` | Or |
+| `a if c else b` | `a` if `c` is true, otherwise `b` |
 
-`=`, `+=`, `-=`, `*=`, `/=`, `//=` and `%=` are statements, so they cannot be used inside an expression.
+`=`, `+=`, `-=`, `*=`, `/=`, `//=`, `%=`, `&=`, `|=`, `^=`, `<<=` and `>>=` are statements, so they cannot be used inside an expression. The power goes first, so `-2 ** 2` is `-4`.
 
 ## Lines and blocks
 

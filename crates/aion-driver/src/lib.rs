@@ -2,6 +2,7 @@
 
 mod cache;
 mod complete;
+mod convert;
 mod headers;
 mod imports;
 mod link;
@@ -17,12 +18,14 @@ use aion_diagnostics::{Diagnostic, Language, Severity, SourceFile};
 use aion_lexer::ReservedWords;
 use aion_sema::{Module, hir};
 
+pub use aion_ast::Level;
 pub use aion_codegen::Target;
 pub use aion_diagnostics::{json, json_string};
 pub use aion_format::{Edit, indent};
 pub use aion_sema::{Completion, Use};
 pub use cache::{folder as cache_folder, identity as clang_identity};
 pub use complete::{complete, complete_with_imports, import_module, is_name};
+pub use convert::convert;
 pub use headers::{MADE as MADE_BY_BIND, bind};
 pub use imports::{Imports, Package};
 pub use link::{Kind, Profile, Usage, c_compiler, library};

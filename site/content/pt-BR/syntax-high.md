@@ -1,4 +1,4 @@
-<!-- english: be1fc6d39f2a -->
+<!-- english: 2963f2714f0e -->
 
 # Sintaxe do nível alto
 
@@ -134,15 +134,22 @@ Do que tem mais prioridade ao que tem menos:
 | Operadores | Significado |
 | --- | --- |
 | `a.b`, `a[i]`, `f(x)` | Campo, elemento, chamada |
-| `-a` | Negativo |
+| `a ** b` | Potência, da direita para a esquerda: `2 ** 3 ** 2` é `2 ** 9` |
+| `-a`, `~a` | Negativo, todos os bits invertidos |
 | `*`, `/`, `//`, `%` | Multiplica, divide, divide e arredonda para baixo, resto |
 | `+`, `-` | Soma ou junta textos, subtrai |
+| `<<`, `>>` | Move os bits para a esquerda ou para a direita |
+| `&` | Bits que os dois têm |
+| `^` | Bits que só um tem |
+| `\|` | Bits que pelo menos um tem |
 | `==`, `!=`, `<`, `<=`, `>`, `>=` | Compara números ou textos, também em sequência, como `0 <= x < 10` |
+| `in`, `not in` | Se uma lista, um mapa ou um texto tem algo. Têm a mesma prioridade das comparações |
 | `not` | Não |
 | `and` | E |
 | `or` | Ou |
+| `a if c else b` | `a` se `c` for verdadeiro, senão `b` |
 
-`=`, `+=`, `-=`, `*=`, `/=`, `//=` e `%=` são instruções, então não podem ser usados dentro de uma expressão.
+`=`, `+=`, `-=`, `*=`, `/=`, `//=`, `%=`, `&=`, `|=`, `^=`, `<<=` e `>>=` são instruções, então não podem ser usados dentro de uma expressão. A potência vem primeiro, então `-2 ** 2` é `-4`.
 
 ## Linhas e blocos
 

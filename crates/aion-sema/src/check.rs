@@ -8,6 +8,7 @@ mod complete;
 mod constants;
 mod enums;
 mod errors;
+mod facts;
 mod foreign;
 mod generics;
 mod given;
@@ -52,6 +53,7 @@ use templates::{Arguments, Template};
 
 pub use assert::{TEST_PREFIX, check_tests, tests};
 pub use complete::{Completion, FIELDS_DETAIL, MARKER, complete};
+pub use facts::{Facts, Kind, Known, Place, Variable, Version, facts};
 pub use text::STRING_METHODS;
 pub use uses::{Use, uses};
 
@@ -456,6 +458,8 @@ struct Checker<'a> {
     completions: Option<Vec<Completion>>,
     /// What the names mean, if that is asked for.
     uses: Option<uses::Uses<'a>>,
+    /// What the main file leaves out, if that is asked for.
+    finding: Option<facts::Finding<'a>>,
     /// Where the variables of a high-level function get their first value.
     firsts: HashMap<&'a str, Span>,
 }
@@ -555,6 +559,7 @@ impl<'a> Checker<'a> {
             reachable: true,
             completions: None,
             uses: None,
+            finding: None,
             firsts: HashMap::new(),
         }
     }
@@ -666,6 +671,8 @@ impl<'a> Checker<'a> {
     ) -> hir::Function {
         let function = body.function;
         self.module = body.module;
+        self.current = id;
+        self.forget_found(id);
         if let Some(interface) = id.and_then(|id| self.dispatchers.get(&id)) {
             let made = self.dispatcher(function, *interface, signature);
             let version = body.version.map(|(_, number)| number);
@@ -1880,6 +1887,7 @@ impl<'a> Checker<'a> {
             )
         {
             // It panics if an integer does not fit in another one.
+            self.finds_conversion(&value, wanted);
             return Some(as_number(value, wanted));
         }
         if value.ty != wanted {
@@ -2029,6 +2037,7 @@ impl<'a> Checker<'a> {
                     self.means_variable(name, expr.span);
                     let (id, ty) = binding.local?;
                     if let LocalKind::Global { is_mutable } = binding.kind {
+                        self.finds_type(expr.span, self.innermost_pointee(ty));
                         return self.read_global(name, id, ty, is_mutable, expr.span);
                     }
                     (hir::ExprKind::Local(id), ty)
@@ -2038,6 +2047,7 @@ impl<'a> Checker<'a> {
                 } else {
                     if let Some(found) = self.function_value(name, wanted, expr.span) {
                         let (kind, ty) = found?;
+                        self.finds_type(expr.span, ty);
                         return Some(hir::Expr {
                             kind,
                             ty,
@@ -2161,6 +2171,7 @@ impl<'a> Checker<'a> {
                 base, name, args, ..
             } => self.method(base, name, args, expr.span, wanted)?,
         };
+        self.finds_type(expr.span, ty);
         Some(hir::Expr {
             kind,
             ty,
@@ -2247,7 +2258,10 @@ impl<'a> Checker<'a> {
 
         let ty = match wanted {
             Some(ty @ Type::Int(_)) => ty,
-            _ => self.default_int(),
+            _ => {
+                self.finds_undecided(span);
+                self.default_int()
+            }
         };
         if !fits(magnitude, negative, ty) {
             let shown = self.show(ty);
@@ -2503,11 +2517,19 @@ impl<'a> Checker<'a> {
             (_, ty) if is_equality && ty.is_boxed() => (self.expect(Some(lhs), Some(ty))?, rhs),
             // At the high level there is one kind of integer, whatever other files use.
             (left @ Type::Int(_), right @ Type::Int(_)) if left != right && self.is_high() => {
+                self.finds_conversion(&lhs, Type::INT);
+                self.finds_conversion(&rhs, Type::INT);
                 (as_number(lhs, Type::INT), as_number(rhs, Type::INT))
             }
             // Integers are exact too.
-            (Type::Decimal, Type::Int(_)) if self.is_high() => (lhs, as_number(rhs, Type::Decimal)),
-            (Type::Int(_), Type::Decimal) if self.is_high() => (as_number(lhs, Type::Decimal), rhs),
+            (Type::Decimal, Type::Int(_)) if self.is_high() => {
+                self.finds_conversion(&rhs, Type::Decimal);
+                (lhs, as_number(rhs, Type::Decimal))
+            }
+            (Type::Int(_), Type::Decimal) if self.is_high() => {
+                self.finds_conversion(&lhs, Type::Decimal);
+                (as_number(lhs, Type::Decimal), rhs)
+            }
             (left, right)
                 if left != right
                     && op != BinaryOp::Div
@@ -2517,6 +2539,8 @@ impl<'a> Checker<'a> {
                     && right.is_number()
                     && self.is_high() =>
             {
+                self.finds_conversion(&lhs, Type::FLOAT);
+                self.finds_conversion(&rhs, Type::FLOAT);
                 (as_number(lhs, Type::FLOAT), as_number(rhs, Type::FLOAT))
             }
             (Type::List(_) | Type::String, Type::Int(_))

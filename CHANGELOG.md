@@ -7,6 +7,8 @@
 - At the low level, `own []T` and `own *T` are owners, which free their memory by themselves, and `ref` lends a value to
   a function. The compiler refuses to use what was given away and to change what is lent, so none of it needs `unsafe`
   (ADR 0074).
+- `aion convert main.aion --to low` writes a file at another level, with the types that the compiler found. The program does
+  the same as before, or the file stays as it was. The VS Code extension has a command for it (ADR 0077).
 - `char`, one character of Unicode as in `'a'`, at the medium and low levels. `text.chars()` gives those of a text
   (ADR 0075). `char` can no longer name a variable at these levels.
 - `memory.own`, `new`, `take`, `release` and `adopt`, for owners.
@@ -46,9 +48,10 @@
 - Large programs are compiled in parts at the same time, and the parts that did not change are kept (ADR 0065). With
   `--release` and `--small`, this needs Linux and `lld`.
 - Strings take 8 bytes less, and often 16 (ADR 0064). A string can have up to 32 GiB.
-
 - Maps are faster, most of all with `--release`: counting a million numbers takes a quarter less time than in 0.9
   (ADR 0062).
+- Changing a number in a map, as in `counts[word] += 1`, looks for the key once. Programs that count take up to a tenth less
+  time (ADR 0078).
 - Changing several fields of the structs in a list checks the list once instead of each time. `nbody` takes a fifth less
   time (ADR 0076).
 - Functions borrow what they only read, and loops borrow the elements they go through, so that fewer references are
@@ -62,6 +65,9 @@
   files is small.
 - In high-level files, a line in brackets can begin with `for`, `if` or `else`, as in a list made with `for` over several
   lines.
+- At the medium and low levels, the methods of an object made with its type, as in `Stack[i32]().push(10)`, take values of
+  that type.
+- An `import` that an editor adds goes after the `namespace` of the file, and no longer before it.
 
 ## 0.9.0
 

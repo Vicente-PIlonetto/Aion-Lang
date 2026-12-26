@@ -35,6 +35,29 @@ function environmentFor(chosen, env) {
   return chosen === "auto" ? env : { ...env, AION_LANGUAGE: chosen };
 }
 
+/// Writes the text of a file at another level. Rejects with what the compiler says if it cannot.
+function convert(compiler, file, text, level, env = process.env) {
+  const args = ["convert", "--stdin", file, "--to", level];
+  const child = spawn(compiler, args, { cwd: path.dirname(file), env, windowsHide: true });
+  let made = "";
+  let trouble = "";
+  child.stdout.setEncoding("utf8").on("data", (data) => (made += data));
+  child.stderr.setEncoding("utf8").on("data", (data) => (trouble += data));
+  // It may end before it reads everything.
+  child.stdin.on("error", () => {});
+  child.stdin.end(text);
+  return new Promise((resolve, reject) => {
+    child.on("error", reject);
+    child.on("close", (code) => {
+      if (code === 0) {
+        resolve(made);
+      } else {
+        reject(new Error(trouble.trim() || `aion ended with code ${code}`));
+      }
+    });
+  });
+}
+
 /// How long a server has to end by itself, in milliseconds.
 const PATIENCE = 2000;
 
@@ -196,4 +219,4 @@ function afterComments(text) {
   return at;
 }
 
-module.exports = { environmentFor, findCompiler, connect, levelOf };
+module.exports = { environmentFor, findCompiler, connect, convert, levelOf };

@@ -14,6 +14,7 @@
 | Find references | Finds a name in the whole [project](command-line.md#projects), or in the open files outside one |
 | Outline | Lists the types, functions, constants and variables of a file |
 | Format | Writes the file as [`aion fmt`](command-line.md#format-code) does |
+| Level | Writes the file at [another level](command-line.md#change-the-level-of-a-file), in VS Code |
 | Indentation | Moves `else`, `elif`, `except` and `finally` to their place as you type them, and the line after a `return`, in high-level files |
 
 The text in the editor counts, even if it is not saved.

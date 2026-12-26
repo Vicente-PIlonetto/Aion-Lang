@@ -10,6 +10,7 @@ mod closures;
 mod commands;
 mod constants;
 mod control_flow;
+mod converting;
 mod databases;
 mod debugger;
 mod decimals;

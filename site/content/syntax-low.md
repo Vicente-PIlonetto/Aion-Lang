@@ -445,15 +445,22 @@ From the one that binds tightest to the loosest:
 | Operators | Meaning |
 | --- | --- |
 | `a.b`, `a[i]`, `f(x)` | Field, element, call |
-| `-a`, `!a`, `*p`, `&a` | Negative, not, what a pointer points to, address |
+| `-a`, `!a`, `~a`, `*p`, `&a` | Negative, not, all bits the other way, what a pointer points to, address |
 | `a as i32` | Convert a number or a pointer |
 | `*`, `/`, `%` | Multiply, divide, remainder. Between whole numbers, `/` cuts off the fraction |
 | `+`, `-` | Add, or join strings with `std.string`, subtract |
+| `<<`, `>>` | Move the bits to the left or to the right |
+| `&` | Bits that both have |
+| `^` | Bits that only one has |
+| `\|` | Bits that at least one has |
 | `==`, `!=`, `<`, `<=`, `>`, `>=` | Compare numbers or strings. They cannot be chained |
 | `&&` | And |
 | `\|\|` | Or |
+| `a if c else b` | `a` if `c` is true, otherwise `b` |
 
-`=`, `+=`, `-=`, `*=`, `/=` and `%=` are statements, so they cannot be used inside an expression.
+`=`, `+=`, `-=`, `*=`, `/=`, `%=`, `&=`, `|=`, `^=`, `<<=` and `>>=` are statements, so they cannot be used inside an expression.
+
+There is no `**` at this level. [`std.math`](std-math-low.md) has `pow`.
 
 ## Comments
 

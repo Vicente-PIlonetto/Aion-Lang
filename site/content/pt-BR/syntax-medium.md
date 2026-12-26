@@ -1,4 +1,4 @@
-<!-- english: d0fcfa74ef93 -->
+<!-- english: 04e631fff6b3 -->
 
 # Sintaxe do nível médio
 
@@ -132,14 +132,20 @@ Do que tem mais prioridade ao que tem menos:
 | Operadores | Significado |
 | --- | --- |
 | `a.b`, `a[i]`, `f(x)` | Campo, elemento, chamada |
-| `-a`, `!a` | Negativo, não |
+| `a ** b` | Potência, da direita para a esquerda: `2 ** 3 ** 2` é `2 ** 9` |
+| `-a`, `!a`, `~a` | Negativo, não, todos os bits invertidos |
 | `*`, `/`, `%` | Multiplica, divide, resto. Entre números inteiros, `/` corta a fração |
 | `+`, `-` | Soma, ou junta textos com `std.string`, subtrai |
+| `<<`, `>>` | Move os bits para a esquerda ou para a direita |
+| `&` | Bits que os dois têm |
+| `^` | Bits que só um tem |
+| `\|` | Bits que pelo menos um tem |
 | `==`, `!=`, `<`, `<=`, `>`, `>=` | Compara números ou textos. Não podem ser usados em sequência |
 | `&&` | E |
 | `\|\|` | Ou |
+| `a if c else b` | `a` se `c` for verdadeiro, senão `b` |
 
-`=`, `+=`, `-=`, `*=`, `/=` e `%=` são instruções, então não podem ser usados dentro de uma expressão.
+`=`, `+=`, `-=`, `*=`, `/=`, `%=`, `&=`, `|=`, `^=`, `<<=` e `>>=` são instruções, então não podem ser usados dentro de uma expressão. A potência vem primeiro, então `-2 ** 2` é `-4`.
 
 ## Comentários
 

@@ -13,6 +13,7 @@
 
 `aion-driver` runs the stages and `aion-cli` is the command line on top of it. `aion-format` writes source text with
 the usual spaces, and needs only the tokens. `aion-server` answers editors with what `aion-driver` finds.
+`aion-convert` writes a file at another level, with the types that `aion-sema` found (ADR 0077).
 `aion-packages` reads `aion.toml`, finds the packages of a project and builds its C and Rust code. The compiler only
 gets where imports lead and what to link.
 `aion-diagnostics` holds source files, spans and error rendering for all stages.
@@ -56,7 +57,7 @@ were none.
 
 ## Planned but absent
 
-- **Owners and loans**, which `aion-mir` will check, and making code from it; see ADR 0074.
+- **Making code from the MIR.** `aion-mir` only checks what is done with memory, owners and loans (ADR 0074).
 - **`aion-source`, `aion-hir`, `aion-target`** become crates when there
   is enough to put in them. Source files live in `aion-diagnostics` and the HIR in
   `aion-sema` for now.
@@ -125,3 +126,20 @@ were none.
 - [ADR 0059: Packages, and the C and Rust code of a project](decisions/0059-packages.md)
 - [ADR 0060: Information for debuggers](decisions/0060-debuggers.md)
 - [ADR 0061: Releases](decisions/0061-releases.md)
+- [ADR 0062: Faster maps](decisions/0062-faster-maps.md)
+- [ADR 0063: Values that are borrowed](decisions/0063-borrowed-values.md)
+- [ADR 0064: Strings with a smaller header](decisions/0064-strings-with-a-smaller-header.md)
+- [ADR 0065: Kinds of builds, and programs in parts](decisions/0065-kinds-of-builds.md)
+- [ADR 0066: The system](decisions/0066-the-system.md)
+- [ADR 0067: Exact decimals](decisions/0067-exact-decimals.md)
+- [ADR 0068: Names of arguments, and building structs](decisions/0068-names-of-arguments-and-build.md)
+- [ADR 0069: Databases](decisions/0069-databases.md)
+- [ADR 0070: Reserved words in other languages](decisions/0070-reserved-words-in-other-languages.md)
+- [ADR 0071: Messages in other languages](decisions/0071-messages-in-other-languages.md)
+- [ADR 0072: Functions as values](decisions/0072-functions-as-values.md)
+- [ADR 0073: Declarations from C headers](decisions/0073-c-headers.md)
+- [ADR 0074: Memory with an owner, and the MIR that checks it](decisions/0074-ownership.md)
+- [ADR 0075: `char`, one character by itself](decisions/0075-char.md)
+- [ADR 0076: Fewer repeated checks of lists](decisions/0076-fewer-repeated-checks.md)
+- [ADR 0077: Writing a file at another level](decisions/0077-another-level.md)
+- [ADR 0078: One search to change a value in a map](decisions/0078-one-search-in-maps.md)

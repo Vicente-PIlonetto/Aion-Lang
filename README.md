@@ -71,6 +71,7 @@ aion build --release examples/hello.aion    # optimized; --small for a small exe
 aion test                         # run the tests of a project
 aion fmt                          # format its files
 aion add ../shapes                # use a package
+aion convert main.aion --to low    # write a file at another level
 aion debug examples/hello.aion    # stop at a line, with gdb
 ```
 
@@ -93,18 +94,18 @@ stop the program with a location too, instead of giving a wrong result.
 
 | | Supported | Not yet |
 | --- | --- | --- |
-| **Functions** | Parameters with defaults and names, results, recursion | Closures, functions as values |
-| **Types** | `int`, `i8` to `u128`, `float`, `f32`, `decimal`, `bool`, `string`, structs, enums, classes, interfaces, tuples, lists, maps, generics, `any` | |
-| **Operators** | `+ - * / %`, comparisons, `&& \|\| !`, joining and interpolating strings, slices of lists, `==` on any type | |
+| **Functions** | Parameters with defaults and names, results, recursion, functions as values | |
+| **Types** | `int`, `i8` to `u128`, `float`, `f32`, `decimal`, `bool`, `char`, `string`, structs, enums, classes, interfaces, tuples, lists, maps, generics, `any` | |
+| **Operators** | `+ - * / % **`, bits, comparisons, `&& \|\| !`, joining and interpolating strings, slices of lists, `==` on any type | |
 | **Statements** | `let`, `var`, assignment, `return`, `if`, `while`, `loop`, `for` over ranges, lists and maps, `match`, `try` with types of errors and `finally` | |
 | **Modules** | One per file, `import`, `public` functions and types, packages from folders and Git | A registry of packages |
 | **Library** | `print`, `println`, `std.io` for the keyboard and files, `std.string` for text, `std.env`, `std.math`, `std.time`, `std.random`, `std.os`, `std.path`, `std.process`, `std.net` for TCP and TLS, `std.http`, `std.db` for SQLite, Firebird, PostgreSQL and MySQL | Encrypted servers and UDP |
+| **Memory at the low level** | Pointers, arrays, views, owners and loans that the compiler checks | |
 | **Threads** | `async`, `await`, `Shared`, `Channel` | Waiting for many connections at once |
 | **Platforms** | x86_64 Linux; macOS and Windows in CI | Everything else is untested |
 
 The compiler rejects what is missing with an error. `aion build --release` optimizes the
-executable, and [benchmarks](benchmarks/README.md) compare it with other languages. There is no information for
-debuggers yet.
+executable, and [benchmarks](benchmarks/README.md) compare it with other languages.
 
 ## How it compiles
 

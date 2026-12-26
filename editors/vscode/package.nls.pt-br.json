@@ -1,6 +1,7 @@
 {
   "description": "Cores, erros, sugestões, tipos e definições para código AION, do próprio compilador.",
   "run": "Executar arquivo",
+  "convert": "Mudar o nível deste arquivo",
   "path": "Caminho completo do compilador aion. Se estiver vazio, ele é procurado no PATH e em ~/.aion/bin.",
   "language": "O idioma das mensagens desta extensão. Se você escolher um, o compilador também o usa.",
   "language.auto": "O do VS Code"

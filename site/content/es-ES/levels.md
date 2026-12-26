@@ -1,4 +1,4 @@
-<!-- english: 0f89b160206d -->
+<!-- english: 0d88d0be4f30 -->
 
 # Niveles
 
@@ -64,6 +64,8 @@ Archivos de distintos niveles se pueden [importar](modules.md) unos a otros. Esc
 
 ```output
 ```
+
+[`aion convert`](command-line.md#change-the-level-of-a-file) escribe un archivo en otro nivel por ti.
 
 ## Qué cambia
 

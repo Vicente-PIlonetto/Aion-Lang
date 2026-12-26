@@ -2752,3 +2752,132 @@ there is no `char` at the high level
 use `string`, which can have a single character
   pt use `string`, que pode ter um único caractere
   es usa `string`, que puede tener un solo carácter
+`{}` was not changed, as it would have errors at the {} level:
+  pt `{}` não mudou, pois teria erros no nível {}:
+  es `{}` no cambió, pues tendría errores en el nivel {}:
+bytes are only at the low level
+  pt bytes só existem no nível low
+  es los bytes solo existen en el nivel low
+pointers are only at the low level
+  pt ponteiros só existem no nível low
+  es los punteros solo existen en el nivel low
+a value in the middle of two comparisons would be calculated twice
+  pt um valor no meio de duas comparações seria calculado duas vezes
+  es un valor en medio de dos comparaciones se calcularía dos veces
+put it in a variable first, and compare that
+  pt coloque-o antes em uma variável e compare com ela
+  es ponlo antes en una variable y compara con ella
+this position counts from the end, and the list would be made twice
+  pt esta posição conta a partir do fim, e a lista seria criada duas vezes
+  es esta posición cuenta desde el final, y la lista se crearía dos veces
+a part that skips elements has no short form at this level
+  pt uma parte que pula elementos não tem forma curta neste nível
+  es una parte que salta elementos no tiene forma corta en este nivel
+write a loop
+  pt escreva um laço
+  es escribe un bucle
+a range that goes on by more than 1 has no short form here
+  pt um intervalo que avança mais de 1 não tem forma curta aqui
+  es un intervalo que avanza más de 1 no tiene forma corta aquí
+a function without a name has only a value at the high level
+  pt no nível high, uma função sem nome tem só um valor
+  es en el nivel high, una función sin nombre tiene solo un valor
+give it a name first, and pass that name
+  pt dê antes um nome a ela e passe esse nome
+  es dale antes un nombre y pasa ese nombre
+functions use this variable, which has no value before the lines above it ran
+  pt funções usam esta variável, que não tem valor antes de as linhas acima dela executarem
+  es hay funciones que usan esta variable, que no tiene valor antes de que se ejecuten las líneas anteriores
+give it to the functions as a parameter
+  pt passe-a às funções como parâmetro
+  es pásala a las funciones como parámetro
+this variable cannot change at the medium level
+  pt esta variável não pode mudar no nível medium
+  es esta variable no puede cambiar en el nivel medium
+the type of this variable has no name in this file
+  pt o tipo desta variável não tem nome neste arquivo
+  es el tipo de esta variable no tiene nombre en este archivo
+functions for other languages are only at the low level
+  pt funções para outras linguagens só existem no nível low
+  es las funciones para otros lenguajes solo existen en el nivel low
+`unsafe` is only at the low level
+  pt `unsafe` só existe no nível low
+  es `unsafe` solo existe en el nivel low
+sections are only at the low level
+  pt seções só existem no nível low
+  es las secciones solo existen en el nivel low
+the type that this function gives has no name in this file
+  pt o tipo que esta função retorna não tem nome neste arquivo
+  es el tipo que devuelve esta función no tiene nombre en este archivo
+this function gives values of several types
+  pt esta função retorna valores de vários tipos
+  es esta función devuelve valores de varios tipos
+write its result, as in `-> int`
+  pt escreva o resultado dela, como em `-> int`
+  es escribe su resultado, como en `-> int`
+the type of `{name}` has no name in this file
+  pt o tipo de `{name}` não tem nome neste arquivo
+  es el tipo de `{name}` no tiene nombre en este archivo
+nothing calls `{}`, so the type of `{name}` is not known
+  pt nada chama `{}`, então não se sabe o tipo de `{name}`
+  es nada llama a `{}`, así que no se sabe el tipo de `{name}`
+`{name}` takes values of several types: {}
+  pt `{name}` recebe valores de vários tipos: {}
+  es `{name}` recibe valores de varios tipos: {}
+give the function a type of its own, as in `fn {}[T]({name}: T)`
+  pt dê um tipo próprio à função, como em `fn {}[T]({name}: T)`
+  es dale un tipo propio a la función, como en `fn {}[T]({name}: T)`
+arrays with a fixed length are only at the low level
+  pt arrays de tamanho fixo só existem no nível low
+  es los arrays de tamaño fijo solo existen en el nivel low
+a function as a value is a pointer at the low level
+  pt no nível low, uma função usada como valor é um ponteiro
+  es en el nivel low, una función usada como valor es un puntero
+pointers to functions are only at the low level
+  pt ponteiros para funções só existem no nível low
+  es los punteros a funciones solo existen en el nivel low
+views are only at the low level
+  pt views só existem no nível low
+  es las views solo existen en el nivel low
+the high level has no `char`
+  pt o nível high não tem `char`
+  es el nivel high no tiene `char`
+other languages are only at the low level
+  pt outras linguagens só podem ser usadas no nível low
+  es otros lenguajes solo se pueden usar en el nivel low
+the type of this constant is not known
+  pt não se sabe o tipo desta constante
+  es no se sabe el tipo de esta constante
+write it, as in `const X: int = 1`
+  pt escreva-o, como em `const X: int = 1`
+  es escríbelo, como en `const X: int = 1`
+a variable outside functions needs `unsafe` at the low level
+  pt uma variável fora de funções precisa de `unsafe` no nível low
+  es una variable fuera de las funciones necesita `unsafe` en el nivel low
+give it to the functions that use it, or make it a constant
+  pt passe-a às funções que a usam ou faça dela uma constante
+  es pásala a las funciones que la usan o hazla una constante
+a loop with an `else` is only at the high level
+  pt um laço com `else` só existe no nível high
+  es un bucle con `else` solo existe en el nivel high
+note in a variable whether a `break` left the loop
+  pt guarde em uma variável se um `break` saiu do laço
+  es guarda en una variable si un `break` salió del bucle
+`defer` is only at the low level
+  pt `defer` só existe no nível low
+  es `defer` solo existe en el nivel low
+write a `try` with a `finally`
+  pt escreva um `try` com `finally`
+  es escribe un `try` con `finally`
+a variable cannot have a function without a name at the low level
+  pt no nível low, uma variável não pode ter uma função sem nome
+  es en el nivel low, una variable no puede tener una función sin nombre
+give the function a name with `fn`
+  pt dê um nome à função com `fn`
+  es dale un nombre a la función con `fn`
+it is not known here whether this range goes up or down
+  pt aqui não se sabe se este intervalo sobe ou desce
+  es aquí no se sabe si este intervalo sube o baja
+write a `while`
+  pt escreva um `while`
+  es escribe un `while`

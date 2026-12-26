@@ -1,0 +1,350 @@
+//! `aion convert`.
+
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use crate::*;
+
+/// Converts a file and returns what it then has. It must print the same as before.
+fn converted(test: &str, text: &str, level: &str) -> String {
+    let dir = workdir(test);
+    let file = dir.join("t.aion");
+    fs::write(&file, text).unwrap();
+    let before = aion(&dir, &["run", "t.aion"]);
+    assert!(before.status.success(), "{}", stderr(&before));
+    let out = aion(&dir, &["convert", "t.aion", "--to", level]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    let after = aion(&dir, &["run", "t.aion"]);
+    let text = fs::read_to_string(&file).unwrap();
+    assert!(after.status.success(), "{}\n{text}", stderr(&after));
+    assert_eq!(stdout(&after), stdout(&before), "{text}");
+    text
+}
+
+/// Converts a file that has to stay as it is, and returns the reasons.
+fn stays(test: &str, text: &str, level: &str) -> String {
+    let dir = workdir(test);
+    let file = dir.join("t.aion");
+    fs::write(&file, text).unwrap();
+    let out = aion(&dir, &["convert", "t.aion", "--to", level]);
+    assert_eq!(out.status.code(), Some(1), "{}", stdout(&out));
+    assert_eq!(fs::read_to_string(&file).unwrap(), text);
+    stderr(&out)
+}
+
+const HIGH: &str = "\
+# Adds what is even.
+fn total(numbers):
+    result = 0
+    for n in numbers:  # each one
+        if n % 2 == 0 and not n > 100:
+            result += n
+        elif n < 0:
+            pass
+        else:
+            result += 1
+    return result
+
+names = ['Ana', \"Bob\"]
+for i, name in enumerate(names):
+    println(name, i)
+
+println(total([1, 2, 300]))
+";
+
+const MEDIUM: &str = "\
+levelDefine: medium
+
+import std.string
+
+// Adds what is even.
+fn int total(numbers: list[int]) {
+    var result = 0
+    for n in numbers {  // each one
+        if n % 2 == 0 && !(n > 100) {
+            result += n
+        } else if n < 0 {
+        } else {
+            result += 1
+        }
+    }
+    return result
+}
+
+fn main() {
+    let names = [\"Ana\", \"Bob\"]
+    for i, name in names {
+        println(\"{name} {i}\")
+    }
+
+    println(total([1, 2, 300]))
+}
+";
+
+#[test]
+fn a_high_level_file_becomes_a_medium_one() {
+    assert_eq!(converted("convert_medium", HIGH, "medium"), MEDIUM);
+}
+
+#[test]
+fn a_medium_file_becomes_a_low_one() {
+    let low = converted("convert_low", MEDIUM, "low");
+    let expected = MEDIUM
+        .replace("levelDefine: medium", "levelDefine: low")
+        .replace("list[int]", "list[i64]")
+        .replace("fn int", "fn i64")
+        .replace("var result = 0", "var result: i64 = 0")
+        .replace("let names =", "let names: list[string] =");
+    assert_eq!(low, expected);
+}
+
+#[test]
+fn a_medium_file_becomes_a_high_one() {
+    let high = converted("convert_high", MEDIUM, "high");
+    let expected = "\
+levelDefine: high
+
+import std.string
+
+# Adds what is even.
+fn total(numbers: list[int]) -> int:
+    result = 0
+    for n in numbers:  # each one
+        if n % 2 == 0 and not (n > 100):
+            result += n
+        elif n < 0:
+            pass
+        else:
+            result += 1
+    return result
+
+names = [\"Ana\", \"Bob\"]
+for i, name in enumerate(names):
+    println(\"{name} {i}\")
+
+println(total([1, 2, 300]))
+";
+    assert_eq!(high, expected);
+}
+
+#[test]
+fn a_file_goes_all_the_way_and_back() {
+    let low = converted("convert_all_down", HIGH, "low");
+    assert!(low.starts_with("levelDefine: low\n"), "{low}");
+    let high = converted("convert_all_up", &low, "high");
+    assert!(high.starts_with("levelDefine: high\n"), "{high}");
+}
+
+#[test]
+fn operators_keep_what_they_give() {
+    let text = "\
+fn half(n):
+    return n // 2
+fn rest(n, by):
+    return n % by
+items = [4, 5, 6]
+at = -2
+println(half(-7), half(7), 7 / 2, 1 / 4 + 1)
+println(rest(-7, 3), rest(7, -3), rest(7, 3), -7.5 // 2, -7.5 % 2.0)
+println(items[-1], items[at], items[1:], items[:-1], items[-9:9])
+println(5 in items, 7 not in items, \"b\" in \"abc\", 0 < at < 9, 2 ** 5)
+println('say \"hi\"', \"ab\" * 2, [0] * 3, \"text\"[-1], \"text\"[1:3])
+if items and not \"\":
+    println(max(items), min(3, 2), sum(items), sorted([3, 1]), round(2.5), abs(-3))
+";
+    let medium = converted("convert_operators", text, "medium");
+    let low = converted("convert_operators_low", &medium, "low");
+    let high = converted("convert_operators_high", &low, "high");
+    assert!(high.starts_with("levelDefine: high"), "{high}");
+}
+
+#[test]
+fn variables_are_declared_where_all_can_see_them() {
+    let text = "\
+total = 0
+fn add(n):
+    global total
+    total += n
+fn sign(n):
+    if n < 0:
+        word = \"minus\"
+        n = -n
+    else:
+        word = \"plus\"
+    return word + \" {n}\"
+for i in range(3):
+    add(i)
+    last = i * 2
+    println(last)
+for i in range(10, 0, -4):
+    println(i)
+a, b = 1, 2
+a, b = b, a
+println(sign(-4), sign(2), total, a, b)
+";
+    let medium = converted("convert_variables", text, "medium");
+    assert!(medium.contains("\nvar total = 0\n"), "{medium}");
+    assert!(medium.contains("    var word: string\n"), "{medium}");
+    assert!(medium.contains("        let last = i * 2\n"), "{medium}");
+    let high = converted("convert_variables_high", &medium, "high");
+    assert!(high.contains("global total"), "{high}");
+}
+
+#[test]
+fn what_can_fail_says_so() {
+    let text = "\
+fn number(text):
+    if text == \"\":
+        raise \"nothing here\"
+    return int(text)
+try:
+    println(number(\"12\"))
+    println(number(\"\"))
+except error:
+    println(\"no: {error}\")
+finally:
+    println(\"done\")
+";
+    let medium = converted("convert_failures", text, "medium");
+    assert!(
+        medium.contains("fn int number(text: string) throws {"),
+        "{medium}"
+    );
+    converted("convert_failures_low", &medium, "low");
+    converted("convert_failures_high", &medium, "high");
+}
+
+#[test]
+fn a_file_that_cannot_change_stays() {
+    let text = "levelDefine: low\nfn main() {\n    var x: i64 = 1\n    let p: *i64 = &x\n    unsafe { *p = 2 }\n    println(x)\n}\n";
+    let reasons = stays("convert_pointers", text, "high");
+    assert!(reasons.contains("t.aion:4:"), "{reasons}");
+    assert!(reasons.contains("t.aion:5:"), "{reasons}");
+    assert!(reasons.contains("pointer"), "{reasons}");
+
+    let text = "fn twice(x):\n    return x * 2\nprintln(twice(1), twice(1.5))\n";
+    let reasons = stays("convert_versions", text, "medium");
+    assert!(reasons.contains("t.aion:1:10"), "{reasons}");
+
+    let reasons = stays("convert_errors", "x = = 1\n", "medium");
+    assert!(reasons.contains("error: "), "{reasons}");
+}
+
+#[test]
+fn a_file_of_that_level_is_left_alone() {
+    let dir = workdir("convert_same");
+    fs::write(dir.join("t.aion"), "println( 1 )\n").unwrap();
+    let out = aion(&dir, &["convert", "t.aion", "--to", "high"]);
+    assert_eq!(stdout(&out), "t.aion is already at the high level\n");
+    assert_eq!(out.status.code(), Some(0));
+    let text = fs::read_to_string(dir.join("t.aion")).unwrap();
+    assert_eq!(text, "println( 1 )\n");
+}
+
+#[test]
+fn an_editor_gets_the_text() {
+    let dir = workdir("convert_stdin");
+    fs::write(dir.join("t.aion"), "println(0)\n").unwrap();
+    let args = ["convert", "t.aion", "--to", "medium", "--stdin"];
+    let out = aion_with_input(&dir, &args, "println(1)\n");
+    let text = "levelDefine: medium\n\nfn main() {\n    println(1)\n}\n";
+    assert_eq!(stdout(&out), text, "{}", stderr(&out));
+    let text = fs::read_to_string(dir.join("t.aion")).unwrap();
+    assert_eq!(text, "println(0)\n");
+}
+
+#[test]
+fn reserved_words_keep_their_language() {
+    let text = "\
+import language.portuguese
+para i em range(3):
+    se i == 1 e nao i == 2:
+        println(\"um\")
+    senao:
+        println(i)
+";
+    let medium = converted("convert_words", text, "medium");
+    assert!(
+        medium.contains("se i == 1 && !(i == 2) {") && medium.contains("} senao {"),
+        "{medium}"
+    );
+}
+
+#[test]
+fn the_command_says_what_it_needs() {
+    let dir = workdir("convert_usage");
+    for args in [
+        &["convert"][..],
+        &["convert", "t.aion"],
+        &["convert", "t.aion", "--to", "top"],
+        &["convert", "t.aion", "--to"],
+        &["convert", "--to", "low"],
+    ] {
+        let out = aion(&dir, args);
+        assert_eq!(out.status.code(), Some(2), "{args:?}: {}", stderr(&out));
+    }
+}
+
+/// The examples of a folder.
+fn examples(folder: &str) -> Vec<(String, String)> {
+    let files = fs::read_dir(repo_root().join("examples").join(folder)).unwrap();
+    let files = files.map(|file| file.unwrap().path());
+    let files = files.filter(|path| path.extension().is_some_and(|end| end == "aion"));
+    let files = files.map(|path| {
+        let name = path.file_stem().unwrap().to_string_lossy();
+        // With an import, the name of the folder would have to fit.
+        let text = fs::read_to_string(&path).unwrap();
+        let lines = text.lines().filter(|line| !line.starts_with("namespace "));
+        let text = lines.collect::<Vec<_>>().join("\n") + "\n";
+        (format!("{folder}_{name}"), text)
+    });
+    files.collect()
+}
+
+#[test]
+fn examples_print_the_same_at_every_level() {
+    let folders = ["high", "medium", "low", "algorithms"];
+    let jobs: Vec<_> = folders.into_iter().flat_map(examples).collect();
+    assert!(jobs.len() > 20);
+    let next = AtomicUsize::new(0);
+    let converted = AtomicUsize::new(0);
+    std::thread::scope(|threads| {
+        for _ in 0..4 {
+            threads.spawn(|| {
+                while let Some((name, text)) = jobs.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    converted.fetch_add(keeps_what_it_prints(name, text), Ordering::Relaxed);
+                }
+            });
+        }
+    });
+    assert!(converted.into_inner() > 50);
+}
+
+/// Converts a program to each level it can have. Gives how many those are.
+fn keeps_what_it_prints(name: &str, text: &str) -> usize {
+    let dir = workdir(&format!("convert_{name}"));
+    fs::write(dir.join("own.aion"), text).unwrap();
+    let own = aion(&dir, &["run", "own.aion"]);
+    if !own.status.success() {
+        // It needs something to read, such as an answer.
+        return 0;
+    }
+    let mut count = 0;
+    for level in ["high", "medium", "low"] {
+        let file = format!("{level}.aion");
+        fs::write(dir.join(&file), text).unwrap();
+        let out = aion(&dir, &["convert", &file, "--to", level]);
+        let errors = stderr(&out);
+        assert!(!errors.contains("was not changed"), "{name}: {errors}");
+        if out.status.success() {
+            let new = aion(&dir, &["run", &file]);
+            assert_eq!(
+                stdout(&own),
+                stdout(&new),
+                "{name} at {level}: {}",
+                stderr(&new)
+            );
+            count += 1;
+        }
+    }
+    count
+}

@@ -6,7 +6,7 @@ const os = require("os");
 const path = require("path");
 const { test } = require("node:test");
 const { pathToFileURL } = require("url");
-const { environmentFor, findCompiler, connect, levelOf } = require("../compiler");
+const { environmentFor, findCompiler, connect, convert, levelOf } = require("../compiler");
 const { MESSAGES, languageFor, message } = require("../messages");
 
 const EXE = process.platform === "win32" ? "aion.exe" : "aion";
@@ -167,4 +167,13 @@ test("each text of package.json exists in each language", () => {
     const texts = JSON.parse(fs.readFileSync(path.join(__dirname, "..", file), "utf8"));
     assert.deepStrictEqual(Object.keys(texts).sort(), [...new Set(wanted)].sort(), file);
   }
+});
+
+test("writes a file at another level, or says why not", async () => {
+  const file = path.join(folder({ "a.aion": "old" }), "a.aion");
+  const made = await convert(BUILT, file, "for i in range(3): println(i)\n", "medium");
+  assert.match(made, /^levelDefine: medium\n\nfn main\(\) \{\n {4}for i in 0\.\.3 \{ println\(i\) \}\n\}\n$/);
+  assert.strictEqual(fs.readFileSync(file, "utf8"), "old");
+  const low = "levelDefine: low\nfn main() { let p: *i32 = null; println(p == null); }\n";
+  await assert.rejects(convert(BUILT, file, low, "high"), /pointers are only at the low level/);
 });

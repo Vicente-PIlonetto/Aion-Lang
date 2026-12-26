@@ -203,7 +203,7 @@ or             = and, { "or", and } ;
 and            = not, { "and", not } ;
 not            = "not", not | comparison ;
 product        = unary, { ( "*" | "/" | "//" | "%" ), unary } ;
-unary          = { "-" }, postfix ;
+unary          = { "-" | "~" }, { "async" | "await" }, postfix, [ "**", unary ] ;
 slice          = [ expression ], ( ".." | ":" ), [ expression ], [ ":", [ expression ] ] ;   (* the last part only at
                  the high level *)
 clauses        = clause, { clause } ;                      (* after the only element of a list or map *)

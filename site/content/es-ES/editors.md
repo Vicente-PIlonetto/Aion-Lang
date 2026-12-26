@@ -1,4 +1,4 @@
-<!-- english: a9f26eb93359 -->
+<!-- english: 913ecba649c9 -->
 
 # Editores
 
@@ -16,6 +16,7 @@
 | Buscar referencias | Encuentra un nombre en todo el [proyecto](command-line.md#projects), o en los archivos abiertos fuera de uno |
 | Esquema | Enumera los tipos, funciones, constantes y variables de un archivo |
 | Formato | Escribe el archivo como lo hace [`aion fmt`](command-line.md#format-code) |
+| Nivel | Escribe el archivo en [otro nivel](command-line.md#change-the-level-of-a-file), en VS Code |
 | Sangría | Lleva `else`, `elif`, `except` y `finally` a su sitio mientras los escribes, y también la línea después de un `return`, en archivos high-level |
 
 Cuenta el texto que hay en el editor, aunque no esté guardado.

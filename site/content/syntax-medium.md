@@ -313,14 +313,20 @@ From the one that binds tightest to the loosest:
 | Operators | Meaning |
 | --- | --- |
 | `a.b`, `a[i]`, `f(x)` | Field, element, call |
-| `-a`, `!a` | Negative, not |
+| `a ** b` | Power, from right to left: `2 ** 3 ** 2` is `2 ** 9` |
+| `-a`, `!a`, `~a` | Negative, not, all bits the other way |
 | `*`, `/`, `%` | Multiply, divide, remainder. Between whole numbers, `/` cuts off the fraction |
 | `+`, `-` | Add, or join strings with `std.string`, subtract |
+| `<<`, `>>` | Move the bits to the left or to the right |
+| `&` | Bits that both have |
+| `^` | Bits that only one has |
+| `\|` | Bits that at least one has |
 | `==`, `!=`, `<`, `<=`, `>`, `>=` | Compare numbers or strings. They cannot be chained |
 | `&&` | And |
 | `\|\|` | Or |
+| `a if c else b` | `a` if `c` is true, otherwise `b` |
 
-`=`, `+=`, `-=`, `*=`, `/=` and `%=` are statements, so they cannot be used inside an expression.
+`=`, `+=`, `-=`, `*=`, `/=`, `%=`, `&=`, `|=`, `^=`, `<<=` and `>>=` are statements, so they cannot be used inside an expression. The power goes first, so `-2 ** 2` is `-4`.
 
 ## Comments
 

@@ -665,3 +665,27 @@ fn mistakes_with_bounds_are_explained() {
         assert!(output.contains(message), "{text}: {output}");
     }
 }
+
+#[test]
+fn an_object_tells_the_types_of_its_methods() {
+    let program = "levelDefine: medium
+
+class Stack[T] {
+    private items: list[T] = []
+    fn push(self, item: T) { self.items.append(item) }
+    fn T pop(self) { return self.items.pop() }
+}
+
+fn main() {
+    let bytes = Stack[u8]()
+    bytes.push(200)
+    let halves = Stack[float]()
+    halves.push(1)
+    println(\"{bytes.pop()} {halves.pop()}\")
+}
+";
+    assert_eq!(output_of_program("types_of_methods", program), "200 1.0\n");
+    let mistake = program.replace("push(200)", "push(300)");
+    let output = errors_with_files("types_of_methods_wrong", &[("t.aion", &mistake)], "t.aion");
+    assert!(output.contains("does not fit in `u8`"), "{output}");
+}

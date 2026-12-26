@@ -112,6 +112,9 @@ impl<'a> Checker<'a> {
                 first = Some((index, value));
             } else {
                 element = Some(literals);
+                for value in elements {
+                    self.finds_undecided(value.span);
+                }
             }
         }
         let mut values = Vec::new();

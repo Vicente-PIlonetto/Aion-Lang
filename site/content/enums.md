@@ -365,7 +365,7 @@ true
 
 ## Not there yet
 
-`match` cannot look inside a variant within a variant or give a value.
+`match` cannot look inside a variant within a variant.
 
 <!-- all -->
 

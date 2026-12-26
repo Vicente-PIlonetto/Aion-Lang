@@ -11,11 +11,12 @@
   *Quick Fix* on the error.
 - Lines that find their place as you type, such as an `else`. Turn it off with
   `editor.formatOnType`.
+- *AION: Change the Level of This File*, which writes it at the high, medium or low level.
 - *Format Document*, which writes the file with the usual spaces and indentation.
 - A button that runs the open file.
 - An icon for `.aion` files, in icon themes that have none for them.
 
-All but the colors and the button comes from `aion lsp`, the language server of the compiler.
+All but the colors, the button and the change of level comes from `aion lsp`, the language server of the compiler.
 
 The extension needs the `aion` compiler, which has its own
 [installer](https://vicente-pilonetto.github.io/Aion-Lang/install.html). It looks for it in
