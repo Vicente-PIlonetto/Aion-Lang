@@ -1123,7 +1123,9 @@ import std.os
 println(process.shell('echo one&& echo two').output.replace('\r', ''))
 println(process.shell('echo "a b" c').output.trim())
 println(process.shell('exit 3'))
-println(process.shell('sort', 'b\na\n').output.replace('\r', ''))
+# `sort` of Windows can take a short text for UTF-16.
+finder = 'findstr' if os.name() == 'windows' else 'grep'
+println(process.shell(finder + ' an', 'an apple\npear\nbanana\n').output.replace('\r', ''))
 println(process.shell('no-such-command-here').ok(), process.shell('no-such-command-here').errors != '')
 println(process.shell('dir /b' if os.name() == 'windows' else 'ls | cat', '', 'inside').output.trim())
 try: process.shell('a\0b')
@@ -1134,7 +1136,7 @@ println(process.shell('').code)
     let out = aion(&dir, &["run", "t.aion"]);
     let quoted = if cfg!(windows) { "\"a b\" c" } else { "a b c" };
     let expected = format!(
-        "one\ntwo\n\n{quoted}\nOutput(code: 3, output: \"\", errors: \"\")\na\nb\n\nfalse true\n\
+        "one\ntwo\n\n{quoted}\nOutput(code: 3, output: \"\", errors: \"\")\nan apple\nbanana\n\nfalse true\n\
          only.txt\nan argument cannot contain a zero byte\n0\n"
     );
     assert_eq!(stdout(&out), expected, "{}", stderr(&out));
