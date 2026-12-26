@@ -1,4 +1,4 @@
-<!-- english: 2665a2117434 -->
+<!-- english: 8b70cc94c14c -->
 
 # std.os no nível médio
 
@@ -35,7 +35,7 @@ Este computador tem memória suficiente
 Tudo pronto para começar
 ```
 
-As variáveis do sistema ficam em [`std.env`](std-env-medium.md), os arquivos em [`std.io`](std-io-medium.md) e os outros programas em [`std.process`](std-process-medium.md).
+As variáveis do sistema ficam em [`std.env`](std-env-medium.md), os arquivos em [`std.io`](std-io-medium.md) e os outros programas em [`std.process`](std-process-medium.md). O que só um sistema tem está em [`std.os.linux`](std-os-linux-medium.md) e [`std.os.windows`](std-os-windows-medium.md).
 
 ## Pastas
 

@@ -1,0 +1,48 @@
+levelDefine: low
+
+// The functions of `std.os.windows`, for what only Windows has. They fail on other systems, so that
+// one program can still be for all of them. Those without a body are defined by the runtime, with
+// the prefix `aion_rt_os_windows_`. Document each change in `site/content/std-os-windows-*.md`, one
+// page for each level.
+//
+// A key of the registry is written as in its editor, such as `HKEY_CURRENT_USER\Software\MyGame`.
+// `HKCU` and `HKLM` stand for the two that programs use the most.
+
+// The kind of a value: 0 if there is none, 1 for text, 2 for a number and 3 for others.
+fn i64 kind_of(key: string, name: string) throws;
+
+// Whether a key has a value with this name. The empty name is its default value.
+public fn bool has_value(key: string, name: string) throws { return kind_of(key, name) != 0; }
+
+// A value with text. The variables in it, such as `%TEMP%`, are replaced if it is of that kind.
+public fn string read_text(key: string, name: string) throws;
+
+// A value with a whole number of 32 or 64 bits.
+public fn i64 read_number(key: string, name: string) throws;
+
+// Writes a value, and makes the key if it is not there.
+public fn write_text(key: string, name: string, value: string) throws;
+
+// The same for a number. It takes 32 bits if it fits in them without a sign, as most programs
+// expect, or else 64.
+public fn write_number(key: string, name: string, value: i64) throws;
+
+// The names of the values of a key.
+public fn list[string] value_names(key: string) throws { return names(key, false); }
+
+// The names of the keys inside another.
+public fn list[string] key_names(key: string) throws { return names(key, true); }
+
+fn list[string] names(key: string, of_keys: bool) throws;
+
+// Deletes a value. Nothing happens if there is none.
+public fn delete_value(key: string, name: string) throws;
+
+// Deletes a key and its values. It fails if there are other keys inside.
+public fn delete_key(key: string) throws;
+
+// Whether the program has the rights of an administrator.
+public fn bool is_administrator() throws;
+
+// The disks, such as `C:/`.
+public fn list[string] drives() throws;

@@ -24,7 +24,7 @@ pub use aion_diagnostics::{json, json_string};
 pub use aion_format::{Edit, indent};
 pub use aion_sema::{Completion, Use};
 pub use cache::{folder as cache_folder, identity as clang_identity};
-pub use complete::{complete, complete_with_imports, import_module, is_name};
+pub use complete::{complete, complete_with_imports, import_module, is_name, library_module};
 pub use convert::convert;
 pub use headers::{MADE as MADE_BY_BIND, bind};
 pub use imports::{Imports, Package};

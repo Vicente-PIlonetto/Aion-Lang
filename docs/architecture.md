@@ -143,3 +143,4 @@ were none.
 - [ADR 0076: Fewer repeated checks of lists](decisions/0076-fewer-repeated-checks.md)
 - [ADR 0077: Writing a file at another level](decisions/0077-another-level.md)
 - [ADR 0078: One search to change a value in a map](decisions/0078-one-search-in-maps.md)
+- [ADR 0079: What only one system has, and the shell](decisions/0079-modules-of-each-system.md)

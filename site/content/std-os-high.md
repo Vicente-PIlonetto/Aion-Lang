@@ -39,7 +39,7 @@ This computer has enough memory
 Ready to start
 ```
 
-Variables of the system are in [`std.env`](std-env-high.md), files in [`std.io`](std-io-high.md) and other programs in [`std.process`](std-process-high.md).
+Variables of the system are in [`std.env`](std-env-high.md), files in [`std.io`](std-io-high.md) and other programs in [`std.process`](std-process-high.md). What only one system has is in [`std.os.linux`](std-os-linux-high.md) and [`std.os.windows`](std-os-windows-high.md).
 
 ## Folders
 

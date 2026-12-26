@@ -413,6 +413,7 @@ fn returned_type(program: &Program, function: &Function) -> Cow<'static, str> {
 fn symbol(program: &Program, function: &Function) -> String {
     if function.is_native {
         let module = program.modules[function.module].trim_start_matches("std.");
+        let module = module.replace('.', "_");
         return format!("@aion_rt_{module}_{}", function.name);
     }
     // So that a method is not mistaken for a function of a module with the name of its struct.

@@ -11,6 +11,8 @@ A library is a set of functions that a program can import. The standard library 
 | [`std.math`](std-math.md) | Roots, angles, logarithms and whole numbers |
 | [`std.net`](std-net.md) | Connections to other programs |
 | [`std.os`](std-os.md) | The computer, its system, permissions and links |
+| [`std.os.linux`](std-os-linux.md) | What only Linux has |
+| [`std.os.windows`](std-os-windows.md) | What only Windows has |
 | [`std.path`](std-path.md) | The paths of files |
 | [`std.process`](std-process.md) | Starting other programs |
 | [`std.random`](std-random.md) | Random numbers and choices |

@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use aion_driver::{
     Completion, Edit, Place, Symbol, Symbols, Use, complete_with_imports, format, import_module,
-    indent, mentions, outline, symbols, translate_for, whole_path,
+    indent, library_module, mentions, outline, symbols, translate_for, whole_path,
 };
 
 use crate::documents::{Documents, UNKNOWN_MODULE};
@@ -265,7 +265,8 @@ fn corrections(documents: &Documents, params: &Json) -> Option<Json> {
         let Some(import) = import_module(&text, name).filter(|_| names.insert(name)) else {
             continue;
         };
-        let title = translate_for(&text, &format!("add the import of `std.{name}`"));
+        let module = library_module(name).unwrap_or(name);
+        let title = translate_for(&text, &format!("add the import of `std.{module}`"));
         let uri = documents.uri(&path);
         let changes = vec![(uri.as_str(), Json::List(vec![text::edit(&text, &import)]))];
         found.push(Json::object([

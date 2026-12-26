@@ -14,7 +14,7 @@ use aion_sema::Module;
 use crate::{Error, Imports, Package, Problem};
 
 /// The modules of the standard library, which are part of the compiler.
-pub const LIBRARY: [(&str, &str); 14] = [
+pub const LIBRARY: [(&str, &str); 16] = [
     (
         "std.builtins",
         include_str!("../../../library/std/builtins.aion"),
@@ -30,6 +30,14 @@ pub const LIBRARY: [(&str, &str); 14] = [
     ),
     ("std.net", include_str!("../../../library/std/net.aion")),
     ("std.os", include_str!("../../../library/std/os.aion")),
+    (
+        "std.os.linux",
+        include_str!("../../../library/std/os/linux.aion"),
+    ),
+    (
+        "std.os.windows",
+        include_str!("../../../library/std/os/windows.aion"),
+    ),
     ("std.path", include_str!("../../../library/std/path.aion")),
     (
         "std.process",

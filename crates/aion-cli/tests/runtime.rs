@@ -64,11 +64,13 @@ fn the_compiler_declares_the_runtime_as_it_is() {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("contract");
     fs::create_dir_all(&dir).unwrap();
     let mut program = "levelDefine: low\n".to_string();
-    for file in fs::read_dir(root.join("library/std")).unwrap() {
-        let path = file.unwrap().path();
-        let name = path.file_stem().unwrap().to_str().unwrap();
-        if name != "builtins" {
-            writeln!(program, "import std.{name}").unwrap();
+    for (folder, start) in [("library/std", "std"), ("library/std/os", "std.os")] {
+        for file in fs::read_dir(root.join(folder)).unwrap() {
+            let path = file.unwrap().path();
+            let name = path.file_stem().unwrap().to_str().unwrap();
+            if path.is_file() && name != "builtins" {
+                writeln!(program, "import {start}.{name}").unwrap();
+            }
         }
     }
     program.push_str("fn main() { println(1); }\n");

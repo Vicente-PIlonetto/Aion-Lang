@@ -1114,6 +1114,145 @@ fn main() {
 }
 
 #[test]
+fn std_process_runs_commands_in_the_shell() {
+    let dir = workdir("std_process_shell");
+    fs::create_dir(dir.join("inside")).unwrap();
+    fs::write(dir.join("inside/only.txt"), "").unwrap();
+    let text = r#"import std.process
+import std.os
+println(process.shell('echo one&& echo two').output.replace('\r', ''))
+println(process.shell('echo "a b" c').output.trim())
+println(process.shell('exit 3'))
+# `sort` of Windows can take a short text for UTF-16.
+finder = 'findstr' if os.name() == 'windows' else 'grep'
+println(process.shell(finder + ' an', 'an apple\npear\nbanana\n').output.replace('\r', ''))
+println(process.shell('no-such-command-here').ok(), process.shell('no-such-command-here').errors != '')
+println(process.shell('dir /b' if os.name() == 'windows' else 'ls | cat', '', 'inside').output.trim())
+try: process.shell('a\0b')
+except error: println(str(error).split(': ')[1])
+println(process.shell('').code)
+"#;
+    fs::write(dir.join("t.aion"), text).unwrap();
+    let out = aion(&dir, &["run", "t.aion"]);
+    let quoted = if cfg!(windows) { "\"a b\" c" } else { "a b c" };
+    let expected = format!(
+        "one\ntwo\n\n{quoted}\nOutput(code: 3, output: \"\", errors: \"\")\nan apple\nbanana\n\nfalse true\n\
+         only.txt\nan argument cannot contain a zero byte\n0\n"
+    );
+    assert_eq!(stdout(&out), expected, "{}", stderr(&out));
+}
+
+#[test]
+fn std_os_linux_knows_programs_and_disks() {
+    let dir = workdir("std_os_linux");
+    let text = r#"import std.os
+import std.os.linux
+import std.process
+if os.name() != 'linux':
+    for ask in [fn(): len(linux.release()), fn(): len(linux.programs()), fn(): len(linux.mounts())]:
+        try: println(ask())
+        except error: println(error)
+    try: linux.send_signal(1)
+    except error: println(error)
+    process.exit(0)
+own = [program for program in linux.programs() if program.id == process.id()][0]
+println(own.name != '', own.state, own.memory > 0, own.parent > 0)
+root = [mount for mount in linux.mounts() if mount.folder == '/'][0]
+println(root.device != '', root.kind != '')
+load = linux.load()
+println(load.one_minute >= 0.0, load.fifteen_minutes >= 0.0, linux.uptime() > 0.0)
+println(linux.setting('kernel.ostype'), linux.is_root() == (os.user() == 'root'))
+println(linux.release()['ID'] != '')
+for bad in ['../version', 'kernel/ostype', 'no.such']:
+    try: linux.setting(bad)
+    except error: println(error)
+for id in [0, -1, 999999999, 2 ** 40]:
+    try: linux.send_signal(id)
+    except error: println(error)
+try: linux.send_signal(process.id(), 9999)
+except error: println(error)
+child = process.start('sleep', ['60'])
+for program in linux.programs():
+    if program.parent == process.id(): linux.send_signal(program.id)
+println(child.wait())
+"#;
+    fs::write(dir.join("t.aion"), text).unwrap();
+    let out = aion(&dir, &["run", "t.aion"]);
+    let expected = if cfg!(target_os = "linux") {
+        "true R true true\ntrue true\ntrue true true\nLinux true\ntrue\n\
+         `../version` is not the name of a setting\n`kernel/ostype` is not the name of a setting\n\
+         cannot read \"/proc/sys/no/such\": No such file or directory\n\
+         no program has the number 0\nno program has the number -1\n\
+         cannot send signal 15 to program 999999999: No such process\n\
+         cannot send signal 15 to program 1099511627776: No such process\n"
+            .to_string()
+            + "cannot send signal 9999 to program "
+    } else {
+        "`std.os.linux` only works on Linux\n".repeat(4)
+    };
+    let printed = stdout(&out);
+    assert!(printed.starts_with(&expected), "{printed}{}", stderr(&out));
+    if cfg!(target_os = "linux") {
+        assert!(printed.ends_with(": Invalid argument\n143\n"), "{printed}");
+    }
+}
+
+#[test]
+fn std_os_windows_uses_the_registry() {
+    let dir = workdir("std_os_windows");
+    let text = r#"import std.os
+import std.os.windows
+import std.process
+key = 'HKEY_CURRENT_USER\\Software\\AionTest' + str(process.id())
+if os.name() != 'windows':
+    for ask in [fn(): windows.read_text(key, 'x'), fn(): str(windows.read_number(key, 'x')), fn(): str(windows.has_value(key, 'x')), fn(): str(windows.value_names(key)), fn(): str(windows.drives()), fn(): str(windows.is_administrator())]:
+        try: println(ask())
+        except error: println(error)
+    for change in [fn(): windows.write_text(key, 'x', 'y'), fn(): windows.write_number(key, 'x', 1), fn(): windows.delete_value(key, 'x'), fn(): windows.delete_key(key)]:
+        try: change()
+        except error: println(error)
+    process.exit(0)
+long = 'x' * 3000
+windows.write_text(key, 'name', 'olá')
+windows.write_text(key, 'long', long)
+windows.write_number(key, 'big', 2 ** 40)
+windows.write_number(key, 'small', -1)
+windows.write_number(key.replace('HKEY_CURRENT_USER', 'hkcu'), 'n', 4294967295)
+println(windows.read_text(key, 'name'), windows.read_text(key, 'long') == long)
+println(windows.read_number(key, 'big'), windows.read_number(key, 'small'), windows.read_number(key, 'n'))
+println(sorted(windows.value_names(key)), windows.has_value(key, 'name'), windows.has_value(key, 'none'))
+windows.write_text(key + '\\inside', '', 'default')
+println(windows.key_names(key), windows.read_text(key + '\\inside', ''), windows.has_value(key + '\\none', ''))
+for bad in [fn(): windows.delete_key(key), fn(): windows.delete_key('HKCU'), fn(): windows.delete_key('x'), fn(): windows.write_number(key, 'a\0b', 1)]:
+    try: bad()
+    except error: println(str(error).split('": ')[1])
+for bad in ['n', 'none']:
+    try: windows.read_text(key, bad)
+    except error: println(str(error).split('": ')[1])
+try: windows.read_number(key, 'name')
+except error: println(str(error).split('": ')[1])
+windows.delete_value(key, 'n')
+windows.delete_value(key, 'n')
+println(windows.has_value(key, 'n'))
+windows.delete_key(key + '\\inside')
+windows.delete_key(key)
+println(windows.has_value(key, 'name'), 'C:/' in windows.drives(), windows.is_administrator() in [true, false])
+"#;
+    fs::write(dir.join("t.aion"), text).unwrap();
+    let out = aion(&dir, &["run", "t.aion"]);
+    let expected = if cfg!(windows) {
+        "olá true\n1099511627776 -1 4294967295\n[\"big\", \"long\", \"n\", \"name\", \"small\"] true false\n\
+         [\"inside\"] default false\nthere are other keys inside\nPermission denied\n\
+         a key starts with a name such as `HKEY_CURRENT_USER`\nit cannot contain a zero byte\n\
+         the value is of another kind\nit does not exist\nthe value is of another kind\nfalse\nfalse true true\n"
+            .to_string()
+    } else {
+        "`std.os.windows` only works on Windows\n".repeat(10)
+    };
+    assert_eq!(stdout(&out), expected, "{}", stderr(&out));
+}
+
+#[test]
 fn std_os_knows_the_system() {
     let dir = workdir("std_os");
     let text = "import std.os
