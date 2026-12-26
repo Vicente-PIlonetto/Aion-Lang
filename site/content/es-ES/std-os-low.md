@@ -1,4 +1,4 @@
-<!-- english: a54ec8411350 -->
+<!-- english: 866c9f2dbb00 -->
 
 # std.os en el nivel bajo
 
@@ -35,7 +35,7 @@ Este equipo tiene memoria suficiente
 Todo listo para empezar
 ```
 
-Las variables del sistema están en [`std.env`](std-env-low.md), los archivos en [`std.io`](std-io-low.md) y los otros programas en [`std.process`](std-process-low.md).
+Las variables del sistema están en [`std.env`](std-env-low.md), los archivos en [`std.io`](std-io-low.md) y los otros programas en [`std.process`](std-process-low.md). Lo que solo tiene un sistema está en [`std.os.linux`](std-os-linux-low.md) y [`std.os.windows`](std-os-windows-low.md).
 
 ## Carpetas
 

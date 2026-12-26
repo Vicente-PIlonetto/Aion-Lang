@@ -1,4 +1,4 @@
-<!-- english: 4df9a33e3d1c -->
+<!-- english: 85a771c43397 -->
 
 # Bibliotecas
 
@@ -13,6 +13,8 @@ Una biblioteca es un conjunto de funciones que un programa puede importar. La bi
 | [`std.math`](std-math.md) | Raíces, ángulos, logaritmos y números enteros |
 | [`std.net`](std-net.md) | Conexiones con otros programas |
 | [`std.os`](std-os.md) | El equipo, su sistema, permisos y enlaces |
+| [`std.os.linux`](std-os-linux.md) | Lo que solo tiene Linux |
+| [`std.os.windows`](std-os-windows.md) | Lo que solo tiene Windows |
 | [`std.path`](std-path.md) | Las rutas de archivos |
 | [`std.process`](std-process.md) | Iniciar otros programas |
 | [`std.random`](std-random.md) | Números y elecciones al azar |

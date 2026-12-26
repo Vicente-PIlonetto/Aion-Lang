@@ -50,12 +50,23 @@ pub fn complete_with_imports(
     Ok((found, Some(edit)))
 }
 
-/// How to import a module of the library, by its name after `std`. `None` if there is none of that
+/// How to import a module of the library, by the last part of its name. `None` if there is none of that
 /// name or if it is there already.
 pub fn import_module(text: &str, name: &str) -> Option<Edit> {
-    let is_known = |known: &str| known != aion_sema::BUILTINS && known["std.".len()..] == *name;
-    let is_module = load::LIBRARY.iter().any(|(known, _)| is_known(known));
-    is_module.then(|| aion_format::import(text, name))?
+    aion_format::import(text, library_module(name)?)
+}
+
+/// The name after `std` of the module of the library with this last part, such as `os.linux`.
+pub fn library_module(name: &str) -> Option<&'static str> {
+    library().find(|known| known.rsplit('.').next() == Some(name))
+}
+
+/// The names after `std` of the modules of the library that programs can import.
+fn library() -> impl Iterator<Item = &'static str> {
+    load::LIBRARY
+        .iter()
+        .filter(|(name, _)| *name != aion_sema::BUILTINS)
+        .map(|(name, _)| &name["std.".len()..])
 }
 
 /// The name before a dot that ends the text, unless it belongs to something else.
@@ -422,15 +433,13 @@ fn block_around(tokens: &[Token]) -> &TokenKind {
 /// The modules and folders of modules that an import can name after `path`.
 fn modules(root: &Path, path: &[&str], input: &Path) -> Vec<Completion> {
     if let ["std", rest @ ..] = path {
-        let library = load::LIBRARY
-            .iter()
-            .filter(|(name, _)| *name != aion_sema::BUILTINS)
-            .map(|(name, _)| &name["std.".len()..]);
-        return if rest.is_empty() {
-            library.map(module).collect()
-        } else {
-            Vec::new()
-        };
+        let folder = rest.join(".");
+        let start = if rest.is_empty() { "" } else { "." };
+        return library()
+            .filter_map(|name| name.strip_prefix(&folder)?.strip_prefix(start))
+            .filter(|name| !name.contains('.'))
+            .map(module)
+            .collect();
     }
     let mut found = modules_in(root, path, input);
     if path == ["language"] {

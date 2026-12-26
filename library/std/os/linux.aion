@@ -1,0 +1,180 @@
+levelDefine: low
+
+import std.io
+import std.os
+import std.string
+
+// The functions of `std.os.linux`, for what only Linux has. They fail on other systems, so that one
+// program can still be for all of them. The kernel tells most of it in files. Those without a body
+// are defined by the runtime, with the prefix `aion_rt_os_linux_`. Document each change in
+// `site/content/std-os-linux-*.md`, one page for each level.
+
+fn need_linux() throws {
+    if os.name() != "linux" { throw "`std.os.linux` only works on Linux"; }
+}
+
+// The words of a text, whatever the space between them.
+fn list[string] words(text: string) {
+    var found: list[string] = [];
+    for word in string.split(string.replace(text, "\t", " "), " ") {
+        let clean: string = string.trim(word);
+        if clean != "" { found.append(clean); }
+    }
+    return found;
+}
+
+// What `/etc/os-release` tells about the distribution, such as `ID` and `VERSION_ID`.
+public fn map[string, string] release() throws {
+    need_linux();
+    var found: map[string, string] = {};
+    for line in io.read_lines("/etc/os-release") {
+        let equals: i64 = string.find(line, "=");
+        if equals < 1 || string.starts_with(line, "#") { continue; }
+        var value: string = string.trim(string.slice(line, equals + 1, string.length(line)));
+        let last: i64 = string.length(value) - 1;
+        for quote in ["\"", "'"] {
+            if last > 0 && string.starts_with(value, quote) && string.ends_with(value, quote) {
+                value = string.slice(value, 1, last);
+                break;
+            }
+        }
+        found[string.slice(line, 0, equals)] = value;
+    }
+    return found;
+}
+
+// A program that runs.
+public struct Program {
+    public id: i64,
+    // The program that started it, or 0.
+    public parent: i64,
+    // At most 15 characters. The kernel cuts the rest.
+    public name: string,
+    // `R` if it runs, `S` or `D` if it waits, `T` if it is stopped and `Z` if it ended.
+    public state: string,
+    // The bytes that it has in memory, some of which it may share with others.
+    public memory: i64,
+}
+
+fn Program program_of(id: i64) throws {
+    var found: Program = Program(id: id, parent: 0, name: "", state: "", memory: 0);
+    for line in io.read_lines("/proc/{id}/status") {
+        let colon: i64 = string.find(line, ":");
+        if colon < 0 { continue; }
+        let value: string = string.trim(string.slice(line, colon + 1, string.length(line)));
+        match string.slice(line, 0, colon) {
+            "Name" => found.name = value,
+            "State" => found.state = string.slice(value, 0, 1),
+            "PPid" => found.parent = value.parse::<i64>(),
+            "VmRSS" => found.memory = words(value)[0].parse::<i64>() * 1024,
+            else => {}
+        }
+    }
+    return found;
+}
+
+// The programs that this one may see, by their number.
+public fn list[Program] programs() throws {
+    need_linux();
+    var ids: list[i64] = [];
+    for name in io.list_folder("/proc") {
+        try { ids.append(name.parse::<i64>()); } catch {
+            // Other things that the kernel tells about.
+        }
+    }
+    ids.sort();
+    var found: list[Program] = [];
+    for id in ids {
+        try { found.append(program_of(id)); } catch {
+            // It ended in the meantime.
+        }
+    }
+    return found;
+}
+
+fn send(id: i64, signal: i64) throws;
+
+// Sends a signal to a program, such as 15 to ask it to end or 1 to read its settings again.
+public fn send_signal(id: i64, signal: i64 = 15) throws {
+    need_linux();
+    // Others mean groups of programs, or all of them.
+    if id < 1 { throw "no program has the number {id}"; }
+    send(id, signal);
+}
+
+// A disk, or something like it, and the folder where its files are.
+public struct Mount {
+    public device: string,
+    public folder: string,
+    // Such as `ext4`, `btrfs` or `tmpfs`.
+    public kind: string,
+    public is_read_only: bool,
+}
+
+// A name as the kernel writes it, with numbers for spaces.
+fn string plain(name: string) {
+    var found: string = string.replace(string.replace(name, "\\040", " "), "\\011", "\t");
+    found = string.replace(found, "\\012", "\n");
+    return string.replace(found, "\\134", "\\");
+}
+
+// The disks in use, in the order in which they were added.
+public fn list[Mount] mounts() throws {
+    need_linux();
+    var found: list[Mount] = [];
+    for line in io.read_lines("/proc/self/mounts") {
+        let parts: list[string] = string.split(line, " ");
+        if len(parts) < 4 { continue; }
+        let options: list[string] = string.split(parts[3], ",");
+        found.append(Mount(
+            device: plain(parts[0]),
+            folder: plain(parts[1]),
+            kind: parts[2],
+            is_read_only: options.contains("ro"),
+        ));
+    }
+    return found;
+}
+
+// How many programs wanted a processor at a time, on average.
+public struct Load {
+    public one_minute: f64,
+    public five_minutes: f64,
+    public fifteen_minutes: f64,
+}
+
+public fn Load load() throws {
+    need_linux();
+    let parts: list[string] = words(io.read_file("/proc/loadavg"));
+    return Load(
+        one_minute: parts[0].parse::<f64>(),
+        five_minutes: parts[1].parse::<f64>(),
+        fifteen_minutes: parts[2].parse::<f64>(),
+    );
+}
+
+// The seconds since the system started.
+public fn f64 uptime() throws {
+    need_linux();
+    return words(io.read_file("/proc/uptime"))[0].parse::<f64>();
+}
+
+// A setting of the kernel, by the name that `sysctl` has for it, such as `kernel.pid_max`.
+public fn string setting(name: string) throws {
+    need_linux();
+    if string.contains(name, "/") || string.contains(name, "..") {
+        throw "`{name}` is not the name of a setting";
+    }
+    let place: string = string.replace(name, ".", "/");
+    return string.trim(io.read_file("/proc/sys/{place}"));
+}
+
+// Whether the program has the rights of `root`.
+public fn bool is_root() throws {
+    need_linux();
+    for line in io.read_lines("/proc/self/status") {
+        // The user that started the program, and then the one whose rights it has.
+        if string.starts_with(line, "Uid:") { return words(line)[2] == "0"; }
+    }
+    return false;
+}

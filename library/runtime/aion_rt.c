@@ -4372,26 +4372,48 @@ static _Bool is_script(const AionString *program) {
 }
 #endif
 
-/* Starts a program. Without streams it has those of this one. Returns the reason if it failed. */
-static const char *spawn(PathCharacter **names, int64_t count, const PathCharacter *folder,
-                         const Stream *streams, ProcessId *process) {
+#ifdef _WIN32
+/* How `cmd` gets a command: between quotes that it takes away, with the rest as it is. Its place
+ * is that of the system, as a `cmd.exe` in this folder would come first. For `free`. */
+static wchar_t *shell_line(const wchar_t *command) {
+    wchar_t folder[MAX_PATH];
+    UINT length = GetSystemDirectoryW(folder, MAX_PATH);
+    size_t size = MAX_PATH + wcslen(command) + 32;
+    wchar_t *line = length == 0 || length >= MAX_PATH ? NULL : malloc(size * sizeof *line);
+    if (line != NULL) {
+        wcscpy(line, L"\"");
+        wcscat(line, folder);
+        wcscat(line, L"\\cmd.exe\" /d /s /c \"");
+        wcscat(line, command);
+        wcscat(line, L"\"");
+    }
+    return line;
+}
+#endif
+
+/* Starts a program, or the command `names[0]` in a shell. Without streams it has those of this
+ * one. Returns the reason if it failed. */
+static const char *spawn(PathCharacter **names, int64_t count, _Bool is_shell,
+                         const PathCharacter *folder, const Stream *streams, ProcessId *process) {
 #ifdef _WIN32
     size_t size = 1;
     for (int64_t i = 0; i < count; i++) {
         size += wcslen(names[i]) * 2 + 3;
     }
-    wchar_t *line = malloc(size * sizeof *line);
+    wchar_t *line = is_shell ? shell_line(names[0]) : malloc(size * sizeof *line);
     if (line == NULL) {
         return strerror(ENOMEM);
     }
     wchar_t *end = line;
-    for (int64_t i = 0; i < count; i++) {
+    for (int64_t i = 0; i < count && !is_shell; i++) {
         if (i > 0) {
             *end++ = L' ';
         }
         end = add_argument(end, names[i]);
     }
-    *end = 0;
+    if (!is_shell) {
+        *end = 0;
+    }
     STARTUPINFOW start = {.cb = sizeof start, .dwFlags = STARTF_USESTDHANDLES};
     start.hStdInput = streams != NULL ? streams[0] : GetStdHandle(STD_INPUT_HANDLE);
     start.hStdOutput = streams != NULL ? streams[1] : GetStdHandle(STD_OUTPUT_HANDLE);
@@ -4414,6 +4436,9 @@ static const char *spawn(PathCharacter **names, int64_t count, const PathCharact
     return reason;
 #else
     (void)count;
+    static char shell[] = "/bin/sh", option[] = "-c";
+    char *in_shell[] = {shell, option, names[0], NULL};
+    char **words = is_shell ? in_shell : names;
     posix_spawn_file_actions_t actions;
     int problem = posix_spawn_file_actions_init(&actions);
     if (problem != 0) {
@@ -4427,7 +4452,7 @@ static const char *spawn(PathCharacter **names, int64_t count, const PathCharact
     }
     if (problem == 0) {
         LOCK(variables_mutex);
-        problem = posix_spawnp(process, names[0], &actions, NULL, names, environ);
+        problem = posix_spawnp(process, words[0], &actions, NULL, words, environ);
         UNLOCK(variables_mutex);
     }
     posix_spawn_file_actions_destroy(&actions);
@@ -4462,8 +4487,8 @@ static void check_process(ProgramProcess *known) {
 #endif
 }
 
-int64_t aion_rt_process_begin(AionString *program, AionList *args, AionString *input,
-                              AionString *folder, _Bool is_kept) {
+static int64_t begin_program(AionString *program, AionList *args, AionString *input,
+                             AionString *folder, _Bool is_kept, _Bool is_shell) {
     static int64_t next_id = 1;
     const char *reason = NULL;
     int64_t count = args->length + 1;
@@ -4483,13 +4508,15 @@ int64_t aion_rt_process_begin(AionString *program, AionList *args, AionString *i
             names[i] = system_path(text, "", &reason);
         }
     }
-    if (reason == NULL && program->length == 0) {
+    if (reason == NULL && !is_shell && program->length == 0) {
         reason = strerror(ENOENT);
     }
 #ifdef _WIN32
-    if (reason == NULL && is_script(program)) {
+    if (reason != NULL || is_shell) {
+        /* The shell reads its command by its own rules. */
+    } else if (is_script(program)) {
         reason = "scripts of `cmd` do not take arguments safely; start `cmd` with them";
-    } else if (reason == NULL && memchr(program->bytes, '"', (size_t)program->length) != NULL) {
+    } else if (memchr(program->bytes, '"', (size_t)program->length) != NULL) {
         reason = strerror(ENOENT);
     }
 #endif
@@ -4519,7 +4546,7 @@ int64_t aion_rt_process_begin(AionString *program, AionList *args, AionString *i
             check_process(&processes[i]);
         }
         if (reason == NULL) {
-            reason = spawn(names, count, place, is_kept ? streams : NULL, &process);
+            reason = spawn(names, count, is_shell, place, is_kept ? streams : NULL, &process);
         }
         if (reason == NULL) {
             id = next_id++;
@@ -4547,6 +4574,15 @@ int64_t aion_rt_process_begin(AionString *program, AionList *args, AionString *i
     }
     aion_rt_string_release(program);
     return id;
+}
+
+int64_t aion_rt_process_begin(AionString *program, AionList *args, AionString *input,
+                              AionString *folder, _Bool is_kept) {
+    return begin_program(program, args, input, folder, is_kept, 0);
+}
+
+int64_t aion_rt_process_begin_shell(AionString *command, AionString *input, AionString *folder) {
+    return begin_program(command, &aion_rt_empty_list, input, folder, 1, 1);
 }
 
 int64_t aion_rt_process_await_end(int64_t id) {
@@ -6887,6 +6923,425 @@ _Bool aion_rt_os_should_stop(void) {
     }
     return is_stopping != 0;
 }
+
+/* The functions of `std.os.linux`, declared in library/std/os/linux.aion. */
+
+void aion_rt_os_linux_send(int64_t id, int64_t number) {
+#ifdef __linux__
+    int problem = id > INT32_MAX ? ESRCH : number < 0 || number > INT32_MAX ? EINVAL : 0;
+    if (problem == 0 && kill((pid_t)id, (int)number) != 0) {
+        problem = errno;
+    }
+    if (problem != 0) {
+        char message[96];
+        snprintf(message, sizeof message, "cannot send signal %" PRId64 " to program %" PRId64 ": ",
+                 number, id);
+        failure = aion_rt_string_append(text_of(message), text_of(strerror(problem)));
+    }
+#else
+    (void)id;
+    (void)number;
+    failure = text_of("`std.os.linux` only works on Linux");
+#endif
+}
+
+/* The functions of `std.os.windows`, declared in library/std/os/windows.aion. */
+
+#ifdef _WIN32
+
+/* Fails with `cannot read "key\name": reason`, and releases both. */
+static void fail_with_value(const char *action, AionString *key, AionString *name, LSTATUS code) {
+    const char *reason = "a key starts with a name such as `HKEY_CURRENT_USER`";
+    if (code == ERROR_UNSUPPORTED_TYPE) {
+        reason = "the value is of another kind";
+    } else if (code == ERROR_KEY_HAS_CHILDREN) {
+        reason = "there are other keys inside";
+    } else if (code == ERROR_NO_UNICODE_TRANSLATION) {
+        reason = "it is not valid text";
+    } else if (code == ERROR_FILE_NOT_FOUND) {
+        reason = "it does not exist";
+    } else if (code == ERROR_INVALID_PARAMETER) {
+        reason = "it cannot contain a zero byte";
+    } else if (code != ERROR_BAD_PATHNAME) {
+        SetLastError((DWORD)code);
+        reason = system_reason();
+    }
+    if (name != NULL) {
+        key = aion_rt_string_append(aion_rt_string_append(key, text_of("\\")), name);
+    }
+    fail_with_file(action, key, reason);
+}
+
+/* The text in UTF-16, for `free`. A zero in it would cut it, so that is an error. */
+static LSTATUS wide_text(const AionString *text, wchar_t **wide) {
+    if (memchr(text->bytes, 0, (size_t)text->length) != NULL || text->length > INT32_MAX / 4) {
+        return ERROR_INVALID_PARAMETER;
+    }
+    int count = text->length == 0 ? 0
+                                  : MultiByteToWideChar(CP_UTF8, 0, text->bytes, (int)text->length,
+                                                        NULL, 0);
+    *wide = malloc(((size_t)count + 1) * sizeof **wide);
+    if (*wide == NULL) {
+        return ERROR_NOT_ENOUGH_MEMORY;
+    }
+    if (count > 0) {
+        MultiByteToWideChar(CP_UTF8, 0, text->bytes, (int)text->length, *wide, count);
+    }
+    (*wide)[count] = 0;
+    return ERROR_SUCCESS;
+}
+
+/* NULL if it is not valid. */
+static AionString *text_of_wide(const wchar_t *wide) {
+    int size = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, wide, -1, NULL, 0, NULL, NULL);
+    if (size <= 0) {
+        return NULL;
+    }
+    AionString *text = new_string("", 0, size);
+    WideCharToMultiByte(CP_UTF8, 0, wide, -1, text->bytes, size, NULL, NULL);
+    text->length = size - 1;
+    return text;
+}
+
+/* Splits `HKEY_CURRENT_USER\Software` into its root and the rest, which `free` releases. */
+static LSTATUS find_root(const AionString *key, HKEY *root, wchar_t **rest) {
+    static const struct {
+        const wchar_t *name, *short_name;
+        HKEY key;
+    } roots[] = {
+        {L"HKEY_CURRENT_USER", L"HKCU", HKEY_CURRENT_USER},
+        {L"HKEY_LOCAL_MACHINE", L"HKLM", HKEY_LOCAL_MACHINE},
+        {L"HKEY_CLASSES_ROOT", L"HKCR", HKEY_CLASSES_ROOT},
+        {L"HKEY_USERS", L"HKU", HKEY_USERS},
+        {L"HKEY_CURRENT_CONFIG", L"HKCC", HKEY_CURRENT_CONFIG},
+    };
+    LSTATUS code = wide_text(key, rest);
+    if (code != ERROR_SUCCESS) {
+        return code;
+    }
+    size_t length = wcscspn(*rest, L"\\");
+    for (size_t i = 0; i < sizeof roots / sizeof *roots; i++) {
+        if ((length == wcslen(roots[i].name) && _wcsnicmp(*rest, roots[i].name, length) == 0) ||
+            (length == wcslen(roots[i].short_name) &&
+             _wcsnicmp(*rest, roots[i].short_name, length) == 0)) {
+            *root = roots[i].key;
+            size_t skipped = (*rest)[length] == 0 ? length : length + 1;
+            memmove(*rest, *rest + skipped, (wcslen(*rest + skipped) + 1) * sizeof **rest);
+            return ERROR_SUCCESS;
+        }
+    }
+    free(*rest);
+    *rest = NULL;
+    return ERROR_BAD_PATHNAME;
+}
+
+/* Opens a key, or makes it. */
+static LSTATUS open_key(const AionString *key, REGSAM rights, _Bool makes, HKEY *found) {
+    HKEY root = NULL;
+    wchar_t *rest = NULL;
+    LSTATUS code = find_root(key, &root, &rest);
+    if (code == ERROR_SUCCESS && makes) {
+        code = RegCreateKeyExW(root, rest, 0, NULL, 0, rights, NULL, found, NULL);
+    } else if (code == ERROR_SUCCESS) {
+        code = RegOpenKeyExW(root, rest, 0, rights, found);
+    }
+    free(rest);
+    return code;
+}
+
+/* Opens the key of a value, whose name in UTF-16 `free` releases. */
+static LSTATUS open_value(const AionString *key, const AionString *name, REGSAM rights, _Bool makes,
+                          HKEY *found, wchar_t **wide_name) {
+    LSTATUS code = wide_text(name, wide_name);
+    return code == ERROR_SUCCESS ? open_key(key, rights, makes, found) : code;
+}
+
+int64_t aion_rt_os_windows_kind_of(AionString *key, AionString *name) {
+    HKEY found = NULL;
+    wchar_t *wide_name = NULL;
+    DWORD kind = REG_NONE;
+    LSTATUS code = open_value(key, name, KEY_QUERY_VALUE, 0, &found, &wide_name);
+    if (code == ERROR_SUCCESS) {
+        code = RegQueryValueExW(found, wide_name, NULL, &kind, NULL, NULL);
+        RegCloseKey(found);
+    }
+    free(wide_name);
+    if (code != ERROR_SUCCESS && code != ERROR_FILE_NOT_FOUND) {
+        fail_with_value("cannot read ", key, name, code);
+        return 0;
+    }
+    aion_rt_string_release(key);
+    aion_rt_string_release(name);
+    return code != ERROR_SUCCESS                     ? 0
+           : kind == REG_SZ || kind == REG_EXPAND_SZ ? 1
+           : kind == REG_DWORD || kind == REG_QWORD  ? 2
+                                                     : 3;
+}
+
+AionString *aion_rt_os_windows_read_text(AionString *key, AionString *name) {
+    HKEY found = NULL;
+    wchar_t *wide_name = NULL, *value = NULL;
+    AionString *text = NULL;
+    LSTATUS code = open_value(key, name, KEY_QUERY_VALUE, 0, &found, &wide_name);
+    if (code == ERROR_SUCCESS) {
+        /* Another program can make it longer in the meantime. */
+        DWORD size = 256;
+        do {
+            free(value);
+            size *= 2;
+            value = malloc(size);
+            code = value == NULL ? ERROR_NOT_ENOUGH_MEMORY
+                                 : RegGetValueW(found, NULL, wide_name, RRF_RT_REG_SZ, NULL, value,
+                                                &size);
+        } while (code == ERROR_MORE_DATA);
+        RegCloseKey(found);
+    }
+    if (code == ERROR_SUCCESS) {
+        text = text_of_wide(value);
+        code = text == NULL ? ERROR_NO_UNICODE_TRANSLATION : code;
+    }
+    free(value);
+    free(wide_name);
+    if (code != ERROR_SUCCESS) {
+        fail_with_value("cannot read ", key, name, code);
+        return NULL;
+    }
+    aion_rt_string_release(key);
+    aion_rt_string_release(name);
+    return text;
+}
+
+int64_t aion_rt_os_windows_read_number(AionString *key, AionString *name) {
+    HKEY found = NULL;
+    wchar_t *wide_name = NULL;
+    uint64_t value = 0; /* The processor puts the lower bytes first, also for 32 bits. */
+    LSTATUS code = open_value(key, name, KEY_QUERY_VALUE, 0, &found, &wide_name);
+    if (code == ERROR_SUCCESS) {
+        DWORD size = sizeof value, kind = REG_NONE;
+        code = RegQueryValueExW(found, wide_name, NULL, &kind, NULL, NULL);
+        if (code == ERROR_SUCCESS && kind != REG_DWORD && kind != REG_QWORD) {
+            code = ERROR_UNSUPPORTED_TYPE;
+        }
+        if (code == ERROR_SUCCESS) {
+            code = RegQueryValueExW(found, wide_name, NULL, NULL, (BYTE *)&value, &size);
+        }
+        RegCloseKey(found);
+    }
+    free(wide_name);
+    if (code != ERROR_SUCCESS) {
+        fail_with_value("cannot read ", key, name, code);
+        return 0;
+    }
+    aion_rt_string_release(key);
+    aion_rt_string_release(name);
+    return (int64_t)value;
+}
+
+/* Writes a value of the registry and releases its key and name. */
+static void write_value(AionString *key, AionString *name, DWORD kind, const void *value,
+                        size_t size, LSTATUS code) {
+    HKEY found = NULL;
+    wchar_t *wide_name = NULL;
+    if (code == ERROR_SUCCESS) {
+        code = open_value(key, name, KEY_SET_VALUE, 1, &found, &wide_name);
+    }
+    if (code == ERROR_SUCCESS) {
+        code = RegSetValueExW(found, wide_name, 0, kind, value, (DWORD)size);
+        RegCloseKey(found);
+    }
+    free(wide_name);
+    if (code != ERROR_SUCCESS) {
+        fail_with_value("cannot write ", key, name, code);
+        return;
+    }
+    aion_rt_string_release(key);
+    aion_rt_string_release(name);
+}
+
+void aion_rt_os_windows_write_text(AionString *key, AionString *name, AionString *value) {
+    wchar_t *text = NULL;
+    LSTATUS code = wide_text(value, &text);
+    size_t size = code == ERROR_SUCCESS ? (wcslen(text) + 1) * sizeof *text : 0;
+    write_value(key, name, REG_SZ, text, size, code);
+    free(text);
+    aion_rt_string_release(value);
+}
+
+void aion_rt_os_windows_write_number(AionString *key, AionString *name, int64_t value) {
+    _Bool is_short = value >= 0 && value <= UINT32_MAX;
+    write_value(key, name, is_short ? REG_DWORD : REG_QWORD, &value, is_short ? 4 : 8,
+                ERROR_SUCCESS);
+}
+
+AionList *aion_rt_os_windows_names(AionString *key, _Bool of_keys) {
+    static const DWORD room = 16384; /* The most that the name of a value can have, and a zero. */
+    AionList *names = &aion_rt_empty_list;
+    HKEY found = NULL;
+    wchar_t *name = malloc(room * sizeof *name);
+    LSTATUS code = name == NULL ? ERROR_NOT_ENOUGH_MEMORY : ERROR_SUCCESS;
+    if (code == ERROR_SUCCESS) {
+        code = open_key(key, of_keys ? KEY_ENUMERATE_SUB_KEYS : KEY_QUERY_VALUE, 0, &found);
+    }
+    if (code == ERROR_SUCCESS) {
+        for (DWORD i = 0; code == ERROR_SUCCESS; i++) {
+            DWORD size = room;
+            code = of_keys ? RegEnumKeyExW(found, i, name, &size, NULL, NULL, NULL, NULL)
+                           : RegEnumValueW(found, i, name, &size, NULL, NULL, NULL, NULL);
+            if (code == ERROR_SUCCESS) {
+                AionString *text = text_of_wide(name);
+                if (text == NULL) {
+                    code = ERROR_NO_UNICODE_TRANSLATION;
+                } else {
+                    names = add_text(names, text->bytes, text->bytes + text->length);
+                    aion_rt_string_release(text);
+                }
+            }
+        }
+        code = code == ERROR_NO_MORE_ITEMS ? ERROR_SUCCESS : code;
+        RegCloseKey(found);
+    }
+    free(name);
+    if (code != ERROR_SUCCESS) {
+        aion_rt_list_release(names);
+        fail_with_value("cannot read ", key, NULL, code);
+        return NULL;
+    }
+    aion_rt_string_release(key);
+    return names;
+}
+
+void aion_rt_os_windows_delete_value(AionString *key, AionString *name) {
+    HKEY found = NULL;
+    wchar_t *wide_name = NULL;
+    LSTATUS code = open_value(key, name, KEY_SET_VALUE, 0, &found, &wide_name);
+    if (code == ERROR_SUCCESS) {
+        code = RegDeleteValueW(found, wide_name);
+        RegCloseKey(found);
+    }
+    free(wide_name);
+    if (code != ERROR_SUCCESS && code != ERROR_FILE_NOT_FOUND) {
+        fail_with_value("cannot delete ", key, name, code);
+        return;
+    }
+    aion_rt_string_release(key);
+    aion_rt_string_release(name);
+}
+
+void aion_rt_os_windows_delete_key(AionString *key) {
+    HKEY root = NULL, found = NULL;
+    wchar_t *rest = NULL;
+    DWORD inside = 0;
+    LSTATUS code = find_root(key, &root, &rest);
+    if (code == ERROR_SUCCESS && *rest == 0) {
+        code = ERROR_ACCESS_DENIED;
+    }
+    if (code == ERROR_SUCCESS) {
+        code = RegOpenKeyExW(root, rest, 0, KEY_QUERY_VALUE, &found);
+    }
+    if (code == ERROR_SUCCESS) {
+        code = RegQueryInfoKeyW(found, NULL, NULL, NULL, &inside, NULL, NULL, NULL, NULL, NULL,
+                                NULL, NULL);
+        RegCloseKey(found);
+    }
+    if (code == ERROR_SUCCESS) {
+        /* Windows itself refuses this too, but as if the user had no right to do it. */
+        code = inside > 0 ? ERROR_KEY_HAS_CHILDREN : RegDeleteKeyExW(root, rest, 0, 0);
+    }
+    free(rest);
+    if (code != ERROR_SUCCESS) {
+        fail_with_value("cannot delete ", key, NULL, code);
+        return;
+    }
+    aion_rt_string_release(key);
+}
+
+_Bool aion_rt_os_windows_is_administrator(void) {
+    HANDLE token = NULL;
+    TOKEN_ELEVATION elevation = {0};
+    DWORD size = 0;
+    if (OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) {
+        if (!GetTokenInformation(token, TokenElevation, &elevation, sizeof elevation, &size)) {
+            elevation.TokenIsElevated = 0;
+        }
+        CloseHandle(token);
+    }
+    return elevation.TokenIsElevated != 0;
+}
+
+AionList *aion_rt_os_windows_drives(void) {
+    AionList *found = &aion_rt_empty_list;
+    DWORD drives = GetLogicalDrives();
+    for (int i = 0; i < 26; i++) {
+        if ((drives >> i & 1) != 0) {
+            const char name[] = {(char)('A' + i), ':', '/'};
+            found = add_text(found, name, name + sizeof name);
+        }
+    }
+    return found;
+}
+
+#else
+
+/* Fails and releases what the function got. */
+static void fail_without_windows(AionString *key, AionString *name, AionString *value) {
+    AionString *given[] = {key, name, value};
+    for (int i = 0; i < 3; i++) {
+        if (given[i] != NULL) {
+            aion_rt_string_release(given[i]);
+        }
+    }
+    failure = text_of("`std.os.windows` only works on Windows");
+}
+
+int64_t aion_rt_os_windows_kind_of(AionString *key, AionString *name) {
+    fail_without_windows(key, name, NULL);
+    return 0;
+}
+
+AionString *aion_rt_os_windows_read_text(AionString *key, AionString *name) {
+    fail_without_windows(key, name, NULL);
+    return NULL;
+}
+
+int64_t aion_rt_os_windows_read_number(AionString *key, AionString *name) {
+    fail_without_windows(key, name, NULL);
+    return 0;
+}
+
+void aion_rt_os_windows_write_text(AionString *key, AionString *name, AionString *value) {
+    fail_without_windows(key, name, value);
+}
+
+void aion_rt_os_windows_write_number(AionString *key, AionString *name, int64_t value) {
+    (void)value;
+    fail_without_windows(key, name, NULL);
+}
+
+AionList *aion_rt_os_windows_names(AionString *key, _Bool of_keys) {
+    (void)of_keys;
+    fail_without_windows(key, NULL, NULL);
+    return NULL;
+}
+
+void aion_rt_os_windows_delete_value(AionString *key, AionString *name) {
+    fail_without_windows(key, name, NULL);
+}
+
+void aion_rt_os_windows_delete_key(AionString *key) {
+    fail_without_windows(key, NULL, NULL);
+}
+
+_Bool aion_rt_os_windows_is_administrator(void) {
+    fail_without_windows(NULL, NULL, NULL);
+    return 0;
+}
+
+AionList *aion_rt_os_windows_drives(void) {
+    fail_without_windows(NULL, NULL, NULL);
+    return NULL;
+}
+
+#endif
 
 /* The functions of `std.string`, declared in library/std/string.aion. Text is always valid
  * UTF-8, so a search for whole characters can compare bytes. */

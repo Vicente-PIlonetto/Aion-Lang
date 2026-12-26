@@ -5,6 +5,7 @@ Starts other programs, and ends this one. Import it with `import std.process`. I
 | Function | Gives | |
 | --- | --- | --- |
 | `process.run(program, args)` | `Output` | Runs a program until it ends, and keeps what it writes. `input` and `folder` can follow |
+| `process.shell(command)` | `Output` | Runs a command in the shell of the system. `input` and `folder` can follow |
 | `process.start(program, args)` | `Process` | Starts a program that shares the screen and the keyboard, and goes on. `folder` can follow |
 | `process.exit(code)` |  | Ends this program, with 0 or a code up to 255 |
 | `process.id()` | `i64` | The number that the system gave to this program |
@@ -22,7 +23,7 @@ Starts other programs, and ends this one. Import it with `import std.process`. I
 | `is_running()` | `bool` | Whether it still runs |
 | `stop()` |  | Ends it at once |
 
-`run`, `start` and the functions of a `Process` can fail, which throws an [error](errors.md): the function that calls them has `throws`, or handles it with `try`. A file that names the type `string` also needs [`std.string`](std-string-low.md).
+`run`, `shell`, `start` and the functions of a `Process` can fail, which throws an [error](errors.md): the function that calls them has `throws`, or handles it with `try`. A file that names the type `string` also needs [`std.string`](std-string-low.md).
 
 ## run
 
@@ -48,6 +49,32 @@ true
 it did not start
 ```
 
+## shell
+
+`process.shell("ls *.txt | wc -l")` runs a command as if you typed it, with `|`, `*`, `>` and the variables of the system. It gives an `Output`, as `run` does:
+
+```aion
+levelDefine: low
+
+import std.process
+
+fn main() throws {
+    let found: process.Output = process.shell("echo apple && echo pear");
+    print(found.output);
+    println(process.shell("exit 3").code);
+}
+```
+
+```output
+apple
+pear
+3
+```
+
+- **Never put a text from outside into a command.** The shell reads all of it, so a name such as `x; rm -r .` would delete files. Use `run`, whose arguments no shell reads.
+- The shell is `sh` on Linux and macOS and `cmd` on Windows, and most commands differ between them.
+- A command that the shell does not find is not an error: its `code` is not 0, and `errors` says why.
+
 ## Codes
 
 A program that fails is not an error of this one: look at `code`. If a signal ended it, the code is 128 and the number of the signal.
@@ -59,5 +86,4 @@ A program that fails is not an error of this one: look at `code`. If a signal en
 ## Limits
 
 - What a program writes has to be UTF-8 text. On Windows, text in the code page of the console is converted.
-- To use what a shell offers, such as `|` or `*`, start the shell: `process.run("sh", ["-c", "ls *.txt"])`. Never put a text from outside into such a command.
 - On Windows, `.bat` and `.cmd` files do not start directly, since `cmd` reads arguments by rules with which a text could start other programs.

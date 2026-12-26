@@ -9,6 +9,9 @@
   (ADR 0074).
 - `aion convert main.aion --to low` writes a file at another level, with the types that the compiler found. The program does
   the same as before, or the file stays as it was. The VS Code extension has a command for it (ADR 0077).
+- `process.shell("ls | wc -l")` runs a command in the shell of the system, `sh` or `cmd` (ADR 0079).
+- `std.os.linux` has the programs that run, signals, disks, the load and the settings of the kernel, and `std.os.windows`
+  the registry and the disks. A program that uses them compiles on every system (ADR 0079).
 - `char`, one character of Unicode as in `'a'`, at the medium and low levels. `text.chars()` gives those of a text
   (ADR 0075). `char` can no longer name a variable at these levels.
 - `memory.own`, `new`, `take`, `release` and `adopt`, for owners.

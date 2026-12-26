@@ -21,6 +21,8 @@ public struct Output {
 
 fn i64 begin(program: string, args: list[string], input: string, folder: string, is_kept: bool) throws;
 
+fn i64 begin_shell(command: string, input: string, folder: string) throws;
+
 fn i64 await_end(id: i64) throws;
 
 fn bool is_alive(id: i64) throws;
@@ -38,7 +40,16 @@ fn forget(id: i64);
 public fn Output run(
     program: string, args: list[string], input: string = "", folder: string = "",
 ) throws {
-    let id: i64 = begin(program, args, input, folder, true);
+    return finish(begin(program, args, input, folder, true));
+}
+
+// Runs a command as if it were typed in the shell: `sh` on Linux and macOS, `cmd` on Windows. The
+// shell reads all of it, so a text from outside in it could start anything. `run` has no such risk.
+public fn Output shell(command: string, input: string = "", folder: string = "") throws {
+    return finish(begin_shell(command, input, folder));
+}
+
+fn Output finish(id: i64) throws {
     defer forget(id);
     let code: i64 = await_end(id);
     return Output(code: code, output: take(id, 1), errors: take(id, 2));

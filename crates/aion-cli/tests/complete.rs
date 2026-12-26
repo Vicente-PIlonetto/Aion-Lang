@@ -218,6 +218,7 @@ fn offers_modules_and_what_they_share() {
             "string", "time"
         ]
     );
+    assert_eq!(own(&dir, "import std.os.|"), ["linux", "windows"]);
     assert_eq!(own(&dir, "import shapes.|"), ["round"]);
     assert_eq!(own(&dir, "import shapes.round.|"), ["circle"]);
     let area = "area: fn area(r: float) -> float";

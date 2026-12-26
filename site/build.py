@@ -85,8 +85,8 @@ LOW_LESSONS = ["pointers", "arrays", "owners", "c-and-rust", "kernels"]
 # Activities for this level alone.
 LOW_PRACTICE = ["practice-memory"]
 ONLY_LOW = LOW_LESSONS + LOW_PRACTICE
-LIBRARIES = ["std-db", "std-env", "std-http", "std-io", "std-math", "std-net", "std-os", "std-path", "std-process",
-             "std-random", "std-string", "std-time"]
+LIBRARIES = ["std-db", "std-env", "std-http", "std-io", "std-math", "std-net", "std-os", "std-os-linux",
+             "std-os-windows", "std-path", "std-process", "std-random", "std-string", "std-time"]
 ONLY_LOW_LIBRARIES = ["std-memory"]
 # The tabs at the top. Each has its own list of pages at the side.
 TABS = {

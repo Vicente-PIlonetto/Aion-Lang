@@ -1,4 +1,4 @@
-<!-- english: 094a2b61a497 -->
+<!-- english: c7bbf95fce7e -->
 
 # std.process no nível médio
 
@@ -7,6 +7,7 @@ Inicia outros programas e encerra este. Importe-a com `import std.process`. Ela 
 | Função | Dá | |
 | --- | --- | --- |
 | `process.run(program, args)` | `Output` | Executa um programa até o fim e guarda o que ele escreve. `input` e `folder` podem vir depois |
+| `process.shell(command)` | `Output` | Executa um comando no shell do sistema. `input` e `folder` podem vir depois |
 | `process.start(program, args)` | `Process` | Inicia um programa que compartilha a tela e o teclado, e segue adiante. `folder` pode vir depois |
 | `process.exit(code)` |  | Encerra este programa, com 0 ou um código até 255 |
 | `process.id()` | `int` | O número que o sistema deu a este programa |
@@ -24,7 +25,7 @@ Inicia outros programas e encerra este. Importe-a com `import std.process`. Ela 
 | `is_running()` | `bool` | Se ainda está rodando |
 | `stop()` |  | Encerra-o na hora |
 
-`run`, `start` e as funções de um `Process` podem falhar, o que lança um [erro](errors.md): a função que as chama tem `throws`, ou o trata com `try`. Um arquivo que cita o tipo `string` também precisa de [`std.string`](std-string-medium.md).
+`run`, `shell`, `start` e as funções de um `Process` podem falhar, o que lança um [erro](errors.md): a função que as chama tem `throws`, ou o trata com `try`. Um arquivo que cita o tipo `string` também precisa de [`std.string`](std-string-medium.md).
 
 ## run
 
@@ -42,6 +43,24 @@ true
 não iniciou
 ```
 
+## shell
+
+`process.shell("ls *.txt | wc -l")` executa um comando como se você o digitasse, com `|`, `*`, `>` e as variáveis do sistema. Dá um `Output`, como `run`:
+
+```aion
+~ echo apple && echo pear => echo uva && echo pera
+```
+
+```output
+uva
+pera
+3
+```
+
+- **Nunca coloque um texto vindo de fora em um comando.** O shell lê tudo, então um nome como `x; rm -r .` apagaria arquivos. Use `run`, cujos argumentos nenhum shell lê.
+- O shell é o `sh` no Linux e no macOS e o `cmd` no Windows, e a maioria dos comandos muda entre eles.
+- Um comando que o shell não encontra não é um erro: o `code` dele não é 0, e `errors` diz o motivo.
+
 ## Códigos
 
 Um programa que falha não é um erro deste: olhe o `code`. Se um sinal o encerrou, o código é 128 mais o número do sinal.
@@ -53,5 +72,4 @@ Um programa que falha não é um erro deste: olhe o `code`. Se um sinal o encerr
 ## Limites
 
 - O que um programa escreve precisa ser texto UTF-8. No Windows, texto na página de código do console é convertido.
-- Para usar o que um shell oferece, como `|` ou `*`, inicie o shell: `process.run("sh", ["-c", "ls *.txt"])`. Nunca coloque um texto vindo de fora em um comando assim.
 - No Windows, arquivos `.bat` e `.cmd` não iniciam diretamente, já que o `cmd` lê os argumentos por regras com as quais um texto poderia iniciar outros programas.
