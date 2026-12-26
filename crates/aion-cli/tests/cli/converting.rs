@@ -348,3 +348,40 @@ fn keeps_what_it_prints(name: &str, text: &str) -> usize {
     }
     count
 }
+
+#[test]
+fn values_of_python_are_converted() {
+    let text = "levelDefine: high
+import python.collections
+import python.json
+import python.math
+
+data = json.loads('[3, 1, 2]')
+println(sum(data), max(data), sorted(data), len(data), str(data[0]))
+println(data[0:2], data[1:], data[::-1], data[-1], 2 in data, 5 not in data)
+println(data[0] // 2, data[0] % 2, data[0] ** 2, 7 / data[2])
+for i, x in enumerate(data): println(i, x)
+counter = collections.Counter(['a', 'b', 'a'])
+for word, count in counter.items(): println(word, count)
+counter['a'] += 2
+counter['a'] //= 3
+println(counter['a'], math.floor(2.5))
+for a, b in zip(data, [4, 5, 6]): println(a, b)
+last: int = data[2]
+if data and not counter['z']: println(last)
+";
+    let medium = converted("convert_python", text, "medium");
+    for expected in [
+        "builtins.sum(data)",
+        "import python.builtins",
+        "data[0..2]",
+        "for (a, b) in",
+    ] {
+        assert!(medium.contains(expected), "{expected}: {medium}");
+    }
+    let low = converted("convert_python_low", &medium, "low");
+    assert!(low.contains("var counter: python.Object ="), "{low}");
+    assert!(low.contains("import std.python"), "{low}");
+    converted("convert_python_back", &low, "medium");
+    converted("convert_python_high", &medium, "high");
+}

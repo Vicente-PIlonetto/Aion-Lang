@@ -508,6 +508,9 @@ impl Body<'_, '_> {
                 self.retain_all(&value, expr.ty);
                 value
             }
+            ExprKind::Described(ListId(id)) => {
+                format!("ptrtoint (ptr @aion.list.{id} to i64)")
+            }
             ExprKind::IsError(error, ListId(id)) => {
                 let error = self.assign(&format!("load ptr, ptr %v{}", error.0));
                 let slot = self.assign(&format!(

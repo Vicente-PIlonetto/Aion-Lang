@@ -1,0 +1,19 @@
+levelDefine: high
+# Uses modules of Python, which needs Python 3.8 or newer on the computer.
+
+import python.json
+import python.statistics
+
+struct Student:
+    name: string
+    grades: list[float]
+
+text = "[\{\"name\": \"Ana\", \"grades\": [7.5, 9, 6]}, \{\"name\": \"Bia\", \"grades\": [10, 8.5, 9.5]}]"
+
+students = [Student(name: item["name"], grades: item["grades"]) for item in json.loads(text)]
+for student in students:
+    mean: float = statistics.mean(student.grades)
+    println(student.name, mean, statistics.median(student.grades))
+
+best = max([max(student.grades) for student in students])
+println(json.dumps({"students": len(students), "best": best}))

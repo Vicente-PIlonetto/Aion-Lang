@@ -256,6 +256,8 @@ pub struct Struct {
     /// in the order of the numbers in the first field.
     pub shapes: Vec<Shape>,
     pub is_enum: bool,
+    /// Whether it is a tuple, whose fields have no names.
+    pub is_tuple: bool,
     /// Whether it holds the fields of objects, each of which only equals itself.
     pub is_class: bool,
     /// Whether it is a tuple whose values can be compared with `<`.
@@ -316,6 +318,8 @@ pub struct Program {
     pub main: Option<FunctionId>,
     /// If there are any, the program runs the one with the number that it is given.
     pub tests: Vec<FunctionId>,
+    /// The class of the values of Python, if the program uses any.
+    pub python: Option<StructId>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -601,6 +605,8 @@ pub enum ExprKind {
     IsError(LocalId, ListId),
     /// The value in an error or `any`, after `IsError` told that it has this type.
     ErrorValue(LocalId),
+    /// The address of what the runtime knows about the elements of a type of list, as an `int`.
+    Described(ListId),
     /// Creates a map from keys and values. Of two equal keys, the last value stays.
     Map(Vec<(Expr, Expr)>),
     /// The value of a map for a key. Panics if there is none.
@@ -833,6 +839,7 @@ impl Expr {
             | ExprKind::Local(_)
             | ExprKind::IsError(..)
             | ExprKind::ErrorValue(_)
+            | ExprKind::Described(_)
             | ExprKind::Take(_)
             | ExprKind::Print(None, _) => Vec::new(),
             ExprKind::Neg(operand)

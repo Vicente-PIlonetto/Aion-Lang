@@ -133,6 +133,16 @@ jobs:
       - run: cargo test -p aion-cli --locked
         env:
           AION_CLANG: clang-18
+
+  # Apart, as each takes most of the time that a slow machine has.
+  oldest-clang-release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends clang-18
       - name: The same programs with --release
         run: cargo test -p aion-cli --test cli --test foreign --locked
         env:

@@ -236,6 +236,19 @@ impl<'a> Parser<'a> {
         })
     }
 
+    /// Parses the name after a dot or of an argument, where a reserved word means nothing else.
+    fn member(&mut self) -> Parse<Name> {
+        let token = self.peek();
+        let Some(text) = token.kind.word() else {
+            return self.name("a name");
+        };
+        self.bump();
+        Ok(Name {
+            text,
+            span: token.span,
+        })
+    }
+
     // Files and declarations
 
     fn program(&mut self) -> Program {

@@ -27,6 +27,8 @@ pub enum Kind {
     Tuple,
     /// An object, or null.
     Optional,
+    /// A value of Python.
+    Python,
     /// A class, an `any`, an interface or something for threads, which variables share.
     Shared,
     Function,
@@ -142,6 +144,20 @@ impl<'a> Checker<'a> {
         }
     }
 
+    pub(super) fn found_type(&mut self, span: Span) -> Option<Known> {
+        self.finds()?.types.get(&place(span)).cloned()
+    }
+
+    /// Goes back to what was known of a place before something that the file does not have.
+    pub(super) fn put_back_type(&mut self, span: Span, known: Option<Known>) {
+        if let Some(found) = self.finds() {
+            match known {
+                Some(known) => found.types.insert(place(span), known),
+                None => found.types.remove(&place(span)),
+            };
+        }
+    }
+
     /// Notes that a number becomes another type of number.
     pub(super) fn finds_conversion(&mut self, value: &hir::Expr, ty: Type) {
         if self.finding.is_some() && self.module == 0 && value.ty != ty {
@@ -167,6 +183,7 @@ impl<'a> Checker<'a> {
             Type::List(_) => Kind::List,
             Type::Map(_) => Kind::Map,
             Type::Struct(id) if self.structs[id.0].is_tuple() => Kind::Tuple,
+            _ if self.is_python(ty) => Kind::Python,
             Type::Optional(_) => Kind::Optional,
             Type::Class(_) | Type::Any | Type::Interface(_) | Type::Sync(_) => Kind::Shared,
             Type::Closure(_) => Kind::Function,
@@ -222,7 +239,10 @@ impl<'a> Checker<'a> {
             }
             Type::Struct(id) | Type::Class(id) => {
                 let found = &self.structs[id.0];
-                let name = self.reached(found.module, &found.name.text)?;
+                let name = self.reached(found.module, &found.name.text);
+                // Values of Python come without this import, which `aion convert` adds.
+                let is_python = self.is_python(ty);
+                let name = name.or_else(|| is_python.then(|| "python.Object".to_string()))?;
                 if found.arguments.is_empty() {
                     name
                 } else {
@@ -249,7 +269,8 @@ impl<'a> Checker<'a> {
         }
         let from = &self.modules[self.module];
         let imports = from.program.imports.iter().zip(&from.imports);
-        let mut imports = imports.filter(|(_, target)| **target == module);
+        let mut imports = imports
+            .filter(|(import, target)| **target == module && !self.imports_python(import, module));
         imports.find_map(|(import, _)| match &import.kind {
             ast::ImportKind::Module { name: module } => Some(format!("{}.{name}", module.text)),
             ast::ImportKind::Items(names) => {

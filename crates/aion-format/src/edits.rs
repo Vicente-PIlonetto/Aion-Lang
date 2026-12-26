@@ -204,17 +204,22 @@ fn leaves_block(line: &Line) -> bool {
 
 /// How to import a module of the library, by its name after `std`. `None` if it is there already.
 pub fn import(text: &str, name: &str) -> Option<Edit> {
+    import_path(text, ["std", name])
+}
+
+/// The same for a module with any path of two names.
+pub fn import_path(text: &str, path: [&str; 2]) -> Option<Edit> {
     let lexed = lex(text);
     let lines = lines(text, &lexed.tokens);
     let imports = lines
         .iter()
         .skip_while(|line| *line.first() == TokenKind::Namespace)
         .take_while(|line| *line.first() == TokenKind::Import);
-    if imports.clone().any(|line| imports_library(line, name)) {
+    if imports.clone().any(|line| imports_path(line, path)) {
         return None;
     }
     let word = lexed.language.and_then(|language| language.word("import"));
-    let written = format!("{} std.{name}", word.unwrap_or("import"));
+    let written = format!("{} {}", word.unwrap_or("import"), path.join("."));
     let newline = if text.contains("\r\n") { "\r\n" } else { "\n" };
     let insert = |at: usize, text: String| Edit {
         start: at,
@@ -290,13 +295,13 @@ fn top(text: &str, lexed: &LexOutput) -> usize {
         .map_or(text.len(), |end| from + end + 1)
 }
 
-fn imports_library(line: &Line, name: &str) -> bool {
+fn imports_path(line: &Line, [first, second]: [&str; 2]) -> bool {
     let is_name = |token: &Token, wanted: &str| matches!(&token.kind, TokenKind::Ident(name) if name == wanted);
     match line.tokens {
-        [_, std, dot, module, rest @ ..] => {
-            is_name(std, "std")
+        [_, start, dot, module, rest @ ..] => {
+            is_name(start, first)
                 && dot.kind == TokenKind::Dot
-                && is_name(module, name)
+                && is_name(module, second)
                 && !rest
                     .first()
                     .is_some_and(|next| matches!(next.kind, TokenKind::Dot | TokenKind::As))

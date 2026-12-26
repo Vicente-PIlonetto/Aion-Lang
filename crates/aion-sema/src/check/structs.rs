@@ -284,6 +284,11 @@ impl Checker<'_> {
             }
         }
         let mut base = self.expr(base, None)?;
+        if self.is_python(base.ty) {
+            base = self.not_null(base);
+            let value = self.python_field(base, name)?;
+            return Some((value.kind, value.ty));
+        }
         // `p.x` means `(*p).x`.
         if let Some(pointee) = self.pointed_struct(base.ty) {
             self.uses_pointee(base.ty, span);

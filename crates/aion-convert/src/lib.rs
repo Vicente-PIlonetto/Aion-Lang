@@ -91,6 +91,8 @@ struct Converter<'a> {
     helpers: BTreeSet<&'static str>,
     /// The modules of the library that it now needs.
     imports: BTreeSet<&'static str>,
+    /// The same for those of Python.
+    python: BTreeSet<&'static str>,
     /// The functions and types of the file.
     functions: HashSet<&'a str>,
     /// The rests that are compared with 0.
@@ -123,6 +125,7 @@ pub fn convert(input: &Input, step: Step) -> Result<String, Vec<Diagnostic>> {
         stops: Vec::new(),
         helpers: BTreeSet::new(),
         imports: BTreeSet::new(),
+        python: BTreeSet::new(),
         functions: functions.chain(types).collect(),
         compared: HashSet::new(),
         is_decided: false,
@@ -153,6 +156,14 @@ pub fn convert(input: &Input, step: Step) -> Result<String, Vec<Diagnostic>> {
     let helpers = converter.written_helpers();
     if !helpers.is_empty() {
         out = format!("{}\n\n{helpers}", out.trim_end());
+    }
+    if body.contains("python.Object") {
+        converter.imports.insert("python");
+    }
+    for module in converter.python {
+        if let Some(edit) = aion_format::import_path(&out, ["python", module]) {
+            out.replace_range(edit.start..edit.end, &edit.text);
+        }
     }
     for module in converter.imports {
         if let Some(edit) = aion_format::import(&out, module) {

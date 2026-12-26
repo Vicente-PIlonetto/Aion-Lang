@@ -129,10 +129,13 @@ impl<'a> Checker<'a> {
         let Type::Class(id) = ty else {
             unreachable!("`gives_values` tells");
         };
+        // What the file has there is the object itself, not what is kept of it.
+        let written = self.found_type(span);
         // It is let go after the loop, also below a `break`.
         let kept = self.hidden(Type::Optional(id));
         let next = self.ask_object((kept, Type::Optional(id)), "next", span);
         let item = self.ask_object((kept, Type::Optional(id)), "item", span);
+        self.put_back_type(span, written);
         let shown = self.show(ty);
         if next.as_ref().is_some_and(|next| next.ty != Type::Bool) {
             self.error(span, format!("`next` of `{shown}` has to give a `bool`"));
@@ -216,7 +219,8 @@ impl<'a> Checker<'a> {
         let text = name.text.as_str();
         let is_super = matches!(&base.kind, ast::ExprKind::Name(name) if name == SUPER)
             && !self.scope.contains_key(SUPER);
-        if !is_super && !self.methods.values().any(|found| found.contains_key(text)) {
+        let has_method = self.methods.values().any(|found| found.contains_key(text));
+        if !is_super && !has_method && self.python.is_none() {
             return None;
         }
         let (errors, locals) = (self.diagnostics.len(), self.locals.len());
@@ -225,11 +229,21 @@ impl<'a> Checker<'a> {
         } else {
             self.expr(base, None)
         };
+        if !has_method && !is_super && value.is_none() && parts(base).is_some() {
+            // The type of the variable may come from this call.
+            self.diagnostics.truncate(errors);
+            self.locals.truncate(locals);
+            return None;
+        }
         let Some(mut value) = value else {
             self.unused_arguments(args);
             return Some(None);
         };
         value = self.not_null(value);
+        if self.is_python(value.ty) {
+            let called = self.python_method(value, name, args, span);
+            return Some(called.map(|called| (called.kind, called.ty)));
+        }
         let pointee = self.pointed_struct(value.ty);
         let owner = pointee.unwrap_or(value.ty);
         let receiver = ast::Expr {
