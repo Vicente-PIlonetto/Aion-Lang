@@ -29,10 +29,10 @@ objects, 0.5 for memory and 0.6 for systems.
 ## What works
 
 - **Language**: variables, functions, `if`, loops, `match`, structs, enums, lists, maps, strings,
-  numbers of every size with checked arithmetic, and errors that a program can handle.
+  numbers of every size with checked arithmetic, `char`, functions as values, and errors that a program can handle.
 - **Levels**: `high`, close to Python; `medium`, with braces; `low`, close to Rust and C.
-- **Memory and C**, at the low level: pointers, arrays, views, memory that the program takes and
-  gives back, and calls between AION, C and Rust.
+- **Memory and C**, at the low level: pointers, arrays, views, owners that free their memory, memory that the program
+  takes and gives back, and calls between AION, C and Rust.
 - **Systems**, at the low level: programs without an operating system for x86-64 and 64-bit ARM,
   with `asm` and access to devices. Small kernels start in QEMU.
 - **Objects**, at all levels: classes with constructors, destructors, private and protected members
@@ -42,8 +42,8 @@ objects, 0.5 for memory and 0.6 for systems.
   arguments of a program, `std.math`, `std.time`, `std.random`, `std.os`, `std.path`, `std.process` for other
   programs, and `std.net` for connections.
 - **Runtime**: threads with `async` and `await`, values that they share with `Shared`, and channels between them.
-- **Tools**: `aion build`, `run`, `check`, `test` and `fmt`, a language server for editors, installers, a VS Code
-  extension, and this documentation, whose examples are tested.
+- **Tools**: `aion build`, `run`, `check`, `test`, `fmt` and `convert`, which writes a file at another
+  level, a language server for editors, installers, a VS Code extension, and this documentation, whose examples are tested.
 
 ## What comes, in order
 
@@ -58,9 +58,10 @@ sanitizers, continuous fuzzing, and documents that agree with the code. Most of 
 Speed that is measured. [Benchmarks](https://github.com/Vicente-PIlonetto/Aion-Lang/blob/main/benchmarks/README.md) compare the same programs in AION, C, Rust, Go and
 Python. Done, as [ADR 0050](decisions/0050-performance.md) describes: `--release`, the runtime compiled once and
 joined with the program, and lists that move instead of being copied. [ADR 0051](decisions/0051-objects-and-maps.md)
-added cheaper objects, maps and indexes. Next, in the order that the measurements suggest:
+added cheaper objects, maps and indexes. Since then came [faster maps](decisions/0062-faster-maps.md),
+[strings that take less memory](decisions/0064-strings-with-a-smaller-header.md) and [fewer checks of lists](decisions/0076-fewer-repeated-checks.md). Next, as the measurements suggest:
 
-- Smaller tables for maps, and cheaper short strings.
+- Finding a key of a map with one place in memory instead of two.
 
 Checks of overflow, indexes and `null` stay in every build.
 
@@ -78,8 +79,8 @@ In this order. Each part ends with programs that prove it and with a page that s
 1. **Performance II.** Done: faster maps, values that functions and loops borrow, strings that take less memory,
    builds for size, profiles of what a program does most, compiling only the parts that changed, and benchmarks with
    more kinds of programs, C++ and Rust that checks overflow. Also a representation between HIR and LLVM IR (MIR), with
-   warnings, and errors for pointers to memory that is gone. Next, so that low-level programs can be trusted:
-   [memory with an owner that the compiler checks](decisions/0074-ownership.md).
+   warnings, errors for pointers to memory that is gone, and
+   [memory with an owner that the compiler checks](decisions/0074-ownership.md), so that low-level programs can be trusted.
 2. **The system and databases.** Done: `std.os`, the same on each system: its name and version, processors, memory,
    the user and their folders, permissions, links and signals. Also `decimal`, whose digits are exact, and structs
    made by reading each field by its name, both needed for databases, and

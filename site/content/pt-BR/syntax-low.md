@@ -1,4 +1,4 @@
-<!-- english: 5576a35a3a17 -->
+<!-- english: d056b77aede8 -->
 
 # Sintaxe do nível baixo
 
@@ -188,15 +188,22 @@ Do que tem mais prioridade ao que tem menos:
 | Operadores | Significado |
 | --- | --- |
 | `a.b`, `a[i]`, `f(x)` | Campo, elemento, chamada |
-| `-a`, `!a`, `*p`, `&a` | Negativo, não, aquilo para onde um ponteiro aponta, endereço |
+| `-a`, `!a`, `~a`, `*p`, `&a` | Negativo, não, todos os bits invertidos, aquilo para onde um ponteiro aponta, endereço |
 | `a as i32` | Converte um número ou um ponteiro |
 | `*`, `/`, `%` | Multiplica, divide, resto. Entre números inteiros, `/` corta a fração |
 | `+`, `-` | Soma, ou junta textos com `std.string`, subtrai |
+| `<<`, `>>` | Move os bits para a esquerda ou para a direita |
+| `&` | Bits que os dois têm |
+| `^` | Bits que só um tem |
+| `\|` | Bits que pelo menos um tem |
 | `==`, `!=`, `<`, `<=`, `>`, `>=` | Compara números ou textos. Não podem ser usados em sequência |
 | `&&` | E |
 | `\|\|` | Ou |
+| `a if c else b` | `a` se `c` for verdadeiro, senão `b` |
 
-`=`, `+=`, `-=`, `*=`, `/=` e `%=` são instruções, então não podem ser usados dentro de uma expressão.
+`=`, `+=`, `-=`, `*=`, `/=`, `%=`, `&=`, `|=`, `^=`, `<<=` e `>>=` são instruções, então não podem ser usados dentro de uma expressão.
+
+Não há `**` neste nível. [`std.math`](std-math-low.md) tem `pow`.
 
 ## Comentários
 

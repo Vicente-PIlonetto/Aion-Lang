@@ -1,4 +1,4 @@
-<!-- english: a7bb1475aaa8 -->
+<!-- english: 6147c12b8625 -->
 
 # Línea de comandos
 
@@ -24,6 +24,7 @@
 | `aion test` | Ejecuta las [pruebas](testing-high.md) del proyecto |
 | `aion test shapes.aion` | Ejecuta las de un archivo, o las de los archivos de una carpeta |
 | `aion bind sqlite3.h -o sqlite.aion` | Escribe en AION las [declaraciones de una cabecera de C](c-and-rust.md#declarations-from-a-header) |
+| `aion convert main.aion --to medium` | Escribe un archivo en [otro nivel](#change-the-level-of-a-file) |
 | `aion fmt` | Escribe los archivos del proyecto con los [espacios habituales](#format-code) |
 | `aion add ../shapes` | Usa un [paquete](packages.md), de una carpeta o de un repositorio Git. `aion remove shapes` lo deshace |
 | `aion fetch` | Descarga los paquetes del proyecto. `--update` busca otros más recientes |
@@ -115,6 +116,24 @@ El nombre es también el del ejecutable, que `aion build` escribe en `build/game
 | `--stdin` | Da formato al texto de la entrada estándar y lo muestra, para editores |
 
 En VS Code, *Dar formato al documento* hace lo mismo.
+
+## Cambia el nivel de un archivo
+
+`aion convert` escribe un archivo en otro [nivel](levels.md), `high`, `medium` o `low`, y el programa hace lo mismo que antes:
+
+```bash
+```
+
+Escribe los tipos que el archivo omite, conserva los comentarios y cambia lo que daría otro resultado, como `7 / 2` e `items[-1]`. Los demás archivos se quedan como están, ya que los archivos de distintos niveles [funcionan juntos](levels.md#use-them-together).
+
+No todo tiene un equivalente. Los punteros solo existen en el nivel low, por ejemplo, y una función que nada llama puede no decir qué tipos recibe. En ese caso, el comando señala cada una de esas líneas y deja el archivo como estaba. También lo hace si el resultado no compilara.
+
+| Opción | Qué hace |
+| --- | --- |
+| `--to low` | Dice en qué nivel escribir |
+| `--stdin` | Lee el texto de la entrada estándar y muestra el resultado, para editores |
+
+En VS Code, *AION: Cambiar el nivel de este archivo* hace lo mismo.
 
 ## Advertencias
 

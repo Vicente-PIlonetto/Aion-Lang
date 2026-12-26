@@ -1,4 +1,4 @@
-<!-- english: a9f26eb93359 -->
+<!-- english: 913ecba649c9 -->
 
 # Editores
 
@@ -16,6 +16,7 @@
 | Encontrar referências | Encontra um nome no [projeto](command-line.md#projects) inteiro, ou nos arquivos abertos fora de um |
 | Estrutura | Lista os tipos, funções, constantes e variáveis de um arquivo |
 | Formatar | Escreve o arquivo como [`aion fmt`](command-line.md#format-code) |
+| Nível | Escreve o arquivo em [outro nível](command-line.md#change-the-level-of-a-file), no VS Code |
 | Indentação | Leva `else`, `elif`, `except` e `finally` para o lugar enquanto você digita, e também a linha depois de um `return`, em arquivos high-level |
 
 Vale o texto que está no editor, mesmo que não esteja salvo.

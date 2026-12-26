@@ -1,4 +1,4 @@
-<!-- english: a7bb1475aaa8 -->
+<!-- english: 6147c12b8625 -->
 
 # Linha de comando
 
@@ -24,6 +24,7 @@
 | `aion test` | Executa os [testes](testing-high.md) do projeto |
 | `aion test shapes.aion` | Executa os de um arquivo, ou os dos arquivos de uma pasta |
 | `aion bind sqlite3.h -o sqlite.aion` | Escreve em AION as [declarações de um cabeçalho de C](c-and-rust.md#declarations-from-a-header) |
+| `aion convert main.aion --to medium` | Escreve um arquivo em [outro nível](#change-the-level-of-a-file) |
 | `aion fmt` | Escreve os arquivos do projeto com os [espaços habituais](#format-code) |
 | `aion add ../shapes` | Usa um [pacote](packages.md), de uma pasta ou de um repositório Git. `aion remove shapes` desfaz isso |
 | `aion fetch` | Baixa os pacotes do projeto. `--update` procura mais novos |
@@ -115,6 +116,24 @@ O nome também é o do executável, que `aion build` escreve em `build/game`. El
 | `--stdin` | Formata o texto da entrada padrão e o mostra, para editores |
 
 No VS Code, *Formatar Documento* faz o mesmo.
+
+## Mude o nível de um arquivo
+
+`aion convert` escreve um arquivo em outro [nível](levels.md), `high`, `medium` ou `low`, e o programa faz o mesmo que antes:
+
+```bash
+```
+
+Ele escreve os tipos que o arquivo omite, mantém os comentários e muda o que daria outro resultado, como `7 / 2` e `items[-1]`. Os outros arquivos ficam como estão, já que arquivos de níveis diferentes [funcionam juntos](levels.md#use-them-together).
+
+Nem tudo tem um equivalente. Ponteiros só existem no nível low, por exemplo, e uma função que nada chama pode não dizer que tipos recebe. Nesse caso, o comando aponta cada uma dessas linhas e deixa o arquivo como estava. Ele também faz isso se o resultado não compilasse.
+
+| Opção | O que faz |
+| --- | --- |
+| `--to low` | Diz em que nível escrever |
+| `--stdin` | Lê o texto da entrada padrão e mostra o resultado, para editores |
+
+No VS Code, *AION: Mudar o nível deste arquivo* faz o mesmo.
 
 ## Avisos
 

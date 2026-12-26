@@ -114,6 +114,8 @@ public fn u8 mix(a: u8, b: u8) {
 150
 ```
 
+[`aion convert`](command-line.md#change-the-level-of-a-file) writes a file at another level for you.
+
 ## What changes
 
 | | High | Medium and low |

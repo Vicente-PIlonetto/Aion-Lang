@@ -22,6 +22,7 @@
 | `aion test` | Runs the [tests](testing-high.md) of the project |
 | `aion test shapes.aion` | Runs those of a file, or of the files in a folder |
 | `aion bind sqlite3.h -o sqlite.aion` | Writes the [declarations of a C header](c-and-rust.md#declarations-from-a-header) in AION |
+| `aion convert main.aion --to medium` | Writes a file at [another level](#change-the-level-of-a-file) |
 | `aion fmt` | Writes the files of the project with the [usual spaces](#format-code) |
 | `aion add ../shapes` | Uses a [package](packages.md), from a folder or a Git repository. `aion remove shapes` stops that |
 | `aion fetch` | Downloads the packages of the project. `--update` looks for newer ones |
@@ -121,6 +122,25 @@ The name is also that of the executable, which `aion build` writes to `build/gam
 | `--stdin` | Formats the text of standard input and prints it, for editors |
 
 In VS Code, *Format Document* does the same.
+
+## Change the level of a file
+
+`aion convert` writes a file at another [level](levels.md), `high`, `medium` or `low`, and the program does the same as before:
+
+```bash
+aion convert main.aion --to medium
+```
+
+It writes the types that a file leaves out, keeps the comments, and changes what would give another result, such as `7 / 2` and `items[-1]`. The other files stay as they are, since files of different levels [work together](levels.md#use-them-together).
+
+Not everything has a counterpart. Pointers only exist at the low level, for example, and a function that nothing calls may not say which types it takes. The command then names each such line and leaves the file as it was. It also does so if the result would not compile.
+
+| Option | What it does |
+| --- | --- |
+| `--to low` | Says which level to write |
+| `--stdin` | Reads the text from standard input and prints the result, for editors |
+
+In VS Code, *AION: Change the Level of This File* does the same.
 
 ## Warnings
 
