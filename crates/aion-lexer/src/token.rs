@@ -260,6 +260,20 @@ impl TokenKind {
         )
     }
 
+    /// The reserved word that this is, if it is one.
+    pub fn word(&self) -> Option<String> {
+        if matches!(self, TokenKind::Ident(_)) {
+            return None;
+        }
+        if let TokenKind::Reserved(word) = self {
+            return Some(word.to_string());
+        }
+        let shown = self.describe();
+        let word = shown.strip_prefix('`')?.strip_suffix('`')?;
+        word.starts_with(|c: char| c.is_ascii_alphabetic())
+            .then(|| word.to_string())
+    }
+
     /// How error messages refer to this token.
     pub fn describe(&self) -> String {
         let text = match self {

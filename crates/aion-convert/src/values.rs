@@ -527,6 +527,20 @@ impl<'a> Converter<'a> {
         is_negated: bool,
     ) -> Written {
         let kind = self.kind_at(place);
+        if kind == Some(Kind::Python) {
+            let base = match base {
+                Some(base) => self.at(base, Tight::Whole),
+                None => self.source.part(place.0, place.1),
+            };
+            let not = if is_negated { "!" } else { "" };
+            let text = format!("{not}{base}.__contains__({})", self.free(item));
+            let tight = if is_negated {
+                Tight::Unary
+            } else {
+                Tight::Whole
+            };
+            return Written::new(text, tight);
+        }
         let base = match base {
             Some(base) => self.at(base, Tight::Whole),
             None => self.source.part(place.0, place.1),
@@ -558,6 +572,15 @@ impl<'a> Converter<'a> {
     ) -> Written {
         let step = self.source.step;
         let kinds = (self.type_of(lhs), self.type_of(rhs));
+        let is_python = [kinds.0, kinds.1].contains(&Some(Kind::Python));
+        let function = match (step, op) {
+            (Step::HighToMedium, BinaryOp::FloorDiv) => "floordiv",
+            (Step::MediumToLow, BinaryOp::Pow) => "pow",
+            _ => "",
+        };
+        if is_python && !function.is_empty() {
+            return self.python_call("operator", function, &[lhs, rhs]);
+        }
         let (left, right) = match (step, op) {
             (_, BinaryOp::And | BinaryOp::Or) => {
                 let left = self.truth(lhs, false);
@@ -586,7 +609,7 @@ impl<'a> Converter<'a> {
             {
                 (self.at(lhs, Tight::Product), self.as_float(rhs))
             }
-            (Step::HighToMedium, BinaryOp::FloorDiv | BinaryOp::Rem) => {
+            (Step::HighToMedium, BinaryOp::FloorDiv | BinaryOp::Rem) if !is_python => {
                 if let Some(written) = self.rounded_down(op, lhs, rhs, value) {
                     return written;
                 }
@@ -658,6 +681,18 @@ impl<'a> Converter<'a> {
             ));
         }
         Written::new(self.pieces(place, pieces), of_operator(op))
+    }
+
+    /// A call of a function of Python for what only the high level has an operator or name.
+    pub fn python_call(
+        &mut self,
+        module: &'static str,
+        name: &str,
+        values: &[&'a Expr],
+    ) -> Written {
+        self.python.insert(module);
+        let values: Vec<_> = values.iter().map(|value| self.free(value)).collect();
+        Written::whole(format!("{module}.{name}({})", values.join(", ")))
     }
 
     fn other_symbol(&self, op: BinaryOp, value: &Expr) -> Option<&'static str> {
@@ -921,6 +956,11 @@ impl<'a> Converter<'a> {
         let name = known.unwrap_or(callee.text.as_str());
         let first = args.first().map(|arg| &arg.value);
         let kind = first.and_then(|value| self.type_of(value));
+        let is_python = |arg: &Arg| self.type_of(&arg.value) == Some(Kind::Python);
+        if known.is_some() && args.iter().any(is_python) {
+            let values: Vec<_> = args.iter().map(|arg| &arg.value).collect();
+            return Some(self.python_call("builtins", name, &values));
+        }
         let written = match name {
             "print" | "println" if args.len() > 1 => {
                 let parts: Vec<_> = args.iter().map(|arg| self.in_text(&arg.value)).collect();
@@ -1126,6 +1166,18 @@ impl<'a> Converter<'a> {
         }
         let kind = self.type_of(base);
         let list = self.free(base);
+        if kind == Some(Kind::Python) {
+            let list = self.at(base, Tight::Whole);
+            let [first, last, by] = [start, end, by].map(|end| end.map(|end| self.free(end)));
+            if by.is_none() {
+                let ends = [first, last].map(Option::unwrap_or_default);
+                return Some(Written::whole(format!("{list}[{}]", ends.join(".."))));
+            }
+            self.python.insert("builtins");
+            let ends = [first, last, by].map(|end| end.unwrap_or("null".to_string()));
+            let ends = ends.join(", ");
+            return Some(Written::whole(format!("{list}[builtins.slice({ends})]")));
+        }
         if let Some(by) = by {
             if kind != Some(Kind::List) || start.is_some() || end.is_some() {
                 let message = "a part that skips elements has no short form at this level";
@@ -1226,13 +1278,29 @@ impl<'a> Converter<'a> {
                     }
                 }
                 // What only loops take, such as `zip(a, b)`, has no type.
-                if matches!(kind, Some(Kind::List) | None) {
+                let gives_pairs = match &list.kind {
+                    ExprKind::Call { path, callee, .. } => {
+                        !path.is_empty() && callee.text == "items"
+                    }
+                    _ => false,
+                };
+                if matches!(kind, Some(Kind::List) | None)
+                    || kind == Some(Kind::Python) && !gives_pairs
+                {
                     let both = self.source.part(names, second.span.end);
                     pieces.push((names, second.span.end, format!("({both})")));
                 }
                 self.at(list, Tight::Or)
             }
-            Step::MediumToHigh if matches!(kind, Some(Kind::List | Kind::String)) => {
+            Step::MediumToHigh
+                if matches!(&list.kind, ExprKind::Call { path, callee, .. }
+                    if !path.is_empty() && callee.text == "items") =>
+            {
+                self.at(list, Tight::Or)
+            }
+            Step::MediumToHigh
+                if matches!(kind, Some(Kind::List | Kind::String | Kind::Python)) =>
+            {
                 let text = self.free(list);
                 let is_text = kind == Some(Kind::String);
                 let text = if is_text {

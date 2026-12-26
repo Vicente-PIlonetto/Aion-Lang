@@ -151,6 +151,8 @@ pub struct State {
     after_empty: bool,
     /// Whether the last token is a word such as `own`, which is a name unless a type follows.
     after_holding: bool,
+    /// Whether the last token is a reserved word after a dot, which is a name there.
+    after_member: bool,
 }
 
 impl State {
@@ -162,6 +164,7 @@ impl State {
             in_types: false,
             after_empty: false,
             after_holding: false,
+            after_member: false,
         }
     }
 
@@ -172,6 +175,7 @@ impl State {
         };
         self.after_word = context.is_statement
             && matches!(context.kind, TokenKind::Ident(name) if name == "case" || name == "switch");
+        self.after_member = context.last == Some(&TokenKind::Dot) && context.kind.word().is_some();
         self.after_empty = self.level == Level::Low
             && *context.kind == TokenKind::RBracket
             && context.last == Some(&TokenKind::LBracket);
@@ -185,8 +189,9 @@ impl State {
         use Side::{Free, Kept, Tight};
 
         let kind = context.kind;
-        let after_value =
-            context.last.is_some_and(ends_value) && !self.after_word && !context.has_statements;
+        let after_value = (context.last.is_some_and(ends_value) || self.after_member)
+            && !self.after_word
+            && !context.has_statements;
         let next_is = |kind: &TokenKind| context.next == Some(kind) && context.touches_next;
         let before_type = if self.after_empty { Tight } else { Free };
         match kind {

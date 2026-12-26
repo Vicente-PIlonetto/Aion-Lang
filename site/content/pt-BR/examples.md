@@ -1,4 +1,4 @@
-<!-- english: 91d856308639 -->
+<!-- english: ad9f0de68216 -->
 
 # Exemplos
 
@@ -127,6 +127,16 @@ Structs a partir das linhas de uma consulta, e mudanças que acontecem juntas ou
 O que entrou em um estoque e saiu dele em um período, no terminal e como um arquivo CSV. A variável `STOCK_DB` escolhe o banco de dados: SQLite, [Firebird](std-db-high.md#firebird), [PostgreSQL](std-db-high.md#postgresql) ou [MySQL](std-db-high.md#mysql).
 
 ```aion from=examples/high/stock_report.aion
+```
+
+```output
+```
+
+## Módulos do Python
+
+JSON lido para structs, e a média e a mediana de notas, com módulos que vêm com o Python. Como eles funcionam está em [std.python](std-python-high.md).
+
+```aion from=examples/high/python.aion
 ```
 
 ```output

@@ -50,6 +50,8 @@ pub(super) struct Names<'a> {
     pub imported_constants: HashMap<&'a str, usize>,
     /// The indices of the modules it imports.
     pub modules: HashMap<&'a str, usize>,
+    /// What it imports from Python.
+    pub python: HashMap<&'a str, super::python::Imported>,
 }
 
 /// A function's types. `None` stands for a type that is wrong and already
@@ -142,6 +144,7 @@ impl Struct<'_> {
                 None => vec![shape(self.name, 0..self.fields.len())],
             },
             is_enum: tag.is_some(),
+            is_tuple: self.is_tuple(),
             is_class: self.is_class,
             is_ordered: false,
             drops: self.drops.clone(),
@@ -192,6 +195,7 @@ impl<'a> Checker<'a> {
             Some(Item::Generic(_)) => Some(FunctionId(0)),
             _ => None,
         };
+        self.find_python();
         self.for_each_module(Self::resolve_imports);
         self.for_each_module(Self::resolve_interfaces);
         self.check_templates();
@@ -368,24 +372,19 @@ impl<'a> Checker<'a> {
                     self.means(name.span, Meaning::Module(target));
                 }
             }
+            if self.imports_python(import, target) {
+                self.import_python(import, target);
+                continue;
+            }
             match &import.kind {
                 ast::ImportKind::Module { name } if self.is_enum(self.item_named(&name.text)) => {
                     self.already_defined(name);
                 }
                 ast::ImportKind::Module { name } => {
                     let names = &mut self.names[self.module];
-                    if names.modules.contains_key(name.text.as_str()) {
-                        let text = &name.text;
-                        let path = &import.path;
-                        self.diagnostics.push(
-                            Diagnostic::error(
-                                name.span,
-                                format!("a module named `{text}` is already imported"),
-                            )
-                            .with_help(format!(
-                                "give it another name, as in `import {path} as other`"
-                            )),
-                        );
+                    let text = name.text.as_str();
+                    if names.modules.contains_key(text) || names.python.contains_key(text) {
+                        self.already_imported(name, &import.path);
                     } else {
                         names.modules.insert(&name.text, target);
                     }
@@ -418,6 +417,9 @@ impl<'a> Checker<'a> {
         let is_constant = self.constant_named(&name.text).is_some();
         if is_constant
             || self.item_named(&name.text).is_some()
+            || self.names[self.module]
+                .python
+                .contains_key(name.text.as_str())
             || is_module && self.is_enum(Some(item))
         {
             self.already_defined(name);
@@ -463,7 +465,15 @@ impl<'a> Checker<'a> {
         }
     }
 
-    fn already_defined(&mut self, name: &ast::Name) {
+    pub(super) fn already_imported(&mut self, name: &ast::Name, path: &ast::Path) {
+        let message = format!("a module named `{}` is already imported", name.text);
+        self.diagnostics
+            .push(Diagnostic::error(name.span, message).with_help(format!(
+                "give it another name, as in `import {path} as other`"
+            )));
+    }
+
+    pub(super) fn already_defined(&mut self, name: &ast::Name) {
         let text = &name.text;
         self.error(
             name.span,

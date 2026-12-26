@@ -8,7 +8,7 @@ mod spacing;
 
 use aion_lexer::{Level, LexOutput, ReservedWords, Token, TokenKind, lex};
 
-pub use edits::{Edit, import, indent};
+pub use edits::{Edit, import, import_path, indent};
 use spacing::{Side, Spacing};
 
 const INDENTATION: usize = 4;
