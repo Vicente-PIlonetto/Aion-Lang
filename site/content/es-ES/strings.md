@@ -1,4 +1,4 @@
-<!-- english: fa6c92d743ee -->
+<!-- english: b622f36edca1 -->
 
 # Textos
 
@@ -159,6 +159,38 @@ Una llave: { y un cangrejo: 🦀
 ```output
 Una llave: { y un cangrejo: 🦀
 ```
+
+<!-- all -->
+
+<!-- medium low -->
+
+## Un solo carácter
+
+Un `char` es un carácter Unicode, entre comillas simples. Ocupa 4 bytes y ninguna memoria propia, así que es más ligero que un texto con un carácter. `text.chars()` da los de un texto, mientras que `for c in text` da una string por cada uno:
+
+<!-- medium -->
+
+```aion
+```
+
+```output
+```
+
+`int(c)` es el número del carácter en Unicode, y `char(n)` es el carácter con ese número, que detiene el programa si no hay ninguno. Por eso `int('5')` es 53, mientras que `int("5")` es 5.
+
+<!-- low -->
+
+```aion
+```
+
+```output
+```
+
+`c as u32` es el número del carácter en Unicode, y `n as char` es el carácter con ese número, que detiene el programa si no hay ninguno.
+
+<!-- medium low -->
+
+Los valores `char` se pueden comparar, ser las claves de un [mapa](maps.md) y los casos de un `match`. Los escapes de arriba también valen en ellos, como en `'\n'`, y una llave `{` no necesita ninguno.
 
 <!-- all -->
 

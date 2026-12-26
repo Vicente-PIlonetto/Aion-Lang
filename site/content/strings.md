@@ -275,6 +275,81 @@ A brace: { and a crab: 🦀
 
 <!-- all -->
 
+<!-- medium low -->
+
+## A single character
+
+A `char` is one character of Unicode, between single quotes. It takes 4 bytes and no memory of its own, so it is lighter than a text with one character. `text.chars()` gives those of a text, while `for c in text` gives a string for each:
+
+<!-- medium -->
+
+```aion
+levelDefine: medium
+
+import std.string
+
+fn string kind(c: char) {
+    return match c {
+        'a'..='z', 'A'..='Z' => "letter"
+        '0'..='9' => "digit"
+        else => "other"
+    }
+}
+
+fn main() {
+    for c in "a7!".chars() {
+        println("{c} -> {kind(c)}")
+    }
+    let next = char(int('a') + 1)
+    println(string(next) + "!")
+}
+```
+
+```output
+a -> letter
+7 -> digit
+! -> other
+b!
+```
+
+`int(c)` is the number of the character in Unicode, and `char(n)` the character with that number, which stops the program if there is none. So `int('5')` is 53, while `int("5")` is 5.
+
+<!-- low -->
+
+```aion
+levelDefine: low
+
+import std.string
+
+fn bool is_digit(c: char) {
+    return c >= '0' && c <= '9';
+}
+
+fn main() {
+    let text: string = "a7é";
+    for c in text.chars() {
+        println("{c} {c as u32} {is_digit(c)}");
+    }
+    let next: char = ('a' as u32 + 1) as char;
+    println(next);
+}
+```
+
+```output
+a 97 false
+7 55 true
+é 233 false
+b
+```
+
+`c as u32` is the number of the character in Unicode, and `n as char` the character with that number, which stops the program if there is none.
+
+<!-- medium low -->
+
+`char`s can be compared, be the keys of a [map](maps.md) and the cases of a `match`. The escapes above also work in them, as in `'\n'`, and a brace needs none.
+
+<!-- all -->
+
 ## Memory
 
 You do not free strings. Variables that hold the same text share it, and it is freed when the last one lets go. There is no garbage collector.

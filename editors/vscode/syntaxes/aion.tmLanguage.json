@@ -70,6 +70,10 @@
           "include": "#string"
         },
         {
+          "name": "string.quoted.single.aion",
+          "match": "'(\\\\(u\\{[0-9a-fA-F]+\\}|[nrt0\\\\\"'{}])|[^\\\\'])'"
+        },
+        {
           "include": "#string-single"
         },
         {
@@ -134,7 +138,7 @@
         },
         {
           "name": "support.type.aion",
-          "match": "\\b(int|uint|[iu](8|16|32|64|128)|float|f32|f64|decimal|bool|string|void|any|list|map)\\b"
+          "match": "\\b(int|uint|[iu](8|16|32|64|128)|float|f32|f64|decimal|bool|char|string|void|any|list|map)\\b"
         },
         {
           "name": "constant.numeric.aion",
@@ -392,6 +396,10 @@
         },
         {
           "name": "string.quoted.single.aion",
+          "match": "'(\\\\(u\\{[0-9a-fA-F]+\\}|[nrt0\\\\\"'{}])|[^\\\\'])'"
+        },
+        {
+          "name": "string.quoted.single.aion",
           "begin": "'",
           "end": "'|$",
           "patterns": [
@@ -559,6 +567,10 @@
               ]
             }
           ]
+        },
+        {
+          "name": "string.quoted.single.aion",
+          "match": "'(\\\\(u\\{[0-9a-fA-F]+\\}|[nrt0\\\\\"'{}])|[^\\\\'])'"
         },
         {
           "name": "string.quoted.single.aion",
