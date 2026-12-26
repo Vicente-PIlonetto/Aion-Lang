@@ -139,6 +139,36 @@ print *node.next
 }
 
 #[test]
+fn chars_are_shown_as_they_are_written() {
+    let text = "\
+levelDefine: medium
+import std.string
+struct Key { c: char, n: int }
+fn main() {
+    let c = 'é'
+    let key = Key(c: 'z', n: 1)
+    let all = \"a\\n\".chars()
+    let counts = {'x': 2}
+    println(c)
+    println(\"{key} {all} {counts}\")
+}
+";
+    let commands = "break main.aion:9\nrun\ninfo locals\n";
+    let Some(said) = gdb("debugger_chars", text, commands) else {
+        return;
+    };
+    has(
+        &said,
+        &[
+            "c = 'é'",
+            "key = {c = 'z', n = 1}",
+            "all = {'a', '\\n'}",
+            "counts = {['x'] = 2}",
+        ],
+    );
+}
+
+#[test]
 fn each_block_has_its_own_variables() {
     let text = "\
 levelDefine: low

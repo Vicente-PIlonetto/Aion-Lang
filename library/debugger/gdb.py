@@ -76,6 +76,18 @@ class Decimal:
         return sign + digits[:point] + ("." + digits[point:] if scale else "")
 
 
+class Char:
+    def __init__(self, value):
+        self.value = value
+
+    def to_string(self):
+        code = int(self.value)
+        escapes = {0: "\\0", 9: "\\t", 10: "\\n", 13: "\\r", 39: "\\'", 92: "\\\\"}
+        # Before a variable has its value, anything can be there.
+        is_known = code < 0xD800 or 0xE000 <= code < 0x110000
+        return "'" + escapes.get(code, chr(code)) + "'" if is_known else f"<no value: {code}>"
+
+
 PRINTERS = {"aion.string": Text, "aion.list": List, "aion.map": Map}
 
 
@@ -83,6 +95,9 @@ def printer_of(value):
     kind = value.type.strip_typedefs()
     if kind.name == "aion.decimal":
         return Decimal(value)
+    # Unlike the one of C, which has 1 byte.
+    if kind.name == "char" and kind.sizeof == 4:
+        return Char(value)
     if kind.code != gdb.TYPE_CODE_PTR:
         return None
     printer = PRINTERS.get(kind.target().name)
