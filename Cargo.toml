@@ -19,6 +19,7 @@ all = { level = "warn", priority = -1 }
 aion-diagnostics = { path = "crates/aion-diagnostics" }
 aion-ast = { path = "crates/aion-ast" }
 aion-lexer = { path = "crates/aion-lexer" }
+aion-convert = { path = "crates/aion-convert" }
 aion-format = { path = "crates/aion-format" }
 aion-parser = { path = "crates/aion-parser" }
 aion-sema = { path = "crates/aion-sema" }

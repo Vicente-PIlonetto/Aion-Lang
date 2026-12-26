@@ -94,7 +94,10 @@ impl<'a> Checker<'a> {
         written: &[ast::TypeRef],
     ) -> Result<Option<Vec<Type>>, ()> {
         if written.is_empty() {
-            return Ok(None);
+            // The object tells those of its type, whatever the arguments look like.
+            let known = self.types_of(self.declaring(owner, item));
+            let is_known = matches!(item, Item::Generic(_)) && !known.is_empty();
+            return Ok(is_known.then_some(known));
         }
         let function = self.function_of(item);
         let mut all = self.types_of(self.declaring(owner, item));

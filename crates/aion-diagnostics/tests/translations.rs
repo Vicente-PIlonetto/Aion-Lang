@@ -60,6 +60,7 @@ fn a_problem_is_shown_in_a_language() {
 
 /// Files whose texts are not in messages about programs.
 const OTHERS: &[&str] = &[
+    "aion-convert/src/helpers.rs",
     "aion-driver/src/cache.rs",
     "aion-driver/src/complete.rs",
     "aion-driver/src/headers.rs",
@@ -79,6 +80,21 @@ const PIECES: &[&str] = &[
     "nothing tells",
     ", of type `{}`",
     "fn {result} {name}({}){end}",
+];
+
+/// How the code starts that converting a file writes, which has no other language.
+const CODE: &[&str] = &[
+    "{",
+    "[",
+    " {",
+    "\n",
+    "else if",
+    "fn ",
+    "for ",
+    "let ",
+    "levelDefine",
+    "not ",
+    "var ",
 ];
 
 /// The strings of Rust code, without those that tell why something cannot happen.
@@ -157,7 +173,7 @@ fn each_message_of_the_source_has_translations() {
         .map(without_names)
         .collect();
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-    let mut folders: Vec<_> = ["lexer", "parser", "sema", "mir", "driver"]
+    let mut folders: Vec<_> = ["lexer", "parser", "sema", "mir", "convert", "driver"]
         .map(|name| crates.join(format!("aion-{name}/src")))
         .into();
     let mut missing = Vec::new();
@@ -172,7 +188,9 @@ fn each_message_of_the_source_has_translations() {
                 // Git writes other line endings on Windows.
                 let code = fs::read_to_string(&path).unwrap().replace("\r\n", "\n");
                 for text in strings(&code) {
-                    if !is_prose(&text) || PIECES.contains(&text.as_str()) {
+                    let is_code = shown.contains("aion-convert/")
+                        && CODE.iter().any(|start| text.starts_with(start));
+                    if !is_prose(&text) || is_code || PIECES.contains(&text.as_str()) {
                         continue;
                     }
                     count += 1;

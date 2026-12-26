@@ -430,6 +430,9 @@ impl Checker<'_> {
             place.steps.push((Step::Deref(variable.span), ty));
         }
         for step in steps {
+            if matches!(step, StepRef::Index(_)) {
+                self.finds_type(place.span, place.ty());
+            }
             if let (Type::Loan(_, false), true) = (place.ty(), changes) {
                 self.cannot_change(place.ty(), place.span);
                 return None;

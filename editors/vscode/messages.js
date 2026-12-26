@@ -13,6 +13,12 @@ const MESSAGES = {
     wrongPath: 'There is no aion compiler at "{0}". Check the setting aion.path.',
     tooOld: "This aion compiler is too old for the extension. Run: aion update",
     ended: "The AION language server ended: {0}",
+    whichLevel: "To which level?",
+    high: "Python-like, with types only where you want them",
+    medium: "Between the two, with braces and types that are found",
+    low: "Close to the machine, with pointers and written types",
+    notConverted: "{0} was not changed: it has something that the other level does not.",
+    showWhy: "Show why",
   },
   "pt-BR": {
     install: "Como instalar",
@@ -21,6 +27,12 @@ const MESSAGES = {
     wrongPath: 'Não há um compilador aion em "{0}". Confira a configuração aion.path.',
     tooOld: "Este compilador aion é antigo demais para a extensão. Execute: aion update",
     ended: "O servidor de linguagem do AION parou: {0}",
+    whichLevel: "Para qual nível?",
+    high: "Parecido com Python, com tipos só onde você quiser",
+    medium: "Entre os dois, com chaves e tipos descobertos",
+    low: "Perto da máquina, com ponteiros e tipos escritos",
+    notConverted: "{0} não mudou: ele tem algo que o outro nível não tem.",
+    showWhy: "Mostrar o motivo",
   },
   "es-ES": {
     install: "Cómo instalar",
@@ -29,6 +41,12 @@ const MESSAGES = {
     wrongPath: 'No hay ningún compilador aion en "{0}". Comprueba el ajuste aion.path.',
     tooOld: "Este compilador aion es demasiado antiguo para la extensión. Ejecuta: aion update",
     ended: "El servidor de lenguaje de AION terminó: {0}",
+    whichLevel: "¿A qué nivel?",
+    high: "Parecido a Python, con tipos solo donde quieras",
+    medium: "Entre los dos, con llaves y tipos deducidos",
+    low: "Cerca de la máquina, con punteros y tipos escritos",
+    notConverted: "{0} no cambió: tiene algo que el otro nivel no tiene.",
+    showWhy: "Mostrar el motivo",
   },
 };
 

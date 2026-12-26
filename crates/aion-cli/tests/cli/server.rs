@@ -359,6 +359,15 @@ fn a_module_of_the_library_is_imported_when_it_is_missing() {
     let edit = &item.get("additionalTextEdits").list()[0];
     assert_eq!(edited(text, edit), format!("import std.io\n\n{text}"));
 
+    // A namespace stays first.
+    let text = "namespace a\nprintln(io.)\n";
+    editor.change("a.aion", text);
+    let found = editor.at("completion", "a.aion", (1, 11));
+    let item = found.list().iter().find(is_input).expect("`io` has it");
+    let edit = &item.get("additionalTextEdits").list()[0];
+    let expected = "namespace a\n\nimport std.io\nprintln(io.)\n";
+    assert_eq!(edited(text, edit), expected);
+
     // Not for a variable, nor for a module that is there.
     editor.change("a.aion", "io = 1\nprintln(io.)\n");
     assert!(

@@ -2,7 +2,7 @@
 
 const path = require("path");
 const vscode = require("vscode");
-const { environmentFor, findCompiler, connect, levelOf } = require("./compiler");
+const { environmentFor, findCompiler, connect, convert, levelOf } = require("./compiler");
 const { languageFor, message } = require("./messages");
 
 /// A server that ends sooner than this after it started, in milliseconds, is not started again.
@@ -10,6 +10,8 @@ const TOO_SOON = 10000;
 
 let diagnostics;
 let warned = false;
+/// Where the reasons go for a file that cannot change its level.
+let reasons = null;
 /// The language server that runs, if any, with its `connection`.
 let server = null;
 
@@ -20,6 +22,7 @@ function activate(context) {
   context.subscriptions.push(
     diagnostics,
     vscode.commands.registerCommand("aion.run", runFile),
+    vscode.commands.registerCommand("aion.convert", convertFile),
     languages.registerCompletionItemProvider(files, { provideCompletionItems }, "."),
     languages.registerHoverProvider(files, { provideHover }),
     languages.registerDefinitionProvider(files, { provideDefinition }),
@@ -343,6 +346,51 @@ async function runFile() {
   }
 }
 
+/// Asks for another level and writes the file at it, as a change that can be undone.
+async function convertFile() {
+  const editor = vscode.window.activeTextEditor;
+  if (!editor || !isAion(editor.document)) {
+    return;
+  }
+  warned = false;
+  const compiler = compilerOrWarn();
+  if (!compiler) {
+    return;
+  }
+  const { document } = editor;
+  const { version } = document;
+  const text = document.getText();
+  const levels = ["high", "medium", "low"].filter((level) => level !== levelOf(text));
+  const choices = levels.map((level) => ({ label: level, description: say(level) }));
+  const chosen = await vscode.window.showQuickPick(choices, { placeHolder: say("whichLevel") });
+  if (!chosen) {
+    return;
+  }
+  try {
+    const env = environmentFor(chosenLanguage(), process.env);
+    const made = await convert(compiler, document.fileName, text, chosen.label, env);
+    if (document.version !== version) {
+      return;
+    }
+    const edit = new vscode.WorkspaceEdit();
+    const whole = new vscode.Range(document.positionAt(0), document.positionAt(text.length));
+    edit.replace(document.uri, whole, made);
+    await vscode.workspace.applyEdit(edit);
+  } catch (error) {
+    if (error.message.includes("unknown command `convert`")) {
+      warnOnce(say("tooOld"));
+      return;
+    }
+    reasons = reasons || vscode.window.createOutputChannel("AION");
+    reasons.replace(error.message);
+    const why = say("showWhy");
+    const text = say("notConverted", path.basename(document.fileName));
+    if ((await vscode.window.showWarningMessage(text, why)) === why) {
+      reasons.show(true);
+    }
+  }
+}
+
 /// Starts a task and tells whether its program started.
 async function starts(task) {
   const watching = [];
@@ -363,6 +411,9 @@ async function starts(task) {
 }
 
 function deactivate() {
+  if (reasons) {
+    reasons.dispose();
+  }
   return stop();
 }
 

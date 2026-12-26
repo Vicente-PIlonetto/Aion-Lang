@@ -48,12 +48,22 @@ pub(super) enum Meaning<'a> {
     Method(String),
 }
 
+/// What was found about the names, by file and place and then by function.
+pub(super) type Meanings<'a> =
+    HashMap<(usize, usize, usize), BTreeMap<Option<FunctionId>, Meaning<'a>>>;
+
 #[derive(Default)]
 pub(super) struct Uses<'a> {
     /// By file and place, and then by the function being checked. A function without types of
     /// parameters has a version for each use, and a body can be checked again with more known.
-    found: HashMap<(usize, usize, usize), BTreeMap<Option<FunctionId>, Meaning<'a>>>,
+    found: Meanings<'a>,
     pub function: Option<FunctionId>,
+}
+
+impl<'a> Uses<'a> {
+    pub fn take_found(self) -> Meanings<'a> {
+        self.found
+    }
 }
 
 /// Lists the names of a program, in order. The modules may have errors, and names that mean

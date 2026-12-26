@@ -208,6 +208,7 @@ pub fn import(text: &str, name: &str) -> Option<Edit> {
     let lines = lines(text, &lexed.tokens);
     let imports = lines
         .iter()
+        .skip_while(|line| *line.first() == TokenKind::Namespace)
         .take_while(|line| *line.first() == TokenKind::Import);
     if imports.clone().any(|line| imports_library(line, name)) {
         return None;
@@ -224,6 +225,16 @@ pub fn import(text: &str, name: &str) -> Option<Edit> {
         return Some(insert(
             line_end(text, last.end()),
             format!("{newline}{written}"),
+        ));
+    }
+
+    if let Some(namespace) = lines
+        .first()
+        .filter(|line| *line.first() == TokenKind::Namespace)
+    {
+        return Some(insert(
+            line_end(text, namespace.end()),
+            format!("{newline}{newline}{written}"),
         ));
     }
 
