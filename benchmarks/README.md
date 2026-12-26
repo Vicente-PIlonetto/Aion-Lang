@@ -29,7 +29,7 @@ out. CI runs `run.py --check`, which fails if AION takes much longer than Rust o
 
 ## Results
 
-Measured on 2026-12-24. Each number is the median of 7 runs, or 3 for Python.
+Measured on 2026-12-26. Each number is the median of 7 runs, or 3 for Python.
 
 | | |
 | --- | --- |
@@ -44,62 +44,62 @@ Time in milliseconds, with the start of the program:
 
 | | AION high | AION low | C | C++ | Rust | Rust, checked | Go | Python |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| fib | 43 | 39 | 22 |  | 21 | 47 | 42 | 1088 |
-| sieve | 18 | 15 | 15 |  | 15 | 16 | 15 | 586 |
-| matrix | 9 | 9 | 8 |  | 17 | 17 | 16 | 451 |
-| nbody | 45 | 31 | 24 |  | 28 | 27 | 38 | 2757 |
-| sort | 49 | 52 | 40 |  | 51 | 53 | 58 | 2057 |
-| maps | 35 | 35 |  | 37 | 23 | 24 | 31 | 571 |
-| text | 46 |  |  |  | 37 | 34 | 39 | 150 |
-| graph | 66 |  |  | 49 | 52 | 53 | 74 | 1087 |
-| shapes | 23 |  |  | 105 | 94 | 96 | 113 | 2680 |
-| files | 34 |  |  |  | 29 | 30 | 32 | 123 |
-| trees | 44 |  | 35 |  | 52 | 53 | 24 | 360 |
-| threads | 9 |  |  |  | 9 | 10 | 13 |  |
+| fib | 42 | 38 | 21 |  | 22 | 46 | 42 | 1042 |
+| sieve | 19 | 16 | 16 |  | 16 | 15 | 16 | 656 |
+| matrix | 10 | 10 | 9 |  | 18 | 18 | 15 | 495 |
+| nbody | 31 | 30 | 28 |  | 28 | 28 | 45 | 2872 |
+| sort | 52 | 55 | 41 |  | 53 | 58 | 65 | 2244 |
+| maps | 30 | 31 |  | 38 | 24 | 23 | 30 | 572 |
+| text | 46 |  |  |  | 40 | 39 | 42 | 168 |
+| graph | 65 |  |  | 48 | 52 | 52 | 72 | 1151 |
+| shapes | 27 |  |  | 109 | 102 | 98 | 114 | 3024 |
+| files | 31 |  |  |  | 31 | 30 | 32 | 122 |
+| trees | 50 |  | 39 |  | 58 | 60 | 27 | 390 |
+| threads | 10 |  |  |  | 9 | 10 | 17 |  |
 
 Most memory in MB:
 
 | | AION high | AION low | C | C++ | Rust | Rust, checked | Go | Python |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| fib | 2.4 | 2.3 | 2.4 |  | 2.4 | 2.4 | 1.9 | 9.8 |
-| sieve | 6.9 | 6.9 | 6.9 |  | 7.1 | 7.1 | 7.0 | 48.0 |
-| matrix | 3.3 | 3.1 | 3.4 |  | 3.4 | 3.3 | 4.5 | 14.6 |
-| nbody | 2.4 | 2.4 | 2.2 |  | 2.4 | 2.5 | 1.9 | 10.2 |
-| sort | 6.3 | 6.1 | 6.1 |  | 6.2 | 6.2 | 17.5 | 29.4 |
-| maps | 10.4 | 10.4 |  | 13.0 | 8.9 | 8.9 | 8.4 | 30.5 |
-| text | 36.8 |  |  |  | 21.3 | 21.3 | 23.6 | 48.4 |
-| graph | 16.1 |  |  | 16.3 | 13.8 | 13.8 | 27.8 | 40.6 |
+| fib | 2.3 | 2.3 | 2.3 |  | 2.5 | 2.4 | 1.9 | 9.7 |
+| sieve | 6.9 | 6.8 | 6.9 |  | 7.1 | 7.1 | 7.1 | 48.1 |
+| matrix | 3.3 | 3.1 | 3.3 |  | 3.4 | 3.4 | 4.5 | 14.4 |
+| nbody | 2.4 | 2.4 | 2.4 |  | 2.5 | 2.5 | 1.9 | 10.3 |
+| sort | 6.3 | 6.1 | 6.2 |  | 6.2 | 6.2 | 16.4 | 29.3 |
+| maps | 10.4 | 10.4 |  | 12.9 | 8.9 | 8.9 | 8.4 | 30.5 |
+| text | 27.6 |  |  |  | 21.3 | 21.3 | 28.4 | 48.5 |
+| graph | 16.1 |  |  | 16.2 | 13.8 | 13.8 | 27.0 | 40.7 |
 | shapes | 2.5 |  |  | 4.1 | 2.4 | 2.5 | 2.0 | 10.1 |
-| files | 35.8 |  |  |  | 19.9 | 20.0 | 21.2 | 29.6 |
-| trees | 7.4 |  | 4.3 |  | 5.3 | 5.3 | 7.9 | 13.0 |
-| threads | 2.8 |  |  |  | 3.0 | 2.9 | 2.2 |  |
+| files | 26.8 |  |  |  | 20.0 | 20.0 | 21.7 | 29.7 |
+| trees | 7.4 |  | 4.4 |  | 5.3 | 5.3 | 8.2 | 13.0 |
+| threads | 2.8 |  |  |  | 2.9 | 3.1 | 2.2 |  |
 
 Compiling, with the runtime of AION already compiled once:
 
 | | Milliseconds | Size in KB |
 | --- | --- | --- |
-| AION | 60 to 205 | 16 to 32 |
-| AION, without `--release` | 43 to 82 | 22 to 43 |
-| C | 49 to 62 | 16 to 16 |
-| C++ | 360 to 498 | 17 to 17 |
-| Rust | 105 to 250 | 3882 to 3925 |
-| Go | 88 to 259 | 2351 to 2388 |
+| AION | 58 to 241 | 16 to 32 |
+| AION, without `--release` | 45 to 61 | 31 to 59 |
+| C | 50 to 92 | 16 to 16 |
+| C++ | 369 to 463 | 17 to 17 |
+| Rust | 119 to 329 | 3882 to 3925 |
+| Go | 88 to 244 | 2351 to 2388 |
 
 The high level in milliseconds: before any of this work, with it but without `--release`, with the first version
-of `--release` (ADR 0050), with what ADR 0051 added (0.9), and with ADR 0062
-and ADR 0063:
+of `--release` (ADR 0050), with what ADR 0051 added (0.9), and with ADRs 0062,
+0063, 0076 and 0078:
 
 | | Before | Without `--release` | First `--release` | 0.9 | Now |
 | --- | --- | --- | --- | --- | --- |
-| fib | 69 | 73 | 40 | 42 | 43 |
-| sieve | 84 | 54 | 28 | 21 | 18 |
-| matrix | 42 | 41 | 9 | 10 | 9 |
-| nbody | 308 | 331 | 45 | 46 | 45 |
-| sort | over 60,000 | 202 | 55 | 50 | 49 |
-| maps | 375 | 199 | 68 | 49 | 35 |
-| text | 168 | 111 | 53 | 52 | 46 |
-| trees | 135 | 113 | 74 | 47 | 44 |
-| threads | 17 | 17 | 9 | 9 | 9 |
+| fib | 69 | 82 | 40 | 42 | 42 |
+| sieve | 84 | 45 | 28 | 21 | 19 |
+| matrix | 42 | 46 | 9 | 10 | 10 |
+| nbody | 308 | 329 | 45 | 46 | 31 |
+| sort | over 60,000 | 208 | 55 | 50 | 52 |
+| maps | 375 | 157 | 68 | 49 | 30 |
+| text | 168 | 101 | 53 | 52 | 46 |
+| trees | 135 | 111 | 74 | 47 | 50 |
+| threads | 17 | 20 | 9 | 9 | 10 |
 
 ## What they do not say
 
