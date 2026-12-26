@@ -446,6 +446,37 @@ void aion_rt_print_bool(int32_t value) {
     fputs(value ? "true" : "false", stdout);
 }
 
+/* Writes a character in UTF-8, in up to 4 bytes. Returns how many. */
+static int encode(uint32_t code, char *bytes) {
+    if (code < 0x80) {
+        bytes[0] = (char)code;
+        return 1;
+    }
+    int more = code < 0x800 ? 1 : code < 0x10000 ? 2 : 3;
+    int length = 0;
+    bytes[length++] = (char)((0xFF00 >> (more + 1) & 0xFF) | code >> 6 * more);
+    while (more-- > 0) {
+        bytes[length++] = (char)(0x80 | (code >> 6 * more & 0x3F));
+    }
+    return length;
+}
+
+/* The character that begins at `at`. Goes on to the next one. */
+static uint32_t decode(const char **at, const char *end) {
+    unsigned char first = (unsigned char)*(*at)++;
+    int more = first < 0x80 ? 0 : first < 0xE0 ? 1 : first < 0xF0 ? 2 : 3;
+    uint32_t code = more == 0 ? first : first & (0x3FU >> more);
+    while (more-- > 0 && *at < end) {
+        code = code << 6 | (*(*at)++ & 0x3F);
+    }
+    return code;
+}
+
+void aion_rt_print_char(uint32_t value) {
+    char bytes[4];
+    fwrite(bytes, 1, (size_t)encode(value, bytes), stdout);
+}
+
 /* The remainder that goes with rounding down, with the sign of `right`. */
 /* Whether a power of integers fits. `exponent` is not negative. */
 static _Bool power(int64_t base, int64_t exponent, int64_t *result) {
@@ -790,6 +821,31 @@ AionString *aion_rt_string_from_bool(int32_t value) {
     return new_string(value ? "true" : "false", length, length);
 }
 
+AionString *aion_rt_string_from_char(uint32_t value) {
+    char bytes[4];
+    int length = encode(value, bytes);
+    return new_string(bytes, length, length);
+}
+
+/* A `char` as it is written in a program. */
+AionString *aion_rt_string_quote_char(uint32_t value) {
+    char text[8] = "'";
+    int length = 1;
+    const char *escapes = "\nn\rr\tt''\\\\";
+    const char *found = value > 0 && value < 0x80 ? escapes : NULL;
+    while (found != NULL && *found != '\0' && (uint32_t)*found != value) {
+        found += 2;
+    }
+    if (value == 0 || (found != NULL && *found != '\0')) {
+        text[length++] = '\\';
+        text[length++] = value == 0 ? '0' : found[1];
+    } else {
+        length += encode(value, text + length);
+    }
+    text[length++] = '\'';
+    return new_string(text, length, length);
+}
+
 /* Comes before what `memory.alloc` gives, and keeps it aligned for any type. */
 typedef struct {
     _Alignas(16) size_t size;
@@ -928,7 +984,8 @@ enum AionKind {
     KIND_STRING,
     KIND_LIST,
     KIND_MAP,
-    KIND_TUPLE
+    KIND_TUPLE,
+    KIND_CHAR
 };
 
 /* A list, shared by counted references like a string. The compiler knows this
@@ -3320,6 +3377,13 @@ static const AionElement STRING_ELEMENT = {sizeof(AionString *), retain_element,
                                            quote_element, KIND_STRING, NULL, 0, 0, NULL, 0, NULL,
                                            move_element};
 
+static AionString *quote_char_element(const char *slot) {
+    return aion_rt_string_quote_char(*(const uint32_t *)slot);
+}
+
+static const AionElement CHAR_ELEMENT = {sizeof(uint32_t), NULL, NULL, quote_char_element,
+                                         KIND_CHAR, NULL, 0, 0, NULL, 0, NULL, NULL};
+
 /* An error is a list with a single element, whose `AionElement` tells the type. */
 AionList *aion_rt_error(AionString *text) {
     AionList *error = aion_rt_list_reserve(&aion_rt_empty_list, &STRING_ELEMENT, 1);
@@ -3344,6 +3408,8 @@ AionString *aion_rt_string_from_error(AionList *error) {
     if (error->element->kind == KIND_STRING) {
         memcpy(&text, element_at(error, 0), sizeof text);
         aion_rt_string_retain(text);
+    } else if (error->element->kind == KIND_CHAR) {
+        text = aion_rt_string_from_char(*(const uint32_t *)(const void *)element_at(error, 0));
     } else {
         text = error->element->text(element_at(error, 0));
     }
@@ -6930,15 +6996,8 @@ AionString *aion_rt_string_part(AionString *text, int64_t start, int64_t end) {
 }
 
 int64_t aion_rt_string_code(AionString *text) {
-    const unsigned char *bytes = (const unsigned char *)text->bytes;
-    int64_t code = -1;
-    if (text->length > 0) {
-        int more = bytes[0] < 0x80 ? 0 : bytes[0] < 0xE0 ? 1 : bytes[0] < 0xF0 ? 2 : 3;
-        code = more == 0 ? bytes[0] : bytes[0] & (0x3F >> more);
-        for (int i = 1; i <= more && i < text->length; i++) {
-            code = code << 6 | (bytes[i] & 0x3F);
-        }
-    }
+    const char *at = text->bytes;
+    int64_t code = text->length > 0 ? (int64_t)decode(&at, at + text->length) : -1;
     aion_rt_string_release(text);
     return code;
 }
@@ -6953,20 +7012,27 @@ AionString *aion_rt_string_from_bytes(const char *bytes, int64_t length) {
 
 AionString *aion_rt_string_from_code(int64_t code) {
     char bytes[4];
-    int64_t length = 0;
     if (code < 0 || code > 0x10FFFF || (code >= 0xD800 && code < 0xE000)) {
         return new_string(bytes, 0, 0);
     }
-    if (code < 0x80) {
-        bytes[length++] = (char)code;
-    } else {
-        int more = code < 0x800 ? 1 : code < 0x10000 ? 2 : 3;
-        bytes[length++] = (char)((0xFF00 >> (more + 1) & 0xFF) | code >> 6 * more);
-        while (more-- > 0) {
-            bytes[length++] = (char)(0x80 | (code >> 6 * more & 0x3F));
-        }
-    }
+    int length = encode((uint32_t)code, bytes);
     return new_string(bytes, length, length);
+}
+
+AionList *aion_rt_string_chars(AionString *text) {
+    const char *at = text->bytes, *end = at + text->length;
+    int64_t count = count_characters(at, end);
+    AionList *chars = &aion_rt_empty_list;
+    if (count > 0) {
+        chars = aion_rt_list_reserve(chars, &CHAR_ELEMENT, count);
+        uint32_t *slot = (uint32_t *)(void *)element_at(chars, 0);
+        while (at < end) {
+            *slot++ = decode(&at, end);
+        }
+        chars->length = count;
+    }
+    aion_rt_string_release(text);
+    return chars;
 }
 
 AionString *aion_rt_string_repeat(AionString *text, int64_t times) {

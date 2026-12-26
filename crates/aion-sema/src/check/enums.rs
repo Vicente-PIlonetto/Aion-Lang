@@ -646,12 +646,16 @@ impl<'a> Checker<'a> {
     ) -> Option<hir::Expr> {
         let kept = kept?;
         let span = start.span.to(end.span);
-        let Type::Int(int) = kept.ty else {
-            let shown = self.show(kept.ty);
-            let message =
-                format!("a range is a pattern for integers, but this `match` is on `{shown}`");
-            self.error(span, message);
-            return None;
+        let is_signed = match kept.ty {
+            Type::Int(int) => int.signed,
+            Type::Char => false,
+            _ => {
+                let shown = self.show(kept.ty);
+                let message =
+                    format!("a range is a pattern for integers, but this `match` is on `{shown}`");
+                self.error(span, message);
+                return None;
+            }
         };
         let (start, end) = (
             self.pattern_literal(kept, start),
@@ -661,14 +665,21 @@ impl<'a> Checker<'a> {
         let (hir::ExprKind::Int(first), hir::ExprKind::Int(last)) = (&start.kind, &end.kind) else {
             unreachable!("literals of integers have this kind");
         };
-        let is_in_order = if int.signed {
+        let is_in_order = if is_signed {
             first < last
         } else {
             (*first as u128) < (*last as u128)
         };
         let is_empty = !(is_in_order || inclusive && first == last);
         if is_empty {
-            self.error(span, "no number is in this range");
+            self.error(
+                span,
+                if kept.ty == Type::Char {
+                    "no `char` is in this range"
+                } else {
+                    "no number is in this range"
+                },
+            );
             return None;
         }
         let compare = |op, limit| hir::Expr {
@@ -694,6 +705,7 @@ impl<'a> Checker<'a> {
         let is_allowed = match value.ty {
             Type::Int(_)
             | Type::Bool
+            | Type::Char
             | Type::String
             | Type::Any
             | Type::Interface(_)
@@ -913,7 +925,10 @@ impl<'a> Checker<'a> {
             }
             kind => matches!(
                 kind,
-                ast::ExprKind::Int(_) | ast::ExprKind::Bool(_) | ast::ExprKind::Str(_)
+                ast::ExprKind::Int(_)
+                    | ast::ExprKind::Bool(_)
+                    | ast::ExprKind::Char(_)
+                    | ast::ExprKind::Str(_)
             ),
         };
         if !is_literal {
@@ -950,7 +965,9 @@ impl<'a> Checker<'a> {
         let (case, text) = match &value.kind {
             hir::ExprKind::Int(value) => {
                 let is_signed = matches!(kept.ty, Type::Int(int) if int.signed);
-                let text = if is_signed {
+                let text = if kept.ty == Type::Char {
+                    super::show_char(*value)
+                } else if is_signed {
                     value.to_string()
                 } else {
                     (*value as u128).to_string()

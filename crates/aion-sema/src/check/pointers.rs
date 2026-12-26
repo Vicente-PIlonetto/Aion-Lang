@@ -35,6 +35,7 @@ impl Checker<'_> {
             | Type::Float(_)
             | Type::Decimal
             | Type::Bool
+            | Type::Char
             | Type::Pointer(_)
             | Type::Function(_) => true,
             Type::Struct(id) => {

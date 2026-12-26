@@ -13,6 +13,7 @@ Strings at this level come from this library. Import it with `import std.string`
 | `string.ends_with(text, part)` | `bool` | Whether the text ends with `part` |
 | `string.slice(text, start, end)` | `string` | The characters from `start` up to `end`, without `end` |
 | `string.split(text, separator)` | `list[string]` | The parts between separators |
+| `string.chars(text)` | `list[char]` | Each character as a [`char`](strings.md). Also `text.chars()` |
 | `string.join(parts, separator)` | `string` | The parts of a list as one text |
 | `string.replace(text, old, new)` | `string` | The text with each `old` changed to `new` |
 | `string.trim(text)` | `string` | The text without the spaces and line breaks around it |

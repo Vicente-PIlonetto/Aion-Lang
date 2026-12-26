@@ -396,10 +396,10 @@ KEYWORDS = ("namespace import as public private fn struct class enum interface a
 # Words that are names elsewhere, and what comes after them as keywords.
 KEYWORDS += [r"(?:own|ref)(?=[ ](?:[*\[]|var[ ]))"]
 KEYWORDS += [r"lock(?=[ ]\w+[ ]in\b)", r"switch(?=[ ][\w\"'(])", r"case(?=[ ][-\w\"'])", r"default(?=:)", r"do(?=[ ]\{|:)"]
-TYPES = "int uint i8 i16 i32 i64 u8 u16 u32 u64 i128 u128 float f32 f64 decimal bool string void any list map".split()
+TYPES = "int uint i8 i16 i32 i64 u8 u16 u32 u64 i128 u128 float f32 f64 decimal bool char string void any list map".split()
 AION_TOKEN = re.compile(
     r"(?P<comment>(?://|#)[^\n]*|/\*.*?\*/)"
-    r"|(?P<string>(?:\bb)?\"(?:\\.|\{[^{}\n]*\}|[^\"\\\n])*\")"
+    r"|(?P<string>(?:\bb)?\"(?:\\.|\{[^{}\n]*\}|[^\"\\\n])*\"|'(?:\\(?:u\{\w+\}|.)|[^'\\\n])')"
     r"|(?P<number>\b\d[\w]*(?:\.\d[\w]*)?)"
     rf"|(?P<keyword>\b(?:{'|'.join(KEYWORDS)})\b)"
     rf"|(?P<type>\b(?:{'|'.join(TYPES)}|[A-Z]\w*)\b)"

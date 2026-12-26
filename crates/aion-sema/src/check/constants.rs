@@ -37,7 +37,7 @@ impl<'a> Checker<'a> {
             let owner = (self.module, declaration.owner.text.as_str());
             let name = declaration.name.text.as_str();
             let is_alone = owner.1.is_empty();
-            if is_alone && Type::from_name(name).is_some() {
+            if is_alone && self.basic_type(name).is_some() {
                 self.type_name_reused(&declaration.name);
                 continue;
             }

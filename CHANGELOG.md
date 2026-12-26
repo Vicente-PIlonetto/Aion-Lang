@@ -7,6 +7,8 @@
 - At the low level, `own []T` and `own *T` are owners, which free their memory by themselves, and `ref` lends a value to
   a function. The compiler refuses to use what was given away and to change what is lent, so none of it needs `unsafe`
   (ADR 0074).
+- `char`, one character of Unicode as in `'a'`, at the medium and low levels. `text.chars()` gives those of a text
+  (ADR 0075). `char` can no longer name a variable at these levels.
 - `memory.own`, `new`, `take`, `release` and `adopt`, for owners.
 - The compiler finds memory that is used after `memory.free` or freed twice, and addresses of variables that are gone
   (ADR 0074).

@@ -1,4 +1,4 @@
-<!-- english: d8fae3cbdd1a -->
+<!-- english: b9bec53727a1 -->
 
 # Variáveis
 
@@ -181,6 +181,7 @@ Um número escrito no código assume o tipo da variável:
 | `f32` | Um número com fração, na metade da memória |
 | `float` | Números com fração, de 64 bits |
 | `bool` | `true` ou `false` |
+| `char` | Um [caractere](strings.md), como em `'a'` |
 | `string` | [Texto](strings.md) |
 
 <!-- low -->
@@ -191,6 +192,7 @@ Um número escrito no código assume o tipo da variável:
 | `u8`, `u16`, `u32`, `u64`, `u128` | Números inteiros sem sinal |
 | `f32`, `f64` | Números com fração |
 | `bool` | `true` ou `false` |
+| `char` | Um [caractere](strings.md), como em `'a'` |
 | `string` | [Texto](strings.md), com `import std.string` |
 
 <!-- all -->

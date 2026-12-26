@@ -48,6 +48,10 @@ impl<'a> Checker<'a> {
             };
             if base.ty == Type::String && !other.is_empty() {
                 error = error.with_help(format!("it is called `{other}`"));
+            } else if base.ty == Type::String && text == "chars" {
+                error = error.with_help(
+                    "go through the text itself, as in `for c in text`, or use `list(text)`",
+                );
             } else if text == "join" && matches!(base.ty, Type::List(_)) {
                 error = error.with_help("write the separator first, as in `\", \".join(items)`");
             }
@@ -79,6 +83,17 @@ impl<'a> Checker<'a> {
     pub(super) fn library_item(&self, module: &str, name: &str) -> Option<Item> {
         let module = self.modules.iter().position(|found| found.name == module)?;
         self.names[module].items.get(name).copied()
+    }
+
+    /// Checks `text.chars()`.
+    pub(super) fn chars(&mut self, text: hir::Expr, span: Span) -> Option<(ExprKind, Type)> {
+        self.uses_string(span);
+        let Some(Item::Function(id)) = self.library_item(STRINGS, "chars") else {
+            // Its absence was just reported.
+            return None;
+        };
+        let ty = self.list_of(Type::Char);
+        Some((ExprKind::Call(id, vec![text]), ty))
     }
 
     /// The characters of a text, each as a string.

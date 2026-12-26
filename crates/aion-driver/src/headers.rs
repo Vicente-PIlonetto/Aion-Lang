@@ -20,8 +20,8 @@ pub const MADE: &str = "// Made by `aion bind";
 
 /// Names that are taken in every file, although they are no reserved words.
 const TAKEN: &[&str] = &[
-    "any", "bool", "decimal", "f32", "f64", "float", "i16", "i32", "i64", "i8", "int", "print",
-    "println", "string", "u16", "u32", "u64", "u8",
+    "any", "bool", "char", "decimal", "f32", "f64", "float", "i16", "i32", "i64", "i8", "int",
+    "print", "println", "string", "u16", "u32", "u64", "u8",
 ];
 
 /// Writes the declarations of a header, which is a file or one that clang finds by its name.

@@ -147,6 +147,7 @@ impl Debug {
                 self.members("aion.decimal", bits, &parts)
             }
             Type::Bool => basic("bool", "boolean"),
+            Type::Char => basic("char", "UTF"),
             Type::String => {
                 let letter = self.node(
                     "!DIBasicType(name: \"char\", size: 8, encoding: DW_ATE_unsigned_char)"
@@ -359,6 +360,7 @@ fn layout(program: &Program, ty: Type) -> (u64, u64) {
         Type::Float(bits) => (u64::from(bits / 8), u64::from(bits / 8)),
         Type::Decimal => (24, 8),
         Type::Bool => (1, 1),
+        Type::Char => (4, 4),
         Type::Struct(StructId(id)) => layout_of(program, &program.structs[id].fields),
         Type::Array(ArrayId(id)) => {
             let (element, count) = program.arrays[id];

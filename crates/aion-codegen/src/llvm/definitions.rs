@@ -400,6 +400,7 @@ pub(super) fn define_element(module: &mut Module, id: ListId) -> String {
         Type::Map(_) => 6,
         Type::Struct(id) if module.program.structs[id.0].is_ordered => 7,
         Type::Decimal => 7,
+        Type::Char => 8,
         _ => 0,
     };
     let name = format!("@aion.list.{}", id.0);

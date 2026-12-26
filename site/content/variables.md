@@ -269,6 +269,7 @@ fn main() {
 | `f32` | A number with a fraction, in half the memory |
 | `float` | Numbers with a fraction, of 64 bits |
 | `bool` | `true` or `false` |
+| `char` | One [character](strings.md), as in `'a'` |
 | `string` | [Text](strings.md) |
 
 <!-- low -->
@@ -279,6 +280,7 @@ fn main() {
 | `u8`, `u16`, `u32`, `u64`, `u128` | Whole numbers without a sign |
 | `f32`, `f64` | Numbers with a fraction |
 | `bool` | `true` or `false` |
+| `char` | One [character](strings.md), as in `'a'` |
 | `string` | [Text](strings.md), with `import std.string` |
 
 <!-- all -->

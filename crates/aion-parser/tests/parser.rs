@@ -59,6 +59,7 @@ fn show(e: &Expr) -> String {
         ExprKind::Bool(b) => b.to_string(),
         ExprKind::Null => "null".to_string(),
         ExprKind::Str(s) => format!("{s:?}"),
+        ExprKind::Char(value) => format!("{value:?}"),
         ExprKind::Bytes(s) => format!("b{s:?}"),
         ExprKind::Repeat { value, length } => format!("[{}; {length}]", show(value)),
         ExprKind::Template(parts) => {

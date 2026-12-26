@@ -1,4 +1,4 @@
-<!-- english: ae0c2b8892b8 -->
+<!-- english: 7c9ee29e13ea -->
 
 # std.string no nível baixo
 
@@ -15,6 +15,7 @@ Neste nível, os textos vêm desta biblioteca. Importe-a com `import std.string`
 | `string.ends_with(text, part)` | `bool` | Se o texto termina com `part` |
 | `string.slice(text, start, end)` | `string` | Os caracteres de `start` até `end`, sem o `end` |
 | `string.split(text, separator)` | `list[string]` | As partes entre os separadores |
+| `string.chars(text)` | `list[char]` | Cada caractere como um [`char`](strings.md). Também `text.chars()` |
 | `string.join(parts, separator)` | `string` | As partes de uma lista como um só texto |
 | `string.replace(text, old, new)` | `string` | O texto com cada `old` trocado por `new` |
 | `string.trim(text)` | `string` | O texto sem os espaços e quebras de linha em volta |

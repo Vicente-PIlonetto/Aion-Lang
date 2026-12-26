@@ -73,7 +73,7 @@ impl<'a> Checker<'a> {
 
     /// Whether the values of a type come one after another.
     pub(super) fn is_ordered(&self, ty: Type) -> bool {
-        ty.is_number() || ty == Type::String || self.is_ordered_tuple(ty)
+        ty.is_number() || matches!(ty, Type::String | Type::Char) || self.is_ordered_tuple(ty)
     }
 
     /// Tuples compare their first values, and then the next if those are equal.

@@ -780,6 +780,8 @@ impl Body<'_, '_> {
             format!("call ptr @aion_rt_string_from_any({argument})")
         } else if ty == Type::String && is_inside {
             format!("call ptr @aion_rt_string_quote({argument})")
+        } else if ty == Type::Char && is_inside {
+            format!("call ptr @aion_rt_string_quote_char({argument})")
         } else {
             format!("call ptr @aion_rt_string_from_{kind}({argument})")
         })
@@ -812,6 +814,7 @@ impl Body<'_, '_> {
                 let wide = self.assign(&format!("zext i1 {value} to i32"));
                 ("bool", format!("i32 {wide}"))
             }
+            Type::Char => ("char", format!("i32 {value}")),
             Type::String => ("string", format!("ptr {value}")),
             Type::List(_) => ("list", format!("ptr {value}")),
             Type::Map(_) => ("map", format!("ptr {value}")),

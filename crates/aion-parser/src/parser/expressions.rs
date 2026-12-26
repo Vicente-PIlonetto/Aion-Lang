@@ -352,6 +352,7 @@ impl Parser<'_> {
             TokenKind::Int(value) => ExprKind::Int(*value),
             TokenKind::Float(value, exact) => ExprKind::Float(*value, *exact),
             TokenKind::Str(value) => ExprKind::Str(value.clone()),
+            TokenKind::Char(value) => ExprKind::Char(*value),
             TokenKind::Bytes(value) => {
                 self.low_only(token.span, "text as bytes exists")?;
                 ExprKind::Bytes(value.clone())
