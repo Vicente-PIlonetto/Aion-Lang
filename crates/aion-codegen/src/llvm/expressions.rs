@@ -545,7 +545,7 @@ impl Body<'_, '_> {
                 let slot = self.assign(&format!(
                     "getelementptr %aion.list, ptr {error}, i32 0, i32 3"
                 ));
-                let element = self.assign(&format!("load ptr, ptr {slot}"));
+                let element = self.assign(&format!("load ptr, ptr {slot}{HEADER_ACCESS}"));
                 self.assign(&format!("icmp eq ptr {element}, @aion.list.{id}"))
             }
             ExprKind::Concat(parts) => {

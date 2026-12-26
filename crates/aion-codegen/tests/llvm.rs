@@ -135,3 +135,24 @@ fn a_loop_only_counts_a_list_that_can_change_meanwhile() {
         assert!(body_of(&ir, name).contains("list_retain"), "{ir}");
     }
 }
+
+#[test]
+fn llvm_knows_the_start_of_a_list_from_its_values() {
+    let ir = generate(
+        "fn list[float] halve(items: list[float]) {
+             var all = items;
+             for i in 0..len(all) { all[i] = all[i] / 2.0; }
+             return all;
+         }
+         fn main() { println(halve([1.0])); }",
+    );
+    let body = body_of(&ir, "aion.halve");
+    let tag = |start: &str| {
+        let line = body.lines().find(|line| line.contains(start));
+        let line = line.unwrap_or_else(|| panic!("no {start}: {body}"));
+        line.rsplit_once("!tbaa ").expect("it has a tag").1
+    };
+    assert_ne!(tag("load i64, ptr %t"), tag("store double"), "{body}");
+    assert_eq!(tag("load double"), tag("store double"), "{body}");
+    assert!(body.contains("call ptr @aion.own("), "{body}");
+}
