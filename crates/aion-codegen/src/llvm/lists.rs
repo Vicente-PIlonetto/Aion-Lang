@@ -425,12 +425,34 @@ impl Body<'_, '_> {
                 }
             }
         }
+        if self.change_in_map(part, value) {
+            return;
+        }
         let new = self.value(value);
         self.hold(&new, value.ty);
         let indexes = self.indexes(part);
         let slot = self.locate_or_add(part, &indexes, true, true);
         self.waiting.pop();
         self.replace(&slot, &new, value.ty);
+    }
+
+    /// Compiles `counts[key] += 1`, which looks for the key only once. Returns false if `value` is
+    /// something else, or could change the map before the number is there.
+    fn change_in_map(&mut self, part: &Part, value: &Expr) -> bool {
+        let ExprKind::Arith(op, old, by) = &value.kind else {
+            return false;
+        };
+        let is_in_map = matches!(part.path.last(), Some(StepRef::Key(_)));
+        let is_same = is_in_map && Part::of(old).is_some_and(|old| old.is_same(part));
+        if !is_same || by.has_change() || by.has_call() {
+            return false;
+        }
+        let slot = self.locate(part, true);
+        let old = self.load(&slot, value.ty);
+        let by = self.value(by);
+        let new = self.arith(*op, value.ty, &old, &by, value.span);
+        self.keep(&new, value.ty, &slot);
+        true
     }
 
     pub(super) fn store_all(&mut self, stores: &[(LocalId, Vec<Step>, Expr)]) {

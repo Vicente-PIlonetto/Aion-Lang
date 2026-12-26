@@ -2838,7 +2838,7 @@ pointers to functions are only at the low level
   es los punteros a funciones solo existen en el nivel low
 views are only at the low level
   pt views só existem no nível low
-  es las vistas solo existen en el nivel low
+  es las views solo existen en el nivel low
 the high level has no `char`
   pt o nível high não tem `char`
   es el nivel high no tiene `char`

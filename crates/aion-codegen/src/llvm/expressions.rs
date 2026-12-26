@@ -329,39 +329,7 @@ impl Body<'_, '_> {
             ExprKind::Arith(op, lhs, rhs) => {
                 let lhs = self.value(lhs);
                 let rhs = self.value(rhs);
-                match expr.ty {
-                    Type::Int(int) => self.int_arith(*op, int, &lhs, &rhs, expr.span),
-                    Type::Decimal => self.decimal_arith(*op, &lhs, &rhs, expr.span),
-                    ty => {
-                        let llvm = llvm_type(ty);
-                        let instruction = match op {
-                            ArithOp::FloorDiv => "call double @aion_rt_floor_div(",
-                            ArithOp::FloorRem => "call double @aion_rt_floor_rem(",
-                            ArithOp::Pow => "call double @aion_rt_float_power(",
-                            ArithOp::Add => "fadd",
-                            ArithOp::Sub => "fsub",
-                            ArithOp::Mul => "fmul",
-                            ArithOp::Div => "fdiv",
-                            ArithOp::Rem => "frem",
-                            ArithOp::BitAnd
-                            | ArithOp::BitOr
-                            | ArithOp::BitXor
-                            | ArithOp::ShiftLeft
-                            | ArithOp::ShiftRight => unreachable!("only integers have bits"),
-                        };
-                        if instruction.ends_with('(') {
-                            // For `f32` too: rounding the more exact result once more
-                            // gives the nearest value.
-                            let lhs = self.convert(&lhs, ty, Type::FLOAT, expr.span);
-                            let rhs = self.convert(&rhs, ty, Type::FLOAT, expr.span);
-                            let result =
-                                self.assign(&format!("{instruction}double {lhs}, double {rhs})"));
-                            self.convert(&result, Type::FLOAT, ty, expr.span)
-                        } else {
-                            self.assign(&format!("{instruction} {llvm} {lhs}, {rhs}"))
-                        }
-                    }
-                }
+                self.arith(*op, expr.ty, &lhs, &rhs, expr.span)
             }
             ExprKind::Convert(operand) => {
                 let value = self.value(operand);
@@ -885,6 +853,49 @@ impl Body<'_, '_> {
         let ty = operand_type(self.module.program, ty);
         let equal = self.assign(&format!("call i32 @{name}({ty} {left}, {ty} {right})"));
         self.assign(&format!("icmp ne i32 {equal}, 0"))
+    }
+
+    /// Calculates with two numbers of a type.
+    pub(super) fn arith(
+        &mut self,
+        op: ArithOp,
+        ty: Type,
+        lhs: &str,
+        rhs: &str,
+        span: Span,
+    ) -> String {
+        match ty {
+            Type::Int(int) => self.int_arith(op, int, lhs, rhs, span),
+            Type::Decimal => self.decimal_arith(op, lhs, rhs, span),
+            ty => {
+                let llvm = llvm_type(ty);
+                let instruction = match op {
+                    ArithOp::FloorDiv => "call double @aion_rt_floor_div(",
+                    ArithOp::FloorRem => "call double @aion_rt_floor_rem(",
+                    ArithOp::Pow => "call double @aion_rt_float_power(",
+                    ArithOp::Add => "fadd",
+                    ArithOp::Sub => "fsub",
+                    ArithOp::Mul => "fmul",
+                    ArithOp::Div => "fdiv",
+                    ArithOp::Rem => "frem",
+                    ArithOp::BitAnd
+                    | ArithOp::BitOr
+                    | ArithOp::BitXor
+                    | ArithOp::ShiftLeft
+                    | ArithOp::ShiftRight => unreachable!("only integers have bits"),
+                };
+                if instruction.ends_with('(') {
+                    // For `f32` too: rounding the more exact result once more
+                    // gives the nearest value.
+                    let lhs = self.convert(lhs, ty, Type::FLOAT, span);
+                    let rhs = self.convert(rhs, ty, Type::FLOAT, span);
+                    let result = self.assign(&format!("{instruction}double {lhs}, double {rhs})"));
+                    self.convert(&result, Type::FLOAT, ty, span)
+                } else {
+                    self.assign(&format!("{instruction} {llvm} {lhs}, {rhs}"))
+                }
+            }
+        }
     }
 
     /// Evaluates two values that are only looked at. Those that stay where they are meanwhile need
