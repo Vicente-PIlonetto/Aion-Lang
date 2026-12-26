@@ -639,7 +639,7 @@ def markdown(text, headings):
         elif line.startswith("|"):
             rows = []
             while i < len(lines) and lines[i].startswith("|"):
-                cells = re.split(r"(?<!\\)\|", lines[i].strip()[1:-1])
+                cells = [cell.replace("\\|", "|") for cell in re.split(r"(?<!\\)\|", lines[i].strip()[1:-1])]
                 rows.append([inline(cell.strip()) for cell in cells])
                 i += 1
             head = "".join(f'<th scope="col">{cell}</th>' for cell in rows[0])
