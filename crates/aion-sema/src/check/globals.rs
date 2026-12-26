@@ -74,7 +74,7 @@ impl<'a> Checker<'a> {
                 None
             }
         };
-        if Type::from_name(&name.text).is_some() {
+        if self.basic_type(&name.text).is_some() {
             self.type_name_reused(name);
         } else {
             let mut others = self.globals.iter();

@@ -720,7 +720,11 @@ fn tuple(values: Vec<Expr>) -> Parse<Expr> {
 fn literal_of(expr: &Expr) -> Option<()> {
     matches!(
         expr.kind,
-        ExprKind::Int(_) | ExprKind::Float(..) | ExprKind::Bool(_) | ExprKind::Str(_)
+        ExprKind::Int(_)
+            | ExprKind::Float(..)
+            | ExprKind::Bool(_)
+            | ExprKind::Str(_)
+            | ExprKind::Char(_)
     )
     .then_some(())
 }

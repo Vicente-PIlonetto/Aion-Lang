@@ -169,6 +169,10 @@ impl<'a> Checker<'a> {
                 found.push(Completion::new(*name, "type", detail).called(true));
             }
         }
+        if !self.is_low() && !self.is_high() {
+            let detail = "Converts to `char`";
+            found.push(Completion::new("char", "type", detail).called(true));
+        }
         self.offer(found);
     }
 
@@ -189,6 +193,9 @@ impl<'a> Checker<'a> {
         }
         for name in ["decimal", "bool", "string", "void", "any", "list", "map"] {
             found.push(Completion::new(name, "type", ""));
+        }
+        if !self.is_high() {
+            found.push(Completion::new("char", "type", ""));
         }
         for name in ["Task", "Shared", "Channel"] {
             if self.sync_named(name).is_some() {
@@ -637,6 +644,7 @@ pub(super) fn show_literal(value: &ast::Expr) -> String {
         ast::ExprKind::Float(value, _) => format!("{value:?}"),
         ast::ExprKind::Bool(value) => value.to_string(),
         ast::ExprKind::Str(value) => format!("{value:?}"),
+        ast::ExprKind::Char(value) => super::show_char(i128::from(u32::from(*value))),
         ast::ExprKind::Unary { operand, .. } => format!("-{}", show_literal(operand)),
         _ => "...".to_string(),
     }

@@ -443,6 +443,10 @@ impl<'a> Checker<'a> {
                     if matches!(base.ty, Type::Sync(_)) {
                         return self.sync_method(base, name, args, span);
                     }
+                    if base.ty == Type::String && text == "chars" {
+                        self.typed_arguments(text, args, &[], span)?;
+                        return self.chars(base, span);
+                    }
                     let shown = self.show(base.ty);
                     self.error(name.span, format!("`{shown}` has no `{text}`"));
                 }

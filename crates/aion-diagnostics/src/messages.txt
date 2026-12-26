@@ -2704,3 +2704,51 @@ this function is too large to follow its owners
 make several of it
   pt divida-a em várias
   es divídela en varias
+unterminated `char`
+  pt `char` sem o fim
+  es `char` sin terminar
+a `char` cannot be empty
+  pt um `char` não pode ser vazio
+  es un `char` no puede estar vacío
+a `char` is a single character
+  pt um `char` é um único caractere
+  es un `char` es un solo carácter
+write text between double quotes, as in `"{written}"`
+  pt escreva textos entre aspas duplas, como em `"{written}"`
+  es escribe los textos entre comillas dobles, como en `"{written}"`
+write text between double quotes, or convert with `string(...)`
+  pt escreva textos entre aspas duplas, ou converta com `string(...)`
+  es escribe los textos entre comillas dobles, o convierte con `string(...)`
+a `char` goes between single quotes, as in `'a'`
+  pt um `char` vai entre aspas simples, como em `'a'`
+  es un `char` va entre comillas simples, como en `'a'`
+a `char` goes between single quotes, and `text.chars()` gives those of a text
+  pt um `char` vai entre aspas simples, e `text.chars()` dá os de um texto
+  es un `char` va entre comillas simples, y `text.chars()` da los de un texto
+text goes between double quotes and a `char` between single ones; `string(...)` converts a `char`
+  pt textos vão entre aspas duplas e um `char` entre aspas simples; `string(...)` converte um `char`
+  es los textos van entre comillas dobles y un `char` entre comillas simples; `string(...)` convierte un `char`
+calculate with its number, as in `(c as u32 + 1) as char`
+  pt calcule com o número dele, como em `(c as u32 + 1) as char`
+  es calcula con su número, como en `(c as u32 + 1) as char`
+calculate with its number, as in `char(int(c) + 1)`
+  pt calcule com o número dele, como em `char(int(c) + 1)`
+  es calcula con su número, como en `char(int(c) + 1)`
+pass its number, as in `c as u32`
+  pt passe o número dele, como em `c as u32`
+  es pasa su número, como en `c as u32`
+go through the text itself, as in `for c in text`, or use `list(text)`
+  pt percorra o próprio texto, como em `for c in text`, ou use `list(text)`
+  es recorre el propio texto, como en `for c in text`, o usa `list(text)`
+no `char` has this number
+  pt nenhum `char` tem este número
+  es ningún `char` tiene este número
+no `char` is in this range
+  pt nenhum `char` está neste intervalo
+  es ningún `char` está en este intervalo
+there is no `char` at the high level
+  pt não existe `char` no nível high
+  es no existe `char` en el nivel high
+use `string`, which can have a single character
+  pt use `string`, que pode ter um único caractere
+  es usa `string`, que puede tener un solo carácter

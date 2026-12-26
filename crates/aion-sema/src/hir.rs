@@ -13,6 +13,8 @@ pub enum Type {
     /// A number of at most 38 digits, with up to 38 of them after the point.
     Decimal,
     Bool,
+    /// A character of Unicode. Its values are numbers of 32 bits, also in `ExprKind::Int`.
+    Char,
     String,
     /// Copied as a whole, with all its fields.
     Struct(StructId),
@@ -149,6 +151,7 @@ impl Type {
             "decimal" => Type::Decimal,
             "bool" => Type::Bool,
             "string" => Type::String,
+            "char" => Type::Char,
             "void" => Type::Void,
             "any" => Type::Any,
             _ => return None,

@@ -32,7 +32,7 @@ impl Checker<'_> {
 
     fn can_be_key(&self, ty: Type) -> bool {
         match ty {
-            Type::Int(_) | Type::Bool | Type::String => true,
+            Type::Int(_) | Type::Bool | Type::Char | Type::String => true,
             Type::Struct(id) if self.structs[id.0].is_tuple() => {
                 let types = &self.structs[id.0].arguments;
                 types.iter().all(|ty| self.can_be_key(*ty))

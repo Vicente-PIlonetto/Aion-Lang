@@ -25,6 +25,9 @@ public fn string slice(text: string, start: i64, end: i64);
 // The parts between separators, or each character if the separator is empty.
 public fn list[string] split(text: string, separator: string);
 
+// Each character as a `char`, which `text.chars()` also gives.
+public fn list[char] chars(text: string);
+
 public fn string join(parts: list[string], separator: string);
 
 // Replaces every `old`.

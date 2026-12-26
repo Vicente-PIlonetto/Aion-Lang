@@ -269,6 +269,8 @@ impl<'a> Lexer<'a> {
             };
             let kind = if c == '"' || c == '\'' && self.level == Level::High {
                 self.string(c)
+            } else if c == '\'' {
+                self.character()
             } else if self.at_bytes() {
                 self.bytes()
             } else if matches!(c, '{' | '}') {
@@ -754,6 +756,59 @@ impl<'a> Lexer<'a> {
         } else {
             TokenKind::StrEnd(value)
         }
+    }
+
+    /// Lexes `'a'`, where only a backslash has a meaning of its own.
+    fn character(&mut self) -> TokenKind {
+        let start = self.pos;
+        self.bump();
+        let inside = self.pos;
+        let mut found = Vec::new();
+        let mut is_valid = true;
+        loop {
+            let at = self.pos;
+            match self.peek() {
+                None | Some('\n') => {
+                    let is_stray = std::mem::take(&mut self.stray_quote);
+                    if !self.unclosed_interpolation() && !is_stray {
+                        self.error(start, "unterminated `char`");
+                    }
+                    break;
+                }
+                Some('\'') => {
+                    if is_valid && found.len() != 1 {
+                        let written = self.text[inside..at].replace('"', "\\\"");
+                        self.bump();
+                        self.not_one_character(start, found.len(), &written);
+                    } else {
+                        self.bump();
+                    }
+                    break;
+                }
+                Some('\\') => {
+                    self.bump();
+                    let c = self.escape(at);
+                    is_valid &= c.is_some();
+                    found.extend(c);
+                }
+                Some(c) => {
+                    self.bump();
+                    found.push(c);
+                }
+            }
+        }
+        TokenKind::Char(found.first().copied().unwrap_or_default())
+    }
+
+    fn not_one_character(&mut self, start: usize, count: usize, written: &str) {
+        let span = Span::new(start, self.pos);
+        let error = if count == 0 {
+            Diagnostic::error(span, "a `char` cannot be empty")
+        } else {
+            Diagnostic::error(span, "a `char` is a single character")
+        };
+        let help = format!("write text between double quotes, as in `\"{written}\"`");
+        self.report(error.with_help(help));
     }
 
     /// Whether `b"text"` begins here. Inside an interpolation, a quote that nothing closes

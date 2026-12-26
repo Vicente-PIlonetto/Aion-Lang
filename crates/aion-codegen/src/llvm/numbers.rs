@@ -355,6 +355,9 @@ impl Body<'_, '_> {
         if from == Type::Decimal || to == Type::Decimal {
             return self.convert_decimal(value, from, to, span);
         }
+        if from == Type::Char || to == Type::Char {
+            return self.convert_char(value, from, to, span);
+        }
         let (from_llvm, to_llvm) = (llvm_type(from), llvm_type(to));
         match (from, to) {
             (Type::View(_), _) => self.parts_of_view(value).0,
@@ -475,6 +478,40 @@ impl Body<'_, '_> {
                 self.assign(&format!("fptrunc double {value} to float"))
             }
             _ => value.to_string(),
+        }
+    }
+
+    /// The same if one of both is `char`, which is a number of 32 bits that has a character.
+    fn convert_char(&mut self, value: &str, from: Type, to: Type, span: Span) -> String {
+        let source = match from {
+            Type::Int(source) => source,
+            _ if to == Type::Char => return value.to_string(),
+            _ => return self.convert(value, Type::unsigned(32), to, span),
+        };
+        let ty = llvm_type(from);
+        let mut problems = Vec::new();
+        if source.signed {
+            problems.push(self.compare(CompareOp::Lt, from, value, "0"));
+        }
+        if source.max() > 0x10_FFFF {
+            problems.push(self.compare(CompareOp::Gt, from, value, "1114111"));
+        }
+        if source.max() >= 0xD800 {
+            // UTF-16 uses these in pairs, so no character has them.
+            let first = int_constant(0xD800, from);
+            let place = self.assign(&format!("sub {ty} {value}, {first}"));
+            problems.push(self.assign(&format!("icmp ult {ty} {place}, 2048")));
+        }
+        if let Some(problem) = problems
+            .into_iter()
+            .reduce(|left, right| self.assign(&format!("or i1 {left}, {right}")))
+        {
+            self.panic_if(&problem, NO_CHAR, span);
+        }
+        match source.bits.cmp(&32) {
+            std::cmp::Ordering::Equal => value.to_string(),
+            std::cmp::Ordering::Greater => self.assign(&format!("trunc {ty} {value} to i32")),
+            std::cmp::Ordering::Less => self.assign(&format!("zext {ty} {value} to i32")),
         }
     }
 

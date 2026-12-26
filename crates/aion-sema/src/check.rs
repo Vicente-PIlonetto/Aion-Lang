@@ -65,6 +65,9 @@ const PRINTLN: &str = "println";
 pub const BUILTINS: &str = "std.builtins";
 const LEN: &str = "len";
 const FIND_TYPE: &str = "find out the type of an `any` with `match`, as in `int as n`";
+const QUOTE_CHAR: &str = "a `char` goes between single quotes, as in `'a'`";
+const CHAR_AND_TEXT: &str = "text goes between double quotes and a `char` between single ones; \
+                             `string(...)` converts a `char`";
 const ENUMERATE: &str = "enumerate";
 const ZIP: &str = "zip";
 const RANGE: &str = "range";
@@ -615,8 +618,13 @@ impl<'a> Checker<'a> {
             )
     }
 
+    /// A type that every file has, by its name. At the high level, `char` is a name like any other.
+    fn basic_type(&self, name: &str) -> Option<Type> {
+        Type::from_name(name).filter(|ty| *ty != Type::Char || !self.is_high())
+    }
+
     fn is_type(&self, name: &str) -> bool {
-        Type::from_name(name).is_some()
+        self.basic_type(name).is_some()
             || matches!(
                 self.item_named(name),
                 Some(Item::Struct(_) | Item::Template(_) | Item::Interface(_))
@@ -1592,7 +1600,7 @@ impl<'a> Checker<'a> {
             self.error(name.span, "`self` is what a method is called on");
             return None;
         }
-        if Type::from_name(&name.text).is_some() {
+        if self.basic_type(&name.text).is_some() {
             self.type_name_reused(name);
         } else if self.constant_named(&name.text).is_some() {
             self.constant_reused(&name.text, name.span);
@@ -1888,6 +1896,11 @@ impl<'a> Checker<'a> {
                     diagnostic.with_help("`/` gives a `float`; for a whole number, use `//`");
             } else if wanted.is_number() && found.is_number() {
                 diagnostic = diagnostic.with_help(self.how_to_convert(wanted));
+            } else if (wanted, found) == (Type::Char, Type::String) {
+                diagnostic = diagnostic.with_help(QUOTE_CHAR);
+            } else if (wanted, found) == (Type::String, Type::Char) {
+                diagnostic = diagnostic
+                    .with_help("write text between double quotes, or convert with `string(...)`");
             } else if wanted == Type::String && self.has_text(found) {
                 diagnostic = diagnostic.with_help("convert it with `string(...)`");
             }
@@ -1988,7 +2001,12 @@ impl<'a> Checker<'a> {
             }
             ast::ExprKind::Bool(value) => (hir::ExprKind::Bool(*value), Type::Bool),
             ast::ExprKind::Null => self.null(wanted, expr.span)?,
+            // Files at the high level have no other way to write one for a function of another file.
+            ast::ExprKind::Str(value) if self.is_high() && is_char(value, wanted) => {
+                (char_literal(value.chars().next()?), Type::Char)
+            }
             ast::ExprKind::Str(value) => (hir::ExprKind::Str(value.clone()), Type::String),
+            ast::ExprKind::Char(value) => (char_literal(*value), Type::Char),
             ast::ExprKind::Template(parts) => (self.template(parts, expr.span)?, Type::String),
             // Looking for the method may read it more than once.
             ast::ExprKind::Name(name) if name == methods::RECEIVER => {
@@ -2570,7 +2588,8 @@ impl<'a> Checker<'a> {
                 arith(ArithOp::Pow, lhs, rhs)
             }
             (BinaryOp::Lt | BinaryOp::Le | BinaryOp::Gt | BinaryOp::Ge, _)
-                if is_same && (ty == Type::String || self.is_ordered_tuple(ty)) =>
+                if is_same
+                    && (matches!(ty, Type::String | Type::Char) || self.is_ordered_tuple(ty)) =>
             {
                 if self.has_strings(ty) {
                     self.uses_string(span);
@@ -2614,6 +2633,20 @@ impl<'a> Checker<'a> {
                         format!("convert one side, as in `x as {shown}`")
                     } else {
                         format!("convert one side, as in `{shown}(...)`")
+                    });
+                } else if matches!(
+                    (left, right),
+                    (Type::String, Type::Char) | (Type::Char, Type::String)
+                ) && op != BinaryOp::Add
+                {
+                    diagnostic = diagnostic.with_help(CHAR_AND_TEXT);
+                } else if matches!((left, right), (Type::Char, Type::Int(_) | Type::Char))
+                    && matches!(op, BinaryOp::Add | BinaryOp::Sub)
+                {
+                    diagnostic = diagnostic.with_help(if self.is_low() {
+                        "calculate with its number, as in `(c as u32 + 1) as char`"
+                    } else {
+                        "calculate with its number, as in `char(int(c) + 1)`"
                     });
                 } else if op == BinaryOp::Add && self.list_of(right) == left {
                     diagnostic = diagnostic.with_help(
@@ -2757,7 +2790,7 @@ impl<'a> Checker<'a> {
         let conversion = match name {
             // As in Python.
             "str" if self.is_high() => Some(Type::String),
-            _ => Type::from_name(name),
+            _ => self.basic_type(name),
         };
         if let Some(function) = self.callable_variable(callee) {
             return self.call_pointer(function, args, span);
@@ -3177,6 +3210,8 @@ impl<'a> Checker<'a> {
             Type::Float(_) => literal == Some(Type::FLOAT),
             Type::Decimal => literal.is_some(),
             Type::Int(_) => literal.is_some(),
+            // A number there is the one of the character.
+            Type::Char => false,
             _ => true,
         })
     }
@@ -3204,6 +3239,9 @@ impl<'a> Checker<'a> {
             if let Some(converted) = self.pointer_conversion(&value, target, span) {
                 return converted;
             }
+        }
+        if target == Type::Char && !is_parse {
+            return self.char_from(value);
         }
         if !target.is_number() {
             self.error(ty.name.span, format!("cannot convert to `{shown}`"));
@@ -3241,7 +3279,7 @@ impl<'a> Checker<'a> {
             let value = self.expect(args.into_iter().next()?, Some(ty))?;
             return Some((value.kind, ty));
         }
-        if !ty.is_number() && ty != Type::String {
+        if !ty.is_number() && !matches!(ty, Type::String | Type::Char) {
             let ty = self.show(ty);
             self.error(callee.span, format!("cannot convert to `{ty}`"));
             return None;
@@ -3252,12 +3290,35 @@ impl<'a> Checker<'a> {
             self.uses_string(span);
             return Some((self.text_of(value)?.kind, ty));
         }
+        if ty == Type::Char {
+            return self.char_from(value);
+        }
         self.converted(value, ty)
     }
 
-    /// Converts a number or string to a type of number.
+    /// Converts a number to the character that has it in Unicode.
+    fn char_from(&mut self, value: hir::Expr) -> Option<(hir::ExprKind, Type)> {
+        if matches!(value.ty, Type::Int(_) | Type::Char) {
+            return Some((hir::ExprKind::Convert(Box::new(value)), Type::Char));
+        }
+        let (found, ty) = (self.show(value.ty), self.show(Type::Char));
+        let mut error =
+            Diagnostic::error(value.span, format!("cannot convert `{found}` to `{ty}`"));
+        if value.ty == Type::String {
+            error = error.with_help(
+                "a `char` goes between single quotes, and `text.chars()` gives those of a text",
+            );
+        } else if value.ty == Type::Any {
+            error = error.with_help(FIND_TYPE);
+        }
+        self.diagnostics.push(error);
+        None
+    }
+
+    /// Converts a number or string to a type of number, or a `char` to one of integers.
     fn converted(&mut self, value: hir::Expr, ty: Type) -> Option<(hir::ExprKind, Type)> {
-        if !value.ty.is_number() && value.ty != Type::String {
+        let has_number = value.ty == Type::Char && matches!(ty, Type::Int(_));
+        if !value.ty.is_number() && value.ty != Type::String && !has_number {
             let (found, ty) = (self.show(value.ty), self.show(ty));
             let mut error =
                 Diagnostic::error(value.span, format!("cannot convert `{found}` to `{ty}`"));
@@ -3314,6 +3375,22 @@ fn fits(magnitude: u128, negative: bool, ty: Type) -> bool {
         int.max()
     };
     magnitude <= limit
+}
+
+/// A `char` that is known. As every value of the type, it is the number in Unicode.
+fn char_literal(value: char) -> hir::ExprKind {
+    hir::ExprKind::Int(i128::from(u32::from(value)))
+}
+
+/// How a program writes a `char` with this number.
+fn show_char(number: i128) -> String {
+    let c = u32::try_from(number).ok().and_then(char::from_u32);
+    format!("{:?}", c.unwrap_or_default())
+}
+
+/// Whether a text is one character where a `char` goes.
+fn is_char(text: &str, wanted: Option<Type>) -> bool {
+    wanted == Some(Type::Char) && text.chars().count() == 1
 }
 
 /// The same number as another type of number.

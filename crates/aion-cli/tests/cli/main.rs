@@ -4,6 +4,7 @@
 mod any;
 mod borrows;
 mod builds;
+mod chars;
 mod classes;
 mod closures;
 mod commands;

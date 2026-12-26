@@ -143,7 +143,7 @@ impl<'a> Checker<'a> {
     pub(super) fn check_type_names(&mut self, names: &'a [ast::Name]) {
         for (index, name) in names.iter().enumerate() {
             let text = &name.text;
-            if Type::from_name(text).is_some() {
+            if self.basic_type(text).is_some() {
                 self.type_name_reused(name);
             } else if names[..index].iter().any(|other| other.text == *text) {
                 self.error(name.span, format!("type `{text}` is already declared"));

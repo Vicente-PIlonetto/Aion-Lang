@@ -350,6 +350,7 @@ impl<'a> Place<'a> {
             | TokenKind::Int(_)
             | TokenKind::Float(..)
             | TokenKind::Str(_)
+            | TokenKind::Char(_)
             | TokenKind::Bytes(_)
             | TokenKind::StrEnd(_)
             | TokenKind::True

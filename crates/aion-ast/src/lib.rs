@@ -679,6 +679,8 @@ pub enum ExprKind {
     /// The pointer to nothing.
     Null,
     Str(String),
+    /// `'a'`
+    Char(char),
     /// `b"text"`
     Bytes(String),
     /// A string with interpolated values.

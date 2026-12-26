@@ -18,6 +18,8 @@ pub enum TokenKind {
     Float(f64, Option<(u128, u32)>),
     /// A string literal with its escapes already decoded.
     Str(String),
+    /// `'a'`, which files at the high level do not have.
+    Char(char),
     /// `b"text"`, with its escapes already decoded.
     Bytes(String),
     /// The parts of an interpolated string, `"start{a}middle{b}end"`. The tokens
@@ -266,6 +268,7 @@ impl TokenKind {
             TokenKind::Float(..) => return "a floating-point number".to_string(),
             TokenKind::Str(_) | TokenKind::StrStart(_) => return "a string".to_string(),
             TokenKind::Bytes(_) => return "text as bytes".to_string(),
+            TokenKind::Char(_) => return "a `char`".to_string(),
             // What the source shows where these begin.
             TokenKind::StrMiddle(_) | TokenKind::StrEnd(_) => "}",
             TokenKind::Eof => return "end of file".to_string(),

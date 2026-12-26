@@ -77,6 +77,7 @@ impl Checker<'_> {
             Type::Float(bits) => (u64::from(bits / 8), u64::from(bits / 8)),
             Type::Decimal => (24, 8),
             Type::Bool => (1, 1),
+            Type::Char => (4, 4),
             Type::View(_) | Type::Owner(hir::Held::Many(_)) => (16, 8),
             _ => (8, 8),
         }

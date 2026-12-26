@@ -294,6 +294,7 @@ pub(super) fn llvm_type(ty: Type) -> Cow<'static, str> {
         Type::Float(_) => "double",
         Type::Decimal => "%aion.decimal",
         Type::Bool => "i1",
+        Type::Char => "i32",
         // An object of the runtime.
         Type::String
         | Type::List(_)

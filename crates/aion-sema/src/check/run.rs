@@ -18,6 +18,7 @@ const MAX_STEPS: u64 = 20_000_000;
 const MAX_CALLS: usize = 256;
 
 const OUT_OF_RANGE: &str = "index out of range";
+const NO_CHAR: &str = "no `char` has this number";
 const NO_KEY: &str = "the map does not have this key";
 const OVERFLOW: &str = "integer overflow";
 const DIVISION: &str = "division by zero";
@@ -771,6 +772,7 @@ impl Checker<'_> {
                 let value = self.run_expr(frame, operand)?;
                 match self.convert_value(&value, operand.ty, expr.ty) {
                     Some(value) => value,
+                    None if expr.ty == Type::Char => return frame.error(span, NO_CHAR),
                     None => {
                         self.module = frame.module;
                         let name = self.show(expr.ty);
@@ -782,6 +784,10 @@ impl Checker<'_> {
                 Value::Int(value) if matches!(operand.ty, Type::Int(int) if !int.signed) => {
                     Value::text((value as u128).to_string())
                 }
+                Value::Int(value) if operand.ty == Type::Char => {
+                    let c = u32::try_from(value).ok().and_then(char::from_u32);
+                    Value::text(c.unwrap_or_default().to_string())
+                }
                 Value::Int(value) => Value::text(value.to_string()),
                 Value::Bool(value) => Value::text(value.to_string()),
                 text => text,
@@ -791,6 +797,15 @@ impl Checker<'_> {
     }
 
     fn convert_value(&self, value: &Value, from: Type, to: Type) -> Option<Value> {
+        if to == Type::Char {
+            let number = u32::try_from(value.int()).ok()?;
+            return char::from_u32(number).map(|_| value.clone());
+        }
+        let from = if from == Type::Char {
+            Type::unsigned(32)
+        } else {
+            from
+        };
         let (Type::Int(int), value) = (to, value) else {
             // Whole numbers of 32 bits are rounded only once.
             let found = match (value, from) {
@@ -1189,6 +1204,7 @@ impl Checker<'_> {
             | Type::Float(_)
             | Type::Decimal
             | Type::Bool
+            | Type::Char
             | Type::String
             | Type::Void => true,
             Type::Struct(id) => {
@@ -1294,7 +1310,10 @@ impl Checker<'_> {
                 return cannot("turning text into a number");
             }
             ExprKind::ToString(value)
-                if !matches!(value.ty, Type::Int(_) | Type::Bool | Type::String) =>
+                if !matches!(
+                    value.ty,
+                    Type::Int(_) | Type::Bool | Type::Char | Type::String
+                ) =>
             {
                 let ty = self.show(value.ty);
                 return cannot(&format!("turning a `{ty}` into text"));
@@ -1315,8 +1334,12 @@ impl Checker<'_> {
                 path,
             } if matches!(**change, ListChange::Sort) => {
                 let list = self.type_at(locals[local.0].ty, path);
-                let is_simple =
-                    |ty: Type| matches!(ty, Type::Int(_) | Type::Float(_) | Type::String);
+                let is_simple = |ty: Type| {
+                    matches!(
+                        ty,
+                        Type::Int(_) | Type::Float(_) | Type::Char | Type::String
+                    )
+                };
                 if !list.is_some_and(is_simple) {
                     return cannot("sorting anything but numbers and strings");
                 }

@@ -42,6 +42,7 @@ declare void @aion_rt_print_i128(i64, i64)
 declare void @aion_rt_print_decimal(i64, i64, i64)
 declare void @aion_rt_print_u128(i64, i64)
 declare void @aion_rt_print_bool(i32)
+declare void @aion_rt_print_char(i32)
 declare void @aion_rt_print_pointer(ptr)
 declare ptr @aion_rt_memory_alloc(i64, i64)
 declare void @aion_rt_memory_free(ptr)
@@ -67,9 +68,11 @@ declare ptr @aion_rt_string_from_i128(i64, i64)
 declare ptr @aion_rt_string_from_decimal(i64, i64, i64)
 declare ptr @aion_rt_string_from_u128(i64, i64)
 declare ptr @aion_rt_string_from_bool(i32)
+declare ptr @aion_rt_string_from_char(i32)
 declare ptr @aion_rt_string_from_pointer(ptr)
 declare ptr @aion_rt_string_from_list(ptr)
 declare ptr @aion_rt_string_quote(ptr)
+declare ptr @aion_rt_string_quote_char(i32)
 declare void @aion_rt_list_retain(ptr)
 declare void @aion_rt_list_release(ptr)
 declare void @aion_rt_drop(ptr, i64, ptr, ptr)
@@ -334,6 +337,7 @@ const HALVES: &str = "i64, i64, i64, i64";
 const LARGE_FRAME: u64 = 32 << 10;
 
 const OUT_OF_RANGE: &str = "index out of range";
+const NO_CHAR: &str = "no `char` has this number";
 
 fn index_type(index: &Index) -> IntType {
     let Type::Int(int) = index.value.ty else {

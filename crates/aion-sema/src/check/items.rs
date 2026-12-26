@@ -312,7 +312,7 @@ impl<'a> Checker<'a> {
                     name.span,
                     format!("`{text}` is a built-in function and cannot be redefined"),
                 );
-            } else if Type::from_name(text).is_some() {
+            } else if self.basic_type(text).is_some() {
                 self.type_name_reused(name);
             } else if self.names[self.module].items.contains_key(text) {
                 self.error(name.span, format!("`{text}` is already defined"));
@@ -956,10 +956,10 @@ impl<'a> Checker<'a> {
             };
             self.means(module.span, Meaning::Module(target));
             self.item_of(target, name)?
-        } else if let (Some(_), false) = (Type::from_name(&name.text), ty.args.is_empty()) {
+        } else if let (Some(_), false) = (self.basic_type(&name.text), ty.args.is_empty()) {
             self.error(name.span, format!("`{}` takes no types", name.text));
             return None;
-        } else if let Some(ty) = Type::from_name(&name.text) {
+        } else if let Some(ty) = self.basic_type(&name.text) {
             if ty == Type::String {
                 self.uses_string(name.span);
             }
@@ -977,6 +977,12 @@ impl<'a> Checker<'a> {
         } else if let Some(item) = self.item_named(&name.text) {
             self.means(name.span, Meaning::Item(item));
             item
+        } else if name.text == "char" {
+            self.diagnostics.push(
+                Diagnostic::error(name.span, "there is no `char` at the high level")
+                    .with_help("use `string`, which can have a single character"),
+            );
+            return None;
         } else {
             let mut error = Diagnostic::error(name.span, format!("unknown type `{}`", name.text));
             if matches!(name.text.as_str(), "tuple" | "Tuple") {
@@ -1036,6 +1042,7 @@ impl<'a> Checker<'a> {
             Type::Decimal => "decimal".to_string(),
             Type::Bool => "bool".to_string(),
             Type::String => "string".to_string(),
+            Type::Char => "char".to_string(),
             Type::Error => "error".to_string(),
             Type::Any => "any".to_string(),
             Type::Interface(id) => {
@@ -1109,6 +1116,7 @@ pub(super) fn is_literal(value: &ast::Expr) -> bool {
         | ast::ExprKind::Bool(_)
         | ast::ExprKind::Null
         | ast::ExprKind::Str(_)
+        | ast::ExprKind::Char(_)
         | ast::ExprKind::Bytes(_) => true,
         ast::ExprKind::Unary {
             op: ast::UnaryOp::Neg,

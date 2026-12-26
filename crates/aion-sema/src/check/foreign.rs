@@ -61,6 +61,7 @@ impl<'a> Checker<'a> {
                     .with_help(match ty {
                         Type::View(_) => "pass a pointer, as in `view as *u8`, and the length",
                         Type::Struct(_) | Type::Array(_) => "pass a pointer to it",
+                        Type::Char => "pass its number, as in `c as u32`",
                         Type::String => "pass a pointer to its bytes, which must end with a zero",
                         _ => "numbers of up to 64 bits, `bool` and pointers can",
                     }),
