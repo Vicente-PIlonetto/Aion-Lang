@@ -378,7 +378,7 @@ impl Body<'_, '_> {
             ));
             // As the runtime reads it.
             let kept = classes.map_or(1, |classes| -1 - classes as i64);
-            self.line(&format!("store i64 {kept}, ptr {place}"));
+            self.line(&format!("store i64 {kept}, ptr {place}{HEADER_ACCESS}"));
         }
     }
 

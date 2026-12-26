@@ -407,3 +407,54 @@ work()
         "600 0 100 100\n"
     );
 }
+
+/// LLVM leaves out checks that it takes to be repeated, so these change between them what they
+/// look at.
+#[test]
+fn lists_that_change_between_two_indexes_are_checked_again() {
+    let program = r#"
+struct Pair { left: int; right: int; }
+fn list[Pair] twice(pairs: list[Pair], i: int) {
+    var all = pairs;
+    all[i].left += 1;
+    let before = all;
+    all[i].right += all[i].left;
+    all.append(before[i]);
+    all[len(all) - 1].left = 9;
+    all[i].left = len(all);
+    println(before);
+    return all;
+}
+fn main() {
+    var pairs = [Pair(left: 1, right: 2), Pair(left: 3, right: 4)];
+    let first = pairs;
+    pairs = twice(pairs, 1);
+    println(first);
+    println(pairs);
+    var rows = [[1, 2], [3]];
+    let shared = rows;
+    rows[0][1] = 5;
+    rows[0].append(6);
+    rows[0][2] += len(rows[0]);
+    rows[1] = rows[0];
+    rows[1][0] = 7;
+    println("{shared} {rows}");
+    var numbers = [2, 1, 0];
+    numbers[0] = 0;
+    numbers.pop();
+    numbers.pop();
+    numbers[numbers[0]] = 1;
+    println(numbers);
+    println(numbers[numbers[0]]);
+}
+"#;
+    assert_program_panics(
+        "lists_checked_again",
+        program,
+        "[Pair(left: 1, right: 2), Pair(left: 4, right: 4)]\n\
+         [Pair(left: 1, right: 2), Pair(left: 3, right: 4)]\n\
+         [Pair(left: 1, right: 2), Pair(left: 3, right: 8), Pair(left: 9, right: 4)]\n\
+         [[1, 2], [3]] [[1, 5, 9], [7, 5, 9]]\n[1]\n",
+        "index out of range at t.aion:34:21",
+    );
+}

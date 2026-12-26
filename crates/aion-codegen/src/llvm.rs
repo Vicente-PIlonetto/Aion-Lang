@@ -145,6 +145,52 @@ declare i32 @aion_rt_finish()
 %aion.decimal = type { i64, i64, i64 }
 ";
 
+/// Tells LLVM that the memory at the start of lists, maps and objects is never also that of a value,
+/// so that it reads a length or a count of references again only if something could change it. The
+/// runtime does not say so of what it reads and writes, which LLVM takes to be of either kind. The
+/// numbers are far from those for debuggers.
+const HEADER_ACCESS: &str = ", !tbaa !1000000000";
+const VALUE_ACCESS: &str = ", !tbaa !1000000001";
+const KINDS_OF_ACCESS: &str = "\
+!1000000000 = !{!1000000002, !1000000002, i64 0}
+!1000000001 = !{!1000000003, !1000000003, i64 0}
+!1000000002 = !{!\"header\", !1000000004, i64 0}
+!1000000003 = !{!\"value\", !1000000004, i64 0}
+!1000000004 = !{!\"AION\"}
+";
+
+/// `aion_rt_list_own` for a list that has elements. LLVM sees that nothing shares the result, and
+/// that it is as long as before, so that it can leave out later checks of the same.
+const OWN: &str = "\
+define internal ptr @aion.own(ptr %list) alwaysinline {
+entry:
+  %count = load i64, ptr %list, !tbaa !1000000000
+  %is_alone = icmp eq i64 %count, 1
+  br i1 %is_alone, label %done, label %shared
+shared:
+  %place = getelementptr inbounds %aion.list, ptr %list, i32 0, i32 1
+  %length = load i64, ptr %place, !tbaa !1000000000
+  %copy = call ptr @aion_rt_list_own(ptr %list)
+  store i64 1, ptr %copy, !tbaa !1000000000
+  %place_of_copy = getelementptr inbounds %aion.list, ptr %copy, i32 0, i32 1
+  store i64 %length, ptr %place_of_copy, !tbaa !1000000000
+  br label %done
+done:
+  %own = phi ptr [ %list, %entry ], [ %copy, %shared ]
+  ret ptr %own
+}
+";
+
+/// Whether an instruction reads or writes memory, and does not say yet of which kind.
+fn is_plain_access(instruction: &str) -> bool {
+    let operation = instruction
+        .split_once(" = ")
+        .map_or(instruction, |(_, operation)| operation);
+    (operation.starts_with("load ") || operation.starts_with("store "))
+        && !operation.contains(" volatile ")
+        && !operation.contains(", !tbaa ")
+}
+
 /// Generates an LLVM module for a checked program. The module calls the
 /// functions defined in `library/runtime/aion_rt.c`.
 ///
@@ -269,8 +315,9 @@ pub fn generate(
         "@aion_rt_stack_limit = external {per_thread}global ptr\n\
          @aion_rt_map_position = external {per_thread}global i64\n"
     );
+    let own = if target == Target::Host { OWN } else { "" };
     format!(
-        "{PRELUDE}{globals}{structs}{intrinsics}\n{}{functions}{}\n{main}{}{debug}",
+        "{PRELUDE}{globals}{structs}{intrinsics}\n{own}{}{functions}{}\n{main}{}{KINDS_OF_ACCESS}{debug}",
         module.constants,
         module.tasks,
         target.attributes()
@@ -806,7 +853,12 @@ impl<'m, 'a> Body<'m, 'a> {
     }
 
     fn line(&mut self, instruction: &str) {
-        let _ = writeln!(self.code, "  {instruction}{}", self.scope.end);
+        let kind = if is_plain_access(instruction) {
+            VALUE_ACCESS
+        } else {
+            ""
+        };
+        let _ = writeln!(self.code, "  {instruction}{kind}{}", self.scope.end);
     }
 
     /// Emits an instruction that produces a value and returns its name.

@@ -354,7 +354,7 @@ impl Body<'_, '_> {
         let slot = self.assign(&format!(
             "getelementptr inbounds %aion.list, ptr {list}, i32 0, i32 1"
         ));
-        self.assign(&format!("load i64, ptr {slot}"))
+        self.assign(&format!("load i64, ptr {slot}{HEADER_ACCESS}"))
     }
 
     /// The address of an element of a list, which are after its header.
@@ -379,7 +379,7 @@ impl Body<'_, '_> {
         let slot = self.assign(&format!(
             "getelementptr inbounds %aion.list, ptr {list}, i32 0, i32 1"
         ));
-        self.line(&format!("store i64 {length}, ptr {slot}"));
+        self.line(&format!("store i64 {length}, ptr {slot}{HEADER_ACCESS}"));
     }
 
     /// Adds a value to the end of the list in a part of a variable.

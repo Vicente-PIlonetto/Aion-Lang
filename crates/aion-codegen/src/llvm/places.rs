@@ -221,7 +221,8 @@ impl Body<'_, '_> {
                     let value = indexes.next().expect("each index was evaluated");
                     let position = self.position(&list, index, value);
                     if is_changed {
-                        list = self.assign(&format!("call ptr @aion_rt_list_own(ptr {list})"));
+                        // The position was checked, so it has elements.
+                        list = self.assign(&format!("call ptr @aion.own(ptr {list})"));
                         self.line(&format!("store ptr {list}, ptr {slot}"));
                     }
                     slot = self.element(&list, self.step_type(ty, step), &position);
