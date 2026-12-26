@@ -532,6 +532,7 @@ impl Body<'_, '_> {
                 object
             }
             ExprKind::Take(local) => self.take_out(*local, expr.ty),
+            ExprKind::Lend(value) => self.value(value),
             ExprKind::ErrorValue(error) => {
                 let error = self.assign(&format!("load ptr, ptr %v{}", error.0));
                 let slot = self.assign(&format!("getelementptr %aion.list, ptr {error}, i64 1"));
@@ -756,6 +757,7 @@ impl Body<'_, '_> {
     /// The text of a value, which it takes over. With `is_inside`, it is a part of another
     /// value, where strings have quotes.
     pub(super) fn text_of(&mut self, value: &str, ty: Type, is_inside: bool) -> String {
+        let ty = seen(ty);
         if let Type::Sync(id) = ty {
             // Only an `any` can lead here.
             self.release(value, Reference::Handle);
@@ -820,7 +822,13 @@ impl Body<'_, '_> {
             | Type::Class(_)
             | Type::Optional(_) => ("error", format!("ptr {value}")),
             Type::Pointer(_) | Type::Function(_) => ("pointer", format!("ptr {value}")),
-            Type::Struct(_) | Type::Array(_) | Type::View(_) | Type::Sync(_) | Type::Void => {
+            Type::Struct(_)
+            | Type::Array(_)
+            | Type::View(_)
+            | Type::Sync(_)
+            | Type::Owner(_)
+            | Type::Loan(..)
+            | Type::Void => {
                 unreachable!("these are turned into text first, and `void` has no values")
             }
         }
@@ -853,6 +861,7 @@ impl Body<'_, '_> {
 
     /// Whether two values, which it borrows, are equal.
     pub(super) fn equals(&mut self, left: &str, right: &str, ty: Type) -> String {
+        let ty = seen(ty);
         if matches!(ty, Type::Array(_) | Type::View(_)) {
             let (left, count, element) = self.items(left, ty);
             let (right, other, _) = self.items(right, ty);

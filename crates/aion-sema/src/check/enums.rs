@@ -707,6 +707,8 @@ impl<'a> Checker<'a> {
             | Type::Pointer(_)
             | Type::Array(_)
             | Type::View(_)
+            | Type::Owner(_)
+            | Type::Loan(..)
             | Type::Function(_)
             | Type::Closure(_)
             | Type::Sync(_)

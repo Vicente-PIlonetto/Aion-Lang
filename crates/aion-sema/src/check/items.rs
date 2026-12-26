@@ -684,7 +684,7 @@ impl<'a> Checker<'a> {
         let params: Vec<_> = function
             .params
             .iter()
-            .map(|param| self.value_type(param.ty.as_ref()?))
+            .map(|param| self.variable_type(param.ty.as_ref()?))
             .collect();
         self.check_defaults(function, &params);
         let result = match &function.result {
@@ -799,8 +799,25 @@ impl<'a> Checker<'a> {
     }
 
     pub(super) fn resolve_type(&mut self, ty: &ast::TypeRef) -> Option<Type> {
+        let can_be_loan = std::mem::take(&mut self.can_be_loan);
+        if ty.holding != ast::Holding::Plain {
+            if ty.holding != ast::Holding::Own && !can_be_loan {
+                let message = "a loan can only be a parameter or a variable of a function";
+                self.diagnostics.push(
+                    Diagnostic::error(ty.name.span, message)
+                        .with_help("have an owner there, or a pointer"),
+                );
+                return None;
+            }
+            let like = self.resolve_type(&ast::TypeRef {
+                holding: ast::Holding::Plain,
+                ..ty.clone()
+            })?;
+            return Some(self.held_type(ty.holding, like));
+        }
         if ty.pointers == 0 {
             let found = self.resolve_direct(ty)?;
+            self.check_holder_later(found, ty.name.span)?;
             return match found {
                 Type::Class(id) if ty.is_optional => Some(Type::Optional(id)),
                 Type::Optional(_) => Some(found),
@@ -835,6 +852,32 @@ impl<'a> Checker<'a> {
         // A struct may point to one whose fields are not known yet, such as itself.
         self.unchecked_pointers.push((self.module, span, ty));
         Some(())
+    }
+
+    fn check_holder_later(&mut self, ty: Type, span: Span) -> Option<()> {
+        if !matches!(
+            ty,
+            Type::List(_)
+                | Type::Map(_)
+                | Type::Sync(_)
+                | Type::Array(_)
+                | Type::Closure(_)
+                | Type::Function(_)
+                | Type::Struct(_)
+        ) {
+            return Some(());
+        }
+        if self.has_fields {
+            return self.check_holder(ty, span);
+        }
+        self.unchecked_holders.push((self.module, span, ty));
+        Some(())
+    }
+
+    /// The type of a parameter or variable of a function, which can be a loan.
+    pub(super) fn variable_type(&mut self, written: &ast::TypeRef) -> Option<Type> {
+        self.can_be_loan = true;
+        self.value_type(written)
     }
 
     /// Resolves a type without looking at the `*` before it.
@@ -1015,6 +1058,9 @@ impl<'a> Checker<'a> {
                 format!("{MAP}[{}, {}]", self.show(key), self.show(value))
             }
             Type::Pointer(id) => format!("*{}", self.show(self.pointers[id.0])),
+            Type::Owner(held) => format!("own {}", self.show(held.like())),
+            Type::Loan(held, false) => format!("ref {}", self.show(held.like())),
+            Type::Loan(held, true) => format!("ref var {}", self.show(held.like())),
             Type::Array(id) => {
                 let (element, length) = self.arrays[id.0];
                 format!("[{}; {length}]", self.show(element))

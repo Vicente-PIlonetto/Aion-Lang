@@ -4,6 +4,10 @@
 
 ### Added
 
+- At the low level, `own []T` and `own *T` are owners, which free their memory by themselves, and `ref` lends a value to
+  a function. The compiler refuses to use what was given away and to change what is lent, so none of it needs `unsafe`
+  (ADR 0074).
+- `memory.own`, `new`, `take`, `release` and `adopt`, for owners.
 - The compiler finds memory that is used after `memory.free` or freed twice, and addresses of variables that are gone
   (ADR 0074).
 - Warnings, for what may be wrong. The first are for memory that nothing frees or that only some paths have freed.

@@ -1285,6 +1285,15 @@ the type of a tuple is written `(int, string)`
 add the import of `{}`
   pt adicionar o import de `{}`
   es añadir el import de `{}`
+owners and loans exist
+  pt donos e empréstimos existem
+  es los dueños y los préstamos existen
+a pointer cannot lead to an owner or a loan
+  pt um ponteiro não pode levar a um dono ou a um empréstimo
+  es un puntero no puede llevar a un dueño ni a un préstamo
+put it in a field of a struct, and lead to that
+  pt coloque-o num campo de uma struct, e leve a ela
+  es ponlo en un campo de una struct, y lleva a ella
 unknown module `{}`
   pt módulo desconhecido `{}`
   es módulo desconocido `{}`
@@ -2569,3 +2578,129 @@ nothing frees the memory of `{name}`
 write `defer unsafe {{ memory.free({name}) }}` after it
   pt escreva `defer unsafe {{ memory.free({name}) }}` depois dela
   es escribe `defer unsafe {{ memory.free({name}) }}` después
+`{name}` was given away and cannot be used
+  pt `{name}` foi entregue e não pode mais ser usado
+  es `{name}` se entregó y ya no puede usarse
+it was given away in line {line}
+  pt foi entregue na linha {line}
+  es se entregó en la línea {line}
+`{name}` may have been given away and cannot be used
+  pt `{name}` pode já ter sido entregue e não pode ser usado
+  es `{name}` puede haberse entregado ya y no puede usarse
+line {line} can give it away before
+  pt a linha {line} pode entregá-lo antes
+  es la línea {line} puede entregarlo antes
+`{kept}` cannot be given away while a loop goes through it
+  pt `{kept}` não pode ser entregue enquanto um laço o percorre
+  es `{kept}` no puede entregarse mientras un bucle lo recorre
+do it after the loop
+  pt faça isso depois do laço
+  es hazlo después del bucle
+`{kept}` cannot change while a loop goes through it
+  pt `{kept}` não pode mudar enquanto um laço o percorre
+  es `{kept}` no puede cambiar mientras un bucle lo recorre
+go through its indexes, as in `for i in 0..len(items)`
+  pt percorra os índices, como em `for i in 0..len(items)`
+  es recorre sus índices, como en `for i in 0..len(items)`
+`{kept}` cannot be used while `{loan}` can change it
+  pt `{kept}` não pode ser usado enquanto `{loan}` pode mudá-lo
+  es `{kept}` no puede usarse mientras `{loan}` puede cambiarlo
+`{kept}` cannot change while `{loan}` lends it
+  pt `{kept}` não pode mudar enquanto está emprestado a `{loan}`
+  es `{kept}` no puede cambiar mientras está prestado a `{loan}`
+`{kept}` cannot be given away while `{loan}` lends it
+  pt `{kept}` não pode ser entregue enquanto está emprestado a `{loan}`
+  es `{kept}` no puede entregarse mientras está prestado a `{loan}`
+`{kept}` is gone at the end of its block, but `{loan}` still lends it
+  pt `{kept}` deixa de existir no fim do seu bloco, mas ainda está emprestado a `{loan}`
+  es `{kept}` deja de existir al final de su bloque, pero sigue prestado a `{loan}`
+`{loan}` is used again in line {next}
+  pt `{loan}` é usado de novo na linha {next}
+  es `{loan}` se usa otra vez en la línea {next}
+`{name}` is still lent here
+  pt `{name}` ainda está emprestado aqui
+  es `{name}` todavía está prestado aquí
+do one of the two first, and keep its result in a variable
+  pt faça um dos dois antes e guarde o resultado em uma variável
+  es haz uno de los dos antes y guarda su resultado en una variable
+owners, which free memory,
+  pt donos, que liberam memória,
+  es dueños, que liberan memoria,
+use a pointer
+  pt use um ponteiro
+  es usa un puntero
+`release` takes an owner, found `{shown}`
+  pt `release` recebe um dono, mas veio `{shown}`
+  es `release` recibe un dueño, pero llegó `{shown}`
+`take` needs a variable or a part of one
+  pt `take` precisa de uma variável ou de uma parte dela
+  es `take` necesita una variable o una parte de ella
+other values are moved without it
+  pt outros valores são movidos sem ele
+  es otros valores se mueven sin él
+`take` moves an owner, found `{shown}`
+  pt `take` move um dono, mas veio `{shown}`
+  es `take` mueve un dueño, pero llegó `{shown}`
+`{shown}` has a single value, so it has no other size
+  pt `{shown}` tem um único valor, então não tem outro tamanho
+  es `{shown}` tiene un solo valor, así que no tiene otro tamaño
+a function for any type cannot take `{shown}`
+  pt uma função para qualquer tipo não pode receber `{shown}`
+  es una función para cualquier tipo no puede recibir `{shown}`
+write `own` or `ref` in the type of its parameter
+  pt escreva `own` ou `ref` no tipo do parâmetro
+  es escribe `own` o `ref` en el tipo de su parámetro
+a function without a name cannot use `{text}`
+  pt uma função sem nome não pode usar `{text}`
+  es una función sin nombre no puede usar `{text}`
+it has copies of what it uses, and an owner is never copied
+  pt ela tem cópias do que usa, e um dono nunca é copiado
+  es tiene copias de lo que usa, y un dueño nunca se copia
+a loan can only be a parameter or a variable of a function
+  pt um empréstimo só pode ser um parâmetro ou uma variável de uma função
+  es un préstamo solo puede ser un parámetro o una variable de una función
+have an owner there, or a pointer
+  pt use um dono ali, ou um ponteiro
+  es usa un dueño ahí, o un puntero
+ref var {}
+  pt ref var {}
+  es ref var {}
+`{shown}` cannot go to another thread
+  pt `{shown}` não pode ir para outra thread
+  es `{shown}` no puede ir a otro hilo
+give an array or a list
+  pt passe um array ou uma lista
+  es pasa un array o una lista
+`{shown}` cannot hold an owner
+  pt `{shown}` não pode guardar um dono
+  es `{shown}` no puede guardar un dueño
+only variables, fields of structs and what other owners have can
+  pt só variáveis, campos de structs e o que outros donos têm podem
+  es solo pueden las variables, los campos de structs y lo que tienen otros dueños
+nothing keeps this owner while it is lent
+  pt nada guarda este dono enquanto ele está emprestado
+  es nada guarda este dueño mientras está prestado
+keep it in a variable first
+  pt guarde-o antes em uma variável
+  es guárdalo antes en una variable
+`{shown}` lends its value only to read it
+  pt `{shown}` empresta o valor só para leitura
+  es `{shown}` presta su valor solo para leerlo
+write `ref var` in its type to change the value
+  pt escreva `ref var` no tipo para mudar o valor
+  es escribe `ref var` en su tipo para cambiar el valor
+an owner cannot be used here
+  pt um dono não pode ser usado aqui
+  es un dueño no puede usarse aquí
+what a field, an element or a pointer has cannot be moved out of it
+  pt o que um campo, um elemento ou um ponteiro tem não pode ser movido para fora dele
+  es lo que tiene un campo, un elemento o un puntero no puede moverse fuera de él
+`memory.take` moves an owner out and leaves `null` there
+  pt `memory.take` tira um dono dali e deixa `null` no lugar
+  es `memory.take` saca un dueño de ahí y deja `null` en su lugar
+this function is too large to follow its owners
+  pt esta função é grande demais para seguir os donos dela
+  es esta función es demasiado grande para seguir a sus dueños
+make several of it
+  pt divida-a em várias
+  es divídela en varias

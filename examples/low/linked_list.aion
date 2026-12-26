@@ -2,61 +2,42 @@ levelDefine: low
 
 import std.memory
 
-// A list where each node leads to the next one.
+// A list where each node owns the next one, so that the first one frees them all.
 struct Node {
     value: i32
-    next: *Node
+    next: own *Node
 }
 
-fn *Node add(first: *Node, value: i32) {
-    unsafe {
-        let node: *Node = memory.alloc::<Node>(1);
-        *node = Node(value: value, next: first);
-        return node;
-    }
+fn own *Node add(first: own *Node, value: i32) {
+    return memory.new(Node(value: value, next: first));
 }
 
-fn *Node reversed(first: *Node) {
-    var result: *Node = null;
-    var node: *Node = first;
+fn own *Node reversed(first: own *Node) {
+    var result: own *Node = null;
+    var node: own *Node = first;
     while node != null {
-        unsafe {
-            let next: *Node = node.next;
-            node.next = result;
-            result = node;
-            node = next;
-        }
+        let next: own *Node = memory.take(node.next);
+        node.next = result;
+        result = node;
+        node = next;
     }
     return result;
 }
 
-fn show(first: *Node) {
-    var node: *Node = first;
+// Only looks at the nodes, which stay with whoever called it.
+fn show(first: ref *Node) {
+    var node: ref *Node = first;
     while node != null {
-        unsafe {
-            print("{node.value} -> ");
-            node = node.next;
-        }
+        print("{node.value} -> ");
+        node = node.next;
     }
     println("null");
 }
 
-fn free_all(first: *Node) {
-    var node: *Node = first;
-    while node != null {
-        unsafe {
-            let next: *Node = node.next;
-            memory.free(node);
-            node = next;
-        }
-    }
-}
-
 fn main() {
-    var list_start: *Node = null;
+    var list_start: own *Node = null;
     for n in 1..=4 { list_start = add(list_start, n * 10); }
     show(list_start);
     list_start = reversed(list_start);
     show(list_start);
-    free_all(list_start);
 }

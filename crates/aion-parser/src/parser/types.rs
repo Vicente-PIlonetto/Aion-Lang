@@ -4,6 +4,7 @@ use super::*;
 
 impl Parser<'_> {
     pub(super) fn type_ref(&mut self) -> Parse<TypeRef> {
+        let holding = self.holding()?;
         let mut pointers = 0;
         while self.at(&TokenKind::Star) {
             let span = self.bump().span;
@@ -13,8 +14,57 @@ impl Parser<'_> {
                 return Err(too_complex(span));
             }
         }
+        if pointers > 0 {
+            if let Some((_, tokens)) = self.holding_ahead() {
+                let span = self.peek().span;
+                let last = self.tokens[self.pos + tokens - 1].span;
+                let message = "a pointer cannot lead to an owner or a loan";
+                return Err(Diagnostic::error(span.to(last), message)
+                    .with_help("put it in a field of a struct, and lead to that"));
+            }
+        }
         let ty = self.type_after_pointers()?;
-        Ok(TypeRef { pointers, ..ty })
+        Ok(TypeRef {
+            holding,
+            pointers,
+            ..ty
+        })
+    }
+
+    /// Whether `own`, `ref` or `ref var` comes next, and how many tokens it takes. They are names
+    /// everywhere else.
+    pub(super) fn holding_ahead(&self) -> Option<(Holding, usize)> {
+        let TokenKind::Ident(word) = self.kind_after(0) else {
+            return None;
+        };
+        let own = match self.language {
+            Some(Language::Portuguese) => "dono",
+            Some(Language::Spanish) => "propio",
+            None => "own",
+        };
+        let found = match word.as_str() {
+            "ref" if *self.kind_after(1) == TokenKind::Var => (Holding::RefVar, 2),
+            "ref" => (Holding::Ref, 1),
+            // The words in English work in every file.
+            "own" => (Holding::Own, 1),
+            _ if word == own => (Holding::Own, 1),
+            _ => return None,
+        };
+        let is_view = *self.kind_after(found.1) == TokenKind::LBracket
+            && *self.kind_after(found.1 + 1) == TokenKind::RBracket;
+        (is_view || *self.kind_after(found.1) == TokenKind::Star).then_some(found)
+    }
+
+    fn holding(&mut self) -> Parse<Holding> {
+        let Some((holding, tokens)) = self.holding_ahead() else {
+            return Ok(Holding::Plain);
+        };
+        let first = self.peek().span;
+        for _ in 0..tokens {
+            self.bump();
+        }
+        self.low_only(first, "owners and loans exist")?;
+        Ok(holding)
     }
 
     /// Rejects what only low-level files have.
@@ -109,6 +159,7 @@ impl Parser<'_> {
             Shape::Array(length)
         };
         Ok(TypeRef {
+            holding: Holding::Plain,
             pointers: 0,
             module: None,
             name: Name {
@@ -139,6 +190,7 @@ impl Parser<'_> {
         let params = self.list_after(Vec::new(), Self::type_ref)?;
         self.nesting -= 1;
         Ok(TypeRef {
+            holding: Holding::Plain,
             pointers: 0,
             module: None,
             name: Name {

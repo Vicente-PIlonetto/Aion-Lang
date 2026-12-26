@@ -35,7 +35,9 @@ impl Checker<'_> {
         match ty {
             Type::List(id) => Some(self.lists[id.0]),
             Type::Array(id) => Some(self.arrays[id.0].0),
-            Type::View(id) => Some(self.views[id.0]),
+            Type::View(id)
+            | Type::Owner(hir::Held::Many(id))
+            | Type::Loan(hir::Held::Many(id), _) => Some(self.views[id.0]),
             _ => None,
         }
     }
@@ -75,7 +77,7 @@ impl Checker<'_> {
             Type::Float(bits) => (u64::from(bits / 8), u64::from(bits / 8)),
             Type::Decimal => (24, 8),
             Type::Bool => (1, 1),
-            Type::View(_) => (16, 8),
+            Type::View(_) | Type::Owner(hir::Held::Many(_)) => (16, 8),
             _ => (8, 8),
         }
     }

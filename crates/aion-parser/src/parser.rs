@@ -5,9 +5,9 @@ mod types;
 
 use aion_ast::{
     Access, Arg, BinaryOp, Block, Bound, Branch, Case, Clause, Closure, Constant, Enum, Expr,
-    ExprKind, Field, Function, Handler, Import, ImportKind, Interface, Length, Level, Link,
-    Linkage, MAX_ARRAY, MAX_TUPLE, Name, Param, Path, Pattern, Place, Program, Shape, Step, Stmt,
-    Struct, TemplatePart, TypeRef, UnaryOp, Variant, VariantValue,
+    ExprKind, Field, Function, Handler, Holding, Import, ImportKind, Interface, Length, Level,
+    Link, Linkage, MAX_ARRAY, MAX_TUPLE, Name, Param, Path, Pattern, Place, Program, Shape, Step,
+    Stmt, Struct, TemplatePart, TypeRef, UnaryOp, Variant, VariantValue,
 };
 use aion_diagnostics::{Diagnostic, Span};
 use aion_lexer::{Language, Token, TokenKind};
@@ -63,6 +63,7 @@ fn parse_with_errors(
     let mut parser = Parser {
         tokens,
         level,
+        language: language_of(tokens),
         is_library,
         pos: 0,
         diagnostics: Vec::new(),
@@ -88,9 +89,28 @@ fn parse_with_errors(
 
 type Parse<T> = Result<T, Diagnostic>;
 
+/// What `import language.portuguese` or the like at the start of a file chose.
+fn language_of(tokens: &[Token]) -> Option<Language> {
+    match tokens {
+        [import, language, dot, name, ..]
+            if import.kind == TokenKind::Import
+                && language.kind == TokenKind::Ident("language".to_string())
+                && dot.kind == TokenKind::Dot =>
+        {
+            match &name.kind {
+                TokenKind::Ident(name) => Language::from_name(name),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
 struct Parser<'a> {
     tokens: &'a [Token],
     level: Level,
+    /// The language of the reserved words, besides English.
+    language: Option<Language>,
     is_library: bool,
     pos: usize,
     diagnostics: Vec<Diagnostic>,

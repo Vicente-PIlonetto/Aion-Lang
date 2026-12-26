@@ -46,6 +46,14 @@ impl Place {
             span: self.span,
         };
         for (step, ty) in &self.steps {
+            // What an owner has is only looked at.
+            if let (Some(held), Step::Index(_) | Step::Deref(_)) = (expr.ty.held(), step) {
+                expr = hir::Expr {
+                    span: expr.span,
+                    ty: held.like(),
+                    kind: hir::ExprKind::Lend(Box::new(expr)),
+                };
+            }
             let base = Box::new(expr);
             expr = hir::Expr {
                 kind: match step {
@@ -278,7 +286,8 @@ impl Checker<'_> {
         let mut base = self.expr(base, None)?;
         // `p.x` means `(*p).x`.
         if let Some(pointee) = self.pointed_struct(base.ty) {
-            self.needs_unsafe(span, "using what a pointer points to");
+            self.uses_pointee(base.ty, span);
+            base = self.through(base)?;
             base = hir::Expr {
                 span: base.span,
                 kind: hir::ExprKind::Deref(Box::new(base)),
@@ -375,6 +384,16 @@ impl Checker<'_> {
         variable: &ast::Name,
         steps: impl IntoIterator<Item = StepRef<'e>>,
     ) -> Option<Place> {
+        self.find_place(variable, steps, true)
+    }
+
+    /// The same, or only finds what is read if it does not change.
+    pub(super) fn find_place<'e>(
+        &mut self,
+        variable: &ast::Name,
+        steps: impl IntoIterator<Item = StepRef<'e>>,
+        changes: bool,
+    ) -> Option<Place> {
         let steps: Vec<_> = steps.into_iter().collect();
         self.means_variable(&variable.text, variable.span);
         let binding = self.scope.get(variable.text.as_str()).copied();
@@ -411,6 +430,10 @@ impl Checker<'_> {
             place.steps.push((Step::Deref(variable.span), ty));
         }
         for step in steps {
+            if let (Type::Loan(_, false), true) = (place.ty(), changes) {
+                self.cannot_change(place.ty(), place.span);
+                return None;
+            }
             let (step, span) = match step {
                 StepRef::Field(name) if name.text == MARKER => {
                     self.complete_value(place.ty(), true);
@@ -422,7 +445,7 @@ impl Checker<'_> {
                 }
                 StepRef::Field(name) => {
                     if let Some(pointee) = self.pointed_struct(place.ty()) {
-                        self.needs_unsafe(name.span, "using what a pointer points to");
+                        self.uses_pointee(place.ty(), name.span);
                         place.steps.push((Step::Deref(place.span), pointee));
                     } else if let Type::Class(id) | Type::Optional(id) = place.ty() {
                         place

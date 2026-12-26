@@ -534,6 +534,7 @@ impl<'a> Parser<'a> {
     pub(super) fn at_result(&self) -> bool {
         let next = &self.tokens[(self.pos + 1).min(self.tokens.len() - 1)].kind;
         self.at(&TokenKind::Star)
+            || self.holding_ahead().is_some()
             || self.at(&TokenKind::LBracket)
             || self.at(&TokenKind::LParen)
                 && !self.is_high()

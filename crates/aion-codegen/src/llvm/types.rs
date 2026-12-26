@@ -44,6 +44,7 @@ pub(super) fn references(program: &Program, ty: Type) -> Vec<(Vec<usize>, Refere
             | Type::Class(_)
             | Type::Optional(_) => found.push((path.clone(), Reference::List)),
             Type::Sync(_) => found.push((path.clone(), Reference::Handle)),
+            Type::Owner(held) => found.push((path.clone(), Reference::Owner(held))),
             Type::Struct(StructId(id)) => {
                 for (index, field) in program.structs[id].fields.iter().enumerate() {
                     path.push(index);
@@ -59,8 +60,13 @@ pub(super) fn references(program: &Program, ty: Type) -> Vec<(Vec<usize>, Refere
     found
 }
 
+/// The pointer or view that an owner or loan is like, and other types as they are.
+pub(super) fn seen(ty: Type) -> Type {
+    ty.held().map_or(ty, Held::like)
+}
+
 pub(super) fn element_type(program: &Program, ty: Type) -> Type {
-    match ty {
+    match seen(ty) {
         Type::List(ListId(id)) => program.lists[id],
         Type::Pointer(PointerId(id)) => program.pointers[id],
         Type::Array(ArrayId(id)) => program.arrays[id].0,
@@ -278,7 +284,7 @@ pub(super) fn decimal_constant(digits: i128, scale: u32) -> String {
 }
 
 pub(super) fn llvm_type(ty: Type) -> Cow<'static, str> {
-    Cow::Borrowed(match ty {
+    Cow::Borrowed(match seen(ty) {
         Type::Int(IntType { bits: 8, .. }) => "i8",
         Type::Int(IntType { bits: 16, .. }) => "i16",
         Type::Int(IntType { bits: 32, .. }) => "i32",
@@ -301,6 +307,7 @@ pub(super) fn llvm_type(ty: Type) -> Cow<'static, str> {
         | Type::Class(_)
         | Type::Optional(_)
         | Type::Sync(_) => "ptr",
+        Type::Owner(_) | Type::Loan(..) => unreachable!("they are seen as pointers and views"),
         Type::Struct(StructId(id)) => return Cow::Owned(format!("%struct.{id}")),
         Type::View(_) => "%aion.view",
         Type::Array(ArrayId(id)) => return Cow::Owned(format!("%array.{id}")),

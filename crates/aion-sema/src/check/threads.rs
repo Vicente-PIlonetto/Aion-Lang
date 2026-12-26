@@ -519,6 +519,11 @@ impl<'a> Checker<'a> {
     /// a class that extends another one has is found while the program runs.
     fn stays(&self, ty: Type, seen: &mut HashSet<StructId>) -> Option<(String, &'static str)> {
         match ty {
+            Type::Owner(_) | Type::Loan(..) => {
+                let shown = self.show(ty);
+                let message = format!("`{shown}` cannot go to another thread");
+                Some((message, "give an array or a list"))
+            }
             Type::View(_) => {
                 let shown = self.show(ty);
                 let message = format!("a view such as `{shown}` cannot go to another thread");

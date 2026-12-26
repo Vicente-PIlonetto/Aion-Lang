@@ -148,6 +148,8 @@ pub struct State {
     in_types: bool,
     /// Whether the last tokens are `[]`, which comes before a type.
     after_empty: bool,
+    /// Whether the last token is a word such as `own`, which is a name unless a type follows.
+    after_holding: bool,
 }
 
 impl State {
@@ -158,6 +160,7 @@ impl State {
             after_word: false,
             in_types: false,
             after_empty: false,
+            after_holding: false,
         }
     }
 
@@ -171,6 +174,9 @@ impl State {
         self.after_empty = self.level == Level::Low
             && *context.kind == TokenKind::RBracket
             && context.last == Some(&TokenKind::LBracket);
+        self.after_holding = self.level == Level::Low
+            && matches!(context.kind, TokenKind::Ident(name)
+                if matches!(name.as_str(), "own" | "ref" | "dono" | "propio"));
         spacing
     }
 
@@ -191,6 +197,10 @@ impl State {
                     ..sides(Tight, Free)
                 });
                 sides(Tight, Tight)
+            }
+            TokenKind::Star if self.after_holding && context.touches_next => sides(Free, Tight),
+            TokenKind::LBracket if self.after_holding && next_is(&TokenKind::RBracket) => {
+                sides(Free, Tight)
             }
             _ if can_be_unary(kind) && (!after_value || self.after_empty) => {
                 sides(before_type, Tight)

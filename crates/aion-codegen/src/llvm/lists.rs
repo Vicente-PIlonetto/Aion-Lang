@@ -452,6 +452,13 @@ impl Body<'_, '_> {
     pub(super) fn read(&mut self, part: &Part, ty: Type) -> String {
         let slot = self.locate(part, false);
         let value = self.load(&slot, ty);
+        let has_owner = references(self.module.program, ty)
+            .iter()
+            .any(|(_, kind)| matches!(kind, Reference::Owner(_)));
+        assert!(
+            !has_owner,
+            "the checker moves owners instead of copying them"
+        );
         self.retain_all(&value, ty);
         value
     }

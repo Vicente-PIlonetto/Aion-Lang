@@ -5,6 +5,7 @@ mod expressions;
 mod lists;
 mod moves;
 mod numbers;
+mod owners;
 mod places;
 mod signs;
 mod statements;
@@ -18,15 +19,16 @@ use std::ops::Range;
 
 use aion_diagnostics::{SourceFile, Span};
 use aion_sema::hir::{
-    ArithOp, ArrayId, Asm, CallableId, CompareOp, Expr, ExprKind, Function, FunctionId, Index,
-    IntType, Linkage, ListChange, ListId, LocalId, MapId, MapPart, Memory, PointerId, Program,
-    Step, Stmt, StructId, SyncKind, SyncOp, Type, ViewId,
+    ArithOp, ArrayId, Asm, CallableId, CompareOp, Expr, ExprKind, Function, FunctionId, Held,
+    Index, IntType, Linkage, ListChange, ListId, LocalId, MapId, MapPart, Memory, PointerId,
+    Program, Step, Stmt, StructId, SyncKind, SyncOp, Type, ViewId,
 };
 
 use borrows::Borrows;
 use debug::{Debug, Scope};
 use definitions::*;
 use moves::Moves;
+use owners::{Freeing, define_freeings};
 use signs::Signs;
 use types::*;
 
@@ -167,6 +169,7 @@ pub fn generate(
         tasks: String::new(),
         task_count: 0,
         intrinsics: BTreeSet::new(),
+        freeings: Vec::new(),
         debug: debug_from.map(|folder| Debug::new(folder, sources[0].name())),
     };
     let mut structs = String::new();
@@ -241,6 +244,7 @@ pub fn generate(
         }
         functions.push_str(&define(&mut module, index));
     }
+    functions.push_str(&define_freeings(&mut module));
     if !program.starts.is_empty() || program.globals.iter().any(|global| global.value.is_none()) {
         functions.push_str(&define_end(&mut module));
     }
@@ -447,6 +451,8 @@ struct Module<'a> {
     task_count: usize,
     /// Declarations of the LLVM intrinsics in use.
     intrinsics: BTreeSet<String>,
+    /// The functions in use that free what owners have.
+    freeings: Vec<Freeing>,
     /// Only if debuggers should follow the program.
     debug: Option<Debug>,
 }
@@ -556,21 +562,31 @@ struct Body<'m, 'a> {
     scope: Scope,
 }
 
-/// The kinds of counted references, by their names in the runtime. A map is released and
+/// The kinds of references that are released, by their names in the runtime. A map is released and
 /// retained as the list that it is there.
 #[derive(Clone, Copy)]
 enum Reference {
     String,
     List,
     Handle,
+    /// Not counted, but freed at the same places.
+    Owner(Held),
 }
 
 impl Reference {
+    fn llvm_type(self) -> &'static str {
+        match self {
+            Reference::Owner(Held::Many(_)) => "%aion.view",
+            _ => "ptr",
+        }
+    }
+
     fn name(self) -> &'static str {
         match self {
             Reference::String => "string",
             Reference::List => "list",
             Reference::Handle => "handle",
+            Reference::Owner(_) => unreachable!("the runtime knows nothing about owners"),
         }
     }
 }
@@ -661,6 +677,7 @@ impl<'e> Part<'e> {
                     path.push(StepRef::Field(*index));
                     expr = base;
                 }
+                ExprKind::Lend(base) => expr = base,
                 ExprKind::Deref(base) => {
                     path.push(StepRef::Deref(expr.span));
                     expr = base;

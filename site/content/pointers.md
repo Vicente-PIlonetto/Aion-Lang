@@ -65,7 +65,7 @@ These need it:
 
 Making a pointer with `&x`, comparing two with `==`, and reading the address with `p as u64` do not.
 
-A pointer to a variable is good only until the block of that variable ends. Returning its address is an error, but nothing detects other uses after that. For values that live longer, take memory with [`std.memory`](std-memory-low.md).
+A pointer to a variable is good only until the block of that variable ends. Returning its address is an error, but nothing detects other uses after that. For values that live longer, take memory with [`std.memory`](std-memory-low.md). [Owners](owners.md) free it by themselves, without `unsafe`.
 
 A function that cannot promise to be safe is declared as `unsafe fn`. Its calls need `unsafe` too, and its body is already such a block.
 

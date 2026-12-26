@@ -5,11 +5,14 @@ use aion_sema::hir::{
     Expr, ExprKind, Function, LocalId, Memory, Program, Step, Stmt, SyncOp, Type,
 };
 
-use crate::{Action, Block, BlockId, Body, Statement, Value};
+use crate::{Action, Block, BlockId, Body, Statement, Touch, Value};
 
 /// A function whose blocks and variables multiply to more than this is not checked. Blocks of `defer`
 /// inside each other have a copy for each way to leave them, which could be too many.
 const MOST: usize = 1 << 22;
+
+/// The most blocks of a function with owners, which has to be checked.
+const MOST_BLOCKS: usize = 1 << 16;
 
 /// The blocks of a function, unless it has no pointers or is too large.
 pub(crate) fn body(program: &Program, function: &Function) -> Option<Body> {
@@ -22,10 +25,21 @@ pub(crate) fn body(program: &Program, function: &Function) -> Option<Body> {
     if !has_views {
         return None;
     }
-    let mut has_pointers = followed.contains(&true);
+    let locals = function.locals.iter();
+    let mut watched: Vec<_> = locals
+        .map(|local| local.global.is_none() && (is_loan(local.ty) || owns(program, local.ty)))
+        .collect();
+    let mut has_owners = watched.contains(&true);
+    let mut has_pointers = followed.contains(&true) || has_owners;
     for statement in &function.body {
         statement.visit(&mut |expr| {
             has_pointers |= is_pointer(expr.ty);
+            if expr.ty.held().is_some() {
+                has_owners = true;
+                if let Some((local, _)) = lent_variable(expr) {
+                    watched[local.0] |= function.locals[local.0].global.is_none();
+                }
+            }
             if let ExprKind::Address(local, path) = &expr.kind {
                 if path.is_empty() {
                     followed[local.0] = false;
@@ -33,7 +47,7 @@ pub(crate) fn body(program: &Program, function: &Function) -> Option<Body> {
             }
         });
     }
-    if !has_pointers {
+    if !has_pointers && !has_owners {
         return None;
     }
     let mut builder = Builder {
@@ -43,18 +57,65 @@ pub(crate) fn body(program: &Program, function: &Function) -> Option<Body> {
             blocks: vec![Block::default()],
             locals: function.locals.len(),
             followed,
+            has_owners,
+            is_large: false,
+            is_too_large: false,
         },
+        watched,
         current: BlockId(0),
         at: function.name_span,
         frames: Vec::new(),
-        is_too_large: false,
     };
     builder.statements(&function.body);
-    (!builder.is_too_large).then_some(builder.body)
+    (has_owners || !builder.body.is_too_large).then_some(builder.body)
 }
 
 fn is_pointer(ty: Type) -> bool {
     matches!(ty, Type::Pointer(_) | Type::View(_))
+}
+
+fn is_loan(ty: Type) -> bool {
+    matches!(ty, Type::Loan(..))
+}
+
+fn owns(program: &Program, ty: Type) -> bool {
+    match ty {
+        Type::Owner(_) => true,
+        Type::Struct(id) => {
+            let fields = &program.structs[id.0].fields;
+            fields.iter().any(|field| owns(program, *field))
+        }
+        _ => false,
+    }
+}
+
+fn is_lent(expr: &Expr) -> bool {
+    matches!(expr.kind, ExprKind::Lend(_))
+}
+
+/// Whether a value is a part of a variable or of what one has, and not one that was just made.
+fn is_kept(expr: &Expr) -> bool {
+    match &expr.kind {
+        ExprKind::Local(_) => true,
+        ExprKind::Lend(base) | ExprKind::Field(base, _) => is_kept(base),
+        ExprKind::Deref(base) | ExprKind::Element(base, _) => is_lent(base),
+        _ => false,
+    }
+}
+
+/// The variable whose address a loan is, with the way to the part that is lent.
+fn lent_variable(expr: &Expr) -> Option<(LocalId, &[Step])> {
+    if !is_loan(expr.ty) {
+        return None;
+    }
+    let address = match &expr.kind {
+        ExprKind::View { base, .. } => &base.kind,
+        kind => kind,
+    };
+    match address {
+        ExprKind::Address(local, path) => Some((*local, path)),
+        _ => None,
+    }
 }
 
 /// A way to leave a block before its end.
@@ -86,13 +147,21 @@ struct Builder<'a> {
     /// Where the current statement is.
     at: Span,
     frames: Vec<Frame>,
-    is_too_large: bool,
+    /// The variables that can be moved or lent.
+    watched: Vec<bool>,
 }
 
 impl Builder<'_> {
     fn block(&mut self) -> BlockId {
         self.body.blocks.push(Block::default());
-        self.is_too_large |= self.body.blocks.len() * self.body.locals.max(1) > MOST;
+        let blocks = self.body.blocks.len();
+        let is_large = blocks * self.body.locals.max(1) > MOST;
+        self.body.is_large |= is_large;
+        self.body.is_too_large |= if self.body.has_owners {
+            blocks > MOST_BLOCKS
+        } else {
+            is_large
+        };
         BlockId(self.body.blocks.len() - 1)
     }
 
@@ -118,8 +187,61 @@ impl Builder<'_> {
     /// A variable for a value that is kept for a moment.
     fn temporary(&mut self) -> LocalId {
         self.body.followed.push(true);
+        self.watched.push(false);
         self.body.locals += 1;
         LocalId(self.body.locals - 1)
+    }
+
+    fn is_watched(&self, local: LocalId) -> bool {
+        self.watched[local.0]
+    }
+
+    fn touch(&mut self, local: LocalId, touch: Touch, span: Span) {
+        if self.is_watched(local) {
+            self.act(Action::Touch(local, touch), span);
+        }
+    }
+
+    /// A loan of a variable, or of something that is always there.
+    fn lend(&mut self, from: Option<LocalId>, can_change: bool, span: Span) -> Value {
+        let to = self.temporary();
+        self.body.followed[to.0] = false;
+        self.watched[to.0] = true;
+        let from = from.filter(|from| self.is_watched(*from));
+        let kind = Action::Lend {
+            to,
+            from,
+            can_change,
+        };
+        self.act(kind, span);
+        Value::Lent(to)
+    }
+
+    /// Evaluates the way to something that is lent, and gives the variable that keeps it.
+    fn keeper(&mut self, expr: &Expr) -> Option<LocalId> {
+        match &expr.kind {
+            ExprKind::Local(local) if self.is_watched(*local) => Some(*local),
+            ExprKind::Lend(base) | ExprKind::Field(base, _) => self.keeper(base),
+            ExprKind::Deref(base) if !is_pointer(base.ty) || is_lent(base) => self.keeper(base),
+            ExprKind::Element(base, index) if !is_pointer(base.ty) || is_lent(base) => {
+                let keeper = self.keeper(base);
+                // The way there may be known before the index, which must leave it alone then.
+                let held = index.value.has_call() || index.value.has_change();
+                let held = held.then(|| self.lend(keeper, false, base.span));
+                self.look(&index.value);
+                if let Some(held) = held {
+                    self.lead_at(held, index.value.span);
+                }
+                keeper
+            }
+            _ => match self.value(expr) {
+                Value::Lent(loan) => Some(loan),
+                value => {
+                    self.lead_at(value, expr.span);
+                    None
+                }
+            },
+        }
     }
 
     /// Where an exit leads to from inside the first `depth` frames. `None` ends the function.
@@ -167,7 +289,7 @@ impl Builder<'_> {
 
     fn statements(&mut self, statements: &[Stmt]) {
         for statement in statements {
-            if self.is_too_large {
+            if self.body.is_too_large {
                 return;
             }
             self.statement(statement);
@@ -197,15 +319,13 @@ impl Builder<'_> {
                         Some(kept) => {
                             self.act(Action::Assign(*local, Value::Same(kept)), value.span)
                         }
-                        None => {
-                            self.place(*local, path, true);
-                        }
+                        None => self.put(*local, path, Value::Other, value.span),
                     }
                 }
             }
             Stmt::Append { local, path, value } => {
                 self.give(value);
-                self.place(*local, path, true);
+                self.put(*local, path, Value::Other, value.span);
             }
             Stmt::Return(value) => {
                 if let Some(value) = value {
@@ -271,7 +391,7 @@ impl Builder<'_> {
                 self.statements(last);
                 let after = self.current;
                 for (exit, block) in exits {
-                    if self.is_too_large {
+                    if self.body.is_too_large {
                         return;
                     }
                     self.current = block;
@@ -288,8 +408,16 @@ impl Builder<'_> {
                 if self.is_followed(*local) {
                     self.act(Action::Assign(*local, Value::Null), self.at);
                 }
+                self.touch(*local, Touch::Set, self.at);
             }
-            Stmt::Release(_) | Stmt::Finished(..) => {}
+            Stmt::Release(locals) => {
+                for local in locals.clone().map(LocalId) {
+                    if !is_loan(self.function.locals[local.0].ty) {
+                        self.touch(local, Touch::End, self.at);
+                    }
+                }
+            }
+            Stmt::Finished(..) => {}
         }
     }
 
@@ -322,10 +450,30 @@ impl Builder<'_> {
         if path.is_empty() && self.is_followed(local) {
             let found = self.value(value);
             self.act(Action::Assign(local, found), value.span);
+            self.touch(local, Touch::Set, value.span);
         } else {
-            self.give(value);
+            let found = self.value(value);
+            if let Value::Same(other) = found {
+                self.act(Action::Give(other), value.span);
+            }
             self.at = at;
+            self.put(local, path, found, value.span);
+        }
+    }
+
+    /// Stores a value that is there already.
+    fn put(&mut self, local: LocalId, path: &[Step], value: Value, span: Span) {
+        if !path.is_empty() {
             self.place(local, path, true);
+            self.touch(local, Touch::Change, self.at);
+        } else if is_loan(self.function.locals[local.0].ty) {
+            let value = match value {
+                Value::Lent(value) => Some(value),
+                _ => None,
+            };
+            self.act(Action::Keep { loan: local, value }, span);
+        } else {
+            self.touch(local, Touch::Set, self.at);
         }
     }
 
@@ -384,8 +532,10 @@ impl Builder<'_> {
     }
 
     fn lead_at(&mut self, value: Value, span: Span) {
-        if let Value::Same(local) = value {
-            self.act(Action::Use(local), span);
+        match value {
+            Value::Same(local) => self.act(Action::Use(local), span),
+            Value::Lent(loan) => self.act(Action::Touch(loan, Touch::Look), span),
+            _ => {}
         }
     }
 
@@ -407,7 +557,33 @@ impl Builder<'_> {
 
     /// Evaluates an expression. Gives where the value leads if it is a pointer or view.
     fn value(&mut self, expr: &Expr) -> Value {
+        if let (Some((local, path)), Type::Loan(_, can_change)) = (lent_variable(expr), expr.ty) {
+            // What a pointer leads to is in nobody's hands.
+            let found = self.place(local, path, false);
+            let keeper =
+                (found == Value::Variable(local) || !self.is_followed(local)).then_some(local);
+            return self.lend(keeper, can_change, expr.span);
+        }
         match &expr.kind {
+            ExprKind::Lend(base) => {
+                let keeper = self.keeper(base);
+                let can_change = matches!(expr.ty, Type::Loan(_, true));
+                return self.lend(keeper, can_change, expr.span);
+            }
+            ExprKind::Take(local) if self.is_watched(*local) => {
+                self.touch(*local, Touch::Move, expr.span);
+            }
+            ExprKind::Local(local) if self.is_watched(*local) => {
+                self.touch(*local, Touch::Look, expr.span);
+                if self.is_followed(*local) {
+                    return Value::Same(*local);
+                }
+            }
+            ExprKind::Field(base, _) if is_kept(base) => {
+                if let Some(keeper) = self.keeper(expr) {
+                    self.touch(keeper, Touch::Look, expr.span);
+                }
+            }
             ExprKind::Local(local) | ExprKind::Take(local) if self.is_followed(*local) => {
                 return Value::Same(*local);
             }
@@ -437,7 +613,11 @@ impl Builder<'_> {
                 }
                 return value;
             }
-            ExprKind::Address(local, path) => return self.place(*local, path, false),
+            ExprKind::Address(local, path) => {
+                let found = self.place(*local, path, false);
+                self.touch(*local, Touch::Look, expr.span);
+                return found;
+            }
             ExprKind::Do(statements, value) => {
                 self.statements(statements);
                 return self.value(value);
@@ -456,8 +636,14 @@ impl Builder<'_> {
                 self.value(base);
             }
             ExprKind::Compare(_, left, right) => {
-                self.look(left);
+                let kept = self.value(left);
+                if matches!(left.ty, Type::View(_)) {
+                    self.lead_at(kept, left.span);
+                }
                 self.look(right);
+                if let Value::Lent(_) = kept {
+                    self.lead_at(kept, right.span);
+                }
             }
             ExprKind::Print(Some(operand), _) | ExprKind::ToString(operand) => self.look(operand),
             ExprKind::And(left, right) | ExprKind::Or(left, right) => {
@@ -481,8 +667,26 @@ impl Builder<'_> {
             }
             ExprKind::Memory(memory, _, values) => return self.memory(*memory, values, expr.span),
             _ => {
+                let mut lent = Vec::new();
                 for child in expr.children() {
-                    self.give(child);
+                    match self.value(child) {
+                        Value::Same(local) => self.act(Action::Give(local), child.span),
+                        Value::Lent(loan) => {
+                            let can_change = matches!(child.ty, Type::Loan(_, true));
+                            let touch = if can_change {
+                                Touch::Change
+                            } else {
+                                Touch::Look
+                            };
+                            lent.push((loan, touch, child.span));
+                        }
+                        _ => {}
+                    }
+                }
+                // All are there once the last is evaluated.
+                let last = lent.last().map_or(expr.span, |(_, _, span)| *span);
+                for (loan, touch, _) in lent {
+                    self.act(Action::Touch(loan, touch), last);
                 }
                 let fails = match &expr.kind {
                     ExprKind::Call(callee, _) => self.program.functions[callee.0].throws,
@@ -505,8 +709,18 @@ impl Builder<'_> {
             self.lead_at(to, span);
             return Value::Other;
         }
+        if let (Memory::TakeOut, Some(ExprKind::Address(local, path))) =
+            (memory, values.first().map(|value| &value.kind))
+        {
+            self.place(*local, path, true);
+            self.touch(*local, Touch::Change, span);
+            return Value::Other;
+        }
         let found: Vec<_> = values.iter().map(|value| self.value(value)).collect();
         match (memory, found.as_slice()) {
+            (Memory::Adopt, [Value::Same(local), ..]) => {
+                self.act(Action::Give(*local), span);
+            }
             (Memory::Alloc, _) => return Value::Alloc,
             (Memory::Free | Memory::Resize, [Value::Same(local), ..]) => {
                 self.act(Action::Free(*local), span);

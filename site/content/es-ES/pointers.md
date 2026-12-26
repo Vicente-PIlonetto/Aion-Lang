@@ -1,4 +1,4 @@
-<!-- english: 352351b8f897 -->
+<!-- english: 134506cbb062 -->
 
 # Punteros
 
@@ -35,7 +35,7 @@ Estos casos lo necesitan:
 
 Crear un puntero con `&x`, comparar dos con `==` y leer la dirección con `p as u64` no lo necesitan.
 
-Un puntero a una variable solo vale hasta que termina el bloque de esa variable. Retornar su dirección es un error, pero nada detecta otros usos después de eso. Para valores que viven más, toma memoria con [`std.memory`](std-memory-low.md).
+Un puntero a una variable solo vale hasta que termina el bloque de esa variable. Retornar su dirección es un error, pero nada detecta otros usos después de eso. Para valores que viven más, toma memoria con [`std.memory`](std-memory-low.md). Los [dueños](owners.md) la liberan solos, sin `unsafe`.
 
 Una función que no puede garantizar que es segura se declara como `unsafe fn`. Sus llamadas también necesitan `unsafe`, y su cuerpo ya es un bloque así.
 

@@ -29,3 +29,18 @@ public unsafe fn T read_volatile<T>(from: *T);
 
 // Writes one the same way.
 public unsafe fn void write_volatile<T>(to: *T, value: T);
+
+// So many values, all zero, that belong to who has them. They are freed when nobody does.
+public fn own []T own<T>(count: i64);
+
+// The same for a single value.
+public fn own *T new<T>(value: T);
+
+// Moves an owner out of a field, an element or a variable, and leaves `null` or no values there.
+public fn own *T take<T>(place: own *T);
+
+// Gives the pointer of an owner, for which who has it answers from then on.
+public unsafe fn *T release<T>(owner: own *T);
+
+// Makes an owner of what `alloc` or `resize` gave.
+public unsafe fn own []T adopt<T>(pointer: *T, count: i64);

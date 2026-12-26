@@ -40,6 +40,7 @@ jobs:
       - run: python3 scripts/test/branding.py
       - run: python3 scripts/test/welcome.py
       - run: python3 scripts/test/pointer-paths.py
+      - run: python3 scripts/test/owner-paths.py
       - run: shellcheck install.sh scripts/test/install.sh
       - run: scripts/test/install.sh
       - name: Test and pack the VS Code extension

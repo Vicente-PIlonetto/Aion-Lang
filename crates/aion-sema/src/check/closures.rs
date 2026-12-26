@@ -205,6 +205,15 @@ impl<'a> Checker<'a> {
             }
             let (local, ty) = binding.local?;
             self.means_variable(&name.text, name.span);
+            if matches!(ty, Type::Loan(..)) || self.owns(ty) {
+                let text = &name.text;
+                let message = format!("a function without a name cannot use `{text}`");
+                self.diagnostics.push(
+                    Diagnostic::error(name.span, message)
+                        .with_help("it has copies of what it uses, and an owner is never copied"),
+                );
+                return None;
+            }
             copies.push(Copy {
                 name: own,
                 ty,

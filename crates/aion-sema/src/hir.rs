@@ -32,6 +32,10 @@ pub enum Type {
     Array(ArrayId),
     /// The address of the first of such values and how many there are.
     View(ViewId),
+    /// A pointer or view that frees what it leads to. Moved, and never copied.
+    Owner(Held),
+    /// A pointer or view to what something else owns, and whether it can change that.
+    Loan(Held, bool),
     /// The address of a function that is called as in C, or null.
     Function(CallableId),
     /// Any error, together with its type. Programs cannot name it.
@@ -47,6 +51,23 @@ pub enum Type {
     /// A `Task`, `Shared` or `Channel`, which threads share.
     Sync(SyncId),
     Void,
+}
+
+/// What an owner or a loan is like.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Held {
+    One(PointerId),
+    Many(ViewId),
+}
+
+impl Held {
+    /// The pointer or view that leads to the same.
+    pub fn like(self) -> Type {
+        match self {
+            Held::One(id) => Type::Pointer(id),
+            Held::Many(id) => Type::View(id),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -84,6 +105,14 @@ impl Type {
     /// Whether its values are kept together with a type of their own.
     pub fn is_boxed(self) -> bool {
         matches!(self, Type::Any | Type::Interface(_) | Type::Closure(_))
+    }
+
+    /// What an owner or loan is like, or `None` for other types.
+    pub fn held(self) -> Option<Held> {
+        match self {
+            Type::Owner(held) | Type::Loan(held, _) => Some(held),
+            _ => None,
+        }
     }
 
     /// The type of integers when nothing else decides: 64 bits, signed.
@@ -174,6 +203,20 @@ pub enum Memory {
     ReadVolatile,
     /// Writes one the same way.
     WriteVolatile,
+    /// Makes the owner of so many values, all zero.
+    Own,
+    /// Makes the owner of a value.
+    New,
+    /// Takes an owner from an address, where nothing is left.
+    TakeOut,
+    /// Gives the pointer of an owner, which owns nothing anymore.
+    Release,
+    /// Makes an owner from a pointer and a count.
+    Adopt,
+    /// Frees what an owner has.
+    FreeOwner,
+    /// Makes room for more or fewer values of an owner.
+    ResizeOwner,
 }
 
 /// An index into `Program::pointers`. Each type pointed to has a single one.
@@ -477,6 +520,9 @@ pub enum ExprKind {
     Do(Vec<Stmt>, Box<Expr>),
     /// Takes the value out of a variable, which nothing reads afterwards.
     Take(LocalId),
+    /// What an owner or a loan leads to, as a pointer, a view or another loan. An owner keeps it, and
+    /// is always a variable or a part of one.
+    Lend(Box<Expr>),
     /// Negates a signed integer, which panics on overflow, or a `float`.
     Neg(Box<Expr>),
     Not(Box<Expr>),
@@ -790,6 +836,7 @@ impl Expr {
             | ExprKind::Not(operand)
             | ExprKind::Repeat(operand)
             | ExprKind::Deref(operand)
+            | ExprKind::Lend(operand)
             | ExprKind::Field(operand, _)
             | ExprKind::Length(operand)
             | ExprKind::Entries(operand, _)

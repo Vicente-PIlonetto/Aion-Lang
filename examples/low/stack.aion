@@ -2,36 +2,30 @@ levelDefine: low
 
 import std.memory
 
-// A stack that takes memory as it grows, and gives it back at the end.
+// A stack that takes memory as it grows. `own` frees the memory at the end, without `unsafe`.
 struct Stack {
-    items: *i32
+    items: own []i32
     length: i64
-    capacity: i64
 }
 
-fn push(stack: *Stack, value: i32) {
-    unsafe {
-        if stack.length == stack.capacity {
-            stack.capacity = stack.capacity * 2 + 4;
-            stack.items = memory.resize(stack.items, stack.capacity);
-        }
-        stack.items[stack.length] = value;
-        stack.length += 1;
+fn push(stack: ref var *Stack, value: i32) {
+    if stack.length == len(stack.items) {
+        let room: i64 = stack.length * 2 + 4;
+        stack.items = memory.resize(memory.take(stack.items), room);
     }
+    stack.items[stack.length] = value;
+    stack.length += 1;
 }
 
-fn i32 pop(stack: *Stack) {
-    unsafe {
-        stack.length -= 1;
-        return stack.items[stack.length];
-    }
+fn i32 pop(stack: ref var *Stack) {
+    stack.length -= 1;
+    return stack.items[stack.length];
 }
 
 fn main() {
-    var stack: Stack = Stack(items: null, length: 0, capacity: 0);
-    defer { unsafe { memory.free(stack.items); } }
+    var stack: Stack = Stack(items: memory.own::<i32>(0), length: 0);
     for n in 1..=6 { push(&stack, n * n); }
-    println("{stack.length} items in room for {stack.capacity}");
+    println("{stack.length} items in room for {len(stack.items)}");
     while stack.length > 0 { print("{pop(&stack)} "); }
     println("");
 }

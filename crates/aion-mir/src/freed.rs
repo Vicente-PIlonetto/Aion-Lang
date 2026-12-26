@@ -85,6 +85,7 @@ pub(crate) fn check(function: &Function, body: &Body, source: &SourceFile) -> Ve
                     let Value::Same(local) = value else { continue };
                     (Kind::Give, local)
                 }
+                Action::Touch(..) | Action::Lend { .. } | Action::Keep { .. } => continue,
                 Action::Assign(..) => {
                     step(&mut state, &statement.kind, statement.span, (index, at));
                     continue;
@@ -212,7 +213,7 @@ fn step(state: &mut State, action: &Action, span: Span, at: (usize, usize)) {
                 Value::Same(other) => state[other.0],
                 Value::Variable(variable) => Some(Fact::new(Id::Variable(variable.0))),
                 Value::Null => None,
-                Value::Alloc | Value::Other => {
+                Value::Alloc | Value::Lent(_) | Value::Other => {
                     let id = Id::Statement(at.0, at.1);
                     // In a loop, others can still have what it gave before.
                     forget(state, id);
@@ -239,7 +240,11 @@ fn step(state: &mut State, action: &Action, span: Span, at: (usize, usize)) {
                 fact.place = None;
             }
         }
-        Action::Give(_) | Action::Return(_) => {}
+        Action::Give(_)
+        | Action::Return(_)
+        | Action::Touch(..)
+        | Action::Lend { .. }
+        | Action::Keep { .. } => {}
     }
 }
 
