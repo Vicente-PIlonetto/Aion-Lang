@@ -6,6 +6,7 @@ use aion_ast::{
     UnaryOp,
 };
 use aion_lexer::TokenKind;
+use aion_sema::hir::Guest;
 use aion_sema::{Kind, Known, Place, STRING_METHODS};
 
 use crate::bounds::is_range;
@@ -527,13 +528,21 @@ impl<'a> Converter<'a> {
         is_negated: bool,
     ) -> Written {
         let kind = self.kind_at(place);
-        if kind == Some(Kind::Python) {
+        if let Some(Kind::Guest(guest)) = kind {
+            let not = if is_negated { "!" } else { "" };
+            let is_python = guest == Guest::Python;
+            let around = if is_python { Tight::Whole } else { Tight::Or };
             let base = match base {
-                Some(base) => self.at(base, Tight::Whole),
+                Some(base) => self.at(base, around),
                 None => self.source.part(place.0, place.1),
             };
-            let not = if is_negated { "!" } else { "" };
-            let text = format!("{not}{base}.__contains__({})", self.free(item));
+            let item = self.free(item);
+            let text = if is_python {
+                format!("{not}{base}.__contains__({item})")
+            } else {
+                let function = self.guest_function(guest, "", "has");
+                format!("{not}{function}({base}, {item})")
+            };
             let tight = if is_negated {
                 Tight::Unary
             } else {
@@ -572,14 +581,15 @@ impl<'a> Converter<'a> {
     ) -> Written {
         let step = self.source.step;
         let kinds = (self.type_of(lhs), self.type_of(rhs));
-        let is_python = [kinds.0, kinds.1].contains(&Some(Kind::Python));
+        let guest = [kinds.0, kinds.1].into_iter().flatten();
+        let guest = guest.filter_map(Kind::guest).next();
         let function = match (step, op) {
             (Step::HighToMedium, BinaryOp::FloorDiv) => "floordiv",
             (Step::MediumToLow, BinaryOp::Pow) => "pow",
             _ => "",
         };
-        if is_python && !function.is_empty() {
-            return self.python_call("operator", function, &[lhs, rhs]);
+        if let (Some(guest), false) = (guest, function.is_empty()) {
+            return self.guest_call(guest, "operator", function, &[lhs, rhs]);
         }
         let (left, right) = match (step, op) {
             (_, BinaryOp::And | BinaryOp::Or) => {
@@ -609,7 +619,7 @@ impl<'a> Converter<'a> {
             {
                 (self.at(lhs, Tight::Product), self.as_float(rhs))
             }
-            (Step::HighToMedium, BinaryOp::FloorDiv | BinaryOp::Rem) if !is_python => {
+            (Step::HighToMedium, BinaryOp::FloorDiv | BinaryOp::Rem) if guest.is_none() => {
                 if let Some(written) = self.rounded_down(op, lhs, rhs, value) {
                     return written;
                 }
@@ -683,16 +693,41 @@ impl<'a> Converter<'a> {
         Written::new(self.pieces(place, pieces), of_operator(op))
     }
 
-    /// A call of a function of Python for what only the high level has an operator or name.
-    pub fn python_call(
+    /// The function of another language for what only the high level has an operator or name. Those
+    /// for JavaScript are in the module of the library for it.
+    pub fn guest_function(&mut self, guest: Guest, module: &'static str, name: &str) -> String {
+        if guest == Guest::Python {
+            self.python.insert(module);
+            return format!("{module}.{name}");
+        }
+        self.imports.insert(guest.first());
+        let name = match name {
+            "floordiv" => "floor_divide",
+            "pow" => "power",
+            "list" => "to_list",
+            _ => name,
+        };
+        format!("{}.{name}", guest.first())
+    }
+
+    fn guest_call(
         &mut self,
+        guest: Guest,
         module: &'static str,
         name: &str,
         values: &[&'a Expr],
     ) -> Written {
-        self.python.insert(module);
-        let values: Vec<_> = values.iter().map(|value| self.free(value)).collect();
-        Written::whole(format!("{module}.{name}({})", values.join(", ")))
+        let function = self.guest_function(guest, module, name);
+        let mut given: Vec<_> = values.iter().map(|value| self.free(value)).collect();
+        if guest == Guest::JavaScript {
+            // Its functions have one way to be called.
+            match (name, values.len()) {
+                ("round", 1) => given.push("0".to_string()),
+                ("max" | "min", 2..) => given = vec![format!("[{}]", given.join(", "))],
+                _ => {}
+            }
+        }
+        Written::whole(format!("{function}({})", given.join(", ")))
     }
 
     fn other_symbol(&self, op: BinaryOp, value: &Expr) -> Option<&'static str> {
@@ -956,10 +991,10 @@ impl<'a> Converter<'a> {
         let name = known.unwrap_or(callee.text.as_str());
         let first = args.first().map(|arg| &arg.value);
         let kind = first.and_then(|value| self.type_of(value));
-        let is_python = |arg: &Arg| self.type_of(&arg.value) == Some(Kind::Python);
-        if known.is_some() && args.iter().any(is_python) {
+        let guest = |arg: &Arg| self.type_of(&arg.value).and_then(Kind::guest);
+        if let (Some(_), Some(guest)) = (known, args.iter().find_map(guest)) {
             let values: Vec<_> = args.iter().map(|arg| &arg.value).collect();
-            return Some(self.python_call("builtins", name, &values));
+            return Some(self.guest_call(guest, "builtins", name, &values));
         }
         let written = match name {
             "print" | "println" if args.len() > 1 => {
@@ -1166,16 +1201,21 @@ impl<'a> Converter<'a> {
         }
         let kind = self.type_of(base);
         let list = self.free(base);
-        if kind == Some(Kind::Python) {
+        if let Some(Kind::Guest(guest)) = kind {
             let list = self.at(base, Tight::Whole);
             let [first, last, by] = [start, end, by].map(|end| end.map(|end| self.free(end)));
             if by.is_none() {
                 let ends = [first, last].map(Option::unwrap_or_default);
                 return Some(Written::whole(format!("{list}[{}]", ends.join(".."))));
             }
-            self.python.insert("builtins");
             let ends = [first, last, by].map(|end| end.unwrap_or("null".to_string()));
             let ends = ends.join(", ");
+            if guest == Guest::JavaScript {
+                let list = self.free(base);
+                let function = self.guest_function(guest, "", "part");
+                return Some(Written::whole(format!("{function}({list}, {ends})")));
+            }
+            self.python.insert("builtins");
             return Some(Written::whole(format!("{list}[builtins.slice({ends})]")));
         }
         if let Some(by) = by {
@@ -1285,7 +1325,7 @@ impl<'a> Converter<'a> {
                     _ => false,
                 };
                 if matches!(kind, Some(Kind::List) | None)
-                    || kind == Some(Kind::Python) && !gives_pairs
+                    || matches!(kind, Some(Kind::Guest(_))) && !gives_pairs
                 {
                     let both = self.source.part(names, second.span.end);
                     pieces.push((names, second.span.end, format!("({both})")));
@@ -1299,7 +1339,7 @@ impl<'a> Converter<'a> {
                 self.at(list, Tight::Or)
             }
             Step::MediumToHigh
-                if matches!(kind, Some(Kind::List | Kind::String | Kind::Python)) =>
+                if matches!(kind, Some(Kind::List | Kind::String | Kind::Guest(_))) =>
             {
                 let text = self.free(list);
                 let is_text = kind == Some(Kind::String);

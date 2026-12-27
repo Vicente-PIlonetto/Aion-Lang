@@ -1,4 +1,4 @@
-<!-- english: ad9f0de68216 -->
+<!-- english: 5bbbbd744541 -->
 
 # Ejemplos
 
@@ -140,6 +140,20 @@ JSON leído a structs, y la media y la mediana de unas notas, con módulos que v
 ```
 
 ```output
+```
+
+## Módulos de JavaScript
+
+Dinero escrito como lo hace la gente de un país, las partes de una dirección, y datos que ocupan menos, con lo que viene con Node. Cómo funciona está en [std.javascript](std-javascript-high.md).
+
+```aion from=examples/high/javascript.aion
+```
+
+```output
+Coffee $1,234.50
+Rice $32.00
+aion.dev 3
+5000 true true
 ```
 
 ## El juego de la vida

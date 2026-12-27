@@ -50,8 +50,8 @@ pub(super) struct Names<'a> {
     pub imported_constants: HashMap<&'a str, usize>,
     /// The indices of the modules it imports.
     pub modules: HashMap<&'a str, usize>,
-    /// What it imports from Python.
-    pub python: HashMap<&'a str, super::python::Imported>,
+    /// What it imports from languages in processes of their own.
+    pub guests: HashMap<&'a str, super::guests::Imported>,
 }
 
 /// A function's types. `None` stands for a type that is wrong and already
@@ -195,7 +195,7 @@ impl<'a> Checker<'a> {
             Some(Item::Generic(_)) => Some(FunctionId(0)),
             _ => None,
         };
-        self.find_python();
+        self.find_guest();
         self.for_each_module(Self::resolve_imports);
         self.for_each_module(Self::resolve_interfaces);
         self.check_templates();
@@ -372,8 +372,8 @@ impl<'a> Checker<'a> {
                     self.means(name.span, Meaning::Module(target));
                 }
             }
-            if self.imports_python(import, target) {
-                self.import_python(import, target);
+            if let Some(language) = self.imports_guest(import, target) {
+                self.import_guest(import, target, language);
                 continue;
             }
             match &import.kind {
@@ -383,7 +383,7 @@ impl<'a> Checker<'a> {
                 ast::ImportKind::Module { name } => {
                     let names = &mut self.names[self.module];
                     let text = name.text.as_str();
-                    if names.modules.contains_key(text) || names.python.contains_key(text) {
+                    if names.modules.contains_key(text) || names.guests.contains_key(text) {
                         self.already_imported(name, &import.path);
                     } else {
                         names.modules.insert(&name.text, target);
@@ -418,7 +418,7 @@ impl<'a> Checker<'a> {
         if is_constant
             || self.item_named(&name.text).is_some()
             || self.names[self.module]
-                .python
+                .guests
                 .contains_key(name.text.as_str())
             || is_module && self.is_enum(Some(item))
         {

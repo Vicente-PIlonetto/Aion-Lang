@@ -19,6 +19,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use aion_ast::{Program, TypeRef};
 use aion_diagnostics::{Diagnostic, Span};
 use aion_lexer::{Level, ReservedWords, TokenKind, lex};
+use aion_sema::hir::Guest;
 use aion_sema::{Facts, Place};
 
 use bounds::Bounds;
@@ -91,7 +92,7 @@ struct Converter<'a> {
     helpers: BTreeSet<&'static str>,
     /// The modules of the library that it now needs.
     imports: BTreeSet<&'static str>,
-    /// The same for those of Python.
+    /// The same for those of Python itself.
     python: BTreeSet<&'static str>,
     /// The functions and types of the file.
     functions: HashSet<&'a str>,
@@ -157,8 +158,10 @@ pub fn convert(input: &Input, step: Step) -> Result<String, Vec<Diagnostic>> {
     if !helpers.is_empty() {
         out = format!("{}\n\n{helpers}", out.trim_end());
     }
-    if body.contains("python.Object") {
-        converter.imports.insert("python");
+    for guest in Guest::ALL {
+        if body.contains(guest.object()) {
+            converter.imports.insert(guest.first());
+        }
     }
     for module in converter.python {
         if let Some(edit) = aion_format::import_path(&out, ["python", module]) {

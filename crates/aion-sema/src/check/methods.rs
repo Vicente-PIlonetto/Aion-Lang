@@ -220,7 +220,7 @@ impl<'a> Checker<'a> {
         let is_super = matches!(&base.kind, ast::ExprKind::Name(name) if name == SUPER)
             && !self.scope.contains_key(SUPER);
         let has_method = self.methods.values().any(|found| found.contains_key(text));
-        if !is_super && !has_method && self.python.is_none() {
+        if !is_super && !has_method && !self.has_guests() {
             return None;
         }
         let (errors, locals) = (self.diagnostics.len(), self.locals.len());
@@ -240,8 +240,8 @@ impl<'a> Checker<'a> {
             return Some(None);
         };
         value = self.not_null(value);
-        if self.is_python(value.ty) {
-            let called = self.python_method(value, name, args, span);
+        if self.is_guest(value.ty) {
+            let called = self.guest_method(value, name, args, span);
             return Some(called.map(|called| (called.kind, called.ty)));
         }
         let pointee = self.pointed_struct(value.ty);

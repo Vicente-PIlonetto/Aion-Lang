@@ -92,7 +92,8 @@ In this order. Each part ends with programs that prove it and with a page that s
    generated bindings, an embedded runtime or another process. Done: `aion bind`, which
    [reads C headers](decisions/0073-c-headers.md) and writes the declarations, and
    [modules for what only Linux or only Windows has](decisions/0079-modules-of-each-system.md), and
-   [modules of Python](decisions/0080-python.md). Next come JavaScript and TypeScript.
+   [modules of Python](decisions/0080-python.md), and
+   [those of JavaScript and TypeScript](decisions/0081-javascript.md).
 4. **[VytraUI](https://github.com/Vicente-PIlonetto/VytraUI)** as the official way to make programs with windows on
    Windows, Linux and macOS. What it draws with is decided after a review of what it has; Qt is one option.
 5. **Platforms.** First parts of `aionWeb` for servers and browsers, and a design for Android and iOS.

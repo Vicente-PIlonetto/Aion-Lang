@@ -1,4 +1,4 @@
-<!-- english: 698d359a2e8e -->
+<!-- english: 30b0f65e2800 -->
 
 # Bibliotecas
 
@@ -10,6 +10,7 @@ Uma biblioteca é um conjunto de funções que um programa pode importar. A bibl
 | [`std.env`](std-env.md) | Com o que o programa foi iniciado, e variáveis do sistema |
 | [`std.http`](std-http.md) | Fazer pedidos a servidores da web |
 | [`std.io`](std-io.md) | O teclado, arquivos e pastas |
+| [`std.javascript`](std-javascript.md) | Usar módulos do JavaScript e do TypeScript |
 | [`std.math`](std-math.md) | Raízes, ângulos, logaritmos e números inteiros |
 | [`std.net`](std-net.md) | Conexões com outros programas |
 | [`std.os`](std-os.md) | O computador, seu sistema, permissões e links |
@@ -32,7 +33,7 @@ Neste nível, textos precisam de `import std.string`.
 
 <!-- all -->
 
-Mais módulos virão. Bibliotecas escritas por outras pessoas vêm como [pacotes](packages.md), e um programa pode ser dividido em [módulos](modules.md) próprios.
+Mais módulos virão. Bibliotecas escritas por outras pessoas vêm como [pacotes](packages.md), e um programa pode ser dividido em [módulos](modules.md) próprios. As de [outras linguagens](other-languages.md) também funcionam.
 
 ## Use uma biblioteca
 

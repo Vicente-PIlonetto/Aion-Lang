@@ -1,33 +1,32 @@
-//! `import python.name`, and what a program does with a value of Python. Such a value is an
-//! `Object` of `std.python`. What is written with one becomes calls of the functions there, whose
-//! results are values of Python again, until something needs a type of AION.
+//! `import python.name` and `import javascript.name`, and what a program does with the values of
+//! these languages. Such a value is an `Object` of `std.python` or `std.javascript`. What is written
+//! with one becomes calls of the functions there, whose results are such values again, until
+//! something needs a type of AION.
 
 use super::items::Item;
 use super::uses::Meaning;
 use super::{Checker, LocalKind, lists};
-use crate::hir::{self, ExprKind, Type};
+use crate::hir::{self, ExprKind, Guest, Type};
 use aion_ast::{self as ast, BinaryOp, UnaryOp};
 use aion_diagnostics::{Diagnostic, Span};
 
-/// The module with what this file calls.
-pub const PYTHON: &str = "std.python";
-/// The first part of the path of a module of Python.
-pub const PYTHON_MODULES: &str = "python";
 const OBJECT: &str = "Object";
 const TAKES: &str = "it takes numbers, texts, `bool`, lists, maps and tuples of them, and its own \
                      values";
 
-/// What a file imports from Python by a name.
+/// What a file imports from another language by a name.
 #[derive(Clone)]
 pub(super) struct Imported {
+    language: Guest,
     module: String,
     /// Something in the module, instead of all of it.
     item: Option<String>,
-    /// Where the import is `std.python` itself.
+    /// Where the import is `std.python` or `std.javascript` itself.
     target: usize,
 }
 
-/// Functions of Python that programs have under the same name.
+/// Functions of Python that programs have under the same name. For the values of JavaScript its
+/// module has them.
 const SHARED: [&str; 12] = [
     "abs",
     "chr",
@@ -52,36 +51,56 @@ fn text(value: &str, span: Span) -> hir::Expr {
 }
 
 impl<'a> Checker<'a> {
-    /// Looks for the class of the values of Python, once all names are known.
-    pub(super) fn find_python(&mut self) {
-        if let Some(Item::Struct(id)) = self.library_item(PYTHON, OBJECT) {
-            self.python = Some(id);
+    /// Looks for the classes of the values of other languages, once all names are known.
+    pub(super) fn find_guest(&mut self) {
+        for language in Guest::ALL {
+            if let Some(Item::Struct(id)) = self.library_item(language.library(), OBJECT) {
+                self.guests[language as usize] = Some(id);
+            }
         }
     }
 
-    /// Whether a type is that of the values of Python, which `std.python` itself sees as a
-    /// class like any other.
-    pub(super) fn is_python(&self, ty: Type) -> bool {
-        let Some(object) = self.python else {
-            return false;
+    pub(super) fn has_guests(&self) -> bool {
+        self.guests.iter().any(Option::is_some)
+    }
+
+    /// The language that a type has the values of. The module for that language itself sees them
+    /// as a class like any other.
+    pub(super) fn language_of(&self, ty: Type) -> Option<Guest> {
+        let (Type::Class(id) | Type::Optional(id)) = ty else {
+            return None;
         };
-        matches!(ty, Type::Class(id) | Type::Optional(id) if id == object)
-            && self.modules[self.module].name != PYTHON
+        let mut languages = Guest::ALL.into_iter();
+        languages.find(|language| {
+            self.guests[*language as usize] == Some(id)
+                && self.modules[self.module].name != language.library()
+        })
     }
 
-    pub(super) fn is_python_value(&self, value: &Option<hir::Expr>) -> bool {
-        value.as_ref().is_some_and(|value| self.is_python(value.ty))
+    /// The language that a module of the library is for.
+    pub(super) fn guest_of_module(&self, module: usize) -> Option<Guest> {
+        let mut languages = Guest::ALL.into_iter();
+        languages.find(|language| self.modules[module].name == language.library())
     }
 
-    /// Whether an import is of a module of Python.
-    pub(super) fn imports_python(&self, import: &ast::Import, target: usize) -> bool {
-        self.modules[target].name == PYTHON && import.path.segments[0].text == PYTHON_MODULES
+    pub(super) fn is_guest(&self, ty: Type) -> bool {
+        self.language_of(ty).is_some()
     }
 
-    pub(super) fn import_python(&mut self, import: &'a ast::Import, target: usize) {
+    pub(super) fn is_guest_value(&self, value: &Option<hir::Expr>) -> bool {
+        value.as_ref().is_some_and(|value| self.is_guest(value.ty))
+    }
+
+    /// The language that an import takes a module from.
+    pub(super) fn imports_guest(&self, import: &ast::Import, target: usize) -> Option<Guest> {
+        let language = Guest::of_import(&import.path.segments[0].text)?;
+        (self.modules[target].name == language.library()).then_some(language)
+    }
+
+    pub(super) fn import_guest(&mut self, import: &'a ast::Import, target: usize, language: Guest) {
         let segments = &import.path.segments[1..];
         let segments: Vec<_> = segments.iter().map(|part| part.text.as_str()).collect();
-        let module = segments.join(".");
+        let module = segments.join(language.separator());
         let (names, is_module): (&[ast::Name], _) = match &import.kind {
             ast::ImportKind::Module { name } => (std::slice::from_ref(name), true),
             ast::ImportKind::Items(names) => (names, false),
@@ -89,7 +108,7 @@ impl<'a> Checker<'a> {
         for name in names {
             let text = name.text.as_str();
             let is_known = self.module_named(text).is_some()
-                || self.names[self.module].python.contains_key(text);
+                || self.names[self.module].guests.contains_key(text);
             if is_known && is_module {
                 self.already_imported(name, &import.path);
                 continue;
@@ -99,20 +118,21 @@ impl<'a> Checker<'a> {
                 continue;
             }
             let found = Imported {
+                language,
                 module: module.clone(),
                 item: (!is_module).then(|| name.text.clone()),
                 target,
             };
-            self.names[self.module].python.insert(text, found);
+            self.names[self.module].guests.insert(text, found);
         }
     }
 
-    /// What a name imports from Python, unless a variable hides it.
-    pub(super) fn python_named(&mut self, name: &str, span: Span) -> Option<Option<hir::Expr>> {
+    /// What a name imports from another language, unless a variable hides it.
+    pub(super) fn guest_named(&mut self, name: &str, span: Span) -> Option<Option<hir::Expr>> {
         if self.scope.contains_key(name) {
             return None;
         }
-        let found = self.names[self.module].python.get(name)?.clone();
+        let found = self.names[self.module].guests.get(name)?.clone();
         self.means(span, Meaning::Module(found.target));
         let mut args = vec![text(&found.module, span)];
         let function = if let Some(item) = &found.item {
@@ -121,12 +141,18 @@ impl<'a> Checker<'a> {
         } else {
             "load"
         };
-        Some(self.python_call(function, args, span))
+        Some(self.guest_call(found.language, function, args, span))
     }
 
-    /// Calls a function of `std.python`.
-    fn python_call(&mut self, name: &str, args: Vec<hir::Expr>, span: Span) -> Option<hir::Expr> {
-        let Some(Item::Function(id)) = self.library_item(PYTHON, name) else {
+    /// Calls a function of the module for a language.
+    fn guest_call(
+        &mut self,
+        language: Guest,
+        name: &str,
+        args: Vec<hir::Expr>,
+        span: Span,
+    ) -> Option<hir::Expr> {
+        let Some(Item::Function(id)) = self.library_item(language.library(), name) else {
             self.error(span, format!("`{name}` is not loaded"));
             return None;
         };
@@ -138,18 +164,19 @@ impl<'a> Checker<'a> {
         })
     }
 
-    /// Asks Python to do something with values.
-    pub(super) fn ask_python(
+    /// Asks a language to do something with values.
+    pub(super) fn ask_guest(
         &mut self,
+        language: Guest,
         action: &str,
         values: Vec<hir::Expr>,
         span: Span,
     ) -> Option<hir::Expr> {
-        let args = self.python_arguments(action, values, span);
-        self.python_call("give", args, span)
+        let args = self.guest_arguments(action, values, span);
+        self.guest_call(language, "give", args, span)
     }
 
-    fn python_arguments(
+    fn guest_arguments(
         &mut self,
         action: &str,
         values: Vec<hir::Expr>,
@@ -169,49 +196,58 @@ impl<'a> Checker<'a> {
     }
 
     /// The same for what is done for its effect.
-    fn tell_python(
+    fn tell_guest(
         &mut self,
+        language: Guest,
         action: &str,
         values: Vec<hir::Expr>,
         span: Span,
     ) -> Option<hir::Stmt> {
-        let args = self.python_arguments(action, values, span);
-        Some(hir::Stmt::Expr(self.python_call("tell", args, span)?))
+        let args = self.guest_arguments(action, values, span);
+        Some(hir::Stmt::Expr(
+            self.guest_call(language, "tell", args, span)?,
+        ))
     }
 
-    /// Whether Python can have values of a type.
-    fn has_python(&self, ty: Type, is_given: bool) -> bool {
+    /// Whether a language can have values of a type.
+    fn has_guest(&self, language: Guest, ty: Type, is_given: bool) -> bool {
+        let object = self.guests[language as usize];
+        let has = |ty| self.has_guest(language, ty, is_given);
         match ty {
-            Type::Int(_) | Type::Float(_) | Type::Decimal => true,
+            Type::Int(_) | Type::Float(_) => true,
+            Type::Decimal => language == Guest::Python,
             Type::Bool | Type::Char | Type::String => true,
             Type::Any => is_given,
-            Type::List(id) => self.has_python(self.lists[id.0], is_given),
+            Type::List(id) => has(self.lists[id.0]),
             Type::Map(id) => {
                 let (key, value) = self.maps[id.0];
-                self.has_python(key, is_given) && self.has_python(value, is_given)
+                has(key) && has(value)
             }
             Type::Struct(id) if self.structs[id.0].is_tuple() => {
                 let mut types = self.structs[id.0].arguments.iter();
-                types.all(|ty| self.has_python(*ty, is_given))
+                types.all(|ty| has(*ty))
             }
-            Type::Class(id) => self.python == Some(id),
-            Type::Optional(id) => is_given && self.python == Some(id),
+            Type::Class(id) => object == Some(id),
+            Type::Optional(id) => is_given && object == Some(id),
             _ => false,
         }
     }
 
-    /// Makes the lists of the parts of all types that go to Python, as the runtime learns from
+    /// Makes the lists of the parts of all types that go to other languages, as the runtime learns from
     /// them how to take a value apart.
-    pub(super) fn describe_for_python(&mut self) {
-        let Some(object) = self.python else {
-            return;
-        };
-        self.list_of(Type::Struct(object));
+    pub(super) fn describe_for_guest(&mut self) {
+        let known: Vec<_> = Guest::ALL
+            .into_iter()
+            .filter_map(|language| Some((language, self.guests[language as usize]?)))
+            .collect();
+        for (_, object) in &known {
+            self.list_of(Type::Struct(*object));
+        }
         let mut next = 0;
         while next < self.lists.len() {
             let ty = self.lists[next];
             next += 1;
-            if !self.has_python(ty, true) {
+            if !known.iter().any(|(it, _)| self.has_guest(*it, ty, true)) {
                 continue;
             }
             match ty {
@@ -230,20 +266,23 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// Checks what a program gives to Python. The values of a list or map that is written there
+    /// Checks what a program gives to another language. The values of a list or map that is written there
     /// can have different types.
-    pub(super) fn python_value(&mut self, expr: &ast::Expr) -> Option<hir::Expr> {
+    pub(super) fn guest_value(&mut self, language: Guest, expr: &ast::Expr) -> Option<hir::Expr> {
         let span = expr.span;
         let (kind, ty) = match &expr.kind {
-            ast::ExprKind::Null => (ExprKind::Null, Type::Optional(self.python?)),
+            ast::ExprKind::Null => (
+                ExprKind::Null,
+                Type::Optional(self.guests[language as usize]?),
+            ),
             ast::ExprKind::List(values) => {
-                let (values, ty) = self.python_values(values)?;
+                let (values, ty) = self.guest_values(language, values)?;
                 (ExprKind::List(values), self.list_of(ty))
             }
             ast::ExprKind::Tuple(values) => {
                 let values: Vec<_> = values
                     .iter()
-                    .map(|value| self.python_value(value))
+                    .map(|value| self.guest_value(language, value))
                     .collect();
                 let values = values.into_iter().collect::<Option<Vec<_>>>()?;
                 let ty = self.tuple_of(values.iter().map(|value| value.ty).collect());
@@ -255,10 +294,10 @@ impl<'a> Checker<'a> {
                     matches!(key.kind, ast::ExprKind::Str(_) | ast::ExprKind::Template(_))
                 });
                 if !has_same_keys {
-                    return self.python_dict(keys, values, span);
+                    return self.guest_dict(language, keys, values, span);
                 }
                 let keys: Vec<_> = keys.iter().map(|key| self.expr(key, None)).collect();
-                let (values, value) = self.python_values(values)?;
+                let (values, value) = self.guest_values(language, values)?;
                 let keys = keys.into_iter().collect::<Option<Vec<_>>>()?;
                 let ty = self.map_of(Type::String, value);
                 (ExprKind::Map(keys.into_iter().zip(values).collect()), ty)
@@ -266,16 +305,20 @@ impl<'a> Checker<'a> {
             _ => {
                 let value = self.expr(expr, None);
                 let value = self.storable(value)?;
-                return self.given_to_python(value);
+                return self.given_to_guest(language, value);
             }
         };
         Some(hir::Expr { kind, ty, span })
     }
 
-    fn python_values(&mut self, values: &[ast::Expr]) -> Option<(Vec<hir::Expr>, Type)> {
+    fn guest_values(
+        &mut self,
+        language: Guest,
+        values: &[ast::Expr],
+    ) -> Option<(Vec<hir::Expr>, Type)> {
         let values: Vec<_> = values
             .iter()
-            .map(|value| self.python_value(value))
+            .map(|value| self.guest_value(language, value))
             .collect();
         let mut values = values.into_iter().collect::<Option<Vec<_>>>()?;
         let Some(ty) = values.first().map(|value| value.ty) else {
@@ -292,9 +335,10 @@ impl<'a> Checker<'a> {
         Some((values, Type::Any))
     }
 
-    /// A map whose keys can be of any type, which only Python has.
-    fn python_dict(
+    /// A map whose keys can be of any type, which only other languages have.
+    fn guest_dict(
         &mut self,
+        language: Guest,
         keys: &[ast::Expr],
         values: &[ast::Expr],
         span: Span,
@@ -307,36 +351,37 @@ impl<'a> Checker<'a> {
             kind: ast::ExprKind::List(keys.iter().zip(values).map(pair).collect()),
             span,
         };
-        let pairs = self.python_value(&pairs)?;
-        self.ask_python("builtin", vec![text("dict", span), pairs], span)
+        let pairs = self.guest_value(language, &pairs)?;
+        self.ask_guest(language, "builtin", vec![text("dict", span), pairs], span)
     }
 
-    fn given_to_python(&mut self, value: hir::Expr) -> Option<hir::Expr> {
+    fn given_to_guest(&mut self, language: Guest, value: hir::Expr) -> Option<hir::Expr> {
         let value = self.through(value)?;
-        if self.has_python(value.ty, true) {
+        if self.has_guest(language, value.ty, true) {
             return Some(value);
         }
         let shown = self.show(value.ty);
-        let message = format!("Python cannot take a value of type `{shown}`");
+        let message = format!("{} cannot take a value of type `{shown}`", language.name());
         self.diagnostics
             .push(Diagnostic::error(value.span, message).with_help(TAKES));
         None
     }
 
-    /// Makes a value one of Python.
-    pub(super) fn made_python(&mut self, value: hir::Expr) -> Option<hir::Expr> {
+    /// Makes a value one of another language.
+    pub(super) fn made_guest(&mut self, language: Guest, value: hir::Expr) -> Option<hir::Expr> {
         let span = value.span;
-        let value = self.given_to_python(value)?;
-        self.ask_python("value", vec![value], span)
+        let value = self.given_to_guest(language, value)?;
+        self.ask_guest(language, "value", vec![value], span)
     }
 
-    /// Reads a value of Python as one of a type of AION. It fails while the program runs if it
+    /// Reads a value of another language as one of a type of AION. It fails while the program runs if it
     /// is something else.
-    pub(super) fn out_of_python(&mut self, value: hir::Expr, wanted: Type) -> Option<hir::Expr> {
+    pub(super) fn out_of_guest(&mut self, value: hir::Expr, wanted: Type) -> Option<hir::Expr> {
         let span = value.span;
-        if !self.has_python(wanted, false) {
+        let language = self.language_of(value.ty)?;
+        if !self.has_guest(language, wanted, false) {
             let shown = self.show(wanted);
-            let message = format!("a value of Python cannot become `{shown}`");
+            let message = format!("a value of {} cannot become `{shown}`", language.name());
             self.diagnostics
                 .push(Diagnostic::error(span, message).with_help(
                     "it can become a number, a text, a `bool`, or a list, map or tuple of them",
@@ -352,7 +397,7 @@ impl<'a> Checker<'a> {
             ty: Type::INT,
             span,
         };
-        let read = self.python_call("convert", vec![value, element], span)?;
+        let read = self.guest_call(language, "convert", vec![value, element], span)?;
         let from = read.ty;
         let (keep, read) = self.keep(read);
         let ExprKind::Local(local) = read.kind else {
@@ -366,42 +411,44 @@ impl<'a> Checker<'a> {
         })
     }
 
-    /// What Python makes of a value and then gives as one of a type of AION.
-    fn ask_python_for(
+    /// What a language makes of its value and then gives as one of a type of AION.
+    fn ask_guest_for(
         &mut self,
         action: &str,
         values: Vec<hir::Expr>,
         ty: Type,
         span: Span,
     ) -> Option<hir::Expr> {
-        let value = self.ask_python(action, values, span)?;
-        self.out_of_python(value, ty)
+        let language = self.language_of(values.first()?.ty)?;
+        let value = self.ask_guest(language, action, values, span)?;
+        self.out_of_guest(value, ty)
     }
 
-    pub(super) fn python_truth(&mut self, value: hir::Expr) -> Option<hir::Expr> {
+    pub(super) fn guest_truth(&mut self, value: hir::Expr) -> Option<hir::Expr> {
         let span = value.span;
         let value = self.not_null(value);
-        let truth = self.python_call("truth", vec![value], span)?;
-        self.out_of_python(truth, Type::Bool)
+        let language = self.language_of(value.ty)?;
+        let truth = self.guest_call(language, "truth", vec![value], span)?;
+        self.out_of_guest(truth, Type::Bool)
     }
 
-    pub(super) fn python_text(&mut self, value: hir::Expr) -> Option<hir::Expr> {
+    pub(super) fn guest_text(&mut self, value: hir::Expr) -> Option<hir::Expr> {
         let span = value.span;
-        self.ask_python_for("text", vec![value], Type::String, span)
+        self.ask_guest_for("text", vec![value], Type::String, span)
     }
 
-    pub(super) fn python_length(&mut self, value: hir::Expr) -> Option<hir::Expr> {
+    pub(super) fn guest_length(&mut self, value: hir::Expr) -> Option<hir::Expr> {
         let span = value.span;
-        self.ask_python_for("length", vec![value], Type::INT, span)
+        self.ask_guest_for("length", vec![value], Type::INT, span)
     }
 
-    /// Checks `int(value)` and the like, which convert as they do in Python.
-    pub(super) fn python_conversion(&mut self, value: hir::Expr, ty: Type) -> Option<hir::Expr> {
+    /// Checks `int(value)` and the like, which convert as they do in the other language.
+    pub(super) fn guest_conversion(&mut self, value: hir::Expr, ty: Type) -> Option<hir::Expr> {
         let span = value.span;
         let (name, letter) = match ty {
             Type::Int(_) => ("int", b'I'),
             Type::Float(_) => ("float", b'D'),
-            _ => return self.out_of_python(value, ty),
+            _ => return self.out_of_guest(value, ty),
         };
         let letter = hir::Expr {
             kind: ExprKind::Int(letter.into()),
@@ -409,17 +456,34 @@ impl<'a> Checker<'a> {
             span,
         };
         let value = self.not_null(value);
-        let number = self.python_call("number", vec![value, text(name, span), letter], span)?;
-        self.out_of_python(number, ty)
+        let language = self.language_of(value.ty)?;
+        let number = self.guest_call(
+            language,
+            "number",
+            vec![value, text(name, span), letter],
+            span,
+        )?;
+        self.out_of_guest(number, ty)
     }
 
-    pub(super) fn python_field(&mut self, value: hir::Expr, name: &ast::Name) -> Option<hir::Expr> {
+    pub(super) fn guest_field(&mut self, value: hir::Expr, name: &ast::Name) -> Option<hir::Expr> {
         let span = value.span.to(name.span);
-        self.ask_python("get", vec![value, text(&name.text, name.span)], span)
+        let language = self.language_of(value.ty)?;
+        self.ask_guest(
+            language,
+            "get",
+            vec![value, text(&name.text, name.span)],
+            span,
+        )
     }
 
     /// The positional arguments of a call and the ones with names, after the list of these names.
-    fn python_call_values(&mut self, args: &[ast::Arg], span: Span) -> Option<Vec<hir::Expr>> {
+    fn guest_call_values(
+        &mut self,
+        language: Guest,
+        args: &[ast::Arg],
+        span: Span,
+    ) -> Option<Vec<hir::Expr>> {
         let mut names = Vec::new();
         let mut values = Vec::new();
         let mut is_wrong = false;
@@ -431,7 +495,7 @@ impl<'a> Checker<'a> {
                 let message = "a value without a name cannot follow one with a name";
                 self.error(arg.value.span, message);
             }
-            let value = self.python_value(&arg.value);
+            let value = self.guest_value(language, &arg.value);
             is_wrong |= value.is_none();
             values.extend(value);
         }
@@ -448,41 +512,43 @@ impl<'a> Checker<'a> {
     }
 
     /// Checks `value(args)`.
-    pub(super) fn call_python(
+    pub(super) fn call_guest(
         &mut self,
         value: hir::Expr,
         args: &[ast::Arg],
         span: Span,
     ) -> Option<hir::Expr> {
-        let mut values = self.python_call_values(args, span)?;
+        let language = self.language_of(value.ty)?;
+        let mut values = self.guest_call_values(language, args, span)?;
         values.insert(0, value);
-        self.ask_python("call", values, span)
+        self.ask_guest(language, "call", values, span)
     }
 
     /// Checks `value.name(args)`.
-    pub(super) fn python_method(
+    pub(super) fn guest_method(
         &mut self,
         value: hir::Expr,
         name: &ast::Name,
         args: &[ast::Arg],
         span: Span,
     ) -> Option<hir::Expr> {
+        let language = self.language_of(value.ty)?;
         // The parser writes `x in value` as this method, at the place of the `in`.
         let is_written = name.span.end - name.span.start == name.text.len();
         let is_in = name.text == "__contains__" || name.text == "contains" && !is_written;
         if let (true, [item]) = (is_in, args) {
-            let item = self.python_value(&item.value)?;
-            return self.ask_python_for("has", vec![value, item], Type::Bool, span);
+            let item = self.guest_value(language, &item.value)?;
+            return self.ask_guest_for("has", vec![value, item], Type::Bool, span);
         }
-        let mut values = self.python_call_values(args, span)?;
+        let mut values = self.guest_call_values(language, args, span)?;
         values.splice(0..0, [value, text(&name.text, name.span)]);
-        self.ask_python("method", values, span)
+        self.ask_guest(language, "method", values, span)
     }
 
     /// The index in `value[index]`. Several can stand there, as in `matrix[0, 1]`.
-    fn python_index(&mut self, index: &ast::Expr) -> Option<hir::Expr> {
+    fn guest_index(&mut self, language: Guest, index: &ast::Expr) -> Option<hir::Expr> {
         let ast::ExprKind::Types(types) = &index.kind else {
-            return self.python_value(index);
+            return self.guest_value(language, index);
         };
         // Without knowing what comes before, the parser took the names for types.
         let names = types.iter().map(|ty| {
@@ -510,77 +576,85 @@ impl<'a> Checker<'a> {
             self.error(index.span, "expected a value, found types");
             return None;
         };
-        self.python_value(&ast::Expr {
-            kind: ast::ExprKind::Tuple(names),
-            span: index.span,
-        })
+        self.guest_value(
+            language,
+            &ast::Expr {
+                kind: ast::ExprKind::Tuple(names),
+                span: index.span,
+            },
+        )
     }
 
-    pub(super) fn python_element(
+    pub(super) fn guest_element(
         &mut self,
         value: hir::Expr,
         index: &ast::Expr,
     ) -> Option<hir::Expr> {
         let span = value.span.to(index.span);
-        let index = self.python_index(index)?;
-        self.ask_python("item", vec![value, index], span)
+        let language = self.language_of(value.ty)?;
+        let index = self.guest_index(language, index)?;
+        self.ask_guest(language, "item", vec![value, index], span)
     }
 
-    pub(super) fn python_part(
+    pub(super) fn guest_part(
         &mut self,
         value: hir::Expr,
         ends: [Option<&ast::Expr>; 3],
         span: Span,
     ) -> Option<hir::Expr> {
+        let language = self.language_of(value.ty)?;
         let nothing = ast::Expr {
             kind: ast::ExprKind::Null,
             span,
         };
-        let ends = ends.map(|end| self.python_value(end.unwrap_or(&nothing)));
+        let ends = ends.map(|end| self.guest_value(language, end.unwrap_or(&nothing)));
         let mut values = vec![value];
         for end in ends {
             values.push(end?);
         }
-        self.ask_python("part", values, span)
+        self.ask_guest(language, "part", values, span)
     }
 
-    pub(super) fn python_unary(
+    pub(super) fn guest_unary(
         &mut self,
         op: UnaryOp,
         value: hir::Expr,
         span: Span,
     ) -> Option<hir::Expr> {
+        let language = self.language_of(value.ty)?;
         let action = if op == UnaryOp::Neg {
             "neg"
         } else {
             op.symbol()
         };
-        self.ask_python(action, vec![value], span)
+        self.ask_guest(language, action, vec![value], span)
     }
 
-    /// Whether Python has to do an operation.
-    pub(super) fn is_for_python(&self, op: BinaryOp, lhs: &hir::Expr, rhs: &hir::Expr) -> bool {
+    /// Whether another language has to do an operation.
+    pub(super) fn is_for_guest(&self, op: BinaryOp, lhs: &hir::Expr, rhs: &hir::Expr) -> bool {
         let is_null = |side: &hir::Expr| matches!(side.kind, ExprKind::Null);
         let can_be_null = |side: &hir::Expr| matches!(side.ty, Type::Optional(_));
         let compares_null = matches!(op, BinaryOp::Eq | BinaryOp::Ne)
             && (is_null(lhs) && can_be_null(rhs) || is_null(rhs) && can_be_null(lhs));
-        (self.is_python(lhs.ty) || self.is_python(rhs.ty)) && !compares_null
+        (self.is_guest(lhs.ty) || self.is_guest(rhs.ty)) && !compares_null
     }
 
-    pub(super) fn python_operation(
+    pub(super) fn guest_operation(
         &mut self,
         action: &str,
         lhs: hir::Expr,
         rhs: hir::Expr,
         span: Span,
     ) -> Option<hir::Expr> {
-        let (lhs, rhs) = (self.given_to_python(lhs), self.given_to_python(rhs));
-        self.ask_python(action, vec![lhs?, rhs?], span)
+        let language = self.language_of(lhs.ty).or(self.language_of(rhs.ty))?;
+        let lhs = self.given_to_guest(language, lhs);
+        let rhs = self.given_to_guest(language, rhs);
+        self.ask_guest(language, action, vec![lhs?, rhs?], span)
     }
 
-    /// Whether an expression has a value of Python, without a trace of having looked.
-    fn gives_python(&mut self, expr: &ast::Expr) -> bool {
-        if self.python.is_none()
+    /// The language that an expression has a value of, without a trace of having looked.
+    fn gives_guest(&mut self, expr: &ast::Expr) -> Option<Guest> {
+        if !self.has_guests()
             || matches!(
                 expr.kind,
                 ast::ExprKind::Function(_)
@@ -589,56 +663,62 @@ impl<'a> Checker<'a> {
                     | ast::ExprKind::Comprehension { .. }
             )
         {
-            return false;
+            return None;
         }
         let (errors, locals) = (self.diagnostics.len(), self.locals.len());
         let value = self.expr(expr, None);
         self.diagnostics.truncate(errors);
         self.locals.truncate(locals);
-        self.is_python_value(&value)
+        self.language_of(value?.ty)
     }
 
-    /// Checks `max(value)` and the like, which are the functions of Python for its values.
-    pub(super) fn python_builtin(
+    /// Checks `max(value)` and the like, which another language does for its values.
+    pub(super) fn guest_builtin(
         &mut self,
         name: &str,
         args: &[ast::Arg],
         span: Span,
     ) -> Option<Option<(ExprKind, Type)>> {
-        if self.python.is_none()
+        if !self.has_guests()
             || !SHARED.contains(&name)
             || args.iter().any(|arg| arg.name.is_some())
-            || !args.iter().any(|arg| self.gives_python(&arg.value))
         {
             return None;
         }
+        let mut args_given = args.iter();
+        let language = args_given.find_map(|arg| self.gives_guest(&arg.value))?;
         let mut values = vec![Some(text(name, span))];
-        values.extend(args.iter().map(|arg| self.python_value(&arg.value)));
+        values.extend(
+            args.iter()
+                .map(|arg| self.guest_value(language, &arg.value)),
+        );
         let values = values.into_iter().collect::<Option<Vec<_>>>();
-        let called = values.and_then(|values| self.ask_python("builtin", values, span));
+        let called = values.and_then(|values| self.ask_guest(language, "builtin", values, span));
         Some(called.map(|called| (called.kind, called.ty)))
     }
 
-    /// Whether `append` is one of a value of Python.
-    pub(super) fn appends_in_python(&mut self, expr: &ast::Expr) -> bool {
+    /// Whether `append` is one of a value of another language.
+    pub(super) fn appends_in_guest(&mut self, expr: &ast::Expr) -> bool {
         match &expr.kind {
             ast::ExprKind::Call { path, .. } => {
-                !path.is_empty() && self.gives_python(&lists::expression(path))
+                !path.is_empty() && self.gives_guest(&lists::expression(path)).is_some()
             }
-            ast::ExprKind::Method { base, .. } => self.gives_python(base),
+            ast::ExprKind::Method { base, .. } => self.gives_guest(base).is_some(),
             _ => false,
         }
     }
 
     /// Checks `value.name = x` and `value[index] += x`. The outer `None` means that the place is
-    /// not in a value of Python.
-    pub(super) fn assign_in_python(
+    /// not in a value of another language.
+    pub(super) fn assign_in_guest(
         &mut self,
         target: &ast::Place,
         op: Option<BinaryOp>,
         value: &ast::Expr,
     ) -> Option<Option<hir::Stmt>> {
-        self.python?;
+        if !self.has_guests() {
+            return None;
+        }
         let (last, before) = target.steps.split_last()?;
         let mut base = ast::Expr {
             kind: ast::ExprKind::Name(target.variable.text.clone()),
@@ -672,13 +752,11 @@ impl<'a> Checker<'a> {
             };
             base = ast::Expr { kind, span };
         }
-        if !self.gives_python(&base) {
-            return None;
-        }
-        Some(self.set_in_python(&base, last, op, value))
+        self.gives_guest(&base)?;
+        Some(self.set_in_guest(&base, last, op, value))
     }
 
-    fn set_in_python(
+    fn set_in_guest(
         &mut self,
         base: &ast::Expr,
         last: &ast::Step,
@@ -688,50 +766,55 @@ impl<'a> Checker<'a> {
         let span = base.span.to(value.span);
         let base = self.expr(base, None)?;
         let base = self.not_null(base);
+        let language = self.language_of(base.ty)?;
         let (get, set, place) = match last {
             ast::Step::Field(name) => ("get", "set", Some(text(&name.text, name.span))),
-            ast::Step::Index(index) => ("item", "set_item", self.python_index(index)),
+            ast::Step::Index(index) => ("item", "set_item", self.guest_index(language, index)),
             ast::Step::Deref(span) => {
-                self.error(*span, "a value of Python is not a pointer");
+                let message = format!("a value of {} is not a pointer", language.name());
+                self.error(*span, message);
                 return None;
             }
         };
-        let value = self.python_value(value);
+        let value = self.guest_value(language, value);
         let (place, value) = (place?, value?);
         let Some(op) = op else {
-            return self.tell_python(set, vec![base, place, value], span);
+            return self.tell_guest(language, set, vec![base, place, value], span);
         };
         // The base and the index are read once.
         let (keep_base, base) = self.keep(base);
         let (keep_place, place) = self.keep(place);
-        let old = self.ask_python(get, vec![base.clone(), place.clone()], span)?;
+        let old = self.ask_guest(language, get, vec![base.clone(), place.clone()], span)?;
         let action = format!("{}=", op.symbol());
-        let new = self.ask_python(&action, vec![old, value], span)?;
-        let store = self.tell_python(set, vec![base, place, new], span)?;
+        let new = self.ask_guest(language, &action, vec![old, value], span)?;
+        let store = self.tell_guest(language, set, vec![base, place, new], span)?;
         Some(hir::Stmt::Block(vec![keep_base, keep_place, store]))
     }
 
-    /// What a `for` goes through for a value of Python.
-    pub(super) fn python_rounds(&mut self, value: hir::Expr) -> Option<hir::Expr> {
+    /// What a `for` goes through for a value of another language.
+    pub(super) fn guest_rounds(&mut self, value: hir::Expr) -> Option<hir::Expr> {
         let span = value.span;
         let value = self.not_null(value);
-        self.python_call("each", vec![value], span)
+        let language = self.language_of(value.ty)?;
+        self.guest_call(language, "each", vec![value], span)
     }
 
     /// Takes a value apart into so many others, as a tuple.
-    pub(super) fn python_tuple(&mut self, value: hir::Expr, count: usize) -> Option<hir::Expr> {
+    pub(super) fn guest_tuple(&mut self, value: hir::Expr, count: usize) -> Option<hir::Expr> {
         let span = value.span;
         let number = |index: usize| hir::Expr {
             kind: ExprKind::Int(index as i128),
             ty: Type::INT,
             span,
         };
-        let parts = self.ask_python("unpack", vec![value, number(count)], span)?;
+        let language = self.language_of(value.ty)?;
+        let parts = self.ask_guest(language, "unpack", vec![value, number(count)], span)?;
         let object = parts.ty;
         let (keep, parts) = self.keep(parts);
         let mut values = Vec::new();
         for index in 0..count {
-            let value = self.ask_python("item", vec![parts.clone(), number(index)], span)?;
+            let value =
+                self.ask_guest(language, "item", vec![parts.clone(), number(index)], span)?;
             values.push((index, value));
         }
         let ty = self.tuple_of(vec![object; count]);
@@ -747,19 +830,19 @@ impl<'a> Checker<'a> {
         })
     }
 
-    /// Checks `for a, b in pairs` for something that Python goes through.
-    pub(super) fn for_python_pairs(
+    /// Checks `for a, b in pairs` for something that another language goes through.
+    pub(super) fn for_guest_pairs(
         &mut self,
         (first, second): (&'a ast::Name, &'a ast::Name),
         pairs: hir::Expr,
         body: &mut dyn FnMut(&mut Self) -> Vec<hir::Stmt>,
     ) -> Option<hir::Stmt> {
-        let rounds = self.python_rounds(pairs)?;
+        let object = pairs.ty;
+        let rounds = self.guest_rounds(pairs)?;
         let name = super::choices::kept(&ast::Name {
             text: " pair".to_string(),
             span: rounds.span,
         });
-        let object = Type::Class(self.python?);
         let mut is_right = true;
         let statement = self.for_object(name, rounds, &mut |checker| {
             let pair = checker.scope.get(name.text.as_str());
@@ -770,7 +853,7 @@ impl<'a> Checker<'a> {
                     ty,
                     span: name.span,
                 };
-                checker.python_tuple(value, 2)
+                checker.guest_tuple(value, 2)
             });
             let mut statements = Vec::new();
             let names = [first, second];
@@ -806,8 +889,8 @@ impl<'a> Checker<'a> {
         statement.filter(|_| is_right)
     }
 
-    /// Checks `name(args)` for a name that has a value of Python.
-    pub(super) fn call_python_name(
+    /// Checks `name(args)` for a name that has a value of another language.
+    pub(super) fn call_guest_name(
         &mut self,
         callee: &ast::Name,
         args: &[ast::Arg],
@@ -816,7 +899,7 @@ impl<'a> Checker<'a> {
         let name = callee.text.as_str();
         let value = if let Some(binding) = self.scope.get(name).copied() {
             if !binding.local.is_some_and(|(_, ty)| {
-                self.is_python(ty) || self.is_python(self.innermost_pointee(ty))
+                self.is_guest(ty) || self.is_guest(self.innermost_pointee(ty))
             }) {
                 return None;
             }
@@ -828,40 +911,45 @@ impl<'a> Checker<'a> {
                 None,
             )
         } else {
-            self.python_named(name, callee.span)?
+            self.guest_named(name, callee.span)?
         };
         let Some(value) = value else {
             self.unused_arguments(args);
             return Some(None);
         };
         let value = self.not_null(value);
-        Some(self.call_python(value, args, span))
+        Some(self.call_guest(value, args, span))
     }
 
-    /// Checks `value[start:end:step]`. The outer `None` means that it is not one of Python.
-    pub(super) fn python_step(
+    /// Checks `value[start:end:step]`. The outer `None` means that it is not one of another
+    /// language.
+    pub(super) fn guest_step(
         &mut self,
         base: &ast::Expr,
         [start, end]: [&Option<Box<ast::Expr>>; 2],
         step: &ast::Expr,
         span: Span,
     ) -> Option<Option<hir::Expr>> {
-        if !self.gives_python(base) {
-            return None;
-        }
+        self.gives_guest(base)?;
         let base = self.expr(base, None)?;
-        Some(self.python_part(base, [start.as_deref(), end.as_deref(), Some(step)], span))
+        Some(self.guest_part(base, [start.as_deref(), end.as_deref(), Some(step)], span))
     }
 
     /// What gives the pairs for a `for` with two names.
-    pub(super) fn python_pairs(
+    pub(super) fn guest_pairs(
         &mut self,
         action: &str,
         mut values: Vec<hir::Expr>,
         span: Span,
     ) -> Option<hir::Expr> {
+        let language = values.iter().find_map(|value| self.language_of(value.ty))?;
+        if language == Guest::JavaScript && matches!(action, "iterate" | "items") {
+            // Its objects have neither a method for it nor go through themselves.
+            let action = if action == "items" { action } else { "pairs" };
+            return self.ask_guest(language, action, values, span);
+        }
         if action == "iterate" {
-            return self.ask_python(action, values, span);
+            return self.ask_guest(language, action, values, span);
         }
         if action == "items" {
             let names = hir::Expr {
@@ -870,12 +958,22 @@ impl<'a> Checker<'a> {
                 span,
             };
             values.extend([text(action, span), names]);
-            return self.ask_python("method", values, span);
+            return self.ask_guest(language, "method", values, span);
         }
         let mut given = vec![text(action, span)];
         for value in values {
-            given.push(self.given_to_python(value)?);
+            given.push(self.given_to_guest(language, value)?);
         }
-        self.ask_python("builtin", given, span)
+        self.ask_guest(language, "builtin", given, span)
+    }
+
+    /// Checks `await value`, which waits for a promise of JavaScript. The outer `None` means that
+    /// the value is something else.
+    pub(super) fn await_promise(&mut self, value: &hir::Expr) -> Option<Option<hir::Expr>> {
+        let language = self.language_of(value.ty)?;
+        let value = self.not_null(value.clone());
+        let span = value.span;
+        (language == Guest::JavaScript)
+            .then(|| self.ask_guest(language, "await", vec![value], span))
     }
 }

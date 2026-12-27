@@ -3,6 +3,7 @@
 
 use super::items::Item;
 use super::{BUILTINS, Branches, Checker, LocalKind, MARKER};
+use std::cmp::Reverse;
 use std::collections::HashSet;
 
 use crate::hir::{Expr, ExprKind, Function, FunctionId, ListId, LocalId, Step, Stmt, SyncOp, Type};
@@ -319,8 +320,26 @@ impl<'a> Checker<'a> {
                 .iter()
                 .map(|(span, message, is_partial)| (*span, message.to_string(), *is_partial))
                 .collect();
-            for (callee, span, is_partial) in &failures.calls {
-                if functions[*callee].throws {
+            let mut calls: Vec<_> = failures.calls.iter().collect();
+            calls.sort_by_key(|(_, span, _)| (span.start, Reverse(span.end)));
+            let mut guest_span: Option<Span> = None;
+            for (callee, span, is_partial) in calls {
+                let guest = self.guest_of_module(functions[*callee].module);
+                if let (Some(guest), true) = (guest, functions[*callee].module != function.module) {
+                    // One expression can ask it for several things.
+                    let is_known = guest_span
+                        .is_some_and(|known| known.start <= span.start && span.end <= known.end);
+                    if functions[*callee].throws && !is_known {
+                        guest_span = Some(*span);
+                        let name = guest.name();
+                        let message = if *is_partial {
+                            format!("{name} can fail with other errors than those handled here")
+                        } else {
+                            format!("{name} can fail here, but nothing handles its error")
+                        };
+                        errors.push((*span, message, *is_partial));
+                    }
+                } else if functions[*callee].throws {
                     let name = &functions[*callee].name;
                     let is_unnamed = self.closures.is_made_for(FunctionId(*callee));
                     let message = if *is_partial && is_unnamed {

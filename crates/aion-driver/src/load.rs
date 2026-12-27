@@ -10,11 +10,12 @@ use aion_ast::Level;
 use aion_diagnostics::{Diagnostic, SourceFile};
 use aion_lexer::{Language, TokenKind};
 use aion_sema::Module;
+use aion_sema::hir::Guest;
 
 use crate::{Error, Imports, Package, Problem};
 
 /// The modules of the standard library, which are part of the compiler.
-pub const LIBRARY: [(&str, &str); 17] = [
+pub const LIBRARY: [(&str, &str); 18] = [
     (
         "std.builtins",
         include_str!("../../../library/std/builtins.aion"),
@@ -23,6 +24,10 @@ pub const LIBRARY: [(&str, &str); 17] = [
     ("std.env", include_str!("../../../library/std/env.aion")),
     ("std.http", include_str!("../../../library/std/http.aion")),
     ("std.io", include_str!("../../../library/std/io.aion")),
+    (
+        "std.javascript",
+        include_str!("../../../library/std/javascript.aion"),
+    ),
     ("std.math", include_str!("../../../library/std/math.aion")),
     (
         "std.memory",
@@ -348,17 +353,21 @@ impl Loader<'_> {
         }
         let owner = self.owners[from];
         let first = &path.segments[0].text;
-        if first == aion_sema::PYTHON_MODULES
-            && !self.packages[owner].dependencies.contains_key(first)
-        {
+        let is_package = self.packages[owner].dependencies.contains_key(first);
+        if let (Some(language), false) = (Guest::of_import(first), is_package) {
             let own = self.packages[owner].root.join(file_of(path));
             if self.open.get(&own).is_none() && !own.is_file() {
                 if path.segments.len() == 1 {
-                    let message = "`import python` needs the name of a module of Python";
+                    let name = language.name();
+                    let message = format!("`import {first}` needs the name of a module of {name}");
+                    let example = match language {
+                        Guest::Python => "python.math",
+                        Guest::JavaScript => "javascript.path",
+                    };
                     return Err(Diagnostic::error(path.span, message)
-                        .with_help("write it after a dot, as in `import python.math`"));
+                        .with_help(format!("write it after a dot, as in `import {example}`")));
                 }
-                return Ok(self.add_library(aion_sema::PYTHON));
+                return Ok(self.add_library(language.library()));
             }
         }
         let Some(package) = self.packages[owner]

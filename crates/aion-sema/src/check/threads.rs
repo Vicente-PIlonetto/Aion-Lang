@@ -148,6 +148,10 @@ impl<'a> Checker<'a> {
     ) -> Option<(ExprKind, Type)> {
         let wanted = wanted.map(|ty| self.sync_of(SyncKind::Task, ty));
         let task = self.expr(operand, wanted)?;
+        if let Some(result) = self.await_promise(&task) {
+            let result = result?;
+            return Some((result.kind, result.ty));
+        }
         let Some(result) = self.value_in(task.ty, SyncKind::Task) else {
             let ty = self.show(task.ty);
             self.diagnostics.push(

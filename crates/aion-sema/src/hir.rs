@@ -279,6 +279,62 @@ pub struct Shape {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct FunctionId(pub usize);
 
+/// A language that runs in a process of its own, whose modules programs can import.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Guest {
+    Python,
+    JavaScript,
+}
+
+impl Guest {
+    pub const ALL: [Self; 2] = [Self::Python, Self::JavaScript];
+
+    /// The language whose modules have paths that start with this name.
+    pub fn of_import(first: &str) -> Option<Self> {
+        let mut all = Self::ALL.into_iter();
+        all.find(|language| language.first() == first)
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Python => "Python",
+            Self::JavaScript => "JavaScript",
+        }
+    }
+
+    /// The first part of the path of its modules.
+    pub fn first(self) -> &'static str {
+        match self {
+            Self::Python => "python",
+            Self::JavaScript => "javascript",
+        }
+    }
+
+    /// The module with what the compiler calls for it.
+    pub fn library(self) -> &'static str {
+        match self {
+            Self::Python => "std.python",
+            Self::JavaScript => "std.javascript",
+        }
+    }
+
+    /// How programs write the type of its values.
+    pub fn object(self) -> &'static str {
+        match self {
+            Self::Python => "python.Object",
+            Self::JavaScript => "javascript.Object",
+        }
+    }
+
+    /// What is between the parts of the name of a module there.
+    pub fn separator(self) -> &'static str {
+        match self {
+            Self::Python => ".",
+            Self::JavaScript => "/",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Program {
     /// The name of each module. The first is the one with `main`.
@@ -318,8 +374,8 @@ pub struct Program {
     pub main: Option<FunctionId>,
     /// If there are any, the program runs the one with the number that it is given.
     pub tests: Vec<FunctionId>,
-    /// The class of the values of Python, if the program uses any.
-    pub python: Option<StructId>,
+    /// The classes of the values of each language that the program uses.
+    pub guests: [Option<StructId>; Guest::ALL.len()],
 }
 
 #[derive(Debug, Clone, PartialEq)]

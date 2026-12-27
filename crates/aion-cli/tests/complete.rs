@@ -214,8 +214,21 @@ fn offers_modules_and_what_they_share() {
     assert_eq!(
         own(&dir, "import std.|\nprint(1)\n"),
         [
-            "db", "env", "http", "io", "math", "memory", "net", "os", "path", "process", "python",
-            "random", "string", "time"
+            "db",
+            "env",
+            "http",
+            "io",
+            "javascript",
+            "math",
+            "memory",
+            "net",
+            "os",
+            "path",
+            "process",
+            "python",
+            "random",
+            "string",
+            "time"
         ]
     );
     assert_eq!(own(&dir, "import std.os.|"), ["linux", "windows"]);

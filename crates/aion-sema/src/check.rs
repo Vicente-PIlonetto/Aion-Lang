@@ -13,6 +13,7 @@ mod foreign;
 mod generics;
 mod given;
 mod globals;
+mod guests;
 mod interfaces;
 mod items;
 mod lists;
@@ -22,7 +23,6 @@ mod methods;
 mod objects;
 mod owners;
 mod pointers;
-mod python;
 mod reflection;
 mod results;
 mod run;
@@ -40,7 +40,8 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use uses::Meaning;
 
 use crate::hir::{
-    self, ArithOp, CompareOp, FunctionId, IntType, InterfaceId, Local, LocalId, StructId, Type,
+    self, ArithOp, CompareOp, FunctionId, Guest, IntType, InterfaceId, Local, LocalId, StructId,
+    Type,
 };
 use aion_ast::{self as ast, BinaryOp, UnaryOp};
 use aion_diagnostics::{Diagnostic, Span};
@@ -55,7 +56,6 @@ use templates::{Arguments, Template};
 pub use assert::{TEST_PREFIX, check_tests, tests};
 pub use complete::{Completion, FIELDS_DETAIL, MARKER, complete};
 pub use facts::{Facts, Kind, Known, Place, Variable, Version, facts};
-pub use python::{PYTHON, PYTHON_MODULES};
 pub use text::STRING_METHODS;
 pub use uses::{Use, uses};
 
@@ -141,7 +141,7 @@ fn check_items(modules: &[Module]) -> (hir::Program, Vec<(usize, Diagnostic)>) {
         checker.check_threads(&functions, &globals);
     }
 
-    checker.describe_for_python();
+    checker.describe_for_guest();
     let structs = checker.structs.iter().enumerate();
     let structs = structs.map(|(index, found)| hir::Struct {
         is_ordered: checker.is_ordered_tuple(Type::Struct(StructId(index))),
@@ -184,7 +184,7 @@ fn check_items(modules: &[Module]) -> (hir::Program, Vec<(usize, Diagnostic)>) {
         left_out,
         main,
         tests: Vec::new(),
-        python: checker.python,
+        guests: checker.guests,
     };
     (program, errors)
 }
@@ -292,8 +292,8 @@ struct InC {
 
 struct Checker<'a> {
     modules: &'a [Module],
-    /// The class of the values of Python, if the program uses any.
-    python: Option<StructId>,
+    /// The classes of the values of each language that the program uses.
+    guests: [Option<StructId>; Guest::ALL.len()],
     /// The index of the module being checked.
     module: usize,
     /// Indexed like `modules`.
@@ -476,7 +476,7 @@ type Rounds<'r, 'a> = &'r mut dyn FnMut(&mut Checker<'a>) -> Vec<hir::Stmt>;
 impl<'a> Checker<'a> {
     fn new(modules: &'a [Module]) -> Self {
         Checker {
-            python: None,
+            guests: [None; Guest::ALL.len()],
             modules,
             module: 0,
             names: modules.iter().map(|_| Names::default()).collect(),
@@ -1463,7 +1463,7 @@ impl<'a> Checker<'a> {
                 })
             }
             ast::Stmt::Assign { target, op, value } => {
-                if let Some(assigned) = self.assign_in_python(target, *op, value) {
+                if let Some(assigned) = self.assign_in_guest(target, *op, value) {
                     return assigned;
                 }
                 let name = target.variable.text.as_str();
@@ -1505,10 +1505,10 @@ impl<'a> Checker<'a> {
                     let value = value?;
                     before = self.fix_indexes(&mut place);
                     let span = place.span.to(value.span);
-                    if self.is_python(place.ty()) {
-                        // As in Python, what other variables have too can change.
+                    if self.is_guest(place.ty()) {
+                        // As in the other language, what other variables have too can change.
                         let action = format!("{}=", op.symbol());
-                        self.python_operation(&action, place.read(), value, span)
+                        self.guest_operation(&action, place.read(), value, span)
                     } else {
                         let (kind, ty) = self.operation(*op, place.read(), value, span)?;
                         Some(hir::Expr { kind, ty, span })
@@ -1880,12 +1880,13 @@ impl<'a> Checker<'a> {
         if self.fits_in(value.ty, wanted) {
             return Some(self.boxed(value, wanted));
         }
-        if self.is_python(wanted) && !matches!(value.ty, Type::Optional(_)) {
-            return self.made_python(value);
+        let language = self.language_of(wanted);
+        if let (Some(language), false) = (language, matches!(value.ty, Type::Optional(_))) {
+            return self.made_guest(language, value);
         }
         if let (Type::Class(_), hir::ExprKind::Null) = (wanted, &value.kind) {
-            if self.is_python(wanted) {
-                return self.made_python(value);
+            if let Some(language) = language {
+                return self.made_guest(language, value);
             }
             let shown = self.show(wanted);
             self.diagnostics.push(
@@ -1901,8 +1902,8 @@ impl<'a> Checker<'a> {
                 return self.expect(Some(value), Some(wanted));
             }
         }
-        if self.is_python(value.ty) && value.ty != wanted {
-            return self.out_of_python(value, wanted);
+        if self.is_guest(value.ty) && value.ty != wanted {
+            return self.out_of_guest(value, wanted);
         }
         if self.is_high()
             && matches!(
@@ -2027,15 +2028,15 @@ impl<'a> Checker<'a> {
     /// any. Literals adopt it when they can; the caller must still compare the
     /// resulting type.
     fn expr(&mut self, expr: &ast::Expr, mut wanted: Option<Type>) -> Option<hir::Expr> {
-        if wanted.is_some_and(|ty| self.is_python(ty)) {
+        if let Some(language) = wanted.and_then(|ty| self.language_of(ty)) {
             let is_any = matches!(wanted, Some(Type::Class(_)));
             match &expr.kind {
                 ast::ExprKind::List(_) | ast::ExprKind::Tuple(_) | ast::ExprKind::Map { .. } => {
-                    return self.python_value(expr);
+                    return self.guest_value(language, expr);
                 }
-                ast::ExprKind::Null if is_any => return self.python_value(expr),
+                ast::ExprKind::Null if is_any => return self.guest_value(language, expr),
                 ast::ExprKind::Null => {}
-                // Python takes what the literal is by itself.
+                // The other language takes what the literal is by itself.
                 _ => wanted = None,
             }
         }
@@ -2078,7 +2079,7 @@ impl<'a> Checker<'a> {
                         return self.read_global(name, id, ty, is_mutable, expr.span);
                     }
                     (hir::ExprKind::Local(id), ty)
-                } else if let Some(value) = self.python_named(name, expr.span) {
+                } else if let Some(value) = self.guest_named(name, expr.span) {
                     let value = value?;
                     (value.kind, value.ty)
                 } else if let Some(value) = self.read_constant(name, expr.span) {
@@ -2398,8 +2399,8 @@ impl<'a> Checker<'a> {
         let mut operand = self.expr(operand, wanted)?;
         if op == UnaryOp::Not {
             operand = self.truth(Some(operand))?;
-        } else if self.is_python(operand.ty) {
-            let value = self.python_unary(op, operand, span)?;
+        } else if self.is_guest(operand.ty) {
+            let value = self.guest_unary(op, operand, span)?;
             return Some((value.kind, value.ty));
         }
         match (op, operand.ty) {
@@ -2519,8 +2520,8 @@ impl<'a> Checker<'a> {
         span: Span,
     ) -> Option<(hir::ExprKind, Type)> {
         let (lhs, rhs) = (self.through(lhs)?, self.through(rhs)?);
-        if self.is_for_python(op, &lhs, &rhs) {
-            let value = self.python_operation(op.symbol(), lhs, rhs, span)?;
+        if self.is_for_guest(op, &lhs, &rhs) {
+            let value = self.guest_operation(op.symbol(), lhs, rhs, span)?;
             return Some((value.kind, value.ty));
         }
         // `any` can be compared with a value of any type.
@@ -2752,8 +2753,8 @@ impl<'a> Checker<'a> {
         let module = &path[0];
         let name = module.text.as_str();
         let is_super = name == methods::SUPER && self.scope.contains_key(SELF);
-        let is_python = self.names[self.module].python.contains_key(name);
-        if path.len() > 1 || is_super || is_python || self.scope.contains_key(name) {
+        let is_guest = self.names[self.module].guests.contains_key(name);
+        if path.len() > 1 || is_super || is_guest || self.scope.contains_key(name) {
             if path.len() == 1 && self.module_named(name).is_some() {
                 self.error(module.span, format!("`{name}` is a variable, not a module"));
                 self.unused_arguments(args);
@@ -2867,7 +2868,7 @@ impl<'a> Checker<'a> {
         if let Some(function) = self.callable_variable(callee) {
             return self.call_pointer(function, args, span);
         }
-        if let Some(called) = self.call_python_name(callee, args, span) {
+        if let Some(called) = self.call_guest_name(callee, args, span) {
             let called = called?;
             return Some((called.kind, called.ty));
         }
@@ -3055,8 +3056,8 @@ impl<'a> Checker<'a> {
         if value.ty == Type::String {
             return Some(value);
         }
-        if self.is_python(value.ty) {
-            return self.python_text(value);
+        if self.is_guest(value.ty) {
+            return self.guest_text(value);
         }
         if !self.has_text(value.ty) {
             let ty = self.show(value.ty);
@@ -3313,8 +3314,8 @@ impl<'a> Checker<'a> {
         let value = self.expr(value, wanted);
         let (target, value) = (target?, value?);
         let shown = self.show(target);
-        if !is_parse && self.is_python(value.ty) {
-            let value = self.python_conversion(value, target)?;
+        if !is_parse && self.is_guest(value.ty) {
+            let value = self.guest_conversion(value, target)?;
             return Some((value.kind, value.ty));
         }
         if !is_parse {
@@ -3363,12 +3364,12 @@ impl<'a> Checker<'a> {
             return Some((value.kind, ty));
         }
         if let [Some(value)] = args.as_slice() {
-            if self.is_python(value.ty) && ty != Type::String {
+            if self.is_guest(value.ty) && ty != Type::String {
                 let value = value.clone();
                 let value = if ty == Type::Bool {
-                    self.python_truth(value)?
+                    self.guest_truth(value)?
                 } else {
-                    self.python_conversion(value, ty)?
+                    self.guest_conversion(value, ty)?
                 };
                 return Some((value.kind, value.ty));
             }

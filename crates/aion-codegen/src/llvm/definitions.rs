@@ -1,6 +1,7 @@
 //! The functions of a module: those of the program, and those that compare, write and describe its types.
 
 use super::*;
+use aion_sema::hir::Guest;
 
 /// Emits the function that C starts a program with.
 pub(super) fn define_main(program: &Program) -> String {
@@ -299,21 +300,29 @@ pub(super) fn define_equality(module: &mut Module, id: StructId) -> String {
     )
 }
 
+/// The language that has the values of a class.
+fn guest_of(program: &Program, id: StructId) -> Option<Guest> {
+    let mut languages = Guest::ALL.into_iter();
+    languages.find(|language| program.guests[*language as usize] == Some(id))
+}
+
 /// Emits the function that writes a value of a struct, which it takes over.
 pub(super) fn define_text(module: &mut Module, id: StructId) -> String {
-    if module.program.python == Some(id) {
-        // Python knows how to write it. Releasing the object lets go of the value.
+    let guest = guest_of(module.program, id);
+    if let Some(guest) = guest {
+        // Its language knows how to write it. Releasing the object lets go of the value.
         return format!(
             "\ndefine internal ptr @aion.text.{}({} %value) {{\nentry:\n  \
              %id = {}\n  \
-             %text = call ptr @aion_rt_python_text(i64 %id)\n  ret ptr %text\n}}\n",
+             %text = call ptr @aion_rt_{}_text(i64 %id)\n  ret ptr %text\n}}\n",
             id.0,
             operand_type(module.program, Type::Struct(id)),
             if in_memory(module.program, Type::Struct(id)) {
                 "load i64, ptr %value".to_string()
             } else {
                 format!("extractvalue %struct.{} %value, 0", id.0)
-            }
+            },
+            guest.first()
         );
     }
     let data = &module.program.structs[id.0];
@@ -456,8 +465,8 @@ pub(super) fn is_tracked(program: &Program, types: &[Type]) -> bool {
     matches!(types, [Type::Struct(id)] if program.structs[id.0].is_cyclic)
 }
 
-/// Emits how Python sees the values of a type, as the `AionOutside` of the runtime, and returns
-/// its name. That is `null` for programs without Python and for the entries of maps.
+/// Emits how other languages see the values of a type, as the `AionOutside` of the runtime, and
+/// returns its name. That is `null` for programs without them and for the entries of maps.
 fn describe_outside(
     module: &Module,
     name: &str,
@@ -466,9 +475,12 @@ fn describe_outside(
     code: &mut String,
 ) -> String {
     let program = module.program;
-    let ([ty], Some(object)) = (types, program.python) else {
+    let [ty] = types else {
         return "null".to_string();
     };
+    if program.guests.iter().all(Option::is_none) {
+        return "null".to_string();
+    }
     let mut starts = Vec::new();
     let mut entry = "null".to_string();
     let (kind, parts) = match *ty {
@@ -484,7 +496,8 @@ fn describe_outside(
             let (key, value) = program.maps[id];
             ('m', vec![key, value])
         }
-        Type::Struct(id) if id == object => ('o', Vec::new()),
+        Type::Struct(id) if guest_of(program, id) == Some(Guest::Python) => ('o', Vec::new()),
+        Type::Struct(id) if guest_of(program, id).is_some() => ('q', Vec::new()),
         Type::Struct(id) if program.structs[id.0].is_tuple => {
             let fields = program.structs[id.0].fields.clone();
             for index in 0..fields.len() {
@@ -494,7 +507,7 @@ fn describe_outside(
             }
             ('t', fields)
         }
-        Type::Class(id) if id == object => ('r', vec![Type::Struct(id)]),
+        Type::Class(id) if guest_of(program, id).is_some() => ('r', vec![Type::Struct(id)]),
         Type::Class(_) | Type::Optional(_) | Type::Any | Type::Interface(_) => ('r', Vec::new()),
         _ => return "null".to_string(),
     };
@@ -502,7 +515,7 @@ fn describe_outside(
         .iter()
         .map(|part| program.lists.iter().position(|known| known == part))
         .collect();
-    // The checker made a list of each part of what goes to Python.
+    // The checker made a list of each part of what goes to other languages.
     let Some(lists) = lists else {
         return "null".to_string();
     };

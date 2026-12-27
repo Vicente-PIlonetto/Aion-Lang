@@ -24,6 +24,7 @@ mod generics;
 mod headers;
 mod interfaces;
 mod iteration;
+mod javascript;
 mod languages;
 mod levels;
 mod library;

@@ -140,6 +140,16 @@ fn algorithms_give_the_right_answers() {
 }
 
 #[test]
+fn runs_the_javascript_example() {
+    let out = aion(&repo_root(), &["run", "examples/high/javascript.aion"]);
+    assert_eq!(stderr(&out), "");
+    assert_eq!(
+        stdout(&out),
+        "Coffee $1,234.50\nRice $32.00\naion.dev 3\n5000 true true\n"
+    );
+}
+
+#[test]
 fn runs_the_python_example() {
     let out = aion(&repo_root(), &["run", "examples/high/python.aion"]);
     assert_eq!(stderr(&out), "");
