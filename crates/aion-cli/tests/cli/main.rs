@@ -22,6 +22,7 @@ mod freed;
 mod functions;
 mod generics;
 mod headers;
+mod installs;
 mod interfaces;
 mod iteration;
 mod javascript;

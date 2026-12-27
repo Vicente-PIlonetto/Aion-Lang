@@ -1,4 +1,4 @@
-<!-- english: 4d2989c4011a -->
+<!-- english: 832d527e3338 -->
 
 # std.javascript no nível alto
 
@@ -25,7 +25,7 @@ O primeiro uso inicia o Node do seu computador, que precisa ser o 20 ou mais nov
 | `import javascript.Math` | `Math.sqrt(2)`, como tudo que o JavaScript tem sem import |
 | `import javascript.prices` | O que o arquivo `prices.js` ou `prices.ts` exporta |
 
-Um nome é procurado entre os arquivos da pasta em que o programa roda, depois nos módulos do Node e nos pacotes de `node_modules`, e por último no que existe sem import. Um pacote é instalado ali como sempre, com `npm install lodash`. Para um nome que não dá para escrever, como `@scope/name`, existe [`javascript.load`](#functions-of-std-javascript). Uma pasta do seu projeto chamada `javascript` vem antes de tudo isso.
+Um nome é procurado entre os arquivos da pasta em que o programa roda, depois nos módulos do Node e nos pacotes de `node_modules`, e por último no que existe sem import. Um pacote é instalado ali com [`aion add javascript.lodash`](packages.md#packages-of-python-and-javascript) em um projeto, ou com `npm install lodash`. Para um nome que não dá para escrever, como `@scope/name`, existe [`javascript.load`](#functions-of-std-javascript). Uma pasta do seu projeto chamada `javascript` vem antes de tudo isso.
 
 Se algo não está entre o que um módulo exporta, é procurado no que ele exporta por padrão. Chamar o módulo chama isso.
 

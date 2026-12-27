@@ -106,7 +106,10 @@ impl Reader<'_> {
 
     /// Reads up to where the value starts.
     fn key(&mut self) -> Result<String, String> {
-        let key = self.word("something such as `name = \"app\"`")?;
+        let key = match self.rest.peek() {
+            Some('"' | '\'') => self.text()?,
+            _ => self.word("something such as `name = \"app\"`")?,
+        };
         self.skip_spaces();
         self.expect('=')?;
         self.skip_spaces();

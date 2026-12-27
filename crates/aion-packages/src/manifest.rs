@@ -2,6 +2,7 @@
 
 use aion_driver::{is_name, library};
 
+use crate::installs::{Language, Requirement};
 use crate::toml::{self, Entry, Table, Value, quoted};
 
 pub const MAIN: &str = "src/main.aion";
@@ -15,6 +16,9 @@ pub struct Manifest {
     /// The file that other projects import.
     pub lib: Option<String>,
     pub dependencies: Vec<Dependency>,
+    /// Packages of pip and npm.
+    pub python: Vec<Requirement>,
+    pub javascript: Vec<Requirement>,
     pub c: CCode,
     /// The folders of the crates to build.
     pub crates: Vec<String>,
@@ -75,6 +79,10 @@ impl Manifest {
                         manifest.dependencies.push(found);
                     }
                 }
+                "python" => manifest.python = requirements(&table, Language::Python)?,
+                "javascript" => {
+                    manifest.javascript = requirements(&table, Language::JavaScript)?;
+                }
                 "c" => manifest.c = c_code(&table)?,
                 "rust" => {
                     for entry in &table.entries {
@@ -87,7 +95,7 @@ impl Manifest {
                 other => {
                     return Err(format!(
                         "line {}: unknown table `[{other}]`; there are `[package]`, \
-                         `[dependencies]`, `[c]` and `[rust]`",
+                         `[dependencies]`, `[python]`, `[javascript]`, `[c]` and `[rust]`",
                         table.line
                     ));
                 }
@@ -141,6 +149,14 @@ impl Manifest {
             }
         }
         Ok(())
+    }
+
+    /// What it asks for of another language.
+    pub fn of(&self, language: Language) -> &[Requirement] {
+        match language {
+            Language::Python => &self.python,
+            Language::JavaScript => &self.javascript,
+        }
     }
 
     /// The name, with the version if there is one.
@@ -321,6 +337,46 @@ fn dependency(entry: &Entry) -> Result<Dependency, String> {
         source,
         allows_build: allows_build.unwrap_or(false),
     })
+}
+
+fn requirements(table: &Table, language: Language) -> Result<Vec<Requirement>, String> {
+    let mut found: Vec<Requirement> = Vec::new();
+    for entry in &table.entries {
+        let one = requirement(entry, language).map_err(|e| at(entry, &e))?;
+        if found
+            .iter()
+            .any(|old| language.is_same(&old.name, &one.name))
+        {
+            return Err(at(entry, &format!("`{}` is already there", one.name)));
+        }
+        found.push(one);
+    }
+    Ok(found)
+}
+
+fn requirement(entry: &Entry, language: Language) -> Result<Requirement, String> {
+    let name = &entry.key;
+    let wrong = || {
+        format!(
+            "`{name}` needs a version, such as `\"1.2.0\"`, `\"*\"` or `{{ version = \"1.2.0\", \
+             allow-build = true }}`"
+        )
+    };
+    let (mut version, mut allows_build) = (None, false);
+    match &entry.value {
+        Value::Text(text) => version = Some(text),
+        Value::Table(fields) => {
+            for (key, value) in fields {
+                match (key.as_str(), value) {
+                    ("version", Value::Text(text)) => version = Some(text),
+                    ("allow-build", Value::Bool(value)) => allows_build = *value,
+                    _ => return Err(wrong()),
+                }
+            }
+        }
+        _ => {}
+    }
+    Requirement::new(language, name, version.ok_or_else(wrong)?, allows_build)
 }
 
 fn c_code(table: &Table) -> Result<CCode, String> {

@@ -217,11 +217,11 @@ impl Resolved {
     }
 
     /// A line for each package.
-    pub fn describe(&self) -> String {
+    pub fn describe(&self) -> Result<String, String> {
         let mut text = String::new();
         for unit in &self.units[1..] {
             text += &format!("{}, from {}\n", unit.manifest.title(), unit.origin);
         }
-        text
+        Ok(text + &self.describe_installed()?)
     }
 }

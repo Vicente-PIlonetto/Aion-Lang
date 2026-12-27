@@ -11,6 +11,8 @@
 - `import javascript.lodash` does the same for JavaScript and TypeScript, with the Node of the computer, 20 or newer:
   its modules, packages of npm and the `.js` and `.ts` files of the program. `await` waits for a promise, and
   `std.javascript` runs lines of JavaScript (ADR 0081).
+- `aion add python.numpy` and `aion add javascript.lodash` install packages with pip and npm for the project, and note
+  them in `aion.toml`. `python.lock` and `javascript.lock` keep the versions the same for everyone (ADR 0082).
 - A use of Python or JavaScript whose failure nothing handles is one error with the name of the language, instead of
   several about functions of the library.
 - The documentation has a guide about [libraries of other languages](https://vicente-pilonetto.github.io/Aion-Lang/other-languages.html).

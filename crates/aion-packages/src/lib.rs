@@ -3,6 +3,7 @@
 
 mod edit;
 mod git;
+mod installs;
 mod lock;
 mod manifest;
 mod native;

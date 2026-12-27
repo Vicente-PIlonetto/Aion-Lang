@@ -1,4 +1,4 @@
-<!-- english: 1b3ddaddb065 -->
+<!-- english: 5bc04531f08a -->
 
 # std.python en el nivel bajo
 
@@ -16,10 +16,11 @@ Cualquier uso de Python puede fallar, así que la función que lo rodea tiene `t
 El primer uso inicia el Python de tu computadora, que tiene que ser el 3.8 o más nuevo. El programa lo busca en este orden:
 
 1. El programa que está en la variable `AION_PYTHON`.
-2. El entorno virtual en uso, si `VIRTUAL_ENV` tiene uno.
-3. `python3`, después `python`.
+2. El `.venv` del proyecto en el que se ejecuta el programa.
+3. El entorno virtual en uso, si `VIRTUAL_ENV` tiene uno.
+4. `python3`, después `python`.
 
-Así, un paquete como numpy se instala como siempre, con `pip install numpy`, y entonces `import python.numpy as np` lo encuentra. Quien ejecuta el programa también necesita Python y el paquete. Los archivos como `prices.py` en la carpeta donde se ejecuta el programa también son módulos: `import python.prices`.
+Un paquete como numpy se instala con [`aion add python.numpy`](packages.md#packages-of-python-and-javascript) en un proyecto, o con `pip install numpy`, y entonces `import python.numpy as np` lo encuentra. Quien ejecuta el programa también necesita Python y el paquete. Los archivos como `prices.py` en la carpeta donde se ejecuta el programa también son módulos: `import python.prices`.
 
 ## Formas de importar
 

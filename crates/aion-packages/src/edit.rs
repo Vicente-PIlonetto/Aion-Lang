@@ -3,24 +3,33 @@
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
+use crate::installs::{Language, Requirement};
 use crate::manifest::{Dependency, Manifest, Remote, Source, check_import};
 use crate::resolve::{Mode, Resolved, resolve};
 use crate::{FILE, Project, git, read_manifest, toml};
 
 /// What `aion add` was asked for.
 pub struct Addition {
-    /// A folder, from where the command runs, or the address of a repository.
+    /// A folder, from where the command runs, the address of a repository, or a package of
+    /// another language, such as `python.numpy`.
     pub place: String,
     /// By which to import it, if not by its own name.
     pub name: Option<String>,
     pub tag: Option<String>,
     pub branch: Option<String>,
     pub rev: Option<String>,
+    pub version: Option<String>,
     pub allows_build: bool,
 }
 
 /// Adds a package, and returns what to tell about it.
 pub fn add(project: &Project, wanted: Addition) -> Result<String, String> {
+    if let Some((language, name)) = Language::of_place(&wanted.place) {
+        return add_installed(project, language, name, &wanted);
+    }
+    if wanted.version.is_some() {
+        return Err("`--version` is for packages of `python.` and `javascript.`".to_string());
+    }
     let is_url = wanted.place.contains("://") || wanted.place.starts_with("git@");
     let (source, folder) = if is_url {
         let remote = Remote::new(wanted.place, wanted.tag, wanted.branch, wanted.rev)?;
@@ -65,7 +74,9 @@ pub fn add(project: &Project, wanted: Addition) -> Result<String, String> {
         source,
         allows_build: wanted.allows_build,
     };
-    let resolved = change(project, |text| with(text, &dependency.to_line()))?;
+    let resolved = change(project, |text| {
+        with(text, "dependencies", &dependency.to_line())
+    })?;
 
     let mut told = format!("Added {}. Use it with: import {name}\n", found.title());
     if let Err(error) = resolved.check_trust() {
@@ -74,13 +85,76 @@ pub fn add(project: &Project, wanted: Addition) -> Result<String, String> {
     Ok(told)
 }
 
+fn add_installed(
+    project: &Project,
+    language: Language,
+    name: &str,
+    wanted: &Addition,
+) -> Result<String, String> {
+    let options = [&wanted.name, &wanted.tag, &wanted.branch, &wanted.rev];
+    if options.into_iter().any(Option::is_some) {
+        return Err(
+            "`--name`, `--tag`, `--branch` and `--rev` are for packages of AION".to_string(),
+        );
+    }
+    let known = project.manifest.of(language);
+    if known.iter().any(|old| language.is_same(&old.name, name)) {
+        return Err(format!(
+            "there is already a package `{name}` of {}; remove it first, or change its version in \
+             `{FILE}`",
+            language.name()
+        ));
+    }
+    let version = wanted.version.as_deref().unwrap_or("*");
+    let mut requirement = Requirement::new(language, name, version, wanted.allows_build)?;
+    let edit = |requirement: &Requirement| {
+        let line = requirement.to_line();
+        move |text: &str| with(text, language.key(), &line)
+    };
+    let (_, resolved) = tried(project, edit(&requirement))?;
+    resolved.install(false)?;
+    let versions = resolved.versions(language)?;
+    let found = versions
+        .iter()
+        .find(|(one, _)| language.is_same(one, name))
+        .map(|(_, version)| version.clone())
+        .ok_or_else(|| format!("`{name}` was installed, but its version was not found"))?;
+    if wanted.version.is_none() {
+        // As new as this one, and for npm without what would break it.
+        requirement.version = match language {
+            Language::Python => format!(">={found}"),
+            Language::JavaScript => format!("^{found}"),
+        };
+    }
+    // Only the version in `aion.toml` is another one now.
+    change(project, edit(&requirement))?.install_and(false, |_| {})?;
+
+    let import = name.replace('-', "_");
+    let use_it = if aion_driver::is_name(&import) {
+        format!("import {}.{import}", language.key())
+    } else {
+        format!("{}.load(\"{name}\"), of std.{0}", language.key())
+    };
+    Ok(format!("Added `{name}` {found}. Use it with: {use_it}\n"))
+}
+
 /// Takes out the package that is imported by this name.
 pub fn remove(project: &Project, name: &str) -> Result<String, String> {
+    if let Some((language, name)) = Language::of_place(name) {
+        let known = project.manifest.of(language);
+        let known = known.iter().find(|one| language.is_same(&one.name, name));
+        let Some(known) = known else {
+            let language = language.name();
+            return Err(format!("there is no package `{name}` of {language}"));
+        };
+        change(project, |text| without(text, language.key(), &known.name))?.install(false)?;
+        return Ok(format!("Removed `{}.{}`.\n", language.key(), known.name));
+    }
     let known = &project.manifest.dependencies;
     if !known.iter().any(|dependency| dependency.name == name) {
         return Err(format!("there is no dependency `{name}`"));
     }
-    change(project, |text| without(text, name))?;
+    change(project, |text| without(text, "dependencies", name))?;
     Ok(format!("Removed `{name}`.\n"))
 }
 
@@ -90,30 +164,40 @@ fn change(
     edit: impl Fn(&str) -> Result<String, String>,
 ) -> Result<Resolved, String> {
     let path = project.root.join(FILE);
-    let failed = |what: &str, e| format!("cannot {what} `{}`: {e}", path.display());
-    let old = fs::read_to_string(&path).map_err(|e| failed("read", e))?;
+    let (new, resolved) = tried(project, edit)?;
+    fs::write(&path, new).map_err(|e| format!("cannot write `{}`: {e}", path.display()))?;
+    resolved.save()?;
+    Ok(resolved)
+}
+
+/// The changed text and the project that it makes, without writing anything.
+fn tried(
+    project: &Project,
+    edit: impl Fn(&str) -> Result<String, String>,
+) -> Result<(String, Resolved), String> {
+    let path = project.root.join(FILE);
+    let old =
+        fs::read_to_string(&path).map_err(|e| format!("cannot read `{}`: {e}", path.display()))?;
     let new = edit(&old)?;
     let changed = Project {
         root: project.root.clone(),
         manifest: Manifest::parse(&new).map_err(|e| format!("`{}`: {e}", path.display()))?,
     };
     let resolved = resolve(&changed, Mode::Fetch)?;
-    fs::write(&path, new).map_err(|e| failed("write", e))?;
-    resolved.save()?;
-    Ok(resolved)
+    Ok((new, resolved))
 }
 
-/// The text with one more line under `[dependencies]`.
-fn with(text: &str, line: &str) -> Result<String, String> {
+/// The text with one more line under a table.
+fn with(text: &str, name: &str, line: &str) -> Result<String, String> {
     let end = if text.contains("\r\n") { "\r\n" } else { "\n" };
     let tables = toml::parse(text)?;
-    let Some(table) = tables.iter().find(|table| table.name == "dependencies") else {
+    let Some(table) = tables.iter().find(|table| table.name == name) else {
         let gap = if text.is_empty() || text.ends_with('\n') {
             ""
         } else {
             end
         };
-        return Ok(format!("{text}{gap}{end}[dependencies]{end}{line}{end}"));
+        return Ok(format!("{text}{gap}{end}[{name}]{end}{line}{end}"));
     };
     let last = table
         .entries
@@ -127,10 +211,10 @@ fn with(text: &str, line: &str) -> Result<String, String> {
     Ok(lines.concat())
 }
 
-/// The text without a dependency.
-fn without(text: &str, name: &str) -> Result<String, String> {
+/// The text without a line of a table.
+fn without(text: &str, table: &str, name: &str) -> Result<String, String> {
     let tables = toml::parse(text)?;
-    let table = tables.iter().find(|table| table.name == "dependencies");
+    let table = tables.iter().find(|one| one.name == table);
     let table = table.ok_or("there are no dependencies")?;
     let entry = table.entries.iter().find(|entry| entry.key == name);
     let (first, last) = entry.ok_or("there is no such dependency")?.lines;
@@ -173,23 +257,23 @@ mod tests {
     #[test]
     fn the_rest_of_the_file_stays() {
         let text = "[package]\nname = \"a\"";
-        let one = with(text, "x = 1").unwrap();
+        let one = with(text, "dependencies", "x = 1").unwrap();
         assert_eq!(one, "[package]\nname = \"a\"\n\n[dependencies]\nx = 1\n");
         let text = "[dependencies] # mine\r\na = {\r\n}\r\n# after\r\n[c]\r\n";
-        assert!(with(text, "x = 1").is_err());
+        assert!(with(text, "dependencies", "x = 1").is_err());
         let text = "[dependencies] # mine\r\na = [\r\n]\r\n# after\r\n\r\n[c]\r\n";
-        let more = with(text, "x = 'b'").unwrap();
+        let more = with(text, "dependencies", "x = 'b'").unwrap();
         assert_eq!(
             more,
             "[dependencies] # mine\r\na = [\r\n]\r\nx = 'b'\r\n# after\r\n\r\n[c]\r\n"
         );
-        assert_eq!(without(&more, "x").unwrap(), text);
+        assert_eq!(without(&more, "dependencies", "x").unwrap(), text);
         assert_eq!(
-            without(text, "a").unwrap(),
+            without(text, "dependencies", "a").unwrap(),
             "[dependencies] # mine\r\n# after\r\n\r\n[c]\r\n"
         );
         assert_eq!(
-            with("[dependencies]", "x = 1").unwrap(),
+            with("[dependencies]", "dependencies", "x = 1").unwrap(),
             "[dependencies]\nx = 1\n"
         );
     }

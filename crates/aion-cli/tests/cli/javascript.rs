@@ -389,7 +389,7 @@ JSON.parse('x')
     assert!(lines[0].starts_with("SyntaxError: "), "{lines:?}");
     assert_eq!(
         lines[1],
-        "Error: no module 'no_such_module' was found; `npm install` adds packages"
+        "Error: no module 'no_such_module' was found; `aion add` or `npm install` adds packages"
     );
     assert_eq!(lines[2], "TypeError: no_such_name is not a function");
     assert_eq!(
