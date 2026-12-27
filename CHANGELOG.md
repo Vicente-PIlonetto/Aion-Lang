@@ -4,6 +4,11 @@
 
 ### Added
 
+- `import python.numpy` uses a module of Python as if it were one of AION: calls, attributes, indexes, operators and
+  `for`. It runs in the Python of the computer, 3.8 or newer. A type, as in `total: int = numpy.sum(x)`, makes a value
+  of AION from what it gives (ADR 0080).
+- `std.python` runs lines of Python, and names the type of its values, `python.Object`.
+- Reserved words can be the names of members and of arguments, as in `re.match(...)`.
 - At the low level, `own []T` and `own *T` are owners, which free their memory by themselves, and `ref` lends a value to
   a function. The compiler refuses to use what was given away and to change what is lent, so none of it needs `unsafe`
   (ADR 0074).

@@ -537,7 +537,7 @@ impl Parser<'_> {
                 }
                 continue;
             }
-            let name = self.name("a name")?;
+            let name = self.member()?;
             if !self.is_high() && name.text == "parse" && self.at(&TokenKind::Colon) {
                 expr = self.parse_call(expr)?;
                 continue;
@@ -609,7 +609,21 @@ impl Parser<'_> {
                 step,
             }
         } else {
-            let index = start.expect("only a slice may have no start");
+            let mut index = start.expect("only a slice may have no start");
+            if self.at(&TokenKind::Comma) {
+                // One of several parts, as in `matrix[0, 1]`.
+                let first = index.span;
+                let mut values = vec![*index];
+                while self.eat(&TokenKind::Comma) && !self.at(&TokenKind::RBracket) {
+                    values.push(self.whole_expr()?);
+                }
+                let span = first.to(self.tokens[self.pos - 1].span);
+                fits_tuple(values.len(), span)?;
+                index = Box::new(Expr {
+                    kind: ExprKind::Tuple(values),
+                    span,
+                });
+            }
             ExprKind::Index { base, index }
         };
         let close = self.expect(&TokenKind::RBracket)?;
@@ -825,12 +839,13 @@ impl Parser<'_> {
         self.parens += 1;
         let mut args = Vec::new();
         while !self.at(&TokenKind::RParen) {
-            let is_named = matches!(self.peek().kind, TokenKind::Ident(_))
+            let kind = &self.peek().kind;
+            let is_named = (matches!(kind, TokenKind::Ident(_)) || kind.word().is_some())
                 && *self.kind_after(1) == TokenKind::Colon
                 // Not `size_of::<u8>()`.
                 && *self.kind_after(2) != TokenKind::Colon;
             let name = if is_named {
-                let name = self.name("a field name")?;
+                let name = self.member()?;
                 self.bump();
                 Some(name)
             } else {

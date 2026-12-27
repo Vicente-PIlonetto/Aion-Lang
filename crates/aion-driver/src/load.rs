@@ -14,7 +14,7 @@ use aion_sema::Module;
 use crate::{Error, Imports, Package, Problem};
 
 /// The modules of the standard library, which are part of the compiler.
-pub const LIBRARY: [(&str, &str); 16] = [
+pub const LIBRARY: [(&str, &str); 17] = [
     (
         "std.builtins",
         include_str!("../../../library/std/builtins.aion"),
@@ -42,6 +42,10 @@ pub const LIBRARY: [(&str, &str); 16] = [
     (
         "std.process",
         include_str!("../../../library/std/process.aion"),
+    ),
+    (
+        "std.python",
+        include_str!("../../../library/std/python.aion"),
     ),
     (
         "std.random",
@@ -343,6 +347,20 @@ impl Loader<'_> {
             return Ok(self.add_known(name, text));
         }
         let owner = self.owners[from];
+        let first = &path.segments[0].text;
+        if first == aion_sema::PYTHON_MODULES
+            && !self.packages[owner].dependencies.contains_key(first)
+        {
+            let own = self.packages[owner].root.join(file_of(path));
+            if self.open.get(&own).is_none() && !own.is_file() {
+                if path.segments.len() == 1 {
+                    let message = "`import python` needs the name of a module of Python";
+                    return Err(Diagnostic::error(path.span, message)
+                        .with_help("write it after a dot, as in `import python.math`"));
+                }
+                return Ok(self.add_library(aion_sema::PYTHON));
+            }
+        }
         let Some(package) = self.packages[owner]
             .dependencies
             .get(&path.segments[0].text)

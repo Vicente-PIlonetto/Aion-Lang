@@ -138,3 +138,13 @@ fn algorithms_give_the_right_answers() {
     }
     assert!(count >= 9, "only {count} programs were found");
 }
+
+#[test]
+fn runs_the_python_example() {
+    let out = aion(&repo_root(), &["run", "examples/high/python.aion"]);
+    assert_eq!(stderr(&out), "");
+    assert_eq!(
+        stdout(&out),
+        "Ana 7.5 7.5\nBia 9.333333333333334 9.5\n{\"students\": 2, \"best\": 10.0}\n"
+    );
+}

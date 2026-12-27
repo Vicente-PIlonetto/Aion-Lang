@@ -2881,3 +2881,27 @@ it is not known here whether this range goes up or down
 write a `while`
   pt escreva um `while`
   es escribe un `while`
+`import python` needs the name of a module of Python
+  pt `import python` precisa do nome de um módulo do Python
+  es `import python` necesita el nombre de un módulo de Python
+write it after a dot, as in `import python.math`
+  pt escreva-o depois de um ponto, como em `import python.math`
+  es escríbelo después de un punto, como en `import python.math`
+it takes numbers, texts, `bool`, lists, maps and tuples of them, and its own values
+  pt ele recebe números, textos, `bool`, listas, mapas e tuplas deles, e os próprios valores
+  es recibe números, textos, `bool`, listas, mapas y tuplas de ellos, y sus propios valores
+Python cannot take a value of type `{shown}`
+  pt o Python não recebe um valor do tipo `{shown}`
+  es Python no recibe un valor del tipo `{shown}`
+a value of Python cannot become `{shown}`
+  pt um valor do Python não pode virar `{shown}`
+  es un valor de Python no puede convertirse en `{shown}`
+it can become a number, a text, a `bool`, or a list, map or tuple of them
+  pt ele pode virar um número, um texto, um `bool`, ou uma lista, um mapa ou uma tupla deles
+  es puede convertirse en un número, un texto, un `bool`, o una lista, un mapa o una tupla de ellos
+expected a value, found types
+  pt esperava um valor, encontrou tipos
+  es se esperaba un valor, se encontraron tipos
+a value of Python is not a pointer
+  pt um valor do Python não é um ponteiro
+  es un valor de Python no es un puntero

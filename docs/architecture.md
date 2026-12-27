@@ -144,3 +144,4 @@ were none.
 - [ADR 0077: Writing a file at another level](decisions/0077-another-level.md)
 - [ADR 0078: One search to change a value in a map](decisions/0078-one-search-in-maps.md)
 - [ADR 0079: What only one system has, and the shell](decisions/0079-modules-of-each-system.md)
+- [ADR 0080: Python, in a process of its own](decisions/0080-python.md)

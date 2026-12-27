@@ -181,6 +181,19 @@ Rice                  50.5         0       0.3      50.2    323.79
 All of it is worth 819.77
 ```
 
+## Modules of Python
+
+JSON read into structs, and the mean and median of grades, with modules that come with Python. How they work is in [std.python](std-python-high.md).
+
+```aion from=examples/high/python.aion
+```
+
+```output
+Ana 7.5 7.5
+Bia 9.333333333333334 9.5
+{"students": 2, "best": 10.0}
+```
+
 ## Game of Life
 
 Lists inside a list, and functions that work on them.

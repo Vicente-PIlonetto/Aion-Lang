@@ -15,6 +15,7 @@ A library is a set of functions that a program can import. The standard library 
 | [`std.os.windows`](std-os-windows.md) | What only Windows has |
 | [`std.path`](std-path.md) | The paths of files |
 | [`std.process`](std-process.md) | Starting other programs |
+| [`std.python`](std-python.md) | Using modules of Python |
 | [`std.random`](std-random.md) | Random numbers and choices |
 | [`std.string`](std-string.md) | Text |
 | [`std.time`](std-time.md) | The clock and dates |

@@ -1,0 +1,91 @@
+levelDefine: low
+
+// Uses what is written in Python. Its programs run in the Python of this computer, in a process
+// of its own that starts with the first use. Those without a body are defined by the runtime,
+// with the prefix `aion_rt_python_`. Document each change in `site/content/std-python-*.md`, one
+// page for each level.
+//
+// The compiler calls what is not public here for `import python.name`, and for what a program does
+// with an `Object`.
+
+fn i64 ask(action: string, values: list[any]) throws;
+
+fn i64 known(name: string);
+
+fn note(name: string, id: i64);
+
+fn forget(id: i64);
+
+fn i64 letter(id: i64);
+
+fn any read(id: i64, kind: i64) throws;
+
+// A value of Python. All copies are the same one, and Python lets go of it once nothing here
+// leads to it.
+public class Object {
+    id: i64
+
+    fn drop(self) { forget(self.id); }
+}
+
+// What `for` goes through.
+class Values {
+    values: Object
+    found: Object
+
+    public fn bool next(self) throws {
+        let id: i64 = ask("next", [self.values]);
+        if id == 0 { return false; }
+        self.found = Object(id: id);
+        return true;
+    }
+
+    public fn Object item(self) { return self.found; }
+}
+
+fn Object give(action: string, values: list[any]) throws { return Object(id: ask(action, values)); }
+
+fn tell(action: string, values: list[any]) throws { forget(ask(action, values)); }
+
+// Whether Python takes a value for true. It is only asked if that is not known here.
+fn Object truth(value: Object) throws {
+    let tag: i64 = letter(value.id);
+    if tag == 'T' as i64 || tag == 'F' as i64 { return value; }
+    return give("truth", [value]);
+}
+
+// The value as `int(value)` or `float(value)` gives it, the letter of whose result is known.
+fn Object number(value: Object, name: string, tag: i64) throws {
+    if letter(value.id) == tag { return value; }
+    return give("builtin", [name, value]);
+}
+
+fn any convert(value: Object, kind: i64) throws { return read(value.id, kind); }
+
+fn Values each(value: Object) throws {
+    return Values(values: give("iterate", [value]), found: value);
+}
+
+// The module with a name, such as `os.path`, as `import python.os.path` gives it. The name can
+// come from anywhere, so this can run any module of Python.
+public fn Object load(name: string) throws {
+    let id: i64 = known(name);
+    if id != 0 { return Object(id: id); }
+    let module: Object = give("load", [name]);
+    note(name, module.id);
+    return module;
+}
+
+fn Object load_item(module: string, name: string) throws { return give("get", [load(module), name]); }
+
+// The value of an expression of Python. It sees what `run` has left.
+public fn Object evaluate(code: string) throws { return give("evaluate", [code]); }
+
+// Runs lines of Python. The names that they define stay for the next ones.
+public fn run(code: string) throws { tell("run", [code]); }
+
+// The version of Python that the program uses, as in `3.14.2`.
+public fn Object version() throws { return give("version", []); }
+
+// Where the last error of Python came from, as Python writes it.
+public fn Object traceback() throws { return give("traceback", []); }

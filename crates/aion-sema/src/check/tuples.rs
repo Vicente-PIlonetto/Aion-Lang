@@ -163,7 +163,10 @@ impl<'a> Checker<'a> {
         is_loop: bool,
     ) -> Option<hir::Stmt> {
         let span = value.span;
-        let value = self.expr(value, None);
+        let mut value = self.expr(value, None);
+        if self.is_python_value(&value) {
+            value = self.python_tuple(value?, parts.len());
+        }
         let mut statements = Vec::new();
         let mut tuple = None;
         if let Some(value) = value {

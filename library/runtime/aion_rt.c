@@ -951,6 +951,8 @@ AionString *aion_rt_string_quote(AionString *string) {
 
 /* What the compiler tells about a type of element. The functions take the address
  * of one and are NULL if there is nothing to do or no text. */
+typedef struct AionOutside AionOutside;
+
 typedef struct {
     int64_t size;
     void (*retain)(const char *slot);
@@ -973,6 +975,8 @@ typedef struct {
     /* Makes each reference in one belong to nobody else, so that it can go to another thread.
      * Only in programs with threads. */
     void (*move)(char *slot);
+    /* How Python sees one. NULL in programs without it. */
+    const AionOutside *outside;
 } AionElement;
 
 /* How elements are compared. The compiler knows these numbers. */
@@ -3375,14 +3379,14 @@ static AionString *quote_element(const char *slot) {
 
 static const AionElement STRING_ELEMENT = {sizeof(AionString *), retain_element, release_element,
                                            quote_element, KIND_STRING, NULL, 0, 0, NULL, 0, NULL,
-                                           move_element};
+                                           move_element, NULL};
 
 static AionString *quote_char_element(const char *slot) {
     return aion_rt_string_quote_char(*(const uint32_t *)slot);
 }
 
 static const AionElement CHAR_ELEMENT = {sizeof(uint32_t), NULL, NULL, quote_char_element,
-                                         KIND_CHAR, NULL, 0, 0, NULL, 0, NULL, NULL};
+                                         KIND_CHAR, NULL, 0, 0, NULL, 0, NULL, NULL, NULL};
 
 /* An error is a list with a single element, whose `AionElement` tells the type. */
 AionList *aion_rt_error(AionString *text) {
@@ -12167,6 +12171,1084 @@ void aion_rt_db_copy_bytes(int64_t id, int64_t column, char *into, int64_t room)
     }
 }
 
+/* What has to end before the program does. */
+static void (*at_finish)(void) = NULL;
+
+/* The functions of `std.python`, declared in library/std/python.aion. Python runs in a process of
+ * its own, since many installations have no library that a program could load. Both send each other
+ * messages: 8 bytes with a length, and then so many bytes, in the order of the processor. Python
+ * only ever answers. */
+
+static const char PYTHON_BRIDGE[] =
+    "import sys, os, struct, operator, builtins, importlib, signal, traceback, collections.abc\n"
+    "from array import array\n"
+    "from decimal import Decimal\n"
+    "if os.name == 'nt':\n"
+    "    import msvcrt\n"
+    "    source = msvcrt.open_osfhandle(int(sys.argv[1]), os.O_RDONLY | os.O_BINARY)\n"
+    "    target = msvcrt.open_osfhandle(int(sys.argv[2]), os.O_BINARY)\n"
+    "else:\n"
+    "    source = target = int(sys.argv[1])\n"
+    "    signal.signal(signal.SIGINT, signal.SIG_DFL)\n"
+    "os.set_inheritable(source, False)\n"
+    "os.set_inheritable(target, False)\n"
+    "sys.argv = ['']\n"
+    "reader = open(source, 'rb', closefd=False)\n"
+    "objects = {}\n"
+    "last = 0\n"
+    "trace = ''\n"
+    "space = {'__name__': '__main__', '__builtins__': builtins}\n"
+    "whole = struct.Struct('=q')\n"
+    "size_of = struct.Struct('=Q')\n"
+    "real = struct.Struct('=d')\n"
+    "\n"
+    "def send(parts):\n"
+    "    data = b''.join(parts)\n"
+    "    data = memoryview(size_of.pack(len(data)) + data)\n"
+    "    while data:\n"
+    "        data = data[os.write(target, data[:1 << 30]):]\n"
+    "\n"
+    "def reader_of(data):\n"
+    "    'Gives a function that reads the next value of a message, and one for its numbers.'\n"
+    "    at = 0\n"
+    "    integer, float_, natural = whole.unpack_from, real.unpack_from, size_of.unpack_from\n"
+    "    def size():\n"
+    "        nonlocal at\n"
+    "        at += 8\n"
+    "        return natural(data, at - 8)[0]\n"
+    "    def take(count):\n"
+    "        nonlocal at\n"
+    "        at += count\n"
+    "        return data[at - count:at]\n"
+    "    def value():\n"
+    "        nonlocal at\n"
+    "        tag = data[at]\n"
+    "        at += 1\n"
+    "        if tag == 73:\n"
+    "            at += 8\n"
+    "            return integer(data, at - 8)[0]\n"
+    "        if tag == 79:\n"
+    "            at += 8\n"
+    "            return objects[natural(data, at - 8)[0]]\n"
+    "        if tag == 83:\n"
+    "            start = at + 8\n"
+    "            at = start + natural(data, at)[0]\n"
+    "            return data[start:at].decode()\n"
+    "        if tag == 76:\n"
+    "            at += 8\n"
+    "            return [value() for _ in range(natural(data, at - 8)[0])]\n"
+    "        if tag == 68:\n"
+    "            at += 8\n"
+    "            return float_(data, at - 8)[0]\n"
+    "        if tag == 78: return None\n"
+    "        if tag == 84: return True\n"
+    "        if tag == 70: return False\n"
+    "        if tag == 85: return tuple([value() for _ in range(size())])\n"
+    "        if tag == 77: return {value(): value() for _ in range(size())}\n"
+    "        if tag == 65:\n"
+    "            code = take(1).decode()\n"
+    "            if code == '?': return [part != 0 for part in take(size())]\n"
+    "            items = array(code)\n"
+    "            items.frombytes(take(size() * items.itemsize))\n"
+    "            return items.tolist()\n"
+    "        if tag == 74: return int.from_bytes(take(16), sys.byteorder, signed=True)\n"
+    "        if tag == 75: return int.from_bytes(take(16), sys.byteorder)\n"
+    "        return Decimal(take(size()).decode())\n"
+    "    return value, size\n"
+    "\n"
+    "def answer(value):\n"
+    "    global last\n"
+    "    kind = type(value)\n"
+    "    if value is None: return [b'N']\n"
+    "    if kind is bool: return [b'T' if value else b'F']\n"
+    "    if kind is int and -1 << 63 <= value < 1 << 63: return [b'I', whole.pack(value)]\n"
+    "    if kind is float: return [b'D', real.pack(value)]\n"
+    "    if kind is str and len(value) < 1 << 16:\n"
+    "        try: return [b'S', value.encode()]\n"
+    "        except UnicodeEncodeError: pass\n"
+    "    last += 1\n"
+    "    objects[last] = value\n"
+    "    return [b'O', size_of.pack(last)]\n"
+    "\n"
+    "def wrong(wanted, value):\n"
+    "    raise TypeError(f'expected {wanted}, found {type(value).__name__}')\n"
+    "\n"
+    "SIGNED = {1: 'b', 2: 'h', 4: 'i', 8: 'q'}\n"
+    "REAL = {4: 'f', 8: 'd'}\n"
+    "\n"
+    "def code_of(kind, size):\n"
+    "    code = (REAL if kind == 'f' else SIGNED).get(size)\n"
+    "    return code.upper() if code and kind == 'u' else code\n"
+    "\n"
+    "def integer(value, kind, size):\n"
+    "    if isinstance(value, bool) or not hasattr(type(value), '__index__'):\n"
+    "        wrong('a whole number', value)\n"
+    "    value = operator.index(value)\n"
+    "    try: return value.to_bytes(size, sys.byteorder, signed=kind == 'i')\n"
+    "    except OverflowError: raise OverflowError(f'{value} does not fit in {kind}{size * 8}') "
+    "from None\n"
+    "\n"
+    "def number(value):\n"
+    "    if isinstance(value, bool) or not hasattr(type(value), '__float__') and not hasattr(\n"
+    "            type(value), '__index__'):\n"
+    "        wrong('a number', value)\n"
+    "    return float(value)\n"
+    "\n"
+    "def text(value):\n"
+    "    if not isinstance(value, str): wrong('a text', value)\n"
+    "    data = value.encode()\n"
+    "    return size_of.pack(len(data)) + data\n"
+    "\n"
+    "def numbers(value, kind, size):\n"
+    "    'The bytes of numbers side by side, without looking at each. None if that cannot be.'\n"
+    "    code = code_of(kind, size)\n"
+    "    if not code: return None\n"
+    "    try: view = memoryview(value)\n"
+    "    except TypeError: view = None\n"
+    "    if view is not None:\n"
+    "        kinds = {'i': 'bhilq', 'u': 'BHILQ', 'f': 'fd'}[kind]\n"
+    "        if view.ndim == 1 and view.itemsize == size and view.format in tuple(kinds):\n"
+    "            return view.tobytes(), len(view)\n"
+    "        return None\n"
+    "    if type(value) not in (list, tuple): return None\n"
+    "    allowed = {float, int} if kind == 'f' else {int}\n"
+    "    if not set(map(type, value)) <= allowed: return None\n"
+    "    try: return array(code, value).tobytes(), len(value)\n"
+    "    except OverflowError: return None\n"
+    "\n"
+    "def write(spec, value, parts):\n"
+    "    'Adds a value as the program wants it. `spec` is read from its start.'\n"
+    "    kind = next(spec)\n"
+    "    if kind in 'iuf':\n"
+    "        size = ord(next(spec))\n"
+    "        if kind != 'f': parts.append(integer(value, kind, size))\n"
+    "        else: parts.append(struct.pack('=' + REAL[size], number(value)))\n"
+    "    elif kind == 'b':\n"
+    "        if not isinstance(value, bool) and type(value).__name__ not in ('bool_', 'bool'):\n"
+    "            wrong('True or False', value)\n"
+    "        parts.append(b'\\1' if value else b'\\0')\n"
+    "    elif kind == 's': parts.append(text(value))\n"
+    "    elif kind == 'c':\n"
+    "        if not isinstance(value, str) or len(value) != 1: wrong('a single character', value)\n"
+    "        parts.append(struct.pack('=I', ord(value)))\n"
+    "    elif kind == 'd':\n"
+    "        if isinstance(value, bool) or not isinstance(value, (int, Decimal)):\n"
+    "            wrong('a Decimal', value)\n"
+    "        parts.append(text(format(value, 'f') if isinstance(value, Decimal) else str(value)))\n"
+    "    elif kind == 'o': parts.extend(kept(value))\n"
+    "    elif kind == 'l':\n"
+    "        rest = list(spec)\n"
+    "        if isinstance(value, (str, collections.abc.Mapping)): wrong('a list', value)\n"
+    "        plain = numbers(value, rest[0], ord(rest[1])) if rest[0] in 'iuf' else None\n"
+    "        if plain:\n"
+    "            parts += [size_of.pack(plain[1]), plain[0]]\n"
+    "            return\n"
+    "        if hasattr(value, 'tolist'): value = value.tolist()\n"
+    "        try: value = list(value)\n"
+    "        except TypeError: wrong('a list', value)\n"
+    "        plain = numbers(value, rest[0], ord(rest[1])) if rest[0] in 'iuf' else None\n"
+    "        parts.append(size_of.pack(len(value)))\n"
+    "        if plain:\n"
+    "            parts.append(plain[0])\n"
+    "            return\n"
+    "        for item in value: write(iter(rest), item, parts)\n"
+    "    elif kind == 'm':\n"
+    "        if not isinstance(value, collections.abc.Mapping): wrong('a dict', value)\n"
+    "        specs = [list(part) for part in split(spec, 2)]\n"
+    "        parts.append(size_of.pack(len(value)))\n"
+    "        for pair in list(value.items()):\n"
+    "            for part, item in zip(specs, pair): write(iter(part), item, parts)\n"
+    "    else:\n"
+    "        count = ord(next(spec))\n"
+    "        if isinstance(value, (str, collections.abc.Mapping)): wrong('a tuple', value)\n"
+    "        try: value = list(value)\n"
+    "        except TypeError: wrong('a tuple', value)\n"
+    "        if len(value) != count:\n"
+    "            raise ValueError(f'expected {count} values, found {len(value)}')\n"
+    "        for part, item in zip(split(spec, count), value): write(iter(part), item, parts)\n"
+    "\n"
+    "def one(spec):\n"
+    "    'Takes the description of a single type.'\n"
+    "    kind = next(spec)\n"
+    "    if kind in 'iuf': return [kind, next(spec)]\n"
+    "    if kind == 'l': return [kind] + one(spec)\n"
+    "    if kind == 'm': return [kind] + one(spec) + one(spec)\n"
+    "    if kind != 't': return [kind]\n"
+    "    count = next(spec)\n"
+    "    return [kind, count] + [part for _ in range(ord(count)) for part in one(spec)]\n"
+    "\n"
+    "def split(spec, count):\n"
+    "    return [one(spec) for _ in range(count)]\n"
+    "\n"
+    "def kept(value):\n"
+    "    global last\n"
+    "    last += 1\n"
+    "    objects[last] = value\n"
+    "    return [size_of.pack(last)]\n"
+    "\n"
+    "def call(function, names, *values):\n"
+    "    if not names: return function(*values)\n"
+    "    first = len(values) - len(names)\n"
+    "    return function(*values[:first], **dict(zip(names, values[first:])))\n"
+    "\n"
+    "def equal(left, right):\n"
+    "    return left is right if left is None or right is None else left == right\n"
+    "\n"
+    "def differ(left, right):\n"
+    "    return left is not right if left is None or right is None else left != right\n"
+    "\n"
+    "END = object()\n"
+    "\n"
+    "def unpack(value, count):\n"
+    "    values = tuple(value)\n"
+    "    if len(values) != count:\n"
+    "        raise ValueError(f'expected {count} values, found {len(values)}')\n"
+    "    return values\n"
+    "\n"
+    "def execute(code):\n"
+    "    exec(compile(code, '<aion>', 'exec'), space)\n"
+    "\n"
+    "actions = {\n"
+    "    'load': importlib.import_module, 'get': getattr, 'set': setattr, 'call': call,\n"
+    "    'method': lambda value, name, names, *rest: call(getattr(value, name), names, *rest),\n"
+    "    'item': operator.getitem, 'set_item': operator.setitem, 'has': operator.contains,\n"
+    "    'part': lambda value, start, end, step: value[slice(start, end, step)],\n"
+    "    'value': lambda value: value, 'text': str, 'truth': bool, 'length': len,\n"
+    "    'iterate': iter, 'next': lambda value: next(value, END), 'unpack': unpack,\n"
+    "    'builtin': lambda name, *values: getattr(builtins, name)(*values),\n"
+    "    'evaluate': lambda code: eval(code.strip(), space), 'run': execute,\n"
+    "    'version': lambda: sys.version.split()[0], 'traceback': lambda: trace,\n"
+    "    'neg': operator.neg, '~': operator.invert, '==': equal, '!=': differ,\n"
+    "    '<': operator.lt, '<=': operator.le, '>': operator.gt, '>=': operator.ge,\n"
+    "    '+': operator.add, '-': operator.sub, '*': operator.mul, '/': operator.truediv,\n"
+    "    '//': operator.floordiv, '%': operator.mod, '**': operator.pow, '&': operator.and_,\n"
+    "    '|': operator.or_, '^': operator.xor, '<<': operator.lshift, '>>': operator.rshift,\n"
+    "    '+=': operator.iadd, '-=': operator.isub, '*=': operator.imul,\n"
+    "    '/=': operator.itruediv, '//=': operator.ifloordiv, '%=': operator.imod,\n"
+    "    '**=': operator.ipow, '&=': operator.iand, '|=': operator.ior, '^=': operator.ixor,\n"
+    "    '<<=': operator.ilshift, '>>=': operator.irshift,\n"
+    "}\n"
+    "\n"
+    "send([b'A'])\n"
+    "while True:\n"
+    "    size = reader.read(8)\n"
+    "    if len(size) < 8: break\n"
+    "    next_value, next_size = reader_of(reader.read(size_of.unpack(size)[0]))\n"
+    "    for _ in range(next_size()): objects.pop(next_size(), None)\n"
+    "    value = values = None\n"
+    "    try:\n"
+    "        action = next_value()\n"
+    "        values = next_value()\n"
+    "        if action == 'read':\n"
+    "            result = [b'R']\n"
+    "            write(iter(values[1]), values[0], result)\n"
+    "        else:\n"
+    "            value = actions[action](*values)\n"
+    "            result = [b'Z'] if value is END else answer(value)\n"
+    "    except BaseException as error:\n"
+    "        trace = traceback.format_exc()\n"
+    "        try: words = str(error)\n"
+    "        except Exception: words = ''\n"
+    "        name = type(error).__name__\n"
+    "        words = f'{name}: {words}' if words else name\n"
+    "        result = [b'E', words.encode(errors='replace')]\n"
+    "        del error\n"
+    "    del next_value, next_size, value, values\n"
+    "    try: sys.stdout.flush()\n"
+    "    except Exception: pass\n"
+    "    send(result)\n"
+    "    del result\n";
+
+/* What the compiler tells about how a type is seen from outside, in `AionElement`. */
+struct AionOutside {
+    /* A letter, as in the messages: `i`, `u` and `f` for numbers, `b`, `d` for `decimal`, `s`,
+     * `c`, `l` for lists, `m` for maps, `t` for tuples, `r` for what is kept with its type, `o`
+     * for the fields of a `python.Object`, or 0 for the rest. */
+    int64_t kind;
+    /* What it is made of: the elements of a list, the keys and values of a map, the parts of a
+     * tuple, or the fields of an object that is always a `python.Object`. */
+    int64_t count;
+    const AionElement *const *parts;
+    /* Where each part of a tuple starts. */
+    const int64_t *starts;
+    /* The entries of a map. */
+    const AionElement *entry;
+};
+
+/* A value of Python that the program has. Small ones that never change are kept here, so that
+ * reading them needs no message. */
+typedef struct {
+    /* 0 if nothing uses this place, or the tag of its message. */
+    char tag;
+    /* Modules stay, as each use of their name asks for them. */
+    _Bool is_module;
+    int64_t length;
+    union {
+        int64_t whole;
+        double real;
+        uint64_t object;
+        char *bytes;
+        int64_t next_free;
+    } as;
+} PythonValue;
+
+#ifdef AION_RT_THREADS
+/* Python does one thing at a time, for whichever thread asks. */
+static Mutex python_mutex = NEW_MUTEX;
+#endif
+
+static PythonValue *python_values = NULL;
+/* The first place stands for no value. */
+static int64_t python_count = 1, python_room = 0, python_free = 0;
+static Bytes python_names = {NULL, 0, 0};
+/* Objects of Python that nothing uses anymore. It hears of them with the next message. */
+static uint64_t *python_unused = NULL;
+static size_t python_unused_count = 0, python_unused_room = 0;
+
+static ProcessId python_process;
+static _Bool python_is_running = 0;
+#ifdef _WIN32
+static HANDLE python_input = NULL, python_output = NULL;
+#else
+static int python_socket = -1;
+#endif
+
+static _Bool python_write(const char *bytes, size_t count) {
+    while (count > 0) {
+        size_t most = count < 1 << 30 ? count : (size_t)1 << 30;
+#ifdef _WIN32
+        DWORD done = 0;
+        if (!WriteFile(python_input, bytes, (DWORD)most, &done, NULL)) {
+            return 0;
+        }
+#else
+        ssize_t done = send(python_socket, bytes, most, MSG_NOSIGNAL);
+        if (done < 0) {
+            if (errno == EINTR) {
+                continue;
+            }
+            return 0;
+        }
+#endif
+        bytes += done;
+        count -= (size_t)done;
+    }
+    return 1;
+}
+
+/* Receives what is there, up to so many bytes. 0 if Python has ended. */
+static size_t python_read(char *bytes, size_t most) {
+    most = most < 1 << 30 ? most : (size_t)1 << 30;
+#ifdef _WIN32
+    DWORD done = 0;
+    return ReadFile(python_output, bytes, (DWORD)most, &done, NULL) ? (size_t)done : 0;
+#else
+    ssize_t done;
+    do {
+        done = recv(python_socket, bytes, most, 0);
+    } while (done < 0 && errno == EINTR);
+    return done > 0 ? (size_t)done : 0;
+#endif
+}
+
+/* Waits for a message, for `free`. NULL if Python has ended. */
+static char *python_receive(size_t *length) {
+    /* Python sends nothing after a message, so that this may ask for more than there is. */
+    char start[256];
+    uint64_t size = 0;
+    size_t got = 0, done = 0;
+    while (got < sizeof size) {
+        done = python_read(start + got, sizeof start - got);
+        if (done == 0) {
+            return NULL;
+        }
+        got += done;
+    }
+    memcpy(&size, start, sizeof size);
+    got -= sizeof size;
+    if (size < got || size == 0 || size > PTRDIFF_MAX) {
+        return NULL;
+    }
+    char *bytes = needs(malloc((size_t)size));
+    memcpy(bytes, start + sizeof size, got);
+    for (; got < size; got += done) {
+        done = python_read(bytes + got, (size_t)size - got);
+        if (done == 0) {
+            free(bytes);
+            return NULL;
+        }
+    }
+    *length = (size_t)size;
+    return bytes;
+}
+
+/* Lets Python end, and waits until it wrote all it had to. */
+static void python_end(void) {
+    if (!python_is_running) {
+        return;
+    }
+    python_is_running = 0;
+#ifdef _WIN32
+    CloseHandle(python_input);
+    CloseHandle(python_output);
+    WaitForSingleObject(python_process, INFINITE);
+    CloseHandle(python_process);
+#else
+    close(python_socket);
+    while (waitpid(python_process, NULL, 0) < 0 && errno == EINTR) {
+    }
+#endif
+}
+
+/* Starts one Python with the bridge. Returns whether it answers. */
+static _Bool python_start_as(const PathCharacter *name) {
+#ifdef _WIN32
+    HANDLE theirs[2] = {NULL, NULL};
+    if (!CreatePipe(&theirs[0], &python_input, NULL, 0)) {
+        return 0;
+    }
+    if (!CreatePipe(&python_output, &theirs[1], NULL, 0)) {
+        CloseHandle(theirs[0]);
+        CloseHandle(python_input);
+        return 0;
+    }
+    wchar_t numbers[2][24];
+    size_t size = strlen(PYTHON_BRIDGE) + 1;
+    wchar_t *script = needs(malloc(size * sizeof *script));
+    for (size_t i = 0; i < size; i++) {
+        script[i] = (wchar_t)PYTHON_BRIDGE[i];
+    }
+    for (int i = 0; i < 2; i++) {
+        SetHandleInformation(theirs[i], HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT);
+        swprintf(numbers[i], 24, L"%llu", (unsigned long long)(uintptr_t)theirs[i]);
+    }
+    wchar_t option[] = L"-c";
+    wchar_t *words[] = {(wchar_t *)name, option, script, numbers[0], numbers[1]};
+    const char *reason = spawn(words, 5, 0, NULL, NULL, &python_process);
+    free(script);
+    CloseHandle(theirs[0]);
+    CloseHandle(theirs[1]);
+#else
+    int pair[2];
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, pair) != 0) {
+        return 0;
+    }
+    /* Far from the number that it has in Python, so that it can become that one. */
+    int theirs = fcntl(pair[1], F_DUPFD_CLOEXEC, 16);
+    close(pair[1]);
+    python_socket = pair[0];
+    (void)fcntl(python_socket, F_SETFD, FD_CLOEXEC);
+#ifdef SO_NOSIGPIPE
+    int on = 1;
+    (void)setsockopt(python_socket, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof on);
+#endif
+    char option[] = "-c", number[] = "3";
+    char *words[] = {(char *)name, option, (char *)PYTHON_BRIDGE, number, NULL};
+    posix_spawn_file_actions_t actions;
+    int reason = theirs < 0 ? errno : posix_spawn_file_actions_init(&actions);
+    if (reason == 0) {
+        reason = posix_spawn_file_actions_adddup2(&actions, theirs, 3);
+        if (reason == 0) {
+            LOCK(variables_mutex);
+            reason = posix_spawnp(&python_process, name, &actions, NULL, words, environ);
+            UNLOCK(variables_mutex);
+        }
+        posix_spawn_file_actions_destroy(&actions);
+    }
+    if (theirs >= 0) {
+        close(theirs);
+    }
+#endif
+    if (reason != 0) {
+#ifdef _WIN32
+        CloseHandle(python_input);
+        CloseHandle(python_output);
+#else
+        close(python_socket);
+#endif
+        return 0;
+    }
+    python_is_running = 1;
+    size_t length = 0;
+    char *hello = python_receive(&length);
+    if (hello == NULL) {
+        python_end();
+        return 0;
+    }
+    free(hello);
+    return 1;
+}
+
+/* Finds Python: the one in `AION_PYTHON`, that of the active environment, or the one that a
+ * command would start. Returns an error if there is none. */
+static AionString *python_start(void) {
+    static _Bool has_started = 0;
+    if (python_is_running) {
+        return NULL;
+    }
+    if (has_started) {
+        return text_of("Python has ended, so its values are gone");
+    }
+    /* What this program wrote comes before what Python writes. */
+    fflush(stdout);
+#ifdef _WIN32
+    const wchar_t *chosen = _wgetenv(L"AION_PYTHON");
+    const wchar_t *home = _wgetenv(L"VIRTUAL_ENV");
+    static const wchar_t *const NAMES[] = {L"python", L"py", L"python3"};
+    static const wchar_t INSIDE[] = L"\\Scripts\\python.exe";
+#else
+    const char *chosen = getenv("AION_PYTHON");
+    const char *home = getenv("VIRTUAL_ENV");
+    static const char *const NAMES[] = {"python3", "python"};
+    static const char INSIDE[] = "/bin/python";
+#endif
+    if (chosen != NULL && *chosen != 0) {
+        has_started = python_start_as(chosen);
+        return has_started ? NULL
+                           : text_of("the program in `AION_PYTHON` does not work as Python 3.8 or "
+                                     "newer");
+    }
+    if (home != NULL && *home != 0) {
+        size_t length = 0;
+        while (home[length] != 0) {
+            length++;
+        }
+        PathCharacter *path = needs(malloc(length * sizeof *path + sizeof INSIDE));
+        memcpy(path, home, length * sizeof *path);
+        memcpy(path + length, INSIDE, sizeof INSIDE);
+        has_started = python_start_as(path);
+        free(path);
+    }
+    for (size_t i = 0; i < sizeof NAMES / sizeof *NAMES && !has_started; i++) {
+        has_started = python_start_as(NAMES[i]);
+    }
+    if (!has_started) {
+        return text_of("no Python 3.8 or newer was found; install it, or put its path in "
+                       "`AION_PYTHON`");
+    }
+    at_finish = python_end;
+    return NULL;
+}
+
+static void put_size(Bytes *to, uint64_t size) {
+    keep_bytes(to, (const char *)&size, sizeof size);
+}
+
+static void put_text(Bytes *to, char tag, const char *bytes, int64_t length) {
+    keep_bytes(to, &tag, 1);
+    put_size(to, (uint64_t)length);
+    keep_bytes(to, bytes, (size_t)length);
+}
+
+static void put_kept(Bytes *to, int64_t id) {
+    const PythonValue *value = &python_values[id];
+    switch (value->tag) {
+    case 'S':
+        put_text(to, 'S', value->as.bytes, value->length);
+        break;
+    case 'I': case 'D': case 'O':
+        keep_bytes(to, &value->tag, 1);
+        keep_bytes(to, (const char *)&value->as, 8);
+        break;
+    default:
+        keep_bytes(to, &value->tag, 1);
+    }
+}
+
+enum { DEEPEST_FOR_PYTHON = 500 };
+
+/* The letter that the `array` of Python has for a number, or 0. */
+static char letter_of(char kind, int64_t size) {
+    if (kind == 'b') {
+        return '?';
+    }
+    if (kind == 'f') {
+        return size == 4 ? 'f' : 'd';
+    }
+    char letter = size == 1 ? 'b' : size == 2 ? 'h' : size == 4 ? 'i' : size == 8 ? 'q' : 0;
+    return kind == 'u' && letter != 0 ? (char)(letter - 'a' + 'A') : letter;
+}
+
+/* Adds the value in a slot to a message. Returns why it cannot, or NULL. */
+static const char *put_value(Bytes *to, const AionElement *element, const char *slot, int depth) {
+    static const char NO_TYPE[] = "Python takes numbers, texts, lists, maps and tuples of them, and "
+                                  "its own values";
+    const AionOutside *outside = element->outside;
+    if (outside == NULL || outside->kind == 0) {
+        return NO_TYPE;
+    }
+    if (depth > DEEPEST_FOR_PYTHON) {
+        return "a value has too many others inside each other for Python";
+    }
+    const char *reason = NULL;
+    char kind = (char)outside->kind;
+    switch (kind) {
+    case 'b':
+        keep_bytes(to, *slot ? "T" : "F", 1);
+        break;
+    case 'f': {
+        double value = float_at(element, slot);
+        keep_bytes(to, "D", 1);
+        keep_bytes(to, (const char *)&value, sizeof value);
+        break;
+    }
+    case 'i': case 'u': {
+        if (element->size == 16 || (kind == 'u' && element->size == 8)) {
+            Wide value = 0;
+            memcpy(&value, slot, (size_t)element->size);
+            keep_bytes(to, kind == 'i' ? "J" : "K", 1);
+            keep_bytes(to, (const char *)&value, sizeof value);
+            break;
+        }
+        int64_t value = 0;
+        switch (element->size) {
+        case 1: value = kind == 'i' ? *(const int8_t *)slot : *(const uint8_t *)slot; break;
+        case 2: value = kind == 'i' ? *(const int16_t *)slot : *(const uint16_t *)slot; break;
+        case 4:
+            value = kind == 'i' ? *(const int32_t *)slot : (int64_t)*(const uint32_t *)slot;
+            break;
+        default: value = *(const int64_t *)slot;
+        }
+        keep_bytes(to, "I", 1);
+        keep_bytes(to, (const char *)&value, sizeof value);
+        break;
+    }
+    case 'd': {
+        const AionDecimal *value = (const AionDecimal *)slot;
+        AionString *text = aion_rt_string_from_decimal(value->low, value->high, value->scale);
+        put_text(to, 'X', text->bytes, text->length);
+        aion_rt_string_release(text);
+        break;
+    }
+    case 's': {
+        const AionString *text = *(AionString *const *)slot;
+        put_text(to, 'S', text->bytes, text->length);
+        break;
+    }
+    case 'c': {
+        char bytes[4];
+        put_text(to, 'S', bytes, encode(*(const uint32_t *)slot, bytes));
+        break;
+    }
+    case 'o':
+        put_kept(to, *(const int64_t *)slot);
+        break;
+    case 'r': {
+        const AionList *value = *(AionList *const *)slot;
+        if (value == NULL) {
+            keep_bytes(to, "N", 1);
+            break;
+        }
+        return put_value(to, value->element, element_at(value, 0), depth + 1);
+    }
+    case 't':
+        keep_bytes(to, "U", 1);
+        put_size(to, (uint64_t)outside->count);
+        for (int64_t i = 0; i < outside->count && reason == NULL; i++) {
+            reason = put_value(to, outside->parts[i], slot + outside->starts[i], depth + 1);
+        }
+        break;
+    case 'l': {
+        const AionList *list = *(AionList *const *)slot;
+        const AionElement *inner = outside->parts[0];
+        const AionOutside *type = inner->outside;
+        if (type == NULL || type->kind == 0) {
+            return NO_TYPE;
+        }
+        char letter = strchr("iufb", (int)type->kind) == NULL
+            ? 0 : letter_of((char)type->kind, inner->size);
+        if (letter != 0 && list->length > 0) {
+            keep_bytes(to, "A", 1);
+            keep_bytes(to, &letter, 1);
+            put_size(to, (uint64_t)list->length);
+            keep_bytes(to, element_at(list, 0), (size_t)(list->length * inner->size));
+            break;
+        }
+        keep_bytes(to, "L", 1);
+        put_size(to, (uint64_t)list->length);
+        for (int64_t i = 0; i < list->length && reason == NULL; i++) {
+            reason = put_value(to, inner, element_at(list, i), depth + 1);
+        }
+        break;
+    }
+    default: {
+        const AionList *map = *(AionList *const *)slot;
+        int64_t start = outside->entry->value_offset;
+        keep_bytes(to, "M", 1);
+        put_size(to, (uint64_t)map->length);
+        for (int64_t i = 0; i < map->length && reason == NULL; i++) {
+            const char *entry = element_at(map, i);
+            reason = put_value(to, outside->parts[0], entry, depth + 1);
+            if (reason == NULL) {
+                reason = put_value(to, outside->parts[1], entry + start, depth + 1);
+            }
+        }
+    }
+    }
+    return reason;
+}
+
+/* Sends a message after its first part, which tells the values that are not used anymore, and
+ * waits for the answer. The length comes first, for which `message` has left room. */
+static char *python_exchange(Bytes *message, size_t *length) {
+    uint64_t size = message->length - sizeof size;
+    memcpy(message->bytes, &size, sizeof size);
+    /* What this program wrote comes before what Python writes. */
+    fflush(stdout);
+    char *answer = python_write(message->bytes, message->length) ? python_receive(length) : NULL;
+    if (answer == NULL) {
+        python_end();
+        failure = text_of("Python ended before it answered");
+        return NULL;
+    }
+    if (answer[0] == 'E') {
+        failure = new_string(answer + 1, (int64_t)*length - 1, (int64_t)*length - 1);
+        free(answer);
+        return NULL;
+    }
+    return answer;
+}
+
+static Bytes python_message(void) {
+    Bytes message = {NULL, 0, 0};
+    put_size(&message, 0);
+    put_size(&message, python_unused_count);
+    keep_bytes(&message, (const char *)python_unused, python_unused_count * sizeof *python_unused);
+    python_unused_count = 0;
+    return message;
+}
+
+static void python_unuse(uint64_t object) {
+    if (python_unused_count == python_unused_room) {
+        python_unused_room = python_unused_room == 0 ? 64 : python_unused_room * 2;
+        python_unused = needs(realloc(python_unused, python_unused_room * sizeof *python_unused));
+    }
+    python_unused[python_unused_count++] = object;
+}
+
+/* Finds a place for a value. */
+static int64_t python_keep(PythonValue value) {
+    int64_t id = python_free;
+    if (id != 0) {
+        python_free = python_values[id].as.next_free;
+    } else {
+        if (python_count >= python_room) {
+            python_room = python_room == 0 ? 64 : python_room * 2;
+            python_values = needs(realloc(python_values,
+                                          (size_t)python_room * sizeof *python_values));
+        }
+        id = python_count++;
+    }
+    python_values[id] = value;
+    return id;
+}
+
+/* Asks Python for something, and gives the place of its answer. 0 if `next` found no more. */
+int64_t aion_rt_python_ask(AionString *action, AionList *values) {
+    int64_t id = 0;
+    LOCK(python_mutex);
+    failure = python_start();
+    if (failure == NULL) {
+        Bytes message = python_message();
+        put_text(&message, 'S', action->bytes, action->length);
+        keep_bytes(&message, "L", 1);
+        put_size(&message, (uint64_t)values->length);
+        const char *reason = NULL;
+        for (int64_t i = 0; i < values->length && reason == NULL; i++) {
+            reason = put_value(&message, values->element, element_at(values, i), 0);
+        }
+        size_t length = 0;
+        char *answer = NULL;
+        if (reason != NULL) {
+            failure = text_of(reason);
+        } else {
+            answer = python_exchange(&message, &length);
+        }
+        free(message.bytes);
+        if (answer != NULL && answer[0] != 'Z') {
+            PythonValue value = {.tag = answer[0]};
+            if (value.tag == 'S') {
+                value.length = (int64_t)length - 1;
+                value.as.bytes = needs(malloc(length));
+                memcpy(value.as.bytes, answer + 1, length - 1);
+            } else if (length > 8) {
+                memcpy(&value.as, answer + 1, 8);
+            }
+            id = python_keep(value);
+        }
+        free(answer);
+    }
+    UNLOCK(python_mutex);
+    aion_rt_string_release(action);
+    aion_rt_list_release(values);
+    return id;
+}
+
+/* The letter that tells what a value is, as in the messages. */
+int64_t aion_rt_python_letter(int64_t id) {
+    LOCK(python_mutex);
+    char letter = python_values[id].tag;
+    UNLOCK(python_mutex);
+    return letter;
+}
+
+/* The place of a module that was imported before, or 0. */
+int64_t aion_rt_python_known(AionString *name) {
+    int64_t found = 0;
+    LOCK(python_mutex);
+    /* Each one is its place, the length of its name, and the name. */
+    for (size_t at = 0; at < python_names.length && found == 0;) {
+        int64_t parts[2];
+        memcpy(parts, python_names.bytes + at, sizeof parts);
+        at += sizeof parts;
+        if (parts[1] == name->length &&
+            memcmp(python_names.bytes + at, name->bytes, (size_t)parts[1]) == 0) {
+            found = parts[0];
+        }
+        at += (size_t)parts[1];
+    }
+    UNLOCK(python_mutex);
+    aion_rt_string_release(name);
+    return found;
+}
+
+/* Notes the place of a module, which stays from now on. */
+void aion_rt_python_note(AionString *name, int64_t id) {
+    int64_t parts[2] = {id, name->length};
+    LOCK(python_mutex);
+    python_values[id].is_module = 1;
+    keep_bytes(&python_names, (const char *)parts, sizeof parts);
+    keep_bytes(&python_names, name->bytes, (size_t)name->length);
+    UNLOCK(python_mutex);
+    aion_rt_string_release(name);
+}
+
+/* Called once nothing in the program has a value. */
+void aion_rt_python_forget(int64_t id) {
+    if (id == 0) {
+        return;
+    }
+    LOCK(python_mutex);
+    PythonValue *value = &python_values[id];
+    if (!value->is_module) {
+        if (value->tag == 'S') {
+            free(value->as.bytes);
+        } else if (value->tag == 'O' && python_is_running) {
+            python_unuse(value->as.object);
+        }
+        *value = (PythonValue){.tag = 0, .as.next_free = python_free};
+        python_free = id;
+    }
+    UNLOCK(python_mutex);
+}
+
+/* Describes a type to Python. Returns 0 if it has no values there. */
+static _Bool put_spec(Bytes *to, const AionElement *element) {
+    const AionOutside *outside = element->outside;
+    char kind = outside == NULL ? 0 : (char)outside->kind;
+    if (kind == 0 || (kind == 'r' && outside->count == 0)) {
+        return 0;
+    }
+    char spec[2] = {kind == 'r' ? 'o' : kind,
+                    (char)(kind == 't' ? outside->count : element->size)};
+    keep_bytes(to, spec, strchr("iuft", kind) == NULL ? 1 : 2);
+    for (int64_t i = 0; kind != 'r' && i < outside->count; i++) {
+        if (!put_spec(to, outside->parts[i])) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+typedef struct {
+    const char *at;
+    /* Whether something has no place in its type. What was made is whole all the same. */
+    _Bool is_wrong;
+} PythonAnswer;
+
+static uint64_t get_size(PythonAnswer *from) {
+    uint64_t size;
+    memcpy(&size, from->at, sizeof size);
+    from->at += sizeof size;
+    return size;
+}
+
+/* Fills a slot, which holds nothing yet, with the next value of an answer. */
+static void get_value(PythonAnswer *from, const AionElement *element, char *slot) {
+    const AionOutside *outside = element->outside;
+    switch ((char)outside->kind) {
+    case 's': {
+        int64_t length = (int64_t)get_size(from);
+        *(AionString **)slot = new_string(from->at, length, length);
+        from->at += length;
+        break;
+    }
+    case 'd': {
+        int64_t length = (int64_t)get_size(from);
+        _Bool is_exact = 0;
+        if (!read_decimal(from->at, from->at + length, (AionDecimal *)slot, &is_exact) ||
+            !is_exact) {
+            *(AionDecimal *)slot = (AionDecimal){0, 0, 0};
+            from->is_wrong = 1;
+        }
+        from->at += length;
+        break;
+    }
+    case 'r': {
+        const AionElement *fields = outside->parts[0];
+        int64_t id = python_keep((PythonValue){.tag = 'O', .as.object = get_size(from)});
+        AionList *object = aion_rt_list_reserve(&aion_rt_empty_list, fields, 1);
+        memcpy(element_at(object, 0), &id, sizeof id);
+        object->length = 1;
+        *(AionList **)slot = object;
+        break;
+    }
+    case 't':
+        for (int64_t i = 0; i < outside->count; i++) {
+            get_value(from, outside->parts[i], slot + outside->starts[i]);
+        }
+        break;
+    case 'l': {
+        const AionElement *inner = outside->parts[0];
+        int64_t count = (int64_t)get_size(from);
+        AionList *list = &aion_rt_empty_list;
+        if (count > 0) {
+            list = aion_rt_list_reserve(list, inner, count);
+            memset(element_at(list, 0), 0, (size_t)(count * inner->size));
+        }
+        if (count > 0 && strchr("iufbc", (int)inner->outside->kind) != NULL) {
+            size_t size = (size_t)(count * inner->size);
+            memcpy(element_at(list, 0), from->at, size);
+            from->at += size;
+            list->length = count;
+        }
+        for (; list->length < count; list->length++) {
+            get_value(from, inner, element_at(list, list->length));
+        }
+        *(AionList **)slot = list;
+        break;
+    }
+    case 'm': {
+        const AionElement *entry = outside->entry;
+        const AionElement *value = outside->parts[1];
+        AionList *map = &aion_rt_empty_list;
+        for (uint64_t left = get_size(from); left > 0; left--) {
+            int64_t before = map->length;
+            char *key = needs(calloc(1, (size_t)entry->size));
+            get_value(from, outside->parts[0], key);
+            map = aion_rt_map_add(map, entry, key);
+            char *place = element_at(map, aion_rt_map_position) + entry->value_offset;
+            if (map->length == before) {
+                /* Python can tell keys apart that are the same here. The first one stays. */
+                from->is_wrong = 1;
+                memset(key, 0, (size_t)entry->size);
+                place = key;
+            }
+            get_value(from, value, place);
+            free(key);
+        }
+        *(AionList **)slot = map;
+        break;
+    }
+    default:
+        memcpy(slot, from->at, (size_t)element->size);
+        from->at += element->size;
+    }
+}
+
+/* Gives a value as one of the type that the compiler describes, in an `any`. */
+AionList *aion_rt_python_read(int64_t id, int64_t type) {
+    const AionElement *element = (const AionElement *)(intptr_t)type;
+    AionList *result = NULL;
+    LOCK(python_mutex);
+    const PythonValue *known = &python_values[id];
+    char kind = (char)element->outside->kind;
+    int64_t size = element->size;
+    if ((known->tag == 'I' && size == 8 && (kind == 'i' || kind == 'f')) ||
+        (known->tag == 'D' && size == 8 && kind == 'f') || (known->tag == 'S' && kind == 's') ||
+        ((known->tag == 'T' || known->tag == 'F') && kind == 'b')) {
+        /* It is here already. */
+        result = aion_rt_list_reserve(&aion_rt_empty_list, element, 1);
+        char *slot = element_at(result, 0);
+        if (kind == 's') {
+            *(AionString **)slot = new_string(known->as.bytes, known->length, known->length);
+        } else if (kind == 'b') {
+            *slot = known->tag == 'T';
+        } else if (kind == 'f') {
+            *(double *)slot = known->tag == 'D' ? known->as.real : (double)known->as.whole;
+        } else {
+            *(int64_t *)slot = known->as.whole;
+        }
+        result->length = 1;
+    } else {
+        failure = python_start();
+    }
+    if (result == NULL && failure == NULL) {
+        Bytes message = python_message();
+        put_text(&message, 'S', "read", 4);
+        keep_bytes(&message, "L", 1);
+        put_size(&message, 2);
+        put_kept(&message, id);
+        Bytes spec = {NULL, 0, 0};
+        size_t length = 0;
+        char *answer = NULL;
+        if (put_spec(&spec, element)) {
+            put_text(&message, 'S', spec.bytes, (int64_t)spec.length);
+            answer = python_exchange(&message, &length);
+        } else {
+            failure = text_of("Python has no values of this type");
+        }
+        free(spec.bytes);
+        free(message.bytes);
+        if (answer != NULL) {
+            PythonAnswer from = {answer + 1, 0};
+            result = aion_rt_list_reserve(&aion_rt_empty_list, element, 1);
+            memset(element_at(result, 0), 0, (size_t)size);
+            get_value(&from, element, element_at(result, 0));
+            result->length = 1;
+            free(answer);
+            if (from.is_wrong) {
+                failure = text_of("a value of Python does not fit in its type here");
+            }
+        }
+    }
+    UNLOCK(python_mutex);
+    if (failure != NULL && result != NULL) {
+        aion_rt_list_release(result);
+        result = NULL;
+    }
+    return result;
+}
+
+/* The text of a value inside another one, which has no way to fail. */
+AionString *aion_rt_python_text(int64_t id) {
+    AionList *values = &aion_rt_empty_list;
+    AionString *text = NULL;
+    static const AionOutside KEPT = {'o', 0, NULL, NULL, NULL};
+    static const AionElement VALUE = {sizeof(int64_t), NULL, NULL, NULL, KIND_OTHER, NULL, 0, 0,
+                                      NULL, 0, NULL, NULL, &KEPT};
+    /* Another error may wait to be handled. */
+    AionString *waiting_failure = failure;
+    failure = NULL;
+    values = aion_rt_list_reserve(values, &VALUE, 1);
+    memcpy(element_at(values, 0), &id, sizeof id);
+    values->length = 1;
+    int64_t made = aion_rt_python_ask(text_of("text"), values);
+    if (failure != NULL) {
+        aion_rt_string_release(failure);
+        text = text_of("<value of Python without text>");
+    } else {
+        LOCK(python_mutex);
+        const PythonValue *value = &python_values[made];
+        text = value->tag == 'S' ? new_string(value->as.bytes, value->length, value->length)
+                                 : text_of("<long text of Python>");
+        UNLOCK(python_mutex);
+        aion_rt_python_forget(made);
+    }
+    failure = waiting_failure;
+    return text;
+}
+
 /* Runs before the program's `main`. */
 void aion_rt_start(int32_t count, char **values) {
 #ifdef _WIN32
@@ -12222,6 +13304,10 @@ int32_t aion_rt_finish(void) {
 #ifdef AION_RT_CHECK_LEAKS
     fprintf(stderr, "objects still in use: %" PRId64 "\n", objects_in_use);
 #endif
+    if (at_finish != NULL) {
+        fflush(stdout);
+        at_finish();
+    }
     if (fflush(stdout) != 0 || ferror(stdout)) {
         fputs("error: could not write to standard output\n", stderr);
         return 1;

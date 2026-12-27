@@ -301,6 +301,21 @@ pub(super) fn define_equality(module: &mut Module, id: StructId) -> String {
 
 /// Emits the function that writes a value of a struct, which it takes over.
 pub(super) fn define_text(module: &mut Module, id: StructId) -> String {
+    if module.program.python == Some(id) {
+        // Python knows how to write it. Releasing the object lets go of the value.
+        return format!(
+            "\ndefine internal ptr @aion.text.{}({} %value) {{\nentry:\n  \
+             %id = {}\n  \
+             %text = call ptr @aion_rt_python_text(i64 %id)\n  ret ptr %text\n}}\n",
+            id.0,
+            operand_type(module.program, Type::Struct(id)),
+            if in_memory(module.program, Type::Struct(id)) {
+                "load i64, ptr %value".to_string()
+            } else {
+                format!("extractvalue %struct.{} %value, 0", id.0)
+            }
+        );
+    }
     let data = &module.program.structs[id.0];
     let ty = Type::Struct(id);
     let mut body = Body::new(module);
@@ -439,6 +454,82 @@ pub(super) fn is_object(program: &Program, ty: Type) -> bool {
 /// Whether the elements of a list are the fields of objects that can lead back to themselves.
 pub(super) fn is_tracked(program: &Program, types: &[Type]) -> bool {
     matches!(types, [Type::Struct(id)] if program.structs[id.0].is_cyclic)
+}
+
+/// Emits how Python sees the values of a type, as the `AionOutside` of the runtime, and returns
+/// its name. That is `null` for programs without Python and for the entries of maps.
+fn describe_outside(
+    module: &Module,
+    name: &str,
+    whole: &str,
+    types: &[Type],
+    code: &mut String,
+) -> String {
+    let program = module.program;
+    let ([ty], Some(object)) = (types, program.python) else {
+        return "null".to_string();
+    };
+    let mut starts = Vec::new();
+    let mut entry = "null".to_string();
+    let (kind, parts) = match *ty {
+        Type::Int(int) => (if int.signed { 'i' } else { 'u' }, Vec::new()),
+        Type::Bool => ('b', Vec::new()),
+        Type::Float(_) => ('f', Vec::new()),
+        Type::Decimal => ('d', Vec::new()),
+        Type::String => ('s', Vec::new()),
+        Type::Char => ('c', Vec::new()),
+        Type::List(ListId(id)) => ('l', vec![program.lists[id]]),
+        Type::Map(MapId(id)) => {
+            entry = format!("@aion.map.{id}");
+            let (key, value) = program.maps[id];
+            ('m', vec![key, value])
+        }
+        Type::Struct(id) if id == object => ('o', Vec::new()),
+        Type::Struct(id) if program.structs[id.0].is_tuple => {
+            let fields = program.structs[id.0].fields.clone();
+            for index in 0..fields.len() {
+                starts.push(format!(
+                    "i64 ptrtoint (ptr getelementptr ({whole}, ptr null, i32 0, i32 {index}) to i64)"
+                ));
+            }
+            ('t', fields)
+        }
+        Type::Class(id) if id == object => ('r', vec![Type::Struct(id)]),
+        Type::Class(_) | Type::Optional(_) | Type::Any | Type::Interface(_) => ('r', Vec::new()),
+        _ => return "null".to_string(),
+    };
+    let lists: Option<Vec<_>> = parts
+        .iter()
+        .map(|part| program.lists.iter().position(|known| known == part))
+        .collect();
+    // The checker made a list of each part of what goes to Python.
+    let Some(lists) = lists else {
+        return "null".to_string();
+    };
+    let mut table = |suffix: &str, ty: &str, values: Vec<String>| {
+        if values.is_empty() {
+            return "null".to_string();
+        }
+        let table = format!("{name}.{suffix}");
+        let _ = writeln!(
+            code,
+            "\n{table} = private constant [{} x {ty}] [{}]",
+            values.len(),
+            values.join(", ")
+        );
+        table
+    };
+    let lists = lists.iter().map(|id| format!("ptr @aion.list.{id}"));
+    let (lists, count) = (table("parts", "ptr", lists.collect()), parts.len());
+    let starts = table("starts", "i64", starts);
+    let outside = format!("{name}.outside");
+    let _ = writeln!(
+        code,
+        "\n{outside} = private constant {{ i64, i64, ptr, ptr, ptr }} {{ i64 {}, i64 {count}, \
+         ptr {lists}, ptr {starts}, ptr {entry} }}",
+        u32::from(kind)
+    );
+    outside
 }
 
 /// Emits an `AionElement` called `name`. `whole` is the LLVM type of the element, which
@@ -601,6 +692,7 @@ pub(super) fn describe(
         }
         _ => "null".to_string(),
     };
+    let outside = describe_outside(module, name, whole, types, &mut code);
     let [retain, release] = change;
     let is_tracked = i32::from(is_tracked(module.program, types));
     let offset =
@@ -641,10 +733,10 @@ pub(super) fn describe(
     }
     let _ = writeln!(
         code,
-        "\n{name} = private constant {{ i64, ptr, ptr, ptr, i64, ptr, i64, i64, ptr, i64, ptr, ptr }} {{ \
+        "\n{name} = private constant {{ i64, ptr, ptr, ptr, i64, ptr, i64, i64, ptr, i64, ptr, ptr, ptr }} {{ \
          i64 {}, ptr {retain}, ptr {release}, ptr {text}, i64 {kind}, ptr {equal}, \
          i64 {key_size}, i64 {value_offset}, ptr {before}, i64 {is_tracked}, ptr {key_parts}, \
-         ptr {move_to} }}",
+         ptr {move_to}, ptr {outside} }}",
         offset("i64 1")
     );
     code

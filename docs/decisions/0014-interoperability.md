@@ -56,7 +56,8 @@ After it, by what they need:
 | --- | --- | --- |
 | Native code with a C ABI | C++, Swift, Fortran, assembly | A C interface and the linker |
 | Native code with a runtime | Go, C# compiled ahead of time | A C library that brings its runtime |
-| A runtime inside the process | Python, Java, Kotlin, C#, JavaScript, TypeScript | The C interface for embedding each runtime |
+| A runtime in a process of its own | Python | Messages between the two (ADR 0080) |
+| A runtime inside the process | Java, Kotlin, C#, JavaScript, TypeScript | The C interface for embedding each runtime |
 | Isolated | WebAssembly | An engine with a C interface |
 
 Generated bindings, projects that mix languages without configuration, shared diagnostics and

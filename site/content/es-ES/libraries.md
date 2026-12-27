@@ -1,4 +1,4 @@
-<!-- english: 85a771c43397 -->
+<!-- english: 698d359a2e8e -->
 
 # Bibliotecas
 
@@ -17,6 +17,7 @@ Una biblioteca es un conjunto de funciones que un programa puede importar. La bi
 | [`std.os.windows`](std-os-windows.md) | Lo que solo tiene Windows |
 | [`std.path`](std-path.md) | Las rutas de archivos |
 | [`std.process`](std-process.md) | Iniciar otros programas |
+| [`std.python`](std-python.md) | Usar módulos de Python |
 | [`std.random`](std-random.md) | Números y elecciones al azar |
 | [`std.string`](std-string.md) | Texto |
 | [`std.time`](std-time.md) | El reloj y las fechas |
