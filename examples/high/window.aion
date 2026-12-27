@@ -1,0 +1,44 @@
+levelDefine: high
+# A list of things to do, in a window. `aion test` tries it without one.
+
+import std.vytra
+
+class Tasks(vytra.View):
+    new: string = ""
+    open: list[string] = []
+    done: int = 0
+
+    fn add(self):
+        if self.new.trim() == "": return
+        self.open.append(self.new.trim())
+        self.new = ""
+
+    fn finish(self, task: string):
+        self.open = [other for other in self.open if other != task]
+        self.done += 1
+
+    fn show(self, task: string):
+        return vytra.button("Finish {task}", click: fn(): self.finish(task))
+
+    fn view(self):
+        problem = "It is already in the list" if self.new.trim() in self.open else ""
+        return vytra.column([
+            vytra.title("Tasks"),
+            vytra.card("New", [
+                vytra.field("What to do", self.new, fn(text): self.new = text, error: problem).on_enter(fn(): self.add()),
+                vytra.button("Add", click: fn(): self.add(), primary: true, enabled: problem == ""),
+            ]),
+            vytra.card("To do", [self.show(task) for task in self.open]),
+            vytra.text("{len(self.open)} to do, {self.done} done", muted: true),
+        ])
+
+fn test_a_task_is_added_and_finished():
+    screen = vytra.Screen(Tasks())
+    screen.write_in("What to do", "Buy rice")
+    screen.enter("What to do")
+    assert("1 to do, 0 done" in screen.texts())
+    screen.click("Finish Buy rice")
+    assert("0 to do, 1 done" in screen.texts())
+
+fn main():
+    vytra.run("Tasks", Tasks(), width: 640, height: 520)

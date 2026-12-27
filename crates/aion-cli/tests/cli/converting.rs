@@ -323,7 +323,10 @@ fn examples_print_the_same_at_every_level() {
 fn keeps_what_it_prints(name: &str, text: &str) -> usize {
     let dir = workdir(&format!("convert_{name}"));
     fs::write(dir.join("own.aion"), text).unwrap();
-    let own = aion(&dir, &["run", "own.aion"]);
+    // A program with a window would wait for a person, so its tests run.
+    let has_window = text.contains("import std.vytra");
+    let command = if has_window { "test" } else { "run" };
+    let own = aion(&dir, &[command, "own.aion"]);
     if !own.status.success() {
         // It needs something to read, such as an answer.
         return 0;
@@ -336,9 +339,9 @@ fn keeps_what_it_prints(name: &str, text: &str) -> usize {
         let errors = stderr(&out);
         assert!(!errors.contains("was not changed"), "{name}: {errors}");
         if out.status.success() {
-            let new = aion(&dir, &["run", &file]);
+            let new = aion(&dir, &[command, &file]);
             assert_eq!(
-                stdout(&own),
+                stdout(&own).replace("own.aion", &file),
                 stdout(&new),
                 "{name} at {level}: {}",
                 stderr(&new)
@@ -423,4 +426,24 @@ println(total)
     assert!(low.contains("var ages: javascript.Object ="), "{low}");
     converted("convert_javascript_back", &low, "medium");
     converted("convert_javascript_high", &medium, "high");
+}
+
+#[test]
+fn a_function_without_a_name_keeps_its_assignment() {
+    let text = "levelDefine: high
+
+class Box:
+    size: int = 2
+
+fn use(f: fn(int)): f(5)
+
+box = Box()
+use(fn(x): box.size //= x - 7)
+use(fn(x): box.size = x if x > 9 else box.size + x)
+println(box.size)
+";
+    let medium = converted("convert_closure_assign", text, "medium");
+    assert!(medium.contains("fn(x) { box.size = "), "{medium}");
+    let back = converted("convert_closure_assign_back", &medium, "high");
+    assert!(back.contains("fn(x): box.size = "), "{back}");
 }

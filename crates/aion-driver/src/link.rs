@@ -15,7 +15,17 @@ use aion_sema::Module;
 use crate::load::program_error;
 use crate::{Error, cache};
 
-const RUNTIME: &str = include_str!("../../../library/runtime/aion_rt.c");
+const RUNTIME: &str = concat!(
+    "#define AION_RT_HAS_PAGE\n#line 1\n",
+    include_str!("../../../library/runtime/aion_rt.c"),
+    // The page of the windows of `std.vytra`.
+    "\nconst char aion_rt_vytra_style[] = R\"page(",
+    include_str!("../../../library/runtime/vytra/vytra.css"),
+    include_str!("../../../library/runtime/vytra/page.css"),
+    ")page\";\nconst char aion_rt_vytra_script[] = R\"page(",
+    include_str!("../../../library/runtime/vytra/page.js"),
+    ")page\";\n",
+);
 const BARE_RUNTIME: &str = include_str!("../../../library/runtime/aion_rt_bare.c");
 
 /// What to make.

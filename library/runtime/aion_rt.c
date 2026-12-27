@@ -19,6 +19,8 @@
 
 #include <errno.h>
 #include <inttypes.h>
+#include <locale.h>
+#include <stddef.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -14021,6 +14023,299 @@ void aion_rt_start(int32_t count, char **values) {
     running = 1;
 #endif
 }
+
+/* ---- std.vytra: windows, whose page the browser of the system draws ---- */
+
+/* The compiler adds the files of `library/runtime/vytra` at the end. */
+#ifdef AION_RT_HAS_PAGE
+extern const char aion_rt_vytra_style[];
+extern const char aion_rt_vytra_script[];
+#else
+static const char aion_rt_vytra_style[] = "";
+static const char aion_rt_vytra_script[] = "";
+#endif
+
+/* A text as JSON writes it. */
+AionString *aion_rt_vytra_quote(AionString *text) {
+    int64_t extra = 2;
+    for (int64_t i = 0; i < text->length; i++) {
+        unsigned char byte = (unsigned char)text->bytes[i];
+        extra += byte < ' ' ? 5 : byte == '"' || byte == '\\';
+    }
+    AionString *result = new_string("\"", 1, text->length + extra);
+    char *to = result->bytes + 1;
+    for (int64_t i = 0; i < text->length; i++) {
+        unsigned char byte = (unsigned char)text->bytes[i];
+        if (byte < ' ') {
+            static const char digits[] = "0123456789abcdef";
+            memcpy(to, "\\u00", 4);
+            to[4] = digits[byte >> 4];
+            to[5] = digits[byte & 15];
+            to += 6;
+            continue;
+        }
+        if (byte == '"' || byte == '\\') {
+            *to++ = '\\';
+        }
+        *to++ = (char)byte;
+    }
+    *to++ = '"';
+    result->length = to - result->bytes;
+    aion_rt_string_release(text);
+    return result;
+}
+
+#ifdef __linux__
+/* Of GTK 4 and WebKitGTK, loaded only by programs that open a window. */
+typedef struct {
+    float red, green, blue, alpha;
+} VytraColor;
+
+#define VYTRA_FUNCTIONS(F)                                                                         \
+    F(void, gtk_disable_setlocale, (void))                                                         \
+    F(int, gtk_init_check, (void))                                                                 \
+    F(void *, gtk_window_new, (void))                                                              \
+    F(void, gtk_window_set_title, (void *, const char *))                                          \
+    F(void, gtk_window_set_default_size, (void *, int, int))                                       \
+    F(void, gtk_window_set_child, (void *, void *))                                                \
+    F(void, gtk_window_present, (void *))                                                          \
+    F(void, gtk_window_destroy, (void *))                                                          \
+    F(void, g_set_prgname, (const char *))                                                         \
+    F(void, g_free, (void *))                                                                      \
+    F(int, g_main_context_iteration, (void *, int))                                                \
+    F(unsigned long, g_signal_connect_data,                                                        \
+      (void *, const char *, void (*)(void), void *, void *, int))                                 \
+    F(void *, webkit_web_view_new, (void))                                                         \
+    F(void *, webkit_web_view_get_context, (void *))                                               \
+    F(void, webkit_web_context_set_cache_model, (void *, int))                                     \
+    F(void *, webkit_web_view_get_user_content_manager, (void *))                                  \
+    F(int, webkit_user_content_manager_register_script_message_handler,                            \
+      (void *, const char *, const char *))                                                        \
+    F(void, webkit_web_view_set_background_color, (void *, const VytraColor *))                    \
+    F(void, webkit_web_view_load_html, (void *, const char *, const char *))                       \
+    F(void, webkit_web_view_evaluate_javascript,                                                   \
+      (void *, const char *, ptrdiff_t, const char *, const char *, void *, void *, void *))       \
+    F(char *, jsc_value_to_string, (void *))
+
+static struct {
+    _Bool is_loaded;
+#define DECLARE(result, name, parameters) result(*name) parameters;
+    VYTRA_FUNCTIONS(DECLARE)
+#undef DECLARE
+} webkit;
+
+/* The window of the program. Only the first thread uses it. */
+static struct {
+    void *window;
+    void *view;
+    _Bool is_ready;
+    _Bool is_shown;
+    _Bool is_closed;
+    _Bool has_stopped;
+    /* What the page said last. */
+    _Bool has_message;
+    int64_t action;
+    AionString *text;
+} vytra;
+
+static _Bool load_webkit(void) {
+    if (webkit.is_loaded) {
+        return 1;
+    }
+    void *library = load_library("libwebkitgtk-6.0.so.4");
+    if (library == NULL) {
+        return 0;
+    }
+    _Bool has_all = 1;
+    void *found;
+    /* This also finds those of GTK, which the library needs. */
+#define FIND(result, name, parameters)                                                             \
+    found = function_in(library, #name);                                                           \
+    memcpy(&webkit.name, &found, sizeof found);                                                    \
+    has_all = has_all && found != NULL;
+    VYTRA_FUNCTIONS(FIND)
+#undef FIND
+    if (has_all) {
+        webkit.is_loaded = 1;
+        /* GTK would change how the program writes and reads numbers. */
+        webkit.gtk_disable_setlocale();
+        (void)setlocale(LC_CTYPE, "");
+    }
+    return has_all;
+}
+
+/* The page sends `ready` once, and then the number of an action, a line break and a text. */
+static void vytra_message(void *manager, void *value, void *data) {
+    (void)manager;
+    (void)data;
+    char *text = webkit.jsc_value_to_string(value);
+    if (strcmp(text, "ready") == 0) {
+        vytra.is_ready = 1;
+    } else {
+        char *end = NULL;
+        vytra.action = strtoll(text, &end, 10);
+        aion_rt_string_release(vytra.text);
+        vytra.text = text_of(*end == '\n' ? end + 1 : end);
+        vytra.has_message = 1;
+    }
+    webkit.g_free(text);
+}
+
+static int vytra_close_request(void *window, void *data) {
+    (void)window;
+    (void)data;
+    vytra.is_closed = 1;
+    /* `close` ends the window. */
+    return 1;
+}
+
+static void vytra_page_stopped(void *view, int reason, void *data) {
+    (void)view;
+    (void)reason;
+    (void)data;
+    vytra.has_stopped = 1;
+}
+
+static void vytra_connect(void *object, const char *signal, void (*call)(void)) {
+    (void)webkit.g_signal_connect_data(object, signal, call, NULL, NULL, 0);
+}
+
+/* Lets the window work until it says something. Fails if its page stopped. */
+static void vytra_run_until(const _Bool *is_done) {
+    while (!*is_done && !vytra.is_closed && !vytra.has_stopped) {
+        (void)webkit.g_main_context_iteration(NULL, 1);
+    }
+    if (vytra.has_stopped) {
+        failure = text_of("the page of the window stopped working");
+    }
+}
+
+/* Ends a text with a zero byte for C. The caller frees it. */
+static char *vytra_text(AionString *text) {
+    char *copy = malloc((size_t)text->length + 1);
+    if (copy == NULL) {
+        static const char message[] = "out of memory";
+        aion_rt_panic(message, sizeof message - 1);
+    }
+    memcpy(copy, text->bytes, (size_t)text->length);
+    copy[text->length] = 0;
+    aion_rt_string_release(text);
+    return copy;
+}
+
+void aion_rt_vytra_close(void) {
+    if (vytra.window != NULL) {
+        webkit.gtk_window_destroy(vytra.window);
+        /* What is left to do for it. */
+        while (webkit.g_main_context_iteration(NULL, 0)) {
+        }
+    }
+    aion_rt_string_release(vytra.text);
+    memset(&vytra, 0, sizeof vytra);
+}
+
+void aion_rt_vytra_open(AionString *title, int64_t width, int64_t height, AionString *theme) {
+    const char *reason = NULL;
+    if (getpid() != gettid()) {
+        reason = "only the first thread of a program can open a window";
+    } else if (vytra.window != NULL) {
+        reason = "the program already has a window";
+    } else if (!load_webkit()) {
+        reason = "WebKitGTK is not installed: look for `webkitgtk-6.0` or `libwebkitgtk-6.0-4` in "
+                 "the packages of the system";
+    } else {
+        webkit.g_set_prgname(program_invocation_short_name);
+        if (!webkit.gtk_init_check()) {
+            reason = "there is no screen to open a window on";
+        }
+    }
+    if (reason != NULL) {
+        aion_rt_string_release(title);
+        aion_rt_string_release(theme);
+        failure = text_of(reason);
+        return;
+    }
+    vytra.window = webkit.gtk_window_new();
+    vytra.view = webkit.webkit_web_view_new();
+    char *name = vytra_text(title);
+    webkit.gtk_window_set_title(vytra.window, name);
+    free(name);
+    webkit.gtk_window_set_default_size(vytra.window, (int)(width < 16384 ? width : 16384),
+                                       (int)(height < 16384 ? height : 16384));
+    webkit.gtk_window_set_child(vytra.window, vytra.view);
+    vytra_connect(vytra.window, "close-request", (void (*)(void))vytra_close_request);
+    vytra_connect(vytra.view, "web-process-terminated", (void (*)(void))vytra_page_stopped);
+    /* There are no other pages to keep in memory. */
+    webkit.webkit_web_context_set_cache_model(webkit.webkit_web_view_get_context(vytra.view), 0);
+    /* The page itself paints it. */
+    webkit.webkit_web_view_set_background_color(vytra.view, &(VytraColor){0, 0, 0, 0});
+    void *manager = webkit.webkit_web_view_get_user_content_manager(vytra.view);
+    vytra_connect(manager, "script-message-received::aion", (void (*)(void))vytra_message);
+    (void)webkit.webkit_user_content_manager_register_script_message_handler(manager, "aion", NULL);
+    AionString *page = text_of("<!doctype html><html data-vytra-theme=\"");
+    page = aion_rt_string_append(page, theme);
+    /* Nothing comes from the network, and nothing goes there. */
+    page = aion_rt_string_append(
+        page, text_of("\"><meta charset=\"utf-8\"><meta http-equiv=\"Content-Security-Policy\" "
+                      "content=\"default-src 'none'; style-src 'unsafe-inline'; "
+                      "script-src 'unsafe-inline'\"><style>"));
+    page = aion_rt_string_append(page, text_of(aion_rt_vytra_style));
+    page = aion_rt_string_append(
+        page, text_of("</style><body class=\"vytra-root\"><div id=\"root\"></div><script>"));
+    page = aion_rt_string_append(page, text_of(aion_rt_vytra_script));
+    page = aion_rt_string_append(page, text_of("</script></body></html>"));
+    char *html = vytra_text(page);
+    webkit.webkit_web_view_load_html(vytra.view, html, NULL);
+    free(html);
+    vytra_run_until(&vytra.is_ready);
+    if (failure != NULL) {
+        aion_rt_vytra_close();
+    }
+}
+
+void aion_rt_vytra_show(AionString *tree) {
+    AionString *call = aion_rt_string_append(text_of("aion.show("), tree);
+    call = aion_rt_string_append(call, text_of(")"));
+    webkit.webkit_web_view_evaluate_javascript(vytra.view, call->bytes, (ptrdiff_t)call->length,
+                                               NULL, NULL, NULL, NULL, NULL);
+    aion_rt_string_release(call);
+    if (!vytra.is_shown) {
+        /* Not before, or an empty window would be seen. */
+        vytra.is_shown = 1;
+        webkit.gtk_window_present(vytra.window);
+    }
+}
+
+int64_t aion_rt_vytra_wait(void) {
+    /* What the program has written so far is seen while it waits. */
+    fflush(stdout);
+    vytra.has_message = 0;
+    vytra_run_until(&vytra.has_message);
+    return vytra.is_closed ? -1 : vytra.action;
+}
+
+AionString *aion_rt_vytra_written(void) {
+    AionString *text = vytra.text != NULL ? vytra.text : text_of("");
+    vytra.text = NULL;
+    return text;
+}
+#else
+void aion_rt_vytra_open(AionString *title, int64_t width, int64_t height, AionString *theme) {
+    (void)width;
+    (void)height;
+    aion_rt_string_release(title);
+    aion_rt_string_release(theme);
+    failure = text_of("`std.vytra` opens windows only on Linux for now");
+}
+
+void aion_rt_vytra_show(AionString *tree) { aion_rt_string_release(tree); }
+
+int64_t aion_rt_vytra_wait(void) { return -1; }
+
+AionString *aion_rt_vytra_written(void) { return text_of(""); }
+
+void aion_rt_vytra_close(void) {}
+#endif
 
 /* Returns the exit status of a program whose `main` returned. Output that
  * could not be written, for example to a full disk, is a failure. */

@@ -1,4 +1,4 @@
-<!-- english: 30b0f65e2800 -->
+<!-- english: 3c845d819e0c -->
 
 # Bibliotecas
 
@@ -22,6 +22,7 @@ Uma biblioteca é um conjunto de funções que um programa pode importar. A bibl
 | [`std.random`](std-random.md) | Números e escolhas aleatórias |
 | [`std.string`](std-string.md) | Texto |
 | [`std.time`](std-time.md) | O relógio e datas |
+| [`std.vytra`](std-vytra.md) | Programas com janelas |
 
 <!-- low -->
 

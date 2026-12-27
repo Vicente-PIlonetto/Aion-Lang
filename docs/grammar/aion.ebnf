@@ -195,6 +195,8 @@ if             = "if", expression, block, { "elif", expression, block }, [ "else
 match          = "match", expression, ":", indent, { case, field end, { ";" } },
                  [ "else", block, field end, { ";" } ], dedent ;
 switch         = "switch", expression, ":", indent, { "case", patterns, block }, [ "default", block ], dedent ;
+nameless       = "fn", "(", [ nameless param, { ",", nameless param }, [ "," ] ], ")", ":",
+                 ( expression | assignment ) ;        (* `=`, `+=` and the like, with one place *)
 match value    = "match", expression, ":", indent, { patterns, ":", expression, field end },
                  [ "else", ":", expression, field end ], dedent ;
 case           = patterns, block ;

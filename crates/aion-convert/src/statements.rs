@@ -461,7 +461,7 @@ impl<'a> Converter<'a> {
         }
     }
 
-    fn statement(&mut self, statement: &'a Stmt, at: Place) {
+    pub fn statement(&mut self, statement: &'a Stmt, at: Place) {
         let step = self.source.step;
         if let Some(lines) = self.declarations.before.get(&at.0) {
             let lines = lines.join("\n") + "\n";

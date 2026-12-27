@@ -1,4 +1,4 @@
-<!-- english: a72302948d54 -->
+<!-- english: 9efb7a44c27b -->
 
 # Funciones
 
@@ -258,7 +258,7 @@ Una función se puede dar a otra, o guardar en una variable o en un objeto. `fn 
 
 <!-- high -->
 
-Una función sin nombre tiene sus parámetros y una expresión. Si el lugar donde está ya dice los tipos de los parámetros, no hace falta escribirlos:
+Una función sin nombre tiene sus parámetros y una expresión, o una asignación a un campo de un objeto, como en `fn(text): person.name = text`. Si el lugar donde está ya dice los tipos de los parámetros, no hace falta escribirlos:
 
 ```aion
 ```

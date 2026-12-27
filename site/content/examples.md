@@ -208,6 +208,20 @@ aion.dev 3
 5000 true true
 ```
 
+## A window
+
+A list of things to do, in a window that follows the data of the program. Its test tries it without a window, and this is what `aion test` prints. How it works is in [std.vytra](std-vytra-high.md).
+
+```aion from=examples/high/window.aion test
+```
+
+```output
+main.aion
+  ok      test_a_task_is_added_and_finished
+
+1 passed
+```
+
 ## Game of Life
 
 Lists inside a list, and functions that work on them.

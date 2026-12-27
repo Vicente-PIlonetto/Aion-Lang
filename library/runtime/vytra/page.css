@@ -1,0 +1,18 @@
+/* How the elements of `std.vytra` are laid out in a window, with the tokens of Vytra UI. */
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; overflow: hidden; cursor: default; }
+#root { height: 100%; overflow: auto; padding: var(--vytra-space-md); }
+#root:focus { outline: none; }
+.aion-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--vytra-space-sm) var(--vytra-space-md); }
+.aion-row > .vytra-field, .aion-row > .aion-column, .aion-row > .vytra-card { flex: 1 1 200px; }
+.aion-row > .vytra-card, .aion-row > .aion-column { align-self: stretch; }
+.aion-column { display: flex; flex-direction: column; gap: var(--vytra-space-md); min-width: 0; }
+.vytra-card { min-width: 0; gap: var(--vytra-space-md); }
+.vytra-card > .vytra-btn, .aion-column > .vytra-btn { align-self: flex-start; }
+.vytra-input { width: 100%; min-width: 0; }
+.vytra-input:disabled { opacity: .45; cursor: not-allowed; }
+.aion-title { margin: 0; font-size: var(--vytra-text-title); line-height: 32px; font-weight: 500; }
+.aion-text { margin: 0; }
+.aion-title, .aion-text, .vytra-card__title { white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; }
+.aion-muted { color: var(--vytra-muted); }

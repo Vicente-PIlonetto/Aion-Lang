@@ -15,7 +15,8 @@ The words after "```aion" say what an example is:
   test          a file whose tests pass, and `failing` one with a test that fails
   file=NAME     one file of a program; the first is the main one. A block of another
                 language, such as "```c" or "```toml", can be one too
-  from=PATH     the program in a file of the repository. The block itself is empty
+  from=PATH     the program in a file of the repository. The block itself is empty. With `test`
+                after it, its tests run, and not its `main`
   predict       a program whose result the reader has to guess
   solution      the answer to an exercise, hidden until the reader asks for it
 
@@ -86,7 +87,8 @@ LOW_LESSONS = ["pointers", "arrays", "owners", "c-and-rust", "kernels"]
 LOW_PRACTICE = ["practice-memory"]
 ONLY_LOW = LOW_LESSONS + LOW_PRACTICE
 LIBRARIES = ["std-db", "std-env", "std-http", "std-io", "std-javascript", "std-math", "std-net", "std-os", "std-os-linux",
-             "std-os-windows", "std-path", "std-process", "std-python", "std-random", "std-string", "std-time"]
+             "std-os-windows", "std-path", "std-process", "std-python", "std-random", "std-string", "std-time",
+             "std-vytra"]
 ONLY_LOW_LIBRARIES = ["std-memory"]
 # The tabs at the top. Each has its own list of pages at the side.
 TABS = {
@@ -336,6 +338,8 @@ def check_examples(path, bless, language="en"):
         elif kind.startswith("from="):
             code = (ROOT / kind.removeprefix("from=")).read_text(encoding="utf-8")
             files = [("main.aion", code)]
+            if info[2:] == ["test"]:
+                kind = "test"
         elif kind in ("", "error", "panic", "test", "failing", "predict", "solution"):
             files = [("main.aion", code)]
         else:
@@ -479,7 +483,7 @@ def code_block(info, code, before=""):
                 f'<pre tabindex="0">{html.escape(code)}</pre></div>')
     name = html.escape(kind[5:]) if kind.startswith("file=") else ""
     if kind.startswith("from="):
-        path = kind.removeprefix("from=")
+        path = kind.split()[0].removeprefix("from=")
         code = (ROOT / path).read_text(encoding="utf-8").rstrip("\n")
         name = f'<a href="{REPOSITORY}/blob/main/{path}">{html.escape(path)}</a>'
     if language == "hint":
@@ -608,7 +612,7 @@ def markdown(text, headings):
             if kind not in ("predict", "solution"):
                 out.append(code_block(info, code, before))
                 if info.startswith("aion from="):
-                    before = (ROOT / info.removeprefix("aion from=")).read_text(encoding="utf-8").rstrip("\n")
+                    before = (ROOT / info.split()[1].removeprefix("from=")).read_text(encoding="utf-8").rstrip("\n")
                 elif info not in ("output", "input", "arguments"):
                     before = code.rstrip("\n")
                 continue
@@ -978,7 +982,7 @@ def home():
 
 def check_all_shown():
     """Every example of the repository is on the page about them, which also runs it."""
-    shown = set(re.findall(r"^```aion from=(\S+)$", (CONTENT / "examples.md").read_text(encoding="utf-8"), re.M))
+    shown = set(re.findall(r"^```aion from=(\S+)(?: test)?$", (CONTENT / "examples.md").read_text(encoding="utf-8"), re.M))
     for folder in ("examples", "examples/high", "examples/medium", "examples/low"):
         for path in (ROOT / folder).glob("*.aion"):
             if f"{folder}/{path.name}" not in shown:

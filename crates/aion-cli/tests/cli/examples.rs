@@ -140,6 +140,13 @@ fn algorithms_give_the_right_answers() {
 }
 
 #[test]
+fn the_example_with_a_window_passes_its_tests() {
+    let out = aion(&repo_root(), &["test", "examples/high/window.aion"]);
+    assert_eq!(stderr(&out), "");
+    assert!(stdout(&out).ends_with("\n1 passed\n"), "{}", stdout(&out));
+}
+
+#[test]
 fn runs_the_javascript_example() {
     let out = aion(&repo_root(), &["run", "examples/high/javascript.aion"]);
     assert_eq!(stderr(&out), "");

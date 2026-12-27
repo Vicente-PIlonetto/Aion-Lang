@@ -392,7 +392,7 @@ impl Parser<'_> {
         })
     }
 
-    /// Parses `fn(x): x + 1`, or `fn(x) { return x + 1 }` where blocks have braces.
+    /// Parses `fn(x): x + 1`, `fn(x): self.x = x`, or `fn(x) { return x + 1 }` where blocks have braces.
     fn closure(&mut self) -> Parse<Expr> {
         let start = self.bump().span;
         self.expect(&TokenKind::LParen)?;
@@ -407,13 +407,24 @@ impl Parser<'_> {
                 return Err(Diagnostic::error(start, message)
                     .with_help("give it a name to write more, and pass that name"));
             }
+            let starts_with_name = matches!(self.peek().kind, TokenKind::Ident(_));
             let value = self.whole_expr()?;
-            Block {
-                close: value.span,
-                statements: vec![Stmt::Return {
-                    span: value.span,
-                    value: Some(value),
-                }],
+            if let Some((op, length)) = self.assignment() {
+                let target = assigned(value, starts_with_name)?;
+                self.pos += length;
+                let value = self.whole_expr()?;
+                Block {
+                    close: value.span,
+                    statements: vec![Stmt::Assign { target, op, value }],
+                }
+            } else {
+                Block {
+                    close: value.span,
+                    statements: vec![Stmt::Return {
+                        span: value.span,
+                        value: Some(value),
+                    }],
+                }
             }
         } else {
             // Line breaks end statements again.

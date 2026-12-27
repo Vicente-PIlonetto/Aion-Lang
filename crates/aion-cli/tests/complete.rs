@@ -228,7 +228,8 @@ fn offers_modules_and_what_they_share() {
             "python",
             "random",
             "string",
-            "time"
+            "time",
+            "vytra"
         ]
     );
     assert_eq!(own(&dir, "import std.os.|"), ["linux", "windows"]);

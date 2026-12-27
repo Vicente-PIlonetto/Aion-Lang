@@ -20,6 +20,7 @@ A library is a set of functions that a program can import. The standard library 
 | [`std.random`](std-random.md) | Random numbers and choices |
 | [`std.string`](std-string.md) | Text |
 | [`std.time`](std-time.md) | The clock and dates |
+| [`std.vytra`](std-vytra.md) | Programs with windows |
 
 <!-- low -->
 
