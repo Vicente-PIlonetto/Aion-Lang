@@ -160,11 +160,8 @@ fn packages_of_python_are_installed_for_the_project() {
     // Nothing is asked of pip again.
     assert_eq!(stderr(&aion_app(&dir, &["run"])), "");
     // A folder inside the project is as good as its own.
-    works(&aion_app(
-        &dir,
-        &["build", "src/main.aion", "-o", "greeter"],
-    ));
     let program = format!("greeter{}", std::env::consts::EXE_SUFFIX);
+    works(&aion_app(&dir, &["build", "src/main.aion", "-o", &program]));
     let mut command = Command::new(dir.join("app").join(program));
     let out = command
         .current_dir(dir.join("app/src"))
