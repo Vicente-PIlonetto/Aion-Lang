@@ -770,12 +770,12 @@ impl<'a> Converter<'a> {
                 .map(|known| known.kind);
             !target.steps.is_empty() || kind == Some(Kind::Int)
         };
-        let changes_python = {
+        let guest = {
             let known = self.facts.variables.get(&name);
             let known = known.and_then(|known| known.types.first());
-            known.is_some_and(|known| known.kind == Kind::Python)
+            known.and_then(|known| known.kind.guest())
         };
-        if changes_python && !(step == Step::HighToMedium && op == BinaryOp::FloorDiv) {
+        if guest.is_some() && !(step == Step::HighToMedium && op == BinaryOp::FloorDiv) {
             return false;
         }
         let is_never_negative = target.steps.is_empty()
@@ -809,9 +809,9 @@ impl<'a> Converter<'a> {
         }
         let old = self.rendered((at.0, self.source.end(sign - 1)));
         let new = self.free(value);
-        let text = if changes_python {
-            self.python.insert("operator");
-            format!("operator.floordiv({old}, {new})")
+        let text = if let Some(guest) = guest {
+            let function = self.guest_function(guest, "operator", "floordiv");
+            format!("{function}({old}, {new})")
         } else if function.is_empty() {
             self.imports.insert("math");
             let new = self.at(value, Tight::Unary);

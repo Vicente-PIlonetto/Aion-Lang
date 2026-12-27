@@ -385,3 +385,42 @@ if data and not counter['z']: println(last)
     converted("convert_python_back", &low, "medium");
     converted("convert_python_high", &medium, "high");
 }
+
+#[test]
+fn values_of_javascript_are_converted() {
+    let text = "levelDefine: high
+import javascript.JSON
+import javascript.Map
+import javascript.Math
+
+data = JSON.parse('[3, 1, 2]')
+println(sum(data), max(data), max(data[0], 9), sorted(data), len(data), str(data[0]), list(data))
+println(data[0:2], data[1:], data[::-1], data[-1], 2 in data, 5 not in data)
+println(data[0] // 2, data[0] % 2, data[0] ** 2, 7 / data[2], round(data[0] / 2), round(data[0] / 7, 2))
+for i, x in enumerate(data): println(i, x)
+ages = JSON.parse('\\{\"ana\": 30}')
+for name, age in ages.items(): println(name, age)
+ages['ana'] += 2
+ages['ana'] //= 3
+println(ages['ana'], Math.floor(2.5))
+for a, b in zip(data, [4, 5, 6]): println(a, b)
+last: int = data[2]
+if data and not ages['none']: println(last)
+total = data[0]
+total //= 2
+println(total)
+";
+    let medium = converted("convert_javascript", text, "medium");
+    for expected in [
+        "javascript.sum(data)",
+        "import std.javascript",
+        "javascript.part(data, null, null, -1)",
+        "javascript.has(data, 2)",
+    ] {
+        assert!(medium.contains(expected), "{expected}: {medium}");
+    }
+    let low = converted("convert_javascript_low", &medium, "low");
+    assert!(low.contains("var ages: javascript.Object ="), "{low}");
+    converted("convert_javascript_back", &low, "medium");
+    converted("convert_javascript_high", &medium, "high");
+}

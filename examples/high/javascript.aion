@@ -1,0 +1,23 @@
+levelDefine: high
+# Uses modules of JavaScript, which needs Node 20 or newer on the computer.
+
+import javascript.Intl
+import javascript.url.{URL}
+import javascript.zlib
+
+struct Order:
+    product: string
+    price: float
+
+orders = [Order(product: "Coffee", price: 1234.5), Order(product: "Rice", price: 32)]
+money = Intl.NumberFormat("en-US", style: "currency", currency: "USD")
+for order in orders:
+    println(order.product, money.format(order.price))
+
+address = URL("https://aion.dev/search?q=lists&page=2")
+page: int = int(address.searchParams.get("page"))
+println(address.hostname, page + 1)
+
+text = "AION " * 1000
+small = zlib.gzipSync(text)
+println(len(text), len(small) < 100, zlib.gunzipSync(small).toString() == text)

@@ -284,9 +284,9 @@ impl Checker<'_> {
             }
         }
         let mut base = self.expr(base, None)?;
-        if self.is_python(base.ty) {
+        if self.is_guest(base.ty) {
             base = self.not_null(base);
-            let value = self.python_field(base, name)?;
+            let value = self.guest_field(base, name)?;
             return Some((value.kind, value.ty));
         }
         // `p.x` means `(*p).x`.

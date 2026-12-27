@@ -8,6 +8,12 @@
   `for`. It runs in the Python of the computer, 3.8 or newer. A type, as in `total: int = numpy.sum(x)`, makes a value
   of AION from what it gives (ADR 0080).
 - `std.python` runs lines of Python, and names the type of its values, `python.Object`.
+- `import javascript.lodash` does the same for JavaScript and TypeScript, with the Node of the computer, 20 or newer:
+  its modules, packages of npm and the `.js` and `.ts` files of the program. `await` waits for a promise, and
+  `std.javascript` runs lines of JavaScript (ADR 0081).
+- A use of Python or JavaScript whose failure nothing handles is one error with the name of the language, instead of
+  several about functions of the library.
+- The documentation has a guide about [libraries of other languages](https://vicente-pilonetto.github.io/Aion-Lang/other-languages.html).
 - Reserved words can be the names of members and of arguments, as in `re.match(...)`.
 - At the low level, `own []T` and `own *T` are owners, which free their memory by themselves, and `ref` lends a value to
   a function. The compiler refuses to use what was given away and to change what is lent, so none of it needs `unsafe`

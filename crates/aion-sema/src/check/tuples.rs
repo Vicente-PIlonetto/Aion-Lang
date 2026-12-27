@@ -164,8 +164,8 @@ impl<'a> Checker<'a> {
     ) -> Option<hir::Stmt> {
         let span = value.span;
         let mut value = self.expr(value, None);
-        if self.is_python_value(&value) {
-            value = self.python_tuple(value?, parts.len());
+        if self.is_guest_value(&value) {
+            value = self.guest_tuple(value?, parts.len());
         }
         let mut statements = Vec::new();
         let mut tuple = None;

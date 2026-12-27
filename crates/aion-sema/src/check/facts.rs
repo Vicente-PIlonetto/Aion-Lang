@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use super::templates::Arguments;
 use super::uses::{Meaning, Uses};
 use super::{Checker, Module};
-use crate::hir::{self, FunctionId, Type};
+use crate::hir::{self, FunctionId, Guest, Type};
 use aion_ast as ast;
 use aion_diagnostics::Span;
 
@@ -27,13 +27,23 @@ pub enum Kind {
     Tuple,
     /// An object, or null.
     Optional,
-    /// A value of Python.
-    Python,
+    /// A value of a language in a process of its own.
+    Guest(Guest),
     /// A class, an `any`, an interface or something for threads, which variables share.
     Shared,
     Function,
     Void,
     Other,
+}
+
+impl Kind {
+    /// The language that has the values of it.
+    pub fn guest(self) -> Option<Guest> {
+        match self {
+            Self::Guest(guest) => Some(guest),
+            _ => None,
+        }
+    }
 }
 
 /// A type that the checker found.
@@ -173,6 +183,13 @@ impl<'a> Checker<'a> {
     }
 
     fn known_type(&self, ty: Type) -> Known {
+        if let Some(language) = self.language_of(ty) {
+            return Known {
+                kind: Kind::Guest(language),
+                text: self.written(ty, false),
+                named: self.written(ty, true),
+            };
+        }
         let kind = match ty {
             Type::Int(_) => Kind::Int,
             Type::Float(_) => Kind::Float,
@@ -183,7 +200,6 @@ impl<'a> Checker<'a> {
             Type::List(_) => Kind::List,
             Type::Map(_) => Kind::Map,
             Type::Struct(id) if self.structs[id.0].is_tuple() => Kind::Tuple,
-            _ if self.is_python(ty) => Kind::Python,
             Type::Optional(_) => Kind::Optional,
             Type::Class(_) | Type::Any | Type::Interface(_) | Type::Sync(_) => Kind::Shared,
             Type::Closure(_) => Kind::Function,
@@ -240,9 +256,8 @@ impl<'a> Checker<'a> {
             Type::Struct(id) | Type::Class(id) => {
                 let found = &self.structs[id.0];
                 let name = self.reached(found.module, &found.name.text);
-                // Values of Python come without this import, which `aion convert` adds.
-                let is_python = self.is_python(ty);
-                let name = name.or_else(|| is_python.then(|| "python.Object".to_string()))?;
+                // Such values come without this import, which `aion convert` adds.
+                let name = name.or_else(|| Some(self.language_of(ty)?.object().to_string()))?;
                 if found.arguments.is_empty() {
                     name
                 } else {
@@ -269,8 +284,9 @@ impl<'a> Checker<'a> {
         }
         let from = &self.modules[self.module];
         let imports = from.program.imports.iter().zip(&from.imports);
-        let mut imports = imports
-            .filter(|(import, target)| **target == module && !self.imports_python(import, module));
+        let mut imports = imports.filter(|(import, target)| {
+            **target == module && self.imports_guest(import, module).is_none()
+        });
         imports.find_map(|(import, _)| match &import.kind {
             ast::ImportKind::Module { name: module } => Some(format!("{}.{name}", module.text)),
             ast::ImportKind::Items(names) => {

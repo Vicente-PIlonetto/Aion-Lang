@@ -194,6 +194,20 @@ Bia 9.333333333333334 9.5
 {"students": 2, "best": 10.0}
 ```
 
+## Modules of JavaScript
+
+Money written as people in a country do, the parts of an address, and data made smaller, with what comes with Node. How it works is in [std.javascript](std-javascript-high.md).
+
+```aion from=examples/high/javascript.aion
+```
+
+```output
+Coffee $1,234.50
+Rice $32.00
+aion.dev 3
+5000 true true
+```
+
 ## Game of Life
 
 Lists inside a list, and functions that work on them.

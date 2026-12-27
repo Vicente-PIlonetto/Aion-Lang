@@ -67,8 +67,8 @@ impl<'a> Checker<'a> {
     /// not zero, or whether there is something in a string, a list or a map.
     pub(super) fn truth(&mut self, value: Option<hir::Expr>) -> Option<hir::Expr> {
         let value = value?;
-        if self.is_python(value.ty) {
-            return self.python_truth(value);
+        if self.is_guest(value.ty) {
+            return self.guest_truth(value);
         }
         if !self.is_high() {
             return Some(value);
@@ -165,8 +165,8 @@ impl<'a> Checker<'a> {
         for ((op, _), value) in rest.iter().zip(checked) {
             let (statement, read) = self.keep(value?);
             let (kind, ty) = self.operation(*op, before_value, read.clone(), span)?;
-            let hir::Expr { kind, ty, .. } = if self.is_python(ty) {
-                self.python_truth(hir::Expr { kind, ty, span })?
+            let hir::Expr { kind, ty, .. } = if self.is_guest(ty) {
+                self.guest_truth(hir::Expr { kind, ty, span })?
             } else {
                 hir::Expr { kind, ty, span }
             };
@@ -366,7 +366,7 @@ impl<'a> Checker<'a> {
         else {
             return None;
         };
-        if let Some(part) = self.python_step(base, [start, end], step, slice.span) {
+        if let Some(part) = self.guest_step(base, [start, end], step, slice.span) {
             let part = part?;
             return Some((part.kind, part.ty));
         }
@@ -484,7 +484,7 @@ impl<'a> Checker<'a> {
         wanted: Option<Type>,
     ) -> Option<(ExprKind, Type)> {
         let name = callee.text.as_str();
-        if let Some(called) = self.python_builtin(name, args, span) {
+        if let Some(called) = self.guest_builtin(name, args, span) {
             return called;
         }
         if let ("sorted", [items, by]) = (name, args) {

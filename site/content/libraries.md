@@ -8,6 +8,7 @@ A library is a set of functions that a program can import. The standard library 
 | [`std.env`](std-env.md) | What the program was started with, and variables of the system |
 | [`std.http`](std-http.md) | Asking servers of the web |
 | [`std.io`](std-io.md) | The keyboard, files and folders |
+| [`std.javascript`](std-javascript.md) | Using modules of JavaScript and TypeScript |
 | [`std.math`](std-math.md) | Roots, angles, logarithms and whole numbers |
 | [`std.net`](std-net.md) | Connections to other programs |
 | [`std.os`](std-os.md) | The computer, its system, permissions and links |
@@ -30,7 +31,7 @@ At this level, strings need `import std.string`.
 
 <!-- all -->
 
-More modules will come. Libraries written by others come as [packages](packages.md), and a program can be split into [modules](modules.md) of its own.
+More modules will come. Libraries written by others come as [packages](packages.md), and a program can be split into [modules](modules.md) of its own. Those of [other languages](other-languages.md) work too.
 
 ## Use a library
 

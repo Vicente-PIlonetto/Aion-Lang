@@ -152,8 +152,8 @@ impl<'a> Checker<'a> {
             let (index, ty) = self.tuple_index(ty, index)?;
             return Some((hir::ExprKind::Field(Box::new(base?), index), ty));
         }
-        if self.is_python_value(&base) {
-            let value = self.python_element(base?, index)?;
+        if self.is_guest_value(&base) {
+            let value = self.guest_element(base?, index)?;
             return Some((value.kind, value.ty));
         }
         if let Some(Type::Map(id)) = base.as_ref().map(|base| base.ty) {
@@ -207,8 +207,8 @@ impl<'a> Checker<'a> {
         self.expect_args("len", 1, args.len(), span)?;
         let list = args_checked.remove(0)?;
         let list = self.through(list)?;
-        if self.is_python(list.ty) {
-            let length = self.python_length(list)?;
+        if self.is_guest(list.ty) {
+            let length = self.guest_length(list)?;
             return Some((length.kind, length.ty));
         }
         if list.ty == Type::String {
@@ -225,7 +225,7 @@ impl<'a> Checker<'a> {
     /// Checks a statement such as `items.append(1)`. Returns `None` if the
     /// expression is something else.
     pub(super) fn append(&mut self, expr: &ast::Expr) -> Option<Option<hir::Stmt>> {
-        if self.appends_in_python(expr) {
+        if self.appends_in_guest(expr) {
             return None;
         }
         let (variable, steps, args, called) = match &expr.kind {
@@ -302,8 +302,8 @@ impl<'a> Checker<'a> {
         span: Span,
     ) -> Option<(hir::ExprKind, Type)> {
         let list = self.expr(base, None);
-        if self.is_python_value(&list) {
-            let part = self.python_part(list?, [start, end, None], span)?;
+        if self.is_guest_value(&list) {
+            let part = self.guest_part(list?, [start, end, None], span)?;
             return Some((part.kind, part.ty));
         }
         let start = start.map(|start| self.index(start));
@@ -546,8 +546,7 @@ impl<'a> Checker<'a> {
             }
             other = Some(right);
         }
-        if self.is_python_value(&list) || other.as_ref().is_some_and(|it| self.is_python_value(it))
-        {
+        if self.is_guest_value(&list) || other.as_ref().is_some_and(|it| self.is_guest_value(it)) {
             let mut values = vec![list?];
             if let Some(other) = other {
                 values.push(other?);
@@ -561,8 +560,8 @@ impl<'a> Checker<'a> {
             } else {
                 "iterate"
             };
-            let pairs = self.python_pairs(action, values, span)?;
-            return self.for_python_pairs((first, second), pairs, body);
+            let pairs = self.guest_pairs(action, values, span)?;
+            return self.for_guest_pairs((first, second), pairs, body);
         }
         let ty = list.as_ref().map(|list| list.ty);
         let mut pair = None;
@@ -924,8 +923,8 @@ impl<'a> Checker<'a> {
             return self.for_range(name, args, span, body);
         }
         let mut list = self.expr(list, None);
-        if self.is_python_value(&list) {
-            list = self.python_rounds(list?);
+        if self.is_guest_value(&list) {
+            list = self.guest_rounds(list?);
         }
         if let Some(Type::Map(id)) = list.as_ref().map(|list| list.ty) {
             let ty = self.list_of(self.maps[id.0].0);
