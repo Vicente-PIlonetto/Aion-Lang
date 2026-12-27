@@ -22,10 +22,11 @@ fn main() throws {
 The first use starts the Python of your computer, which has to be 3.8 or newer. The program looks for it in this order:
 
 1. The program in the variable `AION_PYTHON`.
-2. The virtual environment in use, if `VIRTUAL_ENV` has one.
-3. `python3`, then `python`.
+2. The `.venv` of the project that the program runs in.
+3. The virtual environment in use, if `VIRTUAL_ENV` has one.
+4. `python3`, then `python`.
 
-So a package such as numpy is installed as always, with `pip install numpy`, and then `import python.numpy as np` finds it. Whoever runs the program needs Python and the package too. Files such as `prices.py` in the folder where the program runs are modules too: `import python.prices`.
+A package such as numpy is installed with [`aion add python.numpy`](packages.md#packages-of-python-and-javascript) in a project, or with `pip install numpy`, and then `import python.numpy as np` finds it. Whoever runs the program needs Python and the package too. Files such as `prices.py` in the folder where the program runs are modules too: `import python.prices`.
 
 ## Ways to import
 

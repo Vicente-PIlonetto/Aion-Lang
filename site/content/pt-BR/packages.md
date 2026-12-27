@@ -1,4 +1,4 @@
-<!-- english: bc10fd18a6a1 -->
+<!-- english: cb74f98df4cf -->
 
 # Pacotes
 
@@ -58,7 +58,7 @@ Elas escrevem o que você também poderia escrever:
 ```toml
 ```
 
-Um pacote só vê os pacotes do próprio `aion.toml`, e o seu projeto também. Ainda não existe um registro de pacotes.
+Um pacote só vê os pacotes do próprio `aion.toml`, e o seu projeto também. Ainda não existe um registro de pacotes da AION.
 
 ## As versões ficam as mesmas
 
@@ -67,6 +67,28 @@ O `aion.lock` tem o commit de cada pacote vindo do Git. Guarde-o com o projeto, 
 Um programa só pode ter um pacote com cada nome. Se dois pacotes querem versões diferentes de um terceiro, isso é um erro, e eles precisam concordar.
 
 Os downloads vão para uma pasta do seu usuário, ao lado do [runtime compilado](command-line.md#environment), e são compartilhados por todos os projetos. `AION_PACKAGES` escolhe outra pasta.
+
+## Pacotes do Python e do JavaScript
+
+`aion add` também instala pacotes do pip e do npm, para [usar no programa](other-languages.md):
+
+| Comando | O que faz |
+| --- | --- |
+| `aion add python.numpy` | Instala um pacote do Python |
+| `aion add javascript.lodash` | Instala um pacote do JavaScript |
+| `aion add python.numpy --version 2.1.0` | O mesmo, em uma versão que você escolhe. `">=2.1"` e parecidos também funcionam |
+| `aion remove python.numpy` | Retira o pacote |
+
+Eles têm tabelas próprias no `aion.toml`, com as versões que o pip e o npm entendem:
+
+```toml
+```
+
+- Os pacotes vão para `.venv` e `node_modules` no projeto, que os editores conhecem. Se uma dessas pastas já é sua, a AION a deixa como está e avisa.
+- `python.lock` e `javascript.lock` têm as versões exatas de tudo. Guarde-os com o projeto. `aion run` e os outros comandos instalam por eles o que falta, e `aion fetch --update` procura versões mais novas.
+- Rode o programa na pasta do projeto, ou em uma dentro dela, para que ele os encontre.
+- O código de um pacote não roda enquanto ele é instalado. Se um pacote precisa disso, o pip ou o npm falha, ou o pacote não funciona: `--allow-build` permite isso só para ele.
+- Se o projeto tem um `package.json`, o npm cuida dos pacotes dele, com `npm install`.
 
 ## C de um projeto
 

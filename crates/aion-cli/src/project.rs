@@ -74,6 +74,7 @@ pub fn parts(file: &Path, start: Start, kind: Kind, profile: Profile) -> Result<
         let Some((project, resolved)) = resolved(file)? else {
             return Ok(Parts::default());
         };
+        resolved.install(false)?;
         Ok(Parts {
             imports: resolved.imports((start == Start::Project).then(|| project.source())),
             links: resolved.build(kind, profile)?,
@@ -190,7 +191,8 @@ pub fn fetch(updates: bool) -> Result<String, String> {
     let mode = if updates { Mode::Update } else { Mode::Fetch };
     let resolved = resolve(&current()?, mode)?;
     resolved.save()?;
-    let text = resolved.describe();
+    resolved.install(updates)?;
+    let text = resolved.describe()?;
     Ok(if text.is_empty() {
         "This project uses no packages.\n".to_string()
     } else {

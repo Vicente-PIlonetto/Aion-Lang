@@ -71,6 +71,7 @@ aion build --release examples/hello.aion    # optimized; --small for a small exe
 aion test                         # run the tests of a project
 aion fmt                          # format its files
 aion add ../shapes                # use a package
+aion add python.numpy             # use a package of Python, or of npm with javascript.lodash
 aion convert main.aion --to low    # write a file at another level
 aion debug examples/hello.aion    # stop at a line, with gdb
 ```

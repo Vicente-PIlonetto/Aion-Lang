@@ -12964,7 +12964,8 @@ static const char JAVASCRIPT_BRIDGE[] =
     "    if (file) return import(pathToFileURL(file));\n"
     "  }\n"
     "  if (name in globalThis) return globalThis[name];\n"
-    "  throw new Error(`no module '${name}' was found; \\`npm install\\` adds packages`);\n"
+    "  throw new Error(`no module '${name}' was found; \\`aion add\\` or \\`npm install\\` "
+    "adds packages`);\n"
     "}\n"
     "\n"
     "const run = (code) => vm.runInThisContext(code, {\n"
@@ -13325,8 +13326,54 @@ static _Bool guest_start_as(Guest *guest, const PathCharacter *name) {
     return 1;
 }
 
-/* Finds the program of a language: the one in its variable, that of the active environment of
- * Python, or the one that a command would start. Returns an error if there is none. */
+/* Starts the Python of the `.venv` of the project that this folder is in, if it has one. Someone
+ * else's, which could be in a folder that all can write to, does not count. */
+static _Bool start_project_python(void) {
+#ifdef _WIN32
+    static const wchar_t UP[] = L"..\\", FILE_NAME[] = L"aion.toml";
+    static const wchar_t PROGRAM[] = L".venv\\Scripts\\python.exe";
+#else
+    static const char UP[] = "../", FILE_NAME[] = "aion.toml", PROGRAM[] = ".venv/bin/python";
+    static const char FOLDER[] = ".venv";
+#endif
+    enum { MOST_UP = 64, UP_LENGTH = sizeof UP / sizeof *UP - 1 };
+    PathCharacter path[MOST_UP * UP_LENGTH + sizeof PROGRAM / sizeof *PROGRAM];
+    for (size_t length = 0; length < MOST_UP * UP_LENGTH; length += UP_LENGTH) {
+        memcpy(path + length, FILE_NAME, sizeof FILE_NAME);
+#ifdef _WIN32
+        if (GetFileAttributesW(path) != INVALID_FILE_ATTRIBUTES) {
+            memcpy(path + length, PROGRAM, sizeof PROGRAM);
+            wchar_t whole[MAX_PATH];
+            DWORD size = GetFullPathNameW(path, MAX_PATH, whole, NULL);
+            return size > 0 && size < MAX_PATH &&
+                   GetFileAttributesW(whole) != INVALID_FILE_ATTRIBUTES &&
+                   guest_start_as(&python, whole);
+        }
+#else
+        if (access(path, F_OK) == 0) {
+            memcpy(path + length, FOLDER, sizeof FOLDER);
+            struct stat found;
+            /* Python warns about an environment in a path with `..`. */
+            char *whole = realpath(path, NULL);
+            if (whole == NULL || stat(whole, &found) != 0 || found.st_uid != geteuid()) {
+                free(whole);
+                return 0;
+            }
+            size_t size = strlen(whole);
+            whole = needs(realloc(whole, size + sizeof PROGRAM));
+            memcpy(whole + size, PROGRAM + sizeof FOLDER - 1, sizeof PROGRAM - sizeof FOLDER + 1);
+            _Bool is_started = guest_start_as(&python, whole);
+            free(whole);
+            return is_started;
+        }
+#endif
+        memcpy(path + length, UP, sizeof UP);
+    }
+    return 0;
+}
+
+/* Finds the program of a language: the one in its variable, that of the project or of the active
+ * environment for Python, or the one that a command would start. Returns an error if there is none. */
 static AionString *guest_start(Guest *guest) {
     if (guest->is_running) {
         return NULL;
@@ -13356,7 +13403,8 @@ static AionString *guest_start(Guest *guest) {
         snprintf(error, sizeof error, "the program in `%s` does not work as %s", guest->variable,
                  guest->versions);
     } else {
-        if (home != NULL && *home != 0) {
+        guest->has_started = is_python && start_project_python();
+        if (!guest->has_started && home != NULL && *home != 0) {
             size_t length = 0;
             while (home[length] != 0) {
                 length++;

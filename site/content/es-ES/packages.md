@@ -1,4 +1,4 @@
-<!-- english: bc10fd18a6a1 -->
+<!-- english: cb74f98df4cf -->
 
 # Paquetes
 
@@ -58,7 +58,7 @@ Escriben lo que también podrías escribir tú:
 ```toml
 ```
 
-Un paquete solo ve los paquetes de su propio `aion.toml`, y tu proyecto también. Todavía no hay un registro de paquetes.
+Un paquete solo ve los paquetes de su propio `aion.toml`, y tu proyecto también. Todavía no hay un registro de paquetes de AION.
 
 ## Las versiones no cambian
 
@@ -67,6 +67,28 @@ Un paquete solo ve los paquetes de su propio `aion.toml`, y tu proyecto también
 Un programa solo puede tener un paquete de cada nombre. Si dos paquetes quieren versiones distintas de un tercero, eso es un error, y tienen que ponerse de acuerdo.
 
 Las descargas van a una carpeta de tu usuario, junto al [runtime compilado](command-line.md#environment), y las comparten todos los proyectos. `AION_PACKAGES` elige otra carpeta.
+
+## Paquetes de Python y JavaScript
+
+`aion add` también instala paquetes de pip y npm, para [usarlos en el programa](other-languages.md):
+
+| Comando | Qué hace |
+| --- | --- |
+| `aion add python.numpy` | Instala un paquete de Python |
+| `aion add javascript.lodash` | Instala un paquete de JavaScript |
+| `aion add python.numpy --version 2.1.0` | Lo mismo, en una versión que eliges. `">=2.1"` y similares también funcionan |
+| `aion remove python.numpy` | Quita el paquete |
+
+Tienen tablas propias en `aion.toml`, con las versiones que entienden pip y npm:
+
+```toml
+```
+
+- Los paquetes van a `.venv` y `node_modules` en el proyecto, que los editores conocen. Si una de esas carpetas ya es tuya, AION la deja como está y lo dice.
+- `python.lock` y `javascript.lock` tienen las versiones exactas de todo. Guárdalos con el proyecto. `aion run` y los otros comandos instalan según ellos lo que falta, y `aion fetch --update` busca versiones más recientes.
+- Ejecuta el programa en la carpeta del proyecto, o en una dentro de ella, para que los encuentre.
+- El código de un paquete no se ejecuta mientras se instala. Si un paquete lo necesita, pip o npm falla, o el paquete no funciona: `--allow-build` lo permite solo para ese.
+- Si el proyecto tiene un `package.json`, npm se encarga de sus paquetes, con `npm install`.
 
 ## C de un proyecto
 

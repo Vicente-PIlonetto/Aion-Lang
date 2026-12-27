@@ -19,12 +19,10 @@ Python and JavaScript work at every level. C and Rust are called from low-level 
 
 ## Python
 
-Install the packages as always. An environment for each project keeps them apart, and the program finds it if it is active:
+In a [project](command-line.md#projects), `aion add` installs a package with pip and notes it in `aion.toml`:
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install numpy
+aion add python.numpy
 ```
 
 Then import them. This program uses a module that comes with Python and a file of its own, in the folder where it runs:
@@ -51,10 +49,10 @@ What Python gives stays there until a type asks for it, as `mean: float` does. M
 
 ## JavaScript and TypeScript
 
-Install the packages in the folder where the program runs:
+`aion add` installs packages of npm too:
 
 ```bash
-npm install lodash
+aion add javascript.lodash
 ```
 
 This program uses what comes with JavaScript and a file in TypeScript. An argument with a name becomes the object with options that functions there take:
@@ -115,10 +113,10 @@ println(JSON.stringify({"people": len(ages), "median": middle}))
 | What | Command | Where it is noted |
 | --- | --- | --- |
 | A package of AION | `aion add https://github.com/user/shapes` | `aion.toml` and `aion.lock` |
-| A package of Python | `pip install numpy` | `requirements.txt`, with `pip freeze > requirements.txt` |
-| A package of JavaScript | `npm install lodash` | `package.json` and `package-lock.json` |
+| A package of Python | `aion add python.numpy` | `aion.toml` and `python.lock` |
+| A package of JavaScript | `aion add javascript.lodash` | `aion.toml` and `javascript.lock` |
 
-Keep these files with the project, so that others install the same versions. A package runs with all the rights of your program, whatever its language, so only install those you trust.
+Keep these files with the project, so that others get the same versions with `aion fetch`, or by running it. [Packages](packages.md#packages-of-python-and-javascript) has the details. Without a project, install them as always, with `pip install` in an environment that is active, or with `npm install`. A package runs with all the rights of your program, whatever its language, so only install those you trust.
 
 ## Make it fast
 
@@ -151,6 +149,6 @@ println(one)
 | --- | --- |
 | `no Python 3.8 or newer was found` | Install it, or put its path in `AION_PYTHON` |
 | `no Node 20 or newer was found` | Install it, or put its path in `AION_NODE` |
-| `ModuleNotFoundError`, or `no module ... was found` | Install the package in the environment in use, or in the folder where the program runs |
+| `ModuleNotFoundError`, or `no module ... was found` | Install the package with `aion add`, and run the program in the folder of the project |
 | `cannot take a value of type` | Pass numbers, texts, lists or maps, such as the fields of a struct one by one |
 | `Python can fail here`, or `JavaScript can fail here` | At the medium and low levels, write `throws` in the function, or use `try` |

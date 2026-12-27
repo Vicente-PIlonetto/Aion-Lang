@@ -28,7 +28,7 @@ The first use starts the Node of your computer, which has to be 20 or newer: the
 | `import javascript.Math` | `Math.sqrt(2)`, as for all that JavaScript has without an import |
 | `import javascript.prices` | What the file `prices.js` or `prices.ts` exports |
 
-A name is looked for among the files in the folder where the program runs, then the modules of Node and the packages in `node_modules`, and at last what is there without an import. A package is installed there as always, with `npm install lodash`. For a name that cannot be written, such as `@scope/name`, there is [`javascript.load`](#functions-of-std-javascript). A folder of your project named `javascript` comes before all of this.
+A name is looked for among the files in the folder where the program runs, then the modules of Node and the packages in `node_modules`, and at last what is there without an import. A package is installed there with [`aion add javascript.lodash`](packages.md#packages-of-python-and-javascript) in a project, or with `npm install lodash`. For a name that cannot be written, such as `@scope/name`, there is [`javascript.load`](#functions-of-std-javascript). A folder of your project named `javascript` comes before all of this.
 
 If something is not among what a module exports, it is looked for in what it exports by default. Calling the module calls that.
 

@@ -146,3 +146,4 @@ were none.
 - [ADR 0079: What only one system has, and the shell](decisions/0079-modules-of-each-system.md)
 - [ADR 0080: Python, in a process of its own](decisions/0080-python.md)
 - [ADR 0081: JavaScript and TypeScript, in a process of their own](decisions/0081-javascript.md)
+- [ADR 0082: Packages of pip and npm in a project](decisions/0082-packages-of-other-languages.md)

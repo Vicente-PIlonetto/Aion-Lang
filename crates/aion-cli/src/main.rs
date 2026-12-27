@@ -41,6 +41,9 @@ Usage:
   aion add <folder or address>    Use a package, from a folder or a Git repository
            [--name <name>] [--tag <tag> | --branch <branch> | --rev <commit>]
            [--allow-build]
+  aion add python.<name>          Use a package of Python, with pip
+  aion add javascript.<name>      Use a package of JavaScript, with npm
+           [--version <version>] [--allow-build]
   aion remove <name>              Stop using a package
   aion fetch [--update]           Download the packages, or look for newer ones
   aion clean                      Delete what was built
@@ -650,6 +653,7 @@ fn parse_project(args: &[String], is_new: bool) -> Result<Command, String> {
 
 fn parse_add(args: &[String]) -> Result<Command, String> {
     let (mut name, mut tag, mut branch, mut rev) = (None, None, None, None);
+    let mut version = None;
     let mut allows_build = false;
     let mut positional = Vec::new();
     let mut args = args.iter();
@@ -659,6 +663,7 @@ fn parse_add(args: &[String]) -> Result<Command, String> {
             "--tag" => &mut tag,
             "--branch" => &mut branch,
             "--rev" => &mut rev,
+            "--version" => &mut version,
             "--allow-build" => {
                 allows_build = true;
                 continue;
@@ -677,7 +682,11 @@ fn parse_add(args: &[String]) -> Result<Command, String> {
         set(place, arg, value.clone())?;
     }
     let [place] = positional.as_slice() else {
-        return Err("`aion add` needs one folder or address of a repository".to_string());
+        return Err(
+            "`aion add` needs one folder, address of a repository, or name such as \
+                    `python.numpy`"
+                .to_string(),
+        );
     };
     Ok(Command::AddPackage(aion_packages::Addition {
         place: place.clone(),
@@ -685,6 +694,7 @@ fn parse_add(args: &[String]) -> Result<Command, String> {
         tag,
         branch,
         rev,
+        version,
         allows_build,
     }))
 }

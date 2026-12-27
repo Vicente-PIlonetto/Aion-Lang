@@ -1,4 +1,4 @@
-<!-- english: 1f9f3333420b -->
+<!-- english: 7b538be3ee43 -->
 
 # Bibliotecas de otros lenguajes
 
@@ -21,12 +21,10 @@ Python y JavaScript funcionan en todos los niveles. A C y Rust los llaman archiv
 
 ## Python
 
-Instala los paquetes como siempre. Un entorno para cada proyecto los mantiene separados, y el programa lo encuentra si está activo:
+En un [proyecto](command-line.md#projects), `aion add` instala un paquete con pip y lo anota en `aion.toml`:
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install numpy
+aion add python.numpy
 ```
 
 Después impórtalos. Este programa usa un módulo que viene con Python y un archivo propio, en la carpeta donde se ejecuta:
@@ -45,10 +43,10 @@ Lo que da Python se queda allí hasta que un tipo lo pide, como hace `mean: floa
 
 ## JavaScript y TypeScript
 
-Instala los paquetes en la carpeta donde se ejecuta el programa:
+`aion add` también instala paquetes de npm:
 
 ```bash
-npm install lodash
+aion add javascript.lodash
 ```
 
 Este programa usa lo que viene con JavaScript y un archivo en TypeScript. Un argumento con nombre se convierte en el objeto de opciones que reciben las funciones de allí:
@@ -91,10 +89,10 @@ Un valor va de un lenguaje a otro pasando por un tipo de AION. El compilador no 
 | Qué | Comando | Dónde queda anotado |
 | --- | --- | --- |
 | Un paquete de AION | `aion add https://github.com/user/shapes` | `aion.toml` y `aion.lock` |
-| Un paquete de Python | `pip install numpy` | `requirements.txt`, con `pip freeze > requirements.txt` |
-| Un paquete de JavaScript | `npm install lodash` | `package.json` y `package-lock.json` |
+| Un paquete de Python | `aion add python.numpy` | `aion.toml` y `python.lock` |
+| Un paquete de JavaScript | `aion add javascript.lodash` | `aion.toml` y `javascript.lock` |
 
-Guarda estos archivos con el proyecto, para que los demás instalen las mismas versiones. Un paquete se ejecuta con todos los derechos de tu programa, sea cual sea su lenguaje, así que instala solo aquellos en los que confías.
+Guarda estos archivos con el proyecto, para que los demás reciban las mismas versiones con `aion fetch`, o al ejecutarlo. [Paquetes](packages.md#packages-of-python-and-javascript) tiene los detalles. Sin un proyecto, instálalos como siempre, con `pip install` en un entorno activo, o con `npm install`. Un paquete se ejecuta con todos los derechos de tu programa, sea cual sea su lenguaje, así que instala solo aquellos en los que confías.
 
 ## Hazlo rápido
 
@@ -117,6 +115,6 @@ Python y JavaScript se ejecutan en procesos propios. Cada uso de uno de sus valo
 | --- | --- |
 | `no Python 3.8 or newer was found` | Instálalo, o pon su ruta en `AION_PYTHON` |
 | `no Node 20 or newer was found` | Instálalo, o pon su ruta en `AION_NODE` |
-| `ModuleNotFoundError`, o `no module ... was found` | Instala el paquete en el entorno en uso, o en la carpeta donde se ejecuta el programa |
+| `ModuleNotFoundError`, o `no module ... was found` | Instala el paquete con `aion add`, y ejecuta el programa en la carpeta del proyecto |
 | `no recibe un valor del tipo` | Pasa números, textos, listas o mapas, como los campos de un struct uno a uno |
 | `Python puede fallar aquí`, o `JavaScript puede fallar aquí` | En los niveles medio y bajo, escribe `throws` en la función, o usa `try` |

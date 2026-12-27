@@ -25,6 +25,7 @@
 | `aion convert main.aion --to medium` | Writes a file at [another level](#change-the-level-of-a-file) |
 | `aion fmt` | Writes the files of the project with the [usual spaces](#format-code) |
 | `aion add ../shapes` | Uses a [package](packages.md), from a folder or a Git repository. `aion remove shapes` stops that |
+| `aion add python.numpy` | Uses a [package of Python](packages.md#packages-of-python-and-javascript), or of npm with `javascript.lodash` |
 | `aion fetch` | Downloads the packages of the project. `--update` looks for newer ones |
 | `aion clean` | Deletes what the project built |
 | `aion lsp` | Starts the language server, which [editors](editors.md) talk to |

@@ -1,4 +1,4 @@
-<!-- english: 6147c12b8625 -->
+<!-- english: 4d3692b6113c -->
 
 # Linha de comando
 
@@ -27,6 +27,7 @@
 | `aion convert main.aion --to medium` | Escreve um arquivo em [outro nível](#change-the-level-of-a-file) |
 | `aion fmt` | Escreve os arquivos do projeto com os [espaços habituais](#format-code) |
 | `aion add ../shapes` | Usa um [pacote](packages.md), de uma pasta ou de um repositório Git. `aion remove shapes` desfaz isso |
+| `aion add python.numpy` | Usa um [pacote do Python](packages.md#packages-of-python-and-javascript), ou do npm com `javascript.lodash` |
 | `aion fetch` | Baixa os pacotes do projeto. `--update` procura mais novos |
 | `aion clean` | Apaga o que o projeto gerou |
 | `aion lsp` | Inicia o servidor de linguagem, com que os [editores](editors.md) conversam |

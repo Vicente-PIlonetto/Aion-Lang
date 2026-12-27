@@ -78,7 +78,7 @@ shapes = { path = "../shapes" }
 json = { git = "https://github.com/user/json", tag = "v1.2.0" }
 ```
 
-A package only sees the packages in its own `aion.toml`, and so does your project. There is no registry of packages yet.
+A package only sees the packages in its own `aion.toml`, and so does your project. There is no registry of packages of AION yet.
 
 ## Versions stay the same
 
@@ -87,6 +87,35 @@ A package only sees the packages in its own `aion.toml`, and so does your projec
 A program can have only one package of each name. If two packages want different versions of a third one, that is an error, and they have to agree.
 
 Downloads go to a folder of your user, next to the [compiled runtime](command-line.md#environment), and are shared by all projects. `AION_PACKAGES` chooses another folder.
+
+## Packages of Python and JavaScript
+
+`aion add` also installs packages of pip and npm, for [use in the program](other-languages.md):
+
+| Command | What it does |
+| --- | --- |
+| `aion add python.numpy` | Installs a package of Python |
+| `aion add javascript.lodash` | Installs a package of JavaScript |
+| `aion add python.numpy --version 2.1.0` | The same, in a version that you choose. `">=2.1"` and the like work too |
+| `aion remove python.numpy` | Takes it out |
+
+They have tables of their own in `aion.toml`, with the versions that pip and npm understand:
+
+```toml
+[python]
+numpy = ">=2.1.0"
+zstandard = { version = "0.23.0", allow-build = true }
+
+[javascript]
+lodash = "^4.17.21"
+"@types/node" = "*"
+```
+
+- The packages go to `.venv` and `node_modules` in the project, which editors know. If one of these folders is yours already, AION leaves it as it is and says so.
+- `python.lock` and `javascript.lock` have the exact versions of everything. Keep them with the project. `aion run` and the other commands install what is missing by them, and `aion fetch --update` looks for newer ones.
+- Run the program in the folder of the project, or in one inside it, so that it finds them.
+- Code of a package does not run while it is installed. If a package needs it, pip or npm fails, or the package does not work: `--allow-build` allows it for that one.
+- If the project has a `package.json`, npm takes care of its packages, with `npm install`.
 
 ## C of a project
 
