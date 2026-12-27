@@ -5,7 +5,7 @@ use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{LazyLock, Mutex, PoisonError};
 use std::thread;
 
 use aion_codegen::Target;
@@ -15,17 +15,33 @@ use aion_sema::Module;
 use crate::load::program_error;
 use crate::{Error, cache};
 
-const RUNTIME: &str = concat!(
-    "#define AION_RT_HAS_PAGE\n#line 1\n",
-    include_str!("../../../library/runtime/aion_rt.c"),
-    // The page of the windows of `std.vytra`.
-    "\nconst char aion_rt_vytra_style[] = R\"page(",
-    include_str!("../../../library/runtime/vytra/vytra.css"),
-    include_str!("../../../library/runtime/vytra/page.css"),
-    ")page\";\nconst char aion_rt_vytra_script[] = R\"page(",
-    include_str!("../../../library/runtime/vytra/page.js"),
-    ")page\";\n",
-);
+/// The runtime, with the page of the windows of `std.vytra`.
+static RUNTIME: LazyLock<String> = LazyLock::new(|| {
+    let style = concat!(
+        include_str!("../../../library/runtime/vytra/vytra.css"),
+        include_str!("../../../library/runtime/vytra/page.css"),
+    );
+    let script = include_str!("../../../library/runtime/vytra/page.js");
+    [
+        "#define AION_RT_HAS_PAGE\n#line 1\n",
+        include_str!("../../../library/runtime/aion_rt.c"),
+        &c_text("aion_rt_vytra_style", style),
+        &c_text("aion_rt_vytra_script", script),
+    ]
+    .concat()
+});
+
+/// Declares a text in C, where clang 18 has no strings that go over several lines.
+fn c_text(name: &str, text: &str) -> String {
+    let mut declared = format!("\nconst char {name}[] =");
+    for line in text.lines() {
+        declared += "\n    \"";
+        declared += &line.replace('\\', "\\\\").replace('"', "\\\"");
+        declared += "\\n\"";
+    }
+    declared + ";\n"
+}
+
 const BARE_RUNTIME: &str = include_str!("../../../library/runtime/aion_rt_bare.c");
 
 /// What to make.
@@ -470,13 +486,13 @@ fn compiled_runtime(
 ) -> Result<PathBuf, Error> {
     // Any other clang could be a script that does something else each time.
     let place = match std::env::var_os("AION_CLANG") {
-        None => cache::place(clang, RUNTIME, options),
+        None => cache::place(clang, &RUNTIME, options),
         Some(_) => None,
     };
     if let Some(place) = place.as_ref().filter(|place| place.is_file()) {
         return Ok(place.clone());
     }
-    let source = temp.write("aion_rt.c", RUNTIME)?;
+    let source = temp.write("aion_rt.c", &RUNTIME)?;
     let object = temp.path().join("aion_rt.o");
     let mut command = Command::new(clang);
     if is_bitcode {
