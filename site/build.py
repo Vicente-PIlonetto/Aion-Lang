@@ -571,6 +571,7 @@ def inline(text):
     text = re.sub(r"\[([^\]]+)\]\(((?:[^()\s]|\([^()\s]*\))+)\)",
                   lambda m: f'<a href="{html.escape(link_target(m[2]))}">{m[1]}</a>', text)
     text = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", text)
+    text = re.sub(r"(?<![\w*])\*(?=\S)([^*]+?)(?<=\S)\*(?![\w*])", r"<em>\1</em>", text)
     return re.sub("\0(\\d+)\0", lambda m: codes[int(m[1])], text)
 
 
