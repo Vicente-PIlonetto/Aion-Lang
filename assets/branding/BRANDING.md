@@ -25,6 +25,7 @@ those of [Vytra UI](https://github.com/Vicente-PIlonetto/VytraUI). All files are
 | `icons/windows/*.ico` | Windows, from 16 to 256 pixels |
 | `icons/macos/*.icns` | macOS, from 16 to 1024 pixels |
 | `icons/linux/hicolor` | Linux, in the folders of an icon theme |
+| `installer/*.bmp` | The pictures of `isimud-setup.exe` |
 | `terminal/*.txt` | The emblem as text, for `isimud` and `isimud about` |
 | `editors/vscode/icons` | The VS Code extension and its `.izu` files |
 | `source/` | The approved images as they were delivered. Do not edit them |

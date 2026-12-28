@@ -158,6 +158,8 @@ if ($aside) { Remove-Item -LiteralPath $aside -ErrorAction SilentlyContinue }
 
 $version = & $isimud --version
 Write-Host ""
+# The two faces and the first commands, for someone who looks.
+if (-not [Console]::IsOutputRedirected) { & $isimud }
 Write-Host "Installed $version in $bin."
 $removedOld = Remove-Old
 if ($NoPath) {

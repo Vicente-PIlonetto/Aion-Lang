@@ -1,6 +1,8 @@
+<!-- english: 043724d5e72d -->
+
 # The name
 
-In Sumer, Isimud was the messenger of Enki, the god of wisdom and fresh water. He took the words of Enki to other gods and came back with the answers. The Akkadians called him Usmu. He is easy to find in old images: he has two faces, one on each side of his head.
+In Sumer, Isimud was the messenger of Enki, the god of wisdom and fresh water. He took the words of Enki to other gods and came back with the answers. The Akkadians called him Usmu, and the Hurrians Izzummi. He is easy to find in old images: he has two faces, one on each side of his head.
 
 ![Impression of a seal: a winged goddess, a god rising from a mountain, a god with streams of water and fish, and at the right a god with two faces](images/isimud-enki.jpg "Isimud, at the right, with a face to each side. Before him is Enki, with streams of water and fish. Detail of the Adda Seal, about 2300 BCE, now in the British Museum. [Photo on Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Ea_(Babilonian)_-_EnKi_(Sumerian).jpg), public domain.")
 
@@ -16,4 +18,14 @@ A language carries words between two sides that do not understand each other: pe
 
 The seal suits it too. A program is written once and leaves the same result each time that it runs.
 
-Until version 0.9 the language was called AION, after a Greek god of time. Another language already had that name.
+Files end in `.izu`, from Izzummi, which is shorter than his Sumerian name.
+
+## Coming from AION
+
+Until version 0.9 the language was called AION, after a Greek god of time. Another language already had that name. The language itself is the same, and three names in a project change:
+
+- Files end in `.izu` instead of `.aion`.
+- `aion.toml` is `isimud.toml`, and `aion.lock` is `isimud.lock`.
+- Variables of the system begin with `ISIMUD_` instead of `AION_`.
+
+`aion update` brings the first version with the new name, and the command is `isimud` from then on. The compiler says what to rename when it finds a project of before.

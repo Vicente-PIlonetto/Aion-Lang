@@ -39,6 +39,8 @@ LicenseFile={#Root}LICENSE-MIT
 SetupIconFile={#Root}assets\branding\icons\windows\isimud.ico
 UninstallDisplayIcon={app}\isimud.ico
 WizardStyle=modern
+WizardImageFile={#Root}assets\branding\installer\large.bmp
+WizardSmallImageFile={#Root}assets\branding\installer\small.bmp
 OutputDir={#Root}build\release
 OutputBaseFilename=isimud-setup
 

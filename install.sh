@@ -191,7 +191,8 @@ install() {
     has_source=no
     if [ -f "$source_folder/crates/isimud-cli/Cargo.toml" ]; then has_source=yes; fi
     if [ "$has_source" = yes ] || [ "$from_source" = yes ]; then build; else download; fi
-    say ""
+    # The two faces and the first commands, for someone who looks.
+    if [ -t 1 ]; then "$bin/isimud"; else say ""; fi
     say "Installed $("$bin/isimud" --version) in $bin."
 
     remove_old

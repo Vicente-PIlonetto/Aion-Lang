@@ -2,7 +2,7 @@
 
 # El nombre
 
-En Sumeria, Isimud era el mensajero de Enki, el dios de la sabiduría y del agua dulce. Llevaba las palabras de Enki a los otros dioses y volvía con las respuestas. Los acadios lo llamaban Usmu. Es fácil encontrarlo en las imágenes antiguas: tiene dos caras, una a cada lado de la cabeza.
+En Sumeria, Isimud era el mensajero de Enki, el dios de la sabiduría y del agua dulce. Llevaba las palabras de Enki a los otros dioses y volvía con las respuestas. Los acadios lo llamaban Usmu, y los hurritas, Izzummi. Es fácil encontrarlo en las imágenes antiguas: tiene dos caras, una a cada lado de la cabeza.
 
 ![Impresión de un sello: una diosa alada, un dios que sale de una montaña, un dios con corrientes de agua y peces y, a la derecha, un dios con dos caras](images/isimud-enki.jpg "Isimud, a la derecha, con una cara hacia cada lado. Delante de él está Enki, con corrientes de agua y peces. Detalle del Sello de Adda, de hacia 2300 a. C., hoy en el Museo Británico. [Foto en Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Ea_(Babilonian)_-_EnKi_(Sumerian).jpg), dominio público.")
 
@@ -18,4 +18,14 @@ Un lenguaje lleva palabras entre dos lados que no se entienden: las personas y l
 
 El sello también le va bien. Un programa se escribe una vez y deja el mismo resultado cada vez que se ejecuta.
 
-Hasta la versión 0.9, el lenguaje se llamaba AION, por un dios griego del tiempo. Otro lenguaje ya tenía ese nombre.
+Los archivos terminan en `.izu`, de Izzummi, que es más corto que su nombre sumerio.
+
+## Si vienes de AION
+
+Hasta la versión 0.9, el lenguaje se llamaba AION, por un dios griego del tiempo. Otro lenguaje ya tenía ese nombre. El lenguaje en sí es el mismo, y tres nombres cambian en un proyecto:
+
+- Los archivos terminan en `.izu` en vez de `.aion`.
+- `aion.toml` pasa a ser `isimud.toml`, y `aion.lock` pasa a ser `isimud.lock`.
+- Las variables del sistema empiezan con `ISIMUD_` en vez de `AION_`.
+
+`aion update` trae la primera versión con el nombre nuevo, y desde entonces el comando es `isimud`. El compilador dice qué renombrar cuando encuentra un proyecto de antes.
