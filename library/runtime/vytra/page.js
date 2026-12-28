@@ -485,7 +485,7 @@ const aion = (() => {
   addEventListener("scroll", () => showTip(null), true);
 
   return {
-    start: () => send("ready"),
+    start: () => send("ready " + getComputedStyle(document.body).backgroundColor),
     show(tree, newVersion, isHeard) {
       const focused = document.activeElement;
       if (isBusy && sent && !isHeard) {

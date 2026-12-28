@@ -14075,6 +14075,8 @@ static struct {
     _Bool is_page_done;
     /* The program knows what the page said since the last tree. */
     _Bool is_heard;
+    /* Of the page behind everything, as CSS writes it. */
+    char color[64];
     /* Of the last tree. The numbers of actions are those of one tree. */
     int64_t version;
     _Bool is_closed;
@@ -14107,10 +14109,11 @@ static int vytra_can_wake;
 
 static const char vytra_bad_icon[] = "the icon cannot be read: it must be a PNG picture";
 
-/* The page sends `ready` once, and `shown` after each tree. An action is the version of the tree, a
+/* The page sends `ready` with its color once, and `shown` after each tree. An action is the version of the tree, a
  * space, its number, a line break and a text. */
 static void vytra_hear(const char *text) {
-    if (strcmp(text, "ready") == 0) {
+    if (strncmp(text, "ready ", 6) == 0) {
+        (void)snprintf(vytra.color, sizeof vytra.color, "%s", text + 6);
         vytra.is_ready = 1;
         return;
     }
@@ -14164,7 +14167,7 @@ void aion_rt_vytra_close(void) {
 }
 
 void aion_rt_vytra_open(AionString *title, int64_t width, int64_t height, AionString *theme,
-                         AionString *icon) {
+                         AionString *icon, _Bool has_glass) {
     const char *reason = NULL;
     if (!vytra_is_first_thread()) {
         reason = "only the first thread of a program can open a window";
@@ -14184,6 +14187,8 @@ void aion_rt_vytra_open(AionString *title, int64_t width, int64_t height, AionSt
     char *icon_text = vytra_text(icon);
     AionString *page = text_of("<!doctype html><html data-vytra-theme=\"");
     page = aion_rt_string_append(page, text_of(theme_text));
+    page = aion_rt_string_append(
+        page, text_of(has_glass ? "\" data-aion-glass=\"" : ""));
     /* Nothing comes from the network, and nothing goes there. */
     page = aion_rt_string_append(
         page, text_of("\"><meta charset=\"utf-8\"><meta http-equiv=\"Content-Security-Policy\" "
@@ -14309,6 +14314,10 @@ typedef struct {
     F(void, gtk_window_set_child, (void *, void *))                                                \
     F(void, gtk_window_present, (void *))                                                          \
     F(void, gtk_window_destroy, (void *))                                                          \
+    F(void *, gtk_css_provider_new, (void))                                                        \
+    F(void, gtk_css_provider_load_from_data, (void *, const char *, ptrdiff_t))                    \
+    F(void, gtk_style_context_add_provider_for_display, (void *, void *, unsigned))                \
+    F(void *, gdk_display_get_default, (void))                                                     \
     F(void, g_set_prgname, (const char *))                                                         \
     F(void, g_free, (void *))                                                                      \
     F(void, g_object_unref, (void *))                                                              \
@@ -14461,6 +14470,17 @@ static void vytra_run_script(const AionString *script) {
 static void vytra_wake(void) { webkit.g_main_context_wakeup(NULL); }
 
 static void vytra_present(void) {
+    /* The color of the page until it paints itself, and the straight corners of Vytra UI. */
+    char style[160];
+    (void)snprintf(style, sizeof style,
+                   "window, headerbar { border-radius: 0; } window { background: %s; }",
+                   vytra.color);
+    void *provider = webkit.gtk_css_provider_new();
+    webkit.gtk_css_provider_load_from_data(provider, style, -1);
+    enum { OF_A_PROGRAM = 600 };
+    webkit.gtk_style_context_add_provider_for_display(webkit.gdk_display_get_default(), provider,
+                                                      OF_A_PROGRAM);
+    webkit.g_object_unref(provider);
     webkit.gtk_window_present(webkit.window);
     if (webkit.icon != NULL) {
         void *icons = webkit.g_list_append(NULL, webkit.icon);
@@ -14908,10 +14928,13 @@ static void vytra_paint(const char *theme) {
     void *library = load_library("dwmapi.dll");
     void *found = library == NULL ? NULL : function_in(library, "DwmSetWindowAttribute");
     if (found != NULL) {
-        enum { USE_DARK_BORDER = 20 };
+        enum { USE_DARK_BORDER = 20, CORNERS = 33, STRAIGHT = 1 };
         HRESULT(WINAPI * set)(HWND, DWORD, LPCVOID, DWORD);
         memcpy(&set, &found, sizeof found);
         (void)set(webview.window, USE_DARK_BORDER, &is_dark, sizeof is_dark);
+        /* As Vytra UI has them. Windows 10 has no others, and does not know this. */
+        const int corners = STRAIGHT;
+        (void)set(webview.window, CORNERS, &corners, sizeof corners);
     }
 }
 
@@ -15425,6 +15448,9 @@ static char *vytra_pick(int what, char *kinds, const char *name) {
         const char *path = cocoa_ask(cocoa_ask(cocoa_ask(panel, "URL"), "path"), "UTF8String");
         result = path == NULL ? NULL : strdup(path);
     }
+    /* The keys do not come back to the window by themselves. */
+    cocoa_give(panel, "orderOut:", NULL);
+    cocoa_give(cocoa.window, "makeKeyAndOrderFront:", NULL);
     cocoa.objc_autoreleasePoolPop(pool);
     return result;
 }
@@ -15451,9 +15477,10 @@ static void vytra_end(void) {
 }
 #else
 void aion_rt_vytra_open(AionString *title, int64_t width, int64_t height, AionString *theme,
-                         AionString *icon) {
+                         AionString *icon, _Bool has_glass) {
     (void)width;
     (void)height;
+    (void)has_glass;
     aion_rt_string_release(title);
     aion_rt_string_release(theme);
     aion_rt_string_release(icon);

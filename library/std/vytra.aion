@@ -11,7 +11,7 @@ import std.string
 // each level.
 
 // The icon is the path of a picture, or empty.
-fn open(title: string, width: int, height: int, theme: string, icon: string) throws;
+fn open(title: string, width: int, height: int, theme: string, icon: string, glass: bool) throws;
 
 // Gives the page what to show, as JSON.
 fn show(tree: string);
@@ -410,15 +410,15 @@ class Window {
 }
 
 // Opens a window that shows a view, and returns once the person closes it. The theme is `auto`, as
-// the system has it, `dark`, `light` or `oled`. The `icon` is the path of a PNG picture. Only the first
-// thread of a program can have a window.
-public fn run(title: string, app: View, width: int = 800, height: int = 600, theme: string = "auto", icon: string = "") throws {
+// the system has it, `dark`, `light` or `oled`. The `icon` is the path of a PNG picture. With `glass`,
+// what is behind the surfaces shows through them. Only the first thread of a program can have a window.
+public fn run(title: string, app: View, width: int = 800, height: int = 600, theme: string = "auto", icon: string = "", glass: bool = false) throws {
     if theme != "auto" && theme != "dark" && theme != "light" && theme != "oled" {
         throw "there is no theme \"{theme}\": use `auto`, `dark`, `light` or `oled`"
     }
     if width < 1 || height < 1 { throw "a window needs a width and a height" }
     let screen = Screen(app)
-    open(title, width, height, theme, icon)
+    open(title, width, height, theme, icon, glass)
     let window = Window()
     while true {
         show(screen.page)
