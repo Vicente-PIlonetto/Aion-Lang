@@ -41,3 +41,9 @@ dialog.vytra-modal-backdrop::backdrop { background: none; }
 .aion-tip[data-open="true"] { transform: none; }
 @media (max-width: 560px) { .aion-sidebar > .vytra-sidebar { width: 160px; } }
 [hidden] { display: none !important; }
+select.vytra-input {
+  appearance: none; padding-right: 36px;
+  background-image: linear-gradient(45deg, transparent 50%, var(--vytra-muted) 50%), linear-gradient(-45deg, transparent 50%, var(--vytra-muted) 50%);
+  background-position: right 20px center, right 15px center;
+  background-size: 5px 5px; background-repeat: no-repeat;
+}

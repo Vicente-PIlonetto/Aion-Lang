@@ -14316,7 +14316,8 @@ typedef struct {
     F(void *, g_list_append, (void *, void *))                                                     \
     F(void, g_list_free, (void *))                                                                 \
     F(char *, g_file_get_path, (void *))                                                           \
-    F(void *, gdk_texture_new_from_filename, (const char *, void **))                              \
+    F(void *, gdk_pixbuf_new_from_file_at_size, (const char *, int, int, void **))                 \
+    F(void *, gdk_texture_new_for_pixbuf, (void *))                                                \
     F(void, gdk_toplevel_set_icon_list, (void *, void *))                                          \
     F(void *, gtk_native_get_surface, (void *))                                                    \
     F(void *, gtk_file_chooser_native_new,                                                         \
@@ -14423,11 +14424,14 @@ static void vytra_make(const char *title, int width, int height, const char *the
         return;
     }
     if (*icon != 0) {
-        webkit.icon = webkit.gdk_texture_new_from_filename(icon, NULL);
-        if (webkit.icon == NULL) {
+        /* X11 ignores one of more than 512 pixels, without a word. */
+        void *picture = webkit.gdk_pixbuf_new_from_file_at_size(icon, 256, 256, NULL);
+        if (picture == NULL) {
             vytra.problem = vytra_bad_icon;
             return;
         }
+        webkit.icon = webkit.gdk_texture_new_for_pixbuf(picture);
+        webkit.g_object_unref(picture);
     }
     webkit.window = webkit.gtk_window_new();
     webkit.view = webkit.webkit_web_view_new();

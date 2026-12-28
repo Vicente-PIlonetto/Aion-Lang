@@ -87,8 +87,10 @@ echo text > "$folder/pick.txt"
 events "key code $tab using shift down"
 press "$space"
 sleep 3
-# A slash opens the line for the path.
-events "keystroke \"$folder/pick.txt\""
+# A slash opens the line for the path, which then takes the rest.
+events 'keystroke "/"'
+sleep 2
+events "keystroke \"${folder#/}/pick.txt\""
 sleep 1
 press "$enter"
 sleep 1

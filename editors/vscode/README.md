@@ -26,9 +26,10 @@ The extension speaks English, Portuguese and Spanish. It follows VS Code, unless
 language in `aion.language`. The compiler then speaks that one too. Otherwise its messages are in the
 language of the reserved words of the file, or in English.
 
-## Install
+## Install a copy
 
-The extension is not in the Marketplace yet. From a copy of the repository, with Python 3:
+The extension that goes with each version of AION is also a file of its
+[release](https://github.com/Vicente-PIlonetto/Aion-Lang/releases/latest). From a copy of the repository, with Python 3:
 
     python3 editors/vscode/package.py
     code --install-extension build/aion-lang.vsix
