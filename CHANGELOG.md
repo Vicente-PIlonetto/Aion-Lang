@@ -13,6 +13,8 @@
   `std.javascript` runs lines of JavaScript (ADR 0081).
 - `aion add python.numpy` and `aion add javascript.lodash` install packages with pip and npm for the project, and note
   them in `aion.toml`. `python.lock` and `javascript.lock` keep the versions the same for everyone (ADR 0082).
+- `aion update` shows its steps with a bar, the time and where to read what is new, in the colors of the welcome
+  screen. Outside a terminal it writes the same as before.
 - A use of Python or JavaScript whose failure nothing handles is one error with the name of the language, instead of
   several about functions of the library.
 - The documentation has a guide about [libraries of other languages](https://vicente-pilonetto.github.io/Aion-Lang/other-languages.html).

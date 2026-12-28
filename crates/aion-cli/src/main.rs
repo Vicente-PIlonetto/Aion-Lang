@@ -5,6 +5,7 @@ mod debug;
 mod files;
 mod format;
 mod project;
+mod steps;
 mod testing;
 mod update;
 mod welcome;

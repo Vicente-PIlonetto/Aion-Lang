@@ -3,7 +3,9 @@
 use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Command, ExitStatus, Stdio};
+
+use crate::steps::{Progress, Steps, is_progress_of_cargo, progress_of_cargo};
 
 const REPOSITORY: &str = "https://github.com/Vicente-PIlonetto/Aion-Lang";
 
@@ -51,13 +53,16 @@ fn update_built(executable: &Path, home: &Path, only_check: bool) -> Result<(), 
         say_newer(short(&newest));
         return Ok(());
     }
-    let from = match installed {
-        Some(commit) => format!("from {} ", short(commit)),
-        None => String::new(),
+    let steps = Steps::new();
+    say_start(steps.as_ref(), installed.map(short), short(&newest));
+    replace(executable, || {
+        build(steps.as_ref(), &repository, &newest, home)
+    })?;
+    let news = match installed {
+        Some(old) => format!("{REPOSITORY}/compare/{}...{}", short(old), short(&newest)),
+        None => format!("{REPOSITORY}/blob/main/CHANGELOG.md"),
     };
-    println!("Updating aion {from}to {}.", short(&newest));
-    replace(executable, || build(&repository, &newest, home))?;
-    println!("Updated aion to {}.", short(&newest));
+    say_end(steps.as_ref(), short(&newest), &news);
     Ok(())
 }
 
@@ -71,7 +76,7 @@ fn update_released(executable: &Path, home: &Path, only_check: bool) -> Result<(
     fs::create_dir_all(&folder).map_err(|e| format!("cannot write to {}: {e}", home.display()))?;
     let result = (|| {
         let list = folder.join("version.txt");
-        download(&format!("{releases}/version.txt"), &list)?;
+        download(None, &format!("{releases}/version.txt"), &list)?;
         let newest = fs::read_to_string(&list).unwrap_or_default();
         let newest = newest.trim();
         let found = order(newest).ok_or("the release does not say its version")?;
@@ -83,15 +88,17 @@ fn update_released(executable: &Path, home: &Path, only_check: bool) -> Result<(
             say_newer(newest);
             return Ok(());
         }
-        println!("Updating aion from {current} to {newest}.");
-        let new = unpack(&releases, newest, &folder)?;
+        let steps = Steps::new();
+        say_start(steps.as_ref(), Some(current), newest);
+        let new = unpack(steps.as_ref(), &releases, newest, &folder)?;
         replace(executable, || {
             fs::rename(&new, executable)
                 .map_err(|e| format!("cannot replace {}: {e}", executable.display()))
         })?;
         fs::write(home.join(RELEASE), format!("{newest}\n"))
             .map_err(|e| format!("cannot write to {}: {e}", home.display()))?;
-        println!("Updated aion to {newest}.");
+        let news = format!("{REPOSITORY}/releases/latest");
+        say_end(steps.as_ref(), newest, &news);
         Ok(())
     })();
     let _ = fs::remove_dir_all(&folder);
@@ -100,6 +107,23 @@ fn update_released(executable: &Path, home: &Path, only_check: bool) -> Result<(
 
 fn say_newer(version: &str) {
     println!("There is a newer aion: {version}. Run `aion update` to get it.");
+}
+
+fn say_start(steps: Option<&Steps>, from: Option<&str>, to: &str) {
+    if let Some(steps) = steps {
+        steps.title(from, to);
+        return;
+    }
+    let from = from.map_or(String::new(), |from| format!("from {from} "));
+    println!("Updating aion {from}to {to}.");
+}
+
+fn say_end(steps: Option<&Steps>, version: &str, news: &str) {
+    let text = format!("Updated aion to {version}");
+    match steps {
+        Some(steps) => steps.end(&text, &format!("What is new: {news}")),
+        None => println!("{text}."),
+    }
 }
 
 /// What tells which of two versions is newer. Those with a word after the numbers, such as
@@ -114,17 +138,20 @@ fn order(version: &str) -> Option<(Vec<u32>, bool)> {
 }
 
 /// Downloads a release and returns its executable, which runs and is of the version `newest`.
-fn unpack(releases: &str, newest: &str, folder: &Path) -> Result<PathBuf, String> {
+fn unpack(
+    steps: Option<&Steps>,
+    releases: &str,
+    newest: &str,
+    folder: &Path,
+) -> Result<PathBuf, String> {
     let (os, arch) = (std::env::consts::OS, std::env::consts::ARCH);
     let ending = if cfg!(windows) { "zip" } else { "tar.gz" };
     let archive = folder.join(format!("aion.{ending}"));
-    download(&format!("{releases}/aion-{os}-{arch}.{ending}"), &archive)?;
-    let status = Command::new(tool("tar"))
-        .arg("-xf")
-        .arg(&archive)
-        .arg("-C")
-        .arg(folder)
-        .status()
+    let address = format!("{releases}/aion-{os}-{arch}.{ending}");
+    download(steps, &address, &archive)?;
+    let mut tar = Command::new(tool("tar"));
+    tar.arg("-xf").arg(&archive).arg("-C").arg(folder);
+    let status = run(steps, "Unpacking", tar, |_, _| {})
         .map_err(|e| format!("cannot run `tar`, which updates need: {e}"))?;
     if !status.success() {
         return Err("the release could not be unpacked, so nothing has changed".to_string());
@@ -142,13 +169,38 @@ fn unpack(releases: &str, newest: &str, folder: &Path) -> Result<PathBuf, String
     }
 }
 
-fn download(address: &str, file: &Path) -> Result<(), String> {
-    let status = Command::new(tool("curl"))
-        .args(["--proto", "=https,file", "--fail", "--silent"])
+/// Runs a program, as a step if someone looks. What it says about a failure is shown.
+fn run(
+    steps: Option<&Steps>,
+    name: &str,
+    mut command: Command,
+    progress: impl FnMut(Option<&str>, &mut Progress),
+) -> std::io::Result<ExitStatus> {
+    let Some(steps) = steps else {
+        return command.status();
+    };
+    let (status, said) = steps.run(name, command, progress)?;
+    if !status.success() {
+        let lines = said.lines().filter(|line| !is_progress_of_cargo(line));
+        let lines: Vec<_> = lines.collect();
+        eprintln!("\n{}\n", lines.join("\n"));
+    }
+    Ok(status)
+}
+
+fn download(steps: Option<&Steps>, address: &str, file: &Path) -> Result<(), String> {
+    let mut curl = Command::new(tool("curl"));
+    curl.args(["--proto", "=https,file", "--fail", "--silent"])
         .args(["--show-error", "--location", "--output"])
         .arg(file)
-        .arg(address)
-        .status()
+        .arg(address);
+    let size = |_: Option<&str>, progress: &mut Progress| {
+        let size = fs::metadata(file).map_or(0, |found| found.len());
+        // Tenths of a million bytes.
+        let size = size / 100_000;
+        progress.detail = format!("{}.{} MB", size / 10, size % 10);
+    };
+    let status = run(steps, "Downloading", curl, size)
         .map_err(|e| format!("cannot run `curl`, which updates need: {e}"))?;
     if status.success() {
         Ok(())
@@ -254,7 +306,7 @@ fn newest_commit(repository: &str) -> Result<String, String> {
     }
 }
 
-fn build(repository: &str, commit: &str, home: &Path) -> Result<(), String> {
+fn build(steps: Option<&Steps>, repository: &str, commit: &str, home: &Path) -> Result<(), String> {
     let mut cargo = Command::new("cargo");
     // Cargo would build in the folder for temporary files, which is often small and in memory.
     let own = std::env::var_os("CARGO_TARGET_DIR").is_none();
@@ -262,13 +314,24 @@ fn build(repository: &str, commit: &str, home: &Path) -> Result<(), String> {
     if own {
         cargo.env("CARGO_TARGET_DIR", &folder);
     }
-    let status = cargo
+    cargo
         .args(["install", "--locked", "--force", "--git", repository])
         .args(["--rev", commit, "--root"])
         .arg(home)
         .arg("aion-cli")
-        .env("PATH", path_with_cargo())
-        .status();
+        .env("PATH", path_with_cargo());
+    if steps.is_some() {
+        // It would leave out its bar, as it does not write to the terminal itself.
+        cargo
+            .env("CARGO_TERM_PROGRESS_WHEN", "always")
+            .env("CARGO_TERM_PROGRESS_WIDTH", "120")
+            .env("CARGO_TERM_COLOR", "never");
+    }
+    let status = run(steps, "Building", cargo, |line, progress| {
+        if let Some(line) = line {
+            progress_of_cargo(line, progress);
+        }
+    });
     if own {
         let _ = fs::remove_dir_all(&folder);
     }
