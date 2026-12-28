@@ -1,0 +1,104 @@
+# Opens a window of `std.vytra` and presses keys in it, as `vytra.sh` does on Linux.
+# Needs a debug build and WebView2. The window must be able to get the keys, so nothing else can use
+# the screen meanwhile.
+
+$ErrorActionPreference = 'Stop'
+$root = Split-Path (Split-Path $PSScriptRoot)
+$aion = Join-Path $root 'target\debug\aion.exe'
+$folder = Join-Path ([IO.Path]::GetTempPath()) "aion-window-$PID"
+New-Item -ItemType Directory $folder | Out-Null
+$program = Join-Path $folder 'aion-window-test.exe'
+$output = Join-Path $folder 'output.txt'
+$errors = Join-Path $folder 'errors.txt'
+
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public static class Window {
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern IntPtr FindWindowW(string kind, string title);
+    [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+}
+'@
+
+# The program still writes to them.
+function Get-Lines($path) {
+    $file = [IO.File]::Open($path, 'Open', 'Read', 'ReadWrite')
+    try { return ([IO.StreamReader]::new($file).ReadToEnd() -split "`r?`n") } finally { $file.Close() }
+}
+
+function Stop-Test($reason) {
+    throw "$reason`n$((Get-Lines $output) -join "`n")`n$((Get-Lines $errors) -join "`n")"
+}
+
+function Wait-Line($line) {
+    foreach ($i in 1..150) {
+        if ((Get-Lines $output) -ccontains $line) { return }
+        Start-Sleep -Milliseconds 100
+    }
+    Stop-Test "the program did not write ``$line``"
+}
+
+function Open-Window {
+    foreach ($i in 1..300) {
+        $window = [Window]::FindWindowW('AionVytra', 'AION test')
+        if ($window -ne [IntPtr]::Zero -and [Window]::IsWindowVisible($window)) {
+            [void][Window]::SetForegroundWindow($window)
+            Start-Sleep -Milliseconds 700
+            if ([Window]::GetForegroundWindow() -ne $window) { Stop-Test 'the window does not get the keys' }
+            return
+        }
+        if ($process.HasExited) { break }
+        Start-Sleep -Milliseconds 100
+    }
+    Stop-Test 'there is no window'
+}
+
+function Send-Keys($keys) {
+    [Windows.Forms.SendKeys]::SendWait($keys)
+    Start-Sleep -Milliseconds 200
+}
+
+$process = $null
+try {
+    & $aion build (Join-Path $PSScriptRoot 'window.aion') -o $program
+    if ($LASTEXITCODE -ne 0) { throw 'the program was not built' }
+    $process = Start-Process $program -PassThru -NoNewWindow -RedirectStandardOutput $output -RedirectStandardError $errors
+    # Without this, PowerShell forgets the exit code.
+    [void]$process.Handle
+
+    Open-Window
+    Send-Keys '{TAB}'
+    Send-Keys 'ana "x" \ <b>'
+    Send-Keys '{ENTER}'
+    Wait-Line 'name ANA "X" \ <B>'
+    # F5 must not load the page again, which would lose what it shows.
+    Send-Keys '{F5}'
+    # The button that is off is skipped. Each of two quick presses counts.
+    Send-Keys '{TAB}'
+    Send-Keys '  '
+    Wait-Line 'count 2'
+    Send-Keys '%{F4}'
+    Wait-Line 'closed 1.5'
+
+    # A second window, whose program ends with the error of an action.
+    Open-Window
+    Send-Keys '{TAB}'
+    Send-Keys '{TAB}'
+    Send-Keys '     '
+    Wait-Line 'count 5'
+    if (-not $process.WaitForExit(20000)) { Stop-Test 'the program did not end' }
+    if ($process.ExitCode -ne 101) { Stop-Test "an error must end the program with 101, and not $($process.ExitCode)" }
+    if (-not ((Get-Lines $errors) -match 'too many')) { Stop-Test 'the error is not shown' }
+    if ((Get-Lines $output) -match '^(other|off)') { Stop-Test 'the keys went to another element' }
+    Write-Output 'The windows are fine'
+} finally {
+    if ($process -and -not $process.HasExited) { $process.Kill(); $process.WaitForExit() }
+    Start-Sleep -Milliseconds 500
+    Remove-Item -Recurse -Force $folder -ErrorAction SilentlyContinue
+    $files = Join-Path $env:LOCALAPPDATA 'aion-window-test.exe.WebView2'
+    Remove-Item -Recurse -Force $files -ErrorAction SilentlyContinue
+}

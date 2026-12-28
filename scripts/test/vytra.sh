@@ -12,41 +12,7 @@ here=$(cd "$(dirname "$0")/../.." && pwd)
 aion=${AION:-$here/target/debug/aion}
 
 build() {
-    local folder
-    folder=$(mktemp -d)
-    cat > "$folder/main.aion" <<'AION'
-import std.vytra
-
-class Form(vytra.View):
-    count: int = 0
-    name: string = ""
-    is_warned: bool = false
-
-    fn add(self):
-        self.count += 1
-        println("count", self.count)
-        if self.count == 5: raise "too many"
-
-    fn rename(self, name: string):
-        self.name = name.upper()
-        # Something new above the field, which must keep the focus.
-        self.is_warned = len(name) > 2
-
-    fn view(self):
-        parts = [vytra.title("Form")]
-        if self.is_warned: parts.append(vytra.field("Other", "x", fn(x): println("other", x)))
-        parts.append(vytra.field("Name", self.name, fn(x): self.rename(x)).on_enter(fn(): println("name", self.name)))
-        parts.append(vytra.button("Off", click: fn(): println("off"), enabled: false))
-        parts.append(vytra.button("Add {self.count}", click: fn(): self.add()))
-        return vytra.column(parts)
-
-println("half", 0.5)
-vytra.run("AION test", Form(), theme: "dark")
-println("closed", float("1.5"))
-vytra.run("AION test", Form(), width: 300)
-AION
-    "$aion" build "$folder/main.aion" -o "$1" > /dev/null
-    rm -r "$folder"
+    "$aion" build "$here/scripts/test/window.aion" -o "$1" > /dev/null
 }
 
 fail() {
