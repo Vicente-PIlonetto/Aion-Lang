@@ -47,6 +47,19 @@ open_window() {
     fail "there is no window"
 }
 
+# Waits until another window than that of the program has the keys.
+wait_for_dialog() {
+    for _ in $(seq 100); do
+        active=$(xdotool getactivewindow 2> /dev/null || true)
+        if [ -n "$active" ] && [ "$active" != "$window" ]; then
+            sleep 1
+            return
+        fi
+        sleep 0.1
+    done
+    fail "there is no dialog"
+}
+
 if [ "${1:-}" = --build ]; then
     build "$2"
     exit
@@ -90,10 +103,15 @@ wait_for 'item'
 wait_for 'heard'
 echo text > "$output.txt"
 xdotool key shift+Tab key space
-sleep 1.5
-# A slash opens the line for the path.
-xdotool type --delay 20 "$output.txt"
-sleep 0.5
+wait_for_dialog
+# A slash opens the line for the path, which needs a moment before it takes the rest.
+xdotool type /
+sleep 2
+xdotool type --delay 50 "${output#/}.txt"
+sleep 1
+# What the dialog completed by itself can stay after it.
+xdotool key shift+End key Delete
+sleep 1
 xdotool key Return
 wait_for "picked $output.txt"
 if [ -n "${AION_TEST_PICTURE:-}" ]; then import -window root "$AION_TEST_PICTURE"; fi
