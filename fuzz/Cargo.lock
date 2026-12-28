@@ -4,14 +4,14 @@ version = 4
 
 [[package]]
 name = "isimud-ast"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "isimud-diagnostics",
 ]
 
 [[package]]
 name = "isimud-codegen"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "isimud-diagnostics",
  "isimud-sema",
@@ -19,7 +19,7 @@ dependencies = [
 
 [[package]]
 name = "isimud-convert"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "isimud-ast",
  "isimud-diagnostics",
@@ -30,11 +30,11 @@ dependencies = [
 
 [[package]]
 name = "isimud-diagnostics"
-version = "0.9.0"
+version = "0.10.0"
 
 [[package]]
 name = "isimud-driver"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "isimud-ast",
  "isimud-codegen",
@@ -49,7 +49,7 @@ dependencies = [
 
 [[package]]
 name = "isimud-format"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "isimud-ast",
  "isimud-lexer",
@@ -64,7 +64,7 @@ dependencies = [
 
 [[package]]
 name = "isimud-lexer"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "isimud-ast",
  "isimud-diagnostics",
@@ -72,7 +72,7 @@ dependencies = [
 
 [[package]]
 name = "isimud-mir"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "isimud-diagnostics",
  "isimud-sema",
@@ -80,7 +80,7 @@ dependencies = [
 
 [[package]]
 name = "isimud-parser"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "isimud-ast",
  "isimud-diagnostics",
@@ -89,7 +89,7 @@ dependencies = [
 
 [[package]]
 name = "isimud-sema"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "isimud-ast",
  "isimud-diagnostics",
