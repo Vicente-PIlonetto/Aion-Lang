@@ -5,7 +5,7 @@ A direction, not a promise. ADRs may refine it. The
 
 ## Where it stands
 
-Version 0.9.0 has all of what is marked as done below.
+Version 0.10.0 has all of what is marked as done below.
 
 | Version | Theme | State |
 | --- | --- | --- |
@@ -19,7 +19,8 @@ Version 0.9.0 has all of what is marked as done below.
 | 0.8 | Library | Done |
 | 0.8 | Stabilization and performance | Done, and measured again with each version |
 | 0.9 | Ecosystem | Done |
-| After 0.9 | Performance II, the system and databases, other languages, VytraUI, platforms | Planned |
+| 0.10 | Performance II, the system and databases, other languages, VytraUI | Done |
+| After 0.10 | Platforms, and towards a compiler written in Isimud | Planned |
 | **27.1** | First stable version | Planned |
 
 Memory and systems used to come after objects. They moved ahead because calling C, and later

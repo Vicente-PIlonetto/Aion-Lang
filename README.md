@@ -7,12 +7,12 @@
 
 <p align="center">
   <b>A compiled, general-purpose language meant to reach from applications down to kernels.</b><br>
-  Early days: version 0.9.0 compiles small programs to native executables.
+  Early days: version 0.10.0 compiles small programs to native executables.
 </p>
 
 <p align="center">
   <a href="https://github.com/Vicente-PIlonetto/Isimud/actions/workflows/ci.yml"><img alt="CI status" src="https://img.shields.io/github/actions/workflow/status/Vicente-PIlonetto/Isimud/ci.yml?branch=main&style=flat-square&label=CI&labelColor=10141c"></a>
-  <img alt="Version 0.9.0" src="https://img.shields.io/badge/version-0.9.0-8bbcea?style=flat-square&labelColor=10141c">
+  <img alt="Version 0.10.0" src="https://img.shields.io/badge/version-0.10.0-8bbcea?style=flat-square&labelColor=10141c">
   <img alt="Written in Rust 1.85 or newer" src="https://img.shields.io/badge/Rust-1.85+-8bbcea?style=flat-square&labelColor=10141c&logo=rust&logoColor=f1f5f9">
   <img alt="LLVM backend" src="https://img.shields.io/badge/backend-LLVM-8bbcea?style=flat-square&labelColor=10141c&logo=llvm&logoColor=f1f5f9">
   <a href="#license"><img alt="License: MIT or Apache-2.0" src="https://img.shields.io/badge/license-MIT%20or%20Apache--2.0-8bbcea?style=flat-square&labelColor=10141c"></a>

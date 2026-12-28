@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.10.0
 
 **AION is now called Isimud**, after the messenger of the Sumerian god Enki, who has two faces (ADR 0084). The command
 is `isimud`, files end in `.izu`, and a project has `isimud.toml` and `isimud.lock`. Variables of the system begin with

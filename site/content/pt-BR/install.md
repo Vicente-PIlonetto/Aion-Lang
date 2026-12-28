@@ -1,4 +1,4 @@
-<!-- english: f156047ac978 -->
+<!-- english: 2f5b1f48f952 -->
 
 # Instalação
 
@@ -51,7 +51,7 @@ O Isimud procura o clang no `PATH` e na pasta onde o LLVM o instala.
 ```bash
 ```
 
-Isso mostra `isimud 0.9.0`. Agora salve isto como `hello.izu`:
+Isso mostra `isimud 0.10.0`. Agora salve isto como `hello.izu`:
 
 ```isimud
 println("Olá, Isimud!")

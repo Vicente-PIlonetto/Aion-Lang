@@ -54,7 +54,7 @@ Isimud finds clang in `PATH`, or in the folder where LLVM installs it.
 isimud --version
 ```
 
-This prints `isimud 0.9.0`. Now save this as `hello.izu`:
+This prints `isimud 0.10.0`. Now save this as `hello.izu`:
 
 ```isimud
 println("Hello, Isimud!")
