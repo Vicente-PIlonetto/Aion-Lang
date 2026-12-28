@@ -5,7 +5,10 @@ import fcntl
 import os
 import pty
 import re
+import shutil
 import struct
+import subprocess
+import tempfile
 import termios
 from pathlib import Path
 
@@ -14,14 +17,14 @@ AION = ROOT / "target" / "debug" / "aion"
 ART = ROOT / "assets" / "branding" / "terminal"
 
 
-def show(columns, command="", **variables):
+def show(columns, command="", aion=AION, fails=False, **variables):
     """What `aion` writes to a terminal this wide."""
     env = {"PATH": os.environ["PATH"], "TERM": "xterm-256color", "LANG": "en_US.UTF-8", **variables}
     child, terminal = pty.fork()
     if child == 0:
         # Wait until the terminal has its size.
         os.read(0, 1)
-        os.execve(AION, [str(AION), *command.split()], env)
+        os.execve(aion, [str(aion), *command.split()], env)
     fcntl.ioctl(terminal, termios.TIOCSWINSZ, struct.pack("HHHH", 40, columns, 0, 0))
     os.write(terminal, b"\n")
     out = b""
@@ -30,8 +33,8 @@ def show(columns, command="", **variables):
             out += part
     except OSError:  # How Linux tells that the other side has closed.
         pass
-    if os.waitpid(child, 0)[1] != 0:
-        raise SystemExit(f"error: `aion {command}` failed: {out}")
+    if (os.waitpid(child, 0)[1] != 0) != fails:
+        raise SystemExit(f"error: `aion {command}` {'worked' if fails else 'failed'}: {out}")
     return out.decode().replace("\r\n", "\n")
 
 
@@ -50,6 +53,66 @@ def check(name, text, art, has_colors, columns):
             raise SystemExit(f"error: {name} {what}:\n{text}")
 
 
+CARGO = """#!/bin/sh
+[ -n "$FAILS" ] && { echo "   Compiling a v1.0.0" >&2; echo "error: no space left" >&2; exit 1; }
+[ "$CARGO_TERM_PROGRESS_WHEN" = always ] || exit 1
+echo "    Updating git repository" >&2
+sleep 0.3
+for i in 1 2 3 4; do printf '    Building [=>  ] %s/4: aion-parser, aion-sema\\r' $i >&2; sleep 0.15; done
+echo "    Finished release" >&2
+"""
+
+
+def screen(text):
+    """What is left on the lines after all is written over."""
+    lines = []
+    for line in re.sub(r"\x1b\[[0-9;]*m", "", text).split("\n"):
+        shown = ""
+        for part in line.split("\r"):
+            shown = part + shown[len(part):]
+        lines.append(shown.rstrip())
+    return "\n".join(lines)
+
+
+def check_update():
+    """Updates a copy with a cargo that only pretends to build."""
+    with tempfile.TemporaryDirectory() as folder:
+        folder = Path(folder)
+        (folder / "bin").mkdir()
+        (folder / "tools").mkdir()
+        aion = Path(shutil.copy(AION, folder / "bin" / "aion"))
+        (folder / ".crates.toml").write_text("")
+        (folder / "tools" / "cargo").write_text(CARGO)
+        (folder / "tools" / "cargo").chmod(0o755)
+        git = ["git", "-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false"]
+        subprocess.run([*git, "init", "-q", "-b", "main", folder / "source"], check=True)
+        subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "test"], cwd=folder / "source", check=True)
+        commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=folder / "source", text=True)[:7]
+        variables = {
+            "aion": aion, "HOME": str(folder), "PATH": f"{folder}/tools:{os.environ['PATH']}",
+            "CARGO_HOME": str(folder), "AION_UPDATE_REPOSITORY": f"file://{folder}/source",
+        }
+        for columns in (100, 40):
+            out = show(columns, "update", **variables)
+            out = re.sub(r"\x1b\[[0-9;]*m", "", out)
+            rows = out.replace("\r", "\n").split("\n")
+            if max(len(row) for row in rows if "http" not in row) >= columns:
+                raise SystemExit(f"error: an update is too wide:\n{out}")
+            seen = screen(out)
+            if f"Updated aion to {commit} in 0:0" not in seen or "√ Building" not in seen:
+                raise SystemExit(f"error: an update does not tell its end:\n{seen}")
+            if columns == 100 and not ("█░" in out and "/4" in out and "aion-parser" in out):
+                raise SystemExit(f"error: an update shows no progress:\n{out}")
+        ascii_only = show(100, "update", LC_ALL="C", NO_COLOR="1", **variables)
+        if not ascii_only.isascii() or "\x1b" in ascii_only:
+            raise SystemExit(f"error: an update is not plain:\n{ascii_only}")
+        failed = screen(show(100, "update", fails=True, FAILS="1", **variables))
+        if "error: no space left" not in failed or "Compiling" in failed:
+            raise SystemExit(f"error: a failed update does not say why:\n{failed}")
+        if not aion.exists():
+            raise SystemExit("error: a failed update must keep aion")
+
+
 def main():
     for command in ["", "about"]:
         check("a wide terminal", show(120, command), "full-blocks", True, 120)
@@ -61,6 +124,7 @@ def main():
     check("an old COLUMNS", show(120, COLUMNS="80"), "full-blocks", True, 120)
     if show(80, "--version").count("\x1b"):
         raise SystemExit("error: the version has control codes")
+    check_update()
     print("The welcome screen is fine")
 
 

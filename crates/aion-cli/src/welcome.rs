@@ -30,7 +30,7 @@ enum Colors {
 }
 
 #[derive(Clone, Copy)]
-enum Role {
+pub enum Role {
     Emblem,
     Accent,
     Strong,
@@ -64,6 +64,25 @@ impl Look {
             }
         }
         look
+    }
+
+    pub fn width(self) -> usize {
+        self.width
+    }
+
+    /// Whether the terminal shows more than ASCII.
+    pub fn has_blocks(self) -> bool {
+        self.has_blocks
+    }
+
+    #[cfg(test)]
+    pub fn plain(width: usize, has_blocks: bool) -> Self {
+        Self {
+            width,
+            has_blocks,
+            colors: Colors::None,
+            is_light: false,
+        }
     }
 
     fn new(variable: impl Fn(&str) -> Option<String>, is_terminal: bool, os: &str) -> Self {
@@ -107,7 +126,7 @@ impl Look {
 
     /// The colors of Vytra UI, or the nearest ones that the terminal has. The emblem is
     /// dark on light backgrounds, as `assets/branding/BRANDING.md` asks.
-    fn paint(self, role: Role, text: &str) -> String {
+    pub fn paint(self, role: Role, text: &str) -> String {
         let [rgb, indexed, basic] = match (role, self.is_light) {
             (Role::Plain, _) => return text.to_string(),
             (Role::Strong, _) => ["1"; 3],
