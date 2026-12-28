@@ -58,13 +58,13 @@ fn every_integer_type_detects_overflow() {
         assert_panics(
             &format!("overflow{index}"),
             &format!("let a: {ty} = {value}\nprintln({operation})"),
-            "integer overflow at t.imud:3:9",
+            "integer overflow at t.izu:3:9",
         );
     }
     assert_panics(
         "unsigned_zero",
         "let a: u8 = 0\nprintln(1 / a)",
-        "division by zero at t.imud:3:9",
+        "division by zero at t.izu:3:9",
     );
 }
 
@@ -121,7 +121,7 @@ fn conversions_that_would_change_the_value_panic() {
         assert_panics(
             &format!("conversion{index}"),
             &format!("{setup}\nprintln({conversion})"),
-            &format!("value does not fit in `{ty}` at t.imud:3:9"),
+            &format!("value does not fit in `{ty}` at t.izu:3:9"),
         );
     }
 }
@@ -147,35 +147,31 @@ fn arithmetic_errors_panic_with_a_location() {
     assert_panics(
         "add",
         &format!("{max} + 1"),
-        "integer overflow at t.imud:2:1",
+        "integer overflow at t.izu:2:1",
     );
     assert_panics(
         "sub",
         &format!("{min} - 1"),
-        "integer overflow at t.imud:2:1",
+        "integer overflow at t.izu:2:1",
     );
     assert_panics(
         "mul",
         &format!("{max} * 2"),
-        "integer overflow at t.imud:2:1",
+        "integer overflow at t.izu:2:1",
     );
-    assert_panics(
-        "neg",
-        &format!("-({min})"),
-        "integer overflow at t.imud:2:1",
-    );
+    assert_panics("neg", &format!("-({min})"), "integer overflow at t.izu:2:1");
     assert_panics(
         "div",
         &format!("{min} / -1"),
-        "integer overflow at t.imud:2:1",
+        "integer overflow at t.izu:2:1",
     );
     assert_panics(
         "rem",
         &format!("{min} % -1"),
-        "integer overflow at t.imud:2:1",
+        "integer overflow at t.izu:2:1",
     );
-    assert_panics("div0", "println(1 / 0)", "division by zero at t.imud:2:9");
-    assert_panics("rem0", "println(1 % 0)", "division by zero at t.imud:2:9");
+    assert_panics("div0", "println(1 / 0)", "division by zero at t.izu:2:9");
+    assert_panics("rem0", "println(1 % 0)", "division by zero at t.izu:2:9");
 }
 
 #[test]
@@ -215,8 +211,8 @@ fn high_level_division_keeps_f32() {
     let dir = workdir("f32_high");
     let text = "x = f32(1)\nx /= 3\nprintln(x)\nprintln(1 / x)\nprintln(x / 1.5)\n\
                 half: f32 = 1 / 2\nprintln(half)\nprintln(x / 1.5 / float(1))\n";
-    fs::write(dir.join("t.imud"), text).unwrap();
-    let out = isimud(&dir, &["run", "t.imud"]);
+    fs::write(dir.join("t.izu"), text).unwrap();
+    let out = isimud(&dir, &["run", "t.izu"]);
     let expected = "0.33333334\n3.0\n0.22222222\n0.5\n0.2222222238779068\n";
     assert_eq!(
         (stdout(&out).as_str(), stderr(&out).as_str()),
@@ -264,7 +260,7 @@ fn wide_integers_panic_when_they_do_not_fit() {
             &format!("wide_{name}"),
             &format!("let one = i128(1)\n{body}"),
         );
-        let expected = format!("panic: {message} at t.imud:3:");
+        let expected = format!("panic: {message} at t.izu:3:");
         assert!(
             stderr(&out).starts_with(&expected),
             "{body}: {}",
@@ -308,13 +304,13 @@ half: float = 1 / 2
 println(half)
 fn average(a, b, c): return (a + b + c) / 3
 ";
-    let out = with_files("pydiv", &[("a.imud", text)], &["run", "a.imud"]);
+    let out = with_files("pydiv", &[("a.izu", text)], &["run", "a.izu"]);
     assert_eq!(stderr(&out), "");
     let expected = "3.5\n3.0\n3\n-4\n-4\n2\n-2\n0\n0\n0\n2.0\n2.0\n3.0\n-4.0\n0.5\n-1.0\n9.0\ninf\n3.5\n4\n8.333333333333334\n1\n0.5\n";
     assert_eq!(stdout(&out), expected);
     let low =
         "levelDefine: low\nfn main() {\n    println(-7 / 2) // cut off\n    println(-7 % 3)\n}\n";
-    let out = with_files("lowdiv", &[("a.imud", low)], &["run", "a.imud"]);
+    let out = with_files("lowdiv", &[("a.izu", low)], &["run", "a.izu"]);
     assert_eq!(stdout(&out), "-3\n-1\n");
     for (line, reason) in [
         ("println(1 / n)", "division by zero"),
@@ -327,7 +323,7 @@ fn average(a, b, c): return (a + b + c) / 3
         ),
     ] {
         let text = format!("levelDefine: high\nn = 0\n{line}\n");
-        let out = with_files("divpanic", &[("a.imud", &text)], &["run", "a.imud"]);
+        let out = with_files("divpanic", &[("a.izu", &text)], &["run", "a.izu"]);
         assert!(stderr(&out).contains(reason), "{line}: {}", stderr(&out));
     }
 }
@@ -342,13 +338,13 @@ fn low_files_convert_like_rust() {
                 try { println(\"z\".parse::<f64>()); } catch error { println(error); }\n    \
                 println((a + 100) as u8);\n}\n";
     let text = text.replacen('\n', "\nimport std.string\n", 1);
-    let out = with_files("lowconvert", &[("a.imud", &text)], &["run", "a.imud"]);
+    let out = with_files("lowconvert", &[("a.izu", &text)], &["run", "a.izu"]);
     let expected = "200\n-7\n66.66666666666667\n43\n2.5\ncannot convert \"x\" to `u8`\n\
                     cannot convert \"300\" to `u8`\ncannot convert \"y\" to `i64`\ncannot convert \"z\" to `f64`\n";
     assert_eq!(stdout(&out), expected);
     assert_eq!(
         stderr(&out),
-        "panic: value does not fit in `u8` at a.imud:13:13\n"
+        "panic: value does not fit in `u8` at a.izu:13:13\n"
     );
 }
 

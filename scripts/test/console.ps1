@@ -14,7 +14,7 @@ try: lines.append(io.read_line())
 except error: lines.append(error)
 io.write_file("read.txt", "{lines}")
 '@
-[IO.File]::WriteAllText((Join-Path $folder 'read.imud'), $program)
+[IO.File]::WriteAllText((Join-Path $folder 'read.izu'), $program)
 
 # Puts keys in the input of its console, as if they were typed, and starts the program.
 $inside = @'
@@ -60,7 +60,7 @@ $script = Join-Path $folder 'inside.ps1'
 [IO.File]::WriteAllText($script, $inside)
 
 try {
-    & $isimud build (Join-Path $folder 'read.imud') -o (Join-Path $folder 'read.exe')
+    & $isimud build (Join-Path $folder 'read.izu') -o (Join-Path $folder 'read.exe')
     if ($LASTEXITCODE -ne 0) { throw 'the program was not built' }
     $arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$script`" -Folder `"$folder`""
     $process = Start-Process conhost.exe "powershell.exe $arguments" -PassThru

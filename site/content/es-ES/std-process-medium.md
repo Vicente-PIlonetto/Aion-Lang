@@ -1,4 +1,4 @@
-<!-- english: c7bbf95fce7e -->
+<!-- english: 122fc300fbf2 -->
 
 # std.process en el nivel medio
 

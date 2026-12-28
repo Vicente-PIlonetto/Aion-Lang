@@ -1,4 +1,4 @@
-<!-- english: 8975d79d78bf -->
+<!-- english: 4392cbc8d809 -->
 
 # std.os no nível alto
 

@@ -20,14 +20,14 @@
       {
         "id": "isimud",
         "aliases": ["Isimud", "isimud"],
-        "extensions": [".imud"],
+        "extensions": [".izu"],
         "icon": { "light": "./icons/file-light.svg", "dark": "./icons/file-dark.svg" },
         "configuration": "./language-configuration.json"
       }
     ],
     "breakpoints": [{ "language": "isimud" }],
     "grammars": [
-      { "language": "isimud", "scopeName": "source.imud", "path": "./syntaxes/isimud.tmLanguage.json" }
+      { "language": "isimud", "scopeName": "source.isimud", "path": "./syntaxes/isimud.tmLanguage.json" }
     ],
     "commands": [
       { "command": "isimud.run", "title": "%run%", "category": "Isimud", "icon": "$(play)" },

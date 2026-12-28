@@ -6,7 +6,7 @@ use super::*;
 /// What a high-level program writes.
 fn high(test: &str, text: &str) -> String {
     let text = format!("levelDefine: high\n{text}");
-    let out = with_files(test, &[("t.imud", &text)], &["run", "t.imud"]);
+    let out = with_files(test, &[("t.izu", &text)], &["run", "t.izu"]);
     assert_eq!(stderr(&out), "");
     assert_eq!(out.status.code(), Some(0));
     stdout(&out).replace("\r\n", "\n")
@@ -224,7 +224,7 @@ println(python.evaluate('f(1)'))
 println(python.load('os.path').join('a', 'b') != '', python.version() != '')
 math.sqrt('x')
 ";
-    let out = with_files("python_errors", &[("t.imud", text)], &["run", "t.imud"]);
+    let out = with_files("python_errors", &[("t.izu", text)], &["run", "t.izu"]);
     let lines = stdout(&out);
     let lines: Vec<_> = lines.lines().collect();
     assert!(lines[0].starts_with("ValueError: "), "{lines:?}");
@@ -253,10 +253,10 @@ except error: println(error)
 try: println(os.name)
 except error: println(error)
 ";
-    fs::write(dir.join("t.imud"), text).unwrap();
+    fs::write(dir.join("t.izu"), text).unwrap();
     let run = |python: Option<&str>| {
         let mut command = Command::new(env!("CARGO_BIN_EXE_isimud"));
-        command.current_dir(&dir).args(["run", "t.imud"]);
+        command.current_dir(&dir).args(["run", "t.izu"]);
         if let Some(python) = python {
             command.env("ISIMUD_PYTHON", python);
         }
@@ -355,7 +355,7 @@ println([await task for task in tasks])
 fn what_python_cannot_do_is_an_error() {
     let check = |test: &str, text: &str| {
         let text = format!("levelDefine: high\n{text}");
-        errors_with_files(test, &[("t.imud", &text)], "t.imud")
+        errors_with_files(test, &[("t.izu", &text)], "t.izu")
     };
     let errors = check(
         "python_wrong",
@@ -397,15 +397,15 @@ math.sqrt(x: 1, 2)
         "python_folder",
         &[
             (
-                "t.imud",
+                "t.izu",
                 "levelDefine: high\nimport python.math\nprintln(math.own())\n",
             ),
             (
-                "python/math.imud",
+                "python/math.izu",
                 "levelDefine: high\npublic fn own(): return 5\n",
             ),
         ],
-        &["run", "t.imud"],
+        &["run", "t.izu"],
     );
     assert_eq!(stdout(&out), "5\n", "{}", stderr(&out));
 }
@@ -414,8 +414,8 @@ math.sqrt(x: 1, 2)
 fn a_program_without_a_system_has_no_python() {
     let text = "levelDefine: low\nimport python.math\n\
                 public extern \"C\" fn start() { try { math.floor(2.5); } catch error { } }\n";
-    let args = ["check", "t.imud", "--target", "x86_64-none"];
-    let out = with_files("python_bare", &[("t.imud", text)], &args);
+    let args = ["check", "t.izu", "--target", "x86_64-none"];
+    let out = with_files("python_bare", &[("t.izu", text)], &args);
     assert_eq!(out.status.code(), Some(1), "{}", stderr(&out));
 }
 
@@ -424,9 +424,9 @@ fn names_after_a_dot_can_be_reserved_words() {
     let text = "import python.re\n\nprintln(re.match(\"a\", \"abc\").end())\n";
     assert_eq!(high("python_reserved", text), "1\n");
     let text = format!("levelDefine: high\n{text}");
-    let out = with_files("python_format", &[("t.imud", &text)], &["fmt", "t.imud"]);
+    let out = with_files("python_format", &[("t.izu", &text)], &["fmt", "t.izu"]);
     assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
-    let written = fs::read_to_string(workdir_of("python_format").join("t.imud")).unwrap();
+    let written = fs::read_to_string(workdir_of("python_format").join("t.izu")).unwrap();
     assert_eq!(written, text);
 }
 
@@ -435,7 +435,7 @@ fn a_file_of_python_beside_the_program_is_a_module() {
     let text =
         "levelDefine: high\nimport python.prices\nprintln(prices.total([1.5, 2.5], tax: 2))\n";
     let python = "def total(prices, tax):\n    return sum(prices) * tax\n";
-    let files = [("t.imud", text), ("prices.py", python)];
-    let out = with_files("python_file", &files, &["run", "t.imud"]);
+    let files = [("t.izu", text), ("prices.py", python)];
+    let out = with_files("python_file", &files, &["run", "t.izu"]);
     assert_eq!(stdout(&out), "8.0\n", "{}", stderr(&out));
 }

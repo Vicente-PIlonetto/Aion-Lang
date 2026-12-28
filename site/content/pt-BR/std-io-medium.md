@@ -1,4 +1,4 @@
-<!-- english: ac5f83ca58fc -->
+<!-- english: 2d313044271c -->
 
 # std.io no nível médio
 

@@ -9,7 +9,7 @@ use std::process::{Command, Stdio};
 use isimud_driver::{Error, Imports, Kind, Parts, Profile};
 use isimud_packages::{Addition, FILE, MAIN, Mode, Project, Resolved, check_name, resolve};
 
-const LIB: &str = "src/lib.imud";
+const LIB: &str = "src/lib.izu";
 
 const HIGH: &str = "println(\"Hello, Isimud!\")\n";
 const HIGH_LIBRARY: &str = "\
@@ -246,9 +246,9 @@ pub fn create(plan: &Plan) -> Result<String, String> {
     let mut done = String::new();
     // A program that is there already becomes the one of the project.
     let (key, places) = if plan.is_library {
-        ("lib", [LIB, "lib.imud"])
+        ("lib", [LIB, "lib.izu"])
     } else {
-        ("main", [MAIN, "main.imud"])
+        ("main", [MAIN, "main.izu"])
     };
     let found = places.into_iter().find(|main| folder.join(main).exists());
     let main = found.unwrap_or(places[0]);

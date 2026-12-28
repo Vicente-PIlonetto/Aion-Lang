@@ -157,13 +157,13 @@ fn fields_of_other_files_stay_hidden() {
     let library = "levelDefine: high\npublic struct Account:\n    public owner: string\n    balance: int\npublic struct Key:\n    value: int\npublic fn account(): return Account(owner: 'Ana', balance: 3)\npublic fn key(): return Key(value: 3)\n";
     let main =
         "levelDefine: high\nimport lib\nfor field in fields(lib.account()): println(field.name)\n";
-    let files = [("t.imud", main), ("lib.imud", library)];
-    let out = with_files("fields_files", &files, &["run", "t.imud"]);
+    let files = [("t.izu", main), ("lib.izu", library)];
+    let out = with_files("fields_files", &files, &["run", "t.izu"]);
     assert_eq!(stdout(&out), "owner\n", "{}", stderr(&out));
     let main =
         "levelDefine: high\nimport lib\nfor field in fields(lib.key()): println(field.name)\n";
-    let files = [("t.imud", main), ("lib.imud", library)];
-    let found = errors_with_files("fields_hidden", &files, "t.imud");
+    let files = [("t.izu", main), ("lib.izu", library)];
+    let found = errors_with_files("fields_hidden", &files, "t.izu");
     assert!(
         found.contains("no field of `lib.Key` can be used here"),
         "{found}"
@@ -224,7 +224,7 @@ fn mistakes_with_fields_are_explained() {
     {
         let text = format!("{start}{text}");
         let name = format!("fields_wrong_{index}");
-        let found = errors_with_files(&name, &[("t.imud", &text)], "t.imud");
+        let found = errors_with_files(&name, &[("t.izu", &text)], "t.izu");
         assert!(found.contains(message), "{text}\n{found}");
         assert_eq!(found.matches("error:").count(), 1, "{text}\n{found}");
     }
@@ -305,8 +305,8 @@ println(build[Item](reader.reader(values)).price)
 try: println(build[Item](reader.reader({\"id\": \"1\"})))
 except error: println(error)
 ";
-    let files = [("main.imud", main), ("reader.imud", reader)];
-    let out = with_files("build_struct", &files, &["run", "main.imud"]);
+    let files = [("main.izu", main), ("reader.izu", reader)];
+    let out = with_files("build_struct", &files, &["run", "main.izu"]);
     let item = "Item(id: 7, name: \"pen\", price: 1.50, weight: 2.0, sold: true)\n";
     assert_eq!(stderr(&out), "");
     assert_eq!(
@@ -362,11 +362,11 @@ public fn T make[T]() { return build[T](reader.Reader(unused: 0)) }
              fn main() {{ {body} }}\n"
         );
         let files = [
-            ("main.imud", main.as_str()),
-            ("reader.imud", reader),
-            ("maker.imud", maker),
+            ("main.izu", main.as_str()),
+            ("reader.izu", reader),
+            ("maker.izu", maker),
         ];
-        let said = errors_with_files("build_wrong", &files, "main.imud");
+        let said = errors_with_files("build_wrong", &files, "main.izu");
         assert!(said.contains(message), "{body}: {said}");
     }
 }

@@ -1,6 +1,6 @@
 # Examples
 
-Whole programs, from the folder [`examples`](https://github.com/Vicente-PIlonetto/Isimud/tree/main/examples) of the repository. Download it, start one with `isimud run examples/high/primes.imud`, and change it to see what happens.
+Whole programs, from the folder [`examples`](https://github.com/Vicente-PIlonetto/Isimud/tree/main/examples) of the repository. Download it, start one with `isimud run examples/high/primes.izu`, and change it to see what happens.
 
 <!-- high -->
 
@@ -8,7 +8,7 @@ Whole programs, from the folder [`examples`](https://github.com/Vicente-PIlonett
 
 A sequence, joined into one line of text.
 
-```isimud from=examples/high/fibonacci.imud
+```isimud from=examples/high/fibonacci.izu
 ```
 
 ```output
@@ -19,7 +19,7 @@ A sequence, joined into one line of text.
 
 A struct, an enum and functions that take types in brackets.
 
-```isimud from=examples/high/generics.imud
+```isimud from=examples/high/generics.izu
 ```
 
 ```output
@@ -33,7 +33,7 @@ empty: nothing
 
 Classes that extend each other, behind an interface.
 
-```isimud from=examples/high/shapes.imud
+```isimud from=examples/high/shapes.izu
 ```
 
 ```output
@@ -46,7 +46,7 @@ door of 8.0, open
 
 Classes that take types and extend another one, and a bound on what those types can do.
 
-```isimud from=examples/high/containers.imud
+```isimud from=examples/high/containers.izu
 ```
 
 ```output
@@ -58,7 +58,7 @@ Classes that take types and extend another one, and a bound on what those types 
 
 One function writes every struct, as it goes through the [fields](reflection.md). Its table of escapes is found [while compiling](constants.md).
 
-```isimud from=examples/algorithms/json.imud
+```isimud from=examples/algorithms/json.izu
 ```
 
 ```output
@@ -69,7 +69,7 @@ User {"name": "Ana", "age": 31, "scores": [9.5, 8.0], "address": {"street": "Rua
 
 A game that reads from the keyboard and survives answers that are no numbers.
 
-```isimud from=examples/high/guess.imud
+```isimud from=examples/high/guess.izu
 ```
 
 ```input
@@ -91,7 +91,7 @@ Your guess: Yes! It took 3 guesses.
 
 A list of structs that commands change.
 
-```isimud from=examples/high/tasks.imud
+```isimud from=examples/high/tasks.izu
 ```
 
 ```input
@@ -114,7 +114,7 @@ quit
 
 A map from each word to how often it is there.
 
-```isimud from=examples/high/word_count.imud
+```isimud from=examples/high/word_count.izu
 ```
 
 ```output
@@ -127,7 +127,7 @@ dog: 2
 
 Errors that say why something is refused.
 
-```isimud from=examples/high/bank.imud
+```isimud from=examples/high/bank.izu
 ```
 
 ```output
@@ -141,7 +141,7 @@ Took 70, 0 left
 
 An abstract class with a constructor, private fields and a factory, and two kinds of accounts that extend it.
 
-```isimud from=examples/high/bank_accounts.imud
+```isimud from=examples/high/bank_accounts.izu
 ```
 
 ```output
@@ -154,7 +154,7 @@ Ana has only 149.0
 
 Structs from the rows of a query, and changes that happen together or not at all.
 
-```isimud from=examples/high/inventory.imud
+```isimud from=examples/high/inventory.izu
 ```
 
 ```output
@@ -171,7 +171,7 @@ In January:
 
 What came into a stock and left it in a period, on the terminal and as a CSV file. The variable `STOCK_DB` chooses the database: SQLite, [Firebird](std-db-high.md#firebird), [PostgreSQL](std-db-high.md#postgresql) or [MySQL](std-db-high.md#mysql).
 
-```isimud from=examples/high/stock_report.imud
+```isimud from=examples/high/stock_report.izu
 ```
 
 ```output
@@ -185,7 +185,7 @@ All of it is worth 819.77
 
 JSON read into structs, and the mean and median of grades, with modules that come with Python. How they work is in [std.python](std-python-high.md).
 
-```isimud from=examples/high/python.imud
+```isimud from=examples/high/python.izu
 ```
 
 ```output
@@ -198,25 +198,25 @@ Bia 9.333333333333334 9.5
 
 Money written as people in a country do, the parts of an address, and data made smaller, with what comes with Node. How it works is in [std.javascript](std-javascript-high.md).
 
-```isimud from=examples/high/javascript.imud
+```isimud from=examples/high/javascript.izu
 ```
 
 ```output
 Coffee $1,234.50
 Rice $32.00
-isimud.dev 3
-5000 true true
+example.com 3
+7000 true true
 ```
 
 ## A window
 
 A list of things to do, in a window that follows the data of the program. Its test tries it without a window, and this is what `isimud test` prints. How it works is in [std.vytra](std-vytra-high.md).
 
-```isimud from=examples/high/window.imud test
+```isimud from=examples/high/window.izu test
 ```
 
 ```output
-main.imud
+main.izu
   ok      test_a_task_is_added_and_finished
 
 1 passed
@@ -226,11 +226,11 @@ main.imud
 
 A window that shows what takes the most room in a folder. A [thread](threads.md) reads the sizes, and the window shows each one as it comes, with a bar and a button to stop.
 
-```isimud from=examples/high/folder_sizes.imud test
+```isimud from=examples/high/folder_sizes.izu test
 ```
 
 ```output
-main.imud
+main.izu
   ok      test_the_largest_comes_first
 
 1 passed
@@ -240,7 +240,7 @@ main.imud
 
 Lists inside a list, and functions that work on them.
 
-```isimud from=examples/high/life.imud
+```isimud from=examples/high/life.izu
 ```
 
 ```output
@@ -271,7 +271,7 @@ Turn 2
 
 A function called in a loop.
 
-```isimud from=examples/high/primes.imud
+```isimud from=examples/high/primes.izu
 ```
 
 ```output
@@ -292,7 +292,7 @@ A function called in a loop.
 
 Several threads take work from a channel, and share the best result so far.
 
-```isimud from=examples/high/threads.imud
+```isimud from=examples/high/threads.izu
 ```
 
 ```output
@@ -303,7 +303,7 @@ Several threads take work from a channel, and share the best result so far.
 
 Reads numbers until an empty line, and adds their average to a file.
 
-```isimud from=examples/high/input.imud
+```isimud from=examples/high/input.izu
 ```
 
 ```input
@@ -325,7 +325,7 @@ Average: 8.166666666666666
 
 The smallest program.
 
-```isimud from=examples/hello.imud
+```isimud from=examples/hello.izu
 ```
 
 ```output
@@ -336,7 +336,7 @@ Hello, Isimud!
 
 Calculations and what comes first in them.
 
-```isimud from=examples/high/expressions.imud
+```isimud from=examples/high/expressions.izu
 ```
 
 ```output
@@ -355,7 +355,7 @@ Olá, {mundo} 🦅
 
 Sizes of numbers and how they convert.
 
-```isimud from=examples/high/numbers.imud
+```isimud from=examples/high/numbers.izu
 ```
 
 ```output
@@ -368,7 +368,7 @@ Sizes of numbers and how they convert.
 
 Values inside texts.
 
-```isimud from=examples/high/strings.imud
+```isimud from=examples/high/strings.izu
 ```
 
 ```output
@@ -381,7 +381,7 @@ Hello, Isimud! 6 * 7 = 42
 
 Parameters, results and functions that call themselves.
 
-```isimud from=examples/high/functions.imud
+```isimud from=examples/high/functions.izu
 ```
 
 ```output
@@ -393,7 +393,7 @@ false
 
 Lists, and going through them.
 
-```isimud from=examples/high/lists.imud
+```isimud from=examples/high/lists.izu
 ```
 
 ```output
@@ -405,7 +405,7 @@ Bia: 9.0 from [8.0, 10.0]
 
 Values with named parts.
 
-```isimud from=examples/high/structs.imud
+```isimud from=examples/high/structs.izu
 ```
 
 ```output
@@ -417,7 +417,7 @@ large: radius 2.0 at (11.0, 2.0)
 
 Values that are one of several things.
 
-```isimud from=examples/high/enums.imud
+```isimud from=examples/high/enums.izu
 ```
 
 ```output
@@ -430,7 +430,7 @@ nothing
 
 Errors that a program handles.
 
-```isimud from=examples/high/errors.imud
+```isimud from=examples/high/errors.izu
 ```
 
 ```output
@@ -448,7 +448,7 @@ The folder also has a program in [several files](https://github.com/Vicente-PIlo
 
 Insertion sort, written out.
 
-```isimud from=examples/medium/sort.imud
+```isimud from=examples/medium/sort.izu
 ```
 
 ```output
@@ -460,7 +460,7 @@ Insertion sort, written out.
 
 Works out expressions, does `*` before `+`, and says what is wrong with the bad ones.
 
-```isimud from=examples/medium/calculator.imud
+```isimud from=examples/medium/calculator.izu
 ```
 
 ```output
@@ -476,7 +476,7 @@ Works out expressions, does `*` before `+`, and says what is wrong with the bad 
 
 Memory that grows with `memory.resize`, and `defer` to give it back.
 
-```isimud from=examples/low/stack.imud
+```isimud from=examples/low/stack.izu
 ```
 
 ```output
@@ -488,7 +488,7 @@ Memory that grows with `memory.resize`, and `defer` to give it back.
 
 Structs that lead to each other through pointers.
 
-```isimud from=examples/low/linked_list.imud
+```isimud from=examples/low/linked_list.izu
 ```
 
 ```output
@@ -500,7 +500,7 @@ Structs that lead to each other through pointers.
 
 Goes through bytes with a view.
 
-```isimud from=examples/low/checksum.imud
+```isimud from=examples/low/checksum.izu
 ```
 
 ```output

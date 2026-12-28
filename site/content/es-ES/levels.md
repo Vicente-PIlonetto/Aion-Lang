@@ -1,4 +1,4 @@
-<!-- english: 0d88d0be4f30 -->
+<!-- english: 81eae7071f97 -->
 
 # Niveles
 
@@ -56,10 +56,10 @@ El nivel bajo también tiene [punteros](pointers.md) y [arrays de tamaño fijo](
 
 Archivos de distintos niveles se pueden [importar](modules.md) unos a otros. Escribe la mayor parte de un programa en el nivel alto y pasa a otro solo las partes que lo necesiten:
 
-```isimud file=main.imud
+```isimud file=main.izu
 ```
 
-```isimud file=colors.imud
+```isimud file=colors.izu
 ```
 
 ```output

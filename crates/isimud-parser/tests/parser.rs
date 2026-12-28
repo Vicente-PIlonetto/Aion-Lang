@@ -316,7 +316,7 @@ fn body(statements: &str) -> Vec<String> {
 
 #[test]
 fn parses_the_hello_world_example() {
-    let program = parse_high(include_str!("../../../examples/hello.imud")).unwrap();
+    let program = parse_high(include_str!("../../../examples/hello.izu")).unwrap();
     let namespace: Vec<_> = program
         .namespace
         .unwrap()
@@ -494,7 +494,7 @@ fn extreme_nesting_is_an_error_not_a_crash() {
 
 #[test]
 fn never_panics_on_damaged_input() {
-    let text = include_str!("../../../examples/high/expressions.imud");
+    let text = include_str!("../../../examples/high/expressions.izu");
     let tokens = isimud_lexer::lex_at(text, Level::Medium).tokens;
     let (eof, rest) = tokens.split_last().unwrap();
     for i in 0..rest.len() {
@@ -1443,10 +1443,7 @@ fn a_file_can_end_anywhere() {
         if path.is_dir() {
             let entries = std::fs::read_dir(path).unwrap();
             paths.extend(entries.map(|entry| entry.unwrap().path()));
-        } else if path
-            .extension()
-            .is_some_and(|extension| extension == "isimud")
-        {
+        } else if path.extension().is_some_and(|extension| extension == "izu") {
             texts.push(std::fs::read_to_string(path).unwrap());
         }
     }

@@ -50,7 +50,7 @@ fn again():
         except inner: raise "outer of {inner}"
     except error: println(error)
 "#;
-    let out = with_files("errors", &[("a.imud", text)], &["run", "a.imud"]);
+    let out = with_files("errors", &[("a.izu", text)], &["run", "a.izu"]);
     assert_eq!(stderr(&out), "");
     let expected =
         "3.0\nfailed: cannot divide 1 by zero\nbad list\nempty after \nouter of empty\n1.0\n";
@@ -62,19 +62,19 @@ fn an_unhandled_error_ends_the_program_and_names_its_place() {
     for (text, error) in [
         (
             "levelDefine: high\nprintln(1)\nf(3)\nfn f(n):\n    if n == 0: raise \"no {n}\"\n    f(n - 1)\n",
-            "unhandled error: no 0 at a.imud:5:16\n",
+            "unhandled error: no 0 at a.izu:5:16\n",
         ),
         (
             "levelDefine: low\nfn main() throws {\n    println(1);\n    throw \"stop\";\n}\n",
-            "unhandled error: stop at a.imud:4:5\n",
+            "unhandled error: stop at a.izu:4:5\n",
         ),
         // The last one raised is not always the last one written.
         (
             "levelDefine: high\nprintln(1)\ntry: raise \"a\"\nexcept e: f(e)\nfn f(e):\n    try: raise \"b\"\n    except: pass\n    raise e\n",
-            "unhandled error: a at a.imud:8:5\n",
+            "unhandled error: a at a.izu:8:5\n",
         ),
     ] {
-        let out = with_files("unhandled", &[("a.imud", text)], &["run", "a.imud"]);
+        let out = with_files("unhandled", &[("a.izu", text)], &["run", "a.izu"]);
         assert_eq!(stderr(&out), error);
         assert_eq!(stdout(&out), "1\n");
         assert_eq!(out.status.code(), Some(101));
@@ -180,7 +180,7 @@ fn nested():
         finally: println("last")
 println(nested())
 "#;
-    let out = with_files("finally", &[("a.imud", text)], &["run", "a.imud"]);
+    let out = with_files("finally", &[("a.izu", text)], &["run", "a.izu"]);
     assert_eq!(stderr(&out), "");
     let round = |how: &str, i: i32, rest: &str| format!("{how} {i}\n{rest}inner\nouter\n");
     let mut expected = round("return", 0, "") + "returned 0\n" + &round("break", 0, "") + "done\n";
@@ -241,9 +241,9 @@ fn values_are_freed_when_a_finally_runs() {
 #[test]
 fn an_error_keeps_its_place_through_a_finally() {
     let text = "levelDefine: high\ntry: raise \"a\"\nfinally:\n    try: raise \"b\"\n    except: println(\"c\")\n";
-    let out = with_files("finallyplace", &[("a.imud", text)], &["run", "a.imud"]);
+    let out = with_files("finallyplace", &[("a.izu", text)], &["run", "a.izu"]);
     assert_eq!(stdout(&out), "c\n");
-    assert_eq!(stderr(&out), "unhandled error: a at a.imud:2:6\n");
+    assert_eq!(stderr(&out), "unhandled error: a at a.izu:2:6\n");
 }
 
 #[test]
@@ -296,8 +296,8 @@ fn an_error_passes_a_try_that_is_not_for_it() {
                 try {\n        throw B.Some(\"a\\\"b\")\n    } catch A {\n        \
                 println(\"A\")\n    } finally {\n        \
                 try { throw \"other\" } catch { }\n    }\n}\n";
-    let out = with_files("passeson", &[("a.imud", text)], &["run", "a.imud"]);
-    let expected = "unhandled error: Some(text: \"a\\\"b\") at a.imud:7:9\n";
+    let out = with_files("passeson", &[("a.izu", text)], &["run", "a.izu"]);
+    let expected = "unhandled error: Some(text: \"a\\\"b\") at a.izu:7:9\n";
     assert_eq!(stderr(&out), expected);
     assert_eq!(out.status.code(), Some(101));
 }

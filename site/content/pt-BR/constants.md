@@ -1,4 +1,4 @@
-<!-- english: fbe1fc5d1374 -->
+<!-- english: 9fd6f981302b -->
 
 # Constantes
 
@@ -138,7 +138,7 @@ O resultado precisa ser o mesmo em todo computador e em qualquer dia. Por isso, 
 
 ```output
 error: `println` cannot run while compiling
- --> main.imud:2:5
+ --> main.izu:2:5
   |
 2 |     println("Olá, {name}")
   |     ^^^^^^^^^^^^^^^^^^^^^^
@@ -152,7 +152,7 @@ error: `println` cannot run while compiling
 
 ```output
 error: `println` cannot run while compiling
- --> main.imud:4:5
+ --> main.izu:4:5
   |
 4 |     println("Olá, todos os {count}")
   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

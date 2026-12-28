@@ -117,7 +117,7 @@ match light:
 
 ```output
 error: this `match` does not cover `Yellow`
- --> main.imud:7:7
+ --> main.izu:7:7
   |
 7 | match light:
   |       ^^^^^
@@ -146,7 +146,7 @@ fn main() {
 
 ```output
 error: this `match` does not cover `Yellow`
-  --> main.imud:11:11
+  --> main.izu:11:11
    |
 11 |     match light {
    |           ^^^^^
@@ -175,7 +175,7 @@ fn main() {
 
 ```output
 error: this `match` does not cover `Yellow`
-  --> main.imud:11:11
+  --> main.izu:11:11
    |
 11 |     match light {
    |           ^^^^^

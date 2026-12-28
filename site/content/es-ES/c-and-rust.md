@@ -1,4 +1,4 @@
-<!-- english: a49433870936 -->
+<!-- english: c9e50a75faa6 -->
 
 # C y Rust
 
@@ -22,7 +22,7 @@ Un bloque `extern "C"` declara funciones escritas en C. Estas son de la bibliote
 
 `from` indica qué contiene las funciones. Un archivo C se compila junto con el programa:
 
-```isimud file=main.imud
+```isimud file=main.izu
 ```
 
 ```c file=shapes.c
@@ -62,17 +62,17 @@ Quien toma la memoria la devuelve. La memoria que C tomó con `malloc` se devuel
 `isimud bind` lee una cabecera de C y escribe en Isimud sus funciones, structs, enums y constantes:
 
 ```bash
-isimud bind shapes.h --from shapes.c -o shapes.imud
+isimud bind shapes.h --from shapes.c -o shapes.izu
 ```
 
 `--from` es lo que va después de [`from`](#your-own-c-files). Sin `-o`, el texto solo se muestra.
 
-El programa `main.imud` importa el `shapes.imud` que hace a partir de este `shapes.h`:
+El programa `main.izu` importa el `shapes.izu` que hace a partir de este `shapes.h`:
 
-```isimud file=main.imud
+```isimud file=main.izu
 ```
 
-```isimud file=shapes.imud
+```isimud file=shapes.izu
 ```
 
 ```c file=shapes.h
@@ -110,13 +110,13 @@ Estas funciones no pueden llevar `throws`, pues un error no puede atravesar C. T
 
 Con `public`, C también encuentra la función por su nombre:
 
-```isimud file=shapes.imud
+```isimud file=shapes.izu
 ```
 
 ```output
 ```
 
-`isimud build shapes.imud --shared` crea una biblioteca compartida con estas funciones: `libshapes.so` en Linux, `libshapes.dylib` en macOS y `shapes.dll` en Windows. El archivo no necesita un `main` para eso. Decláralas en C con los tipos de la tabla, como en `double area(double, double);`.
+`isimud build shapes.izu --shared` crea una biblioteca compartida con estas funciones: `libshapes.so` en Linux, `libshapes.dylib` en macOS y `shapes.dll` en Windows. El archivo no necesita un `main` para eso. Decláralas en C con los tipos de la tabla, como en `double area(double, double);`.
 
 ## Llama a Rust
 
@@ -141,10 +141,10 @@ En Windows, Rust llama al archivo `shapes.lib`, y Isimud lo encuentra por el mis
 
 Pon las declaraciones en un archivo de nivel bajo, con una función que haga la parte insegura. Cualquier archivo puede importarla:
 
-```isimud file=main.imud
+```isimud file=main.izu
 ```
 
-```isimud file=native.imud
+```isimud file=native.izu
 ```
 
 ```output

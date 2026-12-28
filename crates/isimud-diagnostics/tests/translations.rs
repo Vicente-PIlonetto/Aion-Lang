@@ -41,14 +41,14 @@ fn a_message_without_a_translation_stays() {
 
 #[test]
 fn a_problem_is_shown_in_a_language() {
-    let source = SourceFile::new("a.imud", "soma(1)\n");
+    let source = SourceFile::new("a.izu", "soma(1)\n");
     let problem = Diagnostic::error(Span::new(0, 4), "unknown function `soma`")
         .with_help("write the type")
         .in_language(Portuguese);
     assert_eq!(
         problem.render(&source),
         "erro: função desconhecida `soma`
- --> a.imud:1:1
+ --> a.izu:1:1
   |
 1 | soma(1)
   | ^^^^

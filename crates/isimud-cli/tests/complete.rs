@@ -19,7 +19,7 @@ fn lines_at(dir: &Path, text: &str) -> Vec<String> {
     let column = before.rsplit('\n').next().unwrap().chars().count() + 1;
     let mut child = Command::new(env!("CARGO_BIN_EXE_isimud"))
         .current_dir(dir)
-        .args(["complete", "main.imud", "--stdin", "--at"])
+        .args(["complete", "main.izu", "--stdin", "--at"])
         .arg(format!("{line}:{column}"))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -181,10 +181,10 @@ fn every_method_offered_exists() {
             _ => "",
         };
         let call = format!("list.{}({args})", part(&line, "label"));
-        fs::write(dir.join("t.imud"), text.replace("list.|", &call)).unwrap();
+        fs::write(dir.join("t.izu"), text.replace("list.|", &call)).unwrap();
         let out = Command::new(env!("CARGO_BIN_EXE_isimud"))
             .current_dir(&dir)
-            .args(["check", "t.imud"])
+            .args(["check", "t.izu"])
             .output()
             .unwrap();
         assert!(
@@ -204,9 +204,9 @@ fn offers_modules_and_what_they_share() {
     let shapes = "levelDefine: medium\nnamespace shapes.round.circle\npublic fn float area(r: float) { return r }\n\
                   fn hidden() {}\npublic struct Ring { public size: int, secret: int }\n\
                   public fn Ring ring() { return Ring(size: 1, secret: 2) }\n";
-    fs::write(dir.join("shapes/round/circle.imud"), shapes).unwrap();
-    fs::write(dir.join("tools.imud"), "public fn one(): return 1\n").unwrap();
-    fs::write(dir.join("main.imud"), "").unwrap();
+    fs::write(dir.join("shapes/round/circle.izu"), shapes).unwrap();
+    fs::write(dir.join("tools.izu"), "public fn one(): return 1\n").unwrap();
+    fs::write(dir.join("main.izu"), "").unwrap();
     assert_eq!(
         own(&dir, "import |"),
         ["language", "shapes", "std", "tools"]
@@ -263,7 +263,7 @@ fn offers_modules_and_what_they_share() {
         ["one: fn one() -> int"]
     );
     fs::create_dir_all(dir.join("deep/b/c")).unwrap();
-    fs::write(dir.join("deep/b/c/d.imud"), "").unwrap();
+    fs::write(dir.join("deep/b/c/d.izu"), "").unwrap();
     assert_eq!(
         own(&dir, "import d|"),
         ["deep", "language", "shapes", "std", "tools"]
@@ -390,7 +390,7 @@ fn survives_every_place_of_the_examples() {
     let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/high");
     let entries = fs::read_dir(&examples).unwrap();
     let paths: Vec<_> = entries.map(|entry| entry.unwrap().path()).collect();
-    let is_program = |path: &&PathBuf| path.extension().is_some_and(|end| end == "isimud");
+    let is_program = |path: &&PathBuf| path.extension().is_some_and(|end| end == "izu");
     let mut lines = Vec::new();
     for path in paths.iter().filter(is_program) {
         let text = fs::read_to_string(path).unwrap();
@@ -565,7 +565,7 @@ fn offers_what_threads_need() {
 fn offers_constants() {
     let dir = workdir("constants");
     let library = "levelDefine: medium\npublic const LIMIT = 3\nconst HIDDEN = 4\n";
-    fs::write(dir.join("lib.imud"), library).unwrap();
+    fs::write(dir.join("lib.izu"), library).unwrap();
     let text = "levelDefine: high\nimport lib\nimport lib.{LIMIT}\nconst SIZE = 'a'\n";
     let found = own(&dir, &format!("{text}x = |\n"));
     for wanted in ["SIZE: string", "LIMIT: int"] {

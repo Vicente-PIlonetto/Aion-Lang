@@ -12,7 +12,7 @@ fn a_project_needs_no_file() {
     let read = |path: &str| fs::read_to_string(app.join(path)).unwrap();
     assert_eq!(
         read("isimud.toml"),
-        "[package]\nname = \"my-app\"\nmain = \"src/main.imud\"\n"
+        "[package]\nname = \"my-app\"\nmain = \"src/main.izu\"\n"
     );
     assert_eq!(read(".gitignore"), "/build/\n");
     // The tests run inside the repository of the compiler.
@@ -28,19 +28,19 @@ fn a_project_needs_no_file() {
     assert_eq!(stdout(&out), "Hello, Isimud!\n");
 
     let program = "levelDefine: high\nimport std.env\nprintln(env.args())\n";
-    fs::write(app.join("src/main.imud"), program).unwrap();
+    fs::write(app.join("src/main.izu"), program).unwrap();
     assert_eq!(
         stdout(&isimud(&app, &["run", "--", "a", "--b"])),
         "[\"a\", \"--b\"]\n"
     );
     assert_eq!(stdout(&isimud(&app, &["run", "--"])), "[]\n");
 
-    fs::write(app.join("src/main.imud"), "println(x)\n").unwrap();
+    fs::write(app.join("src/main.izu"), "println(x)\n").unwrap();
     let wrong = isimud(&app, &["check"]);
     assert!(
         stderr(&wrong)
             .replace('\\', "/")
-            .contains("--> src/main.imud:1:9"),
+            .contains("--> src/main.izu:1:9"),
         "{}",
         stderr(&wrong)
     );
@@ -58,11 +58,11 @@ fn a_project_needs_no_file() {
 #[test]
 fn a_project_keeps_what_is_there() {
     let dir = workdir("project_here");
-    fs::write(dir.join("main.imud"), "println(\"mine\")\n").unwrap();
+    fs::write(dir.join("main.izu"), "println(\"mine\")\n").unwrap();
     fs::write(dir.join(".gitignore"), "*.log").unwrap();
     let made = isimud(&dir, &["init"]);
     assert!(made.status.success(), "{}", stderr(&made));
-    assert!(stdout(&made).contains("Kept    main.imud"));
+    assert!(stdout(&made).contains("Kept    main.izu"));
     assert_eq!(stdout(&isimud(&dir, &["run"])), "mine\n");
     assert!(!dir.join("src").exists());
     assert_eq!(
@@ -92,7 +92,7 @@ fn a_project_keeps_what_is_there() {
         assert!(made.status.success(), "{}", stderr(&made));
         let app = dir.join("my app");
         assert_eq!(stdout(&isimud(&app, &["run"])), "Hello, Isimud!\n");
-        let text = fs::read_to_string(app.join("src/main.imud")).unwrap();
+        let text = fs::read_to_string(app.join("src/main.izu")).unwrap();
         assert!(text.starts_with(&format!("levelDefine: {level}\n")));
         fs::remove_dir_all(app).unwrap();
     }

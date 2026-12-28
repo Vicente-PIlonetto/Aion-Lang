@@ -1,4 +1,4 @@
-<!-- english: 2187c0b86289 -->
+<!-- english: 382d19514f51 -->
 
 # Examine os tipos
 

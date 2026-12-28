@@ -91,9 +91,9 @@ def banner(t):
 
 def compiler_output():
     with tempfile.TemporaryDirectory() as temp:
-        (Path(temp) / "demo.imud").write_text(ERROR_DEMO)
+        (Path(temp) / "demo.izu").write_text(ERROR_DEMO)
         compiler = ROOT / "target" / "debug" / "isimud"
-        result = subprocess.run([compiler, "check", "demo.imud"], cwd=temp,
+        result = subprocess.run([compiler, "check", "demo.izu"], cwd=temp,
                                 capture_output=True, text=True)
     assert result.returncode == 1 and result.stderr.startswith("error:"), result
     return result.stderr.rstrip("\n").split("\n")
@@ -102,7 +102,7 @@ def compiler_output():
 def errors(t, lines):
     height = 92 + 24 * (len(lines) + 1)
     body = []
-    for i, line in enumerate(["$ isimud check demo.imud", *lines]):
+    for i, line in enumerate(["$ isimud check demo.izu", *lines]):
         weight = ""
         if line.startswith("error:"):
             color, weight = t["danger"], 'font-weight="600"'

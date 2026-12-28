@@ -1,4 +1,4 @@
-<!-- english: 8ca353d99dec -->
+<!-- english: 9606463fa15e -->
 
 # std.math no nível médio
 

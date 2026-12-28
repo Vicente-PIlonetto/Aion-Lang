@@ -289,7 +289,7 @@ await async count()
 
 ```output
 error: this runs in another thread, which cannot use `total`
- --> main.imud:7:7
+ --> main.izu:7:7
   |
 7 | await async count()
   |       ^^^^^^^^^^^^^
@@ -310,7 +310,7 @@ fn main() throws { await async count() }
 
 ```output
 error: this runs in another thread, which cannot use `total`
- --> main.imud:7:26
+ --> main.izu:7:26
   |
 7 | fn main() throws { await async count() }
   |                          ^^^^^^^^^^^^^
@@ -331,7 +331,7 @@ fn main() throws { await async count() }
 
 ```output
 error: this runs in another thread, which cannot use `total`
- --> main.imud:7:26
+ --> main.izu:7:26
   |
 7 | fn main() throws { await async count() }
   |                          ^^^^^^^^^^^^^

@@ -13,14 +13,14 @@ mkdir -p "$work/corpus" "$work/seeds"
 # The programs of the repository are where it starts.
 while IFS= read -r file; do
     cp "$file" "$work/seeds/$(echo "$file" | tr / _)"
-done < <(git ls-files '*.imud')
+done < <(git ls-files '*.izu')
 python3 - "$work/seeds" <<'PYTHON'
 import pathlib, re, sys
 
 for page in pathlib.Path("site/content").glob("*.md"):
     text = page.read_text(encoding="utf-8")
     for number, program in enumerate(re.findall(r"^```isimud[^\n]*\n(.*?)^```", text, re.M | re.S)):
-        pathlib.Path(sys.argv[1], f"{page.stem}-{number}.imud").write_text(program, encoding="utf-8")
+        pathlib.Path(sys.argv[1], f"{page.stem}-{number}.izu").write_text(program, encoding="utf-8")
 # Words that it would take long to find.
 words = set(re.findall(r'"([A-Za-z_]+)" =>', pathlib.Path("crates/isimud-lexer/src/lib.rs").read_text()))
 words |= {"levelDefine: low\n", "levelDefine: medium\n", "import std.", "import language.portuguese\n", "import language.spanish\n", "..=", "->", "=>", "**", "//="}

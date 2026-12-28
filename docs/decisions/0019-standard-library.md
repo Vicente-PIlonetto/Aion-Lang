@@ -22,7 +22,7 @@ Status: accepted, 2026-12-22
 
 ## Implementation
 
-- `library/std/io.imud` declares the functions, and `isimud-driver` embeds it. A function that ends
+- `library/std/io.izu` declares the functions, and `isimud-driver` embeds it. A function that ends
   with `;` in place of a body is defined by `library/runtime/isimud_rt.c`, as `isimud_rt_io_NAME`. Only
   files of the library can do that; calling C from programs waits for its own ADR (0014).
 - A function of the runtime that fails leaves its error in a variable, which the program

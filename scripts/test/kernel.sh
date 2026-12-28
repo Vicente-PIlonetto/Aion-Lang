@@ -12,7 +12,7 @@ check() {
     processor=$1
     line=$2
     shift 2
-    "$isimud" build "examples/kernel/$processor/kernel.imud" --target "$processor-none" \
+    "$isimud" build "examples/kernel/$processor/kernel.izu" --target "$processor-none" \
         -o "$folder/$processor.elf"
     status=0
     timeout 60 "$@" -kernel "$folder/$processor.elf" -display none -serial stdio -no-reboot \
@@ -26,7 +26,7 @@ Hello from Isimud
 10
 100
 1000
-panic: index out of range at examples/kernel/$processor/kernel.imud:$line
+panic: index out of range at examples/kernel/$processor/kernel.izu:$line
 END
     if [ "$status" != 0 ] || ! diff "$folder/wanted" "$folder/$processor.out"; then
         echo "the kernel for $processor failed with status $status" >&2

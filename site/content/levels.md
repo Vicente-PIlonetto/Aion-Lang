@@ -95,13 +95,13 @@ The low level also has [pointers](pointers.md) and [arrays of a fixed size](arra
 
 Files of different levels can [import](modules.md) each other. Write most of a program at the high level and move only the parts that need it to another:
 
-```isimud file=main.imud
+```isimud file=main.izu
 import colors
 
 println(colors.mix(200, 100))
 ```
 
-```isimud file=colors.imud
+```isimud file=colors.izu
 levelDefine: low
 
 public fn u8 mix(a: u8, b: u8) {

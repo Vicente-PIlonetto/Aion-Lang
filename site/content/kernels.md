@@ -5,13 +5,13 @@ A kernel, or a program for a small machine, runs with no operating system below 
 ## Build
 
 ```sh
-isimud build kernel.imud --target x86_64-none
-isimud build kernel.imud --target aarch64-none
+isimud build kernel.izu --target x86_64-none
+isimud build kernel.izu --target aarch64-none
 ```
 
 This writes `build/kernel.elf`. It needs `ld.lld`, which comes with LLVM. On macOS, install LLVM or `lld`, as the tools of Apple do not have it.
 
-`isimud check kernel.imud --target x86_64-none` reports what a program uses that is not there:
+`isimud check kernel.izu --target x86_64-none` reports what a program uses that is not there:
 
 | There | Not there |
 | --- | --- |
@@ -37,7 +37,7 @@ public extern "C" fn kernel_main() {
 The folder [`examples/kernel`](https://github.com/Vicente-PIlonetto/Isimud/tree/main/examples/kernel) has a small kernel for each processor, with these files. They write to the serial port and turn the machine off. To start one in QEMU:
 
 ```sh
-isimud build examples/kernel/x86_64/kernel.imud --target x86_64-none
+isimud build examples/kernel/x86_64/kernel.izu --target x86_64-none
 qemu-system-x86_64 -kernel build/kernel.elf -serial stdio
 ```
 

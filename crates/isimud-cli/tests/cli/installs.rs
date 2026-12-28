@@ -91,7 +91,7 @@ fn isimud_app(dir: &Path, args: &[&str]) -> Output {
 }
 
 fn python_app(test: &str, program: &str) -> PathBuf {
-    let dir = files(test, &[APP, ("app/src/main.imud", program)]);
+    let dir = files(test, &[APP, ("app/src/main.izu", program)]);
     let python = if cfg!(windows) { "python" } else { "python3" };
     let made = Command::new(python)
         .current_dir(&dir)
@@ -112,7 +112,7 @@ impl Drop for Registry {
 }
 
 fn javascript_app(test: &str, program: &str) -> (PathBuf, Registry) {
-    let dir = files(test, &[APP, ("app/src/main.imud", program)]);
+    let dir = files(test, &[APP, ("app/src/main.izu", program)]);
     fs::write(dir.join("registry.js"), REGISTRY).unwrap();
     let mut command = Command::new("node");
     command.current_dir(&dir).arg("registry.js");
@@ -163,7 +163,7 @@ fn packages_of_python_are_installed_for_the_project() {
     let program = format!("greeter{}", std::env::consts::EXE_SUFFIX);
     works(&isimud_app(
         &dir,
-        &["build", "src/main.imud", "-o", &program],
+        &["build", "src/main.izu", "-o", &program],
     ));
     let mut command = Command::new(dir.join("app").join(program));
     let out = command
@@ -280,11 +280,11 @@ fn a_package_of_isimud_brings_those_that_it_needs() {
         "import hello\nprintln(hello.say(\"Bia\"))\n",
     );
     fs::create_dir_all(dir.join("hello/src")).unwrap();
-    let toml = "[package]\nname = \"hello\"\nlib = \"src/lib.imud\"\n\n[python]\ngreet = \"*\"\n";
+    let toml = "[package]\nname = \"hello\"\nlib = \"src/lib.izu\"\n\n[python]\ngreet = \"*\"\n";
     fs::write(dir.join("hello/isimud.toml"), toml).unwrap();
     let text =
         "import python.greet\npublic fn say(name: string) -> string: return greet.greet(name)\n";
-    fs::write(dir.join("hello/src/lib.imud"), text).unwrap();
+    fs::write(dir.join("hello/src/lib.izu"), text).unwrap();
     works(&isimud_app(&dir, &["add", "../hello"]));
     assert_eq!(works(&isimud_app(&dir, &["run"])), "Hi, Bia! 2.0.0\n");
 }
@@ -303,7 +303,7 @@ fn versions_and_names_are_checked() {
     ];
     for (index, (text, expected)) in cases.into_iter().enumerate() {
         let toml = format!("{}\n{text}\n", APP.1);
-        let app = [("app/isimud.toml", &*toml), ("app/src/main.imud", "")];
+        let app = [("app/isimud.toml", &*toml), ("app/src/main.izu", "")];
         let dir = files(&format!("installs_checked{index}"), &app);
         let error = fails(&isimud_app(&dir, &["run"]));
         assert!(error.contains(expected), "{error}");

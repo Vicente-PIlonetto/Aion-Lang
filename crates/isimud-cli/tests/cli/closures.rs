@@ -20,7 +20,7 @@ fn at_level(text: &str) -> String {
 }
 
 fn check_fails(test: &str, text: &str, message: &str) {
-    let errors = errors_with_files(test, &[("main.imud", &at_level(text))], "main.imud");
+    let errors = errors_with_files(test, &[("main.izu", &at_level(text))], "main.izu");
     assert!(errors.contains(message), "{errors}");
 }
 
@@ -403,7 +403,7 @@ app.bag.append(\"first\")
 count = app.count()
 println(app.names, count(\"a\"), app.bag.things)
 ";
-    let out = with_files("closure_append", &[("t.imud", text)], &["run", "t.imud"]);
+    let out = with_files("closure_append", &[("t.izu", text)], &["run", "t.izu"]);
     assert_eq!(stderr(&out), "");
     assert_eq!(
         stdout(&out),

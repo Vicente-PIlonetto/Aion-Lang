@@ -90,7 +90,7 @@ LIMIT = 4
 
 ```output
 error: `LIMIT` is a constant
- --> main.imud:2:1
+ --> main.izu:2:1
   |
 2 | LIMIT = 4
   | ^^^^^
@@ -111,7 +111,7 @@ fn main() {
 
 ```output
 error: `LIMIT` is a constant
- --> main.imud:6:5
+ --> main.izu:6:5
   |
 6 |     LIMIT = 4
   |     ^^^^^
@@ -132,7 +132,7 @@ fn main() {
 
 ```output
 error: `LIMIT` is a constant
- --> main.imud:6:5
+ --> main.izu:6:5
   |
 6 |     LIMIT = 4
   |     ^^^^^
@@ -244,7 +244,7 @@ println(MIDDLE)
 
 ```output
 error: index out of range
- --> main.imud:2:19
+ --> main.izu:2:19
   |
 2 |     return values[len(values) // 2]
   |                   ^^^^^^^^^^^^^^^^
@@ -269,7 +269,7 @@ fn main() {
 
 ```output
 error: index out of range
- --> main.imud:4:19
+ --> main.izu:4:19
   |
 4 |     return values[len(values) / 2]
   |                   ^^^^^^^^^^^^^^^
@@ -294,7 +294,7 @@ fn main() {
 
 ```output
 error: integer overflow
- --> main.imud:6:12
+ --> main.izu:6:12
   |
 6 |     return n * 2
   |            ^^^^^
@@ -318,7 +318,7 @@ greet("Ana")
 
 ```output
 error: `println` cannot run while compiling
- --> main.imud:2:5
+ --> main.izu:2:5
   |
 2 |     println("Hello, {name}")
   |     ^^^^^^^^^^^^^^^^^^^^^^^^
@@ -340,7 +340,7 @@ fn main() {
 
 ```output
 error: `println` cannot run while compiling
- --> main.imud:4:5
+ --> main.izu:4:5
   |
 4 |     println("Hello, all {count}")
   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -362,7 +362,7 @@ fn main() {
 
 ```output
 error: `println` cannot run while compiling
- --> main.imud:4:5
+ --> main.izu:4:5
   |
 4 |     println(count)
   |     ^^^^^^^^^^^^^^

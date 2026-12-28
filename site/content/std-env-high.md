@@ -27,7 +27,7 @@ for name in names: println("Hello, {name}!")
 ```
 
 ```arguments
-isimud run main.imud Ana "João Silva"
+isimud run main.izu Ana "João Silva"
 ```
 
 ```output

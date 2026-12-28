@@ -188,8 +188,8 @@ def problems(folder, functions):
     for index, _ in enumerate(functions):
         lines.append(f"try {{ test{index}(two(i as i32), memory.own::<i32>(2)) }} catch e{index} {{ }}")
     lines += ["}", "unsafe { println(sum) }", "}"]
-    Path(folder, "t.imud").write_text("\n".join(lines) + "\n")
-    command = [Isimud, "check", "--json", "t.imud"]
+    Path(folder, "t.izu").write_text("\n".join(lines) + "\n")
+    command = [Isimud, "check", "--json", "t.izu"]
     result = subprocess.run(command, cwd=folder, capture_output=True, text=True)
     found = [set() for _ in functions]
     for problem in map(json.loads, result.stdout.splitlines()):
@@ -233,7 +233,7 @@ def accepted(seed, folder):
 
 def run(folder):
     environment = dict(os.environ, ISIMUD_CLANG=str(ROOT / "scripts/clang-sanitized"))
-    command = [Isimud, "run", "t.imud"]
+    command = [Isimud, "run", "t.izu"]
     return subprocess.run(command, cwd=folder, capture_output=True, text=True, env=environment)
 
 

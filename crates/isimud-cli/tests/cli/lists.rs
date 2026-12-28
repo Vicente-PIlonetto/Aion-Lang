@@ -64,7 +64,7 @@ fn doubled(numbers):
         "println([])\nprintln([[], [1]])\n",
         "println([\"a\\\"\\{\\n\", \"é\"])\nprintln([true, false])\n",
     );
-    let out = with_files("lists", &[("a.imud", &text)], &["run", "a.imud"]);
+    let out = with_files("lists", &[("a.izu", &text)], &["run", "a.izu"]);
     assert_eq!(stderr(&out), "");
     let expected = r#"[10, 1, 2, 9]
 4
@@ -97,8 +97,8 @@ fn an_index_outside_a_list_panics() {
         ("println(a[u8(1)])", false),
     ] {
         let text = format!("levelDefine: high\na = [1, 2]\n{line}\n");
-        let out = with_files("index", &[("a.imud", &text)], &["run", "a.imud"]);
-        let error = "index out of range at a.imud:3:";
+        let out = with_files("index", &[("a.izu", &text)], &["run", "a.izu"]);
+        let error = "index out of range at a.izu:3:";
         assert_eq!(
             stderr(&out).contains(error),
             panics,
@@ -109,7 +109,7 @@ fn an_index_outside_a_list_panics() {
     }
     // Counting from the end is only for the high level.
     let body = "let a: list[int] = [1, 2]\nlet i = -1\nprintln(a[i])";
-    assert_panics("negative", body, "index out of range at t.imud:4:11");
+    assert_panics("negative", body, "index out of range at t.izu:4:11");
 }
 
 #[test]
@@ -169,7 +169,7 @@ fn lists_are_freed_exactly_once() {
 #[test]
 fn an_append_evaluates_from_left_to_right() {
     let text = "levelDefine: high\na = [[1], [2]]\na[f(1)].append(f(3))\nprintln(a)\ntry: a[g(\"index\")].append(g(\"value\"))\nexcept error: println(error)\nfn f(n):\n    println(n)\n    return n\nfn g(text):\n    raise text\n    return 0\n";
-    let out = with_files("appendorder", &[("a.imud", text)], &["run", "a.imud"]);
+    let out = with_files("appendorder", &[("a.izu", text)], &["run", "a.izu"]);
     assert_eq!(
         stdout(&out),
         "1\n3\n[[1], [2, 3]]\nindex\n",
@@ -218,7 +218,7 @@ queue = []
 queue.insert(0, "a")
 println(queue)
 "#;
-    let out = with_files("listchanges", &[("a.imud", text)], &["run", "a.imud"]);
+    let out = with_files("listchanges", &[("a.izu", text)], &["run", "a.izu"]);
     assert_eq!(stderr(&out), "");
     let expected = "[6, 9, 3, 1, 8, 2, 7]\n7 6 2 [9, 3, 1, 8]\n[9, 3, 8]\n[3, 8, 9]\n[9, 8, 3]\n\
         [] [9, 8, 3] 0\n[\"\", \"Ana\", \"né\", \"pera\", \"uva\", \"uva\"]\n\
@@ -242,7 +242,7 @@ println(words)
 none: list[int] = []
 println("{none[:]} {none == []} {none.contains(1)}")
 "#;
-    let out = with_files("listparts", &[("a.imud", text)], &["run", "a.imud"]);
+    let out = with_files("listparts", &[("a.izu", text)], &["run", "a.izu"]);
     assert_eq!(stderr(&out), "");
     let expected = "[[20, 30], [10, 20], [40, 50], [10, 20, 30, 40, 50], [40, 50], [10], [], [], [10, 20]]\n\
         [20, 30]\ntrue false 4 -1\ntrue 1 true -1\ntrue false false true\n[\"y\", \"z\", \"w\"]\n[] true false\n";
@@ -255,46 +255,46 @@ fn list_operations_check_their_positions() {
     assert_panics(
         "popempty",
         empty,
-        "cannot take an element from an empty list at t.imud:3:5",
+        "cannot take an element from an empty list at t.izu:3:5",
     );
     for (test, line, message) in [
-        ("popout", "a.pop(3)", "index out of range at t.imud:3:11"),
+        ("popout", "a.pop(3)", "index out of range at t.izu:3:11"),
         (
             "popnegative",
             "a.pop(-1)",
-            "index out of range at t.imud:3:11",
+            "index out of range at t.izu:3:11",
         ),
         (
             "insertout",
             "a.insert(4, 1)",
-            "index out of range at t.imud:3:14",
+            "index out of range at t.izu:3:14",
         ),
         (
             "removeabsent",
             "a.remove(7)",
-            "the list does not have this value at t.imud:3:5",
+            "the list does not have this value at t.izu:3:5",
         ),
         (
             "sliceout",
             "println(a[1..4])",
-            "index out of range at t.imud:3:18",
+            "index out of range at t.izu:3:18",
         ),
         (
             "slicenegative",
             "println(a[-1..])",
-            "index out of range at t.imud:3:15",
+            "index out of range at t.izu:3:15",
         ),
         (
             "slicebackwards",
             "println(a[2..1])",
-            "index out of range at t.imud:3:15",
+            "index out of range at t.izu:3:15",
         ),
     ] {
         let body = format!("    var a = [1, 2, 3]\n    {line}");
         assert_panics(test, &body, message);
     }
     let body = "    var a: list[u8] = [3, 1]\n    a.insert(a.pop(u64(0)), 2)\n    println(a)";
-    assert_panics("insertorder", body, "index out of range at t.imud:3:14");
+    assert_panics("insertorder", body, "index out of range at t.izu:3:14");
     let body = "    var a = [1, 2, 3]\n    a.insert(3, 4)\n    println(\"{a[1..]} {a[..2]} {a[4..4]} {a.pop(1)}\")";
     assert_eq!(output_of("goodpositions", body), "[2, 3, 4] [1, 2] [] 2\n");
 }
@@ -372,7 +372,7 @@ fn indexes_count_from_the_end_only_within_the_list() {
             "outside",
             &format!("{start}i = {index}\nprintln(items[i])\n"),
             "",
-            "index out of range at t.imud:4:15",
+            "index out of range at t.izu:4:15",
         );
     }
 }
@@ -455,6 +455,6 @@ fn main() {
          [Pair(left: 1, right: 2), Pair(left: 3, right: 4)]\n\
          [Pair(left: 1, right: 2), Pair(left: 3, right: 8), Pair(left: 9, right: 4)]\n\
          [[1, 2], [3]] [[1, 5, 9], [7, 5, 9]]\n[1]\n",
-        "index out of range at t.imud:34:21",
+        "index out of range at t.izu:34:21",
     );
 }

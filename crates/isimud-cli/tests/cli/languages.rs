@@ -142,7 +142,7 @@ fn wrong_uses_of_the_import_are_errors() {
             "import language.spanish as es\n",
             "así que no tiene nombres",
         ),
-        ("import language.spanish\ny = 1\n", "a.imud:2:1"),
+        ("import language.spanish\ny = 1\n", "a.izu:2:1"),
     ];
     for (index, (text, expected)) in cases.into_iter().enumerate() {
         let out = run(&format!("language_wrong_{index}"), text);
@@ -166,10 +166,10 @@ fn the_formatter_takes_accents_out() {
 
 #[test]
 fn the_examples_in_other_languages_work() {
-    let out = isimud(&repo_root(), &["run", "examples/languages/portuguese.imud"]);
+    let out = isimud(&repo_root(), &["run", "examples/languages/portuguese.izu"]);
     let expected = "Ana: aprovado\nBruno: em recuperação\nCarla: reprovado\n";
     assert_eq!(stdout(&out), expected, "{}", stderr(&out));
-    let out = isimud(&repo_root(), &["run", "examples/languages/spanish.imud"]);
+    let out = isimud(&repo_root(), &["run", "examples/languages/spanish.izu"]);
     let expected = "3\n5\n7\n11\n13\n17\n19\n";
     assert_eq!(stdout(&out), expected, "{}", stderr(&out));
 }
@@ -179,8 +179,8 @@ fn a_longer_path_is_a_module_of_the_program() {
     let module = "levelDefine: high\npublic fn two(): return 2\n";
     let main =
         "levelDefine: high\nimport language.portuguese.foo\nse = 1\nprintln(se + foo.two())\n";
-    let files = [("language/portuguese/foo.imud", module), ("a.imud", main)];
-    let out = with_files("language_module", &files, &["run", "a.imud"]);
+    let files = [("language/portuguese/foo.izu", module), ("a.izu", main)];
+    let out = with_files("language_module", &files, &["run", "a.izu"]);
     assert_eq!(stdout(&out), "3\n", "{}", stderr(&out));
     let out = run(
         "language_spaces",
@@ -192,10 +192,10 @@ fn a_longer_path_is_a_module_of_the_program() {
 /// Checks a file with `ISIMUD_LANGUAGE` set.
 fn check_in(test: &str, text: &str, language: &str, options: &[&str]) -> String {
     let dir = workdir(test);
-    fs::write(dir.join("a.imud"), text).unwrap();
+    fs::write(dir.join("a.izu"), text).unwrap();
     let out = Command::new(env!("CARGO_BIN_EXE_isimud"))
         .current_dir(&dir)
-        .args(["check", "a.imud"])
+        .args(["check", "a.izu"])
         .args(options)
         .env("ISIMUD_LANGUAGE", language)
         .output()
@@ -208,7 +208,7 @@ fn check_in(test: &str, text: &str, language: &str, options: &[&str]) -> String 
 fn messages_are_in_the_language_of_the_file() {
     let text = "import language.portuguese\nenquanto falta:\n    pare\n";
     let out = check_in("messages_file", text, "spanish", &[]);
-    let expected = "erro: nome desconhecido `falta`\n --> a.imud:2:10\n";
+    let expected = "erro: nome desconhecido `falta`\n --> a.izu:2:10\n";
     assert!(out.starts_with(expected), "{out}");
     let text = "import language.spanish\nmientras verdadero: x = 1\nrompe\n";
     let out = check_in("messages_file_es", text, "", &[]);

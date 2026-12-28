@@ -36,7 +36,7 @@ class Counter(vytra.View):
 
 fn run_counter(test: &str, text: &str) -> Output {
     let text = format!("{COUNTER}{text}");
-    with_files(test, &[("t.imud", &text)], &["run", "t.imud"])
+    with_files(test, &[("t.izu", &text)], &["run", "t.izu"])
 }
 
 fn shows(test: &str, text: &str, wanted: &str) {
@@ -191,7 +191,7 @@ class Settings(vytra.View):
 
 fn components(test: &str, text: &str, wanted: &str) {
     let text = format!("{COMPONENTS}{text}");
-    let out = with_files(test, &[("t.imud", &text)], &["run", "t.imud"]);
+    let out = with_files(test, &[("t.izu", &text)], &["run", "t.izu"]);
     assert_eq!(stderr(&out), "");
     assert_eq!(stdout(&out), wanted);
 }
@@ -270,7 +270,7 @@ await async work(app.done)
 screen = vytra.Screen(app)
 println(screen.texts(), app.done.get())
 "#;
-    let out = with_files("vytra_refresh", &[("t.imud", text)], &["run", "t.imud"]);
+    let out = with_files("vytra_refresh", &[("t.izu", text)], &["run", "t.izu"]);
     assert_eq!(stderr(&out), "");
     assert_eq!(stdout(&out), "[\"Working\"] 3\n");
 }

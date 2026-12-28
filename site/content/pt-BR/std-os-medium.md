@@ -1,4 +1,4 @@
-<!-- english: 8b70cc94c14c -->
+<!-- english: 38cdfd757c7e -->
 
 # std.os no nível médio
 

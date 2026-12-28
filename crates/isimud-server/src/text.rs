@@ -143,8 +143,8 @@ mod tests {
     #[test]
     #[cfg(not(windows))]
     fn uris_lead_to_files() {
-        let path = Path::new("/a b/ç%/x.imud");
-        assert_eq!(uri_of(path), "file:///a%20b/%C3%A7%25/x.imud");
+        let path = Path::new("/a b/ç%/x.izu");
+        assert_eq!(uri_of(path), "file:///a%20b/%C3%A7%25/x.izu");
         assert_eq!(path_of(&uri_of(path)).as_deref(), Some(path));
         assert_eq!(path_of("file://localhost/a"), Some(PathBuf::from("/a")));
         for uri in [
@@ -162,7 +162,7 @@ mod tests {
     #[cfg(windows)]
     fn uris_lead_to_files() {
         for (uri, path) in [
-            ("file:///C:/a%20b/x.imud", "C:/a b/x.imud"),
+            ("file:///C:/a%20b/x.izu", "C:/a b/x.izu"),
             ("file://pc/a/x", "//pc/a/x"),
         ] {
             assert_eq!(path_of(uri), Some(PathBuf::from(path)));

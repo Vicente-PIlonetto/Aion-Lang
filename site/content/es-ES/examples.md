@@ -1,8 +1,8 @@
-<!-- english: 3be24b14e3d6 -->
+<!-- english: ffd6f08f89e2 -->
 
 # Ejemplos
 
-Programas completos, de la carpeta [`examples`](https://github.com/Vicente-PIlonetto/Isimud/tree/main/examples) del repositorio. Descárgalo, inicia uno con `isimud run examples/high/primes.imud` y cámbialo para ver qué pasa.
+Programas completos, de la carpeta [`examples`](https://github.com/Vicente-PIlonetto/Isimud/tree/main/examples) del repositorio. Descárgalo, inicia uno con `isimud run examples/high/primes.izu` y cámbialo para ver qué pasa.
 
 <!-- high -->
 
@@ -10,7 +10,7 @@ Programas completos, de la carpeta [`examples`](https://github.com/Vicente-PIlon
 
 Una sucesión, unida en una línea de texto.
 
-```isimud from=examples/high/fibonacci.imud
+```isimud from=examples/high/fibonacci.izu
 ```
 
 ```output
@@ -20,7 +20,7 @@ Una sucesión, unida en una línea de texto.
 
 Una struct, un enum y funciones que reciben tipos entre corchetes.
 
-```isimud from=examples/high/generics.imud
+```isimud from=examples/high/generics.izu
 ```
 
 ```output
@@ -30,7 +30,7 @@ Una struct, un enum y funciones que reciben tipos entre corchetes.
 
 Clases que se extienden unas a otras, detrás de una interfaz.
 
-```isimud from=examples/high/shapes.imud
+```isimud from=examples/high/shapes.izu
 ```
 
 ```output
@@ -40,7 +40,7 @@ Clases que se extienden unas a otras, detrás de una interfaz.
 
 Clases que reciben tipos y extienden otra, y un límite para lo que pueden hacer esos tipos.
 
-```isimud from=examples/high/containers.imud
+```isimud from=examples/high/containers.izu
 ```
 
 ```output
@@ -50,7 +50,7 @@ Clases que reciben tipos y extienden otra, y un límite para lo que pueden hacer
 
 Una función escribe cualquier struct, pues recorre sus [campos](reflection.md). Su tabla de escapes se calcula [durante la compilación](constants.md).
 
-```isimud from=examples/algorithms/json.imud
+```isimud from=examples/algorithms/json.izu
 ```
 
 ```output
@@ -60,7 +60,7 @@ Una función escribe cualquier struct, pues recorre sus [campos](reflection.md).
 
 Un juego que lee del teclado y aguanta respuestas que no son números.
 
-```isimud from=examples/high/guess.imud
+```isimud from=examples/high/guess.izu
 ```
 
 ```input
@@ -73,7 +73,7 @@ Un juego que lee del teclado y aguanta respuestas que no son números.
 
 Una lista de structs que cambian los comandos.
 
-```isimud from=examples/high/tasks.imud
+```isimud from=examples/high/tasks.izu
 ```
 
 ```input
@@ -86,7 +86,7 @@ Una lista de structs que cambian los comandos.
 
 Un mapa de cada palabra a las veces que aparece.
 
-```isimud from=examples/high/word_count.imud
+```isimud from=examples/high/word_count.izu
 ```
 
 ```output
@@ -96,7 +96,7 @@ Un mapa de cada palabra a las veces que aparece.
 
 Errores que dicen por qué se rechaza algo.
 
-```isimud from=examples/high/bank.imud
+```isimud from=examples/high/bank.izu
 ```
 
 ```output
@@ -106,7 +106,7 @@ Errores que dicen por qué se rechaza algo.
 
 Una clase abstracta con un constructor, campos privados y una fábrica, y dos tipos de cuenta que la extienden.
 
-```isimud from=examples/high/bank_accounts.imud
+```isimud from=examples/high/bank_accounts.izu
 ```
 
 ```output
@@ -116,7 +116,7 @@ Una clase abstracta con un constructor, campos privados y una fábrica, y dos ti
 
 Structs a partir de las filas de una consulta, y cambios que ocurren juntos o no ocurren.
 
-```isimud from=examples/high/inventory.imud
+```isimud from=examples/high/inventory.izu
 ```
 
 ```output
@@ -126,7 +126,7 @@ Structs a partir de las filas de una consulta, y cambios que ocurren juntos o no
 
 Lo que entró en un almacén y salió de él en un periodo, en la terminal y como un archivo CSV. La variable `STOCK_DB` elige la base de datos: SQLite, [Firebird](std-db-high.md#firebird), [PostgreSQL](std-db-high.md#postgresql) o [MySQL](std-db-high.md#mysql).
 
-```isimud from=examples/high/stock_report.imud
+```isimud from=examples/high/stock_report.izu
 ```
 
 ```output
@@ -136,7 +136,7 @@ Lo que entró en un almacén y salió de él en un periodo, en la terminal y com
 
 JSON leído a structs, y la media y la mediana de unas notas, con módulos que vienen con Python. Cómo funcionan está en [std.python](std-python-high.md).
 
-```isimud from=examples/high/python.imud
+```isimud from=examples/high/python.izu
 ```
 
 ```output
@@ -146,21 +146,21 @@ JSON leído a structs, y la media y la mediana de unas notas, con módulos que v
 
 Dinero escrito como lo hace la gente de un país, las partes de una dirección, y datos que ocupan menos, con lo que viene con Node. Cómo funciona está en [std.javascript](std-javascript-high.md).
 
-```isimud from=examples/high/javascript.imud
+```isimud from=examples/high/javascript.izu
 ```
 
 ```output
 Coffee $1,234.50
 Rice $32.00
-isimud.dev 3
-5000 true true
+example.com 3
+7000 true true
 ```
 
 ## Una ventana
 
 Una lista de cosas por hacer, en una ventana que sigue los datos del programa. Su prueba la usa sin ventana, y esto es lo que escribe `isimud test`. Cómo funciona está en [std.vytra](std-vytra-high.md).
 
-```isimud from=examples/high/window.imud test
+```isimud from=examples/high/window.izu test
 ```
 
 ```output
@@ -170,7 +170,7 @@ Una lista de cosas por hacer, en una ventana que sigue los datos del programa. S
 
 Una ventana que muestra lo que ocupa más espacio en una carpeta. Un [hilo](threads.md) lee los tamaños, y la ventana muestra cada uno cuando llega, con una barra y un botón para parar.
 
-```isimud from=examples/high/folder_sizes.imud test
+```isimud from=examples/high/folder_sizes.izu test
 ```
 
 ```output
@@ -180,7 +180,7 @@ Una ventana que muestra lo que ocupa más espacio en una carpeta. Un [hilo](thre
 
 Listas dentro de una lista, y funciones que trabajan con ellas.
 
-```isimud from=examples/high/life.imud
+```isimud from=examples/high/life.izu
 ```
 
 ```output
@@ -190,7 +190,7 @@ Listas dentro de una lista, y funciones que trabajan con ellas.
 
 Una función a la que se llama en un bucle.
 
-```isimud from=examples/high/primes.imud
+```isimud from=examples/high/primes.izu
 ```
 
 ```output
@@ -200,7 +200,7 @@ Una función a la que se llama en un bucle.
 
 Varios hilos toman trabajo de un canal y comparten el mejor resultado hasta el momento.
 
-```isimud from=examples/high/threads.imud
+```isimud from=examples/high/threads.izu
 ```
 
 ```output
@@ -210,7 +210,7 @@ Varios hilos toman trabajo de un canal y comparten el mejor resultado hasta el m
 
 Lee números hasta una línea vacía y añade su media a un archivo.
 
-```isimud from=examples/high/input.imud
+```isimud from=examples/high/input.izu
 ```
 
 ```input
@@ -223,7 +223,7 @@ Lee números hasta una línea vacía y añade su media a un archivo.
 
 El programa más pequeño.
 
-```isimud from=examples/hello.imud
+```isimud from=examples/hello.izu
 ```
 
 ```output
@@ -233,7 +233,7 @@ El programa más pequeño.
 
 Cálculos y lo que va primero en ellos.
 
-```isimud from=examples/high/expressions.imud
+```isimud from=examples/high/expressions.izu
 ```
 
 ```output
@@ -243,7 +243,7 @@ Cálculos y lo que va primero en ellos.
 
 Tamaños de los números y cómo se convierten.
 
-```isimud from=examples/high/numbers.imud
+```isimud from=examples/high/numbers.izu
 ```
 
 ```output
@@ -253,7 +253,7 @@ Tamaños de los números y cómo se convierten.
 
 Valores dentro de textos.
 
-```isimud from=examples/high/strings.imud
+```isimud from=examples/high/strings.izu
 ```
 
 ```output
@@ -263,7 +263,7 @@ Valores dentro de textos.
 
 Parámetros, resultados y funciones que se llaman a sí mismas.
 
-```isimud from=examples/high/functions.imud
+```isimud from=examples/high/functions.izu
 ```
 
 ```output
@@ -273,7 +273,7 @@ Parámetros, resultados y funciones que se llaman a sí mismas.
 
 Listas, y cómo recorrerlas.
 
-```isimud from=examples/high/lists.imud
+```isimud from=examples/high/lists.izu
 ```
 
 ```output
@@ -283,7 +283,7 @@ Listas, y cómo recorrerlas.
 
 Valores con partes que tienen nombre.
 
-```isimud from=examples/high/structs.imud
+```isimud from=examples/high/structs.izu
 ```
 
 ```output
@@ -293,7 +293,7 @@ Valores con partes que tienen nombre.
 
 Valores que son una de varias cosas.
 
-```isimud from=examples/high/enums.imud
+```isimud from=examples/high/enums.izu
 ```
 
 ```output
@@ -303,7 +303,7 @@ Valores que son una de varias cosas.
 
 Errores que trata un programa.
 
-```isimud from=examples/high/errors.imud
+```isimud from=examples/high/errors.izu
 ```
 
 ```output
@@ -317,7 +317,7 @@ La carpeta también tiene un programa en [varios archivos](https://github.com/Vi
 
 La ordenación por inserción, escrita entera.
 
-```isimud from=examples/medium/sort.imud
+```isimud from=examples/medium/sort.izu
 ```
 
 ```output
@@ -327,7 +327,7 @@ La ordenación por inserción, escrita entera.
 
 Calcula expresiones, hace `*` antes que `+` y dice qué hay de malo en las incorrectas.
 
-```isimud from=examples/medium/calculator.imud
+```isimud from=examples/medium/calculator.izu
 ```
 
 ```output
@@ -339,7 +339,7 @@ Calcula expresiones, hace `*` antes que `+` y dice qué hay de malo en las incor
 
 Memoria que crece con `memory.resize`, y `defer` para devolverla.
 
-```isimud from=examples/low/stack.imud
+```isimud from=examples/low/stack.izu
 ```
 
 ```output
@@ -349,7 +349,7 @@ Memoria que crece con `memory.resize`, y `defer` para devolverla.
 
 Structs que llevan unas a otras mediante punteros.
 
-```isimud from=examples/low/linked_list.imud
+```isimud from=examples/low/linked_list.izu
 ```
 
 ```output
@@ -359,7 +359,7 @@ Structs que llevan unas a otras mediante punteros.
 
 Recorre bytes con una view.
 
-```isimud from=examples/low/checksum.imud
+```isimud from=examples/low/checksum.izu
 ```
 
 ```output

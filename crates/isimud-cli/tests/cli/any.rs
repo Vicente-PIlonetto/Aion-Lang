@@ -158,7 +158,7 @@ fn mistakes_with_any_are_explained() {
         let text = format!(
             "levelDefine: medium\nfn f() {{ }}\nfn main() {{\n    let x: any = 1\n    {text}\n}}\n"
         );
-        let shown = errors_with_files(&format!("any_{index}"), &[("t.imud", &text)], "t.imud");
+        let shown = errors_with_files(&format!("any_{index}"), &[("t.izu", &text)], "t.izu");
         assert!(shown.contains(message), "{text}\n{shown}");
     }
 }

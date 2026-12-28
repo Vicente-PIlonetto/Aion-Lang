@@ -18,50 +18,50 @@ use crate::{Error, Imports, Package, Problem};
 pub const LIBRARY: [(&str, &str); 19] = [
     (
         "std.builtins",
-        include_str!("../../../library/std/builtins.imud"),
+        include_str!("../../../library/std/builtins.izu"),
     ),
-    ("std.db", include_str!("../../../library/std/db.imud")),
-    ("std.env", include_str!("../../../library/std/env.imud")),
-    ("std.http", include_str!("../../../library/std/http.imud")),
-    ("std.io", include_str!("../../../library/std/io.imud")),
+    ("std.db", include_str!("../../../library/std/db.izu")),
+    ("std.env", include_str!("../../../library/std/env.izu")),
+    ("std.http", include_str!("../../../library/std/http.izu")),
+    ("std.io", include_str!("../../../library/std/io.izu")),
     (
         "std.javascript",
-        include_str!("../../../library/std/javascript.imud"),
+        include_str!("../../../library/std/javascript.izu"),
     ),
-    ("std.math", include_str!("../../../library/std/math.imud")),
+    ("std.math", include_str!("../../../library/std/math.izu")),
     (
         "std.memory",
-        include_str!("../../../library/std/memory.imud"),
+        include_str!("../../../library/std/memory.izu"),
     ),
-    ("std.net", include_str!("../../../library/std/net.imud")),
-    ("std.os", include_str!("../../../library/std/os.imud")),
+    ("std.net", include_str!("../../../library/std/net.izu")),
+    ("std.os", include_str!("../../../library/std/os.izu")),
     (
         "std.os.linux",
-        include_str!("../../../library/std/os/linux.imud"),
+        include_str!("../../../library/std/os/linux.izu"),
     ),
     (
         "std.os.windows",
-        include_str!("../../../library/std/os/windows.imud"),
+        include_str!("../../../library/std/os/windows.izu"),
     ),
-    ("std.path", include_str!("../../../library/std/path.imud")),
+    ("std.path", include_str!("../../../library/std/path.izu")),
     (
         "std.process",
-        include_str!("../../../library/std/process.imud"),
+        include_str!("../../../library/std/process.izu"),
     ),
     (
         "std.python",
-        include_str!("../../../library/std/python.imud"),
+        include_str!("../../../library/std/python.izu"),
     ),
     (
         "std.random",
-        include_str!("../../../library/std/random.imud"),
+        include_str!("../../../library/std/random.izu"),
     ),
     (
         "std.string",
-        include_str!("../../../library/std/string.imud"),
+        include_str!("../../../library/std/string.izu"),
     ),
-    ("std.time", include_str!("../../../library/std/time.imud")),
-    ("std.vytra", include_str!("../../../library/std/vytra.imud")),
+    ("std.time", include_str!("../../../library/std/time.izu")),
+    ("std.vytra", include_str!("../../../library/std/vytra.izu")),
 ];
 
 /// Whether a path starts with `std`, the name of the standard library.
@@ -321,7 +321,7 @@ impl Loader<'_> {
     }
 
     fn add_known(&mut self, name: &str, text: &str) -> usize {
-        let file = PathBuf::from(format!("{}.imud", name.replace('.', "/")));
+        let file = PathBuf::from(format!("{}.izu", name.replace('.', "/")));
         let index = self.add(&file, 0, name.to_string(), text.to_string());
         self.indices.insert((0, name.to_string()), index);
         index
@@ -430,6 +430,12 @@ impl Loader<'_> {
                 let help = if path.segments[0].text == "language" {
                     let known = Language::ALL.map(|known| format!("`language.{}`", known.name()));
                     format!("the reserved words can come from {}", known.join(" or "))
+                } else if let Some(old) = with_old_ending(file) {
+                    let name = file.file_name().unwrap_or_default().to_string_lossy();
+                    format!(
+                        "`{}` has the ending of before version 0.10; rename it to `{name}`",
+                        old.display()
+                    )
                 } else {
                     format!("expected it at `{}`", file.display())
                 };
@@ -594,15 +600,21 @@ fn name_from(root: &Path, file: &Path) -> Option<String> {
     Some(parts?.join("."))
 }
 
-/// Where a module is, relative to the root: `a.b` is `a/b.imud`.
+/// Where a module is, relative to the root: `a.b` is `a/b.izu`.
 fn file_of(module: &ast::Path) -> PathBuf {
     file_named(&module.to_string())
 }
 
 fn file_named(module: &str) -> PathBuf {
     let mut path: PathBuf = module.split('.').collect();
-    path.set_extension("isimud");
+    path.set_extension("izu");
     path
+}
+
+/// The file with the ending that files had until version 0.9, if there is one.
+fn with_old_ending(file: &Path) -> Option<PathBuf> {
+    let old = file.with_extension("aion");
+    old.is_file().then_some(old)
 }
 
 /// The directory in which `namespace` leads to `file`, if there is one.

@@ -141,7 +141,7 @@ One PR each, with its tests, and the pages of the site in the three languages.
 
 1. Warnings, the MIR and the checks of pointers. Examples, library and benchmarks must still compile,
    except for real mistakes.
-2. `own` and `ref`, with `examples/low/stack.imud` and `linked_list.imud` rewritten, and the editors' support.
+2. `own` and `ref`, with `examples/low/stack.izu` and `linked_list.izu` rewritten, and the editors' support.
 3. Counting references less, using the MIR. Only what benchmarks show to be faster stays. None of it was, see
    [ADR 0078](0078-one-search-in-maps.md).
 

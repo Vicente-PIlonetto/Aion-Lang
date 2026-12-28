@@ -30,7 +30,7 @@ fn main() {
 
 ```output
 error: `nums` was given away and cannot be used
-  --> main.imud:13:13
+  --> main.izu:13:13
    |
 13 |     println(nums[0])
    |             ^^^^
@@ -93,7 +93,7 @@ fn main() {
 
 ```output
 error: `nums` cannot change while `first` lends it
- --> main.imud:8:5
+ --> main.izu:8:5
   |
 8 |     nums = memory.own::<i32>(8)
   |     ^^^^

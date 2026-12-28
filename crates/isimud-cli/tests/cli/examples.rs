@@ -4,7 +4,7 @@ use super::*;
 
 #[test]
 fn the_expressions_example_works() {
-    let out = isimud(&repo_root(), &["run", "examples/high/expressions.imud"]);
+    let out = isimud(&repo_root(), &["run", "examples/high/expressions.izu"]);
     assert_eq!(
         stdout(&out),
         "7\n9\n3.5\n-4\n1\n1280\ntrue\nfalse\nOlá, {mundo} \u{1F985}\n"
@@ -13,25 +13,25 @@ fn the_expressions_example_works() {
 
 #[test]
 fn the_functions_example_works() {
-    let out = isimud(&repo_root(), &["run", "examples/high/functions.imud"]);
+    let out = isimud(&repo_root(), &["run", "examples/high/functions.izu"]);
     assert_eq!(stdout(&out), "43\nfalse\n");
 }
 
 #[test]
 fn the_primes_example_works() {
-    let out = isimud(&repo_root(), &["run", "examples/high/primes.imud"]);
+    let out = isimud(&repo_root(), &["run", "examples/high/primes.izu"]);
     assert_eq!(stdout(&out), "2\n3\n5\n7\n11\n13\n17\n19\n23\n29\n10\n");
 }
 
 #[test]
 fn the_numbers_example_works() {
-    let out = isimud(&repo_root(), &["run", "examples/high/numbers.imud"]);
+    let out = isimud(&repo_root(), &["run", "examples/high/numbers.izu"]);
     assert_eq!(stdout(&out), "160\n97.7\n97\n");
 }
 
 #[test]
 fn runs_the_generics_example() {
-    let out = isimud(&repo_root(), &["run", "examples/high/generics.imud"]);
+    let out = isimud(&repo_root(), &["run", "examples/high/generics.izu"]);
     assert_eq!(
         stdout(&out),
         "Pair(left: 30, right: \"age\")\nages: 41\nprices: 2.5\nempty: nothing\n",
@@ -42,7 +42,7 @@ fn runs_the_generics_example() {
 
 #[test]
 fn runs_the_enums_example() {
-    let out = isimud(&repo_root(), &["run", "examples/high/enums.imud"]);
+    let out = isimud(&repo_root(), &["run", "examples/high/enums.izu"]);
     assert_eq!(stderr(&out), "");
     assert_eq!(
         stdout(&out),
@@ -52,7 +52,7 @@ fn runs_the_enums_example() {
 
 #[test]
 fn runs_the_structs_example() {
-    let out = isimud(&repo_root(), &["run", "examples/high/structs.imud"]);
+    let out = isimud(&repo_root(), &["run", "examples/high/structs.izu"]);
     assert_eq!(stderr(&out), "");
     assert_eq!(
         stdout(&out),
@@ -62,7 +62,7 @@ fn runs_the_structs_example() {
 
 #[test]
 fn the_strings_example_works() {
-    let out = isimud(&repo_root(), &["run", "examples/high/strings.imud"]);
+    let out = isimud(&repo_root(), &["run", "examples/high/strings.izu"]);
     assert_eq!(
         stdout(&out),
         "Hello, Isimud! 6 * 7 = 42\n================\n3... 2... 1... go!\n"
@@ -71,18 +71,18 @@ fn the_strings_example_works() {
 
 #[test]
 fn the_modules_example_works() {
-    let out = isimud(&repo_root(), &["run", "examples/modules/main.imud"]);
+    let out = isimud(&repo_root(), &["run", "examples/modules/main.izu"]);
     assert_eq!(stderr(&out), "");
     assert_eq!(stdout(&out), "Area: 12.56636\n25\n");
 
-    let indirect = "examples/modules/../modules/main.imud";
+    let indirect = "examples/modules/../modules/main.izu";
     let out = isimud(&repo_root(), &["check", indirect]);
     assert_eq!(stderr(&out), "");
 }
 
 #[test]
 fn the_lists_example_works() {
-    let out = isimud(&repo_root(), &["run", "examples/high/lists.imud"]);
+    let out = isimud(&repo_root(), &["run", "examples/high/lists.izu"]);
     assert_eq!(
         stdout(&out),
         "Ana: 8.25 from [9.0, 7.5]\nBia: 9.0 from [8.0, 10.0]\n"
@@ -91,7 +91,7 @@ fn the_lists_example_works() {
 
 #[test]
 fn the_errors_example_works() {
-    let out = isimud(&repo_root(), &["run", "examples/high/errors.imud"]);
+    let out = isimud(&repo_root(), &["run", "examples/high/errors.izu"]);
     let expected = "10 for 2: 5.0 each\n10 for 0: nobody to share with\n\
                     7 for 2: 3.5 each\n7 for 0: nobody to share with\n";
     assert_eq!(stdout(&out), expected);
@@ -99,7 +99,7 @@ fn the_errors_example_works() {
 
 #[test]
 fn the_input_example_works() {
-    let text = fs::read_to_string(repo_root().join("examples/high/input.imud")).unwrap();
+    let text = fs::read_to_string(repo_root().join("examples/high/input.izu")).unwrap();
     let out = run_with_input("inputexample", &text, b"Ana\n10\nten\n7.5\n\n");
     assert_eq!(
         stdout(&out),
@@ -114,7 +114,7 @@ fn the_input_example_works() {
 
 #[test]
 fn runs_the_shapes_example() {
-    let out = isimud(&repo_root(), &["run", "examples/high/shapes.imud"]);
+    let out = isimud(&repo_root(), &["run", "examples/high/shapes.izu"]);
     let expected = "point of 0.0\nwall of 12.0\ndoor of 8.0, open\n";
     assert_eq!(stdout(&out), expected, "{}", stderr(&out));
 }
@@ -126,10 +126,7 @@ fn algorithms_give_the_right_answers() {
     let mut count = 0;
     for entry in fs::read_dir(&folder).unwrap() {
         let path = entry.unwrap().path();
-        if path
-            .extension()
-            .is_none_or(|extension| extension != "isimud")
-        {
+        if path.extension().is_none_or(|extension| extension != "izu") {
             continue;
         }
         let name = path.file_stem().unwrap().to_str().unwrap();
@@ -147,7 +144,7 @@ fn the_examples_with_windows_pass_their_tests() {
     for name in ["window", "folder_sizes"] {
         let out = isimud(
             &repo_root(),
-            &["test", &format!("examples/high/{name}.imud")],
+            &["test", &format!("examples/high/{name}.izu")],
         );
         assert_eq!(stderr(&out), "", "{name}");
         assert!(stdout(&out).ends_with("\n1 passed\n"), "{}", stdout(&out));
@@ -156,17 +153,17 @@ fn the_examples_with_windows_pass_their_tests() {
 
 #[test]
 fn runs_the_javascript_example() {
-    let out = isimud(&repo_root(), &["run", "examples/high/javascript.imud"]);
+    let out = isimud(&repo_root(), &["run", "examples/high/javascript.izu"]);
     assert_eq!(stderr(&out), "");
     assert_eq!(
         stdout(&out),
-        "Coffee $1,234.50\nRice $32.00\nisimud.dev 3\n5000 true true\n"
+        "Coffee $1,234.50\nRice $32.00\nexample.com 3\n7000 true true\n"
     );
 }
 
 #[test]
 fn runs_the_python_example() {
-    let out = isimud(&repo_root(), &["run", "examples/high/python.imud"]);
+    let out = isimud(&repo_root(), &["run", "examples/high/python.izu"]);
     assert_eq!(stderr(&out), "");
     assert_eq!(
         stdout(&out),

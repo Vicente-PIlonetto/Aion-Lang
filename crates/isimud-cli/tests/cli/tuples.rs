@@ -223,8 +223,8 @@ fn mistakes_with_tuples_are_explained() {
     {
         let out = with_files(
             &format!("tuples_{index}"),
-            &[("t.imud", text)],
-            &["run", "t.imud"],
+            &[("t.izu", text)],
+            &["run", "t.izu"],
         );
         assert!(stderr(&out).contains(message), "{text}\n{}", stderr(&out));
     }

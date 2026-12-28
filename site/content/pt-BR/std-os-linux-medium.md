@@ -1,4 +1,4 @@
-<!-- english: a3ab68558fed -->
+<!-- english: 343ac6e08f16 -->
 
 # std.os.linux no nível médio
 

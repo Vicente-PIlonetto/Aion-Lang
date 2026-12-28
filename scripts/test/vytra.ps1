@@ -75,7 +75,7 @@ function Send-Keys($keys) {
 
 $process = $null
 try {
-    & $isimud build (Join-Path $PSScriptRoot 'window.imud') -o $program
+    & $isimud build (Join-Path $PSScriptRoot 'window.izu') -o $program
     if ($LASTEXITCODE -ne 0) { throw 'the program was not built' }
     $process = Start-Process $program -PassThru -NoNewWindow -RedirectStandardOutput $output -RedirectStandardError $errors
     # Without this, PowerShell forgets the exit code.

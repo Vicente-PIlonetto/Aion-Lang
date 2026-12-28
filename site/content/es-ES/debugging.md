@@ -1,4 +1,4 @@
-<!-- english: ff3dfba2b435 -->
+<!-- english: 720b4215e630 -->
 
 # Encuentra errores con un depurador
 
@@ -7,7 +7,7 @@ Un depurador detiene un programa en una línea, muestra lo que contienen sus var
 ```bash
 ```
 
-En un proyecto, `isimud debug` no necesita un archivo. Lo que va después del archivo, o de `--`, es para el programa, como en `isimud debug main.imud one two`.
+En un proyecto, `isimud debug` no necesita un archivo. Lo que va después del archivo, o de `--`, es para el programa, como en `isimud debug main.izu one two`.
 
 ## Una primera sesión
 
@@ -28,7 +28,7 @@ La media es 8. Para ver qué pasa, detente en la línea 5, donde la función dev
 
 | Comando | Qué hace |
 | --- | --- |
-| `break main.imud:5` | Se detiene cada vez que el programa llega a la línea 5 |
+| `break main.izu:5` | Se detiene cada vez que el programa llega a la línea 5 |
 | `break average` | Se detiene cuando empieza la función |
 | `run` | Inicia el programa |
 | `next` | Ejecuta una línea |

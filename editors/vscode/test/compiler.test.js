@@ -29,7 +29,7 @@ test("finds the compiler in PATH, then where the installer puts it", () => {
   assert.strictEqual(findCompiler("", { PATH: "" }, home), null);
   fs.mkdirSync(path.join(home, ".isimud/bin"), { recursive: true });
   fs.writeFileSync(path.join(home, ".isimud/bin", EXE), "", { mode: 0o755 });
-  assert.strictEqual(findCompiler("", { PATH: "" }, home), path.join(home, ".imud", "bin", EXE));
+  assert.strictEqual(findCompiler("", { PATH: "" }, home), path.join(home, ".isimud", "bin", EXE));
   assert.strictEqual(findCompiler(path.join(inPath, EXE), {}, home), path.join(inPath, EXE));
   assert.strictEqual(findCompiler(path.join(home, "missing"), env, home), null);
   assert.strictEqual(findCompiler("isimud", env, home), null);
@@ -67,8 +67,8 @@ const documentOf = (file, text) => ({
 });
 
 test("talks to the language server", async () => {
-  const directory = folder({ "lib.imud": "public fn twice(x: int): return x * 2\n" });
-  const file = path.join(directory, "main.imud");
+  const directory = folder({ "lib.izu": "public fn twice(x: int): return x * 2\n" });
+  const file = path.join(directory, "main.izu");
   const { server, notice, end } = start(BUILT);
   const { capabilities } = await server.request("initialize", { capabilities: {} }).result;
   assert.strictEqual(capabilities.hoverProvider, true);
@@ -92,7 +92,7 @@ test("talks to the language server", async () => {
 });
 
 test("the errors are in the language of the settings", async () => {
-  const file = path.join(folder(), "main.imud");
+  const file = path.join(folder(), "main.izu");
   const { server, notice, end } = start(BUILT, ["lsp"], environmentFor("pt-BR", process.env));
   await server.request("initialize", { capabilities: {} }).result;
   server.notify("textDocument/didOpen", documentOf(file, "x = soma(1)\n"));
@@ -170,7 +170,7 @@ test("each text of package.json exists in each language", () => {
 });
 
 test("writes a file at another level, or says why not", async () => {
-  const file = path.join(folder({ "a.imud": "old" }), "a.imud");
+  const file = path.join(folder({ "a.izu": "old" }), "a.izu");
   const made = await convert(BUILT, file, "for i in range(3): println(i)\n", "medium");
   assert.match(made, /^levelDefine: medium\n\nfn main\(\) \{\n {4}for i in 0\.\.3 \{ println\(i\) \}\n\}\n$/);
   assert.strictEqual(fs.readFileSync(file, "utf8"), "old");

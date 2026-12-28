@@ -170,7 +170,7 @@ println(names[2])
 ```
 
 ```output
-panic: index out of range at main.imud:2:15
+panic: index out of range at main.izu:2:15
 ```
 
 <!-- medium -->
@@ -185,7 +185,7 @@ fn main() {
 ```
 
 ```output
-panic: index out of range at main.imud:5:20
+panic: index out of range at main.izu:5:20
 ```
 
 <!-- low -->
@@ -200,7 +200,7 @@ fn main() {
 ```
 
 ```output
-panic: index out of range at main.imud:5:20
+panic: index out of range at main.izu:5:20
 ```
 
 <!-- all -->

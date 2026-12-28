@@ -1,4 +1,4 @@
-<!-- english: 141348846ce6 -->
+<!-- english: ae17dfd9148d -->
 
 # std.os.windows no nível baixo
 

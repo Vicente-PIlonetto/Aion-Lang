@@ -1,8 +1,8 @@
-<!-- english: 8e38183b82ed -->
+<!-- english: bf90669a32d3 -->
 
 # Un primer programa
 
-Crea un archivo llamado `hello.imud`:
+Crea un archivo llamado `hello.izu`:
 
 <!-- high -->
 

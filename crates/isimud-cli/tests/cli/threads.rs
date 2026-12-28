@@ -47,7 +47,7 @@ fn main() throws {
         ("async_medium", medium, "1999000\n"),
         ("async_low", low, "1999000\n"),
     ] {
-        let out = with_files(name, &[("t.imud", text)], &["run", "t.imud"]);
+        let out = with_files(name, &[("t.izu", text)], &["run", "t.izu"]);
         assert_eq!(stdout(&out), expected, "{}", stderr(&out));
     }
 }
@@ -68,7 +68,7 @@ try: println(await async load('y'))
 except error: println(error)
 println(await async load('z'))
 ";
-    let out = with_files("async_errors", &[("t.imud", text)], &["run", "t.imud"]);
+    let out = with_files("async_errors", &[("t.izu", text)], &["run", "t.izu"]);
     assert_eq!(stdout(&out), "missing x\nno y\nz!\n", "{}", stderr(&out));
 
     // Nothing else would tell that it failed.
@@ -76,7 +76,7 @@ println(await async load('z'))
 fn fail(): raise 'lost'
 async fail()
 ";
-    let out = with_files("async_lost", &[("t.imud", text)], &["run", "t.imud"]);
+    let out = with_files("async_lost", &[("t.izu", text)], &["run", "t.izu"]);
     assert_eq!(out.status.code(), Some(101));
     assert!(
         stderr(&out).contains("unhandled error: lost"),
@@ -105,7 +105,7 @@ result = await async change(first, items, names)
 println(first.value, items, names)
 println(result[0].value, result[0].next.value, result[1], result[2])
 ";
-    let out = with_files("async_copies", &[("t.imud", text)], &["run", "t.imud"]);
+    let out = with_files("async_copies", &[("t.izu", text)], &["run", "t.izu"]);
     let expected = "1 [1, 2, 3] {\"a\": [1]}\n12 12 [1, 2, 3, 4] {\"a\": [1], \"b\": [2]}\n";
     assert_eq!(stdout(&out), expected, "{}", stderr(&out));
 }
@@ -130,7 +130,7 @@ fn async_takes_only_calls_that_a_thread_can_run() {
     {
         let text = format!("levelDefine: high\n{text}\n");
         let test = format!("async_wrong_{index}");
-        let shown = errors_with_files(&test, &[("t.imud", &text)], "t.imud");
+        let shown = errors_with_files(&test, &[("t.izu", &text)], "t.izu");
         assert!(shown.contains(message), "{text}\n{shown}");
     }
 }
@@ -201,7 +201,7 @@ fn main() throws {
         ("shared_medium", medium, "2000\n"),
         ("shared_low", low, "2000\n"),
     ] {
-        let out = with_files(name, &[("t.imud", text)], &["run", "t.imud"]);
+        let out = with_files(name, &[("t.izu", text)], &["run", "t.izu"]);
         assert_eq!(stdout(&out), expected, "{}", stderr(&out));
     }
 }
@@ -245,7 +245,7 @@ fn main() throws {
         ),
         ("channel_low", low, "0\n123\n"),
     ] {
-        let out = with_files(name, &[("t.imud", text)], &["run", "t.imud"]);
+        let out = with_files(name, &[("t.izu", text)], &["run", "t.izu"]);
         assert_eq!(stdout(&out), expected, "{}", stderr(&out));
     }
 }
@@ -281,7 +281,7 @@ fn a_program_that_can_never_go_on_ends() {
     {
         let text = format!("levelDefine: high\n{text}\n");
         let test = format!("threads_stuck_{index}");
-        let out = with_files(&test, &[("t.imud", &text)], &["run", "t.imud"]);
+        let out = with_files(&test, &[("t.izu", &text)], &["run", "t.izu"]);
         assert_eq!(out.status.code(), Some(101), "{text}\n{}", stderr(&out));
         assert!(stderr(&out).contains(message), "{text}\n{}", stderr(&out));
     }
@@ -362,15 +362,15 @@ c = async some(3)
 d = async some(3)
 println(await a != await b, await c == await d)
 ";
-    let out = with_files("random_threads", &[("t.imud", text)], &["run", "t.imud"]);
+    let out = with_files("random_threads", &[("t.izu", text)], &["run", "t.izu"]);
     assert_eq!(stdout(&out), "true true\n", "{}", stderr(&out));
 }
 
 #[test]
 fn programs_run_from_many_threads() {
     let dir = workdir("process_threads");
-    fs::write(dir.join("helper.imud"), HELPER).unwrap();
-    let built = isimud(&dir, &["build", "helper.imud", "-o", "helper.exe"]);
+    fs::write(dir.join("helper.izu"), HELPER).unwrap();
+    let built = isimud(&dir, &["build", "helper.izu", "-o", "helper.exe"]);
     assert!(built.status.success(), "{}", stderr(&built));
     let text = "import std.process
 import std.path
@@ -380,7 +380,7 @@ helper = path.absolute('helper.exe')
 tasks = [async ask(helper, n) for n in range(12)]
 println([await task for task in tasks] == ['got ' + str(n) + '!' for n in range(12)])
 ";
-    fs::write(dir.join("t.imud"), text).unwrap();
-    let out = isimud(&dir, &["run", "t.imud"]);
+    fs::write(dir.join("t.izu"), text).unwrap();
+    let out = isimud(&dir, &["run", "t.izu"]);
     assert_eq!(stdout(&out), "true\n", "{}", stderr(&out));
 }

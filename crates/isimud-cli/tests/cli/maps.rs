@@ -27,7 +27,7 @@ println([{true: [1]}, {}])
 found.clear()
 println(found)
 "#;
-    let out = with_files("maps", &[("a.imud", text)], &["run", "a.imud"]);
+    let out = with_files("maps", &[("a.izu", text)], &["run", "a.izu"]);
     assert_eq!(
         stdout(&out),
         "{\"ana\": 31, \"bia\": 25}\n\
@@ -48,11 +48,11 @@ fn a_missing_key_panics() {
         "println({\"a\": 1}[\"b\"])",
     ] {
         let text = format!("levelDefine: high\nm = {{\"a\": 1}}\n{line}\n");
-        let out = with_files("nokey", &[("a.imud", &text)], &["run", "a.imud"]);
+        let out = with_files("nokey", &[("a.izu", &text)], &["run", "a.izu"]);
         let at = line.find("\"b\"").unwrap() + 1;
         assert_eq!(
             stderr(&out),
-            format!("panic: the map does not have this key at a.imud:3:{at}\n")
+            format!("panic: the map does not have this key at a.izu:3:{at}\n")
         );
         assert_eq!(out.status.code(), Some(101));
     }
@@ -169,7 +169,7 @@ class Box[T]:
 b = Box[(int, string)](value: (1, \"a\"))
 println(g[(x, x)], b.value)
 ";
-    let errors = errors_with_files("wrong_keys", &[("t.imud", text)], "t.imud");
+    let errors = errors_with_files("wrong_keys", &[("t.izu", text)], "t.izu");
     for part in [
         "the keys of a map cannot be `(float, int)`",
         "they can be integers, `bool`, `string`, or tuples of these",

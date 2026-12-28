@@ -1,4 +1,4 @@
-<!-- english: d056b77aede8 -->
+<!-- english: c1c37b9ea64d -->
 
 # Sintaxis del nivel bajo
 

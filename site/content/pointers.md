@@ -49,7 +49,7 @@ fn main() {
 
 ```output
 error: using what a pointer points to needs `unsafe`
- --> main.imud:6:13
+ --> main.izu:6:13
   |
 6 |     println(*p)
   |             ^^
@@ -85,7 +85,7 @@ fn main() {
 
 ```output
 true
-panic: the pointer is `null` at main.imud:6:22
+panic: the pointer is `null` at main.izu:6:22
 ```
 
 ## Structs

@@ -6,9 +6,9 @@ use super::*;
 
 fn run_files(test: &str, text: &str, others: &[(&str, &str)]) -> Output {
     let text = format!("levelDefine: high\n{text}");
-    let mut files = vec![("t.imud", text.as_str())];
+    let mut files = vec![("t.izu", text.as_str())];
     files.extend(others);
-    with_files(test, &files, &["run", "t.imud"])
+    with_files(test, &files, &["run", "t.izu"])
 }
 
 /// What a high-level program writes.
@@ -35,7 +35,7 @@ import javascript.JSON
 println(Math.sqrt(16), Math.PI > 3)
 println(path.basename('a/b.txt'))
 println(tools.format('%s-%d', 'a', 5))
-println(URL('https://isimud.dev/docs?x=1').searchParams.get('x'))
+println(URL('https://example.com/docs?x=1').searchParams.get('x'))
 println(JSON.stringify({'b': [1, 'two', null, 2.5], 'a': (true, 'x')}))
 println(promises.readFile != null)
 ";
@@ -251,7 +251,7 @@ exports.failing = async () => { throw new RangeError('too far', { cause: new Err
 import javascript.jobs
 fn main() { println(await jobs.plain()) }
 ";
-    let errors = errors_with_files("javascript_await_error", &[("t.imud", text)], "t.imud");
+    let errors = errors_with_files("javascript_await_error", &[("t.izu", text)], "t.izu");
     let expected = "JavaScript can fail here, but nothing handles its error";
     assert_eq!(errors.matches(expected).count(), 1, "{errors}");
     assert!(!errors.contains("`give`"), "{errors}");
@@ -423,10 +423,10 @@ except error: println(error)
 try: println(process.pid)
 except error: println(error)
 ";
-    fs::write(dir.join("t.imud"), text).unwrap();
+    fs::write(dir.join("t.izu"), text).unwrap();
     let run = |node: Option<&str>| {
         let mut command = Command::new(env!("CARGO_BIN_EXE_isimud"));
-        command.current_dir(&dir).args(["run", "t.imud"]);
+        command.current_dir(&dir).args(["run", "t.izu"]);
         if let Some(node) = node {
             command.env("ISIMUD_NODE", node);
         }
@@ -536,7 +536,7 @@ import python.math
 import javascript.Math
 Math.floor(math.pi)
 ";
-    let errors = errors_with_files("javascript_python_mixed", &[("t.imud", text)], "t.imud");
+    let errors = errors_with_files("javascript_python_mixed", &[("t.izu", text)], "t.izu");
     assert!(
         errors.contains("JavaScript cannot take a value of type"),
         "{errors}"
@@ -547,7 +547,7 @@ Math.floor(math.pi)
 fn what_javascript_cannot_do_is_an_error() {
     let check = |test: &str, text: &str| {
         let text = format!("levelDefine: high\n{text}");
-        errors_with_files(test, &[("t.imud", &text)], "t.imud")
+        errors_with_files(test, &[("t.izu", &text)], "t.izu")
     };
     let errors = check(
         "javascript_wrong",

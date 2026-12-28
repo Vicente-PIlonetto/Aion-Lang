@@ -89,8 +89,8 @@ struct Unit(Shape) {
 }
 public fn Shape unit() { return Unit(n: 1) }
 ";
-    let files = [("t.imud", medium), ("shapes.imud", shapes)];
-    let out = with_files("interfaces_medium", &files, &["run", "t.imud"]);
+    let files = [("t.izu", medium), ("shapes.izu", shapes)];
+    let out = with_files("interfaces_medium", &files, &["run", "t.izu"]);
     assert_eq!(stderr(&out), "");
     assert_eq!(stdout(&out), "4.0\nsquare\n1.0\nfine\n");
     let low = "levelDefine: low
@@ -173,7 +173,7 @@ struct B(Shape):
     for (index, (text, message)) in cases.iter().enumerate() {
         let text = format!("{start}{text}\npass\n");
         let test = format!("interfaces_{index}");
-        let shown = errors_with_files(&test, &[("t.imud", &text)], "t.imud");
+        let shown = errors_with_files(&test, &[("t.izu", &text)], "t.izu");
         assert!(shown.contains(message), "{text}\n{shown}");
         assert_eq!(shown.matches("error:").count(), 1, "{text}\n{shown}");
     }

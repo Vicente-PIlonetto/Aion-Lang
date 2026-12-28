@@ -4,9 +4,9 @@ Status: accepted, 2026-12-22
 
 ## Decision
 
-- Each file is a module. `import app.math` reads `app/math.imud`, starting from the
+- Each file is a module. `import app.math` reads `app/math.izu`, starting from the
   root directory of the program.
-- The namespace of the main file gives the root: `src/app/main.imud` with
+- The namespace of the main file gives the root: `src/app/main.izu` with
   `namespace app.main` makes it `src`. Without a namespace, the root is the directory of
   the main file.
 - A namespace may be left out. If written, it must agree with the path the file is
@@ -26,7 +26,7 @@ Status: accepted, 2026-12-22
 ## Consequences
 
 - Finding a module needs no search and no configuration.
-- File names used in imports must be valid names, so `my-lib.imud` cannot be imported.
+- File names used in imports must be valid names, so `my-lib.izu` cannot be imported.
 - Names must agree in upper and lower case even where the file system ignores it.
   Otherwise a program could work on Windows and fail on Linux.
 - Files are compiled together into one LLVM module. Compiling them separately can come

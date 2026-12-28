@@ -31,7 +31,7 @@ pub unsafe extern "C" fn LLVMFuzzerTestOneInput(data: *const u8, size: usize) ->
         .stack_size(STACK_SIZE)
         .spawn(move || {
             // A folder that does not exist, so that imports find nothing.
-            let path = Path::new("/no/such/folder/main.imud");
+            let path = Path::new("/no/such/folder/main.izu");
             let mut open = OpenFiles::default();
             open.add(path, text);
             // What parses can be formatted, once and for all.

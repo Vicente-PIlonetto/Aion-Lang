@@ -87,7 +87,7 @@ fn numbers_that_are_no_char_stop_the_program() {
             &format!("var code = {value}\nprintln(char(code))"),
         );
         assert_eq!(out.status.code(), Some(101), "{value}: {}", stderr(&out));
-        let expected = "panic: no `char` has this number at t.imud:3:";
+        let expected = "panic: no `char` has this number at t.izu:3:";
         assert!(stderr(&out).starts_with(expected), "{}", stderr(&out));
     }
     let edges = "for code in [0xD7FF, 0xE000, 0x10FFFF] { println(int(char(code))) }";
@@ -97,7 +97,7 @@ fn numbers_that_are_no_char_stop_the_program() {
     assert_panics(
         "chars_too_large",
         "var c = 'é'\nc = 'ā'\nprintln(u8(c))",
-        "value does not fit in `u8` at t.imud:4:9",
+        "value does not fit in `u8` at t.izu:4:9",
     );
 }
 
@@ -151,7 +151,7 @@ public fn char first(text: string) { return text.chars()[0] }
 public fn bool is_vowel(c: char) { return \"aeiou\".contains(string(c)) }
 ";
     fs::write(
-        dir.join("letters.imud"),
+        dir.join("letters.izu"),
         library.replace(
             "\"aeiou\".contains(string(c))",
             "string.contains(\"aeiou\", string(c))",
@@ -163,8 +163,8 @@ for char in 'oi': print(char, '')
 c = letters.first('abc')
 println(c, str(c) + '!', letters.is_vowel('e'), letters.is_vowel(c))
 ";
-    fs::write(dir.join("t.imud"), main).unwrap();
-    let out = isimud(&dir, &["run", "t.imud"]);
+    fs::write(dir.join("t.izu"), main).unwrap();
+    let out = isimud(&dir, &["run", "t.izu"]);
     assert!(out.status.success(), "{}", stderr(&out));
     assert_eq!(stdout(&out), "o i a a! true true\n");
 }
@@ -172,8 +172,8 @@ println(c, str(c) + '!', letters.is_vowel('e'), letters.is_vowel(c))
 /// What `check` says first about a program, and its help.
 fn problem(test: &str, text: &str) -> String {
     let dir = workdir(test);
-    fs::write(dir.join("t.imud"), text).unwrap();
-    let out = isimud(&dir, &["check", "t.imud"]);
+    fs::write(dir.join("t.izu"), text).unwrap();
+    let out = isimud(&dir, &["check", "t.izu"]);
     assert!(!out.status.success(), "accepted: {text}");
     let text = stderr(&out);
     let mut lines = text.lines();

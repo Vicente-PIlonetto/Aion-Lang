@@ -29,7 +29,7 @@ pub struct Requirement {
 }
 
 /// In what was installed here. It has what it was installed for, once that is finished.
-const MARK: &str = ".imud";
+const MARK: &str = ".isimud";
 const PYTHON_LOCK: &str = "\
 # Written by isimud. Keep it with the project, and change it with `isimud fetch --update`.
 ";

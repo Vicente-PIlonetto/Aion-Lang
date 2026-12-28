@@ -14,6 +14,8 @@ REPOSITORY="https://github.com/Vicente-PIlonetto/Isimud"
 # Another place with releases, for the tests.
 RELEASES=${ISIMUD_RELEASES:-$REPOSITORY/releases/latest/download}
 MARK="# added by the Isimud installer"
+# Until version 0.9 the language was called AION.
+OLD_MARK="# added by the AION installer"
 
 say() { printf '%s\n' "$*"; }
 fail() {
@@ -58,9 +60,22 @@ remove_line() {
     rest=$(grep -vF "$MARK" "$1" && printf x) || rest=x
     rest=${rest%x}
     if [ -z "$rest" ]; then
-        case "$1" in */conf.d/isimud.fish) rm "$1" && return 0 ;; esac
+        case "$1" in */conf.d/isimud.fish | */conf.d/aion.fish) rm "$1" && return 0 ;; esac
     fi
     printf '%s' "$rest" >"$1"
+}
+
+# Removes AION, if an installer put it there, as Isimud takes its place.
+remove_old() {
+    old=${AION_HOME:-$HOME/.aion}
+    [ "$old" != "$home" ] && [ -x "$old/bin/aion" ] || return 0
+    [ -f "$old/release.txt" ] || [ -f "$old/.crates.toml" ] || return 0
+    remove_program "$old"
+    mark=$MARK
+    MARK=$OLD_MARK
+    remove_lines
+    MARK=$mark
+    say "Removed AION from $old, as this is its new version."
 }
 
 add_to_path() {
@@ -98,15 +113,26 @@ clang_hint() {
     fi
 }
 
-uninstall() {
-    rm -f "$bin/isimud" "$home/release.txt" "$home/.crates.toml" "$home/.crates2.json"
+# Removes the program from the folder of an installation.
+remove_program() {
+    rm -f "$1/bin/isimud" "$1/bin/aion" "$1/release.txt" "$1/.crates.toml" "$1/.crates2.json"
     # These stay if they hold anything else.
-    rmdir "$bin" "$home" 2>/dev/null || true
+    rmdir "$1/bin" "$1" 2>/dev/null || true
+}
+
+# Removes the installer's line from every file that can have it.
+remove_lines() {
     for file in "${ZDOTDIR:-$HOME}/.zshrc" "$HOME/.bashrc" "$HOME/.bash_profile" \
         "$HOME/.bash_login" "$HOME/.profile" \
-        "${XDG_CONFIG_HOME:-$HOME/.config}/fish/conf.d/isimud.fish"; do
+        "${XDG_CONFIG_HOME:-$HOME/.config}/fish/conf.d/isimud.fish" \
+        "${XDG_CONFIG_HOME:-$HOME/.config}/fish/conf.d/aion.fish"; do
         remove_line "$file"
     done
+}
+
+uninstall() {
+    remove_program "$home"
+    remove_lines
     say "Removed Isimud from $home and from PATH."
 }
 
@@ -168,6 +194,7 @@ install() {
     say ""
     say "Installed $("$bin/isimud" --version) in $bin."
 
+    remove_old
     if [ "$change_path" = yes ]; then
         add_to_path
         say "Open a new terminal, then try: isimud --version"
@@ -195,7 +222,7 @@ main() {
         *) fail "unknown option $option. The options are --source, --no-path and --uninstall." ;;
         esac
     done
-    home=${ISIMUD_HOME:-$HOME/.imud}
+    home=${ISIMUD_HOME:-$HOME/.isimud}
     case "$home" in
     *[\':]* | *"
 "*) fail "ISIMUD_HOME cannot contain quotes, colons or line breaks" ;;

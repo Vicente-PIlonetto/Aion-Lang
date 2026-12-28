@@ -1,4 +1,4 @@
-<!-- english: 1927225cf76a -->
+<!-- english: 7352088d4c87 -->
 
 # Pratique: memória
 

@@ -128,7 +128,7 @@ fn sign(n: int) -> int:
 
 ```output
 error: function `sign` can end without returning `int`
- --> main.imud:7:17
+ --> main.izu:7:17
   |
 7 |         return -1
   |                 ^
@@ -154,7 +154,7 @@ fn int sign(n: int) {
 
 ```output
 error: function `sign` can end without returning `int`
-  --> main.imud:13:1
+  --> main.izu:13:1
    |
 13 | }
    | ^
@@ -180,7 +180,7 @@ fn i32 sign(n: i32) {
 
 ```output
 error: function `sign` can end without returning `i32`
-  --> main.imud:13:1
+  --> main.izu:13:1
    |
 13 | }
    | ^
@@ -440,7 +440,7 @@ println(add(1, "yard"))
 
 ```output
 error: operator `+` cannot be applied to `int` and `string`
- --> main.imud:2:12
+ --> main.izu:2:12
   |
 2 |     return a + b
   |            ^^^^^
@@ -560,7 +560,7 @@ fn endless(n: int) -> int:
 ```
 
 ```output
-panic: stack overflow in `endless` at main.imud:3:4
+panic: stack overflow in `endless` at main.izu:3:4
 ```
 
 <!-- medium -->
@@ -578,7 +578,7 @@ fn int endless(n: int) {
 ```
 
 ```output
-panic: stack overflow in `endless` at main.imud:7:8
+panic: stack overflow in `endless` at main.izu:7:8
 ```
 
 <!-- low -->
@@ -596,5 +596,5 @@ fn i32 endless(n: i32) {
 ```
 
 ```output
-panic: stack overflow in `endless` at main.imud:7:8
+panic: stack overflow in `endless` at main.izu:7:8
 ```

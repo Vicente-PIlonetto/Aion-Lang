@@ -18,7 +18,7 @@ fn compound_assignment_updates_the_variable() {
     assert_panics(
         "compound_panic",
         "var a = 1\na /= 0",
-        "division by zero at t.imud:3:1",
+        "division by zero at t.izu:3:1",
     );
 }
 
@@ -103,7 +103,7 @@ fn wrong_assignments_of_several_variables_are_errors() {
         } else {
             format!("levelDefine: high\n{text}\n")
         };
-        let shown = errors_with_files(&format!("together_{index}"), &[("t.imud", &text)], "t.imud");
+        let shown = errors_with_files(&format!("together_{index}"), &[("t.izu", &text)], "t.izu");
         assert!(shown.contains(message), "{text}\n{shown}");
     }
 }
@@ -152,12 +152,12 @@ fn variables_need_a_value_before_they_are_read() {
         let text = format!(
             "levelDefine: low\nimport std.string\nfn void f() throws {{ }}\nfn main() {{ {body} }}\n"
         );
-        let shown = errors_with_files(&format!("declare_{index}"), &[("t.imud", &text)], "t.imud");
+        let shown = errors_with_files(&format!("declare_{index}"), &[("t.izu", &text)], "t.izu");
         assert!(shown.contains(message), "{text}\n{shown}");
         assert_eq!(shown.matches("error:").count(), 1, "{text}\n{shown}");
     }
     let text = "levelDefine: low\nfn i32 f(a: i32);\nfn void g();\nfn i32 f(a: u8) { return 1 }\nfn main() { }\n";
-    let shown = errors_with_files("prototypes", &[("t.imud", text)], "t.imud");
+    let shown = errors_with_files("prototypes", &[("t.izu", text)], "t.izu");
     assert!(shown.contains("`f` is defined in another way"), "{shown}");
     assert!(shown.contains("nothing defines it"), "{shown}");
 }
@@ -245,7 +245,7 @@ drop second
     );
     let files = [
         (
-            "t.imud",
+            "t.izu",
             r#"levelDefine: medium
 
 import std.string
@@ -277,7 +277,7 @@ fn main() {
 "#,
         ),
         (
-            "limits.imud",
+            "limits.izu",
             r#"levelDefine: medium
 
 var uses = 10
@@ -289,7 +289,7 @@ public fn int double(x: int) {
 "#,
         ),
         (
-            "config.imud",
+            "config.izu",
             r#"levelDefine: high
 
 import limits
@@ -301,7 +301,7 @@ public fn greeting(name: string):
 "#,
         ),
     ];
-    let out = with_files("shared_medium", &files, &["run", "t.imud"]);
+    let out = with_files("shared_medium", &files, &["run", "t.izu"]);
     assert_eq!(
         stdout(&out),
         r#"51
@@ -406,7 +406,7 @@ hello you 13
     for (index, (level, text, message)) in cases.into_iter().enumerate() {
         let text = format!("levelDefine: {level}\n{text}\n");
         let test = format!("shared_{index}");
-        let out = with_files(&test, &[("t.imud", &text)], &["check", "t.imud"]);
+        let out = with_files(&test, &[("t.izu", &text)], &["check", "t.izu"]);
         assert!(stderr(&out).contains(message), "{text}\n{}", stderr(&out));
     }
 }
@@ -421,17 +421,17 @@ let (low, high) = ends()
 var (a, b) = (low + 1, \"b\")
 fn main() { a += high; println(\"{low} {high} {a} {b}\") }
 ";
-    let out = with_files("unpack_globals", &[("t.imud", medium)], &["run", "t.imud"]);
+    let out = with_files("unpack_globals", &[("t.izu", medium)], &["run", "t.izu"]);
     assert_eq!(stdout(&out), "4 19 24 b\n", "{}", stderr(&out));
     let low = "levelDefine: low
 let (x: i32, y: i32) = (2, 3);
 fn main() { println(x); }
 ";
-    let found = errors_with_files("unpack_globals_low", &[("t.imud", low)], "t.imud");
+    let found = errors_with_files("unpack_globals_low", &[("t.izu", low)], "t.izu");
     assert!(
         found.contains(
             "error: variables outside functions get their values one by one in low-level files
- --> t.imud:2:1"
+ --> t.izu:2:1"
         ),
         "{found}"
     );
@@ -443,7 +443,7 @@ fn shared_variables_work_next_to_those_of_a_low_level_file() {
     let low = "levelDefine: low\nlet MOST: i64 = 3\npublic fn i64 most() { return MOST; }\n";
     let high = "levelDefine: high\nimport limits\nname = 'Ana'\nfn show(): println(name)\n\
                 println(limits.most())\nshow()\n";
-    let files = [("limits.imud", low), ("t.imud", high)];
-    let out = with_files("shared_next_to_low", &files, &["run", "t.imud"]);
+    let files = [("limits.izu", low), ("t.izu", high)];
+    let out = with_files("shared_next_to_low", &files, &["run", "t.izu"]);
     assert_eq!(stdout(&out), "3\nAna\n", "{}", stderr(&out));
 }

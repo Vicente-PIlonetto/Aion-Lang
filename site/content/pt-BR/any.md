@@ -1,4 +1,4 @@
-<!-- english: 8c8adf964642 -->
+<!-- english: a570a58fdd40 -->
 
 # Valores de qualquer tipo
 

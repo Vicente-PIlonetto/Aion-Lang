@@ -167,8 +167,8 @@ println(shapes.same('a', 'a'))
         "from shapes import Maybe, wrap",
         "import shapes.{Maybe, wrap}",
     );
-    let files = [("shapes.imud", shapes), ("t.imud", main.as_str())];
-    let out = with_files("types_files", &files, &["run", "t.imud"]);
+    let files = [("shapes.izu", shapes), ("t.izu", main.as_str())];
+    let out = with_files("types_files", &files, &["run", "t.izu"]);
     assert_eq!(stderr(&out), "");
     assert_eq!(
         stdout(&out),
@@ -249,7 +249,7 @@ fn make[T]() -> list[T]: return []
     for (index, (text, message)) in cases.iter().enumerate() {
         let text = format!("{start}{text}\nprintln(0)\n");
         let test = format!("brackets_{index}");
-        let shown = errors_with_files(&test, &[("t.imud", &text)], "t.imud");
+        let shown = errors_with_files(&test, &[("t.izu", &text)], "t.izu");
         assert!(shown.contains(message), "{text}\n{shown}");
         assert_eq!(shown.matches("error:").count(), 1, "{text}\n{shown}");
     }
@@ -463,7 +463,7 @@ fn mistakes_with_classes_that_take_types_are_explained() {
         ),
     ] {
         let program = format!("{base}{text}\n");
-        let output = errors_with_files("generic_class_mistakes", &[("t.imud", &program)], "t.imud");
+        let output = errors_with_files("generic_class_mistakes", &[("t.izu", &program)], "t.izu");
         assert!(output.contains(message), "{text}: {output}");
     }
 }
@@ -593,7 +593,7 @@ fn void main() {
 4
 "#
     );
-    let out = isimud(&repo_root(), &["run", "examples/high/containers.imud"]);
+    let out = isimud(&repo_root(), &["run", "examples/high/containers.izu"]);
     assert_eq!(
         stdout(&out),
         r#"["1.2", "2.0", "1.9"]
@@ -661,7 +661,7 @@ fn mistakes_with_bounds_are_explained() {
         ),
     ] {
         let program = format!("{start}{text}\nprintln(1)\n");
-        let output = errors_with_files("bound_mistakes", &[("t.imud", &program)], "t.imud");
+        let output = errors_with_files("bound_mistakes", &[("t.izu", &program)], "t.izu");
         assert!(output.contains(message), "{text}: {output}");
     }
 }
@@ -686,6 +686,6 @@ fn main() {
 ";
     assert_eq!(output_of_program("types_of_methods", program), "200 1.0\n");
     let mistake = program.replace("push(200)", "push(300)");
-    let output = errors_with_files("types_of_methods_wrong", &[("t.imud", &mistake)], "t.imud");
+    let output = errors_with_files("types_of_methods_wrong", &[("t.izu", &mistake)], "t.izu");
     assert!(output.contains("does not fit in `u8`"), "{output}");
 }

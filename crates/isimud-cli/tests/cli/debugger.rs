@@ -16,9 +16,9 @@ fn gdb(name: &str, text: &str, commands: &str) -> Option<String> {
         assert!(!is_needed || found.is_ok(), "gdb is missing");
         return None;
     }
-    let dir = files(name, &[("main.imud", text)]);
+    let dir = files(name, &[("main.izu", text)]);
     let commands = format!("set debuginfod enabled off\nset confirm off\n{commands}\n");
-    let output = isimud_with_input(&dir, &["debug", "main.imud", "one"], &commands);
+    let output = isimud_with_input(&dir, &["debug", "main.izu", "one"], &commands);
     Some(stdout(&output) + &stderr(&output))
 }
 
@@ -41,7 +41,7 @@ println(area(sizes[0], sizes[1]))
 println(name)
 ";
     let commands = "\
-break main.imud:3
+break main.izu:3
 run
 info args
 info locals
@@ -56,9 +56,9 @@ info locals
     has(
         &said,
         &[
-            "area (width=3, height=4) at main.imud:3",
+            "area (width=3, height=4) at main.izu:3",
             "result = 12",
-            "main () at main.imud:7",
+            "main () at main.izu:7",
             "name = \"box\"",
             "sizes = {3, 4}",
         ],
@@ -109,7 +109,7 @@ total = 5
 println(work([\"a\", \"bcd\"], total))
 ";
     let commands = "\
-break main.imud:36
+break main.izu:36
 run
 info locals
 info args
@@ -153,7 +153,7 @@ fn main() {
     println(\"{key} {all} {counts}\")
 }
 ";
-    let commands = "break main.imud:9\nrun\ninfo locals\n";
+    let commands = "break main.izu:9\nrun\ninfo locals\n";
     let Some(said) = gdb("debugger_chars", text, commands) else {
         return;
     };
@@ -202,8 +202,8 @@ fn main() {
 }
 ";
     let commands = "\
-break main.imud:19
-break main.imud:23
+break main.izu:19
+break main.izu:23
 run
 info locals
 print counter
@@ -230,8 +230,8 @@ info locals
 #[test]
 #[cfg(not(target_os = "linux"))]
 fn elsewhere_other_debuggers_open_the_program() {
-    let dir = files("debugger_elsewhere", &[("main.imud", "println(1)\n")]);
-    let error = fails(&isimud_in(&dir, ".", &["debug", "main.imud"]));
+    let dir = files("debugger_elsewhere", &[("main.izu", "println(1)\n")]);
+    let error = fails(&isimud_in(&dir, ".", &["debug", "main.izu"]));
     assert!(error.contains("in another debugger"), "{error}");
     // What debuggers for Windows read.
     assert!(!cfg!(windows) || dir.join("build/main.pdb").is_file());
@@ -239,12 +239,8 @@ fn elsewhere_other_debuggers_open_the_program() {
 
 #[test]
 fn only_builds_to_follow_have_lines() {
-    let dir = files("debugger_builds", &[("main.imud", "println(1)\n")]);
-    let ir = works(&isimud_in(
-        &dir,
-        ".",
-        &["build", "main.imud", "--emit-llvm"],
-    ));
+    let dir = files("debugger_builds", &[("main.izu", "println(1)\n")]);
+    let ir = works(&isimud_in(&dir, ".", &["build", "main.izu", "--emit-llvm"]));
     assert!(!ir.contains("!dbg"), "{ir}");
     let script = works(&isimud_in(&dir, ".", &["debug", "--script"]));
     assert!(script.contains("isimud.list"), "{script}");
@@ -258,7 +254,7 @@ fn unusual_programs_can_be_built_to_follow() {
     let many = many.concat();
     let many = format!("levelDefine: medium\nfn main() {{\nlet n = 1\n{many}println(v29999)\n}}\n");
     for (name, text) in [("debugger_wide", wide), ("debugger_many", many)] {
-        let dir = files(name, &[("main.imud", &text)]);
-        works(&isimud_in(&dir, ".", &["build", "main.imud"]));
+        let dir = files(name, &[("main.izu", &text)]);
+        works(&isimud_in(&dir, ".", &["build", "main.izu"]));
     }
 }

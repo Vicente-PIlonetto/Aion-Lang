@@ -1,4 +1,4 @@
-<!-- english: 910d0f5f6e81 -->
+<!-- english: 68d9e745b5d6 -->
 
 # Sem um sistema
 
@@ -11,7 +11,7 @@ Um kernel, ou um programa para uma máquina pequena, roda sem um sistema operaci
 
 Isso escreve `build/kernel.elf`. É preciso ter o `ld.lld`, que vem com o LLVM. No macOS, instale o LLVM ou o `lld`, pois as ferramentas da Apple não o têm.
 
-`isimud check kernel.imud --target x86_64-none` informa o que um programa usa que não existe ali:
+`isimud check kernel.izu --target x86_64-none` informa o que um programa usa que não existe ali:
 
 | Existe | Não existe |
 | --- | --- |

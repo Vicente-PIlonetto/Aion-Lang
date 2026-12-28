@@ -87,14 +87,14 @@ fn url(dir: &Path) -> String {
 const SHAPES: [(&str, &str); 3] = [
     (
         "shapes/isimud.toml",
-        "[package]\nname = \"shapes\"\nversion = \"1.2.0\"\nlib = \"src/lib.imud\"\n",
+        "[package]\nname = \"shapes\"\nversion = \"1.2.0\"\nlib = \"src/lib.izu\"\n",
     ),
     (
-        "shapes/src/lib.imud",
+        "shapes/src/lib.izu",
         "import circle\npublic fn area(r: int): return circle.squared(r) * 3\nfn hidden(): return 1\n",
     ),
     (
-        "shapes/src/circle.imud",
+        "shapes/src/circle.izu",
         "public fn squared(r: int): return r * r\n",
     ),
 ];
@@ -110,24 +110,24 @@ fn a_package_in_a_folder_is_imported_by_name() {
                 "[package]\nname = \"app\"\n\n[dependencies]\ngeo = { path = \"../shapes\" }\n",
             ),
             (
-                "app/src/main.imud",
+                "app/src/main.izu",
                 "import geo\nimport geo.circle\nimport circle as mine\n\
                  println(geo.area(2), circle.squared(3), mine.squared(1))\n",
             ),
             // A module of the project with the name of one inside the package.
             (
-                "app/src/circle.imud",
+                "app/src/circle.izu",
                 "public fn squared(r: int): return 0 - r\n",
             ),
             (
-                "app/tests/geo.imud",
+                "app/tests/geo.izu",
                 "import geo.{area}\nfn test_area(): assert(area(1) == 3)\n",
             ),
         ],
     );
     assert_eq!(works(&isimud_in(&dir, "app", &["run"])), "12 9 -1\n");
     assert_eq!(
-        works(&isimud_in(&dir, "app", &["run", "src/main.imud"])),
+        works(&isimud_in(&dir, "app", &["run", "src/main.izu"])),
         "12 9 -1\n"
     );
     works(&isimud_in(&dir, "app", &["check"]));
@@ -135,7 +135,7 @@ fn a_package_in_a_folder_is_imported_by_name() {
     // What the package has inside is not that of the project.
     assert!(!dir.join("app/isimud.lock").exists());
 
-    let main = dir.join("app/src/main.imud");
+    let main = dir.join("app/src/main.izu");
     fs::write(&main, "import geo\ngeo.hidden()\n").unwrap();
     let error = fails(&isimud_in(&dir, "app", &["check"]));
     assert!(error.contains("`hidden` of module `shapes`"), "{error}");
@@ -146,22 +146,22 @@ fn a_package_in_a_folder_is_imported_by_name() {
         "{error}"
     );
     fs::write(&main, "import geo\nprintln(geo.area(1))\n").unwrap();
-    fs::write(dir.join("app/src/geo.imud"), "").unwrap();
+    fs::write(dir.join("app/src/geo.izu"), "").unwrap();
     let error = fails(&isimud_in(&dir, "app", &["check"]));
     assert!(
         error.contains("`geo` is both a package and a module of this project"),
         "{error}"
     );
-    fs::remove_file(dir.join("app/src/geo.imud")).unwrap();
+    fs::remove_file(dir.join("app/src/geo.izu")).unwrap();
 
     // Errors of the package say where they are.
     fs::write(
-        dir.join("shapes/src/circle.imud"),
+        dir.join("shapes/src/circle.izu"),
         "public fn squared(r: int): return x\n",
     )
     .unwrap();
     let error = fails(&isimud_in(&dir, "app", &["check"]));
-    assert!(error.contains("../shapes/src/circle.imud:1:"), "{error}");
+    assert!(error.contains("../shapes/src/circle.izu:1:"), "{error}");
 }
 
 #[test]
@@ -173,18 +173,15 @@ fn warnings_of_packages_are_not_shown() {
         &[
             (
                 "shapes/isimud.toml",
-                "[package]\nname = \"shapes\"\nlib = \"lib.imud\"\n",
+                "[package]\nname = \"shapes\"\nlib = \"lib.izu\"\n",
             ),
-            ("shapes/lib.imud", library),
+            ("shapes/lib.izu", library),
             (
                 "app/isimud.toml",
-                "[package]\nname = \"app\"\nmain = \"main.imud\"\n\n[dependencies]\n\
+                "[package]\nname = \"app\"\nmain = \"main.izu\"\n\n[dependencies]\n\
                  shapes = { path = \"../shapes\" }\n",
             ),
-            (
-                "app/main.imud",
-                "import shapes\nshapes.lose()\nprintln(1)\n",
-            ),
+            ("app/main.izu", "import shapes\nshapes.lose()\nprintln(1)\n"),
         ],
     );
     let out = isimud_in(&dir, "app", &["check", "--strict"]);
@@ -198,10 +195,10 @@ fn warnings_of_packages_are_not_shown() {
 fn a_library_is_checked_and_tested_but_does_not_run() {
     let dir = workdir("packages_library");
     let made = works(&isimud_in(&dir, ".", &["new", "shapes", "--lib"]));
-    assert!(made.contains("Created src/lib.imud"), "{made}");
+    assert!(made.contains("Created src/lib.izu"), "{made}");
     assert_eq!(
         fs::read_to_string(dir.join("shapes/isimud.toml")).unwrap(),
-        "[package]\nname = \"shapes\"\nlib = \"src/lib.imud\"\n"
+        "[package]\nname = \"shapes\"\nlib = \"src/lib.izu\"\n"
     );
     works(&isimud_in(&dir, "shapes", &["check"]));
     assert!(works(&isimud_in(&dir, "shapes", &["test"])).contains("1 passed"));
@@ -225,24 +222,21 @@ fn packages_only_see_what_they_ask_for() {
         &[
             (
                 "house/isimud.toml",
-                "[package]\nname = \"house\"\nlib = \"lib.imud\"\n[dependencies]\nshapes = { path = \"../shapes\" }\n",
+                "[package]\nname = \"house\"\nlib = \"lib.izu\"\n[dependencies]\nshapes = { path = \"../shapes\" }\n",
             ),
             (
-                "house/lib.imud",
+                "house/lib.izu",
                 "import shapes\npublic fn floor(): return shapes.area(10)\n",
             ),
             (
                 "app/isimud.toml",
                 "[package]\nname = \"app\"\n[dependencies]\nhouse = { path = \"../house\" }\n",
             ),
-            (
-                "app/src/main.imud",
-                "import house\nprintln(house.floor())\n",
-            ),
+            ("app/src/main.izu", "import house\nprintln(house.floor())\n"),
         ],
     );
     assert_eq!(works(&isimud_in(&dir, "app", &["run"])), "300\n");
-    fs::write(dir.join("app/src/main.imud"), "import shapes\n").unwrap();
+    fs::write(dir.join("app/src/main.izu"), "import shapes\n").unwrap();
     let error = fails(&isimud_in(&dir, "app", &["check"]));
     assert!(error.contains("cannot find module `shapes`"), "{error}");
 
@@ -252,9 +246,9 @@ fn packages_only_see_what_they_ask_for() {
         &[
             (
                 "other/isimud.toml",
-                "[package]\nname = \"shapes\"\nlib = \"lib.imud\"\n",
+                "[package]\nname = \"shapes\"\nlib = \"lib.izu\"\n",
             ),
-            ("other/lib.imud", ""),
+            ("other/lib.izu", ""),
             (
                 "app/isimud.toml",
                 "[package]\nname = \"app\"\n[dependencies]\nhouse = { path = \"../house\" }\nshapes = { path = \"../other\" }\n",
@@ -276,7 +270,7 @@ fn a_package_from_git_stays_at_its_commit() {
     git(&shapes, &["tag", "v1"]);
     works(&isimud_in(&dir, ".", &["new", "app", "--no-git"]));
     let main = "import shapes\nprintln(shapes.area(2))\n";
-    fs::write(dir.join("app/src/main.imud"), main).unwrap();
+    fs::write(dir.join("app/src/main.izu"), main).unwrap();
 
     let url = url(&shapes);
     let added = works(&isimud_in(&dir, "app", &["add", &url]));
@@ -298,7 +292,7 @@ fn a_package_from_git_stays_at_its_commit() {
 
     // A newer commit changes nothing until it is asked for.
     fs::write(
-        shapes.join("src/circle.imud"),
+        shapes.join("src/circle.izu"),
         "public fn squared(r: int): return 1000\n",
     )
     .unwrap();
@@ -331,7 +325,7 @@ fn a_package_from_git_stays_at_its_commit() {
         &["add", &url, "--tag", "v1", "--name", "geo"],
     ));
     fs::write(
-        dir.join("app/src/main.imud"),
+        dir.join("app/src/main.izu"),
         "import geo\nprintln(geo.area(2))\n",
     )
     .unwrap();
@@ -372,12 +366,12 @@ fn an_editor_downloads_nothing() {
                 ),
             ),
             (
-                "app/src/main.imud",
+                "app/src/main.izu",
                 "import shapes\nprintln(shapes.area(2))\n",
             ),
         ],
     );
-    let ask = ["check", "--json", "--module", "src/main.imud"];
+    let ask = ["check", "--json", "--module", "src/main.izu"];
     let out = isimud_in(&dir, "app", &ask);
     assert!(
         stdout(&out).contains("run `isimud fetch`"),
@@ -390,7 +384,7 @@ fn an_editor_downloads_nothing() {
     let found = works(&isimud_in(
         &dir,
         "app",
-        &["complete", "src/main.imud", "--at", "1:8"],
+        &["complete", "src/main.izu", "--at", "1:8"],
     ));
     assert!(
         found.contains("\"label\":\"shapes\",\"kind\":\"module\""),
@@ -406,18 +400,18 @@ fn a_package_from_git_stays_inside_its_folder() {
         &[
             (
                 "many/one/isimud.toml",
-                "[package]\nname = \"one\"\nlib = \"lib.imud\"\n",
+                "[package]\nname = \"one\"\nlib = \"lib.izu\"\n",
             ),
-            ("many/one/lib.imud", "public fn get(): return 1\n"),
+            ("many/one/lib.izu", "public fn get(): return 1\n"),
             (
                 "many/isimud.toml",
-                "[package]\nname = \"many\"\nlib = \"lib.imud\"\n[dependencies]\none = { path = \"one\" }\n",
+                "[package]\nname = \"many\"\nlib = \"lib.izu\"\n[dependencies]\none = { path = \"one\" }\n",
             ),
             (
-                "many/lib.imud",
+                "many/lib.izu",
                 "import one\npublic fn get(): return one.get() + 1\n",
             ),
-            ("app/src/main.imud", "import many\nprintln(many.get())\n"),
+            ("app/src/main.izu", "import many\nprintln(many.get())\n"),
         ],
     );
     let many = dir.join("many");
@@ -498,7 +492,7 @@ fn the_c_code_of_a_project_is_built_once() {
                 "[package]\nname = \"app\"\n[c]\nsources = [\n    \"native/*.c\", # all\n]\ninclude = [\"native/include\"]\nlibraries = [\"m\"]\n",
             ),
             (
-                "app/src/main.imud",
+                "app/src/main.izu",
                 "levelDefine: low\n\nextern \"C\" {\n    fn i32 twice(x: i32);\n    fn i32 more(x: i32);\n}\n\nfn main() {\n    unsafe { println(twice(4) + more(1)); }\n}\n",
             ),
             (
@@ -552,7 +546,7 @@ fn the_c_code_of_a_project_is_built_once() {
     assert!(error.contains("native/b.c:1:"), "{error}");
     works(&isimud_in(&dir, "app", &["clean"]));
     assert!(!dir.join("app/build").exists());
-    assert!(dir.join("app/src/main.imud").exists());
+    assert!(dir.join("app/src/main.izu").exists());
 
     for (section, message) in [
         (
@@ -619,14 +613,14 @@ fn rust_and_c_of_packages_are_built_with_the_project() {
     for (name, text) in crates.iter().flatten() {
         write_all(&dir, &[(name, text)]);
     }
-    let tools = "[package]\nname = \"tools\"\nlib = \"lib.imud\"\n[rust]\ncrates = [\"native\"]\n[c]\nsources = [\"half.c\"]\n";
+    let tools = "[package]\nname = \"tools\"\nlib = \"lib.izu\"\n[rust]\ncrates = [\"native\"]\n[c]\nsources = [\"half.c\"]\n";
     let main = "import wrapped\nimport tools\nprintln(wrapped.count(12), tools.third_power(3), tools.halved(8))\n";
     write_all(
         &dir,
         &[
             ("tools/isimud.toml", tools),
             (
-                "tools/lib.imud",
+                "tools/lib.izu",
                 "levelDefine: low\n\nextern \"C\" {\n    fn i64 cube(x: i64);\n    fn i64 half(x: i64);\n}\n\npublic fn i64 third_power(x: i64) { unsafe { return cube(x); } }\npublic fn i64 halved(x: i64) { unsafe { return half(x); } }\n",
             ),
             (
@@ -638,10 +632,10 @@ fn rust_and_c_of_packages_are_built_with_the_project() {
                 "[package]\nname = \"app\"\n[rust]\ncrates = [\"native/fast\"]\n[dependencies]\ntools = { path = \"../tools\" }\n",
             ),
             (
-                "app/src/wrapped.imud",
+                "app/src/wrapped.izu",
                 "levelDefine: low\n\nextern \"C\" { fn i64 digits(x: i64); }\n\npublic fn i64 count(x: i64) { unsafe { return digits(x); } }\n",
             ),
-            ("app/src/main.imud", main),
+            ("app/src/main.izu", main),
         ],
     );
     assert_eq!(works(&isimud_in(&dir, "app", &["run"])), "15 27 4\n");

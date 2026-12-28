@@ -57,7 +57,7 @@ open_window() {
     fail "there is no window"
 }
 
-"$isimud" build "$here/scripts/test/window.imud" -o "$folder/form" > /dev/null
+"$isimud" build "$here/scripts/test/window.izu" -o "$folder/form" > /dev/null
 "$folder/form" > "$output" 2> "$output.errors" &
 running=$!
 

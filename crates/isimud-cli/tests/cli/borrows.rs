@@ -97,7 +97,7 @@ fn both(items):
 both([Item(name: "a"), Item(name: "b")])
 for item in [Item(name: "p"), Item(name: "q")]: both([item])
 "#;
-    let out = with_files("borrows_names", &[("a.imud", text)], &["run", "a.imud"]);
+    let out = with_files("borrows_names", &[("a.izu", text)], &["run", "a.izu"]);
     let expected = "aba1ab1b\npp1p\nqq1q\n";
     assert_eq!(stdout(&out), expected, "{}", stderr(&out));
 }
@@ -229,11 +229,11 @@ println(counts)
     );
     let missing = format!("{program}counts[\"none\"] += 1\n");
     let out = output_of_program("borrows_map_whole", program);
-    let message = "the map does not have this key at t.imud:32:8";
+    let message = "the map does not have this key at t.izu:32:8";
     assert_program_panics("borrows_map_missing", &missing, &out, message);
     let dir = workdir("borrows_map_ir");
-    fs::write(dir.join("t.imud"), program).unwrap();
-    let ir = stdout(&isimud(&dir, &["build", "t.imud", "--emit-llvm"]));
+    fs::write(dir.join("t.izu"), program).unwrap();
+    let ir = stdout(&isimud(&dir, &["build", "t.izu", "--emit-llvm"]));
     let start = ir.find("@\"isimud.count\"(").unwrap();
     let count = &ir[start..start + ir[start..].find("\n}\n").unwrap()];
     // For `in` and for `+=`, and once more to add a key.

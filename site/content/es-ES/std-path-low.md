@@ -1,4 +1,4 @@
-<!-- english: 4b527c52539f -->
+<!-- english: 939e2d90769f -->
 
 # std.path en el nivel bajo
 

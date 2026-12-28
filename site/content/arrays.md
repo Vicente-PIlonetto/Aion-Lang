@@ -81,7 +81,7 @@ fn main() {
 ```output
 1
 2
-panic: index out of range at main.imud:6:22
+panic: index out of range at main.izu:6:22
 ```
 
 `len(data)` gives the length, and `for value in data` goes through the values.

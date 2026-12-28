@@ -3,10 +3,10 @@
 A debugger stops a program at a line, shows what its variables have, and goes on step by step. On Linux, `isimud debug` compiles a program and opens it in [gdb](https://sourceware.org/gdb/), which you install from your system. On Windows and macOS, use [another debugger](#other-debuggers).
 
 ```bash
-isimud debug main.imud
+isimud debug main.izu
 ```
 
-In a project, `isimud debug` needs no file. What follows the file, or `--`, is for the program, as in `isimud debug main.imud one two`.
+In a project, `isimud debug` needs no file. What follows the file, or `--`, is for the program, as in `isimud debug main.izu one two`.
 
 ## A first session
 
@@ -29,9 +29,9 @@ print(average([4, 8, 12]))
 The average is 8. To see what happens, stop at line 5, where the function returns:
 
 ```text
-(gdb) break main.imud:5
+(gdb) break main.izu:5
 (gdb) run
-Breakpoint 1, average (numbers={...}) at main.imud:5
+Breakpoint 1, average (numbers={...}) at main.izu:5
 5           return total // len(numbers)
 (gdb) info locals
 total = 12
@@ -42,7 +42,7 @@ number = 12
 
 | Command | What it does |
 | --- | --- |
-| `break main.imud:5` | Stops whenever the program gets to line 5 |
+| `break main.izu:5` | Stops whenever the program gets to line 5 |
 | `break average` | Stops when the function starts |
 | `run` | Starts the program |
 | `next` | Runs one line |

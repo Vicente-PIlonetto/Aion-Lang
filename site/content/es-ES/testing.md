@@ -1,4 +1,4 @@
-<!-- english: 13299ec08063 -->
+<!-- english: b8f56bb5dafe -->
 
 # Pruebas
 
@@ -15,7 +15,7 @@ Una prueba es código que usa una parte de tu programa y dice qué debería sali
 ```
 
 ```output
-panic: assertion failed: average([1, 2]) == 2 (1.5 == 2.0): dos números at main.imud:5:1
+panic: assertion failed: average([1, 2]) == 2 (1.5 == 2.0): dos números at main.izu:5:1
 ```
 
 <!-- medium -->
@@ -25,7 +25,7 @@ panic: assertion failed: average([1, 2]) == 2 (1.5 == 2.0): dos números at main
 ```
 
 ```output
-panic: assertion failed: half(9) == 5 (4 == 5): un número impar at main.imud:9:5
+panic: assertion failed: half(9) == 5 (4 == 5): un número impar at main.izu:9:5
 ```
 
 <!-- low -->
@@ -35,7 +35,7 @@ panic: assertion failed: half(9) == 5 (4 == 5): un número impar at main.imud:9:
 ```
 
 ```output
-panic: assertion failed: half(9) == 5 (4 == 5): un número impar at main.imud:9:5
+panic: assertion failed: half(9) == 5 (4 == 5): un número impar at main.izu:9:5
 ```
 
 <!-- all -->
@@ -85,17 +85,17 @@ Cada prueba se ejecuta en un proceso propio. Si una falla, las demás se ejecuta
 ```
 
 ```output
-main.imud
+main.izu
   ok      test_one
   failed  test_many
   failed  test_none
 
-test_many, in main.imud:
+test_many, in main.izu:
   precio de 10
-  panic: assertion failed: price(10) == 25 (30 == 25): diez cuestan menos at main.imud:7:17
+  panic: assertion failed: price(10) == 25 (30 == 25): diez cuestan menos at main.izu:7:17
 
-test_none, in main.imud:
-  unhandled error: ¿cuál es el precio de nada? at main.imud:9:17
+test_none, in main.izu:
+  unhandled error: ¿cuál es el precio de nada? at main.izu:9:17
 
 1 passed, 2 failed
 ```
@@ -109,17 +109,17 @@ test_none, in main.imud:
 ```
 
 ```output
-main.imud
+main.izu
   ok      test_one
   failed  test_many
   failed  test_none
 
-test_many, in main.imud:
+test_many, in main.izu:
   precio de 10
-  panic: assertion failed: price(10) == 25 (30 == 25): diez cuestan menos at main.imud:10:18
+  panic: assertion failed: price(10) == 25 (30 == 25): diez cuestan menos at main.izu:10:18
 
-test_none, in main.imud:
-  unhandled error: ¿cuál es el precio de nada? at main.imud:12:25
+test_none, in main.izu:
+  unhandled error: ¿cuál es el precio de nada? at main.izu:12:25
 
 1 passed, 2 failed
 ```
@@ -133,17 +133,17 @@ test_none, in main.imud:
 ```
 
 ```output
-main.imud
+main.izu
   ok      test_one
   failed  test_many
   failed  test_none
 
-test_many, in main.imud:
+test_many, in main.izu:
   precio de 10
-  panic: assertion failed: price(10) == 25 (30 == 25): diez cuestan menos at main.imud:10:18
+  panic: assertion failed: price(10) == 25 (30 == 25): diez cuestan menos at main.izu:10:18
 
-test_none, in main.imud:
-  unhandled error: ¿cuál es el precio de nada? at main.imud:12:25
+test_none, in main.izu:
+  unhandled error: ¿cuál es el precio de nada? at main.izu:12:25
 
 1 passed, 2 failed
 ```
@@ -161,7 +161,7 @@ En un [proyecto](command-line.md#projects), `isimud test` no necesita un archivo
 | Los archivos del código, en `src` | Partes pequeñas, también funciones que solo puede usar su archivo |
 | La carpeta `tests` | Lo que ven los otros archivos. Estos archivos no son parte del programa |
 
-Los archivos de `tests` importan los módulos del programa como lo hace `src/main.imud`. Con un módulo `src/prices.imud`, este podría ser `tests/prices.imud`:
+Los archivos de `tests` importan los módulos del programa como lo hace `src/main.izu`. Con un módulo `src/prices.izu`, este podría ser `tests/prices.izu`:
 
 <!-- high -->
 
@@ -183,7 +183,7 @@ Los archivos de `tests` importan los módulos del programa como lo hace `src/mai
 | Comando | Qué hace |
 | --- | --- |
 | `isimud test` | Ejecuta todas las pruebas del proyecto |
-| `isimud test tests/prices.imud` | Ejecuta las de un archivo o carpeta |
+| `isimud test tests/prices.izu` | Ejecuta las de un archivo o carpeta |
 | `isimud test --only total` | Ejecuta las que tienen `total` en su nombre |
 | `isimud test --release` | Prueba el programa como lo genera [`--release`](command-line.md#release-builds) |
 

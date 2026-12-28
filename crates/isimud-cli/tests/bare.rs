@@ -9,7 +9,7 @@ fn folder(test: &str, text: &str) -> PathBuf {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("bare_{test}"));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
-    fs::write(dir.join("t.imud"), format!("levelDefine: low\n{text}")).unwrap();
+    fs::write(dir.join("t.izu"), format!("levelDefine: low\n{text}")).unwrap();
     dir
 }
 
@@ -23,14 +23,14 @@ fn text_of(bytes: &[u8]) -> String {
 }
 
 fn run(test: &str, text: &str) -> String {
-    let out = isimud(&folder(test, text), &["run", "t.imud"]);
+    let out = isimud(&folder(test, text), &["run", "t.izu"]);
     assert!(out.status.success(), "{}", text_of(&out.stderr));
     text_of(&out.stdout)
 }
 
 /// The errors of a program that must have some, with these options of `check`.
 fn errors(test: &str, text: &str, options: &[&str]) -> String {
-    let mut args = vec!["check", "t.imud"];
+    let mut args = vec!["check", "t.izu"];
     args.extend(options);
     let out = isimud(&folder(test, text), &args);
     assert_eq!(out.status.code(), Some(1), "{text}");
@@ -80,14 +80,14 @@ fn main() {
     assert_eq!(run("volatile", text), "500\ntrue\n");
     let ir = isimud(
         &folder("volatile_ir", text),
-        &["build", "t.imud", "--emit-llvm"],
+        &["build", "t.izu", "--emit-llvm"],
     );
     let ir = text_of(&ir.stdout);
     assert!(ir.contains("store volatile i16 500"), "{ir}");
     assert!(ir.contains("load volatile i16"), "{ir}");
 
     let null = "import std.memory\nfn main() {\n    let p: *u8 = null;\n    unsafe { memory.write_volatile(p, 1); }\n}\n";
-    let out = isimud(&folder("volatile_null", null), &["run", "t.imud"]);
+    let out = isimud(&folder("volatile_null", null), &["run", "t.izu"]);
     assert_eq!(out.status.code(), Some(101));
 }
 
@@ -158,7 +158,7 @@ fn functions_go_in_the_section_they_name() {
     let text = "extern \"C\" section \".text.boot\" fn first() {}\npublic extern \"C\" fn start() { first(); }\n";
     for target in ["x86_64-none", "aarch64-none"] {
         let dir = folder(&format!("section_{target}"), text);
-        let args = ["build", "t.imud", "--emit-llvm", "--target", target];
+        let args = ["build", "t.izu", "--emit-llvm", "--target", target];
         let out = isimud(&dir, &args);
         assert!(out.status.success(), "{}", text_of(&out.stderr));
         let ir = text_of(&out.stdout);
@@ -217,7 +217,7 @@ fn what_needs_a_system_is_an_error_without_one() {
         let test = format!("missing_{index}");
         let shown = errors(&test, &text, &["--target", "x86_64-none"]);
         assert!(shown.contains(message), "{body}\n{shown}");
-        assert!(shown.contains("t.imud:6:"), "{body}\n{shown}");
+        assert!(shown.contains("t.izu:6:"), "{body}\n{shown}");
     }
     let handler = errors(
         "handler",
@@ -233,16 +233,16 @@ fn what_needs_a_system_is_an_error_without_one() {
 #[test]
 fn targets_have_names() {
     let dir = folder("targets", "public extern \"C\" fn start() {}\n");
-    let checked = isimud(&dir, &["check", "t.imud", "--target", "aarch64-none"]);
+    let checked = isimud(&dir, &["check", "t.izu", "--target", "aarch64-none"]);
     assert!(checked.status.success());
     for (args, message) in [
         (
-            &["build", "t.imud", "--target", "z80"][..],
+            &["build", "t.izu", "--target", "z80"][..],
             "unknown target `z80`",
         ),
-        (&["build", "t.imud", "--target"], "`--target` needs a name"),
+        (&["build", "t.izu", "--target"], "`--target` needs a name"),
         (
-            &["build", "t.imud", "--shared", "--target", "x86_64-none"],
+            &["build", "t.izu", "--shared", "--target", "x86_64-none"],
             "cannot be combined",
         ),
     ] {
@@ -251,7 +251,7 @@ fn targets_have_names() {
         assert!(text_of(&out.stderr).contains(message));
     }
     let dir = folder("targets_empty", "fn main() {}\n");
-    let out = isimud(&dir, &["build", "t.imud", "--target", "x86_64-none"]);
+    let out = isimud(&dir, &["build", "t.izu", "--target", "x86_64-none"]);
     assert!(text_of(&out.stderr).contains("nothing could start or call it"));
 }
 
@@ -259,7 +259,7 @@ fn targets_have_names() {
 fn what_no_function_uses_needs_no_runtime() {
     let text = "import std.string\nstruct S { x: string }\nstruct T { s: S, y: f64 }\npublic extern \"C\" fn start() {}\n";
     let dir = folder("unused", text);
-    let args = ["build", "t.imud", "--emit-llvm", "--target", "x86_64-none"];
+    let args = ["build", "t.izu", "--emit-llvm", "--target", "x86_64-none"];
     let ir = text_of(&isimud(&dir, &args).stdout);
     assert!(
         ir.contains("@\"start\"") && !ir.contains("@isimud.equal."),
@@ -310,10 +310,7 @@ fn the_rest_of_the_language_needs_only_the_small_runtime() {
     let runtime = include_str!("../../../library/runtime/isimud_rt_bare.c");
     for target in ["x86_64-none", "aarch64-none"] {
         let dir = folder(&format!("wide_{target}"), WIDE);
-        let out = isimud(
-            &dir,
-            &["build", "t.imud", "--emit-llvm", "--target", target],
-        );
+        let out = isimud(&dir, &["build", "t.izu", "--emit-llvm", "--target", target]);
         assert!(out.status.success(), "{}", text_of(&out.stderr));
         for line in text_of(&out.stdout).lines() {
             let used = line.split("@isimud_rt_").nth(1);
@@ -397,8 +394,8 @@ fn main() {
     let other =
         "levelDefine: low\nvar count: i32 = 7;\npublic fn show() { unsafe { println(count); } }\n";
     let dir = folder("globals", text);
-    fs::write(dir.join("other.imud"), other).unwrap();
-    let out = isimud(&dir, &["run", "t.imud"]);
+    fs::write(dir.join("other.izu"), other).unwrap();
+    let out = isimud(&dir, &["run", "t.izu"]);
     assert_eq!(text_of(&out.stderr), "");
     assert_eq!(
         text_of(&out.stdout),
@@ -484,8 +481,8 @@ fn wrong_variables_outside_functions_are_errors() {
     let main = "import count\npublic extern \"C\" fn start() { count.next(); }\n";
     let dir = folder("global_medium", main);
     let count = "levelDefine: medium\nvar x = 1\npublic fn next() { x += 1; }\n";
-    fs::write(dir.join("count.imud"), count).unwrap();
-    let out = isimud(&dir, &["check", "t.imud", "--target", "x86_64-none"]);
+    fs::write(dir.join("count.izu"), count).unwrap();
+    let out = isimud(&dir, &["check", "t.izu", "--target", "x86_64-none"]);
     let shown = text_of(&out.stderr);
     assert!(
         shown.contains("that are not in a low-level file need an operating system"),

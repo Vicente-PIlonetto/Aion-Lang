@@ -49,8 +49,8 @@ println(kept.next())
 ";
     let out = with_files(
         "for_objects",
-        &[("main.imud", high), ("count.imud", COUNTDOWN)],
-        &["run", "main.imud"],
+        &[("main.izu", high), ("count.izu", COUNTDOWN)],
+        &["run", "main.izu"],
     );
     assert_eq!(stderr(&out), "");
     assert_eq!(
@@ -68,8 +68,8 @@ fn main() {
 ";
     let out = with_files(
         "for_objects_low",
-        &[("main.imud", low), ("count.imud", COUNTDOWN)],
-        &["run", "main.imud"],
+        &[("main.izu", low), ("count.izu", COUNTDOWN)],
+        &["run", "main.izu"],
     );
     assert_eq!(stderr(&out), "");
     assert_eq!(stdout(&out), "done at 0\n10\n");
@@ -97,7 +97,7 @@ fn for_tells_what_an_object_lacks() {
         ),
     ] {
         let text = format!("levelDefine: high\nclass C:\n{members}for x in C(): println(x)\n");
-        let out = with_files("for_lacks", &[("t.imud", &text)], &["check", "t.imud"]);
+        let out = with_files("for_lacks", &[("t.izu", &text)], &["check", "t.izu"]);
         assert!(stderr(&out).contains(message), "{text}\n{}", stderr(&out));
     }
 }
@@ -140,8 +140,8 @@ println(inside())
 ";
     let out = with_files(
         "method_types",
-        &[("main.imud", high), ("store.imud", &library)],
-        &["run", "main.imud"],
+        &[("main.izu", high), ("store.izu", &library)],
+        &["run", "main.izu"],
     );
     assert_eq!(stderr(&out), "");
     assert_eq!(
@@ -161,8 +161,8 @@ fn main() {
 ";
     let out = with_files(
         "method_types_low",
-        &[("main.imud", low), ("store.imud", &library)],
-        &["run", "main.imud"],
+        &[("main.izu", low), ("store.izu", &library)],
+        &["run", "main.izu"],
     );
     assert_eq!(stderr(&out), "");
     assert_eq!(stdout(&out), "User(name: \"a/b/name\")\nc/d/name\n");
@@ -179,8 +179,8 @@ fn main() {
         let text = format!("levelDefine: high\nimport store\ns = store.store(\"a\")\n{line}\n");
         let out = with_files(
             "method_types_wrong",
-            &[("main.imud", &text), ("store.imud", &library)],
-            &["check", "main.imud"],
+            &[("main.izu", &text), ("store.izu", &library)],
+            &["check", "main.izu"],
         );
         assert!(stderr(&out).contains(message), "{line}\n{}", stderr(&out));
     }
@@ -199,7 +199,7 @@ fn main() {
     println(count(\"a\", few: []))
 }
 ";
-    let out = with_files("list_defaults", &[("t.imud", text)], &["run", "t.imud"]);
+    let out = with_files("list_defaults", &[("t.izu", text)], &["run", "t.izu"]);
     assert_eq!(stderr(&out), "");
     assert_eq!(stdout(&out), "200\n203\n0\n");
 }
@@ -221,7 +221,7 @@ size = (
 )
 println(size)
 "#;
-    let out = with_files("lines_of_a_list", &[("t.imud", text)], &["run", "t.imud"]);
+    let out = with_files("lines_of_a_list", &[("t.izu", text)], &["run", "t.izu"]);
     assert_eq!(stderr(&out), "");
     assert_eq!(stdout(&out), "[4, 16]\nmany\n");
 }

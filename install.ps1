@@ -6,17 +6,21 @@
 #   .\install.ps1 -Uninstall   remove it, and the PATH entry
 #
 # In a copy of the repository it builds that. Anywhere else, as after `irm ... | iex`, it gets the
-# newest release. ISIMUD_HOME chooses the folder. It is .imud in your user folder by default.
+# newest release. ISIMUD_HOME chooses the folder. It is .isimud in your user folder by default.
 param([switch]$Source, [switch]$NoPath, [switch]$Uninstall)
 $ErrorActionPreference = "Stop"
 
 $repository = "https://github.com/Vicente-PIlonetto/Isimud"
 # Another place with releases, for the tests.
 $releases = if ($env:ISIMUD_RELEASES) { $env:ISIMUD_RELEASES } else { "$repository/releases/latest/download" }
-$isimudHome = if ($env:ISIMUD_HOME) { $env:ISIMUD_HOME } else { Join-Path $HOME ".imud" }
+$isimudHome = if ($env:ISIMUD_HOME) { $env:ISIMUD_HOME } else { Join-Path $HOME ".isimud" }
 $isimudHome = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($isimudHome)
 $bin = Join-Path $isimudHome "bin"
 $isimud = Join-Path $bin "isimud.exe"
+
+# Until version 0.9 the language was called AION. Isimud takes its place.
+$oldHome = if ($env:AION_HOME) { $env:AION_HOME } else { Join-Path $HOME ".aion" }
+$oldBin = Join-Path $oldHome "bin"
 
 # Puts the folder at the start of the user's PATH, or takes it out.
 function Set-UserPath([bool]$Include) {
@@ -25,7 +29,7 @@ function Set-UserPath([bool]$Include) {
     try {
         $keep = [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames
         $old = [string]$key.GetValue("Path", "", $keep)
-        $entries = @($old -split ";" | Where-Object { $_ -and $_ -ne $bin })
+        $entries = @($old -split ";" | Where-Object { $_ -and $_ -ne $bin -and -not ($removedOld -and $_ -eq $oldBin) })
         if ($Include) { $entries = @($bin) + $entries }
         $new = $entries -join ";"
         if ($new -eq $old) { return }
@@ -51,6 +55,26 @@ function Move-Aside {
         }
     }
     throw "Close the editors and programs that use Isimud, then run this again."
+}
+
+# Removes AION and returns whether an installer had put it there. The graphical installer updates its
+# own folder.
+function Remove-Old {
+    $program = Join-Path $oldBin "aion.exe"
+    if ($oldHome -eq $isimudHome -or -not (Test-Path -LiteralPath $program)) { return $false }
+    if (Test-Path -LiteralPath (Join-Path $oldHome "unins000.exe")) { return $false }
+    $marks = @("release.txt", ".crates.toml", ".crates2.json") | ForEach-Object { Join-Path $oldHome $_ }
+    if (-not ($marks | Where-Object { Test-Path -LiteralPath $_ })) { return $false }
+    $programs = @(Get-ChildItem -Path $oldBin -Filter "*.exe" | Where-Object { $_.Name -match "^(aion|isimud)(\.old\d*)?\.exe$" } | ForEach-Object { $_.FullName })
+    # One that an editor still talks to stays.
+    foreach ($file in $programs + $marks) { Remove-Item -LiteralPath $file -ErrorAction SilentlyContinue }
+    foreach ($folder in $oldBin, $oldHome) {
+        if ((Test-Path -LiteralPath $folder) -and -not (Get-ChildItem -LiteralPath $folder -Force)) {
+            Remove-Item -LiteralPath $folder
+        }
+    }
+    Write-Host "Removed AION from $oldHome, as this is its new version."
+    return $true
 }
 
 # Whether there is a clang where Isimud looks for it.
@@ -135,6 +159,7 @@ if ($aside) { Remove-Item -LiteralPath $aside -ErrorAction SilentlyContinue }
 $version = & $isimud --version
 Write-Host ""
 Write-Host "Installed $version in $bin."
+$removedOld = Remove-Old
 if ($NoPath) {
     Write-Host "Run it as $isimud, or add that folder to PATH."
 } else {

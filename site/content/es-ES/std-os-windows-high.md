@@ -1,4 +1,4 @@
-<!-- english: 83dab34ba74c -->
+<!-- english: e88579820af7 -->
 
 # std.os.windows en el nivel alto
 

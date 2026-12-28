@@ -64,16 +64,16 @@ On Windows, download and open
 updating and removing. Then, in a new terminal and in a copy of this repository:
 
 ```bash
-isimud run examples/high/primes.imud     # compile and run
-isimud build examples/hello.imud    # write build/hello
-isimud check examples/hello.imud    # only report errors
-isimud build --release examples/hello.imud    # optimized; --small for a small executable
+isimud run examples/high/primes.izu     # compile and run
+isimud build examples/hello.izu    # write build/hello
+isimud check examples/hello.izu    # only report errors
+isimud build --release examples/hello.izu    # optimized; --small for a small executable
 isimud test                         # run the tests of a project
 isimud fmt                          # format its files
 isimud add ../shapes                # use a package
 isimud add python.numpy             # use a package of Python, or of npm with javascript.lodash
-isimud convert main.imud --to low    # write a file at another level
-isimud debug examples/hello.imud    # stop at a line, with gdb
+isimud convert main.izu --to low    # write a file at another level
+isimud debug examples/hello.izu    # stop at a line, with gdb
 ```
 
 ## Errors that show the problem

@@ -28,8 +28,8 @@ SHELL=/bin/zsh ./install.sh
 SHELL=/bin/zsh ./install.sh >/dev/null
 [ "$(marks "$HOME/.zshrc")" = 1 ] || fail "installing twice must add one line"
 [ -L "$HOME/.zshrc" ] || fail "a linked startup file must stay a link"
-cp examples/hello.imud "$HOME/hello.imud"
-found=$(cd "$HOME" && PATH="/usr/local/bin:/usr/bin:/bin" sh -c '. ./.zshrc; echo "$KEPT"; command -v isimud; isimud run hello.imud')
+cp examples/hello.izu "$HOME/hello.izu"
+found=$(cd "$HOME" && PATH="/usr/local/bin:/usr/bin:/bin" sh -c '. ./.zshrc; echo "$KEPT"; command -v isimud; isimud run hello.izu')
 [ "$found" = "1
 $HOME/.isimud/bin/isimud
 Hello, Isimud!" ] || fail "a new shell must find isimud, but gave: $found"
@@ -46,9 +46,9 @@ isimud="$HOME/.isimud/bin/isimud"
 export ISIMUD_UPDATE_REPOSITORY="file://$source"
 [[ "$("$isimud" update --check)" = *"newer isimud: ${commit:0:7}"* ]] || fail "it must find the new version"
 "$isimud" update || fail "it must update"
-[ -z "$(find "$HOME/.imud" -maxdepth 1 -name "build-*")" ] || fail "updating must leave no build behind"
+[ -z "$(find "$HOME/.isimud" -maxdepth 1 -name "build-*")" ] || fail "updating must leave no build behind"
 [[ "$("$isimud" update)" = *"up to date"* ]] || fail "it must know that it is up to date"
-[ "$("$isimud" run examples/hello.imud)" = "Hello, Isimud!" ] || fail "the new isimud must work"
+[ "$("$isimud" run examples/hello.izu)" = "Hello, Isimud!" ] || fail "the new isimud must work"
 if ISIMUD_UPDATE_REPOSITORY="file://$HOME/none" "$isimud" update 2>/dev/null; then fail "it must need the repository"; fi
 
 SHELL=/bin/zsh ./install.sh --uninstall

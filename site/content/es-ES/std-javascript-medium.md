@@ -1,4 +1,4 @@
-<!-- english: d8558fc4ed90 -->
+<!-- english: e95937a5d660 -->
 
 # std.javascript en el nivel medio
 
@@ -23,7 +23,7 @@ El primer uso inicia el Node de tu ordenador, que tiene que ser el 20 o más nue
 | `import javascript.fs.promises` | `promises.readFile(name)`, del módulo `fs/promises` |
 | `import javascript.lodash as _` | `_.chunk(items, 2)` |
 | `import javascript.date_fns` | El paquete `date-fns`, ya que un nombre aquí no puede tener `-` |
-| `import javascript.url.{URL}` | `URL("https://isimud.dev")` |
+| `import javascript.url.{URL}` | `URL("https://example.com")` |
 | `import javascript.Math` | `Math.sqrt(2)`, como todo lo que JavaScript tiene sin import |
 | `import javascript.prices` | Lo que exporta el archivo `prices.js` o `prices.ts` |
 
@@ -35,7 +35,7 @@ Si algo no está entre lo que exporta un módulo, se busca en lo que exporta por
 
 Los archivos que terminan en `.ts` también son módulos, con Node 22.18 o más nuevo. Node los ejecuta sin comprobar sus tipos, que es trabajo de `tsc`.
 
-```isimud file=main.imud
+```isimud file=main.izu
 ```
 
 ```ts file=shop.ts

@@ -1,4 +1,4 @@
-<!-- english: ba3ccbb97a54 -->
+<!-- english: 7be324065df1 -->
 
 # std.net en el nivel bajo
 

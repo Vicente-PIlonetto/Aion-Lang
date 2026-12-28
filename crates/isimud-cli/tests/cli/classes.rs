@@ -163,8 +163,8 @@ public class Shape {
 }
 public fn float twice(s: Shape) { s.name = 6; return s.area() * 2.0 }
 ";
-    let files = [("t.imud", medium), ("shapes.imud", shapes)];
-    let out = with_files("classes_medium", &files, &["run", "t.imud"]);
+    let files = [("t.izu", medium), ("shapes.izu", shapes)];
+    let out = with_files("classes_medium", &files, &["run", "t.izu"]);
     assert_eq!(stderr(&out), "");
     assert_eq!(stdout(&out), "9.0\nbig\n32.0\n6\n");
     let low = "levelDefine: low
@@ -260,7 +260,7 @@ b = B(x: 1, y: 2)
     for (index, (text, message)) in cases.iter().enumerate() {
         let text = format!("{start}{text}\npass\n");
         let test = format!("classes_{index}");
-        let shown = errors_with_files(&test, &[("t.imud", &text)], "t.imud");
+        let shown = errors_with_files(&test, &[("t.izu", &text)], "t.izu");
         assert!(shown.contains(message), "{text}\n{shown}");
         assert_eq!(shown.matches("error:").count(), 1, "{text}\n{shown}");
     }
@@ -629,9 +629,9 @@ class Bad:
 Bad(n: 1)
 println('no')
 "#;
-    let out = with_files("drop_fails", &[("t.imud", failing)], &["run", "t.imud"]);
+    let out = with_files("drop_fails", &[("t.izu", failing)], &["run", "t.izu"]);
     assert_eq!(stdout(&out), "");
-    assert_eq!(stderr(&out), "unhandled error: from drop at t.imud:5:9\n");
+    assert_eq!(stderr(&out), "unhandled error: from drop at t.izu:5:9\n");
 }
 
 #[test]
@@ -693,7 +693,7 @@ fn mistakes_with_drop_are_explained() {
     });
     for (index, (text, message)) in high.iter().chain(&medium).enumerate() {
         let test = format!("drop_{index}");
-        let shown = errors_with_files(&test, &[("t.imud", text)], "t.imud");
+        let shown = errors_with_files(&test, &[("t.izu", text)], "t.izu");
         assert!(shown.contains(message), "{text}\n{shown}");
         assert_eq!(shown.matches("error:").count(), 1, "{text}\n{shown}");
     }
@@ -884,20 +884,20 @@ N(v: 2, next: null) null N(v: 1, next: null) N(v: 1, next: null) null
         ),
         (
             "fn f(n: N): return n.v\nx: N? = null\nprintln(f(x))",
-            "panic: the object is `null` at t.imud:8:11",
+            "panic: the object is `null` at t.izu:8:11",
         ),
         (
             "x: N? = null\nx.v = 3",
-            "panic: the object is `null` at t.imud:7:1",
+            "panic: the object is `null` at t.izu:7:1",
         ),
         (
             "x: N? = null\nprintln(x.next.v)",
-            "panic: the object is `null` at t.imud:7:",
+            "panic: the object is `null` at t.izu:7:",
         ),
         ("x: N? = null\ny: any = x", "panic: the object is `null`"),
         (
             "x: N = N(v: 1)\ny: N? = null\nx = y",
-            "panic: the object is `null` at t.imud:8:5",
+            "panic: the object is `null` at t.izu:8:5",
         ),
     ]
     .into_iter()
@@ -906,8 +906,8 @@ N(v: 2, next: null) null N(v: 1, next: null) N(v: 1, next: null) null
         let text = format!("{class}# Its use\n{text}\n");
         let out = with_files(
             &format!("null_{index}"),
-            &[("t.imud", &text)],
-            &["run", "t.imud"],
+            &[("t.izu", &text)],
+            &["run", "t.izu"],
         );
         assert!(stderr(&out).contains(message), "{text}\n{}", stderr(&out));
     }
@@ -1131,7 +1131,7 @@ fn main() {
         ),
         "7\n"
     );
-    let out = isimud(&repo_root(), &["run", "examples/high/bank_accounts.imud"]);
+    let out = isimud(&repo_root(), &["run", "examples/high/bank_accounts.izu"]);
     assert!(
         stdout(&out).ends_with("Ana has only 149.0\n"),
         "{}",
@@ -1287,7 +1287,7 @@ fn mistakes_with_the_members_of_classes_are_explained() {
     .enumerate()
     {
         let text = format!("levelDefine: high\n{text}");
-        let out = with_files(&format!("members_{index}"), &[("t.imud", &text)], &["run", "t.imud"]);
+        let out = with_files(&format!("members_{index}"), &[("t.izu", &text)], &["run", "t.izu"]);
         assert!(stderr(&out).contains(message), "{text}\n{}", stderr(&out));
     }
     let library = "levelDefine: high
@@ -1304,8 +1304,8 @@ public class D:
 import lib
 println(lib.C().y, lib.C.K, lib.D.make())
 ";
-    let files = [("t.imud", main), ("lib.imud", library)];
-    let out = with_files("members_public", &files, &["run", "t.imud"]);
+    let files = [("t.izu", main), ("lib.izu", library)];
+    let out = with_files("members_public", &files, &["run", "t.izu"]);
     assert_eq!(stdout(&out), "2 9 D(x: 1)\n", "{}", stderr(&out));
     for (index, (text, message)) in [
         ("println(lib.C(x: 3))", "field `x` of `lib.C` is not public"),
@@ -1319,8 +1319,8 @@ println(lib.C().y, lib.C.K, lib.D.make())
     .enumerate()
     {
         let text = format!("levelDefine: high\nimport lib\n{text}\n");
-        let files = [("t.imud", text.as_str()), ("lib.imud", library)];
-        let out = with_files(&format!("members_lib_{index}"), &files, &["run", "t.imud"]);
+        let files = [("t.izu", text.as_str()), ("lib.izu", library)];
+        let out = with_files(&format!("members_lib_{index}"), &files, &["run", "t.izu"]);
         assert!(stderr(&out).contains(message), "{text}\n{}", stderr(&out));
     }
 }
@@ -1664,7 +1664,7 @@ log = Log()
 for i in range(6000): make(log)
 println("end")
 "#;
-    let out = with_files("kept_from_a_cycle", &[("t.imud", kept)], &["run", "t.imud"]);
+    let out = with_files("kept_from_a_cycle", &[("t.izu", kept)], &["run", "t.izu"]);
     assert_eq!(
         stderr(&out),
         "panic: an object was kept by its own `drop`\n"

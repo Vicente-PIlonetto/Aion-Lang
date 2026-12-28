@@ -5,6 +5,7 @@ mod debug;
 mod files;
 mod format;
 mod project;
+mod renamed;
 mod steps;
 mod testing;
 mod update;
@@ -33,10 +34,10 @@ Usage:
   isimud check <file> [options]     Report errors without compiling
   isimud test [paths] [options]     Run the tests of these files and folders
   isimud bind <header> [--from <name>] [-o <path>] [-- <options of clang>]
-                                  Write the declarations of a C header in Isimud
+                                    Write the declarations of a C header in Isimud
   isimud fmt [paths] [--check]      Write files with the usual spaces and indentation
   isimud convert <file> --to <level>
-                                  Write a file at another level: high, medium or low
+                                    Write a file at another level: high, medium or low
   isimud init [folder]              Make a project here, or in this folder
   isimud new <folder>               Make a project in a new folder
   isimud add <folder or address>    Use a package, from a folder or a Git repository
@@ -49,7 +50,7 @@ Usage:
   isimud fetch [--update]           Download the packages, or look for newer ones
   isimud clean                      Delete what was built
   isimud complete <file> --at <line>:<column> [--stdin]
-                                  List what fits there, for editors
+                                    List what fits there, for editors
   isimud lsp                        Start the language server, which editors talk to
   isimud update [--check]           Get the newest version, or only look for one
   isimud about                      Show the version, system and links
@@ -261,7 +262,12 @@ fn run_cli() -> ExitCode {
         Err(arg) => return usage_error(&format!("argument {arg:?} is not valid Unicode")),
     };
     match parse_args(&args) {
-        Ok(command) => execute(command),
+        Ok(command) => {
+            if renamed::is_old() && !matches!(command, Command::Version) {
+                renamed::say();
+            }
+            execute(command)
+        }
         Err(message) => usage_error(&message),
     }
 }
@@ -957,10 +963,10 @@ fn execute(command: Command) -> ExitCode {
         Command::Clean => about_project(project::clean()),
         Command::BrokenProject(message) => Err(isimud_driver::Error::Environment(message)),
         Command::Help => Ok(write_stdout(HELP)),
-        Command::Version => Ok(write_stdout(concat!(
-            "isimud ",
-            env!("CARGO_PKG_VERSION"),
-            "\n"
+        Command::Version => Ok(write_stdout(&format!(
+            "{} {}\n",
+            renamed::name(),
+            env!("CARGO_PKG_VERSION")
         ))),
         Command::Check {
             input,

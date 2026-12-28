@@ -6,7 +6,7 @@ use super::*;
 fn enums_can_be_used_across_modules() {
     let files = [
         (
-            "main.imud",
+            "main.izu",
             "import state
             import state.{Light, next}
             struct Lamp { light: Light, last: state.Light }
@@ -18,14 +18,14 @@ fn enums_can_be_used_across_modules() {
             }",
         ),
         (
-            "state.imud",
+            "state.izu",
             "public enum Light { Off, On(level: int) }
             public fn Light next(l: Light) {
                 match l { Off => return Light.On(1), On(_) => return Light.Off }
             }",
         ),
     ];
-    let out = with_files("enum_modules", &files, &["run", "main.imud"]);
+    let out = with_files("enum_modules", &files, &["run", "main.izu"]);
     assert_eq!(stderr(&out), "");
     assert_eq!(stdout(&out), "1\noff\n");
 }

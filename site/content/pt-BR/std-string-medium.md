@@ -1,4 +1,4 @@
-<!-- english: 7d6afb4c2928 -->
+<!-- english: e010731dffba -->
 
 # std.string no nível médio
 

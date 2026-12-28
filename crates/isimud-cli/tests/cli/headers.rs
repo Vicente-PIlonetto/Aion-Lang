@@ -126,7 +126,7 @@ fn a_program_can_use_the_declarations() {
     let dir = header("headers_run");
     let out = isimud(
         &dir,
-        &["bind", "stock.h", "--from", "stock.c", "-o", "stock.imud"],
+        &["bind", "stock.h", "--from", "stock.c", "-o", "stock.izu"],
     );
     assert!(out.status.success(), "{}", stderr(&out));
     let program = r#"levelDefine: low
@@ -149,12 +149,12 @@ fn main() {
     }
 }
 "#;
-    fs::write(dir.join("main.imud"), program).unwrap();
-    let out = isimud(&dir, &["run", "main.imud"]);
+    fs::write(dir.join("main.izu"), program).unwrap();
+    let out = isimud(&dir, &["run", "main.izu"]);
     assert!(out.status.success(), "{}", stderr(&out));
     assert_eq!(stdout(&out), "0\n1\n6.0\n10\n5\n507\n");
     // It already is as `isimud fmt` writes it.
-    let out = isimud(&dir, &["fmt", "stock.imud", "--check"]);
+    let out = isimud(&dir, &["fmt", "stock.izu", "--check"]);
     assert!(out.status.success(), "{}{}", stdout(&out), stderr(&out));
 }
 
@@ -196,21 +196,21 @@ fn headers_of_the_system_and_options_of_clang() {
 #[test]
 fn files_of_others_are_not_written_over() {
     let dir = header("headers_over");
-    fs::write(dir.join("mine.imud"), "println(1)\n").unwrap();
-    let out = isimud(&dir, &["bind", "stock.h", "-o", "mine.imud"]);
+    fs::write(dir.join("mine.izu"), "println(1)\n").unwrap();
+    let out = isimud(&dir, &["bind", "stock.h", "-o", "mine.izu"]);
     assert_eq!(out.status.code(), Some(1));
     assert!(
-        stderr(&out).contains("`mine.imud` was not made by `isimud bind`"),
+        stderr(&out).contains("`mine.izu` was not made by `isimud bind`"),
         "{}",
         stderr(&out)
     );
     assert_eq!(
-        fs::read_to_string(dir.join("mine.imud")).unwrap(),
+        fs::read_to_string(dir.join("mine.izu")).unwrap(),
         "println(1)\n"
     );
     // Its own it does.
     for _ in 0..2 {
-        let out = isimud(&dir, &["bind", "stock.h", "-o", "own.imud"]);
+        let out = isimud(&dir, &["bind", "stock.h", "-o", "own.izu"]);
         assert!(out.status.success(), "{}", stderr(&out));
     }
 

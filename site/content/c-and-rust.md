@@ -25,7 +25,7 @@ fn main() {
 
 ```output
 5
-4
+6
 ```
 
 - The calls need [`unsafe`](pointers.md#unsafe). The compiler believes the declaration, and a wrong one breaks the program.
@@ -36,7 +36,7 @@ fn main() {
 
 `from` names what has the functions. A C file is compiled together with the program:
 
-```isimud file=main.imud
+```isimud file=main.izu
 levelDefine: low
 
 extern "C" from "shapes.c" {
@@ -102,14 +102,14 @@ Whoever takes memory gives it back. Memory that C took with `malloc` goes back w
 `isimud bind` reads a C header and writes its functions, structs, enums and constants in Isimud:
 
 ```bash
-isimud bind shapes.h --from shapes.c -o shapes.imud
+isimud bind shapes.h --from shapes.c -o shapes.izu
 ```
 
 `--from` is what goes after [`from`](#your-own-c-files). Without `-o`, the text is only shown.
 
-The program `main.imud` imports the `shapes.imud` that it makes of this `shapes.h`:
+The program `main.izu` imports the `shapes.izu` that it makes of this `shapes.h`:
 
-```isimud file=main.imud
+```isimud file=main.izu
 levelDefine: low
 import shapes
 
@@ -119,7 +119,7 @@ fn main() {
 }
 ```
 
-```isimud file=shapes.imud
+```isimud file=shapes.izu
 levelDefine: low
 
 // Made by `isimud bind shapes.h` for linux, x86_64. Running it again writes over changes made here.
@@ -201,7 +201,7 @@ These functions cannot have `throws`, as an error cannot go through C. Handle it
 
 With `public`, C also finds the function by its name:
 
-```isimud file=shapes.imud
+```isimud file=shapes.izu
 levelDefine: low
 
 public extern "C" fn f64 area(width: f64, height: f64) {
@@ -217,7 +217,7 @@ fn main() {
 6.0
 ```
 
-`isimud build shapes.imud --shared` makes a shared library of these functions: `libshapes.so` on Linux, `libshapes.dylib` on macOS and `shapes.dll` on Windows. The file needs no `main` for that. Declare them in C with the types of the table, as in `double area(double, double);`.
+`isimud build shapes.izu --shared` makes a shared library of these functions: `libshapes.so` on Linux, `libshapes.dylib` on macOS and `shapes.dll` on Windows. The file needs no `main` for that. Declare them in C with the types of the table, as in `double area(double, double);`.
 
 ## Call Rust
 
@@ -251,13 +251,13 @@ On Windows, Rust names the file `shapes.lib`, and Isimud finds it by the same na
 
 Put the declarations in a low-level file, with a function that does the unsafe part. Any file can import it:
 
-```isimud file=main.imud
+```isimud file=main.izu
 import native
 
 print(native.distance(-7))
 ```
 
-```isimud file=native.imud
+```isimud file=native.izu
 levelDefine: low
 
 extern "C" {

@@ -130,7 +130,7 @@ fn appending_in_a_loop_takes_linear_time() {
 fn print_leaves_the_line_open_and_println_ends_it() {
     let text = "levelDefine: high\nprint(\"a\")\nprint(1)\nprint(u8(2))\nprint(1.5)\nprint(true)\n\
                 print([1, 2])\nprintln()\nprintln(\"b\")\nprintln([1])\nprint(\"c\\n\")\nprint(\"end\")\n";
-    let out = with_files("println", &[("a.imud", text)], &["run", "a.imud"]);
+    let out = with_files("println", &[("a.izu", text)], &["run", "a.izu"]);
     assert_eq!(stderr(&out), "");
     assert_eq!(stdout(&out), "a121.5true[1, 2]\nb\n[1]\nc\nend");
 }
@@ -140,11 +140,11 @@ fn printing_builds_no_string_and_waits_for_every_part() {
     let text = "levelDefine: low\nfn main() {\n    println(\"a{1} {2 as u8} {true} {1.5}!\")\n    \
                 try { println(\"never {1} {f()}\") } catch error { println(\"b {error}\") }\n}\n\
                 fn i32 f() throws { throw \"failed\" }\n";
-    let out = with_files("printparts", &[("a.imud", text)], &["run", "a.imud"]);
+    let out = with_files("printparts", &[("a.izu", text)], &["run", "a.izu"]);
     assert_eq!(stderr(&out), "");
     assert_eq!(stdout(&out), "a1 2 true 1.5!\nb failed\n");
     let dir = workdir_of("printparts");
-    let ir = stdout(&isimud(&dir, &["build", "a.imud", "--emit-llvm"]));
+    let ir = stdout(&isimud(&dir, &["build", "a.izu", "--emit-llvm"]));
     let calls: Vec<_> = ir.lines().filter(|line| line.contains("call")).collect();
     assert!(
         !calls
@@ -161,8 +161,8 @@ fn a_file_without_the_string_library_is_told_so() {
     let text =
         "levelDefine: low\nfn main() {\n    let a: string = \"a\";\n    println(a + \"b\");\n}\n";
     assert_eq!(
-        errors_with_files("nostrings", &[("a.imud", text)], "a.imud"),
-        "error: strings need `import std.string` at this level\n --> a.imud:3:12\n  |\n\
+        errors_with_files("nostrings", &[("a.izu", text)], "a.izu"),
+        "error: strings need `import std.string` at this level\n --> a.izu:3:12\n  |\n\
          3 |     let a: string = \"a\";\n  |            ^^^^^^\n  \
          = help: without it, text can only be printed, thrown or passed on\n"
     );
@@ -172,7 +172,7 @@ fn a_file_without_the_string_library_is_told_so() {
 fn every_alphabet_has_its_letters_in_both_cases() {
     let text = "levelDefine: high\nimport std.string\n\
                 println(string.upper(\"șț ϐѡ ếạ ქ µ ԱՖ ա 𐐨 ı\"))\nprintln(string.lower(\"ȘȚ ѠΘ ẾẠ ԱՖ 𐐀 İ\"))\n";
-    let out = with_files("letters", &[("a.imud", text)], &["run", "a.imud"]);
+    let out = with_files("letters", &[("a.izu", text)], &["run", "a.izu"]);
     assert_eq!(stdout(&out), "ȘȚ ΒѠ ẾẠ Ქ Μ ԱՖ Ա 𐐀 ı\nșț ѡθ ếạ աֆ 𐐨 İ\n");
 }
 

@@ -88,8 +88,8 @@ fn main() {
         output_of_program("const_low", text),
         "32\n16\n15\n3421780262\n"
     );
-    let args = ["build", "t.imud", "--emit-llvm"];
-    let ir = stdout(&with_files("const_low_ir", &[("t.imud", text)], &args));
+    let args = ["build", "t.izu", "--emit-llvm"];
+    let ir = stdout(&with_files("const_low_ir", &[("t.izu", text)], &args));
     assert!(!ir.contains("make_table"), "{ir}");
     assert!(!ir.contains("doubled"), "{ir}");
 }
@@ -179,12 +179,12 @@ fn main() {
 fn constants_are_used_from_other_files() {
     let library = "levelDefine: medium\npublic const LIMIT = area(3, 4)\nconst HIDDEN = 5\npublic const fn int area(a: int, b: int) { return a * b + HIDDEN - 5 }\n";
     let main = "levelDefine: high\nimport lib\nimport lib.{LIMIT, area}\nconst MORE = lib.LIMIT + LIMIT + area(1, 1)\nclass Box:\n    const MAX = lib.area(2, 5) + MORE\nprintln(MORE, LIMIT, Box.MAX)\n";
-    let files = [("t.imud", main), ("lib.imud", library)];
-    let out = with_files("const_files", &files, &["run", "t.imud"]);
+    let files = [("t.izu", main), ("lib.izu", library)];
+    let out = with_files("const_files", &files, &["run", "t.izu"]);
     assert_eq!(stdout(&out), "25 12 35\n", "{}", stderr(&out));
     let main = "levelDefine: high\nimport lib\nprintln(lib.HIDDEN)\n";
-    let files = [("t.imud", main), ("lib.imud", library)];
-    let found = errors_with_files("const_hidden", &files, "t.imud");
+    let files = [("t.izu", main), ("lib.izu", library)];
+    let found = errors_with_files("const_hidden", &files, "t.izu");
     assert!(
         found.contains("`HIDDEN` of module `lib` is not public"),
         "{found}"
@@ -271,8 +271,8 @@ fn what_cannot_run_while_compiling_is_explained() {
         let text = format!("levelDefine: high\n{text}");
         let found = errors_with_files(
             &format!("const_wrong_{index}"),
-            &[("t.imud", &text)],
-            "t.imud",
+            &[("t.izu", &text)],
+            "t.izu",
         );
         assert!(found.contains(message), "{text}\n{found}");
         assert!(!found.contains("panicked"), "{text}\n{found}");
@@ -288,7 +288,7 @@ fn what_cannot_run_while_compiling_is_explained() {
     .enumerate()
     {
         let text = format!("levelDefine: low\n{text}\n");
-        let found = errors_with_files(&format!("const_low_{index}"), &[("t.imud", &text)], "t.imud");
+        let found = errors_with_files(&format!("const_low_{index}"), &[("t.izu", &text)], "t.izu");
         assert!(found.contains(message), "{text}\n{found}");
     }
 }

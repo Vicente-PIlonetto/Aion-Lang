@@ -13,8 +13,8 @@ const HARMLESS: &str = "let p: *i32 = memory.alloc::<i32>(4)\nlet early: bool = 
 /// What `isimud check` says about these functions, which begin in line 6.
 fn check(test: &str, code: &str, options: &[&str]) -> Output {
     let dir = workdir(test);
-    fs::write(dir.join("t.imud"), format!("{START}{code}")).unwrap();
-    let mut args = vec!["check", "t.imud"];
+    fs::write(dir.join("t.izu"), format!("{START}{code}")).unwrap();
+    let mut args = vec!["check", "t.izu"];
     args.extend(options);
     isimud(&dir, &args)
 }
@@ -25,7 +25,7 @@ fn problems(out: &Output) -> Vec<String> {
     let lines: Vec<_> = text.lines().collect();
     let titles = lines
         .windows(2)
-        .filter(|pair| pair[1].contains("--> t.imud:"));
+        .filter(|pair| pair[1].contains("--> t.izu:"));
     titles
         .map(|pair| {
             let line = pair[1].split(':').nth(1).unwrap();
@@ -61,7 +61,7 @@ fn using_memory_that_every_path_freed_is_an_error() {
     );
     assert_eq!(
         stderr(&out),
-        "error: `p` is used after its memory was freed\n  --> t.imud:10:9\n   |\n10 | println(p[0])\n   |         ^^^^\n   \
+        "error: `p` is used after its memory was freed\n  --> t.izu:10:9\n   |\n10 | println(p[0])\n   |         ^^^^\n   \
          = help: it was freed in line 9\n"
     );
     assert_refused(
@@ -179,20 +179,20 @@ fn usual_programs_have_no_warnings() {
 fn warnings_are_shown_and_the_program_runs() {
     let dir = workdir("freed_run");
     fs::write(
-        dir.join("t.imud"),
+        dir.join("t.izu"),
         format!("{START}fn main() {{\n{HARMLESS}}}\n"),
     )
     .unwrap();
-    let shown = "warning: `p` may be used after its memory was freed\n  --> t.imud:11:";
-    for args in [&["run", "t.imud"][..], &["build", "t.imud"]] {
+    let shown = "warning: `p` may be used after its memory was freed\n  --> t.izu:11:";
+    for args in [&["run", "t.izu"][..], &["build", "t.izu"]] {
         let out = isimud(&dir, args);
         assert!(out.status.success(), "{}", stderr(&out));
         assert!(stderr(&out).starts_with(shown), "{}", stderr(&out));
     }
     for args in [
-        &["check", "--strict", "t.imud"][..],
-        &["run", "--strict", "t.imud"],
-        &["build", "--strict", "t.imud", "-o", "strict"],
+        &["check", "--strict", "t.izu"][..],
+        &["run", "--strict", "t.izu"],
+        &["build", "--strict", "t.izu", "-o", "strict"],
     ] {
         let out = isimud(&dir, args);
         assert_eq!(out.status.code(), Some(1));
@@ -201,7 +201,7 @@ fn warnings_are_shown_and_the_program_runs() {
     }
     assert!(!dir.join("strict").exists());
 
-    let out = isimud(&dir, &["check", "--json", "t.imud"]);
+    let out = isimud(&dir, &["check", "--json", "t.izu"]);
     assert!(out.status.success());
     assert!(
         stdout(&out).contains("\"severity\":\"warning\""),
@@ -212,7 +212,7 @@ fn warnings_are_shown_and_the_program_runs() {
     let spoken = Command::new(env!("CARGO_BIN_EXE_isimud"))
         .env("ISIMUD_LANGUAGE", "pt")
         .current_dir(&dir)
-        .args(["check", "t.imud"])
+        .args(["check", "t.izu"])
         .output()
         .unwrap();
     assert!(
@@ -225,15 +225,15 @@ fn warnings_are_shown_and_the_program_runs() {
 fn tests_have_warnings_too() {
     let dir = workdir("freed_tests");
     fs::write(
-        dir.join("t.imud"),
+        dir.join("t.izu"),
         format!("{START}fn void test_it() {{\n{HARMLESS}}}\n"),
     )
     .unwrap();
-    let out = isimud(&dir, &["test", "t.imud"]);
+    let out = isimud(&dir, &["test", "t.izu"]);
     assert!(out.status.success(), "{}", stdout(&out));
     assert!(stderr(&out).contains("warning: `p` may be used after its memory was freed"));
     assert_eq!(
-        isimud(&dir, &["test", "--strict", "t.imud"]).status.code(),
+        isimud(&dir, &["test", "--strict", "t.izu"]).status.code(),
         Some(1)
     );
 }

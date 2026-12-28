@@ -42,6 +42,14 @@ impl Project {
                 let root = root.to_path_buf();
                 return Ok(Some(Self { root, manifest }));
             }
+            // Until version 0.9.
+            if root.join("aion.toml").is_file() {
+                let folder = folder.display();
+                return Err(format!(
+                    "the project in {folder} is from before version 0.10; rename `aion.toml` to \
+                     `{FILE}`, and its files from `.aion` to `.izu`"
+                ));
+            }
         }
         Ok(None)
     }

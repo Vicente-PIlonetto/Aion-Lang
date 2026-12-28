@@ -14,7 +14,7 @@
 - *Isimud: Change the Level of This File*, which writes it at the high, medium or low level.
 - *Format Document*, which writes the file with the usual spaces and indentation.
 - A button that runs the open file.
-- An icon for `.imud` files, in icon themes that have none for them.
+- An icon for `.izu` files, in icon themes that have none for them.
 
 All but the colors, the button and the change of level comes from `isimud lsp`, the language server of the compiler.
 

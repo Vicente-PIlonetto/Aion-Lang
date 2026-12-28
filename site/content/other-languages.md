@@ -27,7 +27,7 @@ isimud add python.numpy
 
 Then import them. This program uses a module that comes with Python and a file of its own, in the folder where it runs:
 
-```isimud file=main.imud
+```isimud file=main.izu
 import python.statistics
 import python.text_tools as tools
 
@@ -57,7 +57,7 @@ isimud add javascript.lodash
 
 This program uses what comes with JavaScript and a file in TypeScript. An argument with a name becomes the object with options that functions there take:
 
-```isimud file=main.imud
+```isimud file=main.izu
 import javascript.Intl
 import javascript.prices
 
@@ -86,7 +86,7 @@ For something that takes time, such as a request, `await` waits for its result: 
 `isimud bind` reads the header of a library in C and writes its functions in Isimud. For one that is installed in the system:
 
 ```bash
-isimud bind /usr/include/sqlite3.h --from sqlite3 -o sqlite3.imud
+isimud bind /usr/include/sqlite3.h --from sqlite3 -o sqlite3.izu
 ```
 
 Your own files in C and Rust go in [`isimud.toml`](packages.md#c-of-a-project), and are built with the program. [C and Rust](c-and-rust.md) shows both.

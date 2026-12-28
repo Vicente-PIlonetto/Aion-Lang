@@ -65,19 +65,19 @@ fn countdown(n: int):
 fn files_of_different_levels_work_together() {
     let files = [
         (
-            "main.imud",
+            "main.izu",
             "import middle\nimport low.{Pair, sum}\nprintln(middle.twice(sum(Pair(a: 1, b: 2))))\n",
         ),
         (
-            "middle.imud",
+            "middle.izu",
             "levelDefine: medium\nimport top\npublic fn int twice(n: int) { let r = top.add(n, n); return r }\n",
         ),
         (
-            "top.imud",
+            "top.izu",
             "levelDefine: high\npublic fn add(a: int, b: int): return a + b\n",
         ),
         (
-            "low.imud",
+            "low.izu",
             "levelDefine: low\npublic struct Pair { public a: i64, public b: i64 }
             public fn i64 sum(p: Pair) { let s: i64 = p.a + p.b; return s }\n",
         ),
@@ -87,7 +87,7 @@ fn files_of_different_levels_work_together() {
     for (name, text) in files {
         fs::write(dir.join(name), text).unwrap();
     }
-    let out = isimud(&dir, &["run", "main.imud"]);
+    let out = isimud(&dir, &["run", "main.izu"]);
     assert_eq!(stderr(&out), "");
     assert_eq!(stdout(&out), "6\n");
 }
@@ -123,15 +123,15 @@ println(word)
 fn errors_in_high_level_programs_point_at_the_code() {
     let dir = workdir("high_errors");
     fs::write(
-        dir.join("a.imud"),
+        dir.join("a.izu"),
         "x = 1\nif x > 0:\n    y = 2\nprintln(y)\n",
     )
     .unwrap();
-    let out = isimud(&dir, &["check", "a.imud"]);
+    let out = isimud(&dir, &["check", "a.izu"]);
     assert_eq!(
         stderr(&out),
         "error: `y` may have no value here
- --> a.imud:4:9
+ --> a.izu:4:9
   |
 4 | println(y)
   |         ^
@@ -169,7 +169,7 @@ fn hints_for_low_files_work_in_low_files() {
         ),
     ] {
         let text = format!("levelDefine: low\n{text}\n");
-        let found = errors_with_files("lowhints", &[("a.imud", &text)], "a.imud");
+        let found = errors_with_files("lowhints", &[("a.izu", &text)], "a.izu");
         assert!(found.contains(&format!("= help: {help}\n")), "{found}");
     }
 }
@@ -238,7 +238,7 @@ fn str(n: int) -> int: return n + 1
         "range_by_zero",
         "levelDefine: high\nstep = 0\nfor i in range(0, 3, step): println(i)\n",
         "",
-        "division by zero at t.imud:3:10",
+        "division by zero at t.izu:3:10",
     );
 }
 
@@ -272,7 +272,7 @@ fn mistakes_in_what_looks_like_python_are_explained() {
     for (index, (text, message)) in cases.iter().enumerate() {
         let text = format!("levelDefine: high\n{text}\n");
         let test = format!("python_{index}");
-        let shown = errors_with_files(&test, &[("t.imud", &text)], "t.imud");
+        let shown = errors_with_files(&test, &[("t.izu", &text)], "t.izu");
         assert!(shown.contains(message), "{text}\n{shown}");
     }
 }
@@ -313,8 +313,8 @@ raise Deep(what: 'end', n: 2)
 "#;
     let out = with_files(
         "levels_mixed",
-        &[("t.imud", text), ("lo.imud", lo)],
-        &["run", "t.imud"],
+        &[("t.izu", text), ("lo.izu", lo)],
+        &["run", "t.izu"],
     );
     let expected = r#"ana 3
 bia 5
@@ -331,13 +331,13 @@ other
 text
 "#;
     assert_eq!(stdout(&out), expected, "{}", stderr(&out));
-    let error = "unhandled error: Deep(what: \"end\", n: 2) at t.imud:30:1\n";
+    let error = "unhandled error: Deep(what: \"end\", n: 2) at t.izu:30:1\n";
     assert_eq!(stderr(&out), error);
     let text = "levelDefine: high\nimport lo\nx = 3000000000\nprintln(lo.half(x))\n";
     let out = with_files(
         "levels_fit",
-        &[("t.imud", text), ("lo.imud", lo)],
-        &["run", "t.imud"],
+        &[("t.izu", text), ("lo.izu", lo)],
+        &["run", "t.izu"],
     );
     assert!(stderr(&out).contains("panic"), "{}", stderr(&out));
 }

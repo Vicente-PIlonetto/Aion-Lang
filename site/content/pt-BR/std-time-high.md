@@ -1,4 +1,4 @@
-<!-- english: 7c5ca90c5e3c -->
+<!-- english: ab0ad187ea36 -->
 
 # std.time no nível alto
 

@@ -287,7 +287,7 @@ def without_warnings(output):
 
 
 def run_in_own_words(files, kind, typed, arguments, printed, language, where):
-    changed = [(name, name.endswith(".imud") and in_own_words(code, language)) for name, code in files]
+    changed = [(name, name.endswith(".izu") and in_own_words(code, language)) for name, code in files]
     if not any(code for _, code in changed):
         return
     changed = [(name, new or old) for (name, new), (_, old) in zip(changed, files)]
@@ -337,11 +337,11 @@ def check_examples(path, bless, language="en"):
                 code = files[0][1]
         elif kind.startswith("from="):
             code = (ROOT / kind.removeprefix("from=")).read_text(encoding="utf-8")
-            files = [("main.imud", code)]
+            files = [("main.izu", code)]
             if info[2:] == ["test"]:
                 kind = "test"
         elif kind in ("", "error", "panic", "test", "failing", "predict", "solution"):
-            files = [("main.imud", code)]
+            files = [("main.izu", code)]
         else:
             raise Failure(f"{path.name}: unknown kind of example `{kind}`")
         level = path.stem.rpartition("-")[2] if path.stem.startswith("std-") else None
@@ -948,9 +948,9 @@ fn area(width: int, height: int):
 def home_code():
     """One function as Isimud, LLVM IR and assembly."""
     with tempfile.TemporaryDirectory() as directory:
-        source, module = Path(directory) / "area.imud", Path(directory) / "area.ll"
+        source, module = Path(directory) / "area.izu", Path(directory) / "area.ll"
         source.write_text(HOME_PROGRAM, encoding="utf-8")
-        ir = subprocess.run([Isimud, "build", "area.imud", "--emit-llvm"], cwd=directory, check=True,
+        ir = subprocess.run([Isimud, "build", "area.izu", "--emit-llvm"], cwd=directory, check=True,
                             capture_output=True, text=True).stdout
         module.write_text(ir, encoding="utf-8")
         assembly = subprocess.run(["clang", "-Wno-override-module", "-S", "-o", "-", module],
@@ -984,7 +984,7 @@ def check_all_shown():
     """Every example of the repository is on the page about them, which also runs it."""
     shown = set(re.findall(r"^```isimud from=(\S+)(?: test)?$", (CONTENT / "examples.md").read_text(encoding="utf-8"), re.M))
     for folder in ("examples", "examples/high", "examples/medium", "examples/low"):
-        for path in (ROOT / folder).glob("*.imud"):
+        for path in (ROOT / folder).glob("*.izu"):
             if f"{folder}/{path.name}" not in shown:
                 raise Failure(f"{folder}/{path.name} is not in site/content/examples.md")
 

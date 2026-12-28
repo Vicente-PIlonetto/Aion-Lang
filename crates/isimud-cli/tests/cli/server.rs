@@ -289,8 +289,8 @@ fn what_is_no_message_does_not_end_the_server() {
 #[test]
 fn errors_follow_the_text() {
     let mut editor = Editor::new("lsp_errors");
-    editor.open("a.imud", "x = \"🦀\" + missing\n");
-    let found = editor.wait_for_errors("a.imud", &["unknown name `missing`"]);
+    editor.open("a.izu", "x = \"🦀\" + missing\n");
+    let found = editor.wait_for_errors("a.izu", &["unknown name `missing`"]);
     let range = found.list()[0].get("range");
     // The crab takes two units.
     assert_eq!(
@@ -299,10 +299,10 @@ fn errors_follow_the_text() {
     );
     assert_eq!(found.list()[0].get("severity"), &Json::Number(1.0));
 
-    editor.change("a.imud", "x = \"🦀\"\n");
-    editor.wait_for_errors("a.imud", &[]);
-    editor.change("a.imud", "x = [1, 2\n");
-    let found = editor.at("hover", "a.imud", (0, 0));
+    editor.change("a.izu", "x = \"🦀\"\n");
+    editor.wait_for_errors("a.izu", &[]);
+    editor.change("a.izu", "x = [1, 2\n");
+    let found = editor.at("hover", "a.izu", (0, 0));
     assert_eq!(found, Json::Null);
 }
 
@@ -326,10 +326,10 @@ fn edited(text: &str, edit: &Json) -> String {
 fn a_module_of_the_library_is_imported_when_it_is_missing() {
     let mut editor = Editor::new("lsp_add_import");
     let text = "import language.portuguese\nx = io.input()\ny = io.input()\nz = none.a()\n";
-    editor.open("a.imud", text);
+    editor.open("a.izu", text);
     let unknown = ["io", "io", "none"].map(|name| format!("módulo desconhecido `{name}`"));
-    let errors = editor.wait_for_errors("a.imud", &unknown.each_ref().map(String::as_str));
-    let uri = editor.uri("a.imud");
+    let errors = editor.wait_for_errors("a.izu", &unknown.each_ref().map(String::as_str));
+    let uri = editor.uri("a.izu");
     let found = editor.ask(
         "textDocument/codeAction",
         &format!(
@@ -352,8 +352,8 @@ fn a_module_of_the_library_is_imported_when_it_is_missing() {
 
     // Choosing a suggestion does the same.
     let text = "x = 1\nprintln(io.)\n";
-    editor.change("a.imud", text);
-    let found = editor.at("completion", "a.imud", (1, 11));
+    editor.change("a.izu", text);
+    let found = editor.at("completion", "a.izu", (1, 11));
     let is_input = |item: &&Json| item.get("label").text() == Some("input");
     let item = found.list().iter().find(is_input).expect("`io` has it");
     let edit = &item.get("additionalTextEdits").list()[0];
@@ -361,22 +361,22 @@ fn a_module_of_the_library_is_imported_when_it_is_missing() {
 
     // A namespace stays first.
     let text = "namespace a\nprintln(io.)\n";
-    editor.change("a.imud", text);
-    let found = editor.at("completion", "a.imud", (1, 11));
+    editor.change("a.izu", text);
+    let found = editor.at("completion", "a.izu", (1, 11));
     let item = found.list().iter().find(is_input).expect("`io` has it");
     let edit = &item.get("additionalTextEdits").list()[0];
     let expected = "namespace a\n\nimport std.io\nprintln(io.)\n";
     assert_eq!(edited(text, edit), expected);
 
     // Not for a variable, nor for a module that is there.
-    editor.change("a.imud", "io = 1\nprintln(io.)\n");
+    editor.change("a.izu", "io = 1\nprintln(io.)\n");
     assert!(
         !editor
-            .labels("a.imud", (1, 11))
+            .labels("a.izu", (1, 11))
             .contains(&"input".to_string())
     );
-    editor.change("a.imud", "import std.io\nprintln(io.)\n");
-    let found = editor.at("completion", "a.imud", (1, 11));
+    editor.change("a.izu", "import std.io\nprintln(io.)\n");
+    let found = editor.at("completion", "a.izu", (1, 11));
     assert!(!found.list().is_empty());
     assert_eq!(found.list()[0].get("additionalTextEdits"), &Json::Null);
 }
@@ -385,13 +385,13 @@ fn a_module_of_the_library_is_imported_when_it_is_missing() {
 fn lines_are_indented_while_typing() {
     let mut editor = Editor::new("lsp_indent");
     let text = "if true:\n    pass\n    else:\n";
-    editor.open("a.imud", text);
-    let found = editor.at("onTypeFormatting", "a.imud", (2, 9));
+    editor.open("a.izu", text);
+    let found = editor.at("onTypeFormatting", "a.izu", (2, 9));
     assert_eq!(
         edited(text, &found.list()[0]),
         "if true:\n    pass\nelse:\n"
     );
-    let found = editor.at("onTypeFormatting", "a.imud", (1, 8));
+    let found = editor.at("onTypeFormatting", "a.izu", (1, 8));
     assert_eq!(found, Json::List(Vec::new()));
 }
 
@@ -400,33 +400,33 @@ fn warnings_are_not_errors() {
     let mut editor = Editor::new("lsp_warnings");
     let text = "levelDefine: low\nimport std.memory\nfn main() {\n\
                 let p: *i32 = memory.alloc::<i32>(1)\nprintln(p == null)\n}\n";
-    editor.open("a.imud", text);
+    editor.open("a.izu", text);
     let message = "nothing frees the memory of `p`\n\
                    help: write `defer unsafe { memory.free(p) }` after it";
-    let found = editor.wait_for_errors("a.imud", &[message]);
+    let found = editor.wait_for_errors("a.izu", &[message]);
     assert_eq!(found.list()[0].get("severity"), &Json::Number(2.0));
 }
 
 #[test]
 fn errors_of_other_files_show_there() {
     let mut editor = Editor::new("lsp_imports");
-    editor.write("lib.imud", "public fn one(): return missing\n");
-    editor.open("main.imud", "import lib\nprintln(lib.one())\n");
-    editor.wait_for_errors("lib.imud", &["unknown name `missing`"]);
+    editor.write("lib.izu", "public fn one(): return missing\n");
+    editor.open("main.izu", "import lib\nprintln(lib.one())\n");
+    editor.wait_for_errors("lib.izu", &["unknown name `missing`"]);
 
     // Text that is not saved counts for the files that import it.
-    editor.open("lib.imud", "public fn uno(): return 1\n");
-    editor.wait_for_errors("main.imud", &["module `lib` has no `one`"]);
-    editor.change("lib.imud", "public fn one(): return 1\n");
-    editor.wait_for_errors("main.imud", &[]);
+    editor.open("lib.izu", "public fn uno(): return 1\n");
+    editor.wait_for_errors("main.izu", &["module `lib` has no `one`"]);
+    editor.change("lib.izu", "public fn one(): return 1\n");
+    editor.wait_for_errors("main.izu", &[]);
 
     // Once closed, the disk counts again.
-    editor.close("lib.imud");
-    editor.wait_for_errors("lib.imud", &["unknown name `missing`"]);
+    editor.close("lib.izu");
+    editor.wait_for_errors("lib.izu", &["unknown name `missing`"]);
 
     // Without open files, nothing is left to show.
-    editor.close("main.imud");
-    editor.wait_for_errors("lib.imud", &[]);
+    editor.close("main.izu");
+    editor.wait_for_errors("lib.izu", &[]);
 }
 
 #[test]
@@ -449,12 +449,12 @@ names = [\"a\"]
 println(sum(point.x, point.moved(2)))
 println(names)
 ";
-    editor.open("a.imud", text);
+    editor.open("a.izu", text);
     let code = |text: &str| format!("```isimud\n{text}\n```");
     let sum = code("fn sum(a: int, b: int) -> int") + "\n\nAdds them.\nSlowly.";
-    assert_eq!(editor.hover("a.imud", (13, 9)), sum);
+    assert_eq!(editor.hover("a.izu", (13, 9)), sum);
     // Where it is declared, and at the end of the word.
-    assert_eq!(editor.hover("a.imud", (2, 6)), sum);
+    assert_eq!(editor.hover("a.izu", (2, 6)), sum);
     for (place, wanted) in [
         ((3, 12), "a: int"),
         ((4, 12), "total: int"),
@@ -466,18 +466,18 @@ println(names)
         ((13, 28), "fn Point.moved(by: int) -> int"),
         ((14, 8), "names: list[string]"),
     ] {
-        assert_eq!(editor.hover("a.imud", place), code(wanted), "{place:?}");
+        assert_eq!(editor.hover("a.izu", place), code(wanted), "{place:?}");
     }
     // Neither a comment nor a number says anything.
-    assert_eq!(editor.hover("a.imud", (0, 4)), "");
-    assert_eq!(editor.hover("a.imud", (11, 17)), "");
+    assert_eq!(editor.hover("a.izu", (0, 4)), "");
+    assert_eq!(editor.hover("a.izu", (11, 17)), "");
 }
 
 #[test]
 fn hovering_works_below_the_high_level() {
     let mut editor = Editor::new("lsp_hover_low");
     editor.open(
-        "a.imud",
+        "a.izu",
         "levelDefine: medium
 
 const LIMIT = 10
@@ -498,7 +498,7 @@ fn main() {
 }
 ",
     );
-    editor.wait_for_errors("a.imud", &[]);
+    editor.wait_for_errors("a.izu", &[]);
     let code = |text: &str| format!("```isimud\n{text}\n```");
     for (place, wanted) in [
         ((7, 11), "shape: Shape"),
@@ -510,17 +510,17 @@ fn main() {
         ((15, 17), "const LIMIT: int = 10"),
         ((15, 32), "i: int"),
     ] {
-        assert_eq!(editor.hover("a.imud", place), code(wanted), "{place:?}");
+        assert_eq!(editor.hover("a.izu", place), code(wanted), "{place:?}");
     }
     let area = code("fn float area(shape: Shape)") + "\n\nHow big it is.";
-    assert_eq!(editor.hover("a.imud", (16, 13)), area);
+    assert_eq!(editor.hover("a.izu", (16, 13)), area);
 }
 
 #[test]
 fn hovering_explains_what_the_language_has() {
     let mut editor = Editor::new("lsp_hover_known");
     editor.open(
-        "a.imud",
+        "a.izu",
         "names = [\"a\"]
 names.append(\"b\")
 println(names.pop(), len(names), max(1, 2), \"a\".upper())
@@ -553,24 +553,24 @@ enum Shape:
         ((10, 5), code("count: int")),
         ((13, 12), code("Shape.Circle.radius: float")),
     ] {
-        assert_eq!(editor.hover("a.imud", place), wanted, "{place:?}");
+        assert_eq!(editor.hover("a.izu", place), wanted, "{place:?}");
     }
-    assert!(editor.hover("a.imud", (2, 34)).contains("The largest"));
-    assert!(editor.hover("a.imud", (2, 49)).contains("fn upper"));
-    assert_eq!(editor.definition("a.imud", (1, 7)), None);
-    let wanted = Some(("a.imud".to_string(), 7, 0));
-    assert_eq!(editor.definition("a.imud", (10, 5)), wanted);
+    assert!(editor.hover("a.izu", (2, 34)).contains("The largest"));
+    assert!(editor.hover("a.izu", (2, 49)).contains("fn upper"));
+    assert_eq!(editor.definition("a.izu", (1, 7)), None);
+    let wanted = Some(("a.izu".to_string(), 7, 0));
+    assert_eq!(editor.definition("a.izu", (10, 5)), wanted);
 }
 
 #[test]
 fn a_function_for_any_type_shows_those_it_had() {
     let mut editor = Editor::new("lsp_versions");
     editor.open(
-        "a.imud",
+        "a.izu",
         "fn twice(value):\n    return value + value\n\nprintln(twice(1))\nprintln(twice(\"a\"))\n",
     );
     assert_eq!(
-        editor.hover("a.imud", (1, 12)),
+        editor.hover("a.izu", (1, 12)),
         "```isimud\nvalue: int\nvalue: string\n```"
     );
 }
@@ -579,11 +579,11 @@ fn a_function_for_any_type_shows_those_it_had() {
 fn definitions_are_found_in_any_file() {
     let mut editor = Editor::new("lsp_definition");
     editor.write(
-        "shapes/round.imud",
+        "shapes/round.izu",
         "public const PI = 3\n\npublic class Circle:\n    r: int\n",
     );
     editor.open(
-        "main.imud",
+        "main.izu",
         "import shapes.round
 import std.math
 from_here = 1
@@ -594,8 +594,8 @@ c.r = round.PI
 println(math.abs(-1))
 ",
     );
-    let round = "shapes/round.imud".to_string();
-    let main = "main.imud".to_string();
+    let round = "shapes/round.izu".to_string();
+    let main = "main.izu".to_string();
     for (place, wanted) in [
         ((0, 10), Some((round.clone(), 0, 0))),
         ((3, 5), Some((main.clone(), 2, 0))),
@@ -612,9 +612,9 @@ println(math.abs(-1))
         ((7, 14), None),
         ((7, 18), None),
     ] {
-        assert_eq!(editor.definition("main.imud", place), wanted, "{place:?}");
+        assert_eq!(editor.definition("main.izu", place), wanted, "{place:?}");
     }
-    assert!(editor.hover("main.imud", (7, 14)).contains("fn abs"));
+    assert!(editor.hover("main.izu", (7, 14)).contains("fn abs"));
 }
 
 #[test]
@@ -622,13 +622,13 @@ fn definitions_are_found_in_packages() {
     let mut editor = Editor::new("lsp_packages");
     editor.write(
         "shapes/isimud.toml",
-        "[package]\nname = \"shapes\"\nlib = \"src/lib.imud\"\n",
+        "[package]\nname = \"shapes\"\nlib = \"src/lib.izu\"\n",
     );
     let lib =
         "import circle\n# Three times.\npublic fn area(r: int): return circle.squared(r) * 3\n";
-    editor.write("shapes/src/lib.imud", lib);
+    editor.write("shapes/src/lib.izu", lib);
     editor.write(
-        "shapes/src/circle.imud",
+        "shapes/src/circle.izu",
         "public fn squared(r: int): return r * r\n",
     );
     editor.write(
@@ -636,61 +636,61 @@ fn definitions_are_found_in_packages() {
         "[package]\nname = \"app\"\n[dependencies]\ngeo = { path = \"../shapes\" }\n",
     );
     editor.open(
-        "app/src/main.imud",
+        "app/src/main.izu",
         "import geo\nprintln(geo.area(2), missing)\n",
     );
-    editor.wait_for_errors("app/src/main.imud", &["unknown name `missing`"]);
+    editor.wait_for_errors("app/src/main.izu", &["unknown name `missing`"]);
     assert!(
         editor
-            .hover("app/src/main.imud", (1, 13))
+            .hover("app/src/main.izu", (1, 13))
             .contains("Three times.")
     );
-    let found = editor.definition("app/src/main.imud", (1, 13)).unwrap();
-    assert_eq!(found, ("shapes/src/lib.imud".to_string(), 2, 10));
+    let found = editor.definition("app/src/main.izu", (1, 13)).unwrap();
+    assert_eq!(found, ("shapes/src/lib.izu".to_string(), 2, 10));
 
     // A file of the package has the imports of the package.
-    editor.open("shapes/src/lib.imud", &lib.replace("squared", "cubed"));
-    editor.wait_for_errors("shapes/src/lib.imud", &["module `circle` has no `cubed`"]);
+    editor.open("shapes/src/lib.izu", &lib.replace("squared", "cubed"));
+    editor.wait_for_errors("shapes/src/lib.izu", &["module `circle` has no `cubed`"]);
 }
 
 #[test]
 fn references_are_found_in_the_whole_project() {
     let mut editor = Editor::new("lsp_references");
     editor.write("isimud.toml", "[package]\nname = \"app\"\n");
-    editor.write("src/main.imud", "import prices\nprintln(prices.total(1))\n");
+    editor.write("src/main.izu", "import prices\nprintln(prices.total(1))\n");
     editor.write(
-        "tests/all.imud",
+        "tests/all.izu",
         "import prices.{total}\nfn test_total(): assert(total(1) == 2)\n",
     );
     let text = "public fn total(n: int) -> int: return n + 1\n";
-    editor.write("src/prices.imud", text);
-    editor.open("src/prices.imud", text);
-    let found = editor.at("references", "src/prices.imud", (0, 11));
+    editor.write("src/prices.izu", text);
+    editor.open("src/prices.izu", text);
+    let found = editor.at("references", "src/prices.izu", (0, 11));
     let mut places: Vec<_> = found.list().iter().map(|at| editor.place_of(at)).collect();
     places.sort();
     let place = |file: &str, line, character| (file.to_string(), line, character);
     assert_eq!(
         places,
         [
-            place("src/main.imud", 1, 15),
-            place("src/prices.imud", 0, 10),
-            place("tests/all.imud", 0, 15),
-            place("tests/all.imud", 1, 24),
+            place("src/main.izu", 1, 15),
+            place("src/prices.izu", 0, 10),
+            place("tests/all.izu", 0, 15),
+            place("tests/all.izu", 1, 24),
         ]
     );
     // Those of a variable stay in its function.
-    let found = editor.at("references", "src/prices.imud", (0, 39));
+    let found = editor.at("references", "src/prices.izu", (0, 39));
     assert_eq!(found.list().len(), 2);
 }
 
 #[test]
 fn suggestions_know_the_open_text() {
     let mut editor = Editor::new("lsp_completion");
-    editor.write("lib.imud", "public fn one(): return 1\n");
-    editor.open("main.imud", "import lib\nx = \"🦀\" + lib.");
-    assert_eq!(editor.labels("main.imud", (1, 15)), ["one"]);
-    editor.open("lib.imud", "public fn uno(n: int): return n\n");
-    let found = editor.at("completion", "main.imud", (1, 15));
+    editor.write("lib.izu", "public fn one(): return 1\n");
+    editor.open("main.izu", "import lib\nx = \"🦀\" + lib.");
+    assert_eq!(editor.labels("main.izu", (1, 15)), ["one"]);
+    editor.open("lib.izu", "public fn uno(n: int): return n\n");
+    let found = editor.at("completion", "main.izu", (1, 15));
     let item = &found.list()[0];
     assert_eq!(item.get("label").text(), Some("uno"));
     assert_eq!(item.get("detail").text(), Some("fn uno(n: int) -> int"));
@@ -700,19 +700,19 @@ fn suggestions_know_the_open_text() {
 #[test]
 fn functions_without_a_name_know_what_is_around_them() {
     let mut editor = Editor::new("lsp_closures");
-    editor.open("main.imud", "step = 10\nadd = fn(x: int): x + st");
-    let labels = editor.labels("main.imud", (1, 24));
+    editor.open("main.izu", "step = 10\nadd = fn(x: int): x + st");
+    let labels = editor.labels("main.izu", (1, 24));
     assert!(labels.contains(&"step".to_string()), "{labels:?}");
     editor.open(
-        "main.imud",
+        "main.izu",
         "step = 10\nadd = fn(x: int): x + step\nprintln(add(1))\n",
     );
     // Where it is, and in the function.
     for place in [(0, 1), (1, 23)] {
-        let found = editor.at("references", "main.imud", place);
+        let found = editor.at("references", "main.izu", place);
         assert_eq!(found.list().len(), 2, "{place:?}: {found}");
     }
-    let found = editor.at("references", "main.imud", (1, 18));
+    let found = editor.at("references", "main.izu", (1, 18));
     assert_eq!(found.list().len(), 2, "{found}");
 }
 
@@ -721,10 +721,10 @@ fn a_file_is_formatted_and_outlined() {
     let mut editor = Editor::new("lsp_document");
     let text =
         "class  Point:\n  x:int\n  fn moved(self): return 1\nfn main_part():\n  pass\nlimit = 1\n";
-    editor.open("a.imud", text);
+    editor.open("a.izu", text);
     let params = format!(
         r#"{{"textDocument":{{"uri":{}}},"options":{{"tabSize":4,"insertSpaces":true}}}}"#,
-        quoted(&editor.uri("a.imud"))
+        quoted(&editor.uri("a.izu"))
     );
     let edits = editor.ask("textDocument/formatting", &params);
     let [edit] = edits.list() else {
@@ -753,7 +753,7 @@ fn a_file_is_formatted_and_outlined() {
     assert_eq!(parts, ["x", "moved"]);
 
     // One with mistakes stays as it is.
-    editor.change("a.imud", "x = (\n");
+    editor.change("a.izu", "x = (\n");
     assert_eq!(
         editor.ask("textDocument/formatting", &params).list().len(),
         0
@@ -763,8 +763,8 @@ fn a_file_is_formatted_and_outlined() {
 #[test]
 fn a_request_can_be_taken_back() {
     let mut editor = Editor::new("lsp_cancel");
-    editor.open("a.imud", "x = 1\n");
-    let uri = quoted(&editor.uri("a.imud"));
+    editor.open("a.izu", "x = 1\n");
+    let uri = quoted(&editor.uri("a.izu"));
     // Both come in one piece, so the server knows of the second before it starts the first.
     let hover = format!(
         r#"{{"jsonrpc":"2.0","id":"h","method":"textDocument/hover","params":{{"textDocument":{{"uri":{uri}}},"position":{{"line":0,"character":0}}}}}}"#

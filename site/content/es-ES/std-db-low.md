@@ -1,4 +1,4 @@
-<!-- english: 396c41f7b834 -->
+<!-- english: cd439dd209ae -->
 
 # std.db en el nivel bajo
 

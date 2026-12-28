@@ -74,10 +74,10 @@ fn the_compiler_declares_the_runtime_as_it_is() {
         }
     }
     program.push_str("fn main() { println(1); }\n");
-    fs::write(dir.join("all.imud"), program).unwrap();
+    fs::write(dir.join("all.izu"), program).unwrap();
     let ir = Command::new(env!("CARGO_BIN_EXE_isimud"))
         .current_dir(&dir)
-        .args(["build", "all.imud", "--emit-llvm"])
+        .args(["build", "all.izu", "--emit-llvm"])
         .output()
         .unwrap();
     assert!(ir.status.success());

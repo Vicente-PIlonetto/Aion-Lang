@@ -1,4 +1,4 @@
-<!-- english: f8257dd01da3 -->
+<!-- english: f156047ac978 -->
 
 # Instalación
 
@@ -51,7 +51,7 @@ Isimud busca clang en `PATH` y en la carpeta donde LLVM lo instala.
 ```bash
 ```
 
-Esto muestra `isimud 0.9.0`. Ahora guarda esto como `hello.imud`:
+Esto muestra `isimud 0.9.0`. Ahora guarda esto como `hello.izu`:
 
 ```isimud
 ~ "Hello, Isimud!" => "¡Hola, Isimud!"
@@ -61,14 +61,14 @@ Esto muestra `isimud 0.9.0`. Ahora guarda esto como `hello.imud`:
 ¡Hola, Isimud!
 ```
 
-Después ejecútalo con `isimud run hello.imud`. A continuación, [elige un nivel](levels.md#choose-one-to-learn) y escribe un primer programa.
+Después ejecútalo con `isimud run hello.izu`. A continuación, [elige un nivel](levels.md#choose-one-to-learn) y escribe un primer programa.
 
 ## Qué cambia el instalador
 
 - Pone el compilador en `~/.isimud/bin`. Para usar otra carpeta, define `ISIMUD_HOME` antes de ejecutarlo.
 - Añade esa carpeta a tu `PATH`. En Linux y macOS es una línea en el archivo de inicio de tu shell: zsh, bash y fish tienen el suyo, y otros shells usan `~/.profile`. En Windows es una entrada en el `PATH` de tu usuario.
 
-- `isimud-setup.exe` también da su icono a los archivos `.imud`. Puedes prescindir de esto y del cambio en `PATH`.
+- `isimud-setup.exe` también da su icono a los archivos `.izu`. Puedes prescindir de esto y del cambio en `PATH`.
 
 Desde una copia del repositorio, `./install.sh --no-path`, o `install.ps1 -NoPath` en Windows, no toca `PATH`.
 

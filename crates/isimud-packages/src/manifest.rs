@@ -5,7 +5,7 @@ use isimud_driver::{is_name, library};
 use crate::installs::{Language, Requirement};
 use crate::toml::{self, Entry, Table, Value, quoted};
 
-pub const MAIN: &str = "src/main.imud";
+pub const MAIN: &str = "src/main.izu";
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Manifest {
@@ -490,10 +490,10 @@ mod tests {
     fn the_package_is_checked() {
         let read = |rest: &str| Manifest::parse(&format!("[package]\nname = \"p\"\n{rest}"));
         assert_eq!(read("").unwrap().main.as_deref(), Some(MAIN));
-        let library = read("lib = \"a/b.imud\"\nversion = \"1.0.0-beta.1\"").unwrap();
+        let library = read("lib = \"a/b.izu\"\nversion = \"1.0.0-beta.1\"").unwrap();
         assert_eq!(
             (library.main, library.lib.as_deref()),
-            (None, Some("a/b.imud"))
+            (None, Some("a/b.izu"))
         );
         for (rest, message) in [
             ("version = \"1\"", "line 3: `1` is not a version"),
@@ -501,10 +501,10 @@ mod tests {
             ("main = true", "line 3: `main` needs a text"),
             ("x = \"1\"", "line 3: unknown key `x`"),
             (
-                "main = \"a/b.imud\"\nlib = \"c/d.imud\"",
+                "main = \"a/b.izu\"\nlib = \"c/d.izu\"",
                 "`main` and `lib` have to be",
             ),
-            ("lib = \"../a.imud\"", "line 3: `../a.imud` cannot leave"),
+            ("lib = \"../a.izu\"", "line 3: `../a.izu` cannot leave"),
             ("[deps]", "line 3: unknown table `[deps]`"),
             ("[[c]]", "line 3: expected `[c]`"),
             (

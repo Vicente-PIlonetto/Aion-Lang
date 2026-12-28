@@ -1,4 +1,4 @@
-<!-- english: 913ecba649c9 -->
+<!-- english: 57d2d00f3a3d -->
 
 # Editores
 
@@ -42,6 +42,6 @@ Com o Neovim 0.11 ou mais novo, adicione isto ao `init.lua`:
 
 ## Outros editores
 
-Configure o editor para iniciar `isimud lsp` em arquivos que terminam em `.imud`. Ele conversa pela entrada e saída padrão e não precisa de opções.
+Configure o editor para iniciar `isimud lsp` em arquivos que terminam em `.izu`. Ele conversa pela entrada e saída padrão e não precisa de opções.
 
 Foi testado com o VS Code e o Neovim. Se não funcionar no seu, [abra uma issue](https://github.com/Vicente-PIlonetto/Isimud/issues).

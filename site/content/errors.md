@@ -21,19 +21,19 @@ println(live)
 
 ```output
 error: field `lives` of `Player` has no value
- --> main.imud:5:10
+ --> main.izu:5:10
   |
 5 | player = Player(name: "Ana")
   |          ^^^^^^^^^^^^^^^^^^^
 
 error: expected `int`, found `string`
- --> main.imud:7:9
+ --> main.izu:7:9
   |
 7 | lives = "three"
   |         ^^^^^^^
 
 error: unknown name `live`
- --> main.imud:8:9
+ --> main.izu:8:9
   |
 8 | println(live)
   |         ^^^^
@@ -56,19 +56,19 @@ fn main() {
 
 ```output
 error: field `lives` of `Player` has no value
- --> main.imud:6:18
+ --> main.izu:6:18
   |
 6 |     let player = Player(level: 1)
   |                  ^^^^^^^^^^^^^^^^
 
 error: expected `int`, found `string`
- --> main.imud:8:13
+ --> main.izu:8:13
   |
 8 |     lives = "three"
   |             ^^^^^^^
 
 error: unknown name `live`
- --> main.imud:9:13
+ --> main.izu:9:13
   |
 9 |     println(live)
   |             ^^^^
@@ -91,19 +91,19 @@ fn main() {
 
 ```output
 error: field `lives` of `Player` has no value
- --> main.imud:6:26
+ --> main.izu:6:26
   |
 6 |     let player: Player = Player(level: 1)
   |                          ^^^^^^^^^^^^^^^^
 
 error: expected `i32`, found `string`
- --> main.imud:8:13
+ --> main.izu:8:13
   |
 8 |     lives = "three"
   |             ^^^^^^^
 
 error: unknown name `live`
- --> main.imud:9:13
+ --> main.izu:9:13
   |
 9 |     println(live)
   |             ^^^^
@@ -223,7 +223,7 @@ fn open_door(number: int):
 
 ```output
 start
-unhandled error: door 3 is locked at main.imud:5:5
+unhandled error: door 3 is locked at main.izu:5:5
 ```
 
 <!-- medium low -->
@@ -247,7 +247,7 @@ fn int half(n: int) throws {
 
 ```output
 error: `half` can fail, but nothing handles its error
- --> main.imud:4:13
+ --> main.izu:4:13
   |
 4 |     println(half(7))
   |             ^^^^^^^
@@ -271,7 +271,7 @@ fn i32 half(n: i32) throws {
 
 ```output
 error: `half` can fail, but nothing handles its error
- --> main.imud:4:13
+ --> main.izu:4:13
   |
 4 |     println(half(7))
   |             ^^^^^^^
@@ -299,7 +299,7 @@ fn open_door(number: int) throws {
 
 ```output
 start
-unhandled error: there is no such door at main.imud:9:21
+unhandled error: there is no such door at main.izu:9:21
 ```
 
 <!-- low -->
@@ -319,7 +319,7 @@ fn open_door(number: i32) throws {
 
 ```output
 start
-unhandled error: there is no such door at main.imud:9:21
+unhandled error: there is no such door at main.izu:9:21
 ```
 
 <!-- all -->
@@ -579,7 +579,7 @@ fn average(total: int, count: int):
 ```
 
 ```output
-panic: division by zero at main.imud:4:12
+panic: division by zero at main.izu:4:12
 ```
 
 <!-- medium -->
@@ -597,7 +597,7 @@ fn int average(total: int, count: int) {
 ```
 
 ```output
-panic: division by zero at main.imud:8:12
+panic: division by zero at main.izu:8:12
 ```
 
 <!-- low -->
@@ -615,7 +615,7 @@ fn i32 average(total: i32, count: i32) {
 ```
 
 ```output
-panic: division by zero at main.imud:8:12
+panic: division by zero at main.izu:8:12
 ```
 
 <!-- all -->

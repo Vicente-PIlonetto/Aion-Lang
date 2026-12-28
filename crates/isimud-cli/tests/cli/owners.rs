@@ -22,13 +22,13 @@ fn problems(test: &str, body: &str) -> Vec<String> {
     let dir = workdir(test);
     let before = "fn main() {\nvar nums: own []i32 = memory.own::<i32>(4)\n\
                   var node: own *Node = memory.new(Node(value: 1, next: null))\nlet early: bool = len(nums) > 2\n";
-    fs::write(dir.join("t.imud"), format!("{START}{before}{body}\n}}\n")).unwrap();
-    let out = isimud(&dir, &["check", "t.imud"]);
+    fs::write(dir.join("t.izu"), format!("{START}{before}{body}\n}}\n")).unwrap();
+    let out = isimud(&dir, &["check", "t.izu"]);
     let text = stderr(&out);
     let lines: Vec<_> = text.lines().collect();
     let titles = lines
         .windows(2)
-        .filter(|pair| pair[1].contains("--> t.imud:"));
+        .filter(|pair| pair[1].contains("--> t.izu:"));
     let found: Vec<_> = titles
         .map(|pair| {
             let line: usize = pair[1].split(':').nth(1).unwrap().parse().unwrap();
@@ -113,17 +113,17 @@ fn wrong_uses_of_what_an_owner_has_panic() {
         (
             "owners_outside",
             "let a: own []i32 = memory.own::<i32>(2)\nlet at: i64 = 2\nprintln(a[at])",
-            "index out of range at t.imud:6:11",
+            "index out of range at t.izu:6:11",
         ),
         (
             "owners_null",
             "let a: own *i32 = null\nprintln(*a)",
-            "the pointer is `null` at t.imud:5:9",
+            "the pointer is `null` at t.izu:5:9",
         ),
         (
             "owners_negative",
             "let n: i64 = -1\nlet a: own []i32 = memory.own::<i32>(n)",
-            "the number of values is negative at t.imud:5:20",
+            "the number of values is negative at t.izu:5:20",
         ),
     ] {
         assert_program_panics(test, &format!("{start}{body}\n}}\n"), "", message);

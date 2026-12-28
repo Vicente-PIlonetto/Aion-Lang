@@ -252,7 +252,7 @@ account.balance = 1000000
 
 ```output
 error: field `balance` of `Account` is private
- --> main.imud:9:9
+ --> main.izu:9:9
   |
 9 | account.balance = 1000000
   |         ^^^^^^^
@@ -278,7 +278,7 @@ fn main() {
 
 ```output
 error: field `balance` of `Account` is private
-  --> main.imud:12:13
+  --> main.izu:12:13
    |
 12 |     account.balance = 1000000
    |             ^^^^^^^
@@ -304,7 +304,7 @@ fn main() {
 
 ```output
 error: field `balance` of `Account` is private
-  --> main.imud:12:13
+  --> main.izu:12:13
    |
 12 |     account.balance = 1000000
    |             ^^^^^^^

@@ -107,7 +107,7 @@ for field in fields(User(name: "Ana", age: 31)):
 
 ```output
 error: operator `/` cannot be applied to `string` and `int`
- --> main.imud:6:13
+ --> main.izu:6:13
   |
 6 |     println(field.value / 2)
   |             ^^^^^^^^^^^^^^^
@@ -134,7 +134,7 @@ fn main() {
 
 ```output
 error: operator `/` cannot be applied to `string` and `int`
-  --> main.imud:11:17
+  --> main.izu:11:17
    |
 11 |         println(field.value / 2)
    |                 ^^^^^^^^^^^^^^^
@@ -160,7 +160,7 @@ fn main() {
 
 ```output
 error: operator `/` cannot be applied to `bool` and `i32`
-  --> main.imud:10:17
+  --> main.izu:10:17
    |
 10 |         println(field.value / 2)
    |                 ^^^^^^^^^^^^^^^

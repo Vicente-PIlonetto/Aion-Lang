@@ -5,31 +5,31 @@
 | `isimud init` | Makes a [project](#projects) in this folder |
 | `isimud new game` | Makes a project in a new folder, `game` |
 | `isimud run` | Compiles and runs the project of this folder |
-| `isimud run main.imud` | Compiles and runs a program |
-| `isimud run main.imud one two` | Does the same, and gives the program the [arguments](std-env-high.md) `one` and `two` |
-| `isimud build main.imud` | Writes a native executable to `build/main` |
-| `isimud build main.imud -o app` | Writes the executable to `app` |
-| `isimud build main.imud --release` | Takes longer to compile, for a [faster program](#release-builds) |
-| `isimud build main.imud --small` | Writes a [small executable](#small-programs) |
-| `isimud profile main.imud` | Runs a program and notes [what it does most](#profiles) |
-| `isimud run --release main.imud` | Does the same and runs it |
-| `isimud build shapes.imud --shared` | Writes a [library that C can use](c-and-rust.md#a-library-for-other-programs) to `build` |
-| `isimud build kernel.imud --target x86_64-none` | Writes a [program without a system](kernels.md) to `build/kernel.elf` |
-| `isimud build main.imud --emit-llvm` | Prints the LLVM IR instead of building |
-| `isimud build main.imud --emit-asm` | Writes the assembly of the processor to `build/main.s`, or where `-o` says. `--release` shows it optimized |
-| `isimud debug main.imud` | Compiles a program and opens it in a [debugger](debugging.md) |
-| `isimud check main.imud` | Reports errors without building |
+| `isimud run main.izu` | Compiles and runs a program |
+| `isimud run main.izu one two` | Does the same, and gives the program the [arguments](std-env-high.md) `one` and `two` |
+| `isimud build main.izu` | Writes a native executable to `build/main` |
+| `isimud build main.izu -o app` | Writes the executable to `app` |
+| `isimud build main.izu --release` | Takes longer to compile, for a [faster program](#release-builds) |
+| `isimud build main.izu --small` | Writes a [small executable](#small-programs) |
+| `isimud profile main.izu` | Runs a program and notes [what it does most](#profiles) |
+| `isimud run --release main.izu` | Does the same and runs it |
+| `isimud build shapes.izu --shared` | Writes a [library that C can use](c-and-rust.md#a-library-for-other-programs) to `build` |
+| `isimud build kernel.izu --target x86_64-none` | Writes a [program without a system](kernels.md) to `build/kernel.elf` |
+| `isimud build main.izu --emit-llvm` | Prints the LLVM IR instead of building |
+| `isimud build main.izu --emit-asm` | Writes the assembly of the processor to `build/main.s`, or where `-o` says. `--release` shows it optimized |
+| `isimud debug main.izu` | Compiles a program and opens it in a [debugger](debugging.md) |
+| `isimud check main.izu` | Reports errors without building |
 | `isimud test` | Runs the [tests](testing-high.md) of the project |
-| `isimud test shapes.imud` | Runs those of a file, or of the files in a folder |
-| `isimud bind sqlite3.h -o sqlite.imud` | Writes the [declarations of a C header](c-and-rust.md#declarations-from-a-header) in Isimud |
-| `isimud convert main.imud --to medium` | Writes a file at [another level](#change-the-level-of-a-file) |
+| `isimud test shapes.izu` | Runs those of a file, or of the files in a folder |
+| `isimud bind sqlite3.h -o sqlite.izu` | Writes the [declarations of a C header](c-and-rust.md#declarations-from-a-header) in Isimud |
+| `isimud convert main.izu --to medium` | Writes a file at [another level](#change-the-level-of-a-file) |
 | `isimud fmt` | Writes the files of the project with the [usual spaces](#format-code) |
 | `isimud add ../shapes` | Uses a [package](packages.md), from a folder or a Git repository. `isimud remove shapes` stops that |
 | `isimud add python.numpy` | Uses a [package of Python](packages.md#packages-of-python-and-javascript), or of npm with `javascript.lodash` |
 | `isimud fetch` | Downloads the packages of the project. `--update` looks for newer ones |
 | `isimud clean` | Deletes what the project built |
 | `isimud lsp` | Starts the language server, which [editors](editors.md) talk to |
-| `isimud complete main.imud --at 3:14` | Lists what could be written at line 3, column 14, for editors |
+| `isimud complete main.izu --at 3:14` | Lists what could be written at line 3, column 14, for editors |
 | `isimud` | Shows the version, your system and the commands |
 | `isimud update` | Gets the [newest version](install.md#update) and installs it |
 | `isimud update --check` | Only says whether there is a newer version |
@@ -54,8 +54,8 @@ Use it for what you give to others or measure. The checks stay: integers that ov
 The compiler can only guess which parts of a program run often. A profile tells it, which makes some programs faster:
 
 ```bash
-isimud profile main.imud one two
-isimud build main.imud --release --profile build/main.profile
+isimud profile main.izu one two
+isimud build main.izu --release --profile build/main.profile
 ```
 
 `isimud profile` runs the program with its arguments and notes what it does. Let it do what it usually does, with typical data. The program is slower during that run. Make a new profile now and then: one of an older version of the program still works, but what changed since then gets nothing from it.
@@ -91,17 +91,17 @@ isimud run
 | File | What it is |
 | --- | --- |
 | `isimud.toml` | The name of the project and its main file |
-| `src/main.imud` | The program, which starts with a greeting |
+| `src/main.izu` | The program, which starts with a greeting |
 | `.gitignore` | Keeps the folder `build` out of Git |
 
-`isimud init` does the same in the folder where you are. It overwrites nothing: a `src/main.imud` or `main.imud` that is already there becomes the program of the project.
+`isimud init` does the same in the folder where you are. It overwrites nothing: a `src/main.izu` or `main.izu` that is already there becomes the program of the project.
 
 This is the whole `isimud.toml` at first:
 
 ```toml
 [package]
 name = "game"
-main = "src/main.imud"
+main = "src/main.izu"
 ```
 
 The name is also that of the executable, which `isimud build` writes to `build/game`. It can also have a `version`, such as `"1.0.0"`, and [packages, C and Rust](packages.md). To give the program arguments, write them after `--`, as in `isimud run -- one two`.
@@ -129,7 +129,7 @@ In VS Code, *Format Document* does the same.
 `isimud convert` writes a file at another [level](levels.md), `high`, `medium` or `low`, and the program does the same as before:
 
 ```bash
-isimud convert main.imud --to medium
+isimud convert main.izu --to medium
 ```
 
 It writes the types that a file leaves out, keeps the comments, and changes what would give another result, such as `7 / 2` and `items[-1]`. The other files stay as they are, since files of different levels [work together](levels.md#use-them-together).

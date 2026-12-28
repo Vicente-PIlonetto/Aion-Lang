@@ -2386,6 +2386,9 @@ a library names its file in `lib`, in its `isimud.toml`
 the reserved words can come from {}
   pt as palavras reservadas podem vir de {}
   es las palabras reservadas pueden venir de {}
+`{}` has the ending of before version 0.10; rename it to `{name}`
+  pt `{}` tem a extensão de antes da versão 0.10; mude o nome para `{name}`
+  es `{}` tiene la extensión de antes de la versión 0.10; cambia el nombre a `{name}`
 expected it at `{}`
   pt deveria estar em `{}`
   es debería estar en `{}`

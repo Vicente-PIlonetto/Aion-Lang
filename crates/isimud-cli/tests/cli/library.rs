@@ -8,8 +8,8 @@ pub(crate) fn assert_levels(test: &str, programs: [(&str, &str, &str); 3]) {
         let text = format!("levelDefine: {level}\n{text}");
         let out = with_files(
             &format!("{test}_{level}"),
-            &[("t.imud", &text)],
-            &["run", "t.imud"],
+            &[("t.izu", &text)],
+            &["run", "t.izu"],
         );
         assert_eq!(stdout(&out), expected, "{level}: {}", stderr(&out));
         assert_eq!(out.status.code(), Some(0), "{level}: {}", stderr(&out));
@@ -53,7 +53,7 @@ fn main() throws {
     println(more);
 }
 "#;
-    let out = with_files("files", &[("a.imud", text)], &["run", "a.imud"]);
+    let out = with_files("files", &[("a.izu", text)], &["run", "a.izu"]);
     assert_eq!(
         stdout(&out),
         "x\n[\"one\", \"\", \"two\\01\", \"three\"]\ntrue\n[]\ntrue\n[\"x\", \"y\"]\n",
@@ -70,9 +70,9 @@ fn problems_with_files_are_errors() {
                 try: io.read_file(\".\")\nexcept: println(\"a directory\")\n\
                 io.read_lines(\"none.txt\")\n";
     let dir = workdir("fileerrors");
-    fs::write(dir.join("a.imud"), text).unwrap();
+    fs::write(dir.join("a.izu"), text).unwrap();
     fs::write(dir.join("bad.txt"), b"a\xc3(").unwrap();
-    let out = isimud(&dir, &["run", "a.imud"]);
+    let out = isimud(&dir, &["run", "a.izu"]);
     assert_eq!(
         stdout(&out),
         "cannot read \"none.txt\": No such file or directory\n\
@@ -82,7 +82,7 @@ fn problems_with_files_are_errors() {
     );
     assert_eq!(
         stderr(&out),
-        "unhandled error: cannot read \"none.txt\": No such file or directory at a.imud:10:1\n"
+        "unhandled error: cannot read \"none.txt\": No such file or directory at a.izu:10:1\n"
     );
     assert_eq!(out.status.code(), Some(101));
 }
@@ -103,7 +103,7 @@ for path in ["none", "", "a\0b"]:
     except error: println(error)
     try: io.delete_file(path)
     except error: println(error)
-try: io.list_folder("a.imud")
+try: io.list_folder("a.izu")
 except: println("not a folder")
 try: io.delete_file("notes/inner")
 except: println("a folder stays")
@@ -113,8 +113,8 @@ println(io.list_folder("notes"))
     .replace("print(len", "println(len");
     let dir = workdir("folders");
     fs::create_dir_all(dir.join("notes/inner")).unwrap();
-    fs::write(dir.join("a.imud"), text).unwrap();
-    let out = isimud(&dir, &["run", "a.imud"]);
+    fs::write(dir.join("a.izu"), text).unwrap();
+    let out = isimud(&dir, &["run", "a.izu"]);
     let all = "[\"a.txt\", \"ab\", \"b.txt\", \"inner\", \"ção.txt\"]";
     let missing = "No such file or directory";
     assert_eq!(
@@ -149,7 +149,7 @@ for text in ["1.5", " 2 ", "-1e3", ".5", "5.", "1e999", "inf", "-inf", "nan", "0
     try: println(float(text))
     except error: println(error)
 "#;
-    let out = with_files("parse", &[("a.imud", text)], &["run", "a.imud"]);
+    let out = with_files("parse", &[("a.izu", text)], &["run", "a.izu"]);
     let bad = |text: &str, ty: &str| format!("cannot convert \"{text}\" to `{ty}`");
     let mut expected: Vec<String> = ["42", "-7", "3"].map(String::from).to_vec();
     expected.extend(["", "-", "4 2", "1.5"].map(|text| bad(text, "int")));
@@ -180,12 +180,12 @@ for text in ["1.5", " 2 ", "-1e3", ".5", "5.", "1e999", "inf", "-inf", "nan", "0
     assert_eq!(stdout(&out), expected.join("\n") + "\n");
     let out = with_files(
         "parseplace",
-        &[("a.imud", "levelDefine: high\nprintln(1 + int(\"a\"))\n")],
-        &["run", "a.imud"],
+        &[("a.izu", "levelDefine: high\nprintln(1 + int(\"a\"))\n")],
+        &["run", "a.izu"],
     );
     assert_eq!(
         stderr(&out),
-        "unhandled error: cannot convert \"a\" to `int` at a.imud:2:13\n"
+        "unhandled error: cannot convert \"a\" to `int` at a.izu:2:13\n"
     );
 }
 
@@ -230,37 +230,37 @@ fn the_name_std_belongs_to_the_library() {
         stderr(&out).lines().next().unwrap().to_string()
     };
     assert_eq!(
-        error(&[("a.imud", "import std.nothing\n")]),
+        error(&[("a.izu", "import std.nothing\n")]),
         "error: the standard library has no module `std.nothing`"
     );
     assert_eq!(
-        error(&[("a.imud", "import std\n"), ("std.imud", "")]),
+        error(&[("a.izu", "import std\n"), ("std.izu", "")]),
         "error: the standard library has no module `std`"
     );
     assert_eq!(
         error(&[(
-            "std/io.imud",
+            "std/io.izu",
             "levelDefine: high\nnamespace std.io\nprintln(1)\n"
         )]),
         "error: the namespace `std` belongs to the standard library"
     );
     assert_eq!(
         error(&[(
-            "a.imud",
+            "a.izu",
             "levelDefine: high\nimport std.io\nio.read_file(1)\n"
         )]),
         "error: expected `string`, found `int`"
     );
     assert_eq!(
         error(&[(
-            "a.imud",
+            "a.izu",
             "levelDefine: high\npublic fn f(a: string) -> string throws;\n"
         )]),
         "error: high-level functions do not declare that they can fail"
     );
     assert_eq!(
         error(&[(
-            "a.imud",
+            "a.izu",
             "levelDefine: medium\npublic fn string f(a: string) throws;\n"
         )]),
         "error: `f` is declared here, but nothing defines it"
@@ -268,14 +268,14 @@ fn the_name_std_belongs_to_the_library() {
     // What the library reads can fail.
     assert_eq!(
         error(&[(
-            "a.imud",
+            "a.izu",
             "levelDefine: medium\nimport std.io\nfn main() { println(io.read_line()) }\n"
         )]),
         "error: `read_line` can fail, but nothing handles its error"
     );
     assert_eq!(
         error(&[(
-            "a.imud",
+            "a.izu",
             "levelDefine: medium\nfn main() { println(int(\"1\")) }\n"
         )]),
         "error: a string may not hold a number, and nothing handles that error"
@@ -298,7 +298,7 @@ println([string.replace("banana", "an", "AN"), string.replace("aaa", "a", ""), s
 println([string.trim("  a b \n\t"), string.trim(" \r\n"), string.trim("")])
 println("{string.upper("coração, straße ÿ ñ 😀 ελλάς жук ż")} {string.lower("ÉÇÃ ŻÓŁĆ ΆΣ ЖЁ İ")}")
 "#;
-    let out = with_files("stringlib", &[("a.imud", text)], &["run", "a.imud"]);
+    let out = with_files("stringlib", &[("a.izu", text)], &["run", "a.izu"]);
     let expected = "6\n2 -1 0 1\ntrue true false\nfalse false true\n\
         [\"çã\", \"o\", \"a\", \"\", \"\", \"\"]\n\
         [[\"a\", \"b\", \"\", \"c\"], [\"\"], [\"a\", \"b\"], [\"n\", \"é\", \"😀\"], []]\n\
@@ -314,24 +314,24 @@ fn a_program_reads_its_arguments() {
     let low = "levelDefine: low\nimport std.env\nimport std.string\nfn main() {\n    for arg in env.args() { println(arg); }\n}\n";
     let args = [
         "run",
-        "a.imud",
+        "a.izu",
         "one",
         "--two",
         "tr\u{ea}s \u{65e5}",
         "",
         "-",
     ];
-    let out = with_files("arguments", &[("a.imud", high)], &args);
+    let out = with_files("arguments", &[("a.izu", high)], &args);
     assert_eq!(
         stdout(&out),
         "[\"one\", \"--two\", \"tr\u{ea}s \u{65e5}\", \"\", \"-\"]\n",
         "{}",
         stderr(&out)
     );
-    let out = with_files("arguments", &[("a.imud", low)], &args);
+    let out = with_files("arguments", &[("a.izu", low)], &args);
     let lines = "one\n--two\ntr\u{ea}s \u{65e5}\n\n-\n";
     assert_eq!(stdout(&out), lines, "{}", stderr(&out));
-    let out = with_files("arguments", &[("a.imud", high)], &["run", "a.imud"]);
+    let out = with_files("arguments", &[("a.izu", high)], &["run", "a.izu"]);
     assert_eq!(stdout(&out), "[]\n");
 }
 
@@ -395,9 +395,9 @@ fn main() {
 }
 "#;
     let dir = workdir("io_pieces");
-    fs::write(dir.join("t.imud"), text).unwrap();
+    fs::write(dir.join("t.izu"), text).unwrap();
     let input = "hello\nthis is longer than sixteen\nend";
-    let out = isimud_with_input(&dir, &["run", "t.imud"], input);
+    let out = isimud_with_input(&dir, &["run", "t.izu"], input);
     assert_eq!(stderr(&out), "");
     assert_eq!(
         stdout(&out),
@@ -411,8 +411,8 @@ fn main() {
 fn an_empty_write_still_needs_an_open_file() {
     let text = "levelDefine: low\nimport std.io\nfn main() {\n    try {\n        let f: io.File = io.create(\"x\");\n        io.close(f);\n        io.write(f, b\"\");\n        println(\"written\");\n    } catch problem { println(problem); }\n}\n";
     let dir = workdir("io_empty_write");
-    fs::write(dir.join("t.imud"), text).unwrap();
-    let out = isimud(&dir, &["run", "t.imud"]);
+    fs::write(dir.join("t.izu"), text).unwrap();
+    let out = isimud(&dir, &["run", "t.izu"]);
     assert_eq!(stderr(&out), "");
     assert_eq!(stdout(&out), "the file is closed\n");
 }
@@ -456,7 +456,7 @@ fn main() {
         ("math_medium", &medium, "1.5\n3\n2\n"),
         ("math_low", low, "3\ntrue\n"),
     ] {
-        let out = with_files(name, &[("t.imud", text)], &["run", "t.imud"]);
+        let out = with_files(name, &[("t.izu", text)], &["run", "t.izu"]);
         assert_eq!(stdout(&out), expected, "{}", stderr(&out));
     }
 }
@@ -478,7 +478,7 @@ fn std_math_explains_wrong_names() {
     {
         let text = format!("levelDefine: high\nimport std.math\n{text}\n");
         let test = format!("math_wrong_{index}");
-        let out = with_files(&test, &[("t.imud", &text)], &["check", "t.imud"]);
+        let out = with_files(&test, &[("t.izu", &text)], &["check", "t.izu"]);
         assert_eq!(out.status.code(), Some(1), "{text}");
         assert!(stderr(&out).contains(message), "{text}\n{}", stderr(&out));
     }
@@ -747,8 +747,8 @@ io.delete_folder('gone', true)
 io.delete_folder('outer', true)
 println(io.exists('gone'), io.exists('outer'), io.read_file('kept/inner/file.txt'))
 ";
-    fs::write(dir.join("t.imud"), text).unwrap();
-    let out = isimud(&dir, &["run", "t.imud"]);
+    fs::write(dir.join("t.izu"), text).unwrap();
+    let out = isimud(&dir, &["run", "t.izu"]);
     let expected = "[\"gone/broken\", \"gone/link\"]\nfalse false kept\n";
     assert_eq!(stdout(&out), expected, "{}", stderr(&out));
 }
@@ -760,9 +760,9 @@ fn std_env_reads_variables() {
 println(env.get('ISIMUD_TEST_A'), env.get('ISIMUD_TEST_B', 'other'), env.has('ISIMUD_TEST_A'), env.has('ISIMUD_TEST_B'))
 println('[' + env.get('ISIMUD_TEST_EMPTY', 'other') + ']', env.has('ISIMUD_TEST_EMPTY'))
 ";
-    fs::write(dir.join("t.imud"), text).unwrap();
+    fs::write(dir.join("t.izu"), text).unwrap();
     let out = Command::new(env!("CARGO_BIN_EXE_isimud"))
-        .args(["run", "t.imud"])
+        .args(["run", "t.izu"])
         .current_dir(&dir)
         .env("ISIMUD_TEST_A", "olá")
         .env("ISIMUD_TEST_EMPTY", "")
@@ -780,8 +780,8 @@ println('[' + env.get('ISIMUD_TEST_EMPTY', 'other') + ']', env.has('ISIMUD_TEST_
 #[test]
 fn std_process_runs_programs() {
     let dir = workdir("std_process");
-    fs::write(dir.join("helper.imud"), HELPER).unwrap();
-    let built = isimud(&dir, &["build", "helper.imud", "-o", "helper.exe"]);
+    fs::write(dir.join("helper.izu"), HELPER).unwrap();
+    let built = isimud(&dir, &["build", "helper.izu", "-o", "helper.exe"]);
     assert!(built.status.success(), "{}", stderr(&built));
     fs::create_dir(dir.join("inside")).unwrap();
     fs::write(dir.join("inside/only.txt"), "").unwrap();
@@ -812,8 +812,8 @@ println(process.id() > 0)
 print('the end')
 process.exit(3)
 "#;
-    fs::write(dir.join("t.imud"), text).unwrap();
-    let out = isimud(&dir, &["run", "t.imud"]);
+    fs::write(dir.join("t.izu"), text).unwrap();
+    let out = isimud(&dir, &["run", "t.izu"]);
     let script = if cfg!(windows) {
         "scripts of `cmd` do not take arguments safely; start `cmd` with them"
     } else {
@@ -967,7 +967,7 @@ except error: println(error)
 try: attempt(5, server, connection)
 except error: println(error)
 ";
-    let out = with_files("net_fails", &[("t.imud", text)], &["run", "t.imud"]);
+    let out = with_files("net_fails", &[("t.izu", text)], &["run", "t.izu"]);
     let expected = "a port is a number from 1 to 65535, not 70000\n\
                     cannot connect to \"no-such-host.invalid:80\"\n\
                     nothing arrived in the time that the connection waits\ntrue\n\
@@ -1009,7 +1009,7 @@ except error: println(error)
 connection.close()
 println(await long)
 ";
-    let out = with_files("net_large", &[("t.imud", text)], &["run", "t.imud"]);
+    let out = with_files("net_large", &[("t.izu", text)], &["run", "t.izu"]);
     let expected = "true 5000000\n\
                     a line has more than 1048576 bytes\ndone\n";
     assert_eq!(stdout(&out), expected, "{}", stderr(&out));
@@ -1034,7 +1034,7 @@ for extra in range(2):
     try: await sending
     except error: pass
 ";
-    let out = with_files("longest_line", &[("t.imud", text)], &["run", "t.imud"]);
+    let out = with_files("longest_line", &[("t.izu", text)], &["run", "t.izu"]);
     assert_eq!(
         stdout(&out),
         "1048576\na line has more than 1048576 bytes\n",
@@ -1057,7 +1057,7 @@ last.wait()
 found = process.run('sh', ['-c', 'cat /proc/[0-9]*/stat 2>/dev/null | grep -c \") Z ' + str(process.id()) + ' \"'])
 println(found.output.trim())
 ";
-    let out = with_files("no_zombies", &[("t.imud", text)], &["run", "t.imud"]);
+    let out = with_files("no_zombies", &[("t.izu", text)], &["run", "t.izu"]);
     // The last one ended after the others were looked at, but `wait` asked for it.
     assert_eq!(stdout(&out), "0\n", "{}", stderr(&out));
 }
@@ -1107,8 +1107,8 @@ fn main() {
 ";
     let out = with_files(
         "signals_connect",
-        &[("full.c", c), ("t.imud", text)],
-        &["run", "t.imud"],
+        &[("full.c", c), ("t.izu", text)],
+        &["run", "t.izu"],
     );
     assert_eq!(stdout(&out), "no connection\n", "{}", stderr(&out));
 }
@@ -1132,8 +1132,8 @@ try: process.shell('a\0b')
 except error: println(str(error).split(': ')[1])
 println(process.shell('').code)
 "#;
-    fs::write(dir.join("t.imud"), text).unwrap();
-    let out = isimud(&dir, &["run", "t.imud"]);
+    fs::write(dir.join("t.izu"), text).unwrap();
+    let out = isimud(&dir, &["run", "t.izu"]);
     let quoted = if cfg!(windows) { "\"a b\" c" } else { "a b c" };
     let expected = format!(
         "one\ntwo\n\n{quoted}\nOutput(code: 3, output: \"\", errors: \"\")\nan apple\nbanana\n\nfalse true\n\
@@ -1176,8 +1176,8 @@ for program in linux.programs():
     if program.parent == process.id(): linux.send_signal(program.id)
 println(child.wait())
 "#;
-    fs::write(dir.join("t.imud"), text).unwrap();
-    let out = isimud(&dir, &["run", "t.imud"]);
+    fs::write(dir.join("t.izu"), text).unwrap();
+    let out = isimud(&dir, &["run", "t.izu"]);
     let expected = if cfg!(target_os = "linux") {
         "true R true true\ntrue true\ntrue true true\nLinux true\ntrue\n\
          `../version` is not the name of a setting\n`kernel/ostype` is not the name of a setting\n\
@@ -1238,8 +1238,8 @@ windows.delete_key(key + '\\inside')
 windows.delete_key(key)
 println(windows.has_value(key, 'name'), 'C:/' in windows.drives(), windows.is_administrator() in [true, false])
 "#;
-    fs::write(dir.join("t.imud"), text).unwrap();
-    let out = isimud(&dir, &["run", "t.imud"]);
+    fs::write(dir.join("t.izu"), text).unwrap();
+    let out = isimud(&dir, &["run", "t.izu"]);
     let expected = if cfg!(windows) {
         "olá true\n1099511627776 -1 4294967295\n[\"big\", \"long\", \"n\", \"name\", \"small\"] true false\n\
          [\"inside\"] default false\nthere are other keys inside\nPermission denied\n\
@@ -1266,8 +1266,8 @@ for folder in [os.home_folder(), os.temporary_folder(), os.config_folder(), os.d
     println(path.is_absolute(folder), folder.contains('\\\\'), folder.ends_with('/'))
 println(io.is_folder(os.temporary_folder()))
 ";
-    fs::write(dir.join("t.imud"), text).unwrap();
-    let out = isimud(&dir, &["run", "t.imud"]);
+    fs::write(dir.join("t.izu"), text).unwrap();
+    let out = isimud(&dir, &["run", "t.izu"]);
     let expected = format!(
         "{} {}\ntrue true\ntrue true true\ntrue true\n{}true\n",
         std::env::consts::OS,
@@ -1284,8 +1284,8 @@ fn std_os_finds_the_folders_of_the_user() {
 println(os.home_folder(), os.temporary_folder())
 println(os.config_folder(), os.data_folder(), os.cache_folder())
 ";
-    fs::write(dir.join("t.imud"), text).unwrap();
-    let built = isimud(&dir, &["build", "t.imud", "-o", "t.exe"]);
+    fs::write(dir.join("t.izu"), text).unwrap();
+    let built = isimud(&dir, &["build", "t.izu", "-o", "t.exe"]);
     assert!(built.status.success(), "{}", stderr(&built));
     let run = |variables: &[(&str, &str)]| {
         let mut command = Command::new(dir.join("t.exe"));
@@ -1359,8 +1359,8 @@ os.set_writable('inside', true)
 io.write_file('inside/b.txt', 'text')
 println(io.exists('inside/b.txt'))
 ";
-    fs::write(dir.join("t.imud"), text).unwrap();
-    let out = isimud(&dir, &["run", "t.imud"]);
+    fs::write(dir.join("t.izu"), text).unwrap();
+    let out = isimud(&dir, &["run", "t.izu"]);
     let runs = if cfg!(windows) {
         "cannot change \"a.txt\": Windows runs what has the ending of a program, such as `.exe`"
     } else {
@@ -1392,8 +1392,8 @@ except error: println(error)
 try: os.link_target('none')
 except error: println(error)
 ";
-    fs::write(dir.join("t.imud"), text).unwrap();
-    let out = isimud(&dir, &["run", "t.imud"]);
+    fs::write(dir.join("t.izu"), text).unwrap();
+    let out = isimud(&dir, &["run", "t.izu"]);
     if cfg!(windows) && stderr(&out).contains("may not make links") {
         return;
     }
@@ -1429,8 +1429,8 @@ else:
 println('saved')
 if env.has('STAY'): time.sleep(60)
 ";
-    fs::write(dir.join("t.imud"), text).unwrap();
-    let built = isimud(&dir, &["build", "t.imud", "-o", "t"]);
+    fs::write(dir.join("t.izu"), text).unwrap();
+    let built = isimud(&dir, &["build", "t.izu", "-o", "t"]);
     assert!(built.status.success(), "{}", stderr(&built));
     // What runs the tests in the background can have chosen that they ignore Ctrl+C.
     let start = "import os, signal, sys
@@ -1488,11 +1488,11 @@ os.execv(sys.argv[3], sys.argv[3:])";
 fn std_env_changes_variables() {
     let dir = workdir("env_set");
     fs::write(
-        dir.join("helper.imud"),
+        dir.join("helper.izu"),
         "import std.env\nprint(env.get('ISIMUD_NEW', 'none'))\n",
     )
     .unwrap();
-    let built = isimud(&dir, &["build", "helper.imud", "-o", "helper.exe"]);
+    let built = isimud(&dir, &["build", "helper.izu", "-o", "helper.exe"]);
     assert!(built.status.success(), "{}", stderr(&built));
     let text = "import std.env
 import std.path
@@ -1511,8 +1511,8 @@ for name in ['', 'a=b', 'a\\0b']:
 try: env.set('ISIMUD_NEW', 'a\\0b')
 except error: println(error)
 ";
-    fs::write(dir.join("t.imud"), text).unwrap();
-    let out = isimud(&dir, &["run", "t.imud"]);
+    fs::write(dir.join("t.izu"), text).unwrap();
+    let out = isimud(&dir, &["run", "t.izu"]);
     assert_eq!(
         stdout(&out),
         "olá = 1 olá = 1\ntrue []\nfalse none\n\

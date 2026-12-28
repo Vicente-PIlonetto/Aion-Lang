@@ -32,7 +32,7 @@ try {
     Assert (-not $server.HasExited) "the server must go on"
     Assert ((Get-RawPath) -eq "$bin;$start") "PATH must gain one entry and keep the rest"
 
-    $output = & (Join-Path $bin "isimud.exe") run examples/hello.imud
+    $output = & (Join-Path $bin "isimud.exe") run examples/hello.izu
     Assert ($output -eq "Hello, Isimud!") "the installed isimud must work"
 
     # Updates from a repository made of the current commit.
@@ -49,7 +49,7 @@ try {
     & $isimud update
     Assert ($LASTEXITCODE -eq 0) "it must update"
     Assert ("$(& $isimud update)" -like "*up to date*") "it must know that it is up to date"
-    Assert ("$(& $isimud run examples/hello.imud)" -eq "Hello, Isimud!") "the new isimud must work"
+    Assert ("$(& $isimud run examples/hello.izu)" -eq "Hello, Isimud!") "the new isimud must work"
 
     Assert (-not $server.HasExited) "the server must go on after the update"
     $server.StandardInput.Close()

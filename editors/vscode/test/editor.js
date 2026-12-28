@@ -34,8 +34,8 @@ async function run() {
     fs.writeFileSync(path.join(directory, name), text);
     return vscode.Uri.file(path.join(directory, name));
   };
-  const lib = file("lib.imud", "public fn one(): return 1\n");
-  const main = file("main.imud", 'import lib\nx = "🦀" + lib.one()\n');
+  const lib = file("lib.izu", "public fn one(): return 1\n");
+  const main = file("main.izu", 'import lib\nx = "🦀" + lib.one()\n');
 
   let editor = await vscode.window.showTextDocument(main);
   assert.strictEqual(editor.document.languageId, "isimud");
@@ -59,10 +59,10 @@ async function run() {
   await until("the error to go away", () => errorsOf(main).length === 0);
 
   // An error in a file that is not open shows there.
-  file("lib.imud", "public fn one(): return missing\n");
+  file("lib.izu", "public fn one(): return missing\n");
   await editor.document.save();
   await until("the error of the import", () => errorsOf(lib).length === 1);
-  file("lib.imud", "public fn one(): return 1\n");
+  file("lib.izu", "public fn one(): return 1\n");
   await replace(editor, "import lib\nprintln(lib.one() + 1)\n");
   await editor.document.save();
   await until("the import to be fixed", () => errorsOf(lib).length === 0);
@@ -166,7 +166,7 @@ async function run() {
   assert.strictEqual(await comment("levelDefine: high\nprintln(1)\n"), "# println(1)");
 
   // Running a file starts it in its folder.
-  await replace(editor, 'import std.io\nimport std.process\nif not io.exists("lib.imud"): process.exit(3)\n');
+  await replace(editor, 'import std.io\nimport std.process\nif not io.exists("lib.izu"): process.exit(3)\n');
   const codes = [];
   vscode.tasks.onDidEndTaskProcess(({ exitCode }) => codes.push(exitCode));
   await vscode.commands.executeCommand("isimud.run");

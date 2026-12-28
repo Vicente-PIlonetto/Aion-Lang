@@ -1,4 +1,4 @@
-<!-- english: d7383a3af220 -->
+<!-- english: 639c494ccd5a -->
 
 # std.vytra no nível baixo
 

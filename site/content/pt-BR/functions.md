@@ -1,4 +1,4 @@
-<!-- english: 993f9a4d4638 -->
+<!-- english: 48a459566ebf -->
 
 # Funções
 

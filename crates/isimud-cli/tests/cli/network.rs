@@ -60,7 +60,7 @@ fn run_with_servers(test: &str, text: &str) -> Output {
     for (name, port) in &servers.ports {
         text = text.replace(&format!("<{name}>"), port);
     }
-    with_files(test, &[("t.imud", &text)], &["run", "t.imud"])
+    with_files(test, &[("t.izu", &text)], &["run", "t.izu"])
 }
 
 #[track_caller]

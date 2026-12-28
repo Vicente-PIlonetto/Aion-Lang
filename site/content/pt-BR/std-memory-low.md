@@ -1,4 +1,4 @@
-<!-- english: 45ffb95245af -->
+<!-- english: 4f275c4aa81c -->
 
 # std.memory no nível baixo
 

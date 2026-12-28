@@ -1,4 +1,4 @@
-<!-- english: 0c200214f863 -->
+<!-- english: 8e8640c687e0 -->
 
 # std.path en el nivel medio
 

@@ -1,4 +1,4 @@
-<!-- english: c5cb64fa84f3 -->
+<!-- english: c5df3b553be9 -->
 
 # std.os.linux en el nivel bajo
 

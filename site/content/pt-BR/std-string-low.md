@@ -1,4 +1,4 @@
-<!-- english: 7c9ee29e13ea -->
+<!-- english: 7f4a1f673604 -->
 
 # std.string no nível baixo
 

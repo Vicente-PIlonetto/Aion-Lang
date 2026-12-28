@@ -12,7 +12,7 @@ isimud new shapes --lib
 
 `lib` names the file that others import. They can use what it declares with `public`. This is a whole library, with two files and a program that uses it:
 
-```isimud file=app/src/main.imud
+```isimud file=app/src/main.izu
 import shapes
 import shapes.circle
 
@@ -32,14 +32,14 @@ shapes = { path = "../shapes" }
 [package]
 name = "shapes"
 version = "1.0.0"
-lib = "src/lib.imud"
+lib = "src/lib.izu"
 ```
 
-```isimud file=shapes/src/lib.imud
+```isimud file=shapes/src/lib.izu
 public fn square(side: int): return side * side
 ```
 
-```isimud file=shapes/src/circle.imud
+```isimud file=shapes/src/circle.izu
 public fn area(radius: int): return 3 * radius * radius
 ```
 
@@ -48,7 +48,7 @@ public fn area(radius: int): return 3 * radius * radius
 12
 ```
 
-`import shapes` leads to its `lib`, and `import shapes.circle` to another file next to that one. The names of two files never get in the way of each other, even if the program has a `circle.imud` too.
+`import shapes` leads to its `lib`, and `import shapes.circle` to another file next to that one. The names of two files never get in the way of each other, even if the program has a `circle.izu` too.
 
 `isimud test` and `isimud check` work in a library. There is nothing to run in it.
 
@@ -134,7 +134,7 @@ libraries = ["m"]
 
 A low-level file declares the functions in a block `extern "C"` without `from`, and [calls them](c-and-rust.md) as any other. This program has all its parts:
 
-```isimud file=src/main.imud
+```isimud file=src/main.izu
 levelDefine: low
 
 extern "C" {

@@ -1,4 +1,4 @@
-<!-- english: ebd91638042a -->
+<!-- english: c697fc9a8cf0 -->
 
 # std.math no nível alto
 

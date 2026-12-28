@@ -1,4 +1,4 @@
-<!-- english: 006bd7cef74c -->
+<!-- english: b6780611e71f -->
 
 # Errores y pánicos
 
@@ -16,19 +16,19 @@ Un error muestra el lugar, el motivo y, cuando el compilador conoce una, la solu
 
 ```output
 error: field `lives` of `Player` has no value
- --> main.imud:5:10
+ --> main.izu:5:10
   |
 5 | player = Player(name: "Ana")
   |          ^^^^^^^^^^^^^^^^^^^
 
 error: expected `int`, found `string`
- --> main.imud:7:9
+ --> main.izu:7:9
   |
 7 | lives = "tres"
   |         ^^^^^^
 
 error: unknown name `live`
- --> main.imud:8:9
+ --> main.izu:8:9
   |
 8 | println(live)
   |         ^^^^
@@ -42,19 +42,19 @@ error: unknown name `live`
 
 ```output
 error: field `lives` of `Player` has no value
- --> main.imud:6:18
+ --> main.izu:6:18
   |
 6 |     let player = Player(level: 1)
   |                  ^^^^^^^^^^^^^^^^
 
 error: expected `int`, found `string`
- --> main.imud:8:13
+ --> main.izu:8:13
   |
 8 |     lives = "tres"
   |             ^^^^^^
 
 error: unknown name `live`
- --> main.imud:9:13
+ --> main.izu:9:13
   |
 9 |     println(live)
   |             ^^^^
@@ -68,19 +68,19 @@ error: unknown name `live`
 
 ```output
 error: field `lives` of `Player` has no value
- --> main.imud:6:26
+ --> main.izu:6:26
   |
 6 |     let player: Player = Player(level: 1)
   |                          ^^^^^^^^^^^^^^^^
 
 error: expected `i32`, found `string`
- --> main.imud:8:13
+ --> main.izu:8:13
   |
 8 |     lives = "tres"
   |             ^^^^^^
 
 error: unknown name `live`
- --> main.imud:9:13
+ --> main.izu:9:13
   |
 9 |     println(live)
   |             ^^^^
@@ -165,7 +165,7 @@ Un error que nada trata detiene el programa, con el código de salida 101:
 
 ```output
 inicio
-unhandled error: la puerta 3 está cerrada con llave at main.imud:5:5
+unhandled error: la puerta 3 está cerrada con llave at main.izu:5:5
 ```
 
 <!-- medium low -->
@@ -203,7 +203,7 @@ El compilador señala cada error que se podría olvidar:
 
 ```output
 inicio
-unhandled error: esa puerta no existe at main.imud:9:21
+unhandled error: esa puerta no existe at main.izu:9:21
 ```
 
 <!-- low -->
@@ -215,7 +215,7 @@ unhandled error: esa puerta no existe at main.imud:9:21
 
 ```output
 inicio
-unhandled error: esa puerta no existe at main.imud:9:21
+unhandled error: esa puerta no existe at main.izu:9:21
 ```
 
 <!-- all -->

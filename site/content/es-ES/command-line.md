@@ -1,4 +1,4 @@
-<!-- english: 4d3692b6113c -->
+<!-- english: 7cb3138f4dfa -->
 
 # Línea de comandos
 
@@ -7,31 +7,31 @@
 | `isimud init` | Crea un [proyecto](#projects) en esta carpeta |
 | `isimud new game` | Crea un proyecto en una carpeta nueva, `game` |
 | `isimud run` | Compila y ejecuta el proyecto de esta carpeta |
-| `isimud run main.imud` | Compila y ejecuta un programa |
-| `isimud run main.imud one two` | Hace lo mismo y da al programa los [argumentos](std-env-high.md) `one` y `two` |
-| `isimud build main.imud` | Escribe un ejecutable nativo en `build/main` |
-| `isimud build main.imud -o app` | Escribe el ejecutable en `app` |
-| `isimud build main.imud --release` | Tarda más en compilar, para un [programa más rápido](#release-builds) |
-| `isimud build main.imud --small` | Escribe un [ejecutable pequeño](#small-programs) |
-| `isimud profile main.imud` | Ejecuta un programa y anota [lo que más hace](#profiles) |
-| `isimud run --release main.imud` | Hace lo mismo y lo ejecuta |
-| `isimud build shapes.imud --shared` | Escribe una [biblioteca que C puede usar](c-and-rust.md#a-library-for-other-programs) en `build` |
-| `isimud build kernel.imud --target x86_64-none` | Escribe un [programa sin un sistema](kernels.md) en `build/kernel.elf` |
-| `isimud build main.imud --emit-llvm` | Muestra el LLVM IR en vez de generar el programa |
-| `isimud build main.imud --emit-asm` | Escribe el ensamblador del procesador en `build/main.s`, o donde diga `-o`. `--release` muestra el código optimizado |
-| `isimud debug main.imud` | Compila un programa y lo abre en un [depurador](debugging.md) |
-| `isimud check main.imud` | Informa de los errores sin generar el programa |
+| `isimud run main.izu` | Compila y ejecuta un programa |
+| `isimud run main.izu one two` | Hace lo mismo y da al programa los [argumentos](std-env-high.md) `one` y `two` |
+| `isimud build main.izu` | Escribe un ejecutable nativo en `build/main` |
+| `isimud build main.izu -o app` | Escribe el ejecutable en `app` |
+| `isimud build main.izu --release` | Tarda más en compilar, para un [programa más rápido](#release-builds) |
+| `isimud build main.izu --small` | Escribe un [ejecutable pequeño](#small-programs) |
+| `isimud profile main.izu` | Ejecuta un programa y anota [lo que más hace](#profiles) |
+| `isimud run --release main.izu` | Hace lo mismo y lo ejecuta |
+| `isimud build shapes.izu --shared` | Escribe una [biblioteca que C puede usar](c-and-rust.md#a-library-for-other-programs) en `build` |
+| `isimud build kernel.izu --target x86_64-none` | Escribe un [programa sin un sistema](kernels.md) en `build/kernel.elf` |
+| `isimud build main.izu --emit-llvm` | Muestra el LLVM IR en vez de generar el programa |
+| `isimud build main.izu --emit-asm` | Escribe el ensamblador del procesador en `build/main.s`, o donde diga `-o`. `--release` muestra el código optimizado |
+| `isimud debug main.izu` | Compila un programa y lo abre en un [depurador](debugging.md) |
+| `isimud check main.izu` | Informa de los errores sin generar el programa |
 | `isimud test` | Ejecuta las [pruebas](testing-high.md) del proyecto |
-| `isimud test shapes.imud` | Ejecuta las de un archivo, o las de los archivos de una carpeta |
-| `isimud bind sqlite3.h -o sqlite.imud` | Escribe en Isimud las [declaraciones de una cabecera de C](c-and-rust.md#declarations-from-a-header) |
-| `isimud convert main.imud --to medium` | Escribe un archivo en [otro nivel](#change-the-level-of-a-file) |
+| `isimud test shapes.izu` | Ejecuta las de un archivo, o las de los archivos de una carpeta |
+| `isimud bind sqlite3.h -o sqlite.izu` | Escribe en Isimud las [declaraciones de una cabecera de C](c-and-rust.md#declarations-from-a-header) |
+| `isimud convert main.izu --to medium` | Escribe un archivo en [otro nivel](#change-the-level-of-a-file) |
 | `isimud fmt` | Escribe los archivos del proyecto con los [espacios habituales](#format-code) |
 | `isimud add ../shapes` | Usa un [paquete](packages.md), de una carpeta o de un repositorio Git. `isimud remove shapes` lo deshace |
 | `isimud add python.numpy` | Usa un [paquete de Python](packages.md#packages-of-python-and-javascript), o de npm con `javascript.lodash` |
 | `isimud fetch` | Descarga los paquetes del proyecto. `--update` busca otros más recientes |
 | `isimud clean` | Borra lo que generó el proyecto |
 | `isimud lsp` | Inicia el servidor de lenguaje, con el que hablan los [editores](editors.md) |
-| `isimud complete main.imud --at 3:14` | Enumera lo que se podría escribir en la línea 3, columna 14, para editores |
+| `isimud complete main.izu --at 3:14` | Enumera lo que se podría escribir en la línea 3, columna 14, para editores |
 | `isimud` | Muestra la versión, tu sistema y los comandos |
 | `isimud update` | Descarga la [versión más reciente](install.md#update) y la instala |
 | `isimud update --check` | Solo dice si hay una versión más reciente |
@@ -88,10 +88,10 @@ Un proyecto es una carpeta con un `isimud.toml`. En ella y en las carpetas que c
 | Archivo | Qué es |
 | --- | --- |
 | `isimud.toml` | El nombre del proyecto y su archivo principal |
-| `src/main.imud` | El programa, que empieza con un saludo |
+| `src/main.izu` | El programa, que empieza con un saludo |
 | `.gitignore` | Mantiene la carpeta `build` fuera de Git |
 
-`isimud init` hace lo mismo en la carpeta en la que estás. No sobrescribe nada: un `src/main.imud` o `main.imud` que ya esté ahí pasa a ser el programa del proyecto.
+`isimud init` hace lo mismo en la carpeta en la que estás. No sobrescribe nada: un `src/main.izu` o `main.izu` que ya esté ahí pasa a ser el programa del proyecto.
 
 Este es el `isimud.toml` entero al principio:
 

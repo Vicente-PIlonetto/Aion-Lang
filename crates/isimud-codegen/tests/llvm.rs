@@ -4,7 +4,7 @@
 use isimud_diagnostics::SourceFile;
 
 fn generate(text: &str) -> String {
-    let source = SourceFile::new("dir/a \"b\".imud", text);
+    let source = SourceFile::new("dir/a \"b\".izu", text);
     let lexed = isimud_lexer::lex_at(text, isimud_lexer::Level::Medium);
     let module = isimud_sema::Module {
         name: "main".to_string(),

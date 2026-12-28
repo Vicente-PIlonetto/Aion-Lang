@@ -10,8 +10,8 @@ Every command needed the path of the main file. Starting a program meant making 
 ## Decision
 
 - `isimud init` makes a project in a folder that exists, and `isimud new` in a new one, as Cargo does. They write
-  `isimud.toml`, `src/main.imud` and `.gitignore`, and start a Git repository if there is none around it.
-- Nothing that exists is overwritten. A `src/main.imud` or `main.imud` that is there becomes the program of the
+  `isimud.toml`, `src/main.izu` and `.gitignore`, and start a Git repository if there is none around it.
+- Nothing that exists is overwritten. A `src/main.izu` or `main.izu` that is there becomes the program of the
   project, and `.gitignore` only gets the line it lacks.
 - `isimud run`, `build` and `check` without a file use the project of the current folder or the nearest one above
   it. With a file, they work as before and do not look for a project.

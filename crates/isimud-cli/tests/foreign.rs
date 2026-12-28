@@ -42,13 +42,13 @@ fn output(out: &Output) -> String {
 }
 
 fn run(test: &str, files: &[(&str, &str)]) -> String {
-    output(&isimud(&folder(test, files), &["run", "main.imud"]))
+    output(&isimud(&folder(test, files), &["run", "main.izu"]))
 }
 
 /// The messages of the errors in a file at the low level.
 fn errors(test: &str, text: &str) -> String {
-    let files = [("main.imud", &*format!("levelDefine: low\n{text}"))];
-    let out = isimud(&folder(test, &files), &["check", "main.imud"]);
+    let files = [("main.izu", &*format!("levelDefine: low\n{text}"))];
+    let out = isimud(&folder(test, &files), &["check", "main.izu"]);
     assert_eq!(out.status.code(), Some(1));
     stderr(&out)
 }
@@ -144,7 +144,7 @@ fn main() {
 }
 "#;
     assert_eq!(
-        run("mixed", &[("main.imud", text), ("native/mixed.c", MIXED_C)]),
+        run("mixed", &[("main.izu", text), ("native/mixed.c", MIXED_C)]),
         "-100 -128 0 8\ntrue false 1.5\n3999999949.75\n\
          Item(kind: 5, count: 15, on: true, weight: 3.0) true\n10 5\n10\n5 20 true false\n"
     );
@@ -181,7 +181,7 @@ fn main() {
 }
 "#;
     assert_eq!(
-        run("libc", &[("main.imud", text)]),
+        run("libc", &[("main.izu", text)]),
         "23\n23 [45, 51, 32, 49] 9\n[-2, 0, 3, 5, 9]\n"
     );
 }
@@ -198,17 +198,17 @@ public fn i64 cubed(x: i64) { unsafe { return cube(x); } }
     let main = "import native.math\nprintln(math.cubed(3))\n";
     let c = "#include \"cube.h\"\nlong long cube(long long x) { return CUBE(x); }\n";
     let files = [
-        ("native/math.imud", math),
+        ("native/math.izu", math),
         ("native/math.c", c),
         ("native/cube.h", "#define CUBE(x) ((x) * (x) * (x))\n"),
-        ("main.imud", main),
+        ("main.izu", main),
     ];
     assert_eq!(run("module", &files), "27\n");
 
     let direct = "import native.math\nprintln(math.cube(3))\n";
     let dir = folder("module_direct", &files);
-    fs::write(dir.join("main.imud"), direct).unwrap();
-    let out = isimud(&dir, &["check", "main.imud"]);
+    fs::write(dir.join("main.izu"), direct).unwrap();
+    let out = isimud(&dir, &["check", "main.izu"]);
     assert!(stderr(&out).contains("unsafe"), "{}", stderr(&out));
 }
 
@@ -227,7 +227,7 @@ fn main() { unsafe { println(ask(21)); } }
 "#;
     let c = "#include <stdbool.h>\nint answer(int, bool);\nint ask(int x) { return answer(x, true); }\n";
     assert_eq!(
-        run("exports", &[("main.imud", text), ("caller.c", c)]),
+        run("exports", &[("main.izu", text), ("caller.c", c)]),
         "42\n"
     );
 }
@@ -243,8 +243,8 @@ fn main() {
 }
 "#;
     let c = "void call(void (*run)(void)) { run(); }\n";
-    let dir = folder("panic", &[("main.imud", text), ("caller.c", c)]);
-    let out = isimud(&dir, &["run", "main.imud"]);
+    let dir = folder("panic", &[("main.izu", text), ("caller.c", c)]);
+    let out = isimud(&dir, &["run", "main.izu"]);
     assert_eq!(out.status.code(), Some(101));
     assert_eq!(out.stdout, b"");
     assert!(stderr(&out).starts_with("panic: "), "{}", stderr(&out));
@@ -253,13 +253,10 @@ fn main() {
 #[test]
 fn calling_a_null_function_panics() {
     let text = "levelDefine: low\nfn main() {\n    let none: fn i32(i32) = null;\n    unsafe { println(none(1)); }\n}\n";
-    let out = isimud(
-        &folder("null", &[("main.imud", text)]),
-        &["run", "main.imud"],
-    );
+    let out = isimud(&folder("null", &[("main.izu", text)]), &["run", "main.izu"]);
     assert_eq!(out.status.code(), Some(101));
     assert!(stderr(&out).contains("null"), "{}", stderr(&out));
-    assert!(stderr(&out).contains("main.imud:4:"), "{}", stderr(&out));
+    assert!(stderr(&out).contains("main.izu:4:"), "{}", stderr(&out));
 }
 
 #[test]
@@ -282,7 +279,7 @@ fn main() {
     unsafe { println(largest(&values[0], 3)); }
 }
 "#;
-    let dir = folder("rust", &[("main.imud", text), ("shapes.rs", rust)]);
+    let dir = folder("rust", &[("main.izu", text), ("shapes.rs", rust)]);
     let rustc = std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into());
     succeed(Command::new(rustc).current_dir(&dir).args([
         "--edition=2021",
@@ -290,7 +287,7 @@ fn main() {
         "-Cpanic=unwind",
         "shapes.rs",
     ]));
-    assert_eq!(output(&isimud(&dir, &["run", "main.imud"])), "11\n");
+    assert_eq!(output(&isimud(&dir, &["run", "main.izu"])), "11\n");
 }
 
 #[test]
@@ -323,7 +320,7 @@ public fn int next() {
     return made[len(made) - 1] + made[0]
 }
 "#;
-    let files = [("lib.imud", text), ("count.imud", count), ("host.c", c)];
+    let files = [("lib.izu", text), ("count.izu", count), ("host.c", c)];
     let dir = folder("shared", &files);
     let library = if cfg!(windows) {
         "lib.dll"
@@ -335,7 +332,7 @@ public fn int next() {
     } else {
         library
     };
-    let built = isimud(&dir, &["build", "lib.imud", "--shared", "-o", library]);
+    let built = isimud(&dir, &["build", "lib.izu", "--shared", "-o", library]);
     assert!(built.status.success(), "{}", stderr(&built));
     let linked = if cfg!(windows) { "lib.lib" } else { library };
     let exe = dir.join(format!("host{}", std::env::consts::EXE_SUFFIX));
@@ -348,8 +345,8 @@ public fn int next() {
     assert_eq!(output(&out), "hello 0 8\nhello 1 9\n");
 
     let empty = "levelDefine: low\nfn main() {}\n";
-    fs::write(dir.join("empty.imud"), empty).unwrap();
-    let out = isimud(&dir, &["build", "empty.imud", "--shared"]);
+    fs::write(dir.join("empty.izu"), empty).unwrap();
+    let out = isimud(&dir, &["build", "empty.izu", "--shared"]);
     assert_eq!(out.status.code(), Some(1));
     assert!(stderr(&out).contains("no `public extern \"C\" fn`"));
 }
@@ -357,14 +354,14 @@ public fn int next() {
 #[test]
 fn what_is_missing_is_reported_where_it_is_named() {
     let text = "levelDefine: low\nextern \"C\" from \"no/file.c\", \"m; rm\" {}\nfn main() {}\n";
-    let dir = folder("missing", &[("main.imud", text)]);
+    let dir = folder("missing", &[("main.izu", text)]);
     // Editors check files whose libraries may not be built yet.
-    assert!(isimud(&dir, &["check", "main.imud"]).status.success());
-    let out = isimud(&dir, &["build", "main.imud"]);
+    assert!(isimud(&dir, &["check", "main.izu"]).status.success());
+    let out = isimud(&dir, &["build", "main.izu"]);
     assert_eq!(out.status.code(), Some(1));
     let shown = stderr(&out);
     assert!(shown.contains("there is no file `no/file.c`"), "{shown}");
-    assert!(shown.contains("main.imud:2:17"), "{shown}");
+    assert!(shown.contains("main.izu:2:17"), "{shown}");
     assert!(
         shown.contains("`m; rm` is not the name of a library"),
         "{shown}"
@@ -457,8 +454,8 @@ fn files_must_agree_about_the_functions_of_c() {
     let module = |body: &str| format!("levelDefine: low\n{body}\npublic fn f() {{}}\n");
     let check = |test: &str, a: &str, b: &str| {
         let (a, b) = (module(a), module(b));
-        let files = [("main.imud", main), ("a.imud", &*a), ("b.imud", &*b)];
-        isimud(&folder(test, &files), &["run", "main.imud"])
+        let files = [("main.izu", main), ("a.izu", &*a), ("b.izu", &*b)];
+        isimud(&folder(test, &files), &["run", "main.izu"])
     };
     let abs = "extern \"C\" { fn i32 abs(x: i32) }";
     output(&check("agree", abs, abs));
@@ -471,13 +468,13 @@ fn files_must_agree_about_the_functions_of_c() {
     let declared = format!("levelDefine: low\nimport a\nimport b\n{abs}\nfn main() {{}}\n");
     let defined = module("public extern \"C\" fn i32 abs(x: i32) { return x; }");
     let files = [
-        ("main.imud", &*declared),
-        ("a.imud", &*defined),
-        ("b.imud", &*defined),
+        ("main.izu", &*declared),
+        ("a.izu", &*defined),
+        ("b.izu", &*defined),
     ];
     let shown = stderr(&isimud(
         &folder("twice_declared", &files),
-        &["check", "main.imud"],
+        &["check", "main.izu"],
     ));
     assert!(
         shown.contains("two files define a function `abs` for C"),
@@ -505,5 +502,5 @@ fn main() {
     unsafe { println(look(&p)); }
 }
 ";
-    assert_eq!(run("wide", &[("p.c", c), ("main.imud", main)]), "82\n");
+    assert_eq!(run("wide", &[("p.c", c), ("main.izu", main)]), "82\n");
 }

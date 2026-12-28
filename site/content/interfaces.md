@@ -112,7 +112,7 @@ println(Dog(age: 3).age)
 
 ```output
 error: `Dog` has no method `name`, which `Named` needs
- --> main.imud:4:12
+ --> main.izu:4:12
   |
 4 | struct Dog(Named):
   |            ^^^^^
@@ -132,7 +132,7 @@ fn main() {}
 
 ```output
 error: `Box` has no method `size`, which `Sized` needs
- --> main.imud:5:12
+ --> main.izu:5:12
   |
 5 | struct Box(Sized) { width: int }
   |            ^^^^^
@@ -152,7 +152,7 @@ fn main() {}
 
 ```output
 error: `Box` has no method `size`, which `Sized` needs
- --> main.imud:5:12
+ --> main.izu:5:12
   |
 5 | struct Box(Sized) { width: i32 }
   |            ^^^^^

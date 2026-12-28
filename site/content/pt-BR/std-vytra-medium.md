@@ -1,4 +1,4 @@
-<!-- english: 867c490dd16a -->
+<!-- english: dcaa9b172a8f -->
 
 # std.vytra no nível médio
 

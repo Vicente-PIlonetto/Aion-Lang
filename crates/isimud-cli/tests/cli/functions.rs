@@ -45,13 +45,13 @@ fn endless_recursion_panics_and_names_the_function() {
         "endless",
         "fn main() {\n    println(\"before\")\n    println(down(1))\n}\nfn int down(n: int) { return down(n) + 1 }",
         "before\n",
-        "stack overflow in `down` at t.imud:5:8",
+        "stack overflow in `down` at t.izu:5:8",
     );
     assert_program_panics(
         "endless_main",
         "fn main() { main() }",
         "",
-        "stack overflow in `main` at t.imud:1:25",
+        "stack overflow in `main` at t.izu:1:25",
     );
 }
 
@@ -64,13 +64,13 @@ fn endless_recursion_through_large_frames_and_strings_panics() {
         "large_frames",
         &format!("fn main() {{ large(1) }}\nfn large(n: int) {{\n{variables}large(n)\n}}"),
         "",
-        "stack overflow in `large` at t.imud:2:4",
+        "stack overflow in `large` at t.izu:2:4",
     );
     assert_program_panics(
         "endless_strings",
         "fn main() { println(grow(\"a\")) }\nfn string grow(s: string) { return grow(\"{s == s}{1.5}\") + s }",
         "",
-        "stack overflow in `grow` at t.imud:2:11",
+        "stack overflow in `grow` at t.izu:2:11",
     );
 }
 
@@ -119,7 +119,7 @@ fn odd(n: int):
         return false
     return false
 ";
-    let out = with_files("early", &[("a.imud", text)], &["run", "a.imud"]);
+    let out = with_files("early", &[("a.izu", text)], &["run", "a.izu"]);
     assert_eq!(stderr(&out), "");
     assert_eq!(stdout(&out), "2\nfalse\n13\n");
 }
@@ -165,13 +165,13 @@ fn shout(what):
 fn scaled(n: float, by) -> float: return n * by
 ";
     let files = [
-        ("main.imud", main),
+        ("main.izu", main),
         (
-            "lib.imud",
+            "lib.izu",
             "levelDefine: high\npublic fn twice(x): return x + x\n",
         ),
     ];
-    let out = with_files("untyped", &files, &["run", "main.imud"]);
+    let out = with_files("untyped", &files, &["run", "main.izu"]);
     assert_eq!(stderr(&out), "");
     let expected =
         "3\n3.5\nab\n6\n4 is four\nfour is 4\n1024.0\n81\n7\n42\nabab\ntrue\nhi!\ntrue!\n1.5\n";
@@ -182,16 +182,16 @@ fn scaled(n: float, by) -> float: return n * by
 fn calls_can_leave_out_parameters_with_a_default() {
     let files = [
         (
-            "a.imud",
+            "a.izu",
             "levelDefine: high\nimport lib\nfn both(a, b = \"x\", c: f32 = -1.5): println(\"{a} {b} {c}\")\n\
              both(1)\nboth(\"y\", 2)\nboth(true, false, 0.5)\nprintln(lib.add())\nprintln(lib.add(5))\n",
         ),
         (
-            "lib.imud",
+            "lib.izu",
             "levelDefine: low\npublic fn i64 add(a: i64 = 2, b: i64 = -3) { return a * b; }\n",
         ),
     ];
-    let out = with_files("defaults", &files, &["run", "a.imud"]);
+    let out = with_files("defaults", &files, &["run", "a.izu"]);
     let expected = "1 x -1.5\ny 2 -1.5\ntrue false 0.5\n-6\n-15\n";
     assert_eq!(stdout(&out), expected, "{}", stderr(&out));
 }
@@ -212,8 +212,8 @@ fn main() {{ println(deep(0)); }}
         );
         let out = with_files(
             &format!("large_frames_{size}"),
-            &[("t.imud", &text)],
-            &["run", "t.imud"],
+            &[("t.izu", &text)],
+            &["run", "t.izu"],
         );
         assert_eq!(out.status.code(), Some(101), "{size}: {}", stderr(&out));
         assert!(
@@ -253,7 +253,7 @@ fn defaults_that_need_themselves_are_errors() {
         ),
     ] {
         let text = format!("levelDefine: high\n{text}");
-        let found = errors_with_files(&format!("defaults_{name}"), &[("t.imud", &text)], "t.imud");
+        let found = errors_with_files(&format!("defaults_{name}"), &[("t.izu", &text)], "t.izu");
         let expected = "error: a default has to be a plain value";
         assert!(found.starts_with(expected), "{name}: {found}");
     }

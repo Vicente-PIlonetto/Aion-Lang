@@ -6,7 +6,7 @@ Status: accepted and implemented, 2026-12-22.
 
 ### Targets
 
-`isimud build kernel.imud --target x86_64-none` makes an ELF file for a machine without an
+`isimud build kernel.izu --target x86_64-none` makes an ELF file for a machine without an
 operating system, and `aarch64-none` does so for 64-bit ARM. `isimud check --target` reports what
 such a program cannot use. The two are the ones that CI starts in QEMU.
 

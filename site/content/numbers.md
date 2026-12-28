@@ -96,7 +96,7 @@ println(level)
 
 ```output
 255
-panic: integer overflow at main.imud:4:1
+panic: integer overflow at main.izu:4:1
 ```
 
 <!-- medium -->
@@ -115,7 +115,7 @@ fn main() {
 
 ```output
 255
-panic: integer overflow at main.imud:7:5
+panic: integer overflow at main.izu:7:5
 ```
 
 <!-- low -->
@@ -134,7 +134,7 @@ fn main() {
 
 ```output
 255
-panic: integer overflow at main.imud:7:5
+panic: integer overflow at main.izu:7:5
 ```
 
 <!-- high -->
@@ -183,7 +183,7 @@ fn main() {
 
 ```output
 error: operator `*` cannot be applied to `int` and `float`
- --> main.imud:6:13
+ --> main.izu:6:13
   |
 6 |     println(items * price)
   |             ^^^^^^^^^^^^^
@@ -204,7 +204,7 @@ fn main() {
 
 ```output
 error: operator `*` cannot be applied to `i32` and `f64`
- --> main.imud:6:13
+ --> main.izu:6:13
   |
 6 |     println(items * price)
   |             ^^^^^^^^^^^^^

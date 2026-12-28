@@ -94,7 +94,7 @@ fn using_a_null_pointer_panics() {
             name,
             &format!("{start}{body}\n}}\n}}"),
             "",
-            &format!("the pointer is `null` at t.imud:7:{column}"),
+            &format!("the pointer is `null` at t.izu:7:{column}"),
         );
     }
 }
@@ -191,7 +191,7 @@ fn main() {
             name,
             &format!("{start}{body}\n}}\n}}"),
             "",
-            &format!("{message} at t.imud:6:1"),
+            &format!("{message} at t.izu:6:1"),
         );
     }
 }
@@ -262,8 +262,8 @@ fn memory_functions_check_their_types() {
         ("unsafe { f::<u8>() }", "`f` does not take a type"),
     ] {
         let dir = workdir("memory_types");
-        fs::write(dir.join("t.imud"), format!("{start}{body}\n}}")).unwrap();
-        let out = isimud(&dir, &["check", "t.imud"]);
+        fs::write(dir.join("t.izu"), format!("{start}{body}\n}}")).unwrap();
+        let out = isimud(&dir, &["check", "t.izu"]);
         assert_eq!(
             stderr(&out).lines().next(),
             Some(&*format!("error: {message}")),
@@ -463,13 +463,13 @@ fn arrays_and_views_check_their_indexes() {
             39,
         ),
     ] {
-        let message = format!("index out of range at t.imud:4:{column}");
+        let message = format!("index out of range at t.izu:4:{column}");
         assert_low_panics(name, &format!("{array}\n{body}"), &message);
     }
     assert_low_panics(
         "bytes_out",
         "println(b\"\"[0])",
-        "index out of range at t.imud:3:13",
+        "index out of range at t.izu:3:13",
     );
 }
 
@@ -484,8 +484,8 @@ fn high_level_files_use_arrays_of_others() {
                 println(v[2:1])\nfor x in t:\n    println(x)\n";
     let out = with_files(
         "arrays_high",
-        &[("m.imud", low), ("main.imud", high)],
-        &["run", "main.imud"],
+        &[("m.izu", low), ("main.izu", high)],
+        &["run", "main.izu"],
     );
     assert_eq!(stderr(&out), "");
     assert_eq!(stdout(&out), "3\n[7, 3]\n[101, 121]\n[]\n[]\n7\n3\n");
@@ -541,18 +541,18 @@ fn arrays_and_views_check_their_types() {
         ),
     ] {
         let text = format!("levelDefine: low\nimport std.memory\nfn main() {{ {body} }}\n");
-        let out = with_files("array_types", &[("t.imud", &text)], &["check", "t.imud"]);
+        let out = with_files("array_types", &[("t.izu", &text)], &["check", "t.izu"]);
         let first = stderr(&out);
         let first = first.lines().next().unwrap_or_default();
         assert_eq!(first, format!("error: {message}"), "{body}");
     }
     let text = "levelDefine: low\nstruct A { a: [A; 2] }\nfn main() { }\n";
-    let out = with_files("array_types", &[("t.imud", text)], &["check", "t.imud"]);
+    let out = with_files("array_types", &[("t.izu", text)], &["check", "t.izu"]);
     assert!(stderr(&out).starts_with("error: struct `A` contains itself\n"));
     let out = with_files(
         "array_types",
-        &[("t.imud", "levelDefine: high\nx: [int; 4] = [0; 4]\n")],
-        &["check", "t.imud"],
+        &[("t.izu", "levelDefine: high\nx: [int; 4] = [0; 4]\n")],
+        &["check", "t.izu"],
     );
     assert_eq!(
         stderr(&out).matches("error: ").count(),
@@ -565,17 +565,13 @@ fn arrays_and_views_check_their_types() {
 #[test]
 fn the_size_of_an_array_counts_the_space_between_fields() {
     let text = "levelDefine: low\nstruct P { x: u8, y: i64 }\nfn main() {\n    var a: [P; 20000] = [P(x: 0, y: 0); 20000];\n    println(a[0].x);\n}\n";
-    let shown = errors_with_files("array_padding", &[("t.imud", text)], "t.imud");
+    let shown = errors_with_files("array_padding", &[("t.izu", text)], "t.izu");
     assert!(shown.contains("takes more than 262144 bytes"), "{shown}");
 }
 
 /// The code of a function in the LLVM IR of a program.
 fn code_of(test: &str, text: &str, function: &str) -> String {
-    let out = with_files(
-        test,
-        &[("t.imud", text)],
-        &["build", "t.imud", "--emit-llvm"],
-    );
+    let out = with_files(test, &[("t.izu", text)], &["build", "t.izu", "--emit-llvm"]);
     assert!(out.status.success(), "{}", stderr(&out));
     let ir = stdout(&out);
     let start = ir.find(&format!("@\"isimud.{function}\"(")).unwrap();

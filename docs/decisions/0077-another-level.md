@@ -10,7 +10,7 @@ gives something else, such as `/`, `%` and `items[-1]` (ADR 0013, ADR 0016).
 
 ## Decision
 
-`isimud convert main.imud --to low` writes a file at another level. The program does the same as before.
+`isimud convert main.izu --to low` writes a file at another level. The program does the same as before.
 
 - **It changes the text, and does not print the tree.** Each difference is an edit of the source, so comments, empty
   lines and the order of things stay. `isimud_format` then puts the spaces and the indentation right.

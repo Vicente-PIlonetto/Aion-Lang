@@ -13,7 +13,7 @@ here=$(cd "$(dirname "$0")/../.." && pwd)
 isimud=${Isimud:-$here/target/debug/isimud}
 
 build() {
-    "$isimud" build "$here/scripts/test/window.imud" -o "$1" > /dev/null
+    "$isimud" build "$here/scripts/test/window.izu" -o "$1" > /dev/null
 }
 
 fail() {

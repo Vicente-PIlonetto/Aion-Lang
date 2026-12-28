@@ -1,4 +1,4 @@
-<!-- english: 1d7567423f44 -->
+<!-- english: 345066e5aedb -->
 
 # std.http no nível médio
 

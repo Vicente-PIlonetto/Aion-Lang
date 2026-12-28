@@ -84,7 +84,7 @@ println(ages["Bia"])
 ```
 
 ```output
-panic: the map does not have this key at main.imud:2:14
+panic: the map does not have this key at main.izu:2:14
 ```
 
 <!-- medium -->
@@ -99,7 +99,7 @@ fn main() {
 ```
 
 ```output
-panic: the map does not have this key at main.imud:5:19
+panic: the map does not have this key at main.izu:5:19
 ```
 
 <!-- low -->
@@ -114,7 +114,7 @@ fn main() {
 ```
 
 ```output
-panic: the map does not have this key at main.imud:5:19
+panic: the map does not have this key at main.izu:5:19
 ```
 
 <!-- all -->

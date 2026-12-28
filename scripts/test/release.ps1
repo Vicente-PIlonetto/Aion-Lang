@@ -57,7 +57,7 @@ try {
     & $install
     Assert ((Get-RawPath) -eq "$(Split-Path $isimud);$start") "PATH must gain one entry and keep the rest"
     Assert ("$(& $isimud --version)" -eq "isimud $version") "it must install the release"
-    Assert ("$(& $isimud run examples/hello.imud)" -eq "Hello, Isimud!") "the installed isimud must work"
+    Assert ("$(& $isimud run examples/hello.izu)" -eq "Hello, Isimud!") "the installed isimud must work"
     Assert ("$(& $isimud update)" -like "*up to date*") "it must know that it is up to date"
     $env:ISIMUD_RELEASES = Get-Address $newer
     Assert ("$(& $isimud update --check)" -like "*newer isimud: 999.0.0*") "it must find the newer version"
@@ -72,7 +72,7 @@ try {
     $path = $env:Path
     if (Test-Path "$env:ProgramFiles\LLVM\bin\clang.exe") {
         $env:Path = "$env:SystemRoot\System32"
-        Assert ("$(& $isimud run examples/hello.imud)" -eq "Hello, Isimud!") "it must find clang on its own"
+        Assert ("$(& $isimud run examples/hello.izu)" -eq "Hello, Isimud!") "it must find clang on its own"
         $env:Path = $path
     } else { Write-Host "There is no LLVM in its usual folder, so this was not tested." }
     Stop-Server $server
@@ -88,10 +88,10 @@ try {
     Invoke-Setup $setup $options
     Assert ((Get-RawPath) -eq "$(Split-Path $isimud);$start") "isimud-setup.exe must add one entry to PATH"
     Assert ("$(& $isimud --version)" -eq "isimud $version") "isimud-setup.exe must install isimud"
-    Assert ("$(& $isimud run examples/hello.imud)" -eq "Hello, Isimud!") "that isimud must work"
+    Assert ("$(& $isimud run examples/hello.izu)" -eq "Hello, Isimud!") "that isimud must work"
     Assert ("$(& $isimud update --check)" -like "*newer isimud*") "that isimud must find updates"
-    $class = "HKCU:\Software\Classes\.imud"
-    Assert ((Get-ItemProperty $class)."(default)" -eq "Isimud.File") ".imud files must have an icon"
+    $class = "HKCU:\Software\Classes\.izu"
+    Assert ((Get-ItemProperty $class)."(default)" -eq "Isimud.File") ".izu files must have an icon"
     $message = try { & $install -Uninstall; "" } catch { "$_" }
     Assert ($message -like "*isimud-setup.exe*") "install.ps1 must leave this to Windows"
     Stop-Server $server

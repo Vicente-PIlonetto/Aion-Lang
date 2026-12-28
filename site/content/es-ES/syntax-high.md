@@ -1,4 +1,4 @@
-<!-- english: 2963f2714f0e -->
+<!-- english: 3ccc7a15eaed -->
 
 # Sintaxis del nivel alto
 

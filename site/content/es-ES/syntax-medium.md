@@ -1,4 +1,4 @@
-<!-- english: 04e631fff6b3 -->
+<!-- english: 19a2163c7efa -->
 
 # Sintaxis del nivel medio
 

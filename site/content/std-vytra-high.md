@@ -68,7 +68,7 @@ fn main():
 ```
 
 ```output
-main.imud
+main.izu
   ok      test_add
 
 1 passed
@@ -113,7 +113,7 @@ fn main():
 ```
 
 ```output
-main.imud
+main.izu
   ok      test_login
 
 1 passed
@@ -162,7 +162,7 @@ fn main():
 ```
 
 ```output
-main.imud
+main.izu
   ok      test_copy
 
 1 passed

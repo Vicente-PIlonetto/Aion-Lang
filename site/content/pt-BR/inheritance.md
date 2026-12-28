@@ -1,4 +1,4 @@
-<!-- english: 74d2862e84c9 -->
+<!-- english: 1e760c46867b -->
 
 # Estenda uma classe
 

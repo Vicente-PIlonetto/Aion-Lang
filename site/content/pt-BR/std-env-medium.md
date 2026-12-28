@@ -1,4 +1,4 @@
-<!-- english: 61199f172827 -->
+<!-- english: 38f6a7b52410 -->
 
 # std.env no nível médio
 

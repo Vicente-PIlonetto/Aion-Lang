@@ -233,7 +233,7 @@ pub fn welcome(look: Look) -> String {
     text.push(vec![]);
     text.push(vec![(
         Role::Muted,
-        "Use them as in `isimud run main.imud`.".to_string(),
+        "Use them as in `isimud run main.izu`.".to_string(),
     )]);
     text.push(vec![(
         Role::Muted,

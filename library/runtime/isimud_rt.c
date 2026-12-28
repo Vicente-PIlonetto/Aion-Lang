@@ -3130,7 +3130,7 @@ int32_t isimud_rt_decimal_from_string(IsimudDecimal *out, IsimudString *string, 
     return 0;
 }
 
-/* The functions of `std.io`, declared in library/std/io.imud. */
+/* The functions of `std.io`, declared in library/std/io.izu. */
 
 /* Whether bytes are UTF-8, which every string is. */
 static int is_utf8(const char *bytes, int64_t length) {
@@ -4064,7 +4064,7 @@ void isimud_rt_io_copy_file(IsimudString *from, IsimudString *to) {
     isimud_rt_string_release(from);
 }
 
-/* The functions of `std.path`, declared in library/std/path.imud. */
+/* The functions of `std.path`, declared in library/std/path.izu. */
 
 static IsimudString *part_of(IsimudString *text, const char *start, const char *end);
 
@@ -4207,7 +4207,7 @@ IsimudString *isimud_rt_path_part(IsimudString *path, int64_t start, int64_t end
     return part_of(path, path->bytes + start, path->bytes + end);
 }
 
-/* The functions of `std.process`, declared in library/std/process.imud. A program reads its input from a
+/* The functions of `std.process`, declared in library/std/process.izu. A program reads its input from a
  * file without a name and writes to two others. With pipes, both programs could wait for each
  * other forever. */
 
@@ -4740,7 +4740,7 @@ int64_t isimud_rt_process_id(void) {
 #endif
 }
 
-/* The functions of `std.net`, declared in library/std/net.imud. */
+/* The functions of `std.net`, declared in library/std/net.izu. */
 
 double isimud_rt_time_monotonic(void);
 
@@ -6358,7 +6358,7 @@ void isimud_rt_net_end_sending(int64_t id) {
     }
 }
 
-/* Of `std.http`, declared in library/std/http.imud. */
+/* Of `std.http`, declared in library/std/http.izu. */
 int64_t isimud_rt_http_byte_count(IsimudString *text) {
     int64_t count = text->length;
     isimud_rt_string_release(text);
@@ -6473,7 +6473,7 @@ void isimud_rt_env_remove(IsimudString *name) {
     change_variable(name, NULL);
 }
 
-/* The functions of `std.os`, declared in library/std/os.imud. */
+/* The functions of `std.os`, declared in library/std/os.izu. */
 
 IsimudString *isimud_rt_os_name(void) {
 #ifdef _WIN32
@@ -6945,7 +6945,7 @@ _Bool isimud_rt_os_should_stop(void) {
     return is_stopping != 0;
 }
 
-/* The functions of `std.os.linux`, declared in library/std/os/linux.imud. */
+/* The functions of `std.os.linux`, declared in library/std/os/linux.izu. */
 
 void isimud_rt_os_linux_send(int64_t id, int64_t number) {
 #ifdef __linux__
@@ -6966,7 +6966,7 @@ void isimud_rt_os_linux_send(int64_t id, int64_t number) {
 #endif
 }
 
-/* The functions of `std.os.windows`, declared in library/std/os/windows.imud. */
+/* The functions of `std.os.windows`, declared in library/std/os/windows.izu. */
 
 #ifdef _WIN32
 
@@ -7364,7 +7364,7 @@ IsimudList *isimud_rt_os_windows_drives(void) {
 
 #endif
 
-/* The functions of `std.string`, declared in library/std/string.imud. Text is always valid
+/* The functions of `std.string`, declared in library/std/string.izu. Text is always valid
  * UTF-8, so a search for whole characters can compare bytes. */
 
 static int starts_character(char byte) {
@@ -7795,7 +7795,7 @@ IsimudString *isimud_rt_string_lower(IsimudString *text) {
     return map_letters(text, 'A', TO_LOWER, sizeof TO_LOWER / sizeof *TO_LOWER);
 }
 
-/* The functions of `std.time`, declared in library/std/time.imud. */
+/* The functions of `std.time`, declared in library/std/time.izu. */
 
 double isimud_rt_time_now(void) {
     struct timespec now;
@@ -7858,7 +7858,7 @@ int64_t isimud_rt_time_local_offset(int64_t seconds) {
 #endif
 }
 
-/* The functions of `std.random`, declared in library/std/random.imud. The numbers come from
+/* The functions of `std.random`, declared in library/std/random.izu. The numbers come from
  * xoshiro256**, by Blackman and Vigna. */
 
 static PER_THREAD uint64_t random_state[4];
@@ -12191,8 +12191,8 @@ void isimud_rt_db_copy_bytes(int64_t id, int64_t column, char *into, int64_t roo
 /* What has to end before the program does. */
 static void (*at_finish)(void) = NULL;
 
-/* The functions of `std.python` and `std.javascript`, declared in library/std/python.imud and
- * library/std/javascript.imud. Each language runs in a process of its own, since many installations
+/* The functions of `std.python` and `std.javascript`, declared in library/std/python.izu and
+ * library/std/javascript.izu. Each language runs in a process of its own, since many installations
  * have no library that a program could load. Both send each other messages: 8 bytes with a length,
  * and then so many bytes, in the order of the processor. The language only ever answers. */
 

@@ -10,26 +10,26 @@ fn a_project_is_formatted() {
     let test = "format_project";
     let files = [
         ("isimud.toml", "[package]\nname = \"shop\"\n"),
-        ("src/main.imud", UGLY),
-        ("src/fine.imud", NICE),
-        ("tests/one.imud", UGLY),
-        ("other/two.imud", UGLY),
+        ("src/main.izu", UGLY),
+        ("src/fine.izu", NICE),
+        ("tests/one.izu", UGLY),
+        ("other/two.izu", UGLY),
     ];
     let out = with_files(test, &files, &["fmt", "--check"]);
-    let text = "src/main.imud is not formatted\ntests/one.imud is not formatted\n";
+    let text = "src/main.izu is not formatted\ntests/one.izu is not formatted\n";
     assert_eq!(stdout(&out).replace('\\', "/"), text, "{}", stderr(&out));
     assert_eq!(out.status.code(), Some(1));
 
     let dir = workdir_of(test);
     let read = |file: &str| fs::read_to_string(dir.join(file)).unwrap();
-    assert_eq!(read("src/main.imud"), UGLY);
+    assert_eq!(read("src/main.izu"), UGLY);
     let out = isimud(&dir, &["fmt"]);
-    let text = "Formatted src/main.imud\nFormatted tests/one.imud\n";
+    let text = "Formatted src/main.izu\nFormatted tests/one.izu\n";
     assert_eq!(stdout(&out).replace('\\', "/"), text, "{}", stderr(&out));
     assert_eq!(out.status.code(), Some(0));
-    assert_eq!(read("src/main.imud"), NICE);
-    assert_eq!(read("tests/one.imud"), NICE);
-    assert_eq!(read("other/two.imud"), UGLY);
+    assert_eq!(read("src/main.izu"), NICE);
+    assert_eq!(read("tests/one.izu"), NICE);
+    assert_eq!(read("other/two.izu"), UGLY);
 
     let out = isimud(&dir, &["fmt", "--check"]);
     assert_eq!(stdout(&out), "");
@@ -40,13 +40,13 @@ fn a_project_is_formatted() {
 fn a_file_with_errors_stays_and_the_others_do_not() {
     let test = "format_errors";
     let broken = "levelDefine: high\nif  true\n  println( 1 )\n";
-    let files = [("t/a.imud", broken), ("t/b.imud", UGLY)];
+    let files = [("t/a.izu", broken), ("t/b.izu", UGLY)];
     let out = with_files(test, &files, &["fmt", "t"]);
     assert_eq!(out.status.code(), Some(1));
-    assert!(stderr(&out).contains("a.imud:"), "{}", stderr(&out));
+    assert!(stderr(&out).contains("a.izu:"), "{}", stderr(&out));
     let dir = workdir_of(test);
-    assert_eq!(fs::read_to_string(dir.join("t/a.imud")).unwrap(), broken);
-    assert_eq!(fs::read_to_string(dir.join("t/b.imud")).unwrap(), NICE);
+    assert_eq!(fs::read_to_string(dir.join("t/a.izu")).unwrap(), broken);
+    assert_eq!(fs::read_to_string(dir.join("t/b.izu")).unwrap(), NICE);
 }
 
 #[test]

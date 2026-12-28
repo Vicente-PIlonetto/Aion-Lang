@@ -60,7 +60,7 @@ fn main() {
 
 ```output
 error: variables need a type in low-level files
- --> main.imud:4:9
+ --> main.izu:4:9
   |
 4 |     var count = 1
   |         ^^^^^

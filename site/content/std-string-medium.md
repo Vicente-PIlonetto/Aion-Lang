@@ -40,7 +40,7 @@ fn main() {
 
 ```output
 error: strings need `import std.string` at this level
- --> main.imud:4:9
+ --> main.izu:4:9
   |
 4 |     let name = "Ana"
   |         ^^^^

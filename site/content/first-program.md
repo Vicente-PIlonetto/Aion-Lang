@@ -1,6 +1,6 @@
 # A first program
 
-Create a file called `hello.imud`:
+Create a file called `hello.izu`:
 
 <!-- high -->
 
@@ -45,7 +45,7 @@ Hello, Isimud!
 Run it:
 
 ```bash
-isimud run hello.imud
+isimud run hello.izu
 ```
 
 For something larger, `isimud new` makes a folder with all that a [project](command-line.md#projects) needs.
@@ -189,7 +189,7 @@ A few things to notice:
 `isimud run` compiles and runs in one go. To keep the result, build it:
 
 ```bash
-isimud build hello.imud
+isimud build hello.izu
 ./build/hello
 ```
 

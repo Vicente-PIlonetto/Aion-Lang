@@ -192,8 +192,8 @@ def compare(seed):
     written = [Writer(choose, f"test{index}") for index in range(FUNCTIONS)]
     lines = START + [line for writer in written for line in writer.lines] + ["fn main() {}"]
     with tempfile.TemporaryDirectory() as folder:
-        Path(folder, "t.imud").write_text("\n".join(lines) + "\n")
-        command = [Isimud, "check", "--json", "t.imud"]
+        Path(folder, "t.izu").write_text("\n".join(lines) + "\n")
+        command = [Isimud, "check", "--json", "t.izu"]
         result = subprocess.run(command, cwd=folder, capture_output=True, text=True)
     said = {}
     for problem in map(json.loads, result.stdout.splitlines()):

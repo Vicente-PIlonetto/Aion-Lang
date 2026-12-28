@@ -23,7 +23,7 @@ fn check(text: &str) -> Result<Program, Vec<String>> {
         ("main", text),
         (
             "std.memory",
-            include_str!("../../../library/std/memory.imud"),
+            include_str!("../../../library/std/memory.izu"),
         ),
         ("std.string", ""),
     ];

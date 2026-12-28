@@ -1,4 +1,4 @@
-<!-- english: 41b70a93bd43 -->
+<!-- english: 7849297d9d54 -->
 
 # std.http no nível baixo
 

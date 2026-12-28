@@ -1,15 +1,15 @@
-<!-- english: fb50296a5167 -->
+<!-- english: c89c58271e1f -->
 
 # Módulos
 
-Cada arquivo é um módulo, encontrado pelo caminho. `import shapes` lê `shapes.imud` na mesma pasta do arquivo principal, e `import app.math` lê `app/math.imud`.
+Cada arquivo é um módulo, encontrado pelo caminho. `import shapes` lê `shapes.izu` na mesma pasta do arquivo principal, e `import app.math` lê `app/math.izu`.
 
 <!-- high -->
 
-```isimud file=main.imud
+```isimud file=main.izu
 ```
 
-```isimud file=shapes.imud
+```isimud file=shapes.izu
 ~ "square" => "quadrado"
 ```
 
@@ -19,11 +19,11 @@ quadrado: 16
 
 <!-- medium -->
 
-```isimud file=main.imud
+```isimud file=main.izu
 ~ "The side is {garden.side} and the area {shapes.area(garden)}" => "O lado é {garden.side} e a área é {shapes.area(garden)}"
 ```
 
-```isimud file=shapes.imud
+```isimud file=shapes.izu
 ```
 
 ```output
@@ -32,11 +32,11 @@ O lado é 4 e a área é 36
 
 <!-- low -->
 
-```isimud file=main.imud
+```isimud file=main.izu
 ~ "The side is {garden.side} and the area {shapes.area(garden)}" => "O lado é {garden.side} e a área é {shapes.area(garden)}"
 ```
 
-```isimud file=shapes.imud
+```isimud file=shapes.izu
 ```
 
 ```output
@@ -45,11 +45,11 @@ O lado é 4 e a área é 36
 
 <!-- high -->
 
-Outros arquivos só veem o que é `public`. Aqui, `main.imud` pode ler `garden.name`, mas não `garden.width`, e precisa chamar `square` para criar uma `Shape`.
+Outros arquivos só veem o que é `public`. Aqui, `main.izu` pode ler `garden.name`, mas não `garden.width`, e precisa chamar `square` para criar uma `Shape`.
 
 <!-- medium low -->
 
-Outros arquivos só veem o que é `public`. Aqui, `main.imud` pode ler `garden.side`, mas não `garden.border`, e precisa chamar `square` para criar uma `Shape`.
+Outros arquivos só veem o que é `public`. Aqui, `main.izu` pode ler `garden.side`, mas não `garden.border`, e precisa chamar `square` para criar uma `Shape`.
 
 <!-- all -->
 
@@ -75,10 +75,10 @@ Os caminhos partem da pasta do arquivo principal. Se esse arquivo estiver dentro
 
 <!-- high -->
 
-```isimud file=src/app/main.imud
+```isimud file=src/app/main.izu
 ```
 
-```isimud file=src/app/math.imud
+```isimud file=src/app/math.izu
 ```
 
 ```output
@@ -86,10 +86,10 @@ Os caminhos partem da pasta do arquivo principal. Se esse arquivo estiver dentro
 
 <!-- medium -->
 
-```isimud file=src/app/main.imud
+```isimud file=src/app/main.izu
 ```
 
-```isimud file=src/app/math.imud
+```isimud file=src/app/math.izu
 ```
 
 ```output
@@ -97,10 +97,10 @@ Os caminhos partem da pasta do arquivo principal. Se esse arquivo estiver dentro
 
 <!-- low -->
 
-```isimud file=src/app/main.imud
+```isimud file=src/app/main.izu
 ```
 
-```isimud file=src/app/math.imud
+```isimud file=src/app/math.izu
 ```
 
 ```output

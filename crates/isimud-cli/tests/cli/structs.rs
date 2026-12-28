@@ -49,7 +49,7 @@ fn struct_fields_hold_every_type_and_run_in_written_order() {
         "all_fields",
         text,
         "e\nd\n-128 18446744073709551615 1.0 true e\n",
-        "integer overflow at t.imud:6:9",
+        "integer overflow at t.izu:6:9",
     );
 }
 
@@ -57,7 +57,7 @@ fn struct_fields_hold_every_type_and_run_in_written_order() {
 fn structs_can_be_used_across_modules() {
     let files = [
         (
-            "main.imud",
+            "main.izu",
             "import geo
             import geo.{Size, unit}
             struct Pair { first: geo.Point, size: Size }
@@ -69,7 +69,7 @@ fn structs_can_be_used_across_modules() {
             }",
         ),
         (
-            "geo.imud",
+            "geo.izu",
             "public struct Point { public x: int, public y: int }
             public struct Size {
                 side: int
@@ -80,7 +80,7 @@ fn structs_can_be_used_across_modules() {
             public fn int area(s: Size) { return s.side * s.side }",
         ),
     ];
-    let out = with_files("struct_modules", &files, &["run", "main.imud"]);
+    let out = with_files("struct_modules", &files, &["run", "main.izu"]);
     assert_eq!(stderr(&out), "");
     assert_eq!(stdout(&out), "2 4 1 u\n");
 }
@@ -136,8 +136,8 @@ fn comparing_values_too_deep_for_the_stack_panics() {
     }
     fn main() { let a = chain(); let b = chain(); println(a == b) }";
     let dir = workdir("deepequality");
-    fs::write(dir.join("t.imud"), medium(text)).unwrap();
-    let out = isimud(&dir, &["run", "t.imud"]);
+    fs::write(dir.join("t.izu"), medium(text)).unwrap();
+    let out = isimud(&dir, &["run", "t.izu"]);
     assert_eq!(
         stderr(&out),
         "panic: stack overflow while comparing two values\n"
@@ -236,11 +236,11 @@ public fn Circle make(radius: float) { return Circle(radius: radius) }
 ";
     let circle = "levelDefine: medium\npublic fn int area() { return 1 }\n";
     let files = [
-        ("t.imud", medium),
-        ("shapes.imud", shapes),
-        ("Circle.imud", circle),
+        ("t.izu", medium),
+        ("shapes.izu", shapes),
+        ("Circle.izu", circle),
     ];
-    let out = with_files("methods_medium", &files, &["run", "t.imud"]);
+    let out = with_files("methods_medium", &files, &["run", "t.izu"]);
     assert_eq!(stderr(&out), "");
     assert_eq!(stdout(&out), "8.0\n1\ntoo small\n");
     let low = "levelDefine: low
@@ -302,7 +302,7 @@ a = A(x: 1)
     ];
     for (index, (text, message)) in cases.iter().enumerate() {
         let text = format!("{start}{text}\n");
-        let shown = errors_with_files(&format!("methods_{index}"), &[("t.imud", &text)], "t.imud");
+        let shown = errors_with_files(&format!("methods_{index}"), &[("t.izu", &text)], "t.izu");
         assert!(shown.contains(message), "{text}\n{shown}");
         assert_eq!(shown.matches("error:").count(), 1, "{text}\n{shown}");
     }

@@ -16,7 +16,7 @@ function findCompiler(configured, env = process.env, home = os.homedir()) {
     return path.isAbsolute(configured) && isProgram(configured) ? configured : null;
   }
   const folders = (env.PATH || env.Path || "").split(path.delimiter).filter(path.isAbsolute);
-  folders.push(path.join(env.ISIMUD_HOME || path.join(home, ".imud"), "bin"));
+  folders.push(path.join(env.ISIMUD_HOME || path.join(home, ".isimud"), "bin"));
   return folders.map((folder) => path.join(folder, name)).find(isProgram) || null;
 }
 

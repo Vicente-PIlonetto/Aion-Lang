@@ -12,7 +12,7 @@ Bug reports, ideas and code are welcome, in English.
 You need Rust 1.85, clang 18 or newer, Python 3 for the documentation and the tests, the program `openssl` for the tests, and Node.js for the VS Code extension.
 
     cargo build
-    cargo run -- run examples/hello.imud
+    cargo run -- run examples/hello.izu
 
 [docs/architecture.md](docs/architecture.md) explains the stages of the compiler and links to the decisions behind them.
 

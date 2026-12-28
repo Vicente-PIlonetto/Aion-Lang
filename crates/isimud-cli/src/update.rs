@@ -7,7 +7,7 @@ use std::process::{Command, ExitStatus, Stdio};
 
 use crate::steps::{Progress, Steps, is_progress_of_cargo, progress_of_cargo};
 
-const REPOSITORY: &str = "https://github.com/Vicente-PIlonetto/Isimud";
+pub const REPOSITORY: &str = "https://github.com/Vicente-PIlonetto/Isimud";
 
 /// Another repository to update from, for the tests of the installers.
 const REPOSITORY_VARIABLE: &str = "ISIMUD_UPDATE_REPOSITORY";
@@ -25,6 +25,9 @@ enum Installed<'a> {
 
 /// Updates the compiler, or only says whether there is a newer one.
 pub fn update(only_check: bool) -> Result<(), String> {
+    if crate::renamed::is_old() {
+        return Err("this command stays as it is; run `isimud update`".to_string());
+    }
     let executable =
         std::env::current_exe().map_err(|e| format!("cannot find where `isimud` is: {e}"))?;
     match installed_in(&executable) {

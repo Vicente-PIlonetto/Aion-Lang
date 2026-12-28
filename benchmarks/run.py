@@ -32,8 +32,8 @@ ROOT = HERE.parent
 def compilers(isimud, options):
     """What turns each file into a program. `None` runs it as it is."""
     return {
-        "high.imud": ("Isimud high", [isimud, "build", *options, "{source}", "-o", "{program}"]),
-        "low.imud": ("Isimud low", [isimud, "build", *options, "{source}", "-o", "{program}"]),
+        "high.izu": ("Isimud high", [isimud, "build", *options, "{source}", "-o", "{program}"]),
+        "low.izu": ("Isimud low", [isimud, "build", *options, "{source}", "-o", "{program}"]),
         "c.c": ("C -O2", ["clang", "-O2", "{source}", "-o", "{program}", "-lm"]),
         "cpp.cpp": ("C++ -O2", ["clang++", "-std=c++20", "-O2", "{source}", "-o", "{program}"]),
         "rust.rs": ("Rust -O", ["rustc", "--edition=2021", "-O", "{source}", "-o", "{program}"]),
@@ -86,7 +86,7 @@ def check(results, limits):
             if ratio > most:
                 problems.append(f"{key} takes {ratio:.2f} times as long as Rust, more than {most}")
     for key, found in results.items():
-        if key.endswith(".imud") and found["size"] > limits["bytes"]:
+        if key.endswith(".izu") and found["size"] > limits["bytes"]:
             problems.append(f"{key} has {found['size']} bytes, more than {limits['bytes']}")
     if problems:
         sys.exit("\n".join(problems))
@@ -107,12 +107,12 @@ def main():
     options = [] if given.debug else ["--release"]
     limits = json.loads((HERE / "limits.json").read_text())
     before = json.loads(given.against.read_text())["results"] if given.against else {}
-    names = given.names or sorted(p.name for p in HERE.iterdir() if p.is_dir() and list(p.glob("*.imud")))
+    names = given.names or sorted(p.name for p in HERE.iterdir() if p.is_dir() and list(p.glob("*.izu")))
     machine = {
         "processor": processor(),
         "cores": os.cpu_count(),
         "system": f"{platform.system()} {platform.release()}",
-        "isimud": f"{version([given.imud, '--version'])} {' '.join(options)}".strip(),
+        "isimud": f"{version([given.izu, '--version'])} {' '.join(options)}".strip(),
         "clang": version(["clang", "--version"]),
         "rustc": version(["rustc", "--version"]),
         "go": version(["go", "version"]),
@@ -127,11 +127,11 @@ def main():
         for name in names:
             print(f"\n{name:14}{'time':>10}{'slowest':>9}{'processor':>11}{'memory':>11}{'compile':>10}{'size':>10}")
             answers = {}
-            for file, (language, compiler) in compilers(given.imud, options).items():
+            for file, (language, compiler) in compilers(given.izu, options).items():
                 source = HERE / name / file.split()[0]
-                if not source.exists() or (given.only_isimud and not file.endswith(".imud")):
+                if not source.exists() or (given.only_isimud and not file.endswith(".izu")):
                     continue
-                if given.check and not file.endswith((".imud", ".rs")):
+                if given.check and not file.endswith((".izu", ".rs")):
                     continue
                 program = Path(folder) / f"{name}-{file.replace('.', '-').replace(' ', '-')}"
                 command, compiling, size = [str(program)], None, None

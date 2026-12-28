@@ -54,7 +54,7 @@ Isimud finds clang in `PATH`, or in the folder where LLVM installs it.
 isimud --version
 ```
 
-This prints `isimud 0.9.0`. Now save this as `hello.imud`:
+This prints `isimud 0.9.0`. Now save this as `hello.izu`:
 
 ```isimud
 println("Hello, Isimud!")
@@ -64,14 +64,14 @@ println("Hello, Isimud!")
 Hello, Isimud!
 ```
 
-Then run it with `isimud run hello.imud`. Next, [choose a level](levels.md#choose-one-to-learn) and write a first program.
+Then run it with `isimud run hello.izu`. Next, [choose a level](levels.md#choose-one-to-learn) and write a first program.
 
 ## What the installer changes
 
 - It puts the compiler in `~/.isimud/bin`. To use another folder, set `ISIMUD_HOME` before you run it.
 - It adds that folder to your `PATH`. On Linux and macOS this is one line in the startup file of your shell: zsh, bash and fish have their own, and other shells use `~/.profile`. On Windows it is an entry in the `PATH` of your user.
 
-- `isimud-setup.exe` also gives `.imud` files their icon. You can leave out this and the change of `PATH`.
+- `isimud-setup.exe` also gives `.izu` files their icon. You can leave out this and the change of `PATH`.
 
 From a copy of the repository, `./install.sh --no-path`, or `install.ps1 -NoPath` on Windows, leaves `PATH` alone.
 
@@ -144,7 +144,7 @@ This removes the compiler and the `PATH` entry.
 **``cannot run `clang` ``.** Clang is missing or has another name. Install it, or set `ISIMUD_CLANG` to its name or full path:
 
 ```bash
-ISIMUD_CLANG=clang-23 isimud run hello.imud
+ISIMUD_CLANG=clang-23 isimud run hello.izu
 ```
 
 **`clang` is too old.** Isimud needs clang 18 or newer, and the package of Debian 12 and Ubuntu 22.04 is older. Install one from [apt.llvm.org](https://apt.llvm.org) and set `ISIMUD_CLANG` to its name, as above.

@@ -474,7 +474,7 @@ fn module(name: &str) -> Completion {
 
 /// The names in a folder that lead to modules.
 fn module_names(folder: &Path, except: Option<&Path>) -> Vec<String> {
-    // The folder of a file such as `main.imud` is the current one.
+    // The folder of a file such as `main.izu` is the current one.
     let folder = if folder.as_os_str().is_empty() {
         Path::new(".")
     } else {
@@ -487,7 +487,7 @@ fn module_names(folder: &Path, except: Option<&Path>) -> Vec<String> {
         let is_module = if path.is_dir() {
             has_modules(&path)
         } else {
-            path.extension().is_some_and(|end| end == "isimud")
+            path.extension().is_some_and(|end| end == "izu")
                 && (except.is_none() || path.canonicalize().ok() != except)
         };
         let name = path.file_stem()?.to_str()?.to_string();
@@ -508,7 +508,7 @@ fn has_modules(folder: &Path) -> bool {
             seen += 1;
             let path = entry.path();
             // This also ends the search where links lead in circles.
-            if seen > MAX_ENTRIES || path.extension().is_some_and(|end| end == "isimud") {
+            if seen > MAX_ENTRIES || path.extension().is_some_and(|end| end == "izu") {
                 return true;
             }
             let is_named = path.file_name().and_then(|name| name.to_str());

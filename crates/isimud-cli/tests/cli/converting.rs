@@ -7,13 +7,13 @@ use crate::*;
 /// Converts a file and returns what it then has. It must print the same as before.
 fn converted(test: &str, text: &str, level: &str) -> String {
     let dir = workdir(test);
-    let file = dir.join("t.imud");
+    let file = dir.join("t.izu");
     fs::write(&file, text).unwrap();
-    let before = isimud(&dir, &["run", "t.imud"]);
+    let before = isimud(&dir, &["run", "t.izu"]);
     assert!(before.status.success(), "{}", stderr(&before));
-    let out = isimud(&dir, &["convert", "t.imud", "--to", level]);
+    let out = isimud(&dir, &["convert", "t.izu", "--to", level]);
     assert!(out.status.success(), "{}", stderr(&out));
-    let after = isimud(&dir, &["run", "t.imud"]);
+    let after = isimud(&dir, &["run", "t.izu"]);
     let text = fs::read_to_string(&file).unwrap();
     assert!(after.status.success(), "{}\n{text}", stderr(&after));
     assert_eq!(stdout(&after), stdout(&before), "{text}");
@@ -23,9 +23,9 @@ fn converted(test: &str, text: &str, level: &str) -> String {
 /// Converts a file that has to stay as it is, and returns the reasons.
 fn stays(test: &str, text: &str, level: &str) -> String {
     let dir = workdir(test);
-    let file = dir.join("t.imud");
+    let file = dir.join("t.izu");
     fs::write(&file, text).unwrap();
-    let out = isimud(&dir, &["convert", "t.imud", "--to", level]);
+    let out = isimud(&dir, &["convert", "t.izu", "--to", level]);
     assert_eq!(out.status.code(), Some(1), "{}", stdout(&out));
     assert_eq!(fs::read_to_string(&file).unwrap(), text);
     stderr(&out)
@@ -217,13 +217,13 @@ finally:
 fn a_file_that_cannot_change_stays() {
     let text = "levelDefine: low\nfn main() {\n    var x: i64 = 1\n    let p: *i64 = &x\n    unsafe { *p = 2 }\n    println(x)\n}\n";
     let reasons = stays("convert_pointers", text, "high");
-    assert!(reasons.contains("t.imud:4:"), "{reasons}");
-    assert!(reasons.contains("t.imud:5:"), "{reasons}");
+    assert!(reasons.contains("t.izu:4:"), "{reasons}");
+    assert!(reasons.contains("t.izu:5:"), "{reasons}");
     assert!(reasons.contains("pointer"), "{reasons}");
 
     let text = "fn twice(x):\n    return x * 2\nprintln(twice(1), twice(1.5))\n";
     let reasons = stays("convert_versions", text, "medium");
-    assert!(reasons.contains("t.imud:1:10"), "{reasons}");
+    assert!(reasons.contains("t.izu:1:10"), "{reasons}");
 
     let reasons = stays("convert_errors", "x = = 1\n", "medium");
     assert!(reasons.contains("error: "), "{reasons}");
@@ -232,23 +232,23 @@ fn a_file_that_cannot_change_stays() {
 #[test]
 fn a_file_of_that_level_is_left_alone() {
     let dir = workdir("convert_same");
-    fs::write(dir.join("t.imud"), "println( 1 )\n").unwrap();
-    let out = isimud(&dir, &["convert", "t.imud", "--to", "high"]);
-    assert_eq!(stdout(&out), "t.imud is already at the high level\n");
+    fs::write(dir.join("t.izu"), "println( 1 )\n").unwrap();
+    let out = isimud(&dir, &["convert", "t.izu", "--to", "high"]);
+    assert_eq!(stdout(&out), "t.izu is already at the high level\n");
     assert_eq!(out.status.code(), Some(0));
-    let text = fs::read_to_string(dir.join("t.imud")).unwrap();
+    let text = fs::read_to_string(dir.join("t.izu")).unwrap();
     assert_eq!(text, "println( 1 )\n");
 }
 
 #[test]
 fn an_editor_gets_the_text() {
     let dir = workdir("convert_stdin");
-    fs::write(dir.join("t.imud"), "println(0)\n").unwrap();
-    let args = ["convert", "t.imud", "--to", "medium", "--stdin"];
+    fs::write(dir.join("t.izu"), "println(0)\n").unwrap();
+    let args = ["convert", "t.izu", "--to", "medium", "--stdin"];
     let out = isimud_with_input(&dir, &args, "println(1)\n");
     let text = "levelDefine: medium\n\nfn main() {\n    println(1)\n}\n";
     assert_eq!(stdout(&out), text, "{}", stderr(&out));
-    let text = fs::read_to_string(dir.join("t.imud")).unwrap();
+    let text = fs::read_to_string(dir.join("t.izu")).unwrap();
     assert_eq!(text, "println(0)\n");
 }
 
@@ -274,9 +274,9 @@ fn the_command_says_what_it_needs() {
     let dir = workdir("convert_usage");
     for args in [
         &["convert"][..],
-        &["convert", "t.imud"],
-        &["convert", "t.imud", "--to", "top"],
-        &["convert", "t.imud", "--to"],
+        &["convert", "t.izu"],
+        &["convert", "t.izu", "--to", "top"],
+        &["convert", "t.izu", "--to"],
         &["convert", "--to", "low"],
     ] {
         let out = isimud(&dir, args);
@@ -288,7 +288,7 @@ fn the_command_says_what_it_needs() {
 fn examples(folder: &str) -> Vec<(String, String)> {
     let files = fs::read_dir(repo_root().join("examples").join(folder)).unwrap();
     let files = files.map(|file| file.unwrap().path());
-    let files = files.filter(|path| path.extension().is_some_and(|end| end == "isimud"));
+    let files = files.filter(|path| path.extension().is_some_and(|end| end == "izu"));
     let files = files.map(|path| {
         let name = path.file_stem().unwrap().to_string_lossy();
         // With an import, the name of the folder would have to fit.
@@ -322,18 +322,18 @@ fn examples_print_the_same_at_every_level() {
 /// Converts a program to each level it can have. Gives how many those are.
 fn keeps_what_it_prints(name: &str, text: &str) -> usize {
     let dir = workdir(&format!("convert_{name}"));
-    fs::write(dir.join("own.imud"), text).unwrap();
+    fs::write(dir.join("own.izu"), text).unwrap();
     // A program with a window would wait for a person, so its tests run.
     let has_window = text.contains("import std.vytra");
     let command = if has_window { "test" } else { "run" };
-    let own = isimud(&dir, &[command, "own.imud"]);
+    let own = isimud(&dir, &[command, "own.izu"]);
     if !own.status.success() {
         // It needs something to read, such as an answer.
         return 0;
     }
     let mut count = 0;
     for level in ["high", "medium", "low"] {
-        let file = format!("{level}.imud");
+        let file = format!("{level}.izu");
         fs::write(dir.join(&file), text).unwrap();
         let out = isimud(&dir, &["convert", &file, "--to", level]);
         let errors = stderr(&out);
@@ -341,7 +341,7 @@ fn keeps_what_it_prints(name: &str, text: &str) -> usize {
         if out.status.success() {
             let new = isimud(&dir, &[command, &file]);
             assert_eq!(
-                stdout(&own).replace("own.imud", &file),
+                stdout(&own).replace("own.izu", &file),
                 stdout(&new),
                 "{name} at {level}: {}",
                 stderr(&new)

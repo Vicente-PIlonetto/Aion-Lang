@@ -24,7 +24,7 @@ AppVerName=Isimud {#Version}
 AppPublisher=Vicente PIlonetto
 AppPublisherURL={#Site}
 AppSupportURL=https://github.com/Vicente-PIlonetto/Isimud/issues
-DefaultDirName={%USERPROFILE}\.imud
+DefaultDirName={%USERPROFILE}\.isimud
 DisableDirPage=no
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
@@ -49,8 +49,8 @@ Name: "pt"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
 [CustomMessages]
 en.PathTask=Add the isimud command to PATH
 pt.PathTask=Adicionar o comando isimud ao PATH
-en.FilesTask=Show the icon of Isimud on .imud files
-pt.FilesTask=Mostrar o ícone do Isimud nos arquivos .imud
+en.FilesTask=Show the icon of Isimud on .izu files
+pt.FilesTask=Mostrar o ícone do Isimud nos arquivos .izu
 en.NeededGroup=Isimud needs these to compile programs. Another window will open for each:
 pt.NeededGroup=O Isimud precisa disto para compilar programas. Uma janela será aberta para cada um:
 en.ClangTask=Install clang (LLVM)
@@ -81,10 +81,15 @@ Source: "{#Root}assets\branding\icons\windows\isimud-file.ico"; DestDir: "{app}"
 ; What cargo wrote for a compiler that was built here.
 Type: files; Name: "{app}\.crates.toml"
 Type: files; Name: "{app}\.crates2.json"
+; Until version 0.9 the language was called AION, and an update stays in its folder.
+Type: files; Name: "{app}\bin\aion*.exe"
+Type: files; Name: "{app}\aion*.ico"
 
 [Registry]
-Root: HKCU; Subkey: "Software\Classes\.imud\OpenWithProgids"; ValueType: string; ValueName: "Isimud.File"; ValueData: ""; Flags: uninsdeletevalue uninsdeletekeyifempty; Tasks: files
-Root: HKCU; Subkey: "Software\Classes\.imud"; ValueType: string; ValueData: "Isimud.File"; Flags: uninsdeletevalue uninsdeletekeyifempty; Tasks: files
+Root: HKCU; Subkey: "Software\Classes\AION.File"; Flags: deletekey
+Root: HKCU; Subkey: "Software\Classes\.aion\OpenWithProgids"; ValueType: none; ValueName: "AION.File"; Flags: deletevalue
+Root: HKCU; Subkey: "Software\Classes\.izu\OpenWithProgids"; ValueType: string; ValueName: "Isimud.File"; ValueData: ""; Flags: uninsdeletevalue uninsdeletekeyifempty; Tasks: files
+Root: HKCU; Subkey: "Software\Classes\.izu"; ValueType: string; ValueData: "Isimud.File"; Flags: uninsdeletevalue uninsdeletekeyifempty; Tasks: files
 Root: HKCU; Subkey: "Software\Classes\Isimud.File"; ValueType: string; ValueData: "Isimud"; Flags: uninsdeletekey; Tasks: files
 Root: HKCU; Subkey: "Software\Classes\Isimud.File\DefaultIcon"; ValueType: string; ValueData: "{app}\isimud-file.ico"; Tasks: files
 

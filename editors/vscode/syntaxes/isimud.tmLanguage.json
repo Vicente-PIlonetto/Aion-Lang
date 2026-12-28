@@ -1,7 +1,7 @@
 {
   "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
   "name": "Isimud",
-  "scopeName": "source.imud",
+  "scopeName": "source.isimud",
   "patterns": [
     {
       "include": "#braces-file"
@@ -25,13 +25,13 @@
       "begin": "\\b(levelDefine|level_define|LevelDefine|defineLevel|define_level|DefineLevel)\\s*(:)\\s*<?\\s*(medium|low)\\b",
       "beginCaptures": {
         "1": {
-          "name": "keyword.other.level.imud"
+          "name": "keyword.other.level.isimud"
         },
         "2": {
-          "name": "punctuation.separator.imud"
+          "name": "punctuation.separator.isimud"
         },
         "3": {
-          "name": "constant.language.level.imud"
+          "name": "constant.language.level.isimud"
         }
       },
       "end": "(?!)",
@@ -53,7 +53,7 @@
     "high-comments": {
       "patterns": [
         {
-          "name": "comment.line.imud",
+          "name": "comment.line.isimud",
           "match": "(#|^\\s*//).*$"
         },
         {
@@ -70,7 +70,7 @@
           "include": "#string"
         },
         {
-          "name": "string.quoted.single.imud",
+          "name": "string.quoted.single.isimud",
           "match": "'(\\\\(u\\{[0-9a-fA-F]+\\}|[nrt0\\\\\"'{}])|[^\\\\'])'"
         },
         {
@@ -80,13 +80,13 @@
           "match": "\\b(levelDefine|level_define|LevelDefine|defineLevel|define_level|DefineLevel)\\s*(:)\\s*<?\\s*(high|medium|low)\\b",
           "captures": {
             "1": {
-              "name": "keyword.other.level.imud"
+              "name": "keyword.other.level.isimud"
             },
             "2": {
-              "name": "punctuation.separator.imud"
+              "name": "punctuation.separator.isimud"
             },
             "3": {
-              "name": "constant.language.level.imud"
+              "name": "constant.language.level.isimud"
             }
           }
         },
@@ -94,10 +94,10 @@
           "match": "\\b(fn)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)",
           "captures": {
             "1": {
-              "name": "storage.type.function.imud"
+              "name": "storage.type.function.isimud"
             },
             "2": {
-              "name": "entity.name.function.imud"
+              "name": "entity.name.function.isimud"
             }
           }
         },
@@ -105,55 +105,55 @@
           "match": "\\b(struct|class|enum|interface)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)",
           "captures": {
             "1": {
-              "name": "storage.type.imud"
+              "name": "storage.type.isimud"
             },
             "2": {
-              "name": "entity.name.type.imud"
+              "name": "entity.name.type.isimud"
             }
           }
         },
         {
-          "name": "storage.modifier.imud",
+          "name": "storage.modifier.isimud",
           "match": "\\b(public|private|protected|abstract|extern)\\b"
         },
         {
-          "name": "storage.type.imud",
+          "name": "storage.type.isimud",
           "match": "\\b(let|var|const|fn|struct|class|enum|interface)\\b"
         },
         {
-          "name": "keyword.other.imud",
+          "name": "keyword.other.isimud",
           "match": "\\b(namespace|import|as|(own|ref)(?=\\s+([*\\[]|var\\s)))\\b"
         },
         {
-          "name": "keyword.control.imud",
+          "name": "keyword.control.isimud",
           "match": "\\b(return|if|elif|else|while|loop|for|in|break|continue|match|pass|try|catch|throw|throws|except|raise|finally|unsafe|defer|async|await|lock(?=\\s+\\w+\\s+in\\b)|switch(?=\\s*[\\w\"'(])|case(?=\\s+[-\\w\"'])|default(?=\\s*:)|do(?=\\s*[:{]))\\b"
         },
         {
-          "name": "keyword.operator.logical.imud",
+          "name": "keyword.operator.logical.isimud",
           "match": "\\b(and|or|not)\\b|&&|\\|\\||!(?!=)"
         },
         {
-          "name": "constant.language.imud",
+          "name": "constant.language.isimud",
           "match": "\\b(true|false|null)\\b"
         },
         {
-          "name": "support.type.imud",
+          "name": "support.type.isimud",
           "match": "\\b(int|uint|[iu](8|16|32|64|128)|float|f32|f64|decimal|bool|char|string|void|any|list|map)\\b"
         },
         {
-          "name": "constant.numeric.imud",
+          "name": "constant.numeric.isimud",
           "match": "\\b(0x[0-9a-fA-F_]+|0b[01_]+|0o[0-7_]+|[0-9][0-9_]*(\\.[0-9][0-9_]*)?([eE][+-]?[0-9][0-9_]*)?)\\b"
         },
         {
-          "name": "entity.name.function.call.imud",
+          "name": "entity.name.function.call.isimud",
           "match": "\\b[\\p{Ll}_][\\p{L}\\p{N}_]*(?=\\()"
         },
         {
-          "name": "entity.name.type.imud",
+          "name": "entity.name.type.isimud",
           "match": "\\b\\p{Lu}[\\p{L}\\p{N}_]*\\b"
         },
         {
-          "name": "keyword.operator.imud",
+          "name": "keyword.operator.isimud",
           "match": "//=?|->|=>|\\.\\.=?|[-+*/%=<>!]=|[-+*/%=<>]"
         }
       ]
@@ -161,7 +161,7 @@
     "comments": {
       "patterns": [
         {
-          "name": "comment.line.imud",
+          "name": "comment.line.isimud",
           "match": "(#|//).*$"
         },
         {
@@ -170,7 +170,7 @@
       ]
     },
     "block-comment": {
-      "name": "comment.block.imud",
+      "name": "comment.block.isimud",
       "begin": "/\\*",
       "end": "\\*/",
       "patterns": [
@@ -180,45 +180,45 @@
       ]
     },
     "bytes": {
-      "name": "string.quoted.double.imud",
+      "name": "string.quoted.double.isimud",
       "begin": "\\bb\"",
       "end": "\"|$",
       "patterns": [
         {
-          "name": "constant.character.escape.imud",
+          "name": "constant.character.escape.isimud",
           "match": "\\\\(u\\{[0-9a-fA-F]+\\}|[nrt0\\\\\"'{}])"
         },
         {
-          "name": "invalid.illegal.escape.imud",
+          "name": "invalid.illegal.escape.isimud",
           "match": "\\\\."
         }
       ]
     },
     "string": {
-      "name": "string.quoted.double.imud",
+      "name": "string.quoted.double.isimud",
       "begin": "\"",
       "end": "\"|$",
       "patterns": [
         {
-          "name": "constant.character.escape.imud",
+          "name": "constant.character.escape.isimud",
           "match": "\\\\(u\\{[0-9a-fA-F]+\\}|[nrt0\\\\\"'{}])"
         },
         {
-          "name": "invalid.illegal.escape.imud",
+          "name": "invalid.illegal.escape.isimud",
           "match": "\\\\."
         },
         {
-          "name": "meta.embedded.imud",
+          "name": "meta.embedded.isimud",
           "begin": "\\{",
           "end": "\\}|(?=$)",
           "beginCaptures": {
             "0": {
-              "name": "punctuation.section.embedded.begin.imud"
+              "name": "punctuation.section.embedded.begin.isimud"
             }
           },
           "endCaptures": {
             "0": {
-              "name": "punctuation.section.embedded.end.imud"
+              "name": "punctuation.section.embedded.end.isimud"
             }
           },
           "patterns": [
@@ -230,30 +230,30 @@
       ]
     },
     "string-single": {
-      "name": "string.quoted.single.imud",
+      "name": "string.quoted.single.isimud",
       "begin": "'",
       "end": "'|$",
       "patterns": [
         {
-          "name": "constant.character.escape.imud",
+          "name": "constant.character.escape.isimud",
           "match": "\\\\(u\\{[0-9a-fA-F]+\\}|[nrt0\\\\\"'{}])"
         },
         {
-          "name": "invalid.illegal.escape.imud",
+          "name": "invalid.illegal.escape.isimud",
           "match": "\\\\."
         },
         {
-          "name": "meta.embedded.imud",
+          "name": "meta.embedded.isimud",
           "begin": "\\{",
           "end": "\\}|(?=$)",
           "beginCaptures": {
             "0": {
-              "name": "punctuation.section.embedded.begin.imud"
+              "name": "punctuation.section.embedded.begin.isimud"
             }
           },
           "endCaptures": {
             "0": {
-              "name": "punctuation.section.embedded.end.imud"
+              "name": "punctuation.section.embedded.end.isimud"
             }
           },
           "patterns": [
@@ -270,35 +270,35 @@
           "match": "(?<![\\p{L}\\p{N}_.])(enumeração|enumeracao|interface|estrutura|classe)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)",
           "captures": {
             "1": {
-              "name": "storage.type.imud"
+              "name": "storage.type.isimud"
             },
             "2": {
-              "name": "entity.name.type.imud"
+              "name": "entity.name.type.isimud"
             }
           }
         },
         {
-          "name": "storage.modifier.imud",
+          "name": "storage.modifier.isimud",
           "match": "(?<![\\p{L}\\p{N}_.])(protegido|abstrata|externa|privado|público|publico)(?![\\p{L}\\p{N}_])"
         },
         {
-          "name": "storage.type.imud",
+          "name": "storage.type.isimud",
           "match": "(?<![\\p{L}\\p{N}_.])(enumeração|enumeracao|constante|interface|estrutura|variável|variavel|classe|seja)(?![\\p{L}\\p{N}_])"
         },
         {
-          "name": "keyword.other.imud",
+          "name": "keyword.other.isimud",
           "match": "(?<![\\p{L}\\p{N}_.])(importe|espaço|espaco|como)(?![\\p{L}\\p{N}_])"
         },
         {
-          "name": "keyword.control.imud",
+          "name": "keyword.control.isimud",
           "match": "(?<![\\p{L}\\p{N}_.])(assíncrona|assincrona|finalmente|continue|senão se|senao se|inseguro|enquanto|capture|escolha|retorne|espere|repita|senão|senao|passe|lance|lança|lanca|tente|pare|adie|para|se|em)(?![\\p{L}\\p{N}_])"
         },
         {
-          "name": "keyword.operator.logical.imud",
+          "name": "keyword.operator.logical.isimud",
           "match": "(?<![\\p{L}\\p{N}_.])(não|nao|ou|e)(?![\\p{L}\\p{N}_])(?!\\s*:)"
         },
         {
-          "name": "constant.language.imud",
+          "name": "constant.language.isimud",
           "match": "(?<![\\p{L}\\p{N}_.])(verdadeiro|falso|nulo)(?![\\p{L}\\p{N}_])"
         }
       ]
@@ -308,7 +308,7 @@
       "begin": "\\b(import)\\s+(language\\s*\\.\\s*portuguese)\\b(?!\\s*\\.)",
       "beginCaptures": {
         "1": {
-          "name": "keyword.other.imud"
+          "name": "keyword.other.isimud"
         }
       },
       "end": "(?!)",
@@ -332,7 +332,7 @@
       "begin": "\\b(import)\\s+(language\\s*\\.\\s*portuguese)\\b(?!\\s*\\.)",
       "beginCaptures": {
         "1": {
-          "name": "keyword.other.imud"
+          "name": "keyword.other.isimud"
         }
       },
       "end": "(?!)",
@@ -357,30 +357,30 @@
           "include": "#bytes"
         },
         {
-          "name": "string.quoted.double.imud",
+          "name": "string.quoted.double.isimud",
           "begin": "\"",
           "end": "\"|$",
           "patterns": [
             {
-              "name": "constant.character.escape.imud",
+              "name": "constant.character.escape.isimud",
               "match": "\\\\(u\\{[0-9a-fA-F]+\\}|[nrt0\\\\\"'{}])"
             },
             {
-              "name": "invalid.illegal.escape.imud",
+              "name": "invalid.illegal.escape.isimud",
               "match": "\\\\."
             },
             {
-              "name": "meta.embedded.imud",
+              "name": "meta.embedded.isimud",
               "begin": "\\{",
               "end": "\\}|(?=$)",
               "beginCaptures": {
                 "0": {
-                  "name": "punctuation.section.embedded.begin.imud"
+                  "name": "punctuation.section.embedded.begin.isimud"
                 }
               },
               "endCaptures": {
                 "0": {
-                  "name": "punctuation.section.embedded.end.imud"
+                  "name": "punctuation.section.embedded.end.isimud"
                 }
               },
               "patterns": [
@@ -395,34 +395,34 @@
           ]
         },
         {
-          "name": "string.quoted.single.imud",
+          "name": "string.quoted.single.isimud",
           "match": "'(\\\\(u\\{[0-9a-fA-F]+\\}|[nrt0\\\\\"'{}])|[^\\\\'])'"
         },
         {
-          "name": "string.quoted.single.imud",
+          "name": "string.quoted.single.isimud",
           "begin": "'",
           "end": "'|$",
           "patterns": [
             {
-              "name": "constant.character.escape.imud",
+              "name": "constant.character.escape.isimud",
               "match": "\\\\(u\\{[0-9a-fA-F]+\\}|[nrt0\\\\\"'{}])"
             },
             {
-              "name": "invalid.illegal.escape.imud",
+              "name": "invalid.illegal.escape.isimud",
               "match": "\\\\."
             },
             {
-              "name": "meta.embedded.imud",
+              "name": "meta.embedded.isimud",
               "begin": "\\{",
               "end": "\\}|(?=$)",
               "beginCaptures": {
                 "0": {
-                  "name": "punctuation.section.embedded.begin.imud"
+                  "name": "punctuation.section.embedded.begin.isimud"
                 }
               },
               "endCaptures": {
                 "0": {
-                  "name": "punctuation.section.embedded.end.imud"
+                  "name": "punctuation.section.embedded.end.isimud"
                 }
               },
               "patterns": [
@@ -444,35 +444,35 @@
           "match": "(?<![\\p{L}\\p{N}_.])(enumeración|enumeracion|estructura|interfaz|clase)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)",
           "captures": {
             "1": {
-              "name": "storage.type.imud"
+              "name": "storage.type.isimud"
             },
             "2": {
-              "name": "entity.name.type.imud"
+              "name": "entity.name.type.isimud"
             }
           }
         },
         {
-          "name": "storage.modifier.imud",
+          "name": "storage.modifier.isimud",
           "match": "(?<![\\p{L}\\p{N}_.])(abstracta|protegido|externa|privado|público|publico)(?![\\p{L}\\p{N}_])"
         },
         {
-          "name": "storage.type.imud",
+          "name": "storage.type.isimud",
           "match": "(?<![\\p{L}\\p{N}_.])(enumeración|enumeracion|estructura|constante|interfaz|variable|clase|sea)(?![\\p{L}\\p{N}_])"
         },
         {
-          "name": "keyword.other.imud",
+          "name": "keyword.other.isimud",
           "match": "(?<![\\p{L}\\p{N}_.])(importa|espacio|como)(?![\\p{L}\\p{N}_])"
         },
         {
-          "name": "keyword.control.imud",
+          "name": "keyword.control.isimud",
           "match": "(?<![\\p{L}\\p{N}_.])(finalmente|asíncrona|asincrona|continúa|continua|devuelve|inseguro|mientras|captura|sino si|intenta|espera|aplaza|repite|arroja|rompe|según|segun|lanza|sino|para|pasa|si|en)(?![\\p{L}\\p{N}_])"
         },
         {
-          "name": "keyword.operator.logical.imud",
+          "name": "keyword.operator.logical.isimud",
           "match": "(?<![\\p{L}\\p{N}_.])(no|y|o)(?![\\p{L}\\p{N}_])(?!\\s*:)"
         },
         {
-          "name": "constant.language.imud",
+          "name": "constant.language.isimud",
           "match": "(?<![\\p{L}\\p{N}_.])(verdadero|falso|nulo)(?![\\p{L}\\p{N}_])"
         }
       ]
@@ -482,7 +482,7 @@
       "begin": "\\b(import)\\s+(language\\s*\\.\\s*spanish)\\b(?!\\s*\\.)",
       "beginCaptures": {
         "1": {
-          "name": "keyword.other.imud"
+          "name": "keyword.other.isimud"
         }
       },
       "end": "(?!)",
@@ -506,7 +506,7 @@
       "begin": "\\b(import)\\s+(language\\s*\\.\\s*spanish)\\b(?!\\s*\\.)",
       "beginCaptures": {
         "1": {
-          "name": "keyword.other.imud"
+          "name": "keyword.other.isimud"
         }
       },
       "end": "(?!)",
@@ -531,30 +531,30 @@
           "include": "#bytes"
         },
         {
-          "name": "string.quoted.double.imud",
+          "name": "string.quoted.double.isimud",
           "begin": "\"",
           "end": "\"|$",
           "patterns": [
             {
-              "name": "constant.character.escape.imud",
+              "name": "constant.character.escape.isimud",
               "match": "\\\\(u\\{[0-9a-fA-F]+\\}|[nrt0\\\\\"'{}])"
             },
             {
-              "name": "invalid.illegal.escape.imud",
+              "name": "invalid.illegal.escape.isimud",
               "match": "\\\\."
             },
             {
-              "name": "meta.embedded.imud",
+              "name": "meta.embedded.isimud",
               "begin": "\\{",
               "end": "\\}|(?=$)",
               "beginCaptures": {
                 "0": {
-                  "name": "punctuation.section.embedded.begin.imud"
+                  "name": "punctuation.section.embedded.begin.isimud"
                 }
               },
               "endCaptures": {
                 "0": {
-                  "name": "punctuation.section.embedded.end.imud"
+                  "name": "punctuation.section.embedded.end.isimud"
                 }
               },
               "patterns": [
@@ -569,34 +569,34 @@
           ]
         },
         {
-          "name": "string.quoted.single.imud",
+          "name": "string.quoted.single.isimud",
           "match": "'(\\\\(u\\{[0-9a-fA-F]+\\}|[nrt0\\\\\"'{}])|[^\\\\'])'"
         },
         {
-          "name": "string.quoted.single.imud",
+          "name": "string.quoted.single.isimud",
           "begin": "'",
           "end": "'|$",
           "patterns": [
             {
-              "name": "constant.character.escape.imud",
+              "name": "constant.character.escape.isimud",
               "match": "\\\\(u\\{[0-9a-fA-F]+\\}|[nrt0\\\\\"'{}])"
             },
             {
-              "name": "invalid.illegal.escape.imud",
+              "name": "invalid.illegal.escape.isimud",
               "match": "\\\\."
             },
             {
-              "name": "meta.embedded.imud",
+              "name": "meta.embedded.isimud",
               "begin": "\\{",
               "end": "\\}|(?=$)",
               "beginCaptures": {
                 "0": {
-                  "name": "punctuation.section.embedded.begin.imud"
+                  "name": "punctuation.section.embedded.begin.isimud"
                 }
               },
               "endCaptures": {
                 "0": {
-                  "name": "punctuation.section.embedded.end.imud"
+                  "name": "punctuation.section.embedded.end.isimud"
                 }
               },
               "patterns": [

@@ -61,9 +61,9 @@ public fn add(n: int) { total += n }
 
 fn project(test: &str) -> PathBuf {
     let dir = workdir(test);
-    fs::write(dir.join("main.imud"), MAIN).unwrap();
-    fs::write(dir.join("shapes.imud"), SHAPES).unwrap();
-    fs::write(dir.join("counts.imud"), COUNTS).unwrap();
+    fs::write(dir.join("main.izu"), MAIN).unwrap();
+    fs::write(dir.join("shapes.izu"), SHAPES).unwrap();
+    fs::write(dir.join("counts.izu"), COUNTS).unwrap();
     dir
 }
 
@@ -90,13 +90,10 @@ fn units_in(dir: &Path) -> usize {
 #[test]
 fn a_program_in_units_does_the_same() {
     let dir = project("builds_units");
-    let whole = isimud_with(&dir, "1000000000", &["run", "main.imud"]);
+    let whole = isimud_with(&dir, "1000000000", &["run", "main.izu"]);
     assert!(whole.status.success(), "{}", stderr(&whole));
     assert_eq!(units_in(&dir), 0);
-    for args in [
-        &["run", "main.imud"][..],
-        &["run", "--release", "main.imud"],
-    ] {
+    for args in [&["run", "main.izu"][..], &["run", "--release", "main.izu"]] {
         let divided = isimud_with(&dir, "1", args);
         assert!(divided.status.success(), "{}", stderr(&divided));
         assert_eq!(stdout(&divided), stdout(&whole));
@@ -112,7 +109,7 @@ fn only_the_units_that_changed_are_compiled() {
     }
     let dir = project("builds_changes");
     let build = || {
-        let out = isimud_with(&dir, "1", &["run", "main.imud"]);
+        let out = isimud_with(&dir, "1", &["run", "main.izu"]);
         assert!(out.status.success(), "{}", stderr(&out));
         units_in(&dir)
     };
@@ -120,7 +117,7 @@ fn only_the_units_that_changed_are_compiled() {
     assert!(first > 2, "{first}");
     assert_eq!(build(), first);
     let changed = COUNTS.replace("total += n", "total += n * 2");
-    fs::write(dir.join("counts.imud"), changed).unwrap();
+    fs::write(dir.join("counts.izu"), changed).unwrap();
     assert_eq!(build(), first + 1);
 }
 
@@ -131,7 +128,7 @@ fn a_program_can_be_built_for_size() {
         let out = isimud_with(
             &dir,
             "1000000000",
-            &["build", option, "main.imud", "-o", name],
+            &["build", option, "main.izu", "-o", name],
         );
         assert!(out.status.success(), "{}", stderr(&out));
     }
@@ -145,7 +142,7 @@ fn a_program_can_be_built_for_size() {
 #[test]
 fn a_profile_tells_what_a_program_does_most() {
     let dir = project("builds_profile");
-    let out = isimud_with(&dir, "1", &["profile", "main.imud"]);
+    let out = isimud_with(&dir, "1", &["profile", "main.izu"]);
     if stderr(&out).contains("llvm-profdata") {
         // It comes with LLVM, which not every machine with clang has.
         return;
@@ -155,7 +152,7 @@ fn a_profile_tells_what_a_program_does_most() {
     let place = Path::new("build").join("main.profile");
     assert!(stderr(&out).contains(place.to_str().unwrap()));
     let place = place.to_str().unwrap();
-    let args = ["build", "--release", "--profile", place, "main.imud"];
+    let args = ["build", "--release", "--profile", place, "main.izu"];
     let built = isimud_with(&dir, "1", &args);
     assert!(built.status.success(), "{}", stderr(&built));
     let program = dir
@@ -171,19 +168,19 @@ fn options_for_builds_that_do_not_fit_are_rejected() {
     let dir = project("builds_options");
     for (args, message) in [
         (
-            &["build", "--release", "--small", "main.imud"][..],
+            &["build", "--release", "--small", "main.izu"][..],
             "`--release` cannot be combined with `--small`",
         ),
         (
-            &["build", "--small", "main.imud", "--emit-llvm"],
+            &["build", "--small", "main.izu", "--emit-llvm"],
             "`--small` cannot be combined with `--emit-llvm`",
         ),
         (
-            &["build", "--profile", "x", "main.imud"],
+            &["build", "--profile", "x", "main.izu"],
             "`--profile` needs `--release` or `--small`",
         ),
         (
-            &["build", "--release", "--profile", "nothing", "main.imud"],
+            &["build", "--release", "--profile", "nothing", "main.izu"],
             "there is no profile `nothing`",
         ),
     ] {

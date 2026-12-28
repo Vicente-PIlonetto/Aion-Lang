@@ -285,7 +285,7 @@ println(Square(side: 2).area())
 
 ```output
 error: `Square` has no method `area`, which `Shape` leaves to it
- --> main.imud:4:7
+ --> main.izu:4:7
   |
 4 | class Square(Shape):
   |       ^^^^^^
@@ -306,7 +306,7 @@ fn main() {}
 
 ```output
 error: `Square` has no method `area`, which `Shape` leaves to it
- --> main.imud:5:7
+ --> main.izu:5:7
   |
 5 | class Square(Shape) { side: float }
   |       ^^^^^^
@@ -327,7 +327,7 @@ fn main() {}
 
 ```output
 error: `Square` has no method `area`, which `Shape` leaves to it
- --> main.imud:5:7
+ --> main.izu:5:7
   |
 5 | class Square(Shape) { side: f64 }
   |       ^^^^^^

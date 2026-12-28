@@ -1,4 +1,4 @@
-<!-- english: 3a2b3ff04150 -->
+<!-- english: 9daa0a36c8a1 -->
 
 # std.os.windows en el nivel medio
 

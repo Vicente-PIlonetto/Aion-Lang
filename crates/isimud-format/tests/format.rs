@@ -188,10 +188,7 @@ fn sources(folder: &Path, found: &mut Vec<PathBuf>) {
         let path = entry.unwrap().path();
         if path.is_dir() {
             sources(&path, found);
-        } else if path
-            .extension()
-            .is_some_and(|extension| extension == "isimud")
-        {
+        } else if path.extension().is_some_and(|extension| extension == "izu") {
             found.push(path);
         }
     }
@@ -206,7 +203,7 @@ fn the_files_of_the_repository_are_formatted() {
     sources(&root.join("library"), &mut found);
     sources(&root.join("benchmarks"), &mut found);
     // Its functions are declared in a way of their own, which only the compiler reads.
-    found.retain(|path| !path.ends_with("std/memory.imud"));
+    found.retain(|path| !path.ends_with("std/memory.izu"));
     assert!(found.len() > 30, "{found:?}");
     let mut wrong = Vec::new();
     for path in found {
@@ -233,7 +230,7 @@ fn indentation_that_was_lost_comes_back() {
         // Git writes them with CRLF on some systems.
         let text = fs::read_to_string(&path).unwrap().replace("\r\n", "\n");
         let is_high = !text.contains("levelDefine: low") && !text.contains("levelDefine: medium");
-        if is_high || path.ends_with("std/memory.imud") {
+        if is_high || path.ends_with("std/memory.izu") {
             continue;
         }
         let lines: Vec<_> = text.lines().map(str::trim_start).collect();

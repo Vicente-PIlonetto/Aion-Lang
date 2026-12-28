@@ -1,4 +1,4 @@
-<!-- english: 7b538be3ee43 -->
+<!-- english: b06c66f3cd49 -->
 
 # Bibliotecas de outras linguagens
 
@@ -29,7 +29,7 @@ isimud add python.numpy
 
 Depois importe. Este programa usa um módulo que vem com o Python e um arquivo próprio, na pasta em que ele roda:
 
-```isimud file=main.imud
+```isimud file=main.izu
 ```
 
 ```python file=text_tools.py
@@ -51,7 +51,7 @@ isimud add javascript.lodash
 
 Este programa usa o que vem com o JavaScript e um arquivo em TypeScript. Um argumento com nome vira o objeto de opções que as funções de lá recebem:
 
-```isimud file=main.imud
+```isimud file=main.izu
 ```
 
 ```ts file=prices.ts
@@ -68,7 +68,7 @@ Para algo que demora, como um pedido na rede, `await` espera pelo resultado: `pa
 `isimud bind` lê o cabeçalho de uma biblioteca em C e escreve as funções dela em Isimud. Para uma que está instalada no sistema:
 
 ```bash
-isimud bind /usr/include/sqlite3.h --from sqlite3 -o sqlite3.imud
+isimud bind /usr/include/sqlite3.h --from sqlite3 -o sqlite3.izu
 ```
 
 Seus próprios arquivos em C e Rust vão no [`isimud.toml`](packages.md#c-of-a-project), e são compilados com o programa. [C e Rust](c-and-rust.md) mostra os dois.

@@ -1,4 +1,4 @@
-<!-- english: fc9243b49ccd -->
+<!-- english: 3ce26ff61b79 -->
 
 # std.process en el nivel bajo
 

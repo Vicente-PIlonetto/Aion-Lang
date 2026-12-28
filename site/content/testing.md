@@ -17,7 +17,7 @@ assert(average([1, 2]) == 2, "two numbers")
 ```
 
 ```output
-panic: assertion failed: average([1, 2]) == 2 (1.5 == 2.0): two numbers at main.imud:5:1
+panic: assertion failed: average([1, 2]) == 2 (1.5 == 2.0): two numbers at main.izu:5:1
 ```
 
 <!-- medium -->
@@ -36,7 +36,7 @@ fn main() {
 ```
 
 ```output
-panic: assertion failed: half(9) == 5 (4 == 5): an odd number at main.imud:9:5
+panic: assertion failed: half(9) == 5 (4 == 5): an odd number at main.izu:9:5
 ```
 
 <!-- low -->
@@ -55,7 +55,7 @@ fn main() {
 ```
 
 ```output
-panic: assertion failed: half(9) == 5 (4 == 5): an odd number at main.imud:9:5
+panic: assertion failed: half(9) == 5 (4 == 5): an odd number at main.izu:9:5
 ```
 
 <!-- all -->
@@ -83,7 +83,7 @@ fn test_one_name():
 ```
 
 ```output
-main.imud
+main.izu
   ok      test_two_names
   ok      test_one_name
 
@@ -114,7 +114,7 @@ fn test_long_months() {
 ```
 
 ```output
-main.imud
+main.izu
   ok      test_short_months
   ok      test_long_months
 
@@ -142,7 +142,7 @@ fn test_letters() {
 ```
 
 ```output
-main.imud
+main.izu
   ok      test_empty
   ok      test_letters
 
@@ -170,17 +170,17 @@ fn test_none(): raise "what is the price of nothing?"
 ```
 
 ```output
-main.imud
+main.izu
   ok      test_one
   failed  test_many
   failed  test_none
 
-test_many, in main.imud:
+test_many, in main.izu:
   price of 10
-  panic: assertion failed: price(10) == 25 (30 == 25): ten cost less at main.imud:7:17
+  panic: assertion failed: price(10) == 25 (30 == 25): ten cost less at main.izu:7:17
 
-test_none, in main.imud:
-  unhandled error: what is the price of nothing? at main.imud:9:17
+test_none, in main.izu:
+  unhandled error: what is the price of nothing? at main.izu:9:17
 
 1 passed, 2 failed
 ```
@@ -203,17 +203,17 @@ fn test_none() throws { throw "what is the price of nothing?" }
 ```
 
 ```output
-main.imud
+main.izu
   ok      test_one
   failed  test_many
   failed  test_none
 
-test_many, in main.imud:
+test_many, in main.izu:
   price of 10
-  panic: assertion failed: price(10) == 25 (30 == 25): ten cost less at main.imud:10:18
+  panic: assertion failed: price(10) == 25 (30 == 25): ten cost less at main.izu:10:18
 
-test_none, in main.imud:
-  unhandled error: what is the price of nothing? at main.imud:12:25
+test_none, in main.izu:
+  unhandled error: what is the price of nothing? at main.izu:12:25
 
 1 passed, 2 failed
 ```
@@ -236,17 +236,17 @@ fn test_none() throws { throw "what is the price of nothing?"; }
 ```
 
 ```output
-main.imud
+main.izu
   ok      test_one
   failed  test_many
   failed  test_none
 
-test_many, in main.imud:
+test_many, in main.izu:
   price of 10
-  panic: assertion failed: price(10) == 25 (30 == 25): ten cost less at main.imud:10:18
+  panic: assertion failed: price(10) == 25 (30 == 25): ten cost less at main.izu:10:18
 
-test_none, in main.imud:
-  unhandled error: what is the price of nothing? at main.imud:12:25
+test_none, in main.izu:
+  unhandled error: what is the price of nothing? at main.izu:12:25
 
 1 passed, 2 failed
 ```
@@ -264,7 +264,7 @@ In a [project](command-line.md#projects), `isimud test` needs no file. It runs t
 | The source files, in `src` | Small parts, also functions that only their file can use |
 | The folder `tests` | What other files see. These files are not part of the program |
 
-The files in `tests` import the modules of the program as `src/main.imud` does. With a module `src/prices.imud`, this could be `tests/prices.imud`:
+The files in `tests` import the modules of the program as `src/main.izu` does. With a module `src/prices.izu`, this could be `tests/prices.izu`:
 
 <!-- high -->
 
@@ -304,7 +304,7 @@ fn test_total() {
 | Command | What it does |
 | --- | --- |
 | `isimud test` | Runs all tests of the project |
-| `isimud test tests/prices.imud` | Runs those of a file or folder |
+| `isimud test tests/prices.izu` | Runs those of a file or folder |
 | `isimud test --only total` | Runs those with `total` in their name |
 | `isimud test --release` | Tests the program as [`--release`](command-line.md#release-builds) builds it |
 

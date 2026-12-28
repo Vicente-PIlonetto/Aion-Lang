@@ -1,4 +1,4 @@
-<!-- english: 002723735374 -->
+<!-- english: 9471b8323a14 -->
 
 # std.python no nível médio
 

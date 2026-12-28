@@ -1,4 +1,4 @@
-<!-- english: cb74f98df4cf -->
+<!-- english: 19ceb5cc6ab1 -->
 
 # Pacotes
 
@@ -13,7 +13,7 @@ Um projeto que outros podem usar tem um `lib` em vez de um `main`, ou os dois:
 
 `lib` indica o arquivo que os outros importam. Eles podem usar o que ele declara com `public`. Esta é uma biblioteca inteira, com dois arquivos e um programa que a usa:
 
-```isimud file=app/src/main.imud
+```isimud file=app/src/main.izu
 ```
 
 ```toml file=app/isimud.toml
@@ -22,16 +22,16 @@ Um projeto que outros podem usar tem um `lib` em vez de um `main`, ou os dois:
 ```toml file=shapes/isimud.toml
 ```
 
-```isimud file=shapes/src/lib.imud
+```isimud file=shapes/src/lib.izu
 ```
 
-```isimud file=shapes/src/circle.imud
+```isimud file=shapes/src/circle.izu
 ```
 
 ```output
 ```
 
-`import shapes` leva ao `lib` dela, e `import shapes.circle`, a outro arquivo ao lado daquele. Os nomes de dois arquivos nunca atrapalham um ao outro, mesmo que o programa também tenha um `circle.imud`.
+`import shapes` leva ao `lib` dela, e `import shapes.circle`, a outro arquivo ao lado daquele. Os nomes de dois arquivos nunca atrapalham um ao outro, mesmo que o programa também tenha um `circle.izu`.
 
 `isimud test` e `isimud check` funcionam em uma biblioteca. Não há nada para executar nela.
 
@@ -103,7 +103,7 @@ Eles têm tabelas próprias no `isimud.toml`, com as versões que o pip e o npm 
 
 Um arquivo de nível baixo declara as funções em um bloco `extern "C"` sem `from` e [as chama](c-and-rust.md) como qualquer outra. Este programa tem todas as partes:
 
-```isimud file=src/main.imud
+```isimud file=src/main.izu
 ```
 
 ```toml file=isimud.toml

@@ -28,7 +28,7 @@ The first use starts the Node of your computer, which has to be 20 or newer: the
 | `import javascript.fs.promises` | `promises.readFile(name)`, of the module `fs/promises` |
 | `import javascript.lodash as _` | `_.chunk(items, 2)` |
 | `import javascript.date_fns` | The package `date-fns`, as a name here cannot have a `-` |
-| `import javascript.url.{URL}` | `URL("https://isimud.dev")` |
+| `import javascript.url.{URL}` | `URL("https://example.com")` |
 | `import javascript.Math` | `Math.sqrt(2)`, as for all that JavaScript has without an import |
 | `import javascript.prices` | What the file `prices.js` or `prices.ts` exports |
 
@@ -40,7 +40,7 @@ If something is not among what a module exports, it is looked for in what it exp
 
 Files that end in `.ts` are modules too, with Node 22.18 or newer. Node runs them without checking their types, which `tsc` does.
 
-```isimud file=main.imud
+```isimud file=main.izu
 levelDefine: medium
 
 import javascript.shop.{Cart}

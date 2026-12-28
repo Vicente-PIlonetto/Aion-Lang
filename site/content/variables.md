@@ -79,7 +79,7 @@ fn main() {
 
 ```output
 error: `score` is declared with `let` and cannot change
- --> main.imud:5:5
+ --> main.izu:5:5
   |
 5 |     score = 20
   |     ^^^^^
@@ -99,7 +99,7 @@ fn main() {
 
 ```output
 error: `score` is declared with `let` and cannot change
- --> main.imud:5:5
+ --> main.izu:5:5
   |
 5 |     score = 20
   |     ^^^^^
@@ -131,7 +131,7 @@ score = "ten"
 
 ```output
 error: expected `int`, found `string`
- --> main.imud:2:9
+ --> main.izu:2:9
   |
 2 | score = "ten"
   |         ^^^^^
@@ -150,7 +150,7 @@ fn main() {
 
 ```output
 error: expected `int`, found `string`
- --> main.imud:5:13
+ --> main.izu:5:13
   |
 5 |     score = "ten"
   |             ^^^^^
@@ -169,7 +169,7 @@ fn main() {
 
 ```output
 error: expected `i32`, found `string`
- --> main.imud:5:13
+ --> main.izu:5:13
   |
 5 |     score = "ten"
   |             ^^^^^
@@ -189,7 +189,7 @@ fn main() {
 
 ```output
 error: variables need a type in low-level files
- --> main.imud:4:9
+ --> main.izu:4:9
   |
 4 |     var score = 10
   |         ^^^^^
@@ -317,7 +317,7 @@ println(advice)
 
 ```output
 error: `advice` may have no value here
- --> main.imud:4:9
+ --> main.izu:4:9
   |
 4 | println(advice)
   |         ^^^^^^

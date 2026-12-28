@@ -94,7 +94,7 @@ fn main() {
 
 ```output
 error: `numbers` is used after its memory was freed
- --> main.imud:9:17
+ --> main.izu:9:17
   |
 9 |         println(numbers[0])
   |                 ^^^^^^^^^^
@@ -117,7 +117,7 @@ fn main() {
 ```output
 0
 warning: nothing frees the memory of `numbers`
- --> main.imud:6:25
+ --> main.izu:6:25
   |
 6 |     let numbers: *i32 = memory.alloc::<i32>(3)
   |                         ^^^^^^^^^^^^^^^^^^^^^^

@@ -50,7 +50,7 @@ fn collect(path: &Path, files: &mut BTreeSet<PathBuf>) -> Result<(), Error> {
             }
         } else if found
             .extension()
-            .is_some_and(|extension| extension == "isimud")
+            .is_some_and(|extension| extension == "izu")
         {
             files.insert(found);
         }

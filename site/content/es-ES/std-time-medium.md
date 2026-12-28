@@ -1,4 +1,4 @@
-<!-- english: e382d2e700a1 -->
+<!-- english: 26e849bd6ec9 -->
 
 # std.time en el nivel medio
 

@@ -1,4 +1,4 @@
-<!-- english: a50dd8a6ad97 -->
+<!-- english: 7ae76de5b1cf -->
 
 # Tipos que reciben tipos
 

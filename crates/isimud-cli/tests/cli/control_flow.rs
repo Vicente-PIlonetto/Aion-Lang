@@ -154,7 +154,7 @@ fn logic_operators_skip_the_right_side_when_they_can() {
     assert_panics(
         "no_short_circuit",
         "true && 1 / 0 == 1",
-        "division by zero at t.imud:2:9",
+        "division by zero at t.izu:2:9",
     );
 }
 
@@ -356,7 +356,7 @@ close x
 fn loops_as_in_c_and_bits_work() {
     let dir = workdir("for_as_in_c");
     std::fs::write(
-        dir.join("t.imud"),
+        dir.join("t.izu"),
         r#"levelDefine: low
 import std.string
 import std.io
@@ -394,7 +394,7 @@ fn i32 twice(n: i32) { return n * 2 }
     )
     .unwrap();
     std::fs::write(
-        dir.join("fib.imud"),
+        dir.join("fib.izu"),
         r#"DefineLevel: low
 import std.string
 import std.io
@@ -431,7 +431,7 @@ fn i128 fibonacci(n: i32){
 "#,
     )
     .unwrap();
-    let out = isimud_with_input(&dir, &["run", "t.imud"], "42\n");
+    let out = isimud_with_input(&dir, &["run", "t.izu"], "42\n");
     let expected = r#"1
 1 3 5 
 0 9 16 21 24 
@@ -449,7 +449,7 @@ fn i128 fibonacci(n: i32){
 4
 "#;
     assert_eq!(stdout(&out), expected, "{}", stderr(&out));
-    let out = isimud_with_input(&dir, &["run", "fib.imud"], "100\n");
+    let out = isimud_with_input(&dir, &["run", "fib.izu"], "100\n");
     let shown = stdout(&out);
     assert!(
         shown.ends_with(": 218922995834555169026\n"),
@@ -576,8 +576,8 @@ b
         let text = format!("levelDefine: high\n{line}\n");
         let out = with_files(
             &format!("choices_{index}"),
-            &[("t.imud", &text)],
-            &["run", "t.imud"],
+            &[("t.izu", &text)],
+            &["run", "t.izu"],
         );
         assert!(stderr(&out).contains(message), "{line}: {}", stderr(&out));
     }
@@ -633,7 +633,7 @@ for x in items: print(x)
 println('')
 ";
     let expected = "34 55\n0 2 3 \n012321\n0,10 1,8 2,6 3,4 0 1 1 2 3 5 8 13 \n4\n5\nfound\n468\n5\n[\"\", \"a\", \"ab\", \"abb\", \"c\"]\n456\n";
-    let out = with_files("high_as_in_c", &[("t.imud", text)], &["run", "t.imud"]);
+    let out = with_files("high_as_in_c", &[("t.izu", text)], &["run", "t.izu"]);
     assert_eq!(stdout(&out), expected, "{}", stderr(&out));
 
     for (index, (text, message)) in [
@@ -657,7 +657,7 @@ println('')
     {
         let text = format!("levelDefine: high\n{text}\n");
         let test = format!("high_as_in_c_{index}");
-        let shown = errors_with_files(&test, &[("t.imud", &text)], "t.imud");
+        let shown = errors_with_files(&test, &[("t.izu", &text)], "t.izu");
         assert!(shown.contains(message), "{text}\n{shown}");
         assert_eq!(shown.matches("error:").count(), 1, "{text}\n{shown}");
     }
@@ -1017,7 +1017,7 @@ fn mistakes_with_loops_and_cases_are_explained() {
             "only high-level files have an `else` after a loop",
         ),
     ] {
-        let found = errors_with_files("cases", &[("t.imud", &format!("{start}{body}"))], "t.imud");
+        let found = errors_with_files("cases", &[("t.izu", &format!("{start}{body}"))], "t.izu");
         assert!(found.contains(wanted), "{body}\n{found}");
     }
 }
@@ -1114,11 +1114,11 @@ fn variables_from_blocks_that_may_be_left_early_are_unknown_afterwards() {
         ),
     ] {
         let text = format!("levelDefine: high\nn = 1\n{text}");
-        let found = errors_with_files("left_early", &[("t.imud", &text)], "t.imud");
+        let found = errors_with_files("left_early", &[("t.izu", &text)], "t.izu");
         assert!(found.contains(&format!("`{name}`")), "{text}\n{found}");
     }
     let low = "levelDefine: low\nfn main() {\nvar x: i32;\nlet n: i32 = 1;\nswitch n { case 1: if n > 0 { break; }\n x = 1;\ndefault: x = 2; }\nprintln(x);\n}\n";
-    let found = errors_with_files("left_early", &[("t.imud", low)], "t.imud");
+    let found = errors_with_files("left_early", &[("t.izu", low)], "t.izu");
     assert!(found.contains("`x`"), "{found}");
     let fine = "levelDefine: high\nn = 1\nswitch n:\n    case 1: x = 1; break\n    default: x = 2\nprintln(x)\n";
     assert_eq!(output_of_program("left_early", fine), "1\n");

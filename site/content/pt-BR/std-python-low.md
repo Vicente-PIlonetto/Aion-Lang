@@ -1,4 +1,4 @@
-<!-- english: 5bc04531f08a -->
+<!-- english: 532d09ae1240 -->
 
 # std.python no nível baixo
 

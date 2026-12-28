@@ -1,4 +1,4 @@
-<!-- english: b9bec53727a1 -->
+<!-- english: d7c7e538878d -->
 
 # Variáveis
 
@@ -88,7 +88,7 @@ Uma variável só aceita valores do seu tipo. Outro valor é um erro antes de o 
 
 ```output
 error: expected `int`, found `string`
- --> main.imud:2:9
+ --> main.izu:2:9
   |
 2 | score = "dez"
   |         ^^^^^
@@ -102,7 +102,7 @@ error: expected `int`, found `string`
 
 ```output
 error: expected `int`, found `string`
- --> main.imud:5:13
+ --> main.izu:5:13
   |
 5 |     score = "dez"
   |             ^^^^^
@@ -116,7 +116,7 @@ error: expected `int`, found `string`
 
 ```output
 error: expected `i32`, found `string`
- --> main.imud:5:13
+ --> main.izu:5:13
   |
 5 |     score = "dez"
   |             ^^^^^

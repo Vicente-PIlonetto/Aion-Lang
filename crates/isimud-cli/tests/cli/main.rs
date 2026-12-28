@@ -40,6 +40,7 @@ mod packages;
 mod projects;
 mod python;
 mod reflection;
+mod renamed;
 mod server;
 mod strings;
 mod structs;
@@ -118,11 +119,11 @@ fn medium(text: &str) -> String {
 fn run_main(test: &str, body: &str) -> Output {
     let dir = workdir(test);
     fs::write(
-        dir.join("t.imud"),
+        dir.join("t.izu"),
         medium(&format!("fn main() {{\n{body}\n}}\n")),
     )
     .unwrap();
-    isimud(&dir, &["run", "t.imud"])
+    isimud(&dir, &["run", "t.izu"])
 }
 
 fn output_of(test: &str, body: &str) -> String {
@@ -141,8 +142,8 @@ fn assert_panics(test: &str, body: &str, message: &str) {
 /// Runs a whole program that must succeed and returns what it printed.
 fn output_of_program(test: &str, text: &str) -> String {
     let dir = workdir(test);
-    fs::write(dir.join("t.imud"), medium(text)).unwrap();
-    let out = isimud(&dir, &["run", "t.imud"]);
+    fs::write(dir.join("t.izu"), medium(text)).unwrap();
+    let out = isimud(&dir, &["run", "t.izu"]);
     assert!(out.status.success(), "{}", stderr(&out));
     stdout(&out)
 }
@@ -151,8 +152,8 @@ fn output_of_program(test: &str, text: &str) -> String {
 /// output after checking that every string was freed.
 fn output_without_leaks(test: &str, text: &str) -> String {
     let dir = workdir(test);
-    fs::write(dir.join("t.imud"), medium(text)).unwrap();
-    let ir = isimud(&dir, &["build", "t.imud", "--emit-llvm"]);
+    fs::write(dir.join("t.izu"), medium(text)).unwrap();
+    let ir = isimud(&dir, &["build", "t.izu", "--emit-llvm"]);
     assert!(ir.status.success(), "{}", stderr(&ir));
     fs::write(dir.join("t.ll"), &ir.stdout).unwrap();
 
@@ -197,8 +198,8 @@ fn output_without_leaks(test: &str, text: &str) -> String {
 /// Runs a whole program that must end with this panic, after this output.
 fn assert_program_panics(test: &str, text: &str, output: &str, message: &str) {
     let dir = workdir(test);
-    fs::write(dir.join("t.imud"), medium(text)).unwrap();
-    let out = isimud(&dir, &["run", "t.imud"]);
+    fs::write(dir.join("t.izu"), medium(text)).unwrap();
+    let out = isimud(&dir, &["run", "t.izu"]);
     assert_eq!(stderr(&out), format!("panic: {message}\n"));
     assert_eq!(out.status.code(), Some(101));
     assert_eq!(stdout(&out), output);
@@ -210,7 +211,7 @@ fn with_files(test: &str, files: &[(&str, &str)], args: &[&str]) -> Output {
     for (name, text) in files {
         let path = dir.join(name);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
-        let text = if name.ends_with(".imud") {
+        let text = if name.ends_with(".izu") {
             medium(text)
         } else {
             (*text).into()
@@ -245,12 +246,12 @@ fn isimud_with_input(dir: &Path, args: &[&str], input: &str) -> Output {
 /// Runs a program that reads `input` from the keyboard.
 fn run_with_input(test: &str, text: &str, input: &[u8]) -> Output {
     let dir = workdir(test);
-    fs::write(dir.join("a.imud"), text).unwrap();
+    fs::write(dir.join("a.izu"), text).unwrap();
     fs::write(dir.join("input"), input).unwrap();
     Command::new(env!("CARGO_BIN_EXE_isimud"))
         .env_remove("ISIMUD_LANGUAGE")
         .current_dir(&dir)
-        .args(["run", "a.imud"])
+        .args(["run", "a.izu"])
         .stdin(fs::File::open(dir.join("input")).unwrap())
         .output()
         .unwrap()

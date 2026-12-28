@@ -19,7 +19,7 @@ println(bank.run("insert into products (name, price) values (?, ?), (?, ?)", ["O
 
 fn run_shop(test: &str, rest: &str) -> Output {
     let text = format!("{SHOP}{rest}");
-    with_files(test, &[("t.imud", &text)], &["run", "t.imud"])
+    with_files(test, &[("t.izu", &text)], &["run", "t.izu"])
 }
 
 #[test]
@@ -250,10 +250,10 @@ fn main() throws {
     println(bank.rows("select ? as big", [18446744073709551615 as u64]).first().int("big"));
 }
 "#;
-    let out = with_files("db_medium", &[("t.imud", medium)], &["run", "t.imud"]);
+    let out = with_files("db_medium", &[("t.izu", medium)], &["run", "t.izu"]);
     assert_eq!(stderr(&out), "");
     assert_eq!(stdout(&out), "User(name: \"Ana\", age: 30)\n1\n");
-    let out = with_files("db_low", &[("t.imud", low)], &["run", "t.imud"]);
+    let out = with_files("db_low", &[("t.izu", low)], &["run", "t.izu"]);
     assert_eq!(
         stdout(&out),
         "User(name: \"Ana\", age: 30)\nUser(name: \"Bia\", age: 7)\n30\n"
@@ -274,7 +274,7 @@ fn work(): return bank.run(\"select 1\")
 task = async work()
 println(await task)
 ";
-    let out = with_files("db_threads", &[("t.imud", text)], &["check", "t.imud"]);
+    let out = with_files("db_threads", &[("t.izu", text)], &["check", "t.izu"]);
     assert_ne!(out.status.code(), Some(0));
     let own = "levelDefine: high
 import std.db
@@ -286,7 +286,7 @@ fn work(n: int) -> int:
 tasks = [async work(n) for n in 0..8]
 println([await task for task in tasks])
 ";
-    let out = with_files("db_thread_each", &[("t.imud", own)], &["run", "t.imud"]);
+    let out = with_files("db_thread_each", &[("t.izu", own)], &["run", "t.izu"]);
     assert_eq!(stderr(&out), "");
     assert_eq!(
         stdout(&out),
@@ -314,7 +314,7 @@ fn run_firebird(test: &str, body: &str) -> Option<Output> {
     let text = format!(
         "levelDefine: high\nimport std.db\nbank = db.open_from(\"ISIMUD_TEST_FIREBIRD\")\n{body}"
     );
-    Some(with_files(test, &[("t.imud", &text)], &["run", "t.imud"]))
+    Some(with_files(test, &[("t.izu", &text)], &["run", "t.izu"]))
 }
 
 #[test]
@@ -541,10 +541,10 @@ for address in ["firebird://", "firebird://host", "firebird://host/", "firebird:
     except error: println(error)
 "#;
     let dir = workdir("server_addresses");
-    fs::write(dir.join("t.imud"), text).unwrap();
+    fs::write(dir.join("t.izu"), text).unwrap();
     let run = |library: Option<&str>| {
         let mut command = Command::new(env!("CARGO_BIN_EXE_isimud"));
-        command.current_dir(&dir).args(["run", "t.imud"]);
+        command.current_dir(&dir).args(["run", "t.izu"]);
         if let Some(library) = library {
             command.env("ISIMUD_FIREBIRD_LIBRARY", library);
         }
@@ -574,7 +574,7 @@ for address in ["firebird://", "firebird://host", "firebird://host/", "firebird:
 #[test]
 fn the_stock_report_example_works() {
     let dir = workdir("stock_report");
-    let program = repo_root().join("examples/high/stock_report.imud");
+    let program = repo_root().join("examples/high/stock_report.izu");
     let run = |address: &str, file: &str| {
         let out = Command::new(env!("CARGO_BIN_EXE_isimud"))
             .current_dir(&dir)
@@ -664,7 +664,7 @@ fn run_postgres(test: &str, body: &str) -> Option<Output> {
     let text = format!(
         "levelDefine: high\nimport std.db\nbank = db.open_from(\"ISIMUD_TEST_POSTGRES\")\n{body}"
     );
-    Some(with_files(test, &[("t.imud", &text)], &["run", "t.imud"]))
+    Some(with_files(test, &[("t.izu", &text)], &["run", "t.izu"]))
 }
 
 #[test]
@@ -928,10 +928,10 @@ for address in ["postgres://host", "postgresql://host:0/shop", "postgres://ana:s
     except error: println(error)
 "#;
     let dir = workdir("postgres_addresses");
-    fs::write(dir.join("t.imud"), text).unwrap();
+    fs::write(dir.join("t.izu"), text).unwrap();
     let run = |library: Option<&str>| {
         let mut command = Command::new(env!("CARGO_BIN_EXE_isimud"));
-        command.current_dir(&dir).args(["run", "t.imud"]);
+        command.current_dir(&dir).args(["run", "t.izu"]);
         if let Some(library) = library {
             command.env("ISIMUD_POSTGRES_LIBRARY", library);
         }
@@ -957,7 +957,7 @@ for address in ["postgres://host", "postgresql://host:0/shop", "postgres://ana:s
         let text = format!(
             "levelDefine: high\nimport std.db\ntry: db.open(\"{address}?sslmode=require\")\nexcept error: println(error)\n"
         );
-        fs::write(dir.join("t.imud"), text).unwrap();
+        fs::write(dir.join("t.izu"), text).unwrap();
         let out = stdout(&run(None));
         assert!(
             out.contains("server does not support SSL, but SSL was required"),
@@ -975,7 +975,7 @@ fn run_mysql(test: &str, body: &str) -> Option<Output> {
     let text = format!(
         "levelDefine: high\nimport std.db\nimport std.time\nbank = db.open_from(\"ISIMUD_TEST_MYSQL\")\n{body}"
     );
-    Some(with_files(test, &[("t.imud", &text)], &["run", "t.imud"]))
+    Some(with_files(test, &[("t.izu", &text)], &["run", "t.izu"]))
 }
 
 #[test]
@@ -1312,10 +1312,10 @@ for address in ["mysql://host", "mysql://host:0/shop", "mysql://ana:secret@host/
     except error: println(error)
 "#;
     let dir = workdir("mysql_addresses");
-    fs::write(dir.join("t.imud"), text).unwrap();
+    fs::write(dir.join("t.izu"), text).unwrap();
     let run = |library: Option<&str>| {
         let mut command = Command::new(env!("CARGO_BIN_EXE_isimud"));
-        command.current_dir(&dir).args(["run", "t.imud"]);
+        command.current_dir(&dir).args(["run", "t.izu"]);
         if let Some(library) = library {
             command.env("ISIMUD_MYSQL_LIBRARY", library);
         }
@@ -1353,7 +1353,7 @@ attempt("{}")
 "#,
         address.replace("secret", "wrong")
     );
-    fs::write(dir.join("t.imud"), text).unwrap();
+    fs::write(dir.join("t.izu"), text).unwrap();
     let out = stdout(&run(None));
     let lines: Vec<&str> = out.lines().collect();
     assert_eq!(lines.len(), 4, "{out}");

@@ -47,6 +47,6 @@ vim.lsp.enable("isimud")
 
 ## Other editors
 
-Tell the editor to start `isimud lsp` for files that end in `.imud`. It talks through standard input and output, and needs no options.
+Tell the editor to start `isimud lsp` for files that end in `.izu`. It talks through standard input and output, and needs no options.
 
 It has been tried with VS Code and Neovim. If it does not work in yours, [open an issue](https://github.com/Vicente-PIlonetto/Isimud/issues).

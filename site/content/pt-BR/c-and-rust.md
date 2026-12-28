@@ -1,4 +1,4 @@
-<!-- english: a49433870936 -->
+<!-- english: c9e50a75faa6 -->
 
 # C e Rust
 
@@ -22,7 +22,7 @@ Um bloco `extern "C"` declara funções escritas em C. Estas são da biblioteca 
 
 `from` indica o que tem as funções. Um arquivo C é compilado junto com o programa:
 
-```isimud file=main.imud
+```isimud file=main.izu
 ```
 
 ```c file=shapes.c
@@ -62,17 +62,17 @@ Quem pega a memória a devolve. A memória que C pegou com `malloc` volta com o 
 `isimud bind` lê um cabeçalho de C e escreve em Isimud as funções, structs, enums e constantes dele:
 
 ```bash
-isimud bind shapes.h --from shapes.c -o shapes.imud
+isimud bind shapes.h --from shapes.c -o shapes.izu
 ```
 
 `--from` é o que vai depois de [`from`](#your-own-c-files). Sem `-o`, o texto só é mostrado.
 
-O programa `main.imud` importa o `shapes.imud` que ele faz a partir deste `shapes.h`:
+O programa `main.izu` importa o `shapes.izu` que ele faz a partir deste `shapes.h`:
 
-```isimud file=main.imud
+```isimud file=main.izu
 ```
 
-```isimud file=shapes.imud
+```isimud file=shapes.izu
 ```
 
 ```c file=shapes.h
@@ -110,13 +110,13 @@ Essas funções não podem ter `throws`, pois um erro não consegue atravessar C
 
 Com `public`, C também encontra a função pelo nome:
 
-```isimud file=shapes.imud
+```isimud file=shapes.izu
 ```
 
 ```output
 ```
 
-`isimud build shapes.imud --shared` cria uma biblioteca compartilhada com essas funções: `libshapes.so` no Linux, `libshapes.dylib` no macOS e `shapes.dll` no Windows. O arquivo não precisa de um `main` para isso. Declare-as em C com os tipos da tabela, como em `double area(double, double);`.
+`isimud build shapes.izu --shared` cria uma biblioteca compartilhada com essas funções: `libshapes.so` no Linux, `libshapes.dylib` no macOS e `shapes.dll` no Windows. O arquivo não precisa de um `main` para isso. Declare-as em C com os tipos da tabela, como em `double area(double, double);`.
 
 ## Chame Rust
 
@@ -141,10 +141,10 @@ No Windows, o Rust chama o arquivo de `shapes.lib`, e o Isimud o encontra pelo m
 
 Coloque as declarações em um arquivo de nível baixo, com uma função que faça a parte insegura. Qualquer arquivo pode importá-lo:
 
-```isimud file=main.imud
+```isimud file=main.izu
 ```
 
-```isimud file=native.imud
+```isimud file=native.izu
 ```
 
 ```output

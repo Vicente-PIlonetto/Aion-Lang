@@ -1,17 +1,17 @@
 # Modules
 
-Each file is a module, found by its path. `import shapes` reads `shapes.imud` in the same folder as the main file, and `import app.math` reads `app/math.imud`.
+Each file is a module, found by its path. `import shapes` reads `shapes.izu` in the same folder as the main file, and `import app.math` reads `app/math.izu`.
 
 <!-- high -->
 
-```isimud file=main.imud
+```isimud file=main.izu
 import shapes
 
 garden = shapes.square(4)
 println("{garden.name}: {shapes.area(garden)}")
 ```
 
-```isimud file=shapes.imud
+```isimud file=shapes.izu
 public struct Shape:
     public name: string
     width: int
@@ -30,7 +30,7 @@ square: 16
 
 <!-- medium -->
 
-```isimud file=main.imud
+```isimud file=main.izu
 levelDefine: medium
 
 import shapes
@@ -41,7 +41,7 @@ fn main() {
 }
 ```
 
-```isimud file=shapes.imud
+```isimud file=shapes.izu
 levelDefine: medium
 
 public struct Shape {
@@ -65,7 +65,7 @@ The side is 4 and the area 36
 
 <!-- low -->
 
-```isimud file=main.imud
+```isimud file=main.izu
 levelDefine: low
 
 import shapes
@@ -76,7 +76,7 @@ fn main() {
 }
 ```
 
-```isimud file=shapes.imud
+```isimud file=shapes.izu
 levelDefine: low
 
 public struct Shape {
@@ -100,11 +100,11 @@ The side is 4 and the area 36
 
 <!-- high -->
 
-Other files see only what is `public`. Here `main.imud` can read `garden.name`, but not `garden.width`, and it must call `square` to create a `Shape`.
+Other files see only what is `public`. Here `main.izu` can read `garden.name`, but not `garden.width`, and it must call `square` to create a `Shape`.
 
 <!-- medium low -->
 
-Other files see only what is `public`. Here `main.imud` can read `garden.side`, but not `garden.border`, and it must call `square` to create a `Shape`.
+Other files see only what is `public`. Here `main.izu` can read `garden.side`, but not `garden.border`, and it must call `square` to create a `Shape`.
 
 <!-- all -->
 
@@ -130,7 +130,7 @@ Paths start from the folder of the main file. If that file is inside a package, 
 
 <!-- high -->
 
-```isimud file=src/app/main.imud
+```isimud file=src/app/main.izu
 namespace app.main
 
 import app.math.{square}
@@ -138,7 +138,7 @@ import app.math.{square}
 println(square(5))
 ```
 
-```isimud file=src/app/math.imud
+```isimud file=src/app/math.izu
 namespace app.math
 
 public fn square(n: int) -> int:
@@ -151,7 +151,7 @@ public fn square(n: int) -> int:
 
 <!-- medium -->
 
-```isimud file=src/app/main.imud
+```isimud file=src/app/main.izu
 levelDefine: medium
 
 namespace app.main
@@ -163,7 +163,7 @@ fn main() {
 }
 ```
 
-```isimud file=src/app/math.imud
+```isimud file=src/app/math.izu
 levelDefine: medium
 
 namespace app.math
@@ -179,7 +179,7 @@ public fn int square(n: int) {
 
 <!-- low -->
 
-```isimud file=src/app/main.imud
+```isimud file=src/app/main.izu
 levelDefine: low
 
 namespace app.main
@@ -191,7 +191,7 @@ fn main() {
 }
 ```
 
-```isimud file=src/app/math.imud
+```isimud file=src/app/math.izu
 levelDefine: low
 
 namespace app.math
