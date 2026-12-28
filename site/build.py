@@ -57,7 +57,7 @@ ROOT = Path(__file__).resolve().parent.parent
 CONTENT = ROOT / "site" / "content"
 ASSETS = ROOT / "site" / "assets"
 OUT = ROOT / "build" / "site"
-Isimud = ROOT / "target" / "debug" / "isimud"
+ISIMUD = ROOT / "target" / "debug" / "isimud"
 REPOSITORY = "https://github.com/Vicente-PIlonetto/Isimud"
 ADDRESS = "https://vicente-pilonetto.github.io/Isimud/"
 # The site is at the root in English, and in a folder in each of the others.
@@ -215,7 +215,7 @@ def run_example(files, kind, typed, arguments):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text, encoding="utf-8")
         command = {"error": "check", "test": "test", "failing": "test"}.get(kind, "run")
-        result = subprocess.run([Isimud, command, files[0][0], *arguments], cwd=directory, text=True,
+        result = subprocess.run([ISIMUD, command, files[0][0], *arguments], cwd=directory, text=True,
                                 encoding="utf-8", capture_output=True, timeout=60, input=typed,
                                 env={**os.environ, "ISIMUD_LANGUAGE": ""})
     wanted = {"error": 1, "failing": 1, "panic": 101}.get(kind, 0)
@@ -950,7 +950,7 @@ def home_code():
     with tempfile.TemporaryDirectory() as directory:
         source, module = Path(directory) / "area.izu", Path(directory) / "area.ll"
         source.write_text(HOME_PROGRAM, encoding="utf-8")
-        ir = subprocess.run([Isimud, "build", "area.izu", "--emit-llvm"], cwd=directory, check=True,
+        ir = subprocess.run([ISIMUD, "build", "area.izu", "--emit-llvm"], cwd=directory, check=True,
                             capture_output=True, text=True).stdout
         module.write_text(ir, encoding="utf-8")
         assembly = subprocess.run(["clang", "-Wno-override-module", "-S", "-o", "-", module],
@@ -1054,7 +1054,7 @@ def main():
     if "--updated" in sys.argv[1:]:
         return mark_updated(sys.argv[sys.argv.index("--updated") + 1:])
     bless = "--bless" in sys.argv[1:]
-    if not Isimud.exists():
+    if not ISIMUD.exists():
         raise Failure("build the compiler first, with `cargo build`")
     check_all_shown()
     with ThreadPoolExecutor() as pool:

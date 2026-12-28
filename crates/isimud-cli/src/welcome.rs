@@ -11,6 +11,7 @@ const COMPACT_ASCII: &str = include_str!("../../../assets/branding/terminal/comp
 /// The columns between the emblem and the text.
 const GAP: usize = 3;
 const DEFAULT_WIDTH: usize = 80;
+const DEFAULT_HEIGHT: usize = 24;
 
 /// The commands that work, as `parse_args` accepts them.
 const COMMANDS: &[(&str, &str)] = &[
@@ -38,12 +39,13 @@ pub enum Role {
     Plain,
 }
 
-type Line = Vec<(Role, String)>;
+pub type Line = Vec<(Role, String)>;
 
 /// How to draw on the terminal.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Look {
     width: usize,
+    height: usize,
     has_blocks: bool,
     colors: Colors,
     is_light: bool,
@@ -56,8 +58,8 @@ impl Look {
         let variable = |name: &str| std::env::var(name).ok().filter(|value| !value.is_empty());
         let mut look = Self::new(variable, is_terminal, std::env::consts::OS);
         if is_terminal {
-            if let Some(width) = terminal_width() {
-                look.width = width;
+            if let Some(size) = terminal_size() {
+                (look.height, look.width) = size;
             }
             if look.colors != Colors::None && !accepts_colors() {
                 look.colors = Colors::None;
@@ -70,6 +72,28 @@ impl Look {
         self.width
     }
 
+    /// Whether something with this many columns and lines can be drawn again in its place.
+    pub fn can_redraw(self, width: usize, height: usize) -> bool {
+        self.colors != Colors::None && width < self.width && height <= self.height
+    }
+
+    /// The two faces of the emblem, each with rows of the same width.
+    pub fn faces(self) -> (Vec<String>, Vec<String>) {
+        let art = if self.has_blocks {
+            COMPACT_BLOCKS
+        } else {
+            COMPACT_ASCII
+        };
+        let half = art_width(art) / 2;
+        let row = |line: &str| {
+            let line: Vec<char> = format!("{line:0$}", half * 2).chars().collect();
+            // Without the space between them, which is a column on each side.
+            let left = line[..half - 1].iter().collect();
+            (left, line[half + 1..].iter().collect())
+        };
+        art.lines().map(row).unzip()
+    }
+
     /// Whether the terminal shows more than ASCII.
     pub fn has_blocks(self) -> bool {
         self.has_blocks
@@ -79,6 +103,7 @@ impl Look {
     pub fn plain(width: usize, has_blocks: bool) -> Self {
         Self {
             width,
+            height: DEFAULT_HEIGHT,
             has_blocks,
             colors: Colors::None,
             is_light: false,
@@ -117,6 +142,7 @@ impl Look {
         let background = variable("COLORFGBG").and_then(|c| c.rsplit(';').next()?.parse().ok());
         Self {
             width: width.unwrap_or(DEFAULT_WIDTH),
+            height: DEFAULT_HEIGHT,
             // What reads a file or a pipe may expect another encoding.
             has_blocks: is_terminal && !is_dumb && is_utf8,
             colors,
@@ -277,7 +303,8 @@ fn system() -> String {
 
 /// The width of the terminal. The standard library cannot tell it, but a program of
 /// each system can.
-fn terminal_width() -> Option<usize> {
+/// The rows and the columns.
+fn terminal_size() -> Option<(usize, usize)> {
     let output = if cfg!(windows) {
         let mut mode = Command::new("cmd");
         mode.args(["/d", "/c", "mode con"]).output()
@@ -286,18 +313,18 @@ fn terminal_width() -> Option<usize> {
         let mut stty = Command::new("stty");
         stty.arg("size").stdin(terminal).output()
     };
-    width_from(&output.ok()?.stdout)
+    size_from(&output.ok()?.stdout)
 }
 
 /// `stty size` prints the rows and the columns. `mode con` prints them too, each after
 /// its name in the language of the system, and then other numbers.
-fn width_from(output: &[u8]) -> Option<usize> {
-    output
+fn size_from(output: &[u8]) -> Option<(usize, usize)> {
+    let mut numbers = output
         .split(|byte| !byte.is_ascii_digit())
         .filter(|digits| !digits.is_empty())
-        .nth(1)
-        .and_then(|digits| std::str::from_utf8(digits).ok()?.parse().ok())
-        .filter(|&width| width > 0)
+        .map(|digits| std::str::from_utf8(digits).ok()?.parse().ok());
+    let (rows, columns) = (numbers.next()??, numbers.next()??);
+    (columns > 0).then_some((rows, columns))
 }
 
 /// A Windows console shows color codes as text until a program turns them on. `cmd` does,
@@ -317,6 +344,7 @@ mod tests {
 
     const PLAIN: Look = Look {
         width: 200,
+        height: 50,
         has_blocks: true,
         colors: Colors::None,
         is_light: false,
@@ -440,13 +468,13 @@ mod tests {
     }
 
     #[test]
-    fn reads_the_width_that_the_system_prints() {
-        assert_eq!(width_from(b"24 132\n"), Some(132));
+    fn reads_the_size_that_the_system_prints() {
+        assert_eq!(size_from(b"24 132\n"), Some((24, 132)));
         let mode = "\r\nStatus for device CON:\r\n----------------------\r\n    \
                     Lines:          9001\r\n    Columns:        120\r\n    Keyboard rate:  31\r\n";
-        assert_eq!(width_from(mode.as_bytes()), Some(120));
-        assert_eq!(width_from(b"0 0\n"), None);
-        assert_eq!(width_from(b""), None);
+        assert_eq!(size_from(mode.as_bytes()), Some((9001, 120)));
+        assert_eq!(size_from(b"0 0\n"), None);
+        assert_eq!(size_from(b""), None);
     }
 
     #[test]

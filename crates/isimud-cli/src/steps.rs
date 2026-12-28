@@ -1,11 +1,12 @@
 //! What a long command shows in a terminal: one line for each step, which moves while it runs.
 
+use std::cell::Cell;
 use std::io::{IsTerminal, Read, Write};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
-use crate::welcome::{Look, Role};
+use crate::welcome::{Line, Look, Role};
 
 /// The columns of the name of a step, so that what follows is in line.
 const NAME: usize = 13;
@@ -16,6 +17,17 @@ const FRAME: Duration = Duration::from_millis(120);
 pub struct Steps {
     look: Look,
     start: Instant,
+    scene: Cell<Option<Scene>>,
+}
+
+/// The two faces of the emblem. One looks to the old version and the other to the new one, and
+/// how far a step is shows between them.
+#[derive(Clone, Copy)]
+struct Scene {
+    /// The column where the space between the faces starts.
+    column: usize,
+    /// How many lines above the cursor it is.
+    above: usize,
 }
 
 /// How far a step is.
@@ -35,11 +47,22 @@ impl Steps {
         (is_seen && !is_dumb).then(|| Self {
             look: Look::of_stdout(),
             start: Instant::now(),
+            scene: Cell::new(None),
         })
     }
 
     /// The name of the program and from what to what it changes.
     pub fn title(&self, from: Option<&str>, to: &str) {
+        if let Some((lines, scene)) = from.and_then(|from| self.faces(from, to)) {
+            println!();
+            for line in lines {
+                self.draw(&line, 0);
+                println!();
+            }
+            println!();
+            self.scene.set(Some(scene));
+            return;
+        }
         let arrow = if self.look.has_blocks() { "→" } else { "->" };
         let from = from.map_or(String::new(), |from| format!("{from} {arrow} "));
         println!(
@@ -50,8 +73,78 @@ impl Steps {
         );
     }
 
+    /// The faces with the versions that they look to, if the terminal has room for them.
+    fn faces(&self, from: &str, to: &str) -> Option<(Vec<Line>, Scene)> {
+        let (left, right) = self.look.faces();
+        let face = left[0].chars().count();
+        let column = 2 + from.chars().count() + 2 + face + 1;
+        let width = column + BAR + 1 + face + 2 + to.chars().count();
+        // The steps and the last words come below.
+        if !self.look.can_redraw(width, left.len() + 11) {
+            return None;
+        }
+        // The noses are there.
+        let middle = left.len() / 2;
+        let beside = " ".repeat(from.chars().count());
+        let line = |(at, (left, right)): (usize, (&String, &String))| {
+            let is_middle = at == middle;
+            let name = if at + 2 == middle { "Isimud" } else { "" };
+            let mut line = vec![
+                (
+                    Role::Muted,
+                    format!("  {}  ", if is_middle { from } else { &beside }),
+                ),
+                (Role::Emblem, left.clone()),
+                (Role::Strong, format!(" {name:^BAR$} ")),
+                (Role::Emblem, right.clone()),
+            ];
+            if is_middle {
+                line.push((Role::Accent, format!("  {to}")));
+            }
+            line
+        };
+        let lines: Vec<_> = left.iter().zip(&right).enumerate().map(line).collect();
+        let above = lines.len() - middle + 1;
+        Some((lines, Scene { column, above }))
+    }
+
+    /// Draws what goes from one face to the other, and leaves the cursor at the start of its line.
+    fn cross(&self, bar: &[(Role, String)]) {
+        let Some(Scene { column, above }) = self.scene.get() else {
+            return;
+        };
+        let bar: String = bar
+            .iter()
+            .map(|(role, text)| self.look.paint(*role, text))
+            .collect();
+        print!("\x1b[{above}A\r\x1b[{column}C{bar}\x1b[{above}B\r");
+    }
+
+    /// How much is done or, while that is not known, something that moves to the right.
+    fn bar(&self, frame: usize, progress: &Progress) -> Line {
+        let (full, empty) = if self.look.has_blocks() {
+            ("█", "░")
+        } else {
+            ("#", ".")
+        };
+        let (start, size) = match progress.done.filter(|(_, all)| *all > 0) {
+            Some((done, all)) => (0, done.min(all) * BAR / all),
+            None => (frame % (BAR - 3), 4),
+        };
+        vec![
+            (Role::Muted, empty.repeat(start)),
+            (Role::Accent, full.repeat(size)),
+            (Role::Muted, empty.repeat(BAR - start - size)),
+        ]
+    }
+
     /// The last words, with how long all of it took.
     pub fn end(&self, text: &str, more: &str) {
+        let all = Progress {
+            done: Some((1, 1)),
+            detail: String::new(),
+        };
+        self.cross(&self.bar(0, &all));
         let time = clock(self.start.elapsed());
         println!(
             "\n  {} {}",
@@ -90,6 +183,7 @@ impl Steps {
             }
             // Many lines can come at once.
             if drawn.is_none_or(|drawn: Instant| drawn.elapsed() >= FRAME) {
+                self.cross(&self.bar(frame, &state));
                 last = self.draw(&self.line(name, frame, &state, start.elapsed()), last);
                 drawn = Some(Instant::now());
                 frame += 1;
@@ -99,6 +193,10 @@ impl Steps {
         let line = self.result(name, status.success(), start.elapsed());
         self.draw(&line, last);
         println!();
+        if let Some(scene) = self.scene.get() {
+            let above = scene.above + 1;
+            self.scene.set(Some(Scene { above, ..scene }));
+        }
         Ok((status, said))
     }
 
@@ -115,28 +213,25 @@ impl Steps {
         width
     }
 
-    fn line(
-        &self,
-        name: &str,
-        frame: usize,
-        progress: &Progress,
-        time: Duration,
-    ) -> Vec<(Role, String)> {
+    fn line(&self, name: &str, frame: usize, progress: &Progress, time: Duration) -> Line {
         // All of these are in the fonts of Windows consoles.
-        let (moving, full, empty) = if self.look.has_blocks() {
-            (["▌", "▀", "▐", "▄"], "█", "░")
+        let moving = if self.look.has_blocks() {
+            ["▌", "▀", "▐", "▄"]
         } else {
-            (["|", "/", "-", "\\"], "#", ".")
+            ["|", "/", "-", "\\"]
         };
         let mut line = vec![
             (Role::Accent, format!("  {} ", moving[frame % moving.len()])),
             (Role::Strong, format!("{name:NAME$}")),
         ];
         if let Some((done, all)) = progress.done.filter(|(_, all)| *all > 0) {
-            let filled = done.min(all) * BAR / all;
-            line.push((Role::Accent, full.repeat(filled)));
-            line.push((Role::Muted, empty.repeat(BAR - filled)));
-            line.push((Role::Plain, format!("  {done}/{all}  ")));
+            let mut count = format!("{done}/{all}  ");
+            // The faces have the bar between them.
+            if self.scene.get().is_none() {
+                line.extend(self.bar(frame, progress));
+                count.insert_str(0, "  ");
+            }
+            line.push((Role::Plain, count));
         }
         line.push((Role::Muted, format!("{}  ", clock(time))));
         line.push((Role::Muted, progress.detail.clone()));
@@ -144,7 +239,7 @@ impl Steps {
         fit(line, self.look.width().saturating_sub(1))
     }
 
-    fn result(&self, name: &str, has_worked: bool, time: Duration) -> Vec<(Role, String)> {
+    fn result(&self, name: &str, has_worked: bool, time: Duration) -> Line {
         let mark = match (has_worked, self.look.has_blocks()) {
             (true, true) => "√",
             (false, true) => "×",
@@ -161,7 +256,7 @@ impl Steps {
 }
 
 /// Cuts what does not fit in this many columns.
-fn fit(line: Vec<(Role, String)>, mut width: usize) -> Vec<(Role, String)> {
+fn fit(line: Line, mut width: usize) -> Line {
     let cut = |(role, text): (Role, String)| {
         let text: String = text.chars().take(width).collect();
         width -= text.chars().count();
@@ -272,6 +367,7 @@ mod tests {
                 let steps = Steps {
                     look: Look::plain(width, has_blocks),
                     start: Instant::now(),
+                    scene: Cell::new(None),
                 };
                 let progress = Progress {
                     done: Some((40, 13)),
