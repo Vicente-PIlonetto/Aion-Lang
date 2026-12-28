@@ -1,4 +1,4 @@
-<!-- english: 5bbbbd744541 -->
+<!-- english: 2448bfc75162 -->
 
 # Ejemplos
 
@@ -154,6 +154,16 @@ Coffee $1,234.50
 Rice $32.00
 aion.dev 3
 5000 true true
+```
+
+## Una ventana
+
+Una lista de cosas por hacer, en una ventana que sigue los datos del programa. Su prueba la usa sin ventana, y esto es lo que escribe `aion test`. Cómo funciona está en [std.vytra](std-vytra-high.md).
+
+```aion from=examples/high/window.aion test
+```
+
+```output
 ```
 
 ## El juego de la vida

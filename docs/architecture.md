@@ -147,3 +147,4 @@ were none.
 - [ADR 0080: Python, in a process of its own](decisions/0080-python.md)
 - [ADR 0081: JavaScript and TypeScript, in a process of their own](decisions/0081-javascript.md)
 - [ADR 0082: Packages of pip and npm in a project](decisions/0082-packages-of-other-languages.md)
+- [ADR 0083: Windows with Vytra UI, drawn by the browser of the system](decisions/0083-windows-with-vytra-ui.md)

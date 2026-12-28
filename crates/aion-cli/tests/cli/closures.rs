@@ -54,6 +54,24 @@ fn a_function_with_a_name_is_a_value_too() {
 }
 
 #[test]
+fn a_function_without_a_name_can_change_an_object() {
+    let person = "class Person:\n    name: string = \"\"\n    age: int = 1\n\nfn use(f: fn(string)): f(\"Ana\")\n\np = Person()\n";
+    prints(
+        "closures_assign",
+        &format!(
+            "{person}use(fn(x): p.name = x)\nuse(fn(x): p.age += len(x))\nolder = fn(): p.age *= 2\nolder()\nprintln(p.name, p.age)\n"
+        ),
+        "Ana 8\n",
+    );
+    // Its own copy of a variable is not the variable.
+    check_fails(
+        "closures_assign_copy",
+        "count = 0\nadd = fn(): count += 1\nadd()\n",
+        "count",
+    );
+}
+
+#[test]
 fn functions_keep_a_copy_of_the_variables_they_use() {
     prints(
         "closures_4",

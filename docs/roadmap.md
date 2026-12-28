@@ -95,7 +95,8 @@ In this order. Each part ends with programs that prove it and with a page that s
    [modules of Python](decisions/0080-python.md), and
    [those of JavaScript and TypeScript](decisions/0081-javascript.md).
 4. **[VytraUI](https://github.com/Vicente-PIlonetto/VytraUI)** as the official way to make programs with windows on
-   Windows, Linux and macOS. What it draws with is decided after a review of what it has; Qt is one option.
+   Windows, Linux and macOS, drawn by [the browser of the system](decisions/0083-windows-with-vytra-ui.md). Done: the
+   base, on Linux. Next come Windows and macOS, the other components, and long tasks that do not stop the window.
 5. **Platforms.** First parts of `aionWeb` for servers and browsers, and a design for Android and iOS.
 6. **Towards a compiler written in AION**: a specification, tests of conformance, and a list of what is missing. The
    compiler in Rust stays the one to trust until the other is proven. LLVM stays.

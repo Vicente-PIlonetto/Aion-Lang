@@ -15,7 +15,7 @@ use aion_sema::hir::Guest;
 use crate::{Error, Imports, Package, Problem};
 
 /// The modules of the standard library, which are part of the compiler.
-pub const LIBRARY: [(&str, &str); 18] = [
+pub const LIBRARY: [(&str, &str); 19] = [
     (
         "std.builtins",
         include_str!("../../../library/std/builtins.aion"),
@@ -61,6 +61,7 @@ pub const LIBRARY: [(&str, &str); 18] = [
         include_str!("../../../library/std/string.aion"),
     ),
     ("std.time", include_str!("../../../library/std/time.aion")),
+    ("std.vytra", include_str!("../../../library/std/vytra.aion")),
 ];
 
 /// Whether a path starts with `std`, the name of the standard library.

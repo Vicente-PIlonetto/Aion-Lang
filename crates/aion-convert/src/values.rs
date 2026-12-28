@@ -1499,6 +1499,12 @@ impl<'a> Converter<'a> {
             .part(place.0, self.source.end(self.source.closing(params)));
         match self.source.step {
             Step::HighToMedium => {
+                if let [statement @ Stmt::Assign { target, value, .. }] =
+                    function.body.statements.as_slice()
+                {
+                    let text = self.closure_assignment(statement, target, value);
+                    return Written::whole(format!("{head} {{ {text} }}"));
+                }
                 let Some(Stmt::Return {
                     value: Some(value), ..
                 }) = function.body.statements.first()
@@ -1523,6 +1529,10 @@ impl<'a> Converter<'a> {
                     let text = self.free(value);
                     Written::new(format!("{head}: {text}"), Tight::Loose)
                 }
+                [statement @ Stmt::Assign { target, value, .. }] => {
+                    let text = self.closure_assignment(statement, target, value);
+                    Written::new(format!("{head}: {text}"), Tight::Loose)
+                }
                 _ => {
                     let message = "a function without a name has only a value at the high level";
                     let help = "give it a name first, and pass that name";
@@ -1536,6 +1546,18 @@ impl<'a> Converter<'a> {
                 Written::whole(self.rendered(place))
             }
         }
+    }
+
+    /// The assignment that is all of a function without a name.
+    fn closure_assignment(
+        &mut self,
+        statement: &'a Stmt,
+        target: &aion_ast::Place,
+        value: &Expr,
+    ) -> String {
+        let at = (target.variable.span.start, value.span.end);
+        self.statement(statement, at);
+        self.rendered(at)
     }
 
     pub fn is_undecided(&self, value: &Expr) -> bool {

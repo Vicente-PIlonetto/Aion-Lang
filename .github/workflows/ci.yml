@@ -121,6 +121,24 @@ jobs:
           AION_TEST_POSTGRES: postgres://aion:secret@127.0.0.1/shop
           AION_TEST_MYSQL: mysql://aion:secret@127.0.0.1/shop
 
+  # A window of `std.vytra`, on a screen that nobody sees.
+  window:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends libwebkitgtk-6.0-4 xvfb xauth openbox xdotool
+      - run: sudo locale-gen de_DE.UTF-8
+      - run: cargo build --locked
+      - run: scripts/test/vytra.sh
+        env:
+          # Writes a comma in numbers, which AION must not.
+          AION_TEST_LOCALE: de_DE.UTF-8
+          # The runners do not allow the sandbox of WebKit, and the page is only that of the test.
+          WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS: 1
+
   # The oldest clang that AION promises to work with.
   oldest-clang:
     runs-on: ubuntu-24.04
