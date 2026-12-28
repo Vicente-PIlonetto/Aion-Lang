@@ -28,17 +28,29 @@ TYPES = """<?xml version="1.0" encoding="utf-8"?>
 
 
 def manifest(package):
+    source = package["repository"]["url"]
+    links = {"Source": f"{source}.git", "GitHub": f"{source}.git", "Support": package["bugs"]["url"], "Learn": package["homepage"]}
+    links = "\n".join(f'<Property Id="Microsoft.VisualStudio.Services.Links.{name}" Value={quoteattr(link)}/>'
+                      for name, link in links.items())
     return f"""<?xml version="1.0" encoding="utf-8"?>
 <PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011">
 <Metadata>
 <Identity Language="en-US" Id={quoteattr(package["name"])} Version={quoteattr(package["version"])} Publisher={quoteattr(package["publisher"])}/>
 <DisplayName>{escape(package["displayName"])}</DisplayName>
 <Description xml:space="preserve">{escape(package["description"])}</Description>
+<Tags>{escape(",".join(package["keywords"]))}</Tags>
 <Categories>{escape(",".join(package["categories"]))}</Categories>
-<Icon>extension/icons/isimud.png</Icon>
+<GalleryFlags>Public</GalleryFlags>
 <Properties>
 <Property Id="Microsoft.VisualStudio.Code.Engine" Value={quoteattr(package["engines"]["vscode"])}/>
+{links}
+<Property Id="Microsoft.VisualStudio.Services.Branding.Color" Value={quoteattr(package["galleryBanner"]["color"])}/>
+<Property Id="Microsoft.VisualStudio.Services.Branding.Theme" Value={quoteattr(package["galleryBanner"]["theme"])}/>
+<Property Id="Microsoft.VisualStudio.Services.GitHubFlavoredMarkdown" Value="true"/>
+<Property Id="Microsoft.VisualStudio.Services.Content.Pricing" Value="Free"/>
 </Properties>
+<License>extension/LICENSE-MIT.txt</License>
+<Icon>extension/icons/isimud.png</Icon>
 </Metadata>
 <Installation><InstallationTarget Id="Microsoft.VisualStudio.Code"/></Installation>
 <Dependencies/>
@@ -46,6 +58,7 @@ def manifest(package):
 <Asset Type="Microsoft.VisualStudio.Code.Manifest" Path="extension/package.json" Addressable="true"/>
 <Asset Type="Microsoft.VisualStudio.Services.Icons.Default" Path="extension/icons/isimud.png" Addressable="true"/>
 <Asset Type="Microsoft.VisualStudio.Services.Content.Details" Path="extension/README.md" Addressable="true"/>
+<Asset Type="Microsoft.VisualStudio.Services.Content.License" Path="extension/LICENSE-MIT.txt" Addressable="true"/>
 </Assets>
 </PackageManifest>
 """
