@@ -112,7 +112,7 @@ def main():
         "processor": processor(),
         "cores": os.cpu_count(),
         "system": f"{platform.system()} {platform.release()}",
-        "isimud": f"{version([given.izu, '--version'])} {' '.join(options)}".strip(),
+        "isimud": f"{version([given.isimud, '--version'])} {' '.join(options)}".strip(),
         "clang": version(["clang", "--version"]),
         "rustc": version(["rustc", "--version"]),
         "go": version(["go", "version"]),
@@ -127,7 +127,7 @@ def main():
         for name in names:
             print(f"\n{name:14}{'time':>10}{'slowest':>9}{'processor':>11}{'memory':>11}{'compile':>10}{'size':>10}")
             answers = {}
-            for file, (language, compiler) in compilers(given.izu, options).items():
+            for file, (language, compiler) in compilers(given.isimud, options).items():
                 source = HERE / name / file.split()[0]
                 if not source.exists() or (given.only_isimud and not file.endswith(".izu")):
                     continue

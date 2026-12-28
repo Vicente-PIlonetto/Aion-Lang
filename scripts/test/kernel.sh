@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds the kernels of examples/kernel and starts them in QEMU, which must be installed.
-# Isimud names the compiler, and QEMU_X86_64 and QEMU_AARCH64 the emulators.
+# ISIMUD names the compiler, and QEMU_X86_64 and QEMU_AARCH64 the emulators.
 set -eu
 cd "$(dirname "$0")/../.."
 isimud=${ISIMUD:-target/debug/isimud}
@@ -22,7 +22,7 @@ Hello from Isimud
 1 to 10 is 55
 1 to 100 is 5050
 1 to 1000 is 500500
-46 bytes of text
+48 bytes of text
 10
 100
 1000

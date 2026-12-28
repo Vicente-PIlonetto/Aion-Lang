@@ -3,7 +3,7 @@
 "use strict";
 const isimud = (() => {
   const send = (text) => {
-    const host = window.webkit?.messageHandlers?.izu ?? window.chrome?.webview;
+    const host = window.webkit?.messageHandlers?.isimud ?? window.chrome?.webview;
     host.postMessage(text);
   };
 
@@ -19,8 +19,8 @@ const isimud = (() => {
     while (!isBusy && waiting.length > 0) {
       const one = waiting.shift();
       const { node, name, value } = one;
-      const number = node.izu[name];
-      if (node.isConnected && number !== undefined && !node.izu.disabled) {
+      const number = node.isimud[name];
+      if (node.isConnected && number !== undefined && !node.isimud.disabled) {
         isBusy = true;
         sent = one;
         send(version + " " + number + "\n" + value);
@@ -67,7 +67,7 @@ const isimud = (() => {
 
   // The arrows go from one name to the next one, and choose it.
   const moveWith = (keys, node, list) => list.addEventListener("keydown", (event) => {
-    const { names, selected } = node.izu;
+    const { names, selected } = node.isimud;
     const step = { [keys[0]]: -1, [keys[1]]: 1 }[event.key];
     const to = event.key === "Home" ? 0 : event.key === "End" ? names.length - 1
       : step && (selected + step + names.length) % names.length;
@@ -353,7 +353,7 @@ const isimud = (() => {
         // Not while the person is reading it.
         const start = () => {
           clearTimeout(node.timer);
-          if (!node.izu.danger) node.timer = setTimeout(end, 5000);
+          if (!node.isimud.danger) node.timer = setTimeout(end, 5000);
         };
         const stop = () => clearTimeout(node.timer);
         close.addEventListener("click", end);
@@ -397,7 +397,7 @@ const isimud = (() => {
   };
 
   const change = (node, tree) => {
-    node.izu = tree;
+    node.isimud = tree;
     kinds[tree.kind].change(node, tree);
     if (tree.tip) node.setAttribute("aria-description", tree.tip);
     else node.removeAttribute("aria-description");
@@ -407,8 +407,8 @@ const isimud = (() => {
 
   // Those inside first, as some show things in other places.
   const leave = (node) => {
-    for (const child of (node.inside ?? node).children) if (child.izu) leave(child);
-    kinds[node.izu.kind].leave?.(node);
+    for (const child of (node.inside ?? node).children) if (child.isimud) leave(child);
+    kinds[node.isimud.kind].leave?.(node);
   };
 
   // Gives each child the node that showed it before: first those with the same text, then any of
@@ -416,11 +416,11 @@ const isimud = (() => {
   const keyOf = ({ kind, lines, text }) => kind + (lines ? "s" : "") + "\n" + text;
   const isOwn = ["field", "checkbox", "choice", "toast", "modal"];
   const changeChildren = (parent, trees) => {
-    const olds = [...parent.children].filter((node) => node.izu);
+    const olds = [...parent.children].filter((node) => node.isimud);
     if (olds.length === 0 && trees.length === 0) return;
     const same = new Map();
     for (const node of olds) {
-      const key = keyOf(node.izu);
+      const key = keyOf(node.isimud);
       if (!same.has(key)) same.set(key, []);
       same.get(key).push(node);
     }
@@ -433,7 +433,7 @@ const isimud = (() => {
     trees.forEach((tree, i) => {
       if (nodes[i] || isOwn.includes(tree.kind)) return;
       for (const node of free) {
-        if (node.izu.kind === tree.kind) {
+        if (node.isimud.kind === tree.kind) {
           nodes[i] = node;
           free.delete(node);
           break;
@@ -465,10 +465,10 @@ const isimud = (() => {
   const tip = document.body.appendChild(make("div", "vytra-tooltip isimud-tip"));
   const showTip = (target) => {
     let node = target;
-    while (node && !node.izu?.tip) node = node.parentElement;
+    while (node && !node.isimud?.tip) node = node.parentElement;
     tip.dataset.open = String(!!node);
     if (!node) return;
-    setText(tip, node.izu.tip);
+    setText(tip, node.isimud.tip);
     // Over a modal too, which is over the rest of the page.
     const parent = node.closest("dialog") ?? document.body;
     if (tip.parentElement !== parent) parent.append(tip);
