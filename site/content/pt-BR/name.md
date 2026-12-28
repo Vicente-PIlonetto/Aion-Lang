@@ -1,21 +1,31 @@
-<!-- english: 4684b5e1b9cb -->
+<!-- english: 043724d5e72d -->
 
 # O nome
 
-No mundo grego, Aion era o deus do tempo sem fim. Cronos representava o tempo que passa e pode ser contado. Aion representava o tempo inteiro: as eras, o ano que gira, a eternidade.
+Na Suméria, Isimud era o mensageiro de Enki, o deus da sabedoria e da água doce. Ele levava as palavras de Enki aos outros deuses e voltava com as respostas. Os acádios o chamavam de Usmu, e os hurritas, de Izzummi. É fácil encontrá-lo nas imagens antigas: ele tem dois rostos, um de cada lado da cabeça.
 
-![Mosaico de um deus jovem em pé dentro de um anel dourado decorado com os signos do zodíaco](images/aion-mosaic.jpg "Aion no anel do zodíaco. Detalhe de um mosaico de piso de uma vila romana em Sentino, na Itália, de cerca de 200 a 250 d.C. Hoje na Gliptoteca de Munique. [Foto no Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Aion_mosaic_Glyptothek_Munich_W504.jpg), domínio público.")
+![Impressão de um selo: uma deusa alada, um deus que sai de uma montanha, um deus com correntes de água e peixes e, à direita, um deus com dois rostos](images/isimud-enki.jpg "Isimud, à direita, com um rosto para cada lado. Diante dele está Enki, com correntes de água e peixes. Detalhe do Selo de Adda, de cerca de 2300 a.C., hoje no Museu Britânico. [Foto no Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Ea_(Babilonian)_-_EnKi_(Sumerian).jpg), domínio público.")
 
-Os artistas o mostravam dentro de um anel com o zodíaco, o círculo que o Sol percorre em um ano. No mosaico, ele segura o anel com uma das mãos, como se o girasse.
+A imagem mais conhecida dele está no selo de um escriba chamado Adda. É um pequeno cilindro de pedra verde. Rolado sobre argila úmida, ele deixava a cena inteira, quantas vezes fosse preciso.
 
-![Relevo em pedra de um deus alado envolto por uma serpente, dentro de uma faixa oval com os signos do zodíaco](images/modena-relief.jpg "Relevo de Módena, na Itália, do século II d.C. Mostra Fanes, um deus dos começos que era próximo de Aion. [Foto no Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Modena_relief_of_the_Orphic_god_Phanes,_2nd_century_AD_(cropped).png), domínio público.")
+![Um pequeno cilindro de pedra verde ao lado da longa faixa de argila sobre a qual foi rolado](images/adda-seal.jpg "O Selo de Adda e o que ele deixa na argila. [Foto de Nic McPhee no Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Adda_Seal_Akkadian_Empire_2300_BC.jpg), [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/), reduzida.")
 
-Outras imagens do período romano envolvem o deus em uma serpente. Os seguidores de Mitra tinham uma com cabeça de leão, segurando chaves. Nenhum texto antigo que temos a explica com certeza, e Aion é um dos nomes que os estudiosos lhe dão.
-
-![Desenho de uma estátua com cabeça de leão e quatro asas, envolta por uma serpente e segurando chaves](images/ostia-statue.jpg "Estátua com cabeça de leão de Óstia, perto de Roma, em um desenho publicado por Franz Cumont. [Imagem no Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Leontocephaline_at_Ostia_Antica_by_Franz_Cumont.jpg), domínio público.")
+Na história de Inanna e Enki, a deusa vai embora com os poderes da civilização, que Enki lhe deu quando estava bêbado. É Isimud quem Enki manda atrás do barco dela para pedi-los de volta, e ele precisa dizer isso a ela mais de uma vez.
 
 ## Por que uma linguagem tem esse nome
 
-Um anel que contém tudo, das estrelas ao chão onde o deus pisa, combina com uma linguagem que quer alcançar todos os níveis, de aplicativos até kernels. "Uma linguagem. Todos os níveis." diz o mesmo em menos palavras.
+Uma linguagem leva palavras entre dois lados que não se entendem: as pessoas e as máquinas. Esta faz isso em três níveis, de aplicativos até kernels, e um mensageiro que olha para os dois lados combina com ela. "Uma linguagem. Todos os níveis." diz o mesmo em menos palavras.
 
-É também um lembrete sobre o ritmo. Programas vivem mais que os planos de quem os escreve, então a primeira versão estável virá quando for sólida, e não antes. O [roadmap](roadmap.md) mostra quanto falta.
+O selo também combina. Um programa é escrito uma vez e deixa o mesmo resultado cada vez que roda.
+
+Os arquivos terminam em `.izu`, de Izzummi, que é mais curto que o nome sumério dele.
+
+## Para quem vem da AION
+
+Até a versão 0.9, a linguagem se chamava AION, por causa de um deus grego do tempo. Outra linguagem já tinha esse nome. A linguagem em si é a mesma, e três nomes mudam em um projeto:
+
+- Os arquivos terminam em `.izu` em vez de `.aion`.
+- `aion.toml` passa a ser `isimud.toml`, e `aion.lock` passa a ser `isimud.lock`.
+- As variáveis do sistema começam com `ISIMUD_` em vez de `AION_`.
+
+`aion update` traz a primeira versão com o nome novo, e daí em diante o comando é `isimud`. O compilador diz o que renomear quando encontra um projeto de antes.

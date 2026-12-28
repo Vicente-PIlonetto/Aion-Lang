@@ -4,11 +4,11 @@
     cargo build && python3 site/build.py
     python3 -m http.server -d build/site
 
-Every AION example is compiled and run, and the build fails if its result differs from
+Every Isimud example is compiled and run, and the build fails if its result differs from
 the `output` block after it. `--bless` rewrites those blocks instead; read the changes
 before committing them.
 
-The words after "```aion" say what an example is:
+The words after "```isimud" say what an example is:
   (nothing)     a program
   error         a program the compiler must reject
   panic         a program that must panic
@@ -57,9 +57,9 @@ ROOT = Path(__file__).resolve().parent.parent
 CONTENT = ROOT / "site" / "content"
 ASSETS = ROOT / "site" / "assets"
 OUT = ROOT / "build" / "site"
-AION = ROOT / "target" / "debug" / "aion"
-REPOSITORY = "https://github.com/Vicente-PIlonetto/Aion-Lang"
-ADDRESS = "https://vicente-pilonetto.github.io/Aion-Lang/"
+ISIMUD = ROOT / "target" / "debug" / "isimud"
+REPOSITORY = "https://github.com/Vicente-PIlonetto/Isimud"
+ADDRESS = "https://vicente-pilonetto.github.io/Isimud/"
 # The site is at the root in English, and in a folder in each of the others.
 LANGUAGES = {"en": "English", "pt-BR": "Português", "es-ES": "Español"}
 # The pages that are documents of the project, whose links start from their folders.
@@ -215,9 +215,9 @@ def run_example(files, kind, typed, arguments):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text, encoding="utf-8")
         command = {"error": "check", "test": "test", "failing": "test"}.get(kind, "run")
-        result = subprocess.run([AION, command, files[0][0], *arguments], cwd=directory, text=True,
+        result = subprocess.run([ISIMUD, command, files[0][0], *arguments], cwd=directory, text=True,
                                 encoding="utf-8", capture_output=True, timeout=60, input=typed,
-                                env={**os.environ, "AION_LANGUAGE": ""})
+                                env={**os.environ, "ISIMUD_LANGUAGE": ""})
     wanted = {"error": 1, "failing": 1, "panic": 101}.get(kind, 0)
     printed = result.stdout + result.stderr
     if result.returncode != wanted:
@@ -287,7 +287,7 @@ def without_warnings(output):
 
 
 def run_in_own_words(files, kind, typed, arguments, printed, language, where):
-    changed = [(name, name.endswith(".aion") and in_own_words(code, language)) for name, code in files]
+    changed = [(name, name.endswith(".izu") and in_own_words(code, language)) for name, code in files]
     if not any(code for _, code in changed):
         return
     changed = [(name, new or old) for (name, new), (_, old) in zip(changed, files)]
@@ -324,7 +324,7 @@ def check_examples(path, bless, language="en"):
     files = []
     for index, block in enumerate(blocks):
         info, code = block[1].split(), block[2]
-        is_other = info[:1] != ["aion"]
+        is_other = info[:1] != ["isimud"]
         if is_other and not (files and info[1:] and info[1].startswith("file=")):
             continue
         kind = info[1] if len(info) > 1 else ""
@@ -337,11 +337,11 @@ def check_examples(path, bless, language="en"):
                 code = files[0][1]
         elif kind.startswith("from="):
             code = (ROOT / kind.removeprefix("from=")).read_text(encoding="utf-8")
-            files = [("main.aion", code)]
+            files = [("main.izu", code)]
             if info[2:] == ["test"]:
                 kind = "test"
         elif kind in ("", "error", "panic", "test", "failing", "predict", "solution"):
-            files = [("main.aion", code)]
+            files = [("main.izu", code)]
         else:
             raise Failure(f"{path.name}: unknown kind of example `{kind}`")
         level = path.stem.rpartition("-")[2] if path.stem.startswith("std-") else None
@@ -401,17 +401,17 @@ KEYWORDS = ("namespace import as public private fn struct class enum interface a
 KEYWORDS += [r"(?:own|ref)(?=[ ](?:[*\[]|var[ ]))"]
 KEYWORDS += [r"lock(?=[ ]\w+[ ]in\b)", r"switch(?=[ ][\w\"'(])", r"case(?=[ ][-\w\"'])", r"default(?=:)", r"do(?=[ ]\{|:)"]
 TYPES = "int uint i8 i16 i32 i64 u8 u16 u32 u64 i128 u128 float f32 f64 decimal bool char string void any list map".split()
-AION_TOKEN = re.compile(
+ISIMUD_TOKEN = re.compile(
     r"(?P<comment>(?://|#)[^\n]*|/\*.*?\*/)"
     r"|(?P<string>(?:\bb)?\"(?:\\.|\{[^{}\n]*\}|[^\"\\\n])*\"|'(?:\\(?:u\{\w+\}|.)|[^'\\\n])')"
     r"|(?P<number>\b\d[\w]*(?:\.\d[\w]*)?)"
     rf"|(?P<keyword>\b(?:{'|'.join(KEYWORDS)})\b)"
     rf"|(?P<type>\b(?:{'|'.join(TYPES)}|[A-Z]\w*)\b)"
     r"|(?P<call>\b[a-z_]\w*(?=\())", re.S)
-AION_HIGH_TOKEN = re.compile(AION_TOKEN.pattern.replace("(?://|#)", "#"), re.S)
+ISIMUD_HIGH_TOKEN = re.compile(ISIMUD_TOKEN.pattern.replace("(?://|#)", "#"), re.S)
 # The reserved words of `import language.portuguese` and the like, from the table of the compiler.
 TRANSLATED = re.findall(r'^    \["(.+?)", "(.+?)", "(.+?)"\],$',
-                        (ROOT / "crates/aion-lexer/src/language.rs").read_text(encoding="utf-8"), re.M)
+                        (ROOT / "crates/isimud-lexer/src/language.rs").read_text(encoding="utf-8"), re.M)
 
 
 def translated_token(token, code):
@@ -436,14 +436,14 @@ SHELL_TOKEN = re.compile(r"(?P<comment>(?<=\s)#[^\n]*|^#[^\n]*)", re.M)
 
 
 def highlight(code, language):
-    token = {"aion": AION_TOKEN, "llvm": LLVM_TOKEN, "asm": ASM_TOKEN,
+    token = {"isimud": ISIMUD_TOKEN, "llvm": LLVM_TOKEN, "asm": ASM_TOKEN,
              "bash": SHELL_TOKEN}.get(language)
     if token is None:
         return html.escape(code)
-    is_high = language == "aion" and not re.search(r"levelDefine: *(medium|low)", code)
+    is_high = language == "isimud" and not re.search(r"levelDefine: *(medium|low)", code)
     if is_high:
-        token = AION_HIGH_TOKEN
-    if language == "aion":
+        token = ISIMUD_HIGH_TOKEN
+    if language == "isimud":
         token = translated_token(token, code)
     out, end = [], 0
     for match in token.finditer(code):
@@ -488,7 +488,7 @@ def code_block(info, code, before=""):
         name = f'<a href="{REPOSITORY}/blob/main/{path}">{html.escape(path)}</a>'
     if language == "hint":
         return f'<details class="hint"><summary>{t("Hint")}</summary><p>{inline(code)}</p></details>'
-    own = OWN_CODE.get((LANGUAGE[-1], code)) if language == "aion" else None
+    own = OWN_CODE.get((LANGUAGE[-1], code)) if language == "isimud" else None
     bar = name + (words_switch() if own else "")
     return (f'<div class="code vytra-surface">{bar and f'<div class="file">{bar}</div>'}<pre tabindex="0"><code>'
             f"{both(code, own, lambda text: highlight(text, language))}</code></pre></div>")
@@ -501,9 +501,9 @@ def activity(kind, program, following):
     shown = code_block("output", output, program.rstrip("\n"))
     if kind == "solution":
         return (f'{given}<p class="wanted">{t("It should print:")}</p>{shown}<details class="solution">'
-                f'<summary>{t("Show a solution")}</summary>{code_block("aion", program)}</details>')
+                f'<summary>{t("Show a solution")}</summary>{code_block("isimud", program)}</details>')
     rows = output.count("\n") + 1
-    return (f'{code_block("aion", program)}{given}<form class="predict" hidden>'
+    return (f'{code_block("isimud", program)}{given}<form class="predict" hidden>'
             f'<label>{t("What does it print?")}<textarea class="vytra-input" rows="{rows}" spellcheck="false" '
             'autocapitalize="off" autocomplete="off"></textarea></label>'
             f'<button class="vytra-btn">{t("Check")}</button><p role="status"></p></form>'
@@ -608,10 +608,10 @@ def markdown(text, headings):
             end = lines.index("```", i + 1)
             info, code = line[3:], "\n".join(lines[i + 1:end])
             i = end + 1
-            kind = info.removeprefix("aion ")
+            kind = info.removeprefix("isimud ")
             if kind not in ("predict", "solution"):
                 out.append(code_block(info, code, before))
-                if info.startswith("aion from="):
+                if info.startswith("isimud from="):
                     before = (ROOT / info.split()[1].removeprefix("from=")).read_text(encoding="utf-8").rstrip("\n")
                 elif info not in ("output", "input", "arguments"):
                     before = code.rstrip("\n")
@@ -686,7 +686,7 @@ def list_item(lines):
 
 
 def grammar_page():
-    text = (ROOT / "docs/grammar/aion.ebnf").read_text(encoding="utf-8")
+    text = (ROOT / "docs/grammar/isimud.ebnf").read_text(encoding="utf-8")
     about = t("The complete syntax in EBNF, for people who write tools. For everyone else, [Levels](levels.md) "
               "and the syntax pages after it are easier to read.")
     return f"# {t('Grammar')}\n\n{about}\n\n```\n{text}```\n"
@@ -728,7 +728,7 @@ def sources():
     pages = {}
     for name in (name for tab in TABS for name in names_of(tab)):
         if name == "grammar":
-            pages[name] = Page(grammar_page(), "docs/grammar/aion.ebnf", language)
+            pages[name] = Page(grammar_page(), "docs/grammar/isimud.ebnf", language)
             continue
         if name == "decisions":
             pages[name] = Page(decisions_page(), None, language)
@@ -756,9 +756,9 @@ def sources():
 
 def logo():
     """The emblem without its color, which follows the theme."""
-    text = (ROOT / "assets/branding/svg/aion-symbol-minimal.svg").read_text(encoding="utf-8")
+    text = (ROOT / "assets/branding/svg/isimud-symbol-minimal.svg").read_text(encoding="utf-8")
     text = text.replace('fill="#8BBCEA"', 'fill="currentColor"')
-    return text.replace('role="img" aria-label="AION"', 'width="28" height="28" aria-hidden="true"')
+    return text.replace('role="img" aria-label="Isimud"', 'width="28" height="28" aria-hidden="true"')
 
 
 LOGO = logo()
@@ -919,7 +919,7 @@ def page(name, document):
             f'<nav class="turns" aria-label="{t("Nearby pages")}">{"".join(turns)}</nav></main>{aside}</div>')
     first = re.search(r"<p>(.*?)</p>", content, re.S)
     description = re.sub(r"<[^>]*>", "", first[1]) if first else TITLES[name]
-    return layout(f"{full_title(name)} | AION", html.unescape(description), body, "inner",
+    return layout(f"{full_title(name)} | Isimud", html.unescape(description), body, "inner",
                   tab_of(name), level_of(name) or "", name), headings, content
 
 
@@ -946,24 +946,24 @@ fn area(width: int, height: int):
 
 @cache
 def home_code():
-    """One function as AION, LLVM IR and assembly."""
+    """One function as Isimud, LLVM IR and assembly."""
     with tempfile.TemporaryDirectory() as directory:
-        source, module = Path(directory) / "area.aion", Path(directory) / "area.ll"
+        source, module = Path(directory) / "area.izu", Path(directory) / "area.ll"
         source.write_text(HOME_PROGRAM, encoding="utf-8")
-        ir = subprocess.run([AION, "build", "area.aion", "--emit-llvm"], cwd=directory, check=True,
+        ir = subprocess.run([ISIMUD, "build", "area.izu", "--emit-llvm"], cwd=directory, check=True,
                             capture_output=True, text=True).stdout
         module.write_text(ir, encoding="utf-8")
         assembly = subprocess.run(["clang", "-Wno-override-module", "-S", "-o", "-", module],
                                   check=True, capture_output=True, text=True).stdout
     function = HOME_PROGRAM[HOME_PROGRAM.index("fn area"):]
-    ir = re.search(r'^define[^\n]*@"aion\.area".*?^\}', ir, re.M | re.S)[0]
-    start = re.search(r'^"?_?aion\.area"?:.*\n', assembly, re.M)
+    ir = re.search(r'^define[^\n]*@"isimud\.area".*?^\}', ir, re.M | re.S)[0]
+    start = re.search(r'^"?_?isimud\.area"?:.*\n', assembly, re.M)
     lines = assembly[start.end():].split("\n")
     end = next(i for i, line in enumerate(lines) if re.match(r"\S*func_end|\s*\.size", line))
     # Directives describe the file, not what runs.
     lines = [line for line in lines[:end] if not re.match(r"\s*(\.(?!LBB)|#)", line)]
-    assembly = "aion.area:\n" + "\n".join(line.split("#")[0].rstrip() for line in lines)
-    return (("aion", function, "aion"), ("llvm", ir, "llvm"), ("asm", assembly, "asm"))
+    assembly = "isimud.area:\n" + "\n".join(line.split("#")[0].rstrip() for line in lines)
+    return (("isimud", function, "isimud"), ("llvm", ir, "llvm"), ("asm", assembly, "asm"))
 
 
 def home():
@@ -975,16 +975,16 @@ def home():
             BEHIND.append(f"site/content/{language}/home.html")
     for name, code, kind in home_code():
         text = text.replace(f"{{{{{name}}}}}", highlight(code.strip("\n"), kind))
-    return layout(t("AION, a compiled language for every level"),
-                  t("AION is a compiled, general-purpose language meant to reach from "
+    return layout(t("Isimud, a compiled language for every level"),
+                  t("Isimud is a compiled, general-purpose language meant to reach from "
                     "applications down to kernels."), text.replace("{{base}}", base()), "home")
 
 
 def check_all_shown():
     """Every example of the repository is on the page about them, which also runs it."""
-    shown = set(re.findall(r"^```aion from=(\S+)(?: test)?$", (CONTENT / "examples.md").read_text(encoding="utf-8"), re.M))
+    shown = set(re.findall(r"^```isimud from=(\S+)(?: test)?$", (CONTENT / "examples.md").read_text(encoding="utf-8"), re.M))
     for folder in ("examples", "examples/high", "examples/medium", "examples/low"):
-        for path in (ROOT / folder).glob("*.aion"):
+        for path in (ROOT / folder).glob("*.izu"):
             if f"{folder}/{path.name}" not in shown:
                 raise Failure(f"{folder}/{path.name} is not in site/content/examples.md")
 
@@ -1026,13 +1026,13 @@ def not_found():
     for language in LANGUAGES:
         LANGUAGE.append(language)
         tag = "h1" if language == "en" else "h2"
-        link = f'<a href="/Aion-Lang/{folder_of(language)}install.html">{t("Install")}</a>'
+        link = f'<a href="/Isimud/{folder_of(language)}install.html">{t("Install")}</a>'
         texts.append(f'<div lang="{language}"><{tag}>{t("This page does not exist")}</{tag}>'
                      f'<p>{t("It may have moved. Search above, or start from {link}.").format(link=link)}</p></div>')
         LANGUAGE.pop()
-    return layout("Page not found | AION", "This page does not exist.",
+    return layout("Page not found | Isimud", "This page does not exist.",
                   f'<main id="main" class="missing">{"".join(texts)}</main>',
-                  "inner").replace("<head>", '<head><base href="/Aion-Lang/">')
+                  "inner").replace("<head>", '<head><base href="/Isimud/">')
 
 
 def check_links(ids):
@@ -1054,7 +1054,7 @@ def main():
     if "--updated" in sys.argv[1:]:
         return mark_updated(sys.argv[sys.argv.index("--updated") + 1:])
     bless = "--bless" in sys.argv[1:]
-    if not AION.exists():
+    if not ISIMUD.exists():
         raise Failure("build the compiler first, with `cargo build`")
     check_all_shown()
     with ThreadPoolExecutor() as pool:
@@ -1077,7 +1077,7 @@ def main():
         target = f"{name}-high.html"
         title = title_of(source_of(f"{name}-high")[0])
         (OUT / f"{name}.html").write_text(
-            f'<!doctype html><html lang="en"><meta charset="utf-8"><title>{title} | AION</title>'
+            f'<!doctype html><html lang="en"><meta charset="utf-8"><title>{title} | Isimud</title>'
             f'<link rel="canonical" href="{target}"><script>location.replace("{target}" + location.hash)</script>'
             f'<meta http-equiv="refresh" content="1; url={target}"><a href="{target}">This page has moved</a>',
             encoding="utf-8")

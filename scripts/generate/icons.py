@@ -9,6 +9,7 @@ import struct
 import subprocess
 import zlib
 from pathlib import Path
+from textwrap import dedent
 
 ROOT = Path(__file__).resolve().parents[2]
 BRANDING = ROOT / "assets" / "branding"
@@ -18,56 +19,65 @@ VSCODE = ROOT / "editors" / "vscode" / "icons"
 SITE = ROOT / "site" / "assets"
 BACKGROUND = "#10141C"
 
-# Up to this size the thin tail and the outline of the document would blur.
+# Up to this size the lines of the faces and the outline of the document would blur.
 SMALL = 32
 
 
 def tile(size):
-    """The emblem on a dark square with round corners, which works on any background."""
-    name = "aion-symbol-minimal" if size <= SMALL else "aion-symbol-flat"
+    """The emblem on a dark square with straight corners, which works on any background."""
+    name = "isimud-symbol-minimal" if size <= SMALL else "isimud-symbol-flat"
     text = (SVG / f"{name}.svg").read_text(encoding="utf-8")
     x, y, width, height = map(float, re.search(r'viewBox="([^"]+)"', text)[1].split())
     # Small icons need every pixel, larger ones the margins that systems expect.
-    margin, inset = (0.06, 0) if size <= SMALL else (0.13, 0.05)
+    margin, inset = (0.06, 0) if size <= SMALL else (0.08, 0.05)
     side = width / (1 - 2 * (margin + inset))
     left, top = x - (side - width) / 2, y - (side - height) / 2
     edge = side * inset
     square = side - 2 * edge
     paths = "".join(re.findall(r"  <path.*\n", text))
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{left:.1f} {top:.1f} {side:.1f} {side:.1f}" '
-            f'role="img" aria-label="AION">\n  <rect x="{left + edge:.1f}" y="{top + edge:.1f}" '
-            f'width="{square:.1f}" height="{square:.1f}" rx="{square * 0.22:.1f}" fill="{BACKGROUND}"/>\n'
+            f'role="img" aria-label="Isimud">\n  <rect x="{left + edge:.1f}" y="{top + edge:.1f}" '
+            f'width="{square:.1f}" height="{square:.1f}" fill="{BACKGROUND}"/>\n'
             f"{paths}</svg>\n")
 
 
 def document(size):
-    name = "aion-symbol-minimal" if size <= SMALL else "aion-file-icon"
+    name = "isimud-symbol-minimal" if size <= SMALL else "isimud-file-icon"
     return (SVG / f"{name}.svg").read_text(encoding="utf-8")
 
 
 def png(svg, size):
-    return subprocess.run(["rsvg-convert", "-w", str(size), "-h", str(size)],
+    data = subprocess.run(["rsvg-convert", "-w", str(size), "-h", str(size)],
                           input=svg.encode(), capture_output=True, check=True).stdout
+    if data[25] == 6:
+        return data
+    # A square that covers all of the picture comes without transparency, which the formats have.
+    raw = b"".join(b"\0" + row for row in pixels(data))
+    chunks = [(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0)),
+              (b"IDAT", zlib.compress(raw, 9)), (b"IEND", b"")]
+    return data[:8] + b"".join(struct.pack(">I", len(body)) + kind + body +
+                               struct.pack(">I", zlib.crc32(kind + body)) for kind, body in chunks)
 
 
 def pixels(data):
-    """The rows of a PNG with 8-bit RGBA, which is what `rsvg-convert` writes."""
+    """The rows as RGBA of a PNG with 8-bit RGB or RGBA, which is what `rsvg-convert` writes."""
     width, height, depth, color, _, _, interlaced = struct.unpack(">IIBBBBB", data[16:29])
-    if (depth, color, interlaced) != (8, 6, 0):
-        raise SystemExit("expected a PNG with 8-bit RGBA")
+    if (depth, interlaced) != (8, 0) or color not in (2, 6):
+        raise SystemExit("expected a PNG with 8-bit RGB or RGBA")
+    step = 3 if color == 2 else 4
     at, packed = 8, b""
     while at < len(data):
         length, kind = struct.unpack(">I4s", data[at:at + 8])
         if kind == b"IDAT":
             packed += data[at + 8:at + 8 + length]
         at += length + 12
-    raw, stride, rows, above = zlib.decompress(packed), width * 4, [], bytes(width * 4)
+    raw, stride, rows, above = zlib.decompress(packed), width * step, [], bytes(width * step)
     for y in range(height):
         start = y * (stride + 1)
         kind, row = raw[start], bytearray(raw[start + 1:start + 1 + stride])
         for x in range(stride):
-            left = row[x - 4] if x >= 4 else 0
-            corner = above[x - 4] if x >= 4 else 0
+            left = row[x - step] if x >= step else 0
+            corner = above[x - step] if x >= step else 0
             up = above[x]
             if kind == 1:
                 row[x] = (row[x] + left) & 255
@@ -79,7 +89,8 @@ def pixels(data):
                 guess = left + up - corner
                 nearest = min((left, up, corner), key=lambda v: abs(guess - v))
                 row[x] = (row[x] + nearest) & 255
-        rows.append(bytes(row))
+        rows.append(bytes(row) if step == 4 else
+                    b"".join(bytes(row[x:x + 3]) + b"\xff" for x in range(0, stride, 3)))
         above = row
     return rows
 
@@ -170,7 +181,7 @@ def text_art(name, width):
             ascii_row += ASCII["".join(str(int(quarter)) for quarter in quarters)]
         blocks.append(block_row.rstrip())
         ascii_.append(ascii_row.rstrip())
-    return ["\n".join(rows).strip("\n") + "\n" for rows in (blocks, ascii_)]
+    return [dedent("\n".join(rows).strip("\n") + "\n") for rows in (blocks, ascii_)]
 
 
 def save(path, data):
@@ -179,25 +190,43 @@ def save(path, data):
     print(f"{path.relative_to(ROOT)}: {path.stat().st_size} bytes")
 
 
+def seal():
+    """A part of the band that a cylinder seal leaves on clay: the emblem beside the name in
+    cuneiform, between two lines. It repeats, and the site gives it its color."""
+    def drawing(name, x, y, height):
+        text = (SVG / f"{name}.svg").read_text(encoding="utf-8")
+        _, _, width, tall = map(float, re.search(r'viewBox="([^"]+)"', text)[1].split())
+        scale = height / tall
+        paths = re.sub(r' fill="[^"]+"', "", "".join(re.findall(r"  <path.*\n", text)).strip())
+        return width * scale, f'  <g transform="translate({x:.1f} {y:.1f}) scale({scale:.4f})">{paths}</g>\n'
+
+    emblem, first = drawing("isimud-symbol-flat", 0, 12, 76)
+    name, second = drawing("isimud-cuneiform", emblem + 22, 27, 46)
+    width = emblem + name + 44
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width:.0f} 100" width="{width:.0f}" height="100">\n'
+            f'  <path d="M0 0H{width:.0f}V3H0ZM0 97H{width:.0f}V100H0Z"/>\n{first}{second}</svg>\n')
+
+
 def main():
-    for name, draw in [("aion", tile), ("aion-file", document)]:
+    for name, draw in [("isimud", tile), ("isimud-file", document)]:
         save(ICONS / "windows" / f"{name}.ico", ico(draw))
         save(ICONS / "macos" / f"{name}.icns", icns(draw))
     # The folders and names of the icon themes of freedesktop.org.
     for size in [16, 24, 32, 48, 64, 128, 256, 512]:
         folder = ICONS / "linux" / "hicolor" / f"{size}x{size}"
-        save(folder / "apps" / "aion.png", png(tile(size), size))
-        save(folder / "mimetypes" / "text-x-aion.png", png(document(size), size))
+        save(folder / "apps" / "isimud.png", png(tile(size), size))
+        save(folder / "mimetypes" / "text-x-isimud.png", png(document(size), size))
     folder = ICONS / "linux" / "hicolor" / "scalable"
-    save(folder / "apps" / "aion.svg", tile(512))
-    save(folder / "mimetypes" / "text-x-aion.svg", document(512))
+    save(folder / "apps" / "isimud.svg", tile(512))
+    save(folder / "mimetypes" / "text-x-isimud.svg", document(512))
 
-    save(VSCODE / "aion.png", png(tile(256), 256))
-    for theme, name in [("dark", "aion-symbol-minimal"), ("light", "aion-symbol-minimal-dark")]:
+    save(VSCODE / "isimud.png", png(tile(256), 256))
+    for theme, name in [("dark", "isimud-symbol-minimal"), ("light", "isimud-symbol-minimal-dark")]:
         save(VSCODE / f"file-{theme}.svg", (SVG / f"{name}.svg").read_bytes())
     save(SITE / "icon.svg", tile(32))
+    save(SITE / "seal.svg", seal())
 
-    for size, name, width in [("full", "aion-symbol-flat", 40), ("compact", "aion-symbol-minimal", 24)]:
+    for size, name, width in [("full", "isimud-symbol-flat", 48), ("compact", "isimud-symbol-minimal", 24)]:
         blocks, ascii_ = text_art(name, width)
         save(BRANDING / "terminal" / f"{size}-blocks.txt", blocks)
         save(BRANDING / "terminal" / f"{size}-ascii.txt", ascii_)

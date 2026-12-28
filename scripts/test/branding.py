@@ -71,8 +71,8 @@ def check_icns(path):
 def check_text_art(path):
     size, kind = path.stem.split("-")
     rows = path.read_text(encoding="utf-8").splitlines()
-    width, height = {"full": (40, 18), "compact": (24, 12)}[size]
-    check(len(rows) == height and max(map(len, rows)) <= width, f"{path}: wrong size")
+    width, height = {"full": (32, 24), "compact": (22, 12)}[size]
+    check(height - 1 <= len(rows) <= height and max(map(len, rows)) <= width, f"{path}: wrong size")
     allowed = set(" ▄▀█") if kind == "blocks" else set(" 8\"'.odbYP")
     check(set("".join(rows)) <= allowed, f"{path}: unexpected characters")
 
@@ -94,10 +94,10 @@ def main():
     art = list((BRANDING / "terminal").glob("*.txt"))
     for path in art:
         check_text_art(path)
-    for name in ["aion", "aion-file"]:
+    for name in ["isimud", "isimud-file"]:
         check_ico(BRANDING / f"icons/windows/{name}.ico")
         check_icns(BRANDING / f"icons/macos/{name}.icns")
-    check(len(vectors) == 13 and len(glass) == 2 and len(linux) == 16 and len(art) == 4,
+    check(len(vectors) == 14 and len(glass) == 1 and len(linux) == 16 and len(art) == 4,
           "files are missing")
     print("The brand files are fine")
 

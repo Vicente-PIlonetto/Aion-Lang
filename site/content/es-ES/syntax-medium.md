@@ -1,4 +1,4 @@
-<!-- english: 04e631fff6b3 -->
+<!-- english: 19a2163c7efa -->
 
 # Sintaxis del nivel medio
 
@@ -6,7 +6,7 @@ Para programas que deben decir qué puede cambiar y dónde termina cada bloque. 
 
 ## Un programa completo
 
-```aion
+```isimud
 ~ "The final grade is {final_grade}" => "La nota final es {final_grade}"
 ```
 
@@ -25,7 +25,7 @@ La nota final es 8.0
 
 ## Variables
 
-```aion
+```isimud
 ```
 
 ```output
@@ -33,7 +33,7 @@ La nota final es 8.0
 
 ## Condiciones y bucles
 
-```aion
+```isimud
 ~ "one" => "uno"
 ~ "some" => "algunos"
 ~ "many" => "muchos"
@@ -51,7 +51,7 @@ muchos
 
 ## Constantes y elecciones
 
-```aion
+```isimud
 ~ "nothing" => "nada"
 ~ "little" => "poco"
 ~ "enough" => "suficiente"
@@ -67,7 +67,7 @@ El valor de una [constante](constants.md) se calcula durante la compilación. Un
 
 ## Tus propios tipos
 
-```aion
+```isimud
 ```
 
 ```output
@@ -77,7 +77,7 @@ Los campos también pueden ir en una línea, separados por comas: `struct Point 
 
 ## Clases, interfaces y tipos entre corchetes
 
-```aion
+```isimud
 ```
 
 ```output
@@ -87,7 +87,7 @@ Los campos también pueden ir en una línea, separados por comas: `struct Point 
 
 ## Listas
 
-```aion
+```isimud
 ```
 
 ```output
@@ -95,7 +95,7 @@ Los campos también pueden ir en una línea, separados por comas: `struct Point 
 
 ## Mapas
 
-```aion
+```isimud
 ```
 
 ```output
@@ -103,7 +103,7 @@ Los campos también pueden ir en una línea, separados por comas: `struct Point 
 
 ## Errores
 
-```aion
+```isimud
 ~ "Sorry: {error}" => "Lo siento: {error}"
 ~ "the number is odd" => "el número es impar"
 ```
@@ -117,7 +117,7 @@ Una función que puede fallar lo dice con `throws`. [Errores y pánicos](errors.
 
 ## Hilos
 
-```aion
+```isimud
 ```
 
 ```output

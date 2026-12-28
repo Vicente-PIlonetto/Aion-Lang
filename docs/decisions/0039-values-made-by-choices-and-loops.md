@@ -29,7 +29,7 @@ Only at the high level, as in Python:
 - `abs`, `chr`, `list`, `max`, `min`, `ord`, `reversed`, `round`, `sorted` and `sum`, and `enumerate` and
   `zip` for a `for`. A function of the program with one of these names comes first.
 
-The functions are written in AION, in `library/std/builtins.aion`, with generics. The compiler loads that file
+The functions are written in Isimud, in `library/std/builtins.izu`, with generics. The compiler loads that file
 only for programs that seem to use it, and no program can import it.
 
 ## Consequences

@@ -1,6 +1,8 @@
+# `aion update` of version 0.9 and before builds the package with this name when the compiler was
+# built from the source. It is the same program, which tells its new name.
 [package]
 name = "aion-cli"
-description = "The aion command line tool"
+description = "The isimud command line tool, under its name until version 0.9"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,10 +13,12 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-aion-driver.workspace = true
-aion-packages.workspace = true
-aion-server.workspace = true
+isimud-driver.workspace = true
+isimud-packages.workspace = true
+isimud-server.workspace = true
 
 [[bin]]
 name = "aion"
-path = "src/main.rs"
+path = "../isimud-cli/src/main.rs"
+# Its tests run with isimud-cli.
+test = false

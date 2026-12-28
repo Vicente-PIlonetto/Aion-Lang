@@ -10,7 +10,7 @@ A function lists its parameters with their types. The type of the result comes b
 
 <!-- high -->
 
-```aion
+```isimud
 println(area(6, 7))
 greet("Ana")
 
@@ -28,7 +28,7 @@ Hello, Ana!
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 import std.string
@@ -54,7 +54,7 @@ Hello, Ana!
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 import std.string
@@ -88,7 +88,7 @@ The order of the functions in a file does not matter.
 
 The first `return` decides the type of the result, and the others must agree. You can also write it after `->`, which helps whoever reads the function and lets it return whole numbers as `float`:
 
-```aion
+```isimud
 println(half(0))
 println(half(5))
 
@@ -116,7 +116,7 @@ A function with a result has to return one whichever way it runs. The compiler c
 
 <!-- high -->
 
-```aion error
+```isimud error
 println(sign(5))
 
 fn sign(n: int) -> int:
@@ -128,7 +128,7 @@ fn sign(n: int) -> int:
 
 ```output
 error: function `sign` can end without returning `int`
- --> main.aion:7:17
+ --> main.izu:7:17
   |
 7 |         return -1
   |                 ^
@@ -136,7 +136,7 @@ error: function `sign` can end without returning `int`
 
 <!-- medium -->
 
-```aion error
+```isimud error
 levelDefine: medium
 
 fn main() {
@@ -154,7 +154,7 @@ fn int sign(n: int) {
 
 ```output
 error: function `sign` can end without returning `int`
-  --> main.aion:13:1
+  --> main.izu:13:1
    |
 13 | }
    | ^
@@ -162,7 +162,7 @@ error: function `sign` can end without returning `int`
 
 <!-- low -->
 
-```aion error
+```isimud error
 levelDefine: low
 
 fn main() {
@@ -180,7 +180,7 @@ fn i32 sign(n: i32) {
 
 ```output
 error: function `sign` can end without returning `i32`
-  --> main.aion:13:1
+  --> main.izu:13:1
    |
 13 | }
    | ^
@@ -192,7 +192,7 @@ error: function `sign` can end without returning `i32`
 
 A function can change its parameters. That never affects the caller, which keeps its own values:
 
-```aion
+```isimud
 println(digits(2026))
 
 fn digits(n: int) -> int:
@@ -215,7 +215,7 @@ A parameter cannot change. Copy it into a `var` to work on it, which never affec
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 fn main() {
@@ -239,7 +239,7 @@ fn int digits(n: int) {
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 fn main() {
@@ -269,7 +269,7 @@ Give a parameter a default with `=`, and calls can leave it out:
 
 <!-- high -->
 
-```aion
+```isimud
 fn greet(name: string, greeting: string = "Hello", times: int = 1):
     for i in 0..times:
         println("{greeting}, {name}!")
@@ -286,7 +286,7 @@ Hi, Bia!
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 import std.string
@@ -311,7 +311,7 @@ Hi, Bia!
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 import std.string
@@ -344,7 +344,7 @@ An argument can have the name of its parameter. This tells what a value is for, 
 
 <!-- high -->
 
-```aion
+```isimud
 fn greet(name: string, greeting: string = "Hello", loud: bool = false):
     end = "!" if loud else "."
     println("{greeting}, {name}{end}")
@@ -360,7 +360,7 @@ Hi, Bia.
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 import std.string
@@ -383,7 +383,7 @@ Hi, Bia.
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 import std.string
@@ -414,7 +414,7 @@ Names work for functions, methods and the `init` of a class. They come after the
 
 Leave out the type of a parameter, and the function takes values of any type that its body can work with:
 
-```aion
+```isimud
 fn add(a, b):
     return a + b
 
@@ -431,7 +431,7 @@ shipyard
 
 The types are still checked before the program runs. When a call does not fit, the error says what each parameter was:
 
-```aion error
+```isimud error
 fn add(a, b):
     return a + b
 
@@ -440,7 +440,7 @@ println(add(1, "yard"))
 
 ```output
 error: operator `+` cannot be applied to `int` and `string`
- --> main.aion:2:12
+ --> main.izu:2:12
   |
 2 |     return a + b
   |            ^^^^^
@@ -459,7 +459,7 @@ A function can be given to another one, or kept in a variable or an object. `fn 
 
 A function without a name has its parameters and one expression, one assignment to a field of an object, as in `fn(text): person.name = text`, or one `append`, as in `fn(text): names.append(text)`. If its place tells the types of the parameters, leave them out:
 
-```aion
+```isimud
 fn twice(change: fn int(int), n: int) -> int:
     return change(change(n))
 
@@ -478,7 +478,7 @@ println(twice(double, 1))
 
 For more than an expression, give the function a name and pass that name. This is how an object keeps what to do later:
 
-```aion
+```isimud
 class Button:
     label: string
     action: fn()
@@ -505,7 +505,7 @@ println(counter.total)
 
 A function without a name has its parameters and a block. If its place tells the types of the parameters, leave them out:
 
-```aion
+```isimud
 levelDefine: medium
 
 fn main() {
@@ -552,7 +552,7 @@ A function can call itself. If it never stops, the program ends with a clear mes
 
 <!-- high -->
 
-```aion panic
+```isimud panic
 println(endless(1))
 
 fn endless(n: int) -> int:
@@ -560,12 +560,12 @@ fn endless(n: int) -> int:
 ```
 
 ```output
-panic: stack overflow in `endless` at main.aion:3:4
+panic: stack overflow in `endless` at main.izu:3:4
 ```
 
 <!-- medium -->
 
-```aion panic
+```isimud panic
 levelDefine: medium
 
 fn main() {
@@ -578,12 +578,12 @@ fn int endless(n: int) {
 ```
 
 ```output
-panic: stack overflow in `endless` at main.aion:7:8
+panic: stack overflow in `endless` at main.izu:7:8
 ```
 
 <!-- low -->
 
-```aion panic
+```isimud panic
 levelDefine: low
 
 fn main() {
@@ -596,5 +596,5 @@ fn i32 endless(n: i32) {
 ```
 
 ```output
-panic: stack overflow in `endless` at main.aion:7:8
+panic: stack overflow in `endless` at main.izu:7:8
 ```

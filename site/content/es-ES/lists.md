@@ -1,4 +1,4 @@
-<!-- english: f0cd045bc755 -->
+<!-- english: 698910b65c27 -->
 
 # Listas
 
@@ -6,7 +6,7 @@ Una lista contiene cualquier cantidad de valores de un tipo, en orden:
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -14,7 +14,7 @@ Una lista contiene cualquier cantidad de valores de un tipo, en orden:
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -22,7 +22,7 @@ Una lista contiene cualquier cantidad de valores de un tipo, en orden:
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -50,7 +50,7 @@ El primer elemento tiene el índice 0, y el último, `len(list) - 1`:
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -58,7 +58,7 @@ El primer elemento tiene el índice 0, y el último, `len(list) - 1`:
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -66,7 +66,7 @@ El primer elemento tiene el índice 0, y el último, `len(list) - 1`:
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -82,7 +82,7 @@ Un índice que no está en la lista detiene el programa, y uno negativo también
 
 <!-- high -->
 
-```aion panic
+```isimud panic
 ```
 
 ```output
@@ -90,7 +90,7 @@ Un índice que no está en la lista detiene el programa, y uno negativo también
 
 <!-- medium -->
 
-```aion panic
+```isimud panic
 ```
 
 ```output
@@ -98,7 +98,7 @@ Un índice que no está en la lista detiene el programa, y uno negativo también
 
 <!-- low -->
 
-```aion panic
+```isimud panic
 ```
 
 ```output
@@ -119,7 +119,7 @@ Un índice que no está en la lista detiene el programa, y uno negativo también
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -127,7 +127,7 @@ Un índice que no está en la lista detiene el programa, y uno negativo también
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -135,7 +135,7 @@ Un índice que no está en la lista detiene el programa, y uno negativo también
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -151,7 +151,7 @@ El programa se detiene si `pop` no encuentra un elemento ahí, o si `remove` no 
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -159,7 +159,7 @@ El programa se detiene si `pop` no encuentra un elemento ahí, o si `remove` no 
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -167,7 +167,7 @@ El programa se detiene si `pop` no encuentra un elemento ahí, o si `remove` no 
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -181,7 +181,7 @@ Para ordenar por otra cosa, como un campo, da una [función](functions.md) que r
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -189,7 +189,7 @@ Para ordenar por otra cosa, como un campo, da una [función](functions.md) que r
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -197,7 +197,7 @@ Para ordenar por otra cosa, como un campo, da una [función](functions.md) que r
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -211,7 +211,7 @@ Para ordenar por otra cosa, como un campo, da una [función](functions.md) que r
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "coffee" => "café"
 ~ "bread" => "pan"
 ~ "soup" => "sopa"
@@ -226,7 +226,7 @@ Para ordenar por otra cosa, como un campo, da una [función](functions.md) que r
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -234,7 +234,7 @@ Para ordenar por otra cosa, como un campo, da una [función](functions.md) que r
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -248,7 +248,7 @@ Para ordenar por otra cosa, como un campo, da una [función](functions.md) que r
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "red" => "rojo"
 ~ "green" => "verde"
 ~ "blue" => "azul"
@@ -260,7 +260,7 @@ Para ordenar por otra cosa, como un campo, da una [función](functions.md) que r
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -268,7 +268,7 @@ Para ordenar por otra cosa, como un campo, da una [función](functions.md) que r
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -288,7 +288,7 @@ Para ordenar por otra cosa, como un campo, da una [función](functions.md) que r
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -296,7 +296,7 @@ Para ordenar por otra cosa, como un campo, da una [función](functions.md) que r
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -304,7 +304,7 @@ Para ordenar por otra cosa, como un campo, da una [función](functions.md) que r
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -326,7 +326,7 @@ Una posición fuera de la lista, o negativa, detiene el programa.
 
 Una lista vacía recibe su tipo de lo que la función hace con ella:
 
-```aion
+```isimud
 ```
 
 ```output
@@ -344,7 +344,7 @@ Una lista vacía recibe el tipo de su variable, como cualquier otra:
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -352,7 +352,7 @@ Una lista vacía recibe el tipo de su variable, como cualquier otra:
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -360,7 +360,7 @@ Una lista vacía recibe el tipo de su variable, como cualquier otra:
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -374,7 +374,7 @@ Como las [structs](structs.md), las listas son valores. Cambiar una copia no afe
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -382,7 +382,7 @@ Como las [structs](structs.md), las listas son valores. Cambiar una copia no afe
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -390,7 +390,7 @@ Como las [structs](structs.md), las listas son valores. Cambiar una copia no afe
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -402,7 +402,7 @@ Lo mismo vale para las funciones. Una que cambia una lista tiene que devolverla:
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -410,7 +410,7 @@ Lo mismo vale para las funciones. Una que cambia una lista tiene que devolverla:
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -418,7 +418,7 @@ Lo mismo vale para las funciones. Una que cambia una lista tiene que devolverla:
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -436,7 +436,7 @@ Los elementos pueden ser de cualquier tipo, como structs u otras listas. Una str
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -444,7 +444,7 @@ Los elementos pueden ser de cualquier tipo, como structs u otras listas. Una str
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -452,7 +452,7 @@ Los elementos pueden ser de cualquier tipo, como structs u otras listas. Una str
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -466,7 +466,7 @@ Una lista se puede hacer a partir de otra en una sola línea. El `if` del final 
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -474,7 +474,7 @@ Una lista se puede hacer a partir de otra en una sola línea. El `if` del final 
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -482,7 +482,7 @@ Una lista se puede hacer a partir de otra en una sola línea. El `if` del final 
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output

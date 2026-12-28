@@ -20,7 +20,7 @@ All of them can fail, which raises an [error](errors.md). Handle it with `try`, 
 
 `io.input(prompt: string = "") -> string` writes a question and returns the line typed as the answer, without the line break. As in Python, the answer is always text. Convert it to get a number:
 
-```aion
+```isimud
 levelDefine: high
 
 import std.io
@@ -50,7 +50,7 @@ Without a question, `io.input()` only waits for the line. It is an error if ther
 
 `io.read_line() -> string` does the same as `io.input()`, with no question:
 
-```aion
+```isimud
 levelDefine: high
 
 import std.io
@@ -75,7 +75,7 @@ println(total)
 
 `io.read_file(path: string) -> string` returns the whole text of a file:
 
-```aion
+```isimud
 levelDefine: high
 
 import std.io
@@ -96,7 +96,7 @@ A path starts from the directory where the program runs. `/` works on every syst
 
 `io.read_lines(path: string) -> list[string]` returns the lines of a file, without the line breaks:
 
-```aion
+```isimud
 levelDefine: high
 
 import std.io
@@ -115,7 +115,7 @@ for item in io.read_lines("shopping.txt"):
 
 `io.write_file(path: string, text: string)` creates a file with a text. If the file exists, the text replaces all it held.
 
-```aion
+```isimud
 levelDefine: high
 
 import std.io
@@ -135,7 +135,7 @@ cannot write "missing/notes.txt": No such file or directory
 
 `io.append_file(path: string, text: string)` adds a text to the end of a file, and creates the file if it does not exist. It adds no line break by itself.
 
-```aion
+```isimud
 levelDefine: high
 
 import std.io
@@ -154,7 +154,7 @@ done
 
 `io.delete_file(path: string)` deletes a file. It does not go to the trash. A folder is not deleted, and gives an error.
 
-```aion
+```isimud
 levelDefine: high
 
 import std.io
@@ -175,7 +175,7 @@ cannot delete "old.txt": No such file or directory
 
 `io.list_folder(path: string) -> list[string]` returns the names of the files and folders in a folder, sorted, with capital letters before small ones. Use `"."` for the folder where the program runs.
 
-```aion
+```isimud
 levelDefine: high
 
 import std.io
@@ -207,7 +207,7 @@ The names come without the path of the folder. To open one of them, put it back,
 | `io.walk(path)` | `list[string]` | The paths of all files in a folder and in those inside |
 | `io.current_folder()` | `string` | Where paths that are not absolute start |
 
-```aion
+```isimud
 levelDefine: high
 
 import std.io

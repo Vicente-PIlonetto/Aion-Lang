@@ -23,7 +23,7 @@ Tells about the computer and its system, and uses what most systems have. Import
 
 Those marked with * can fail, which throws an [error](errors.md): the function that calls them has `throws`, or handles it with `try`. A file that names the type `string` also needs [`std.string`](std-string-medium.md).
 
-```aion
+```isimud
 levelDefine: medium
 
 import std.os
@@ -61,7 +61,7 @@ Here `~` stands for the folder of the user. Someone can choose other folders wit
 
 Make a folder with the name of your program in them. They may not exist yet, and `io.create_folder` makes all that is missing:
 
-```aion
+```isimud
 levelDefine: medium
 
 import std.io
@@ -86,7 +86,7 @@ Ana 10
 
 `can_read`, `can_write` and `can_run` tell what the program may do, and give `false` if nothing is there. For a folder, `can_run` tells whether it can be entered. Something can change right after you ask, so still handle the error of what you do next.
 
-```aion
+```isimud
 levelDefine: medium
 
 import std.io
@@ -117,7 +117,7 @@ false
 
 A link is a file that stands for another file or folder. `create_link(place, target)` makes one at `place`. A target that is not absolute starts in the folder of the link:
 
-```aion
+```isimud
 levelDefine: medium
 
 import std.io
@@ -144,7 +144,7 @@ true
 
 Ctrl+C ends a program at once, in the middle of what it does. A program that calls `should_stop` can finish first:
 
-```aion
+```isimud
 levelDefine: medium
 
 import std.os
@@ -170,4 +170,4 @@ saved
 - From the first call on, Ctrl+C only makes `should_stop` give `true`. A second Ctrl+C ends the program at once, so one that hangs can still be stopped.
 - The same goes for when the system asks: `SIGTERM` and `SIGHUP` on Linux and macOS, and closing the console on Windows, which waits a few seconds at most.
 - What waits goes on waiting, such as `io.read_line` or a long `time.sleep`.
-- `aion run` itself ends with Ctrl+C, so the terminal can be ready before the program is. Use `aion build` for such a program.
+- `isimud run` itself ends with Ctrl+C, so the terminal can be ready before the program is. Use `isimud build` for such a program.

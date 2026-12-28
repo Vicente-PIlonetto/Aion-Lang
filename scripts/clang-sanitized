@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Stands in for clang, as in `AION_CLANG=scripts/clang-sanitized cargo test`, and looks for wrong
+# Stands in for clang, as in `ISIMUD_CLANG=scripts/clang-sanitized cargo test`, and looks for wrong
 # uses of memory and undefined behavior in the runtime and in the code of each program.
-# `AION_SANITIZE=thread` looks for data races instead.
+# `ISIMUD_SANITIZE=thread` looks for data races instead.
 set -euo pipefail
 
-kind=${AION_SANITIZE:-address,undefined}
+kind=${ISIMUD_SANITIZE:-address,undefined}
 for arg in "$@"; do
     # Clang only looks at the functions of an IR file that ask for it.
     if [[ $arg == */program.ll ]]; then

@@ -1,4 +1,4 @@
-<!-- english: 3c845d819e0c -->
+<!-- english: ef76b619651f -->
 
 # Bibliotecas
 
@@ -42,17 +42,17 @@ Mais módulos virão. Bibliotecas escritas por outras pessoas vêm como [pacotes
 
 `import` deixa um módulo disponível pela última parte do nome dele:
 
-```aion
-~ "Hello, AION!" => "Olá, AION!"
+```isimud
+~ "Hello, Isimud!" => "Olá, Isimud!"
 ```
 
 ```output
-Olá, AION!
+Olá, Isimud!
 ```
 
 Cite as funções para usá-las sem o módulo:
 
-```aion
+```isimud
 ~ "Hello!" => "Olá!"
 ```
 
@@ -64,17 +64,17 @@ Olá!
 
 `import` deixa um módulo disponível pela última parte do nome dele:
 
-```aion
-~ "Hello, AION!" => "Olá, AION!"
+```isimud
+~ "Hello, Isimud!" => "Olá, Isimud!"
 ```
 
 ```output
-Olá, AION!
+Olá, Isimud!
 ```
 
 Cite as funções para usá-las sem o módulo:
 
-```aion
+```isimud
 ~ "Hello!" => "Olá!"
 ```
 
@@ -86,17 +86,17 @@ Olá!
 
 `import` deixa um módulo disponível pela última parte do nome dele:
 
-```aion
-~ "Hello, AION!" => "Olá, AION!"
+```isimud
+~ "Hello, Isimud!" => "Olá, Isimud!"
 ```
 
 ```output
-Olá, AION!
+Olá, Isimud!
 ```
 
 Cite as funções para usá-las sem o módulo:
 
-```aion
+```isimud
 ~ "Hello!" => "Olá!"
 ```
 

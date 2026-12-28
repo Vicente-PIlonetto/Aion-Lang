@@ -2,17 +2,23 @@
 
 ## Unreleased
 
+**AION is now called Isimud**, after the messenger of the Sumerian god Enki, who has two faces (ADR 0084). The command
+is `isimud`, files end in `.izu`, and a project has `isimud.toml` and `isimud.lock`. Variables of the system begin with
+`ISIMUD_`, and the installation is in `~/.isimud`. `aion update` brings this version, and the compiler says what to
+rename in a project of before. [The page about the name](https://vicente-pilonetto.github.io/Isimud/name.html) has the
+details.
+
 ### Added
 
-- `import python.numpy` uses a module of Python as if it were one of AION: calls, attributes, indexes, operators and
+- `import python.numpy` uses a module of Python as if it were one of Isimud: calls, attributes, indexes, operators and
   `for`. It runs in the Python of the computer, 3.8 or newer. A type, as in `total: int = numpy.sum(x)`, makes a value
-  of AION from what it gives (ADR 0080).
+  of Isimud from what it gives (ADR 0080).
 - `std.python` runs lines of Python, and names the type of its values, `python.Object`.
 - `import javascript.lodash` does the same for JavaScript and TypeScript, with the Node of the computer, 20 or newer:
   its modules, packages of npm and the `.js` and `.ts` files of the program. `await` waits for a promise, and
   `std.javascript` runs lines of JavaScript (ADR 0081).
-- `aion add python.numpy` and `aion add javascript.lodash` install packages with pip and npm for the project, and note
-  them in `aion.toml`. `python.lock` and `javascript.lock` keep the versions the same for everyone (ADR 0082).
+- `isimud add python.numpy` and `isimud add javascript.lodash` install packages with pip and npm for the project, and note
+  them in `isimud.toml`. `python.lock` and `javascript.lock` keep the versions the same for everyone (ADR 0082).
 - `std.vytra` makes programs with windows on Linux, Windows and macOS, drawn with Vytra UI: texts, buttons, fields,
   checkboxes, choices, tabs, sidebars, lists, badges, progress, modals, toasts, cards and themes. A program tells what the
   window shows with the data it has, and the window changes only what is different. It can ask for files and folders, and
@@ -20,16 +26,17 @@
   press its buttons without a window (ADR 0083).
 - A function without a name can be an assignment at the high level, as in `fn(text): self.name = text`, or an `append` to
   a list.
-- `aion update` shows its steps with a bar, the time and where to read what is new, in the colors of the welcome
-  screen. Outside a terminal it writes the same as before.
+- `isimud update` shows its steps with a bar, the time and where to read what is new, in the colors of the welcome
+  screen, between the two faces of Isimud: one looks at the old version and the
+  other at the new one. Outside a terminal it writes the same as before.
 - A use of Python or JavaScript whose failure nothing handles is one error with the name of the language, instead of
   several about functions of the library.
-- The documentation has a guide about [libraries of other languages](https://vicente-pilonetto.github.io/Aion-Lang/other-languages.html).
+- The documentation has a guide about [libraries of other languages](https://vicente-pilonetto.github.io/Isimud/other-languages.html).
 - Reserved words can be the names of members and of arguments, as in `re.match(...)`.
 - At the low level, `own []T` and `own *T` are owners, which free their memory by themselves, and `ref` lends a value to
   a function. The compiler refuses to use what was given away and to change what is lent, so none of it needs `unsafe`
   (ADR 0074).
-- `aion convert main.aion --to low` writes a file at another level, with the types that the compiler found. The program does
+- `isimud convert main.izu --to low` writes a file at another level, with the types that the compiler found. The program does
   the same as before, or the file stays as it was. The VS Code extension has a command for it (ADR 0077).
 - `process.shell("ls | wc -l")` runs a command in the shell of the system, `sh` or `cmd` (ADR 0079).
 - `std.os.linux` has the programs that run, signals, disks, the load and the settings of the kernel, and `std.os.windows`
@@ -52,11 +59,11 @@
 - Functions are values: `fn(x): x + step` has no name and a copy of each variable it uses, and `fn int(int)` is the type
   of one, for parameters, variables and fields (ADR 0072).
 - `people.sort(by: fn(p): p.age)` sorts by what a function gives, as `sorted` does.
-- `aion bind sqlite3.h` writes the declarations of a C header in AION: functions, structs, enums and constants (ADR 0073).
-- `aion build --emit-asm` writes the assembly of a program for the processor.
+- `isimud bind sqlite3.h` writes the declarations of a C header in Isimud: functions, structs, enums and constants (ADR 0073).
+- `isimud build --emit-asm` writes the assembly of a program for the processor.
 - Errors in programs can be in Portuguese and Spanish: those of a file with reserved words in that language, or all of
-  them with `AION_LANGUAGE` (ADR 0071).
-- The VS Code extension speaks Portuguese and Spanish too. `aion.language` chooses one.
+  them with `ISIMUD_LANGUAGE` (ADR 0071).
+- The VS Code extension speaks Portuguese and Spanish too. `isimud.language` chooses one.
 - `for` goes through objects with the methods `next` and `item`, one value at a time (ADR 0069).
 - Methods can take types of their own, as in `bank.query[User](sql)`, and a parameter can have `[]` or `{}` as default.
 - `decimal`, a number of up to 38 digits that keeps them exactly, as prices need (ADR 0067), and `math.round_to`.
@@ -65,8 +72,8 @@
 - `std.os`, the same on Linux, macOS and Windows: the name and version of the system, processors, memory, the user and
   their folders, permissions, links, and a way for programs to finish their work after Ctrl+C (ADR 0066).
 - `env.set` and `env.remove` change variables of the system, and `io.is_link` finds links.
-- `aion build --small` makes executables that take little room (ADR 0065).
-- `aion profile` runs a program and notes what it does most, and `aion build --release --profile` makes that faster.
+- `isimud build --small` makes executables that take little room (ADR 0065).
+- `isimud profile` runs a program and notes what it does most, and `isimud build --release --profile` makes that faster.
 
 ### Changed
 
@@ -88,7 +95,7 @@
 
 - A class can have a method of its own called `append`.
 - The commands that install the VS Code extension work from any folder.
-- `aion update` and `install.sh` build next to the installation, so they no longer fail when the folder for temporary
+- `isimud update` and `install.sh` build next to the installation, so they no longer fail when the folder for temporary
   files is small.
 - In high-level files, a line in brackets can begin with `for`, `if` or `else`, as in a list made with `for` over several
   lines.

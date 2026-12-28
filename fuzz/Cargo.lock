@@ -3,94 +3,94 @@
 version = 4
 
 [[package]]
-name = "aion-ast"
+name = "isimud-ast"
 version = "0.9.0"
 dependencies = [
- "aion-diagnostics",
+ "isimud-diagnostics",
 ]
 
 [[package]]
-name = "aion-codegen"
+name = "isimud-codegen"
 version = "0.9.0"
 dependencies = [
- "aion-diagnostics",
- "aion-sema",
+ "isimud-diagnostics",
+ "isimud-sema",
 ]
 
 [[package]]
-name = "aion-convert"
+name = "isimud-convert"
 version = "0.9.0"
 dependencies = [
- "aion-ast",
- "aion-diagnostics",
- "aion-format",
- "aion-lexer",
- "aion-sema",
+ "isimud-ast",
+ "isimud-diagnostics",
+ "isimud-format",
+ "isimud-lexer",
+ "isimud-sema",
 ]
 
 [[package]]
-name = "aion-diagnostics"
+name = "isimud-diagnostics"
 version = "0.9.0"
 
 [[package]]
-name = "aion-driver"
+name = "isimud-driver"
 version = "0.9.0"
 dependencies = [
- "aion-ast",
- "aion-codegen",
- "aion-convert",
- "aion-diagnostics",
- "aion-format",
- "aion-lexer",
- "aion-mir",
- "aion-parser",
- "aion-sema",
+ "isimud-ast",
+ "isimud-codegen",
+ "isimud-convert",
+ "isimud-diagnostics",
+ "isimud-format",
+ "isimud-lexer",
+ "isimud-mir",
+ "isimud-parser",
+ "isimud-sema",
 ]
 
 [[package]]
-name = "aion-format"
+name = "isimud-format"
 version = "0.9.0"
 dependencies = [
- "aion-ast",
- "aion-lexer",
+ "isimud-ast",
+ "isimud-lexer",
 ]
 
 [[package]]
-name = "aion-fuzz"
+name = "isimud-fuzz"
 version = "0.0.0"
 dependencies = [
- "aion-driver",
+ "isimud-driver",
 ]
 
 [[package]]
-name = "aion-lexer"
+name = "isimud-lexer"
 version = "0.9.0"
 dependencies = [
- "aion-ast",
- "aion-diagnostics",
+ "isimud-ast",
+ "isimud-diagnostics",
 ]
 
 [[package]]
-name = "aion-mir"
+name = "isimud-mir"
 version = "0.9.0"
 dependencies = [
- "aion-diagnostics",
- "aion-sema",
+ "isimud-diagnostics",
+ "isimud-sema",
 ]
 
 [[package]]
-name = "aion-parser"
+name = "isimud-parser"
 version = "0.9.0"
 dependencies = [
- "aion-ast",
- "aion-diagnostics",
- "aion-lexer",
+ "isimud-ast",
+ "isimud-diagnostics",
+ "isimud-lexer",
 ]
 
 [[package]]
-name = "aion-sema"
+name = "isimud-sema"
 version = "0.9.0"
 dependencies = [
- "aion-ast",
- "aion-diagnostics",
+ "isimud-ast",
+ "isimud-diagnostics",
 ]

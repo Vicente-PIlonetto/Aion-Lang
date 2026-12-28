@@ -1,12 +1,12 @@
 # C and Rust
 
-A program can call functions of C, and of any language that can make functions for C, such as Rust. C can call functions of AION too. Only low-level files can do it. The other levels call a low-level function that does.
+A program can call functions of C, and of any language that can make functions for C, such as Rust. C can call functions of Isimud too. Only low-level files can do it. The other levels call a low-level function that does.
 
 ## Call C
 
 A block `extern "C"` declares functions that are written in C. These are of the C library, which every program already has:
 
-```aion
+```isimud
 levelDefine: low
 
 extern "C" {
@@ -15,7 +15,7 @@ extern "C" {
 }
 
 fn main() {
-    let name: []u8 = b"AION\0"
+    let name: []u8 = b"Isimud\0"
     unsafe {
         println(abs(-5))
         println(strlen(name as *u8))
@@ -25,7 +25,7 @@ fn main() {
 
 ```output
 5
-4
+6
 ```
 
 - The calls need [`unsafe`](pointers.md#unsafe). The compiler believes the declaration, and a wrong one breaks the program.
@@ -36,7 +36,7 @@ fn main() {
 
 `from` names what has the functions. A C file is compiled together with the program:
 
-```aion file=main.aion
+```isimud file=main.izu
 levelDefine: low
 
 extern "C" from "shapes.c" {
@@ -80,11 +80,11 @@ Shape(width: 20.0, height: 30.0)
 | `"libshapes.so"`, `"libshapes.dylib"` | A shared library |
 | `"m"`, `"sqlite3"` | A library installed in the system |
 
-Paths start from the folder of the AION file. A project can also list its C files [in `aion.toml`](packages.md#c-of-a-project), and then `from` is not needed.
+Paths start from the folder of the Isimud file. A project can also list its C files [in `isimud.toml`](packages.md#c-of-a-project), and then `from` is not needed.
 
 ## Types
 
-| AION | C |
+| Isimud | C |
 | --- | --- |
 | `i8`, `i16`, `i32`, `i64` | `int8_t`, `int16_t`, `int32_t`, `int64_t` |
 | `u8`, `u16`, `u32`, `u64` | `uint8_t`, `uint16_t`, `uint32_t`, `uint64_t` |
@@ -99,17 +99,17 @@ Whoever takes memory gives it back. Memory that C took with `malloc` goes back w
 
 ## Declarations from a header
 
-`aion bind` reads a C header and writes its functions, structs, enums and constants in AION:
+`isimud bind` reads a C header and writes its functions, structs, enums and constants in Isimud:
 
 ```bash
-aion bind shapes.h --from shapes.c -o shapes.aion
+isimud bind shapes.h --from shapes.c -o shapes.izu
 ```
 
 `--from` is what goes after [`from`](#your-own-c-files). Without `-o`, the text is only shown.
 
-The program `main.aion` imports the `shapes.aion` that it makes of this `shapes.h`:
+The program `main.izu` imports the `shapes.izu` that it makes of this `shapes.h`:
 
-```aion file=main.aion
+```isimud file=main.izu
 levelDefine: low
 import shapes
 
@@ -119,10 +119,10 @@ fn main() {
 }
 ```
 
-```aion file=shapes.aion
+```isimud file=shapes.izu
 levelDefine: low
 
-// Made by `aion bind shapes.h` for linux, x86_64. Running it again writes over changes made here.
+// Made by `isimud bind shapes.h` for linux, x86_64. Running it again writes over changes made here.
 
 extern "C" from "shapes.c" {
     public fn f64 area(shape: *Shape)
@@ -159,19 +159,19 @@ double area(const Shape *shape) {
 6.0
 ```
 
-- A header can be a file, or one that clang finds by its name. Options for clang go at the end, as in `aion bind shapes.h -- -Iinclude -DSHAPES_3D`.
+- A header can be a file, or one that clang finds by its name. Options for clang go at the end, as in `isimud bind shapes.h -- -Iinclude -DSHAPES_3D`.
 - A header of yours comes with the others that it includes, but without those of the system.
 - A `#define` with a number is a constant. One with a text is a function that gives its bytes, with the `0` at the end: `NAME() as *u8`.
-- A name that AION uses gets a `_`: a field `type` is `type_`.
+- A name that Isimud uses gets a `_`: a field `type` is `type_`.
 - What cannot be used is listed at the end of the file with the reason, such as functions that take a struct without a pointer. Unions, and structs with fields of some bits, only have pointers.
 
-The sizes are those of your system, and a header can differ on another one. Run it again there, or when the header changes. A file that `aion bind` did not make is never written over.
+The sizes are those of your system, and a header can differ on another one. Run it again there, or when the header changes. A file that `isimud bind` did not make is never written over.
 
 ## Functions that C calls
 
 `extern "C"` before `fn` makes a function that is called as C does. `&name` is a pointer to it, which C can keep and call:
 
-```aion
+```isimud
 levelDefine: low
 
 extern "C" {
@@ -201,7 +201,7 @@ These functions cannot have `throws`, as an error cannot go through C. Handle it
 
 With `public`, C also finds the function by its name:
 
-```aion file=shapes.aion
+```isimud file=shapes.izu
 levelDefine: low
 
 public extern "C" fn f64 area(width: f64, height: f64) {
@@ -217,7 +217,7 @@ fn main() {
 6.0
 ```
 
-`aion build shapes.aion --shared` makes a shared library of these functions: `libshapes.so` on Linux, `libshapes.dylib` on macOS and `shapes.dll` on Windows. The file needs no `main` for that. Declare them in C with the types of the table, as in `double area(double, double);`.
+`isimud build shapes.izu --shared` makes a shared library of these functions: `libshapes.so` on Linux, `libshapes.dylib` on macOS and `shapes.dll` on Windows. The file needs no `main` for that. Declare them in C with the types of the table, as in `double area(double, double);`.
 
 ## Call Rust
 
@@ -245,19 +245,19 @@ extern "C" from "shapes/target/release/libshapes.a" {
 }
 ```
 
-On Windows, Rust names the file `shapes.lib`, and AION finds it by the same name. A single file does not run Cargo, so build the library again after changing it. In a project, [AION runs Cargo](packages.md#rust-of-a-project) for you.
+On Windows, Rust names the file `shapes.lib`, and Isimud finds it by the same name. A single file does not run Cargo, so build the library again after changing it. In a project, [Isimud runs Cargo](packages.md#rust-of-a-project) for you.
 
 ## Use it from other levels
 
 Put the declarations in a low-level file, with a function that does the unsafe part. Any file can import it:
 
-```aion file=main.aion
+```isimud file=main.izu
 import native
 
 print(native.distance(-7))
 ```
 
-```aion file=native.aion
+```isimud file=native.izu
 levelDefine: low
 
 extern "C" {

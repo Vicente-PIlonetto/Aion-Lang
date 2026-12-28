@@ -19,7 +19,7 @@ Numbers that differ each time, and choices. Import it with `import std.random`. 
 
 `shuffled` and `sample` leave the list as it was.
 
-```aion
+```isimud
 levelDefine: medium
 
 import std.random
@@ -43,7 +43,7 @@ true
 
 With a seed, a program gets the same numbers each time and on every system, which helps to find a mistake or to repeat a game:
 
-```aion
+```isimud
 levelDefine: medium
 
 import std.random

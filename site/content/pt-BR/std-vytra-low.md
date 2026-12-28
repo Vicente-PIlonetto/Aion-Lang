@@ -1,4 +1,4 @@
-<!-- english: d7383a3af220 -->
+<!-- english: 639c494ccd5a -->
 
 # std.vytra no nível baixo
 
@@ -44,9 +44,9 @@ O que só muda a aparência, como `hint`, `enabled` ou `danger`, pode ser deixad
 
 Uma classe feita a partir de `vytra.View` guarda os dados do programa, e o seu `view` diz o que a janela mostra com esses dados agora. Depois de cada coisa que a pessoa faz, `view` é chamado de novo, e a janela muda só o que está diferente. Assim não há nada para atualizar à mão: mude os dados, e a janela acompanha.
 
-A janela abre com `aion run`. `aion test` roda o teste, que não precisa de janela:
+A janela abre com `isimud run`. `isimud test` roda o teste, que não precisa de janela:
 
-```aion test
+```isimud test
 ```
 
 ```output
@@ -56,7 +56,7 @@ A janela abre com `aion run`. `aion test` roda o teste, que não precisa de jane
 
 Um campo mostra o `value` que você dá a ele. Guarde em `change` o que a pessoa escreveu, ou o campo volta ao que tinha. Você pode mudar o texto ali, por exemplo para tirar espaços. Um `error` toma o lugar do `hint` e deixa o campo vermelho.
 
-```aion test
+```isimud test
 ```
 
 ```output
@@ -66,7 +66,7 @@ Um campo mostra o `value` que você dá a ele. Guarde em `change` o que a pessoa
 
 A janela não responde enquanto uma função sua roda. Dê o que demora a uma [thread](threads.md), que anota até onde foi em um `Shared` e chama `vytra.refresh`. Enquanto isso, a janela continua funcionando:
 
-```aion test
+```isimud test
 ```
 
 ```output

@@ -40,20 +40,20 @@ More modules will come. Libraries written by others come as [packages](packages.
 
 `import` makes a module available under the last part of its name:
 
-```aion
+```isimud
 import std.io
 
-io.write_file("greeting.txt", "Hello, AION!")
+io.write_file("greeting.txt", "Hello, Isimud!")
 println(io.read_file("greeting.txt"))
 ```
 
 ```output
-Hello, AION!
+Hello, Isimud!
 ```
 
 Name the functions to use them without the module:
 
-```aion
+```isimud
 import std.io.{write_file, read_file}
 
 write_file("greeting.txt", "Hello!")
@@ -68,25 +68,25 @@ Hello!
 
 `import` makes a module available under the last part of its name:
 
-```aion
+```isimud
 levelDefine: medium
 
 import std.string
 import std.io
 
 fn main() throws {
-    io.write_file("greeting.txt", "Hello, AION!")
+    io.write_file("greeting.txt", "Hello, Isimud!")
     println(io.read_file("greeting.txt"))
 }
 ```
 
 ```output
-Hello, AION!
+Hello, Isimud!
 ```
 
 Name the functions to use them without the module:
 
-```aion
+```isimud
 levelDefine: medium
 
 import std.string
@@ -106,25 +106,25 @@ Hello!
 
 `import` makes a module available under the last part of its name:
 
-```aion
+```isimud
 levelDefine: low
 
 import std.string
 import std.io
 
 fn main() throws {
-    io.write_file("greeting.txt", "Hello, AION!")
+    io.write_file("greeting.txt", "Hello, Isimud!")
     println(io.read_file("greeting.txt"))
 }
 ```
 
 ```output
-Hello, AION!
+Hello, Isimud!
 ```
 
 Name the functions to use them without the module:
 
-```aion
+```isimud
 levelDefine: low
 
 import std.string

@@ -22,15 +22,15 @@ Status: accepted, 2026-12-22
 
 ## Implementation
 
-- `library/std/io.aion` declares the functions, and `aion-driver` embeds it. A function that ends
-  with `;` in place of a body is defined by `library/runtime/aion_rt.c`, as `aion_rt_io_NAME`. Only
+- `library/std/io.izu` declares the functions, and `isimud-driver` embeds it. A function that ends
+  with `;` in place of a body is defined by `library/runtime/isimud_rt.c`, as `isimud_rt_io_NAME`. Only
   files of the library can do that; calling C from programs waits for its own ADR (0014).
 - A function of the runtime that fails leaves its error in a variable, which the program
   takes right after the call. The place in the message is that of the call, in the program.
 
 ## Why
 
-- Declaring the functions in AION gives them types, errors and imports without special cases
+- Declaring the functions in Isimud gives them types, errors and imports without special cases
   in the type checker.
 - One function that returns an error replaces the two that were planned, one that stops the
   program and one that returns a result: without a `try`, the error stops it too.

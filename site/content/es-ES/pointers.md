@@ -1,10 +1,10 @@
-<!-- english: 134506cbb062 -->
+<!-- english: 4710820a9a23 -->
 
 # Punteros
 
 Un puntero contiene la dirección de un valor en vez del valor. Con uno, una función puede cambiar una variable de quien la llama, y los valores se pueden enlazar unos con otros. Solo el nivel bajo tiene punteros.
 
-```aion
+```isimud
 ```
 
 ```output
@@ -20,7 +20,7 @@ Un puntero puede llevar a números, `bool`, otros punteros, [views](arrays.md#vi
 
 El compilador no puede saber si aquello a lo que apunta un puntero todavía existe. Por eso, todo lo que depende de ello tiene que ir en un bloque `unsafe`, que marca dónde mirar cuando hay un error de memoria:
 
-```aion error
+```isimud error
 ```
 
 ```output
@@ -43,7 +43,7 @@ Una función que no puede garantizar que es segura se declara como `unsafe fn`. 
 
 `null` es un puntero a nada. Compruébalo con `==`. Usarlo detiene el programa y muestra la línea, en vez de seguir con basura:
 
-```aion panic
+```isimud panic
 ```
 
 ```output
@@ -53,7 +53,7 @@ Una función que no puede garantizar que es segura se declara como `unsafe fn`. 
 
 `p.x` es una forma corta de `(*p).x`. Una struct puede tener un puntero a su propio tipo, lo que forma una cadena de valores:
 
-```aion
+```isimud
 ```
 
 ```output
@@ -63,7 +63,7 @@ Una función que no puede garantizar que es segura se declara como `unsafe fn`. 
 
 `p[i]` es el valor que está `i` posiciones después de `p`, y `p + i` es un puntero a él. Un puntero no conoce ningún tamaño, así que el índice no se comprueba. [Arrays y views](arrays.md) comprueban los suyos.
 
-```aion
+```isimud
 ```
 
 ```output
@@ -73,7 +73,7 @@ Una función que no puede garantizar que es segura se declara como `unsafe fn`. 
 
 Los archivos de nivel bajo pueden tener variables fuera de las funciones. Todas las funciones del archivo las comparten, y duran tanto como el programa:
 
-```aion
+```isimud
 ```
 
 ```output
@@ -88,7 +88,7 @@ Los archivos de nivel bajo pueden tener variables fuera de las funciones. Todas 
 
 `defer` ejecuta una instrucción cuando termina el bloque en el que está: en su última línea, por `return`, `break` o `continue`, o por un [error](errors.md). Así, lo que hay que deshacer queda junto a lo que se hizo. Si hay varios, se ejecutan del último al primero.
 
-```aion
+```isimud
 ~ "open" => "abre"
 ~ "close" => "cierra"
 ~ "write" => "escribe"

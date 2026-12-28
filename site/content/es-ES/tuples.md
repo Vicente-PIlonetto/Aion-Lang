@@ -1,4 +1,4 @@
-<!-- english: c17089186b67 -->
+<!-- english: 888e026824bf -->
 
 # Tuplas
 
@@ -6,7 +6,7 @@ Una tupla contiene unos pocos valores juntos, cada uno con su propio tipo, sin d
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "{name} is {age}" => "{name} tiene {age}"
 ```
 
@@ -18,7 +18,7 @@ Ana tiene 30
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "{name} is {age}" => "{name} tiene {age}"
 ```
 
@@ -30,7 +30,7 @@ Ana tiene 30
 
 <!-- low -->
 
-```aion
+```isimud
 ~ "{x} and {y}" => "{x} y {y}"
 ```
 
@@ -50,7 +50,7 @@ Una función puede dar más de un valor:
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "from {low} to {high}" => "de {low} a {high}"
 ```
 
@@ -60,7 +60,7 @@ de 2 a 9
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "{times} times, and {rest} left" => "{times} veces, y sobran {rest}"
 ```
 
@@ -70,7 +70,7 @@ de 2 a 9
 
 <!-- low -->
 
-```aion
+```isimud
 ~ "{times} times, and {rest} left" => "{times} veces, y sobran {rest}"
 ```
 
@@ -88,7 +88,7 @@ El tipo de una tupla se escribe como la tupla: `(int, string)`.
 
 Lo mismo funciona sin una función. Todos los valores se calculan antes de que cambie ninguna variable, así que dos variables pueden intercambiarse:
 
-```aion
+```isimud
 ```
 
 ```output
@@ -102,7 +102,7 @@ Las tuplas se comparan por su primer valor y, si son iguales, por el siguiente. 
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -110,7 +110,7 @@ Las tuplas se comparan por su primer valor y, si son iguales, por el siguiente. 
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -118,7 +118,7 @@ Las tuplas se comparan por su primer valor y, si son iguales, por el siguiente. 
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -132,7 +132,7 @@ Las tuplas de números enteros, `bool` y `string` pueden ser las claves de un [m
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -140,7 +140,7 @@ Las tuplas de números enteros, `bool` y `string` pueden ser las claves de un [m
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -148,7 +148,7 @@ Las tuplas de números enteros, `bool` y `string` pueden ser las claves de un [m
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output

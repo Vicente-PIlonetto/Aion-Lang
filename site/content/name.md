@@ -1,19 +1,29 @@
 # The name
 
-In the Greek world, Aion was the god of time without end. Chronos stood for time that passes and can be counted. Aion stood for the whole of it: the ages, the turning year, eternity.
+In Sumer, Isimud was the messenger of Enki, the god of wisdom and fresh water. He took the words of Enki to other gods and came back with the answers. The Akkadians called him Usmu, and the Hurrians Izzummi. He is easy to find in old images: he has two faces, one on each side of his head.
 
-![Mosaic of a young god standing inside a golden ring decorated with the signs of the zodiac](images/aion-mosaic.jpg "Aion in the ring of the zodiac. Detail of a floor mosaic from a Roman villa in Sentinum, Italy, about 200 to 250 CE. Now in the Glyptothek, Munich. [Photo on Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Aion_mosaic_Glyptothek_Munich_W504.jpg), public domain.")
+![Impression of a seal: a winged goddess, a god rising from a mountain, a god with streams of water and fish, and at the right a god with two faces](images/isimud-enki.jpg "Isimud, at the right, with a face to each side. Before him is Enki, with streams of water and fish. Detail of the Adda Seal, about 2300 BCE, now in the British Museum. [Photo on Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Ea_(Babilonian)_-_EnKi_(Sumerian).jpg), public domain.")
 
-Artists showed him inside a ring that carries the zodiac, the circle the sun travels in a year. In the mosaic he holds the ring with one hand, as if he were turning it.
+The best known image of him is on the seal of a scribe called Adda. It is a small cylinder of green stone. Rolled over wet clay, it left the whole scene behind, again and again.
 
-![Stone relief of a winged god wrapped by a snake, inside an oval band with the signs of the zodiac](images/modena-relief.jpg "Relief from Modena, Italy, 2nd century CE. It shows Phanes, a god of beginnings who was close to Aion. [Photo on Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Modena_relief_of_the_Orphic_god_Phanes,_2nd_century_AD_(cropped).png), public domain.")
+![A small cylinder of green stone beside the long strip of clay that it was rolled over](images/adda-seal.jpg "The Adda Seal and what it leaves on clay. [Photo by Nic McPhee on Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Adda_Seal_Akkadian_Empire_2300_BC.jpg), [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/), made smaller.")
 
-Other images from the Roman period wrap the god in a snake. The worshippers of Mithras had one with the head of a lion, holding keys. No ancient text we have explains it for certain, and Aion is one of the names scholars give it.
-
-![Drawing of a statue with the head of a lion and four wings, wrapped by a snake and holding keys](images/ostia-statue.jpg "Lion-headed statue from Ostia, near Rome, in a drawing published by Franz Cumont. [Image on Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Leontocephaline_at_Ostia_Antica_by_Franz_Cumont.jpg), public domain.")
+In the story of Inanna and Enki, the goddess leaves with the powers of civilization, which Enki gave her while he was drunk. It is Isimud whom Enki sends after her boat to ask for them back, and he has to say it to her more than once.
 
 ## Why a language is called that
 
-A ring that holds everything, from the stars to the ground the god stands on, suits a language that wants to reach every level, from applications down to kernels. "One language. Every level." says the same in fewer words.
+A language carries words between two sides that do not understand each other: people and machines. This one does it at three levels, from applications down to kernels, and a messenger who looks both ways suits that. "One language. Every level." says the same in fewer words.
 
-It is also a reminder about the pace. Programs outlive the plans of the people who write them, so the first stable version will come when it is solid and not before. The [roadmap](roadmap.md) shows how far that is.
+The seal suits it too. A program is written once and leaves the same result each time that it runs.
+
+Files end in `.izu`, from Izzummi, which is shorter than his Sumerian name.
+
+## Coming from AION
+
+Until version 0.9 the language was called AION, after a Greek god of time. Another language already had that name. The language itself is the same, and three names in a project change:
+
+- Files end in `.izu` instead of `.aion`.
+- `aion.toml` is `isimud.toml`, and `aion.lock` is `isimud.lock`.
+- Variables of the system begin with `ISIMUD_` instead of `AION_`.
+
+`aion update` brings the first version with the new name, and the command is `isimud` from then on. The compiler says what to rename when it finds a project of before.

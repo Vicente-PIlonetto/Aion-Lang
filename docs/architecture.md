@@ -3,20 +3,20 @@
 ## Pipeline
 
     source text
-      -> aion-lexer      tokens
-      -> aion-parser     syntax tree (aion-ast)
-      -> aion-sema       checked program (aion_sema::hir): names resolved, types known
-      -> aion-mir        blocks and paths, only to check what is done with memory
-      -> aion-codegen    LLVM IR text, from the checked program
-      -> clang           machine code, linked with library/runtime/aion_rt.c
+      -> isimud-lexer      tokens
+      -> isimud-parser     syntax tree (isimud-ast)
+      -> isimud-sema       checked program (isimud_sema::hir): names resolved, types known
+      -> isimud-mir        blocks and paths, only to check what is done with memory
+      -> isimud-codegen    LLVM IR text, from the checked program
+      -> clang           machine code, linked with library/runtime/isimud_rt.c
       -> executable
 
-`aion-driver` runs the stages and `aion-cli` is the command line on top of it. `aion-format` writes source text with
-the usual spaces, and needs only the tokens. `aion-server` answers editors with what `aion-driver` finds.
-`aion-convert` writes a file at another level, with the types that `aion-sema` found (ADR 0077).
-`aion-packages` reads `aion.toml`, finds the packages of a project and builds its C and Rust code. The compiler only
+`isimud-driver` runs the stages and `isimud-cli` is the command line on top of it. `isimud-format` writes source text with
+the usual spaces, and needs only the tokens. `isimud-server` answers editors with what `isimud-driver` finds.
+`isimud-convert` writes a file at another level, with the types that `isimud-sema` found (ADR 0077).
+`isimud-packages` reads `isimud.toml`, finds the packages of a project and builds its C and Rust code. The compiler only
 gets where imports lead and what to link.
-`aion-diagnostics` holds source files, spans and error rendering for all stages.
+`isimud-diagnostics` holds source files, spans and error rendering for all stages.
 Dependencies follow the pipeline; no stage knows about a later one.
 
 Each stage collects as many errors as it can. The next stage runs only if there
@@ -27,10 +27,10 @@ were none.
 | Folder | What it has |
 | --- | --- |
 | `crates/` | The compiler, a crate for each stage |
-| `library/std/` | The standard library, in AION |
+| `library/std/` | The standard library, in Isimud |
 | `library/runtime/` | The runtime, in C, that every program is linked with |
 | `docs/` | This page, the roadmap, the grammar and the decisions |
-| `site/` | The documentation for who uses AION, and the script that builds and tests it |
+| `site/` | The documentation for who uses Isimud, and the script that builds and tests it |
 | `examples/` | Programs of each level, algorithms, a program in several files, and kernels |
 | `editors/` | The VS Code extension |
 | `fuzz/` | The fuzzer of the compiler |
@@ -41,26 +41,26 @@ were none.
 
 - **Limits protect the stack.** The parser caps nested blocks, nesting and operators, so
   later stages may recurse over the tree freely.
-- **The HIR is valid by construction.** `aion_sema::check` returns a program only
+- **The HIR is valid by construction.** `isimud_sema::check` returns a program only
   if it found no error, so code generation has no user errors to report.
-- **Certain mistakes are errors, and others warnings.** `aion-mir` follows every path of a function. Only what is wrong
+- **Certain mistakes are errors, and others warnings.** `isimud-mir` follows every path of a function. Only what is wrong
   on all of them may stop a build. `scripts/test/pointer-paths.py` compares it with runs of random functions.
 - **Editors ask the checker.** It notes what each name means where it resolves it
   (`check/uses.rs`), so a new way to resolve a name has to note it too (ADR 0058).
-- **The runtime interface is written twice**, in `library/runtime/aion_rt.c` and in the
-  prelude of `crates/aion-codegen/src/llvm.rs`. A test compares both.
+- **The runtime interface is written twice**, in `library/runtime/isimud_rt.c` and in the
+  prelude of `crates/isimud-codegen/src/llvm.rs`. A test compares both.
 - **The standard library** is declared in `library/std/` and defined by the runtime (ADR 0019).
-- **Large programs are divided after the IR is made.** `units.rs` in `aion-codegen` splits the text by the files that
+- **Large programs are divided after the IR is made.** `units.rs` in `isimud-codegen` splits the text by the files that
   functions are in, so it has to know each kind of thing that the generator writes outside functions. Setting
-  `AION_UNIT_SIZE=1` divides every program, as a job of the CI does (ADR 0065).
+  `ISIMUD_UNIT_SIZE=1` divides every program, as a job of the CI does (ADR 0065).
 - **The runtime and the library are embedded** in the compiler and built into each executable.
 
 ## Planned but absent
 
-- **Making code from the MIR.** `aion-mir` only checks what is done with memory, owners and loans (ADR 0074).
-- **`aion-source`, `aion-hir`, `aion-target`** become crates when there
-  is enough to put in them. Source files live in `aion-diagnostics` and the HIR in
-  `aion-sema` for now.
+- **Making code from the MIR.** `isimud-mir` only checks what is done with memory, owners and loans (ADR 0074).
+- **`isimud-source`, `isimud-hir`, `isimud-target`** become crates when there
+  is enough to put in them. Source files live in `isimud-diagnostics` and the HIR in
+  `isimud-sema` for now.
 - **`core` and `alloc`**, parts of the library that need less than `std`, have no place yet.
 
 ## Decisions
@@ -110,7 +110,7 @@ were none.
 - [ADR 0043: Tuples](decisions/0043-tuples.md)
 - [ADR 0044: Bounds, interfaces that take types, and classes that take types and extend others](decisions/0044-bounds-and-classes-that-take-types.md)
 - [ADR 0045: A collector frees objects that lead back to themselves](decisions/0045-objects-that-lead-back-to-themselves.md)
-- [ADR 0046: A project is a folder with an `aion.toml`](decisions/0046-projects.md)
+- [ADR 0046: A project is a folder with an `isimud.toml`](decisions/0046-projects.md)
 - [ADR 0047: Threads get copies, and share only through `Shared` and `Channel`](decisions/0047-threads.md)
 - [ADR 0048: The library for time, random numbers, folders, programs and networks](decisions/0048-library.md)
 - [ADR 0049: How the compiler and the runtime are checked](decisions/0049-reliability.md)
@@ -148,3 +148,4 @@ were none.
 - [ADR 0081: JavaScript and TypeScript, in a process of their own](decisions/0081-javascript.md)
 - [ADR 0082: Packages of pip and npm in a project](decisions/0082-packages-of-other-languages.md)
 - [ADR 0083: Windows with Vytra UI, drawn by the browser of the system](decisions/0083-windows-with-vytra-ui.md)
+- [ADR 0084: The language is called Isimud](decisions/0084-isimud.md)

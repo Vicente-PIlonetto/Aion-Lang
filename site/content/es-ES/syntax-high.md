@@ -1,4 +1,4 @@
-<!-- english: 2963f2714f0e -->
+<!-- english: 3ccc7a15eaed -->
 
 # Sintaxis del nivel alto
 
@@ -6,7 +6,7 @@ La forma de escribir la mayoría de los programas, y la que usa un archivo si no
 
 ## Un programa completo
 
-```aion
+```isimud
 ~ "The final grade is {final_grade}" => "La nota final es {final_grade}"
 ```
 
@@ -22,7 +22,7 @@ La nota final es 8.0
 
 ## Variables
 
-```aion
+```isimud
 ```
 
 ```output
@@ -32,7 +32,7 @@ Una variable conserva su primer tipo. Escribe el tipo después de `:` para elegi
 
 ## Condiciones y bucles
 
-```aion
+```isimud
 ~ "one" => "uno"
 ~ "some" => "algunos"
 ~ "many" => "muchos"
@@ -50,7 +50,7 @@ muchos
 
 ## Constantes y elecciones
 
-```aion
+```isimud
 ~ "nothing" => "nada"
 ~ "little" => "poco"
 ~ "enough" => "suficiente"
@@ -68,7 +68,7 @@ El valor de una [constante](constants.md) se calcula durante la compilación. Un
 
 ## Tus propios tipos
 
-```aion
+```isimud
 ```
 
 ```output
@@ -76,7 +76,7 @@ El valor de una [constante](constants.md) se calcula durante la compilación. Un
 
 ## Clases, interfaces y tipos entre corchetes
 
-```aion
+```isimud
 ```
 
 ```output
@@ -86,7 +86,7 @@ El valor de una [constante](constants.md) se calcula durante la compilación. Un
 
 ## Listas
 
-```aion
+```isimud
 ```
 
 ```output
@@ -94,7 +94,7 @@ El valor de una [constante](constants.md) se calcula durante la compilación. Un
 
 ## Mapas
 
-```aion
+```isimud
 ```
 
 ```output
@@ -102,7 +102,7 @@ El valor de una [constante](constants.md) se calcula durante la compilación. Un
 
 ## Errores
 
-```aion
+```isimud
 ~ "Sorry: {error}" => "Lo siento: {error}"
 ~ "{n} is odd" => "{n} es impar"
 ```
@@ -116,7 +116,7 @@ Lo siento: 7 es impar
 
 ## Hilos
 
-```aion
+```isimud
 ~ "one" => "uno"
 ```
 
@@ -155,7 +155,7 @@ Del que tiene más prioridad al que tiene menos:
 
 Un bloque va después de un `:`. Sus líneas tienen más sangría que la línea que lo empieza, con espacios o tabulaciones, y todas la misma. Un bloque de instrucciones simples también puede quedarse en la misma línea. `pass` no hace nada, para un bloque que quedaría vacío.
 
-```aion
+```isimud
 ```
 
 ```output
@@ -163,7 +163,7 @@ Un bloque va después de un `:`. Sus líneas tienen más sangría que la línea 
 
 Un salto de línea termina una instrucción. Para seguir en la línea siguiente, quédate dentro de paréntesis o corchetes:
 
-```aion
+```isimud
 ~ "done" => "listo"
 ```
 

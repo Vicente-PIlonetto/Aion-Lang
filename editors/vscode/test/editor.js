@@ -7,7 +7,7 @@ const os = require("os");
 const path = require("path");
 const vscode = require("vscode");
 
-const EXE = process.platform === "win32" ? "aion.exe" : "aion";
+const EXE = process.platform === "win32" ? "isimud.exe" : "isimud";
 const BUILT = path.join(__dirname, "../../../target/debug", EXE);
 
 async function until(what, condition) {
@@ -28,20 +28,20 @@ async function replace(editor, text) {
 }
 
 async function run() {
-  await vscode.workspace.getConfiguration("aion").update("path", BUILT, true);
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "aion-editor-"));
+  await vscode.workspace.getConfiguration("isimud").update("path", BUILT, true);
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "isimud-editor-"));
   const file = (name, text) => {
     fs.writeFileSync(path.join(directory, name), text);
     return vscode.Uri.file(path.join(directory, name));
   };
-  const lib = file("lib.aion", "public fn one(): return 1\n");
-  const main = file("main.aion", 'import lib\nx = "🦀" + lib.one()\n');
+  const lib = file("lib.izu", "public fn one(): return 1\n");
+  const main = file("main.izu", 'import lib\nx = "🦀" + lib.one()\n');
 
   let editor = await vscode.window.showTextDocument(main);
-  assert.strictEqual(editor.document.languageId, "aion");
+  assert.strictEqual(editor.document.languageId, "isimud");
   await until("the first error", () => errorsOf(main).length === 1);
   const { range, source } = errorsOf(main)[0];
-  assert.strictEqual(source, "aion");
+  assert.strictEqual(source, "isimud");
   assert.deepStrictEqual([range.start.line, range.start.character], [1, 4]);
   assert.strictEqual(range.end.character, 'x = "🦀" + lib.one()'.length);
 
@@ -59,10 +59,10 @@ async function run() {
   await until("the error to go away", () => errorsOf(main).length === 0);
 
   // An error in a file that is not open shows there.
-  file("lib.aion", "public fn one(): return missing\n");
+  file("lib.izu", "public fn one(): return missing\n");
   await editor.document.save();
   await until("the error of the import", () => errorsOf(lib).length === 1);
-  file("lib.aion", "public fn one(): return 1\n");
+  file("lib.izu", "public fn one(): return 1\n");
   await replace(editor, "import lib\nprintln(lib.one() + 1)\n");
   await editor.document.save();
   await until("the import to be fixed", () => errorsOf(lib).length === 0);
@@ -148,7 +148,7 @@ async function run() {
   // Errors that can no longer be checked do not stay.
   await replace(editor, "println(missing)\n");
   await until("the new error", () => errorsOf(main).length === 1);
-  const settings = vscode.workspace.getConfiguration("aion");
+  const settings = vscode.workspace.getConfiguration("isimud");
   await settings.update("path", path.join(directory, "none"), true);
   await until("the old error to go away", () => errorsOf(main).length === 0);
   await settings.update("path", BUILT, true);
@@ -166,10 +166,10 @@ async function run() {
   assert.strictEqual(await comment("levelDefine: high\nprintln(1)\n"), "# println(1)");
 
   // Running a file starts it in its folder.
-  await replace(editor, 'import std.io\nimport std.process\nif not io.exists("lib.aion"): process.exit(3)\n');
+  await replace(editor, 'import std.io\nimport std.process\nif not io.exists("lib.izu"): process.exit(3)\n');
   const codes = [];
   vscode.tasks.onDidEndTaskProcess(({ exitCode }) => codes.push(exitCode));
-  await vscode.commands.executeCommand("aion.run");
+  await vscode.commands.executeCommand("isimud.run");
   await until("the program to end", () => codes.some((code) => code !== undefined));
   assert.strictEqual(codes.at(-1), 0);
   console.log("The extension works.");

@@ -9,7 +9,7 @@ change nothing else when they change databases, apart from their SQL.
 
 - **The C library of the makers does the work.** Its functions are found when the first connection opens, as for
   OpenSSL. Programs build without it, and other programs do not need it. The runtime has a table of functions for each
-  kind of database, so a new one changes neither the library in AION nor programs.
+  kind of database, so a new one changes neither the library in Isimud nor programs.
 - **Values are apart from the statement**, in a list, for each `?`. There is no function that puts them in the text.
 - **Reading only is up to the database.** SQLite opens the file without the right to write. Looking for words such as
   `delete` in a statement would miss some.
@@ -52,7 +52,7 @@ Three things in the language came with it:
 
 ## Alternatives
 
-- **Drivers written in AION.** Each protocol is a large task, and the C libraries are tested by many programs.
+- **Drivers written in Isimud.** Each protocol is a large task, and the C libraries are tested by many programs.
 - **SQLite inside the compiler.** Its source is larger than the runtime, and the other databases could not do the same.
 - **`rows` with a type left out in `query`.** The result would have methods that depend on it.
 

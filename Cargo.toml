@@ -16,15 +16,15 @@ unsafe_code = "forbid"
 all = { level = "warn", priority = -1 }
 
 [workspace.dependencies]
-aion-diagnostics = { path = "crates/aion-diagnostics" }
-aion-ast = { path = "crates/aion-ast" }
-aion-lexer = { path = "crates/aion-lexer" }
-aion-convert = { path = "crates/aion-convert" }
-aion-format = { path = "crates/aion-format" }
-aion-parser = { path = "crates/aion-parser" }
-aion-sema = { path = "crates/aion-sema" }
-aion-codegen = { path = "crates/aion-codegen" }
-aion-mir = { path = "crates/aion-mir" }
-aion-driver = { path = "crates/aion-driver" }
-aion-server = { path = "crates/aion-server" }
-aion-packages = { path = "crates/aion-packages" }
+isimud-diagnostics = { path = "crates/isimud-diagnostics" }
+isimud-ast = { path = "crates/isimud-ast" }
+isimud-lexer = { path = "crates/isimud-lexer" }
+isimud-convert = { path = "crates/isimud-convert" }
+isimud-format = { path = "crates/isimud-format" }
+isimud-parser = { path = "crates/isimud-parser" }
+isimud-sema = { path = "crates/isimud-sema" }
+isimud-codegen = { path = "crates/isimud-codegen" }
+isimud-mir = { path = "crates/isimud-mir" }
+isimud-driver = { path = "crates/isimud-driver" }
+isimud-server = { path = "crates/isimud-server" }
+isimud-packages = { path = "crates/isimud-packages" }

@@ -10,7 +10,7 @@ also those without threads, and would still not protect what an object holds.
 
 ## Decision
 
-- `async f(x)` runs a call of any function or method of AION in a new thread of the operating system and gives a
+- `async f(x)` runs a call of any function or method of Isimud in a new thread of the operating system and gives a
   `Task[T]`. `await task` waits for its result. Functions are not marked, so there is one kind of function.
 - A value that goes to a thread, or comes back, is copied with everything it leads to. Objects are copied too,
   and keep their shape, also when they lead back to themselves. So no counted reference is in two threads.
@@ -30,11 +30,11 @@ also those without threads, and would still not protect what an object holds.
 
 `check/threads.rs` checks all of this. `Type::Sync` is a handle, and `Expr::Async`, `Expr::Sync` and `Expr::Next` use
 it. The code generator makes one function for each `async`, which calls the target with the arguments that the
-runtime copied. `AionElement` has a function that replaces the references in a value by copies for another thread.
+runtime copied. `IsimudElement` has a function that replaces the references in a value by copies for another thread.
 
 The runtime has its own variables for each thread: the limit of the stack, the last error and the collector. All
 this, and the locks around files and output, is only compiled into programs that have a handle type, with
-`-DAION_RT_THREADS`. Other programs are linked as before.
+`-DISIMUD_RT_THREADS`. Other programs are linked as before.
 
 ## Consequences
 

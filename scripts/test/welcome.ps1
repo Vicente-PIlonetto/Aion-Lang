@@ -1,22 +1,22 @@
-# Runs `aion` in a real Windows console and reads what the console shows.
+# Runs `isimud` in a real Windows console and reads what the console shows.
 # Needs a debug build. Works in Windows PowerShell 5.1 and later.
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path (Split-Path $PSScriptRoot)
-$aion = Join-Path $root 'target\debug\aion.exe'
-$folder = Join-Path ([IO.Path]::GetTempPath()) "aion-welcome-$PID"
+$isimud = Join-Path $root 'target\debug\isimud.exe'
+$folder = Join-Path ([IO.Path]::GetTempPath()) "isimud-welcome-$PID"
 New-Item -ItemType Directory $folder | Out-Null
 
 # The console of a CI job is a pipe, so this part runs in a window of its own. `cmd` starts
-# `aion`, and leaves the console as a user would have it.
+# `isimud`, and leaves the console as a user would have it.
 $inside = @'
-param($Aion, $Columns, $Out, $NoColor)
+param($Isimud, $Columns, $Out, $NoColor)
 try {
     if ($NoColor) { $env:NO_COLOR = '1' }
     cmd /d /c "mode con cols=$Columns lines=60"
     Clear-Host
-    & $Aion
-    if ($LASTEXITCODE -ne 0) { throw "aion ended with $LASTEXITCODE" }
+    & $Isimud
+    if ($LASTEXITCODE -ne 0) { throw "isimud ended with $LASTEXITCODE" }
     $ui = $Host.UI.RawUI
     $area = New-Object System.Management.Automation.Host.Rectangle 0, 0, ($Columns - 1), 40
     $cells = $ui.GetBufferContents($area)
@@ -34,7 +34,7 @@ $script = Join-Path $folder 'inside.ps1'
 
 function Test-Console($columns, $art, $noColor) {
     $out = Join-Path $folder "$art-$noColor.txt"
-    $arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$script`" -Aion `"$aion`" -Columns $columns -Out `"$out`""
+    $arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$script`" -Isimud `"$isimud`" -Columns $columns -Out `"$out`""
     if ($noColor) { $arguments += ' -NoColor 1' }
     $process = Start-Process conhost.exe "powershell.exe $arguments" -PassThru
     if (-not $process.WaitForExit(60000)) { $process.Kill(); throw 'the console did not end' }

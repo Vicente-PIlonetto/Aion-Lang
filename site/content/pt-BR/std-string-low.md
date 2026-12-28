@@ -1,4 +1,4 @@
-<!-- english: 7c9ee29e13ea -->
+<!-- english: 7f4a1f673604 -->
 
 # std.string no nível baixo
 
@@ -32,7 +32,7 @@ Só `from_bytes` pode falhar, se os bytes não forem um texto.
 
 Neste nível, um arquivo só pode usar textos se tiver `import std.string`. Isso inclui o tipo `string`, guardar um texto em uma variável, juntar com `+`, comparar, e `{ }` dentro de um texto que não é mostrado na hora:
 
-```aion error
+```isimud error
 ~ "Hello, " => "Olá, "
 ```
 
@@ -41,7 +41,7 @@ Neste nível, um arquivo só pode usar textos se tiver `import std.string`. Isso
 
 Sem ele, um texto ainda pode ser escrito, lançado como um [erro](errors.md) e passado a uma função. `println` escreve as partes de um texto uma a uma, sem montar um texto na memória:
 
-```aion
+```isimud
 ~ "{n} times 2 is {n * 2}" => "{n} vezes 2 é {n * 2}"
 ```
 
@@ -53,7 +53,7 @@ Sem ele, um texto ainda pode ser escrito, lançado como um [erro](errors.md) e p
 
 ## Pesquise
 
-```aion
+```isimud
 ~ "bread, milk, eggs" => "pão, leite, ovos"
 ~ "milk" => "leite"
 ~ "tea" => "chá"
@@ -71,7 +71,7 @@ As posições contam caracteres a partir de zero, então `é` é um como qualque
 
 ## Corte e junte
 
-```aion
+```isimud
 ~ "bread, milk, eggs" => "pão, leite, ovos"
 ~ " and " => " e "
 ```
@@ -86,7 +86,7 @@ pão e leite e ovos
 
 ## Mude
 
-```aion
+```isimud
 ```
 
 ```output
@@ -96,7 +96,7 @@ Um texto nunca muda: cada função devolve um novo. `replace` muda todos os luga
 
 ## A partir de bytes
 
-```aion
+```isimud
 ```
 
 ```output

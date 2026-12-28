@@ -1,10 +1,10 @@
-<!-- english: 621e3a82c515 -->
+<!-- english: 44d8353c7012 -->
 
 # Practica: objetos
 
 Actividades sobre tuplas, métodos, clases, interfaces y tipos entre corchetes.
 
-Escribe cada programa en un archivo e inícialo con `aion run`. Compara lo que muestra con lo que hay aquí, y solo entonces mira la solución. Hay otras buenas formas de escribir la mayoría.
+Escribe cada programa en un archivo e inícialo con `isimud run`. Compara lo que muestra con lo que hay aquí, y solo entonces mira la solución. Hay otras buenas formas de escribir la mayoría.
 
 Lo que terminas se guarda en este navegador.
 
@@ -12,7 +12,7 @@ Lo que terminas se guarda en este navegador.
 
 <!-- high -->
 
-```aion predict
+```isimud predict
 ```
 
 ```output
@@ -20,7 +20,7 @@ Lo que terminas se guarda en este navegador.
 
 <!-- medium -->
 
-```aion predict
+```isimud predict
 ```
 
 ```output
@@ -28,7 +28,7 @@ Lo que terminas se guarda en este navegador.
 
 <!-- low -->
 
-```aion predict
+```isimud predict
 ```
 
 ```output
@@ -40,7 +40,7 @@ Lo que terminas se guarda en este navegador.
 
 <!-- high -->
 
-```aion predict
+```isimud predict
 ~ "machine" => "máquina"
 ~ "the {self.name()} starts" => "{self.name()}: en marcha"
 ```
@@ -52,7 +52,7 @@ robot: en marcha
 
 <!-- medium -->
 
-```aion predict
+```isimud predict
 ~ "machine" => "máquina"
 ~ "the {self.name()} starts" => "{self.name()}: en marcha"
 ```
@@ -64,7 +64,7 @@ robot: en marcha
 
 <!-- low -->
 
-```aion predict
+```isimud predict
 ~ "{self.arms()} arms start" => "{self.arms()} brazos en marcha"
 ```
 
@@ -85,7 +85,7 @@ Devuelve una tupla. Empieza con el primer elemento como los dos.
 
 <!-- high -->
 
-```aion solution
+```isimud solution
 ~ "from {low} to {high}" => "de {low} a {high}"
 ```
 
@@ -95,7 +95,7 @@ de 4 a 19
 
 <!-- medium -->
 
-```aion solution
+```isimud solution
 ~ "from {low} to {high}" => "de {low} a {high}"
 ```
 
@@ -105,7 +105,7 @@ de 4 a 19
 
 <!-- low -->
 
-```aion solution
+```isimud solution
 ~ "from {low} to {high}" => "de {low} a {high}"
 ```
 
@@ -125,7 +125,7 @@ Haz el saldo `private`. El método para retirar puede devolver un `bool` que dig
 
 <!-- high -->
 
-```aion solution
+```isimud solution
 ~ "The balance is {self.balance}" => "El saldo es {self.balance}"
 ```
 
@@ -137,7 +137,7 @@ El saldo es 70
 
 <!-- medium -->
 
-```aion solution
+```isimud solution
 ~ "The balance is {self.balance}" => "El saldo es {self.balance}"
 ```
 
@@ -149,7 +149,7 @@ El saldo es 70
 
 <!-- low -->
 
-```aion solution
+```isimud solution
 ~ "The balance is {self.balance}" => "El saldo es {self.balance}"
 ```
 
@@ -171,7 +171,7 @@ Guarda los elementos en una lista privada. `items.pop(0)` saca el primero y lo d
 
 <!-- high -->
 
-```aion solution
+```isimud solution
 ~ "{queue.size()} still waits" => "{queue.size()} todavía espera"
 ```
 
@@ -183,7 +183,7 @@ Guarda los elementos en una lista privada. `items.pop(0)` saca el primero y lo d
 
 <!-- medium -->
 
-```aion solution
+```isimud solution
 ~ "{queue.size()} still waits" => "{queue.size()} todavía espera"
 ```
 
@@ -195,7 +195,7 @@ Guarda los elementos en una lista privada. `items.pop(0)` saca el primero y lo d
 
 <!-- low -->
 
-```aion solution
+```isimud solution
 ~ "{queue.size()} still waits" => "{queue.size()} todavía espera"
 ```
 
@@ -217,7 +217,7 @@ Los campos son `left: Node?` y `right: Node?`. Para mostrar en orden, muestra lo
 
 <!-- high -->
 
-```aion solution
+```isimud solution
 ```
 
 ```output
@@ -225,7 +225,7 @@ Los campos son `left: Node?` y `right: Node?`. Para mostrar en orden, muestra lo
 
 <!-- medium -->
 
-```aion solution
+```isimud solution
 ```
 
 ```output
@@ -233,7 +233,7 @@ Los campos son `left: Node?` y `right: Node?`. Para mostrar en orden, muestra lo
 
 <!-- low -->
 
-```aion solution
+```isimud solution
 ```
 
 ```output

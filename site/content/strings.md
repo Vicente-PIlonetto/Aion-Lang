@@ -10,7 +10,7 @@ A string is text in UTF-8, between double quotes. Put any expression between `{`
 
 <!-- high -->
 
-```aion
+```isimud
 name = "Ana"
 year = 2026
 println("Hello, {name}! Next year is {year + 1}.")
@@ -22,7 +22,7 @@ Hello, Ana! Next year is 2027.
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 import std.string
@@ -40,7 +40,7 @@ Hello, Ana! Next year is 2027.
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 import std.string
@@ -62,7 +62,7 @@ Without the import, the compiler says what is missing:
 
 <!-- medium -->
 
-```aion error
+```isimud error
 levelDefine: medium
 
 fn main() {
@@ -73,7 +73,7 @@ fn main() {
 
 ```output
 error: strings need `import std.string` at this level
- --> main.aion:4:9
+ --> main.izu:4:9
   |
 4 |     let name = "Ana"
   |         ^^^^
@@ -82,7 +82,7 @@ error: strings need `import std.string` at this level
 
 <!-- low -->
 
-```aion error
+```isimud error
 levelDefine: low
 
 fn main() {
@@ -93,7 +93,7 @@ fn main() {
 
 ```output
 error: strings need `import std.string` at this level
- --> main.aion:4:15
+ --> main.izu:4:15
   |
 4 |     let name: string = "Ana"
   |               ^^^^^^
@@ -108,7 +108,7 @@ error: strings need `import std.string` at this level
 
 <!-- high -->
 
-```aion
+```isimud
 line = "="
 for i in 0..3:
     line += line
@@ -125,7 +125,7 @@ true
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 import std.string
@@ -149,7 +149,7 @@ true
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 import std.string
@@ -177,7 +177,7 @@ Only strings can be joined to strings. Turn other values into text with `string(
 
 <!-- high -->
 
-```aion
+```isimud
 println("Total: " + string(42))
 println("Total: {42}")
 ```
@@ -189,7 +189,7 @@ Total: 42
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 import std.string
@@ -207,7 +207,7 @@ Total: 42
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 import std.string
@@ -237,7 +237,7 @@ Total: 42
 
 <!-- high -->
 
-```aion
+```isimud
 println("A brace: \{ and a crab: \u{1F980}")
 ```
 
@@ -247,7 +247,7 @@ A brace: { and a crab: 🦀
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 fn main() {
@@ -261,7 +261,7 @@ A brace: { and a crab: 🦀
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 fn main() {
@@ -283,7 +283,7 @@ A `char` is one character of Unicode, between single quotes. It takes 4 bytes an
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 import std.string
@@ -316,7 +316,7 @@ b!
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 import std.string
@@ -368,7 +368,7 @@ A string never changes in place as far as your program can tell. After `b = a`, 
 
 <!-- high -->
 
-```aion
+```isimud
 import std.string
 
 name = "ana"
@@ -383,7 +383,7 @@ Ana
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 import std.string
@@ -402,7 +402,7 @@ Ana
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 import std.string

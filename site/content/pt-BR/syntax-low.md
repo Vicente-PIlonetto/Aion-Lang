@@ -1,4 +1,4 @@
-<!-- english: d056b77aede8 -->
+<!-- english: c1c37b9ea64d -->
 
 # Sintaxe do nível baixo
 
@@ -6,7 +6,7 @@ Para código em que o tipo de cada valor importa, como código de sistemas. É p
 
 ## Um programa inteiro
 
-```aion
+```isimud
 ~ "The final grade is {final_grade}" => "A nota final é {final_grade}"
 ```
 
@@ -25,7 +25,7 @@ A nota final é 8.0
 
 ## Variáveis
 
-```aion
+```isimud
 ```
 
 ```output
@@ -33,7 +33,7 @@ A nota final é 8.0
 
 Omitir um tipo é um erro:
 
-```aion error
+```isimud error
 ```
 
 ```output
@@ -45,7 +45,7 @@ Os tipos são `i8`, `i16`, `i32`, `i64` e `i128`, os mesmos com `u` para número
 
 `as` converte um número para outro tipo, e `parse` lê um número de um texto:
 
-```aion
+```isimud
 ```
 
 ```output
@@ -55,7 +55,7 @@ Diferente de Rust, `as` para o programa se o valor não couber no novo tipo, em 
 
 ## Condições e laços
 
-```aion
+```isimud
 ~ "one" => "um"
 ~ "some" => "alguns"
 ~ "many" => "muitos"
@@ -73,7 +73,7 @@ muitos
 
 ## Constantes e escolhas
 
-```aion
+```isimud
 ~ "nothing" => "nada"
 ~ "little" => "pouco"
 ~ "enough" => "o bastante"
@@ -89,7 +89,7 @@ O valor de uma [constante](constants.md) é calculado durante a compilação. Um
 
 ## Seus próprios tipos
 
-```aion
+```isimud
 ```
 
 ```output
@@ -99,7 +99,7 @@ Os campos também podem ficar em uma linha, separados por vírgulas: `struct Poi
 
 ## Classes, interfaces e tipos entre colchetes
 
-```aion
+```isimud
 ```
 
 ```output
@@ -109,7 +109,7 @@ Os campos também podem ficar em uma linha, separados por vírgulas: `struct Poi
 
 ## Listas
 
-```aion
+```isimud
 ```
 
 ```output
@@ -117,7 +117,7 @@ Os campos também podem ficar em uma linha, separados por vírgulas: `struct Poi
 
 ## Mapas
 
-```aion
+```isimud
 ```
 
 ```output
@@ -125,7 +125,7 @@ Os campos também podem ficar em uma linha, separados por vírgulas: `struct Poi
 
 ## Erros
 
-```aion
+```isimud
 ~ "Sorry: {error}" => "Desculpe: {error}"
 ~ "the number is odd" => "o número é ímpar"
 ```
@@ -139,7 +139,7 @@ Uma função que pode falhar diz isso com `throws`. A página [Erros e pânicos]
 
 ## Ponteiros
 
-```aion
+```isimud
 ```
 
 ```output
@@ -151,7 +151,7 @@ Uma função que pode falhar diz isso com `throws`. A página [Erros e pânicos]
 
 `[T; n]` guarda `n` valores, e `[]T` leva a qualquer quantidade deles. `b"text"` é uma view de bytes:
 
-```aion
+```isimud
 ```
 
 ```output
@@ -163,7 +163,7 @@ A página [Arrays e views](arrays.md) os explica.
 
 Um bloco `extern "C"` declara funções de C, e `extern "C" fn` cria uma que C pode chamar. `fn i32(i32)` é o tipo de um ponteiro para uma função:
 
-```aion
+```isimud
 ```
 
 ```output
@@ -173,7 +173,7 @@ A página [C e Rust](c-and-rust.md) explica isso.
 
 ## Threads
 
-```aion
+```isimud
 ```
 
 ```output

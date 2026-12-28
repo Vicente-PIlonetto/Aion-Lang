@@ -32,7 +32,7 @@ Asks servers of the web for pages and files, over `http` and `https`. Import it 
 
 This program has a small server of its own, so that it runs without the internet. With `http.get("https://example.com")` it would ask a real one:
 
-```aion
+```isimud
 levelDefine: high
 
 import std.http
@@ -67,7 +67,7 @@ A status such as 404 is not an error, as its page can matter too. Look at `ok()`
 
 Each function of a request gives a new one, so they can follow each other:
 
-```aion
+```isimud
 levelDefine: high
 
 import std.http
@@ -101,7 +101,7 @@ An address has only ASCII characters and no spaces. `http.encode` writes the oth
 
 `get` keeps the body in memory as text, up to 64 MiB. `download` writes it to a file, which can have any size and does not have to be text:
 
-```aion
+```isimud
 levelDefine: high
 
 import std.http

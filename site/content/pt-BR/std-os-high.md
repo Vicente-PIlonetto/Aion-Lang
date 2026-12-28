@@ -1,4 +1,4 @@
-<!-- english: 8975d79d78bf -->
+<!-- english: 4392cbc8d809 -->
 
 # std.os no nível alto
 
@@ -25,7 +25,7 @@ Informa sobre o computador e o sistema dele, e usa o que a maioria dos sistemas 
 
 As marcadas com * podem [falhar](errors.md), pois o sistema pode não responder.
 
-```aion
+```isimud
 ~ "This computer has enough memory" => "Este computador tem memória suficiente"
 ~ "Ready to start" => "Tudo pronto para começar"
 ```
@@ -53,7 +53,7 @@ Aqui, `~` representa a pasta do usuário. Alguém pode escolher outras pastas co
 
 Crie nelas uma pasta com o nome do seu programa. Elas podem ainda não existir, e `io.create_folder` cria tudo o que falta:
 
-```aion
+```isimud
 ```
 
 ```output
@@ -63,7 +63,7 @@ Crie nelas uma pasta com o nome do seu programa. Elas podem ainda não existir, 
 
 `can_read`, `can_write` e `can_run` dizem o que o programa pode fazer, e dão `false` se não houver nada ali. Para uma pasta, `can_run` diz se é possível entrar nela. Algo pode mudar logo depois da pergunta, então trate mesmo assim o erro do que você fizer em seguida.
 
-```aion
+```isimud
 ~ "Be kind" => "Seja gentil"
 ```
 
@@ -79,7 +79,7 @@ Crie nelas uma pasta com o nome do seu programa. Elas podem ainda não existir, 
 
 Um link é um arquivo que representa outro arquivo ou pasta. `create_link(place, target)` cria um em `place`. Um destino que não é absoluto parte da pasta do link:
 
-```aion
+```isimud
 ~ "The second one" => "A segunda"
 ```
 
@@ -95,7 +95,7 @@ true
 
 Ctrl+C encerra um programa na hora, no meio do que ele faz. Um programa que chama `should_stop` pode terminar antes:
 
-```aion
+```isimud
 ~ "part {part}" => "parte {part}"
 ~ "saved" => "salvo"
 ```
@@ -110,4 +110,4 @@ salvo
 - A partir da primeira chamada, Ctrl+C só faz `should_stop` dar `true`. Um segundo Ctrl+C encerra o programa na hora, então um que travou ainda pode ser parado.
 - O mesmo vale para quando o sistema pede: `SIGTERM` e `SIGHUP` no Linux e no macOS, e fechar o console no Windows, que espera poucos segundos no máximo.
 - O que está esperando continua esperando, como `io.read_line` ou um `time.sleep` longo.
-- O próprio `aion run` termina com Ctrl+C, então o terminal pode ficar pronto antes do programa. Use `aion build` para um programa assim.
+- O próprio `isimud run` termina com Ctrl+C, então o terminal pode ficar pronto antes do programa. Use `isimud build` para um programa assim.

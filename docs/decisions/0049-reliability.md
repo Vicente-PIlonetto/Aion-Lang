@@ -13,17 +13,17 @@ Status: accepted, 2026-12-23
   the changes are to words and lines, as changes to bytes hardly ever parse.
 - The fuzzer uses the libFuzzer of clang and stable Rust. It is a crate apart, with the only `unsafe` code in Rust
   of the project, which the compiler does not contain.
-- **Clang 18** is the oldest that AION accepts, and CI runs the tests with it. Before it, LLVM placed `i128` at
+- **Clang 18** is the oldest that Isimud accepts, and CI runs the tests with it. Before it, LLVM placed `i128` at
   multiples of 8 bytes on x86-64 and C at multiples of 16, so a struct with one was read wrong on the other
   side. The runtime refuses to compile with an older one.
 
-## What AION promises today
+## What Isimud promises today
 
 - At the high and medium levels, and at the low one outside `unsafe`: indexes, `null`, overflow, division of
   integers by zero, and the end of the stack are checked, and end the program with a place. Memory is freed by
   counting references, and a collector finds objects that lead back to themselves.
 - Inside `unsafe`, and in C that a program calls, nothing is promised.
-- These checks are tested, not proven. AION does not claim the guarantees of Rust: it checks many things while the
+- These checks are tested, not proven. Isimud does not claim the guarantees of Rust: it checks many things while the
   program runs that Rust checks before, and it has no checker of ownership.
 
 ## Consequences

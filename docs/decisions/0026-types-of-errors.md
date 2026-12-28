@@ -28,7 +28,7 @@ Status: accepted, 2026-12-22
 
 ## Implementation
 
-- An error is a list with a single element. Its `AionElement` already tells how to release and
+- An error is a list with a single element. Its `IsimudElement` already tells how to release and
   write the value, and there is one for each type, so its address is the type of the error.
 - Errors of the runtime are texts, put in such a list when the program takes them.
 

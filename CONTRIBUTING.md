@@ -2,8 +2,8 @@
 
 Bug reports, ideas and code are welcome, in English.
 
-- **A bug or an idea**: open an [issue](https://github.com/Vicente-PIlonetto/Aion-Lang/issues). For a bug, add the
-  smallest program that shows it, what you expected, and the output of `aion --version`.
+- **A bug or an idea**: open an [issue](https://github.com/Vicente-PIlonetto/Isimud/issues). For a bug, add the
+  smallest program that shows it, what you expected, and the output of `isimud --version`.
 - **A security problem**: report it in private, as [SECURITY.md](SECURITY.md) says.
 - **A new feature of the language**: open an issue before the code, so that its design can be agreed on.
 
@@ -12,7 +12,7 @@ Bug reports, ideas and code are welcome, in English.
 You need Rust 1.85, clang 18 or newer, Python 3 for the documentation and the tests, the program `openssl` for the tests, and Node.js for the VS Code extension.
 
     cargo build
-    cargo run -- run examples/hello.aion
+    cargo run -- run examples/hello.izu
 
 [docs/architecture.md](docs/architecture.md) explains the stages of the compiler and links to the decisions behind them.
 
@@ -23,7 +23,7 @@ You need Rust 1.85, clang 18 or newer, Python 3 for the documentation and the te
     cargo test --workspace
     python3 site/build.py
 
-- Write a test that fails first. Most tests are whole programs in `crates/aion-cli/tests/cli`, which are compiled,
+- Write a test that fails first. Most tests are whole programs in `crates/isimud-cli/tests/cli`, which are compiled,
   run, and compared with what they should print. The compiler tests of each stage are in its crate.
 - Reject what is not implemented with a clear error. Do not add code that pretends to work.
 - Change the pages in `site/content` and the grammar in `docs/grammar` with the language.

@@ -1,4 +1,4 @@
-<!-- english: 8c8adf964642 -->
+<!-- english: a570a58fdd40 -->
 
 # Valores de cualquier tipo
 
@@ -6,7 +6,7 @@ Una variable del tipo `any` puede contener un valor de cualquier tipo, y más ta
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "text" => "texto"
 ~ "two" => "dos"
 ```
@@ -19,7 +19,7 @@ texto
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "text" => "texto"
 ~ "two" => "dos"
 ```
@@ -32,7 +32,7 @@ texto
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -46,7 +46,7 @@ Poco se puede hacer con un `any` antes de conocer su tipo, pues el compilador no
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "the number {n}, and {n + 1} comes next" => "el número {n}, y después viene {n + 1}"
 ~ "a text with {len(text)} letters" => "un texto con {len(text)} letras"
 ~ "something else" => "otra cosa"
@@ -61,7 +61,7 @@ otra cosa
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "the number {n}, and {n + 1} comes next" => "el número {n}, y después viene {n + 1}"
 ~ "a text with {len(text)} letters" => "un texto con {len(text)} letras"
 ~ "something else" => "otra cosa"
@@ -76,7 +76,7 @@ otra cosa
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output

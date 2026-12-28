@@ -1,4 +1,4 @@
-<!-- english: cbd1322dbee1 -->
+<!-- english: 62d96a1209b0 -->
 
 # Classes
 
@@ -6,7 +6,7 @@ Uma classe cria objetos: valores com campos e com funções próprias, chamadas 
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "apples" => "maçãs"
 ```
 
@@ -16,7 +16,7 @@ Uma classe cria objetos: valores com campos e com funções próprias, chamadas 
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "apples" => "maçãs"
 ```
 
@@ -26,7 +26,7 @@ Uma classe cria objetos: valores com campos e com funções próprias, chamadas 
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -42,7 +42,7 @@ Um campo com um valor depois de `=` pode ser omitido quando o objeto é criado.
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -50,7 +50,7 @@ Um campo com um valor depois de `=` pode ser omitido quando o objeto é criado.
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -58,7 +58,7 @@ Um campo com um valor depois de `=` pode ser omitido quando o objeto é criado.
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -74,7 +74,7 @@ Um campo com um valor depois de `=` pode ser omitido quando o objeto é criado.
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "a deposit cannot be negative" => "um depósito não pode ser negativo"
 ~ "{account.owner} has {account.balance}" => "{account.owner} tem {account.balance}"
 ```
@@ -86,7 +86,7 @@ um depósito não pode ser negativo
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "{account.owner} has {account.balance}" => "{account.owner} tem {account.balance}"
 ```
 
@@ -96,7 +96,7 @@ Ana tem 50.0
 
 <!-- low -->
 
-```aion
+```isimud
 ~ "{account.number} has {account.balance}" => "{account.number} tem {account.balance}"
 ```
 
@@ -114,7 +114,7 @@ Um membro `private` é só para os métodos da classe. Assim, nada mais pode dei
 
 <!-- high -->
 
-```aion error
+```isimud error
 ```
 
 ```output
@@ -122,7 +122,7 @@ Um membro `private` é só para os métodos da classe. Assim, nada mais pode dei
 
 <!-- medium -->
 
-```aion error
+```isimud error
 ```
 
 ```output
@@ -130,7 +130,7 @@ Um membro `private` é só para os métodos da classe. Assim, nada mais pode dei
 
 <!-- low -->
 
-```aion error
+```isimud error
 ```
 
 ```output
@@ -153,7 +153,7 @@ Uma função em uma classe que não recebe `self` pertence à classe, e não a u
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -161,7 +161,7 @@ Uma função em uma classe que não recebe `self` pertence à classe, e não a u
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -169,7 +169,7 @@ Uma função em uma classe que não recebe `self` pertence à classe, e não a u
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -183,7 +183,7 @@ Uma função em uma classe que não recebe `self` pertence à classe, e não a u
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -191,7 +191,7 @@ Uma função em uma classe que não recebe `self` pertence à classe, e não a u
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -199,7 +199,7 @@ Uma função em uma classe que não recebe `self` pertence à classe, e não a u
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -215,7 +215,7 @@ Um objeto é liberado assim que nada mais leva a ele. `drop` roda logo antes, pa
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "{self.name} closes" => "{self.name} fecha"
 ~ "The front door" => "A porta da frente"
 ~ "inside" => "dentro"
@@ -230,7 +230,7 @@ fora
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "{self.name} closes" => "{self.name} fecha"
 ~ "The front door" => "A porta da frente"
 ~ "inside" => "dentro"
@@ -245,7 +245,7 @@ fora
 
 <!-- low -->
 
-```aion
+```isimud
 ~ "door {self.number} closes" => "a porta {self.number} fecha"
 ~ "inside" => "dentro"
 ~ "outside" => "fora"
@@ -259,4 +259,4 @@ fora
 
 <!-- all -->
 
-Objetos também podem levar de volta a si mesmos, como um pai que tem filhos, que têm o pai. O AION também os encontra e libera, mas depois: quando há muitos objetos ou quando o programa termina. Se o momento de um `drop` importa, coloque `null` em um dos lados antes.
+Objetos também podem levar de volta a si mesmos, como um pai que tem filhos, que têm o pai. O Isimud também os encontra e libera, mas depois: quando há muitos objetos ou quando o programa termina. Se o momento de um `drop` importa, coloque `null` em um dos lados antes.

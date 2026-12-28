@@ -2,13 +2,13 @@
 
 Activities about pointers, arrays, views and `defer`. Only the low level has them.
 
-Write each program in a file and start it with `aion run`. Compare what it prints with what is here, and only then look at the solution. There are other good ways to write most of them.
+Write each program in a file and start it with `isimud run`. Compare what it prints with what is here, and only then look at the solution. There are other good ways to write most of them.
 
 What you finish is kept in this browser.
 
 ## Follow a pointer
 
-```aion predict
+```isimud predict
 levelDefine: low
 
 fn main() {
@@ -30,7 +30,7 @@ fn main() {
 
 ## Wait until the end
 
-```aion predict
+```isimud predict
 levelDefine: low
 
 fn main() {
@@ -56,7 +56,7 @@ first
 
 ## Change through a view
 
-```aion predict
+```isimud predict
 levelDefine: low
 
 fn main() {
@@ -86,7 +86,7 @@ Write a function `swap` that exchanges the values of two variables of its caller
 The function needs the addresses, so its parameters are `*i32`. Keep one value in a variable while you change the first.
 ```
 
-```aion solution
+```isimud solution
 levelDefine: low
 
 fn swap(a: *i32, b: *i32) {
@@ -117,7 +117,7 @@ Write a function that takes a view and puts its elements in the opposite order, 
 Exchange the first with the last, then the second with the one before the last, and stop in the middle.
 ```
 
-```aion solution
+```isimud solution
 levelDefine: low
 
 fn turn_around(items: []i32) {
@@ -151,7 +151,7 @@ Take room for ten numbers with `std.memory`, fill it with the squares of 0 to 9,
 Write the `defer` with `memory.free` right after `memory.alloc`, so that it cannot be forgotten.
 ```
 
-```aion solution
+```isimud solution
 levelDefine: low
 
 import std.memory

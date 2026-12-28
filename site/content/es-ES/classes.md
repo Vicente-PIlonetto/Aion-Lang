@@ -1,4 +1,4 @@
-<!-- english: cbd1322dbee1 -->
+<!-- english: 62d96a1209b0 -->
 
 # Clases
 
@@ -6,7 +6,7 @@ Una clase crea objetos: valores con campos y con funciones propias, llamadas mé
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "apples" => "manzanas"
 ```
 
@@ -16,7 +16,7 @@ Una clase crea objetos: valores con campos y con funciones propias, llamadas mé
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "apples" => "manzanas"
 ```
 
@@ -26,7 +26,7 @@ Una clase crea objetos: valores con campos y con funciones propias, llamadas mé
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -42,7 +42,7 @@ Eso es lo que diferencia una clase de una [struct](structs.md). Otra variable, u
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -50,7 +50,7 @@ Eso es lo que diferencia una clase de una [struct](structs.md). Otra variable, u
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -58,7 +58,7 @@ Eso es lo que diferencia una clase de una [struct](structs.md). Otra variable, u
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -74,7 +74,7 @@ Eso es lo que diferencia una clase de una [struct](structs.md). Otra variable, u
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "a deposit cannot be negative" => "un ingreso no puede ser negativo"
 ~ "{account.owner} has {account.balance}" => "{account.owner} tiene {account.balance}"
 ```
@@ -86,7 +86,7 @@ un ingreso no puede ser negativo
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "{account.owner} has {account.balance}" => "{account.owner} tiene {account.balance}"
 ```
 
@@ -96,7 +96,7 @@ Ana tiene 50.0
 
 <!-- low -->
 
-```aion
+```isimud
 ~ "{account.number} has {account.balance}" => "{account.number} tiene {account.balance}"
 ```
 
@@ -114,7 +114,7 @@ Un miembro `private` es solo para los métodos de la clase. Así, nada más pued
 
 <!-- high -->
 
-```aion error
+```isimud error
 ```
 
 ```output
@@ -122,7 +122,7 @@ Un miembro `private` es solo para los métodos de la clase. Así, nada más pued
 
 <!-- medium -->
 
-```aion error
+```isimud error
 ```
 
 ```output
@@ -130,7 +130,7 @@ Un miembro `private` es solo para los métodos de la clase. Así, nada más pued
 
 <!-- low -->
 
-```aion error
+```isimud error
 ```
 
 ```output
@@ -153,7 +153,7 @@ Una función en una clase que no recibe `self` pertenece a la clase y no a un ob
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -161,7 +161,7 @@ Una función en una clase que no recibe `self` pertenece a la clase y no a un ob
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -169,7 +169,7 @@ Una función en una clase que no recibe `self` pertenece a la clase y no a un ob
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -183,7 +183,7 @@ Una función en una clase que no recibe `self` pertenece a la clase y no a un ob
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -191,7 +191,7 @@ Una función en una clase que no recibe `self` pertenece a la clase y no a un ob
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -199,7 +199,7 @@ Una función en una clase que no recibe `self` pertenece a la clase y no a un ob
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -215,7 +215,7 @@ Un objeto se libera en cuanto nada lleva a él. `drop` se ejecuta justo antes, p
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "{self.name} closes" => "{self.name} se cierra"
 ~ "The front door" => "La puerta principal"
 ~ "inside" => "dentro"
@@ -230,7 +230,7 @@ fuera
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "{self.name} closes" => "{self.name} se cierra"
 ~ "The front door" => "La puerta principal"
 ~ "inside" => "dentro"
@@ -245,7 +245,7 @@ fuera
 
 <!-- low -->
 
-```aion
+```isimud
 ~ "door {self.number} closes" => "la puerta {self.number} se cierra"
 ~ "inside" => "dentro"
 ~ "outside" => "fuera"
@@ -259,4 +259,4 @@ fuera
 
 <!-- all -->
 
-Los objetos también pueden llevar de vuelta a sí mismos, como un padre que tiene hijos que tienen a su padre. AION también los encuentra y los libera, pero más tarde: cuando hay muchos objetos o cuando el programa termina. Si importa el momento de un `drop`, pon antes `null` en uno de los lados.
+Los objetos también pueden llevar de vuelta a sí mismos, como un padre que tiene hijos que tienen a su padre. Isimud también los encuentra y los libera, pero más tarde: cuando hay muchos objetos o cuando el programa termina. Si importa el momento de un `drop`, pon antes `null` en uno de los lados.

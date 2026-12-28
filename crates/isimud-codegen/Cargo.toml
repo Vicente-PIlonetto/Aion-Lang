@@ -1,0 +1,19 @@
+[package]
+name = "isimud-codegen"
+description = "LLVM IR generation for Isimud"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+isimud-diagnostics.workspace = true
+isimud-sema.workspace = true
+
+[dev-dependencies]
+isimud-lexer.workspace = true
+isimud-parser.workspace = true

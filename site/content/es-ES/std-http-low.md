@@ -1,4 +1,4 @@
-<!-- english: 41b70a93bd43 -->
+<!-- english: 7849297d9d54 -->
 
 # std.http en el nivel bajo
 
@@ -34,7 +34,7 @@ Pide páginas y archivos a servidores de la web, por `http` y `https`. Impórtal
 
 Este programa tiene un pequeño servidor propio, para funcionar sin internet. Con `http.get("https://example.com")` se la pediría a uno de verdad:
 
-```aion
+```isimud
 ~ "You asked: {first}" => "Pediste: {first}"
 ```
 
@@ -49,7 +49,7 @@ Un estado como 404 no es un error, pues su página también puede importar. Mira
 
 Cada función de una petición da una nueva, así que pueden ir una detrás de otra:
 
-```aion
+```isimud
 ~ "You asked: {first}" => "Pediste: {first}"
 ```
 
@@ -63,7 +63,7 @@ Una dirección solo tiene caracteres ASCII y ningún espacio. `http.encode` escr
 
 `get` guarda el cuerpo en la memoria como texto, hasta 64 MiB. `download` lo escribe en un archivo, que puede tener cualquier tamaño y no tiene que ser texto:
 
-```aion
+```isimud
 ~ "You asked: {first}" => "Pediste: {first}"
 ```
 

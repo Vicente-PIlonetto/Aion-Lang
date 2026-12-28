@@ -6,7 +6,7 @@ body:
     id: program
     attributes:
       label: Program
-      description: The smallest AION program that shows the problem
+      description: The smallest Isimud program that shows the problem
       render: text
     validations:
       required: true
@@ -21,6 +21,6 @@ body:
     id: environment
     attributes:
       label: Environment
-      description: Output of `aion --version` and `clang --version`, and your operating system
+      description: Output of `isimud --version` and `clang --version`, and your operating system
     validations:
       required: true

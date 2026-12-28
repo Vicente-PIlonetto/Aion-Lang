@@ -1,4 +1,4 @@
-<!-- english: cb2f56bbdd1e -->
+<!-- english: d974ab85bd55 -->
 
 # std.db en el nivel alto
 
@@ -17,7 +17,7 @@ Lee y cambia bases de datos. Impórtala con `import std.db`. Tiene las mismas fu
 
 Todas menos `close` y `none` pueden [fallar](errors.md), con el motivo que da la base de datos.
 
-```aion
+```isimud
 ~ "Pen" => "Bolígrafo"
 ~ "Lamp" => "Lámpara"
 ```
@@ -63,7 +63,7 @@ Una llamada ejecuta una sentencia.
 
 Las filas se leen de una en una, así que una tabla no tiene que caber en la memoria. `all()` las da todas en una lista, y `first()` da la primera o falla si no hay ninguna.
 
-```aion
+```isimud
 ```
 
 ```output
@@ -85,7 +85,7 @@ Las filas se leen de una en una, así que una tabla no tiene que caber en la mem
 
 Leer un `NULL` falla. Todas menos `bytes` e `is_null` aceptan un segundo valor para darlo en su lugar:
 
-```aion
+```isimud
 ~ "Pen" => "Bolígrafo"
 ~ "Lamp" => "Lámpara"
 ```
@@ -102,7 +102,7 @@ Una fila se puede leer hasta que se lee la siguiente. Guarda en variables lo que
 
 Entre `begin` y `commit`, los cambios van juntos. `rollback` los deshace, y también cerrar la conexión sin un `commit` o un programa que termina:
 
-```aion
+```isimud
 ```
 
 ```output
@@ -120,7 +120,7 @@ Una dirección tiene el usuario, la contraseña, el servidor y la base de datos,
 
 Los caracteres con un significado en una dirección se escriben con `%`, como `%40` para `@` y `%2F` para `/` en una contraseña. Un error nunca muestra la contraseña. Está más segura en una variable del sistema, para `open_from`.
 
-El programa necesita la biblioteca cliente de Firebird: `libfbclient2` en Debian y Ubuntu, `libfbclient` en Arch Linux, y `fbclient.dll` en Windows, que viene con Firebird. Si está en otro lugar, pon su ruta en la variable `AION_FIREBIRD_LIBRARY`. La base de datos ya tiene que existir. Una biblioteca cliente de la versión 3 funciona con servidores más recientes, pero no con los tipos que llegaron en la versión 4: `INT128`, `DECFLOAT`, `NUMERIC` con más de 18 dígitos y zonas horarias.
+El programa necesita la biblioteca cliente de Firebird: `libfbclient2` en Debian y Ubuntu, `libfbclient` en Arch Linux, y `fbclient.dll` en Windows, que viene con Firebird. Si está en otro lugar, pon su ruta en la variable `ISIMUD_FIREBIRD_LIBRARY`. La base de datos ya tiene que existir. Una biblioteca cliente de la versión 3 funciona con servidores más recientes, pero no con los tipos que llegaron en la versión 4: `INT128`, `DECFLOAT`, `NUMERIC` con más de 18 dígitos y zonas horarias.
 
 | En Firebird | Se lee con |
 | --- | --- |
@@ -150,7 +150,7 @@ Una dirección tiene el usuario, la contraseña, el servidor y el nombre de la b
 
 Como con Firebird, los caracteres con un significado se escriben con `%`, y un error nunca muestra la contraseña. Lo que se omite, como la contraseña, puede venir de las [variables de PostgreSQL](https://www.postgresql.org/docs/current/libpq-envars.html).
 
-El programa necesita `libpq`, la biblioteca cliente: `libpq5` en Debian y Ubuntu, `postgresql-libs` en Arch Linux, `brew install libpq` en macOS, y `libpq.dll` en Windows, que viene con PostgreSQL. Si está en otro lugar, pon su ruta en la variable `AION_POSTGRES_LIBRARY`.
+El programa necesita `libpq`, la biblioteca cliente: `libpq5` en Debian y Ubuntu, `postgresql-libs` en Arch Linux, `brew install libpq` en macOS, y `libpq.dll` en Windows, que viene con PostgreSQL. Si está en otro lugar, pon su ruta en la variable `ISIMUD_POSTGRES_LIBRARY`.
 
 | En PostgreSQL | Se lee con |
 | --- | --- |
@@ -178,7 +178,7 @@ Una dirección tiene el usuario, la contraseña, el servidor y el nombre de la b
 
 Como con los otros servidores, los caracteres con un significado se escriben con `%`, y un error nunca muestra la contraseña.
 
-El programa necesita la biblioteca cliente de MySQL 8 o más reciente, o la de MariaDB, que funciona como ella: `libmysqlclient21` o `libmysqlclient24` en Ubuntu, `libmariadb3` en Debian, `mariadb-libs` en Arch Linux, `brew install mysql-client` en macOS, y `libmysql.dll` en Windows, que viene con MySQL. Si está en otro lugar, pon su ruta en la variable `AION_MYSQL_LIBRARY`.
+El programa necesita la biblioteca cliente de MySQL 8 o más reciente, o la de MariaDB, que funciona como ella: `libmysqlclient21` o `libmysqlclient24` en Ubuntu, `libmariadb3` en Debian, `mariadb-libs` en Arch Linux, `brew install mysql-client` en macOS, y `libmysql.dll` en Windows, que viene con MySQL. Si está en otro lugar, pon su ruta en la variable `ISIMUD_MYSQL_LIBRARY`.
 
 | En MySQL | Se lee con |
 | --- | --- |

@@ -1,6 +1,6 @@
 # Benchmarks
 
-The same small programs in AION, C, C++, Rust, Go and Python. `run.py` compiles them, runs each several times, and
+The same small programs in Isimud, C, C++, Rust, Go and Python. `run.py` compiles them, runs each several times, and
 checks that all print the same:
 
 ```bash
@@ -9,7 +9,7 @@ python3 benchmarks/run.py
 ```
 
 For each program it shows the median time and how much slower the slowest run was. It writes the processor, the system and the versions above the numbers. Languages that are not installed are left
-out. CI runs `run.py --check`, which fails if AION takes much longer than Rust on the same machine
+out. CI runs `run.py --check`, which fails if Isimud takes much longer than Rust on the same machine
 (`limits.json`).
 
 | | What it does |
@@ -36,13 +36,13 @@ Measured on 2026-12-26. Each number is the median of 7 runs, or 3 for Python.
 | Processor | 11th Gen Intel(R) Core(TM) i5-11320H @ 3.20GHz, 8 threads |
 | System | Linux 7.3.4-arch1-2 |
 | Compilers | clang version 23.1.7; rustc 1.85.0 (4d91de4e4 2025-02-17); go version go1.27.5-X:nodwarf5 linux/amd64; Python 3.15.2 |
-| Options | `aion build --release`, `clang -O2`, `clang++ -O2`, `rustc -O`, `go build` |
+| Options | `isimud build --release`, `clang -O2`, `clang++ -O2`, `rustc -O`, `go build` |
 
-"Rust, checked" has `-C overflow-checks=on`: like AION, it then panics if an integer does not fit.
+"Rust, checked" has `-C overflow-checks=on`: like Isimud, it then panics if an integer does not fit.
 
 Time in milliseconds, with the start of the program:
 
-| | AION high | AION low | C | C++ | Rust | Rust, checked | Go | Python |
+| | Isimud high | Isimud low | C | C++ | Rust | Rust, checked | Go | Python |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | fib | 42 | 38 | 21 |  | 22 | 46 | 42 | 1042 |
 | sieve | 19 | 16 | 16 |  | 16 | 15 | 16 | 656 |
@@ -59,7 +59,7 @@ Time in milliseconds, with the start of the program:
 
 Most memory in MB:
 
-| | AION high | AION low | C | C++ | Rust | Rust, checked | Go | Python |
+| | Isimud high | Isimud low | C | C++ | Rust | Rust, checked | Go | Python |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | fib | 2.3 | 2.3 | 2.3 |  | 2.5 | 2.4 | 1.9 | 9.7 |
 | sieve | 6.9 | 6.8 | 6.9 |  | 7.1 | 7.1 | 7.1 | 48.1 |
@@ -74,12 +74,12 @@ Most memory in MB:
 | trees | 7.4 |  | 4.4 |  | 5.3 | 5.3 | 8.2 | 13.0 |
 | threads | 2.8 |  |  |  | 2.9 | 3.1 | 2.2 |  |
 
-Compiling, with the runtime of AION already compiled once:
+Compiling, with the runtime of Isimud already compiled once:
 
 | | Milliseconds | Size in KB |
 | --- | --- | --- |
-| AION | 58 to 241 | 16 to 32 |
-| AION, without `--release` | 45 to 61 | 31 to 59 |
+| Isimud | 58 to 241 | 16 to 32 |
+| Isimud, without `--release` | 45 to 61 | 31 to 59 |
 | C | 50 to 92 | 16 to 16 |
 | C++ | 369 to 463 | 17 to 17 |
 | Rust | 119 to 329 | 3882 to 3925 |
@@ -105,10 +105,10 @@ of `--release` (ADR 0050), with what ADR 0051 added (0.9), and with ADRs 0062,
 
 - Programs this small do not tell how a large one behaves.
 - The computer was also doing other things, so differences of a few percent mean nothing.
-- The programs are written alike, not as each language does it fastest. Rust, Go and AION check indexes.
-  AION also checks every overflow of integers, as only the column of checked Rust does.
+- The programs are written alike, not as each language does it fastest. Rust, Go and Isimud check indexes.
+  Isimud also checks every overflow of integers, as only the column of checked Rust does.
 - In `shapes` the compiler knows all classes, so it can put the methods in the place of the calls. With many classes, or
   methods that do more, the difference to C++ and Rust would be smaller.
-- AION is slowest next to Rust with calls that do little, as in `fib`, where most of it is the check of overflow, and
+- Isimud is slowest next to Rust with calls that do little, as in `fib`, where most of it is the check of overflow, and
   where strings and lists of lists take memory.
 - Zig is missing, as it was not installed on this computer.

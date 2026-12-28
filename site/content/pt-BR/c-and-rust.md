@@ -1,14 +1,14 @@
-<!-- english: a49433870936 -->
+<!-- english: c9e50a75faa6 -->
 
 # C e Rust
 
-Um programa pode chamar funções de C e de qualquer linguagem que faça funções para C, como Rust. C também pode chamar funções de AION. Só arquivos de nível baixo podem fazer isso. Os outros níveis chamam uma função de nível baixo que o faz.
+Um programa pode chamar funções de C e de qualquer linguagem que faça funções para C, como Rust. C também pode chamar funções de Isimud. Só arquivos de nível baixo podem fazer isso. Os outros níveis chamam uma função de nível baixo que o faz.
 
 ## Chame C
 
 Um bloco `extern "C"` declara funções escritas em C. Estas são da biblioteca do C, que todo programa já tem:
 
-```aion
+```isimud
 ```
 
 ```output
@@ -22,7 +22,7 @@ Um bloco `extern "C"` declara funções escritas em C. Estas são da biblioteca 
 
 `from` indica o que tem as funções. Um arquivo C é compilado junto com o programa:
 
-```aion file=main.aion
+```isimud file=main.izu
 ```
 
 ```c file=shapes.c
@@ -40,11 +40,11 @@ Um bloco `extern "C"` declara funções escritas em C. Estas são da biblioteca 
 | `"libshapes.so"`, `"libshapes.dylib"` | Uma biblioteca compartilhada |
 | `"m"`, `"sqlite3"` | Uma biblioteca instalada no sistema |
 
-Os caminhos partem da pasta do arquivo AION. Um projeto também pode listar seus arquivos C [no `aion.toml`](packages.md#c-of-a-project), e então `from` não é necessário.
+Os caminhos partem da pasta do arquivo Isimud. Um projeto também pode listar seus arquivos C [no `isimud.toml`](packages.md#c-of-a-project), e então `from` não é necessário.
 
 ## Tipos
 
-| AION | C |
+| Isimud | C |
 | --- | --- |
 | `i8`, `i16`, `i32`, `i64` | `int8_t`, `int16_t`, `int32_t`, `int64_t` |
 | `u8`, `u16`, `u32`, `u64` | `uint8_t`, `uint16_t`, `uint32_t`, `uint64_t` |
@@ -59,20 +59,20 @@ Quem pega a memória a devolve. A memória que C pegou com `malloc` volta com o 
 
 ## Declarações a partir de um cabeçalho
 
-`aion bind` lê um cabeçalho de C e escreve em AION as funções, structs, enums e constantes dele:
+`isimud bind` lê um cabeçalho de C e escreve em Isimud as funções, structs, enums e constantes dele:
 
 ```bash
-aion bind shapes.h --from shapes.c -o shapes.aion
+isimud bind shapes.h --from shapes.c -o shapes.izu
 ```
 
 `--from` é o que vai depois de [`from`](#your-own-c-files). Sem `-o`, o texto só é mostrado.
 
-O programa `main.aion` importa o `shapes.aion` que ele faz a partir deste `shapes.h`:
+O programa `main.izu` importa o `shapes.izu` que ele faz a partir deste `shapes.h`:
 
-```aion file=main.aion
+```isimud file=main.izu
 ```
 
-```aion file=shapes.aion
+```isimud file=shapes.izu
 ```
 
 ```c file=shapes.h
@@ -84,19 +84,19 @@ O programa `main.aion` importa o `shapes.aion` que ele faz a partir deste `shape
 ```output
 ```
 
-- O cabeçalho pode ser um arquivo, ou um que o clang encontra pelo nome. Opções para o clang vão no fim, como em `aion bind shapes.h -- -Iinclude -DSHAPES_3D`.
+- O cabeçalho pode ser um arquivo, ou um que o clang encontra pelo nome. Opções para o clang vão no fim, como em `isimud bind shapes.h -- -Iinclude -DSHAPES_3D`.
 - Um cabeçalho seu vem com os outros que ele inclui, mas sem os do sistema.
 - Um `#define` com um número é uma constante. Um com um texto é uma função que retorna os bytes dele, com o `0` no fim: `NAME() as *u8`.
-- Um nome que a AION usa ganha um `_`: um campo `type` vira `type_`.
+- Um nome que a Isimud usa ganha um `_`: um campo `type` vira `type_`.
 - O que não pode ser usado fica em uma lista no fim do arquivo, com o motivo, como as funções que recebem um struct sem um ponteiro. Uniões, e structs com campos de alguns bits, só têm ponteiros.
 
-Os tamanhos são os do seu sistema, e um cabeçalho pode ser diferente em outro. Rode de novo nele, ou quando o cabeçalho mudar. Um arquivo que não foi feito por `aion bind` nunca é substituído.
+Os tamanhos são os do seu sistema, e um cabeçalho pode ser diferente em outro. Rode de novo nele, ou quando o cabeçalho mudar. Um arquivo que não foi feito por `isimud bind` nunca é substituído.
 
 ## Funções que C chama
 
 `extern "C"` antes de `fn` cria uma função que é chamada como em C. `&name` é um ponteiro para ela, que C pode guardar e chamar:
 
-```aion
+```isimud
 ```
 
 ```output
@@ -110,13 +110,13 @@ Essas funções não podem ter `throws`, pois um erro não consegue atravessar C
 
 Com `public`, C também encontra a função pelo nome:
 
-```aion file=shapes.aion
+```isimud file=shapes.izu
 ```
 
 ```output
 ```
 
-`aion build shapes.aion --shared` cria uma biblioteca compartilhada com essas funções: `libshapes.so` no Linux, `libshapes.dylib` no macOS e `shapes.dll` no Windows. O arquivo não precisa de um `main` para isso. Declare-as em C com os tipos da tabela, como em `double area(double, double);`.
+`isimud build shapes.izu --shared` cria uma biblioteca compartilhada com essas funções: `libshapes.so` no Linux, `libshapes.dylib` no macOS e `shapes.dll` no Windows. O arquivo não precisa de um `main` para isso. Declare-as em C com os tipos da tabela, como em `double area(double, double);`.
 
 ## Chame Rust
 
@@ -135,16 +135,16 @@ Depois de `cargo build --release`, indique o arquivo gerado:
 ```rust
 ```
 
-No Windows, o Rust chama o arquivo de `shapes.lib`, e o AION o encontra pelo mesmo nome. Um arquivo sozinho não executa o Cargo, então gere a biblioteca de novo depois de mudá-la. Em um projeto, o [AION executa o Cargo](packages.md#rust-of-a-project) para você.
+No Windows, o Rust chama o arquivo de `shapes.lib`, e o Isimud o encontra pelo mesmo nome. Um arquivo sozinho não executa o Cargo, então gere a biblioteca de novo depois de mudá-la. Em um projeto, o [Isimud executa o Cargo](packages.md#rust-of-a-project) para você.
 
 ## Use a partir de outros níveis
 
 Coloque as declarações em um arquivo de nível baixo, com uma função que faça a parte insegura. Qualquer arquivo pode importá-lo:
 
-```aion file=main.aion
+```isimud file=main.izu
 ```
 
-```aion file=native.aion
+```isimud file=native.izu
 ```
 
 ```output

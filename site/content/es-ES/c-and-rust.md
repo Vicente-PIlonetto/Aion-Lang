@@ -1,14 +1,14 @@
-<!-- english: a49433870936 -->
+<!-- english: c9e50a75faa6 -->
 
 # C y Rust
 
-Un programa puede llamar a funciones de C, y de cualquier lenguaje que pueda hacer funciones para C, como Rust. C también puede llamar a funciones de AION. Solo los archivos de nivel bajo pueden hacerlo. Los otros niveles llaman a una función de nivel bajo que lo hace.
+Un programa puede llamar a funciones de C, y de cualquier lenguaje que pueda hacer funciones para C, como Rust. C también puede llamar a funciones de Isimud. Solo los archivos de nivel bajo pueden hacerlo. Los otros niveles llaman a una función de nivel bajo que lo hace.
 
 ## Llama a C
 
 Un bloque `extern "C"` declara funciones escritas en C. Estas son de la biblioteca de C, que todo programa ya tiene:
 
-```aion
+```isimud
 ```
 
 ```output
@@ -22,7 +22,7 @@ Un bloque `extern "C"` declara funciones escritas en C. Estas son de la bibliote
 
 `from` indica qué contiene las funciones. Un archivo C se compila junto con el programa:
 
-```aion file=main.aion
+```isimud file=main.izu
 ```
 
 ```c file=shapes.c
@@ -40,11 +40,11 @@ Un bloque `extern "C"` declara funciones escritas en C. Estas son de la bibliote
 | `"libshapes.so"`, `"libshapes.dylib"` | Una biblioteca compartida |
 | `"m"`, `"sqlite3"` | Una biblioteca instalada en el sistema |
 
-Las rutas parten de la carpeta del archivo de AION. Un proyecto también puede enumerar sus archivos C [en `aion.toml`](packages.md#c-of-a-project), y entonces `from` no hace falta.
+Las rutas parten de la carpeta del archivo de Isimud. Un proyecto también puede enumerar sus archivos C [en `isimud.toml`](packages.md#c-of-a-project), y entonces `from` no hace falta.
 
 ## Tipos
 
-| AION | C |
+| Isimud | C |
 | --- | --- |
 | `i8`, `i16`, `i32`, `i64` | `int8_t`, `int16_t`, `int32_t`, `int64_t` |
 | `u8`, `u16`, `u32`, `u64` | `uint8_t`, `uint16_t`, `uint32_t`, `uint64_t` |
@@ -59,20 +59,20 @@ Quien toma la memoria la devuelve. La memoria que C tomó con `malloc` se devuel
 
 ## Declaraciones a partir de una cabecera
 
-`aion bind` lee una cabecera de C y escribe en AION sus funciones, structs, enums y constantes:
+`isimud bind` lee una cabecera de C y escribe en Isimud sus funciones, structs, enums y constantes:
 
 ```bash
-aion bind shapes.h --from shapes.c -o shapes.aion
+isimud bind shapes.h --from shapes.c -o shapes.izu
 ```
 
 `--from` es lo que va después de [`from`](#your-own-c-files). Sin `-o`, el texto solo se muestra.
 
-El programa `main.aion` importa el `shapes.aion` que hace a partir de este `shapes.h`:
+El programa `main.izu` importa el `shapes.izu` que hace a partir de este `shapes.h`:
 
-```aion file=main.aion
+```isimud file=main.izu
 ```
 
-```aion file=shapes.aion
+```isimud file=shapes.izu
 ```
 
 ```c file=shapes.h
@@ -84,19 +84,19 @@ El programa `main.aion` importa el `shapes.aion` que hace a partir de este `shap
 ```output
 ```
 
-- La cabecera puede ser un archivo, o una que clang encuentra por su nombre. Las opciones para clang van al final, como en `aion bind shapes.h -- -Iinclude -DSHAPES_3D`.
+- La cabecera puede ser un archivo, o una que clang encuentra por su nombre. Las opciones para clang van al final, como en `isimud bind shapes.h -- -Iinclude -DSHAPES_3D`.
 - Una cabecera tuya viene con las otras que incluye, pero sin las del sistema.
 - Un `#define` con un número es una constante. Uno con un texto es una función que devuelve sus bytes, con el `0` al final: `NAME() as *u8`.
-- Un nombre que AION usa recibe un `_`: un campo `type` pasa a ser `type_`.
+- Un nombre que Isimud usa recibe un `_`: un campo `type` pasa a ser `type_`.
 - Lo que no se puede usar queda en una lista al final del archivo, con el motivo, como las funciones que reciben un struct sin un puntero. Las uniones, y los structs con campos de algunos bits, solo tienen punteros.
 
-Los tamaños son los de tu sistema, y una cabecera puede ser distinta en otro. Ejecútalo de nuevo allí, o cuando cambie la cabecera. Un archivo que no hizo `aion bind` nunca se sobrescribe.
+Los tamaños son los de tu sistema, y una cabecera puede ser distinta en otro. Ejecútalo de nuevo allí, o cuando cambie la cabecera. Un archivo que no hizo `isimud bind` nunca se sobrescribe.
 
 ## Funciones a las que llama C
 
 `extern "C"` antes de `fn` crea una función que se llama como en C. `&name` es un puntero a ella, que C puede guardar y llamar:
 
-```aion
+```isimud
 ```
 
 ```output
@@ -110,13 +110,13 @@ Estas funciones no pueden llevar `throws`, pues un error no puede atravesar C. T
 
 Con `public`, C también encuentra la función por su nombre:
 
-```aion file=shapes.aion
+```isimud file=shapes.izu
 ```
 
 ```output
 ```
 
-`aion build shapes.aion --shared` crea una biblioteca compartida con estas funciones: `libshapes.so` en Linux, `libshapes.dylib` en macOS y `shapes.dll` en Windows. El archivo no necesita un `main` para eso. Decláralas en C con los tipos de la tabla, como en `double area(double, double);`.
+`isimud build shapes.izu --shared` crea una biblioteca compartida con estas funciones: `libshapes.so` en Linux, `libshapes.dylib` en macOS y `shapes.dll` en Windows. El archivo no necesita un `main` para eso. Decláralas en C con los tipos de la tabla, como en `double area(double, double);`.
 
 ## Llama a Rust
 
@@ -135,16 +135,16 @@ Después de `cargo build --release`, indica el archivo generado:
 ```rust
 ```
 
-En Windows, Rust llama al archivo `shapes.lib`, y AION lo encuentra por el mismo nombre. Un archivo suelto no ejecuta Cargo, así que genera la biblioteca de nuevo después de cambiarla. En un proyecto, [AION ejecuta Cargo](packages.md#rust-of-a-project) por ti.
+En Windows, Rust llama al archivo `shapes.lib`, y Isimud lo encuentra por el mismo nombre. Un archivo suelto no ejecuta Cargo, así que genera la biblioteca de nuevo después de cambiarla. En un proyecto, [Isimud ejecuta Cargo](packages.md#rust-of-a-project) por ti.
 
 ## Úsalo desde otros niveles
 
 Pon las declaraciones en un archivo de nivel bajo, con una función que haga la parte insegura. Cualquier archivo puede importarla:
 
-```aion file=main.aion
+```isimud file=main.izu
 ```
 
-```aion file=native.aion
+```isimud file=native.izu
 ```
 
 ```output

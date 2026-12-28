@@ -1,6 +1,6 @@
-# AION for VS Code
+# Isimud for VS Code
 
-- Colors for AION code at the high, medium and low levels.
+- Colors for Isimud code at the high, medium and low levels.
 - The errors and warnings of the compiler, shown as you type.
 - Suggestions as you type: the variables, functions, fields, methods, variants, modules,
   types and keywords that fit where you are. The compiler finds them, so they are the ones
@@ -11,31 +11,31 @@
   *Quick Fix* on the error.
 - Lines that find their place as you type, such as an `else`. Turn it off with
   `editor.formatOnType`.
-- *AION: Change the Level of This File*, which writes it at the high, medium or low level.
+- *Isimud: Change the Level of This File*, which writes it at the high, medium or low level.
 - *Format Document*, which writes the file with the usual spaces and indentation.
 - A button that runs the open file.
-- An icon for `.aion` files, in icon themes that have none for them.
+- An icon for `.izu` files, in icon themes that have none for them.
 
-All but the colors, the button and the change of level comes from `aion lsp`, the language server of the compiler.
+All but the colors, the button and the change of level comes from `isimud lsp`, the language server of the compiler.
 
-The extension needs the `aion` compiler, which has its own
-[installer](https://vicente-pilonetto.github.io/Aion-Lang/install.html). It looks for it in
-`PATH` and in `~/.aion/bin`. To use another one, set `aion.path` to its full path.
+The extension needs the `isimud` compiler, which has its own
+[installer](https://vicente-pilonetto.github.io/Isimud/install.html). It looks for it in
+`PATH` and in `~/.isimud/bin`. To use another one, set `isimud.path` to its full path.
 
 The extension speaks English, Portuguese and Spanish. It follows VS Code, unless you choose a
-language in `aion.language`. The compiler then speaks that one too. Otherwise its messages are in the
+language in `isimud.language`. The compiler then speaks that one too. Otherwise its messages are in the
 language of the reserved words of the file, or in English.
 
 ## Install a copy
 
-The extension that goes with each version of AION is also a file of its
-[release](https://github.com/Vicente-PIlonetto/Aion-Lang/releases/latest).
-[These commands](https://vicente-pilonetto.github.io/Aion-Lang/install.html#set-up-vs-code) download and install it.
+The extension that goes with each version of Isimud is also a file of its
+[release](https://github.com/Vicente-PIlonetto/Isimud/releases/latest).
+[These commands](https://vicente-pilonetto.github.io/Isimud/install.html#set-up-vs-code) download and install it.
 
 A copy of the repository does not have that file until you make it. With Python 3, in the folder of the repository:
 
     python3 editors/vscode/package.py
-    code --install-extension build/aion-lang.vsix --force
+    code --install-extension build/isimud-lang.vsix --force
 
 ## Develop
 

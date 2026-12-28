@@ -1,8 +1,8 @@
-<!-- english: 0d88d0be4f30 -->
+<!-- english: 81eae7071f97 -->
 
 # Niveles
 
-AION se puede escribir de tres formas. La primera línea de un archivo elige una:
+Isimud se puede escribir de tres formas. La primera línea de un archivo elige una:
 
 | Primera línea | Bloques | Variables |
 | --- | --- | --- |
@@ -28,7 +28,7 @@ Cada nivel tiene sus propias lecciones, con todos los ejemplos escritos para él
 
 Alto, para programas rápidos de escribir y leer:
 
-```aion
+```isimud
 ```
 
 ```output
@@ -36,7 +36,7 @@ Alto, para programas rápidos de escribir y leer:
 
 Medio, para cuando quieres decir qué puede cambiar:
 
-```aion
+```isimud
 ```
 
 ```output
@@ -44,7 +44,7 @@ Medio, para cuando quieres decir qué puede cambiar:
 
 Bajo, para código donde importa el tamaño de cada valor:
 
-```aion
+```isimud
 ```
 
 ```output
@@ -56,16 +56,16 @@ El nivel bajo también tiene [punteros](pointers.md) y [arrays de tamaño fijo](
 
 Archivos de distintos niveles se pueden [importar](modules.md) unos a otros. Escribe la mayor parte de un programa en el nivel alto y pasa a otro solo las partes que lo necesiten:
 
-```aion file=main.aion
+```isimud file=main.izu
 ```
 
-```aion file=colors.aion
+```isimud file=colors.izu
 ```
 
 ```output
 ```
 
-[`aion convert`](command-line.md#change-the-level-of-a-file) escribe un archivo en otro nivel por ti.
+[`isimud convert`](command-line.md#change-the-level-of-a-file) escribe un archivo en otro nivel por ti.
 
 ## Qué cambia
 
@@ -101,13 +101,13 @@ En archivos de nivel medio y bajo, una variable vive hasta el final del bloque q
 
 `import language.portuguese` o `import language.spanish` da a un archivo las palabras reservadas en ese idioma, en cualquier nivel. Va antes del resto del código:
 
-```aion
+```isimud
 ```
 
 ```output
 ```
 
-Las palabras en inglés siguen funcionando ahí. No llevan acentos. Si escribes uno, como en `según`, también funciona, y [`aion fmt`](command-line.md) lo quita. Los nombres de los tipos y de la biblioteca no cambian. Los errores del compilador están en el idioma del archivo.
+Las palabras en inglés siguen funcionando ahí. No llevan acentos. Si escribes uno, como en `según`, también funciona, y [`isimud fmt`](command-line.md) lo quita. Los nombres de los tipos y de la biblioteca no cambian. Los errores del compilador están en el idioma del archivo.
 
 | Inglés | Portugués | Español |
 | --- | --- | --- |

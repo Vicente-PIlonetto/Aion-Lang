@@ -1,4 +1,4 @@
-<!-- english: 910d0f5f6e81 -->
+<!-- english: 68d9e745b5d6 -->
 
 # Sem um sistema
 
@@ -11,7 +11,7 @@ Um kernel, ou um programa para uma máquina pequena, roda sem um sistema operaci
 
 Isso escreve `build/kernel.elf`. É preciso ter o `ld.lld`, que vem com o LLVM. No macOS, instale o LLVM ou o `lld`, pois as ferramentas da Apple não o têm.
 
-`aion check kernel.aion --target x86_64-none` informa o que um programa usa que não existe ali:
+`isimud check kernel.izu --target x86_64-none` informa o que um programa usa que não existe ali:
 
 | Existe | Não existe |
 | --- | --- |
@@ -29,7 +29,7 @@ Não há `main`. Cada máquina inicia um programa de um jeito, então um projeto
 ```rust
 ```
 
-A pasta [`examples/kernel`](https://github.com/Vicente-PIlonetto/Aion-Lang/tree/main/examples/kernel) tem um kernel pequeno para cada processador, com esses arquivos. Eles escrevem na porta serial e desligam a máquina. Para iniciar um no QEMU:
+A pasta [`examples/kernel`](https://github.com/Vicente-PIlonetto/Isimud/tree/main/examples/kernel) tem um kernel pequeno para cada processador, com esses arquivos. Eles escrevem na porta serial e desligam a máquina. Para iniciar um no QEMU:
 
 ```sh
 ```

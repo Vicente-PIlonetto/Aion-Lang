@@ -1,10 +1,10 @@
-<!-- english: 24a349a7844f -->
+<!-- english: 0eac3232984a -->
 
 # Pratique: o básico
 
 Atividades curtas sobre variáveis, laços e funções. As primeiras perguntam o que um programa mostra. As outras pedem que você escreva um.
 
-Escreva cada programa em um arquivo e inicie-o com `aion run`. Compare o que ele mostra com o que está aqui, e só então veja a solução. Há outros bons jeitos de escrever a maioria deles.
+Escreva cada programa em um arquivo e inicie-o com `isimud run`. Compare o que ele mostra com o que está aqui, e só então veja a solução. Há outros bons jeitos de escrever a maioria deles.
 
 O que você termina fica guardado neste navegador.
 
@@ -12,7 +12,7 @@ O que você termina fica guardado neste navegador.
 
 <!-- high -->
 
-```aion predict
+```isimud predict
 ```
 
 ```output
@@ -20,7 +20,7 @@ O que você termina fica guardado neste navegador.
 
 <!-- medium -->
 
-```aion predict
+```isimud predict
 ```
 
 ```output
@@ -28,7 +28,7 @@ O que você termina fica guardado neste navegador.
 
 <!-- low -->
 
-```aion predict
+```isimud predict
 ```
 
 ```output
@@ -40,7 +40,7 @@ O que você termina fica guardado neste navegador.
 
 <!-- high -->
 
-```aion predict
+```isimud predict
 ```
 
 ```output
@@ -48,7 +48,7 @@ O que você termina fica guardado neste navegador.
 
 <!-- medium -->
 
-```aion predict
+```isimud predict
 ```
 
 ```output
@@ -56,7 +56,7 @@ O que você termina fica guardado neste navegador.
 
 <!-- low -->
 
-```aion predict
+```isimud predict
 ```
 
 ```output
@@ -68,7 +68,7 @@ O que você termina fica guardado neste navegador.
 
 <!-- high -->
 
-```aion predict
+```isimud predict
 ~ "end {n}" => "fim {n}"
 ```
 
@@ -80,7 +80,7 @@ fim 12
 
 <!-- medium -->
 
-```aion predict
+```isimud predict
 ~ "end {n}" => "fim {n}"
 ```
 
@@ -92,7 +92,7 @@ fim 12
 
 <!-- low -->
 
-```aion predict
+```isimud predict
 ~ "end {n}" => "fim {n}"
 ```
 
@@ -114,7 +114,7 @@ Um cálculo pode ficar dentro das `{ }` de um texto.
 
 <!-- high -->
 
-```aion solution
+```isimud solution
 ~ "Hello, {name}! Next year you will be {age + 1}." => "Olá, {name}! No ano que vem você terá {age + 1}."
 ```
 
@@ -124,7 +124,7 @@ Olá, Ana! No ano que vem você terá 21.
 
 <!-- medium -->
 
-```aion solution
+```isimud solution
 ~ "Hello, {name}! Next year you will be {age + 1}." => "Olá, {name}! No ano que vem você terá {age + 1}."
 ```
 
@@ -134,7 +134,7 @@ Olá, Ana! No ano que vem você terá 21.
 
 <!-- low -->
 
-```aion solution
+```isimud solution
 ~ "Hello, {name}! Next year you will be {age + 1}." => "Olá, {name}! No ano que vem você terá {age + 1}."
 ```
 
@@ -154,7 +154,7 @@ Some todos os números pares de 1 a 100, com o 100 incluído.
 
 <!-- high -->
 
-```aion solution
+```isimud solution
 ```
 
 ```output
@@ -162,7 +162,7 @@ Some todos os números pares de 1 a 100, com o 100 incluído.
 
 <!-- medium -->
 
-```aion solution
+```isimud solution
 ```
 
 ```output
@@ -170,7 +170,7 @@ Some todos os números pares de 1 a 100, com o 100 incluído.
 
 <!-- low -->
 
-```aion solution
+```isimud solution
 ```
 
 ```output
@@ -188,7 +188,7 @@ Teste primeiro se é múltiplo dos dois. Depois de um `if` verdadeiro, os seguin
 
 <!-- high -->
 
-```aion solution
+```isimud solution
 ```
 
 ```output
@@ -196,7 +196,7 @@ Teste primeiro se é múltiplo dos dois. Depois de um `if` verdadeiro, os seguin
 
 <!-- medium -->
 
-```aion solution
+```isimud solution
 ```
 
 ```output
@@ -204,7 +204,7 @@ Teste primeiro se é múltiplo dos dois. Depois de um `if` verdadeiro, os seguin
 
 <!-- low -->
 
-```aion solution
+```isimud solution
 ```
 
 ```output
@@ -222,7 +222,7 @@ Com um parâmetro de um tipo com fração, `20` funciona como argumento.
 
 <!-- high -->
 
-```aion solution
+```isimud solution
 ```
 
 ```output
@@ -230,7 +230,7 @@ Com um parâmetro de um tipo com fração, `20` funciona como argumento.
 
 <!-- medium -->
 
-```aion solution
+```isimud solution
 ```
 
 ```output
@@ -238,7 +238,7 @@ Com um parâmetro de um tipo com fração, `20` funciona como argumento.
 
 <!-- low -->
 
-```aion solution
+```isimud solution
 ```
 
 ```output
@@ -256,7 +256,7 @@ Duas variáveis bastam: o número atual e o próximo. Guarde a soma deles em uma
 
 <!-- high -->
 
-```aion solution
+```isimud solution
 ```
 
 ```output
@@ -264,7 +264,7 @@ Duas variáveis bastam: o número atual e o próximo. Guarde a soma deles em uma
 
 <!-- medium -->
 
-```aion solution
+```isimud solution
 ```
 
 ```output
@@ -272,7 +272,7 @@ Duas variáveis bastam: o número atual e o próximo. Guarde a soma deles em uma
 
 <!-- low -->
 
-```aion solution
+```isimud solution
 ```
 
 ```output

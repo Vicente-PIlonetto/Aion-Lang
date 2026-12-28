@@ -1,0 +1,22 @@
+[package]
+name = "isimud-driver"
+description = "Compilation pipeline and native linking for Isimud"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+isimud-ast.workspace = true
+isimud-codegen.workspace = true
+isimud-convert.workspace = true
+isimud-diagnostics.workspace = true
+isimud-format.workspace = true
+isimud-lexer.workspace = true
+isimud-mir.workspace = true
+isimud-parser.workspace = true
+isimud-sema.workspace = true

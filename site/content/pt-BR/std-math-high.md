@@ -1,4 +1,4 @@
-<!-- english: ebd91638042a -->
+<!-- english: c697fc9a8cf0 -->
 
 # std.math no nível alto
 
@@ -42,7 +42,7 @@ Raízes, logaritmos, ângulos e números inteiros. Importe-a com `import std.mat
 | `math.E` | 2.718281828459045 |
 | `math.INFINITY` | Maior que qualquer outro número |
 
-```aion
+```isimud
 ~ "area" => "área"
 ~ "sine of 30 degrees" => "seno de 30 graus"
 ~ "boxes for 25 eggs" => "caixas para 25 ovos"
@@ -59,7 +59,7 @@ caixas para 25 ovos 3
 
 A raiz de um número negativo não existe. Como em todo número com fração, isso não é um pânico nem um erro: o resultado é `nan`, que `math.is_nan` reconhece.
 
-```aion
+```isimud
 ```
 
 ```output

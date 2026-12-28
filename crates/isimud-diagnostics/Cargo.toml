@@ -1,0 +1,13 @@
+[package]
+name = "isimud-diagnostics"
+description = "Source files, spans and error rendering for the Isimud compiler"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]

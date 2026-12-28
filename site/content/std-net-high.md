@@ -33,7 +33,7 @@ All but `close` can fail, which raises an [error](errors.md).
 
 Here both are in one program. The server runs in another [thread](threads.md), and each side closes its end:
 
-```aion
+```isimud
 levelDefine: high
 
 import std.net

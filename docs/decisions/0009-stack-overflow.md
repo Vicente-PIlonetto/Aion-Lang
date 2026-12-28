@@ -23,4 +23,4 @@ separate code for each operating system.
 - The check runs once the frame exists. A function whose variables may take more than 32 KiB looks for
   room before it reserves any, as there may be none left even for the panic.
 - Windows 8 is the oldest version the runtime can support.
-- C code called from AION is not checked.
+- C code called from Isimud is not checked.

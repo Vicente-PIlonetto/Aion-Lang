@@ -2,7 +2,7 @@
 
 A pointer holds the address of a value instead of the value. With one, a function can change a variable of its caller, and values can link to each other. Only the low level has pointers.
 
-```aion
+```isimud
 levelDefine: low
 
 fn void swap(a: *i32, b: *i32) {
@@ -37,7 +37,7 @@ A pointer can lead to numbers, `bool`, other pointers, [views](arrays.md#views),
 
 The compiler cannot know if what a pointer points to still exists. So everything that depends on it must be in a block `unsafe`, which marks where to look when memory goes wrong:
 
-```aion error
+```isimud error
 levelDefine: low
 
 fn main() {
@@ -49,7 +49,7 @@ fn main() {
 
 ```output
 error: using what a pointer points to needs `unsafe`
- --> main.aion:6:13
+ --> main.izu:6:13
   |
 6 |     println(*p)
   |             ^^
@@ -73,7 +73,7 @@ A function that cannot promise to be safe is declared as `unsafe fn`. Its calls 
 
 `null` is a pointer to nothing. Test for it with `==`. Using it stops the program and shows the line, instead of going on with garbage:
 
-```aion panic
+```isimud panic
 levelDefine: low
 
 fn main() {
@@ -85,14 +85,14 @@ fn main() {
 
 ```output
 true
-panic: the pointer is `null` at main.aion:6:22
+panic: the pointer is `null` at main.izu:6:22
 ```
 
 ## Structs
 
 `p.x` is short for `(*p).x`. A struct can have a pointer to its own type, which makes a chain of values:
 
-```aion
+```isimud
 levelDefine: low
 
 struct Node {
@@ -127,7 +127,7 @@ fn main() {
 
 `p[i]` is the value `i` places after `p`, and `p + i` is a pointer to it. A pointer knows no length, so the index is not checked. [Arrays and views](arrays.md) check theirs.
 
-```aion
+```isimud
 levelDefine: low
 
 fn main() {
@@ -149,7 +149,7 @@ fn main() {
 
 Low-level files can have variables outside functions. All functions of the file share them, and they last as long as the program:
 
-```aion
+```isimud
 levelDefine: low
 
 let PRIMES: [i32; 4] = [2, 3, 5, 7]
@@ -178,7 +178,7 @@ fn main() {
 
 `defer` runs a statement when the block it is in ends: at its last line, by `return`, `break` or `continue`, or by an [error](errors.md). It keeps what must be undone next to what was done. Several run from the last to the first.
 
-```aion
+```isimud
 levelDefine: low
 
 import std.string

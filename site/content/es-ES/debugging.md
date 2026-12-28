@@ -1,19 +1,19 @@
-<!-- english: ff3dfba2b435 -->
+<!-- english: 720b4215e630 -->
 
 # Encuentra errores con un depurador
 
-Un depurador detiene un programa en una línea, muestra lo que contienen sus variables y sigue paso a paso. En Linux, `aion debug` compila un programa y lo abre en [gdb](https://sourceware.org/gdb/), que se instala desde tu sistema. En Windows y macOS, usa [otro depurador](#other-debuggers).
+Un depurador detiene un programa en una línea, muestra lo que contienen sus variables y sigue paso a paso. En Linux, `isimud debug` compila un programa y lo abre en [gdb](https://sourceware.org/gdb/), que se instala desde tu sistema. En Windows y macOS, usa [otro depurador](#other-debuggers).
 
 ```bash
 ```
 
-En un proyecto, `aion debug` no necesita un archivo. Lo que va después del archivo, o de `--`, es para el programa, como en `aion debug main.aion one two`.
+En un proyecto, `isimud debug` no necesita un archivo. Lo que va después del archivo, o de `--`, es para el programa, como en `isimud debug main.izu one two`.
 
 ## Una primera sesión
 
 Este programa tiene un error:
 
-```aion
+```isimud
 ```
 
 ```output
@@ -28,7 +28,7 @@ La media es 8. Para ver qué pasa, detente en la línea 5, donde la función dev
 
 | Comando | Qué hace |
 | --- | --- |
-| `break main.aion:5` | Se detiene cada vez que el programa llega a la línea 5 |
+| `break main.izu:5` | Se detiene cada vez que el programa llega a la línea 5 |
 | `break average` | Se detiene cuando empieza la función |
 | `run` | Inicia el programa |
 | `next` | Ejecuta una línea |
@@ -50,13 +50,13 @@ La media es 8. Para ver qué pasa, detente en la línea 5, donde la función dev
 
 ## Otros depuradores
 
-`aion build` siempre escribe lo que necesitan los depuradores, salvo con `--release`. En Linux y macOS es DWARF, para gdb o lldb, y en Windows, un archivo `.pdb` junto al programa, para el depurador de Visual Studio o WinDbg. gdb no puede leer este último.
+`isimud build` siempre escribe lo que necesitan los depuradores, salvo con `--release`. En Linux y macOS es DWARF, para gdb o lldb, y en Windows, un archivo `.pdb` junto al programa, para el depurador de Visual Studio o WinDbg. gdb no puede leer este último.
 
 Solo se prueba gdb en Linux, y solo ahí los textos, listas y mapas muestran lo que contienen. En los demás ves cómo están guardados en la memoria: una cabecera con el `length` y después el primer elemento.
 
 ## VS Code
 
-Con la [extensión](editors.md#vs-code) puedes hacer clic junto a una línea para detenerte ahí. Para iniciar programas desde el editor en Linux, instala también la extensión *C/C++* de Microsoft y gdb. Escribe una vez el script que muestra los valores de AION:
+Con la [extensión](editors.md#vs-code) puedes hacer clic junto a una línea para detenerte ahí. Para iniciar programas desde el editor en Linux, instala también la extensión *C/C++* de Microsoft y gdb. Escribe una vez el script que muestra los valores de Isimud:
 
 ```bash
 ```
@@ -66,4 +66,4 @@ Después añade esto a `.vscode/launch.json`, con el nombre de tu programa:
 ```json
 ```
 
-Ejecuta `aion build` antes de iniciarlo con F5.
+Ejecuta `isimud build` antes de iniciarlo con F5.

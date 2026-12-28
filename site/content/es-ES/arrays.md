@@ -1,10 +1,10 @@
-<!-- english: 54d2c6294357 -->
+<!-- english: ea06db625509 -->
 
 # Arrays y views
 
 Un array contiene una cantidad fija de valores dentro de la propia variable. Una view es un puntero junto con un tamaño, y da acceso a valores que están en otro lugar. Solo el nivel bajo los tiene.
 
-```aion
+```isimud
 ```
 
 ```output
@@ -21,7 +21,7 @@ Los dos pueden contener números, `bool`, punteros, views, y arrays y structs qu
 
 Un array se copia entero, como un número: cuando va a otra variable, a una función o a una struct. No toma memoria del sistema, lo que lo hace bueno para buffers pequeños. Uno puede ocupar hasta 256 KiB, pues está en la pila. Para más, usa [`memory.alloc`](std-memory-low.md#alloc).
 
-```aion
+```isimud
 ```
 
 ```output
@@ -29,7 +29,7 @@ Un array se copia entero, como un número: cuando va a otra variable, a una func
 
 Los índices se comprueban. Uno fuera del array detiene el programa y muestra la línea:
 
-```aion panic
+```isimud panic
 ```
 
 ```output
@@ -41,7 +41,7 @@ Los índices se comprueban. Uno fuera del array detiene el programa y muestra la
 
 `data[1..3]` es una view del segundo y el tercer valor de `data`. Se puede omitir cualquiera de los extremos, así que `data[..]` es todo el array. Una view no copia nada: un cambio a través de ella es un cambio en el original.
 
-```aion
+```isimud
 ```
 
 ```output
@@ -57,7 +57,7 @@ Un puntero también da una view, como en `p[0..count]`. Aquí el final es necesa
 
 `b"text"` es una view de los bytes UTF-8 de un texto. No necesita [`std.string`](std-string-low.md). Las llaves no significan nada dentro de él.
 
-```aion
+```isimud
 ```
 
 ```output

@@ -12,7 +12,7 @@ files with and without it work together.
 - **It comes before other code**, apart from `namespace` and other imports. The line itself is in English.
 - **The words in English still work**, so examples can be mixed.
 - **They have no accents**, as in `senao`: they are quicker to type on any keyboard. One with its usual accents works
-  too, and `aion fmt` takes them out. No others can be added: `sí` is a name in Spanish.
+  too, and `isimud fmt` takes them out. No others can be added: `sí` is a name in Spanish.
 - **`fn` stays**, as it is short, has no accent, and stands for the word in the three languages.
 - **`elif` is two words**, `senao se` and `sino si`, as people would say it.
 - **After a dot, these words are names**, as other files may use them for what they declare. So are those for `and`,

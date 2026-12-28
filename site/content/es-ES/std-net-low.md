@@ -1,4 +1,4 @@
-<!-- english: ba3ccbb97a54 -->
+<!-- english: 7be324065df1 -->
 
 # std.net en el nivel bajo
 
@@ -35,7 +35,7 @@ Todas menos `close` pueden fallar, lo que lanza un [error](errors.md): la funci�
 
 Aquí los dos están en un programa. El servidor se ejecuta en otro [hilo](threads.md), y cada lado cierra su extremo:
 
-```aion
+```isimud
 ~ "Hello, {name}!\n" => "¡Hola, {name}!\n"
 ```
 

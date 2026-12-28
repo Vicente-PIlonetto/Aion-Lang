@@ -15,16 +15,16 @@ It also needs a version chosen while compiling, and an error in a module written
   Python knows it. A folder or a dependency named `python` comes first.
 - **Python runs in a process of its own**, which starts with the first use and ends with the program. The two talk
   through a socket, or pipes on Windows. A program that imports Python and never uses it does not start it.
-- **The Python is the one of the user**: `AION_PYTHON`, then that of the virtual environment in use, then `python3` or
+- **The Python is the one of the user**: `ISIMUD_PYTHON`, then that of the virtual environment in use, then `python3` or
   `python`. It has to be 3.8 or newer, and sees the packages installed there.
 - **What Python gives is a `python.Object`**, which stays in Python. The program has a number for it, and tells Python
   when nothing leads to it any more. Small numbers and `bool` come along with it, so that reading one needs no message.
-- **It becomes a value of AION where the type is known**, as in `total: int = numpy.sum(x)`. The change is strict: a
+- **It becomes a value of Isimud where the type is known**, as in `total: int = numpy.sum(x)`. The change is strict: a
   text does not become a number, and 300 does not fit in `u8`. `int(x)`, `float(x)` and `str(x)` change as Python does.
 - **Everything else is asked of Python**: attributes, calls, indexes, operators, `for`, `len`, `in`. At the high level
   `sum`, `max`, `sorted` and the like are those of Python if they get one of its values.
 - **Lists of numbers go as one block of bytes**, not one by one.
-- **An exception of Python is an error of AION**, with its name and message, that `try` handles.
+- **An exception of Python is an error of Isimud**, with its name and message, that `try` handles.
 
 ## Alternatives
 
@@ -43,4 +43,4 @@ It also needs a version chosen while compiling, and an error in a module written
 - Threads share one Python, which answers one at a time.
 - The process is not a sandbox: what Python runs has the rights of the program.
 - A program without an operating system cannot use it.
-- AION functions cannot be given to Python yet, nor structs and classes.
+- Isimud functions cannot be given to Python yet, nor structs and classes.

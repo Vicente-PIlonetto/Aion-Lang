@@ -1,4 +1,4 @@
-<!-- english: 0c200214f863 -->
+<!-- english: 8e8640c687e0 -->
 
 # std.path en el nivel medio
 
@@ -20,7 +20,7 @@ Solo `absolute` puede fallar, lo que lanza un [error](errors.md). Un archivo que
 
 `/` separa carpetas en todos los sistemas. En Windows, `\` también, y una ruta puede empezar con un disco, como en `C:/music`.
 
-```aion
+```isimud
 ```
 
 ```output

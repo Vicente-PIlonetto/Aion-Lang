@@ -32,7 +32,7 @@ objects, 0.5 for memory and 0.6 for systems.
   numbers of every size with checked arithmetic, `char`, functions as values, and errors that a program can handle.
 - **Levels**: `high`, close to Python; `medium`, with braces; `low`, close to Rust and C.
 - **Memory and C**, at the low level: pointers, arrays, views, owners that free their memory, memory that the program
-  takes and gives back, and calls between AION, C and Rust.
+  takes and gives back, and calls between Isimud, C and Rust.
 - **Systems**, at the low level: programs without an operating system for x86-64 and 64-bit ARM,
   with `asm` and access to devices. Small kernels start in QEMU.
 - **Objects**, at all levels: classes with constructors, destructors, private and protected members
@@ -42,7 +42,7 @@ objects, 0.5 for memory and 0.6 for systems.
   arguments of a program, `std.math`, `std.time`, `std.random`, `std.os`, `std.path`, `std.process` for other
   programs, and `std.net` for connections.
 - **Runtime**: threads with `async` and `await`, values that they share with `Shared`, and channels between them.
-- **Tools**: `aion build`, `run`, `check`, `test`, `fmt` and `convert`, which writes a file at another
+- **Tools**: `isimud build`, `run`, `check`, `test`, `fmt` and `convert`, which writes a file at another
   level, a language server for editors, installers, a VS Code extension, and this documentation, whose examples are tested.
 
 ## What comes, in order
@@ -55,7 +55,7 @@ sanitizers, continuous fuzzing, and documents that agree with the code. Most of 
 
 ### Performance
 
-Speed that is measured. [Benchmarks](https://github.com/Vicente-PIlonetto/Aion-Lang/blob/main/benchmarks/README.md) compare the same programs in AION, C, Rust, Go and
+Speed that is measured. [Benchmarks](https://github.com/Vicente-PIlonetto/Isimud/blob/main/benchmarks/README.md) compare the same programs in Isimud, C, Rust, Go and
 Python. Done, as [ADR 0050](decisions/0050-performance.md) describes: `--release`, the runtime compiled once and
 joined with the program, and lists that move instead of being copied. [ADR 0051](decisions/0051-objects-and-maps.md)
 added cheaper objects, maps and indexes. Since then came [faster maps](decisions/0062-faster-maps.md),
@@ -69,8 +69,8 @@ Checks of overflow, indexes and `null` stay in every build.
 
 - Done: [packaged releases](decisions/0061-releases.md), so that installing needs no Rust, with a graphical installer
   for Windows; [packages](decisions/0059-packages.md) from folders and Git, and the C and Rust code of a project;
-  [information for debuggers](decisions/0060-debuggers.md) and `aion debug`; the language server, `aion lsp`, the
-  formatter, `aion fmt`, and the test runner, `aion test`.
+  [information for debuggers](decisions/0060-debuggers.md) and `isimud debug`; the language server, `isimud lsp`, the
+  formatter, `isimud fmt`, and the test runner, `isimud test`.
 
 ### After 0.9, before the first stable version
 
@@ -89,7 +89,7 @@ In this order. Each part ends with programs that prove it and with a page that s
    This site is in these languages too, and so are the errors in programs. Functions are
    [values](decisions/0072-functions-as-values.md), as programs with windows need, and lists are sorted by a field.
 3. **Other languages.** One way to use code of other languages in a project, whatever connects them: the C ABI,
-   generated bindings, an embedded runtime or another process. Done: `aion bind`, which
+   generated bindings, an embedded runtime or another process. Done: `isimud bind`, which
    [reads C headers](decisions/0073-c-headers.md) and writes the declarations, and
    [modules for what only Linux or only Windows has](decisions/0079-modules-of-each-system.md), and
    [modules of Python](decisions/0080-python.md), and
@@ -97,8 +97,8 @@ In this order. Each part ends with programs that prove it and with a page that s
 4. **[VytraUI](https://github.com/Vicente-PIlonetto/VytraUI)** as the official way to make programs with windows on
    Windows, Linux and macOS, drawn by [the browser of the system](decisions/0083-windows-with-vytra-ui.md). Done: the
    three systems, all the components, and long tasks that do not stop the window.
-5. **Platforms.** First parts of `aionWeb` for servers and browsers, and a design for Android and iOS.
-6. **Towards a compiler written in AION**: a specification, tests of conformance, and a list of what is missing. The
+5. **Platforms.** First parts of `isimudWeb` for servers and browsers, and a design for Android and iOS.
+6. **Towards a compiler written in Isimud**: a specification, tests of conformance, and a list of what is missing. The
    compiler in Rust stays the one to trust until the other is proven. LLVM stays.
 
 After the first stable version come tools for games: a library for 2D ones on top of others such as SDL, then an editor.
@@ -112,11 +112,11 @@ Also before the first stable version, whenever one fits the part being done:
 
 ### After the first stable version
 
-- Real programs written in AION, including first parts of
+- Real programs written in Isimud, including first parts of
   [Harpia Linux](https://github.com/Vicente-PIlonetto/harpia-linux).
 - More languages and platforms, as they are ready.
-- More of `aionWeb`, with VytraUI on the web.
-- The compiler written in AION, part by part: lexer and parser, types, optimizations, and at last itself.
+- More of `isimudWeb`, with VytraUI on the web.
+- The compiler written in Isimud, part by part: lexer and parser, types, optimizations, and at last itself.
 
 ## Version numbers
 
@@ -138,12 +138,12 @@ It comes when it is solid, not on a date. Besides the versions before it:
 - Linux, macOS and Windows required in CI, as they are now.
 - Calls to and from C, and to Rust through the C ABI, tested on each supported platform.
 - A table of what works with each language and platform: stable, experimental or planned.
-- Python, JavaScript and TypeScript used from AION, programs with windows through VytraUI, and first parts of
-  `aionWeb`, each proven by an example.
+- Python, JavaScript and TypeScript used from Isimud, programs with windows through VytraUI, and first parts of
+  `isimudWeb`, each proven by an example.
 
 ## Other languages
 
-AION should work alongside existing languages in one project, not replace them. C and Rust come
+Isimud should work alongside existing languages in one project, not replace them. C and Rust come
 first, then Python, JavaScript and TypeScript, which the first stable version needs. The others follow as they are
 ready: C++, Zig, Swift, Fortran, assembly, Go, C#, Java, Kotlin, PHP and WebAssembly.
 [ADR 0014](decisions/0014-interoperability.md) has the plan. Calls to and from C work today, as do those to Rust libraries with the C ABI. The rest is planned.

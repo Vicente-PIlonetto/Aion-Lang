@@ -1,4 +1,4 @@
-<!-- english: 993f9a4d4638 -->
+<!-- english: 48a459566ebf -->
 
 # Funciones
 
@@ -12,7 +12,7 @@ Una función enumera sus parámetros con sus tipos. El tipo del resultado va ant
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "Hello, {name}!" => "¡Hola, {name}!"
 ```
 
@@ -23,7 +23,7 @@ Una función enumera sus parámetros con sus tipos. El tipo del resultado va ant
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "Hello, {name}!" => "¡Hola, {name}!"
 ```
 
@@ -34,7 +34,7 @@ Una función enumera sus parámetros con sus tipos. El tipo del resultado va ant
 
 <!-- low -->
 
-```aion
+```isimud
 ~ "Hello, {name}!" => "¡Hola, {name}!"
 ```
 
@@ -53,7 +53,7 @@ El orden de las funciones en un archivo no importa.
 
 El primer `return` decide el tipo del resultado, y los demás tienen que coincidir. También puedes escribirlo después de `->`, lo que ayuda a quien lee la función y le permite devolver números enteros como `float`:
 
-```aion
+```isimud
 ```
 
 ```output
@@ -73,7 +73,7 @@ Una función con resultado tiene que devolver uno por cualquier camino. El compi
 
 <!-- high -->
 
-```aion error
+```isimud error
 ```
 
 ```output
@@ -81,7 +81,7 @@ Una función con resultado tiene que devolver uno por cualquier camino. El compi
 
 <!-- medium -->
 
-```aion error
+```isimud error
 ```
 
 ```output
@@ -89,7 +89,7 @@ Una función con resultado tiene que devolver uno por cualquier camino. El compi
 
 <!-- low -->
 
-```aion error
+```isimud error
 ```
 
 ```output
@@ -101,7 +101,7 @@ Una función con resultado tiene que devolver uno por cualquier camino. El compi
 
 Una función puede cambiar sus parámetros. Eso nunca afecta a quien la llama, que conserva sus propios valores:
 
-```aion
+```isimud
 ```
 
 ```output
@@ -115,7 +115,7 @@ Un parámetro no puede cambiar. Cópialo en un `var` para trabajar con él, lo q
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -123,7 +123,7 @@ Un parámetro no puede cambiar. Cópialo en un `var` para trabajar con él, lo q
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -137,7 +137,7 @@ Da a un parámetro un valor por defecto con `=`, y las llamadas pueden omitirlo:
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "Hello" => "Hola"
 ~ "Hi" => "Buenas"
 ```
@@ -150,7 +150,7 @@ Buenas, Bia!
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "Hi" => "Buenas"
 ~ "Hello" => "Hola"
 ```
@@ -163,7 +163,7 @@ Buenas, Bia!
 
 <!-- low -->
 
-```aion
+```isimud
 ~ "Hi" => "Buenas"
 ~ "Hello" => "Hola"
 ```
@@ -184,7 +184,7 @@ Un argumento puede llevar el nombre de su parámetro. Eso dice para qué sirve u
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "Hello" => "Hola"
 ~ "Hi" => "Buenas"
 ```
@@ -196,7 +196,7 @@ Buenas, Bia.
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "Hi" => "Buenas"
 ~ "Hello" => "Hola"
 ```
@@ -208,7 +208,7 @@ Buenas, Bia.
 
 <!-- low -->
 
-```aion
+```isimud
 ~ "Hi" => "Buenas"
 ~ "Hello" => "Hola"
 ```
@@ -228,7 +228,7 @@ Los nombres funcionan en funciones, métodos y el `init` de una clase. Van despu
 
 Omite el tipo de un parámetro, y la función acepta valores de cualquier tipo con el que su cuerpo pueda trabajar:
 
-```aion
+```isimud
 ~ "ship" => "tele"
 ~ "yard" => "visión"
 ```
@@ -241,7 +241,7 @@ televisión
 
 Los tipos se comprueban igualmente antes de que el programa se ejecute. Cuando una llamada no encaja, el error dice qué era cada parámetro:
 
-```aion error
+```isimud error
 ~ "yard" => "visión"
 ```
 
@@ -260,7 +260,7 @@ Una función se puede dar a otra, o guardar en una variable o en un objeto. `fn 
 
 Una función sin nombre tiene sus parámetros y una expresión, una asignación a un campo de un objeto, como en `fn(text): person.name = text`, o un `append`, como en `fn(text): names.append(text)`. Si el lugar donde está ya dice los tipos de los parámetros, no hace falta escribirlos:
 
-```aion
+```isimud
 ```
 
 ```output
@@ -268,7 +268,7 @@ Una función sin nombre tiene sus parámetros y una expresión, una asignación 
 
 Para más que una expresión, ponle un nombre a la función y da ese nombre. Así guarda un objeto lo que hay que hacer después:
 
-```aion
+```isimud
 ```
 
 ```output
@@ -278,7 +278,7 @@ Para más que una expresión, ponle un nombre a la función y da ese nombre. As�
 
 Una función sin nombre tiene sus parámetros y un bloque. Si el lugar donde está ya dice los tipos de los parámetros, no hace falta escribirlos:
 
-```aion
+```isimud
 ```
 
 ```output
@@ -308,7 +308,7 @@ Una función puede llamarse a sí misma. Si nunca se detiene, el programa termin
 
 <!-- high -->
 
-```aion panic
+```isimud panic
 ```
 
 ```output
@@ -316,7 +316,7 @@ Una función puede llamarse a sí misma. Si nunca se detiene, el programa termin
 
 <!-- medium -->
 
-```aion panic
+```isimud panic
 ```
 
 ```output
@@ -324,7 +324,7 @@ Una función puede llamarse a sí misma. Si nunca se detiene, el programa termin
 
 <!-- low -->
 
-```aion panic
+```isimud panic
 ```
 
 ```output

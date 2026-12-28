@@ -4,7 +4,7 @@ An enum is a type whose value is one of a few variants. Each variant can hold va
 
 <!-- high -->
 
-```aion
+```isimud
 enum Shape:
     Circle(radius: float)
     Rect(width: float, height: float)
@@ -29,7 +29,7 @@ fn area(shape: Shape) -> float:
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 enum Shape {
@@ -61,7 +61,7 @@ fn float area(shape: Shape) {
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 enum Shape {
@@ -103,7 +103,7 @@ A `match` has to handle every variant. When you add one to an enum, the compiler
 
 <!-- high -->
 
-```aion error
+```isimud error
 enum Light:
     Red
     Yellow
@@ -117,7 +117,7 @@ match light:
 
 ```output
 error: this `match` does not cover `Yellow`
- --> main.aion:7:7
+ --> main.izu:7:7
   |
 7 | match light:
   |       ^^^^^
@@ -126,7 +126,7 @@ error: this `match` does not cover `Yellow`
 
 <!-- medium -->
 
-```aion error
+```isimud error
 levelDefine: medium
 
 enum Light {
@@ -146,7 +146,7 @@ fn main() {
 
 ```output
 error: this `match` does not cover `Yellow`
-  --> main.aion:11:11
+  --> main.izu:11:11
    |
 11 |     match light {
    |           ^^^^^
@@ -155,7 +155,7 @@ error: this `match` does not cover `Yellow`
 
 <!-- low -->
 
-```aion error
+```isimud error
 levelDefine: low
 
 enum Light {
@@ -175,7 +175,7 @@ fn main() {
 
 ```output
 error: this `match` does not cover `Yellow`
-  --> main.aion:11:11
+  --> main.izu:11:11
    |
 11 |     match light {
    |           ^^^^^
@@ -198,7 +198,7 @@ Use `else` to handle all the others at once.
 
 <!-- high -->
 
-```aion
+```isimud
 for day in 5..=8:
     println("{day}: {kind(day)}")
 
@@ -220,7 +220,7 @@ fn kind(day: int) -> string:
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 fn main() {
@@ -251,7 +251,7 @@ There is no day 8
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 fn main() {
@@ -296,7 +296,7 @@ Put `public` before an enum to use it in other files. All its variants come alon
 
 <!-- high -->
 
-```aion
+```isimud
 enum Shape:
     Empty
     Circle(radius: float)
@@ -315,7 +315,7 @@ true
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 enum Shape {
@@ -339,7 +339,7 @@ true
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 enum Shape {
@@ -375,7 +375,7 @@ A range such as `1..10` fits every number in it. With `if`, a case only fits whe
 
 <!-- high -->
 
-```aion
+```isimud
 for n in [0, 7, 40, 41]:
     match n:
         0: println("nothing")
@@ -393,7 +393,7 @@ many
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 fn main() {
@@ -417,7 +417,7 @@ many
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 fn main() {
@@ -449,7 +449,7 @@ Where a value goes, `match` gives the one of the case that fits.
 
 <!-- high -->
 
-```aion
+```isimud
 day = 6
 kind = match day:
     6, 7: "weekend"
@@ -463,7 +463,7 @@ weekend
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 import std.string
@@ -484,7 +484,7 @@ weekend
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 import std.string

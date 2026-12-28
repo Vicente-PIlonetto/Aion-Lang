@@ -5,13 +5,13 @@ A kernel, or a program for a small machine, runs with no operating system below 
 ## Build
 
 ```sh
-aion build kernel.aion --target x86_64-none
-aion build kernel.aion --target aarch64-none
+isimud build kernel.izu --target x86_64-none
+isimud build kernel.izu --target aarch64-none
 ```
 
 This writes `build/kernel.elf`. It needs `ld.lld`, which comes with LLVM. On macOS, install LLVM or `lld`, as the tools of Apple do not have it.
 
-`aion check kernel.aion --target x86_64-none` reports what a program uses that is not there:
+`isimud check kernel.izu --target x86_64-none` reports what a program uses that is not there:
 
 | There | Not there |
 | --- | --- |
@@ -34,10 +34,10 @@ public extern "C" fn kernel_main() {
 }
 ```
 
-The folder [`examples/kernel`](https://github.com/Vicente-PIlonetto/Aion-Lang/tree/main/examples/kernel) has a small kernel for each processor, with these files. They write to the serial port and turn the machine off. To start one in QEMU:
+The folder [`examples/kernel`](https://github.com/Vicente-PIlonetto/Isimud/tree/main/examples/kernel) has a small kernel for each processor, with these files. They write to the serial port and turn the machine off. To start one in QEMU:
 
 ```sh
-aion build examples/kernel/x86_64/kernel.aion --target x86_64-none
+isimud build examples/kernel/x86_64/kernel.izu --target x86_64-none
 qemu-system-x86_64 -kernel build/kernel.elf -serial stdio
 ```
 
@@ -48,7 +48,7 @@ To put a function in a section that the linker script names, write it before `fn
 A panic calls this function, if the program has it, and then stops the processor:
 
 ```rust
-public extern "C" fn aion_panic(message: *u8, length: i64) {
+public extern "C" fn isimud_panic(message: *u8, length: i64) {
     unsafe { write(message[0..length]); }
 }
 ```

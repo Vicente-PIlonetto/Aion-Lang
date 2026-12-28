@@ -4,7 +4,7 @@ An interface lists methods. A struct, enum or class that names it has to have th
 
 <!-- high -->
 
-```aion
+```isimud
 interface Shape:
     fn area(self) -> float
 
@@ -30,7 +30,7 @@ for shape in shapes: show(shape)
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 interface Shape {
@@ -62,7 +62,7 @@ fn main() {
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 interface Shape {
@@ -100,7 +100,7 @@ Leaving a method out is an error:
 
 <!-- high -->
 
-```aion error
+```isimud error
 interface Named:
     fn name(self) -> string
 
@@ -112,7 +112,7 @@ println(Dog(age: 3).age)
 
 ```output
 error: `Dog` has no method `name`, which `Named` needs
- --> main.aion:4:12
+ --> main.izu:4:12
   |
 4 | struct Dog(Named):
   |            ^^^^^
@@ -120,7 +120,7 @@ error: `Dog` has no method `name`, which `Named` needs
 
 <!-- medium -->
 
-```aion error
+```isimud error
 levelDefine: medium
 
 interface Sized { fn int size(self) }
@@ -132,7 +132,7 @@ fn main() {}
 
 ```output
 error: `Box` has no method `size`, which `Sized` needs
- --> main.aion:5:12
+ --> main.izu:5:12
   |
 5 | struct Box(Sized) { width: int }
   |            ^^^^^
@@ -140,7 +140,7 @@ error: `Box` has no method `size`, which `Sized` needs
 
 <!-- low -->
 
-```aion error
+```isimud error
 levelDefine: low
 
 interface Sized { fn i32 size(self) }
@@ -152,7 +152,7 @@ fn main() {}
 
 ```output
 error: `Box` has no method `size`, which `Sized` needs
- --> main.aion:5:12
+ --> main.izu:5:12
   |
 5 | struct Box(Sized) { width: i32 }
   |            ^^^^^
@@ -166,7 +166,7 @@ A type can have several interfaces, with commas between them. For a class, they 
 
 <!-- high -->
 
-```aion
+```isimud
 interface Named:
     fn name(self) -> string
 
@@ -194,7 +194,7 @@ Price: 1290
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 interface Sized { fn int size(self) }
@@ -223,7 +223,7 @@ Price: 20
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 interface Reader { fn i32 read(self) }

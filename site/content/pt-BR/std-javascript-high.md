@@ -1,17 +1,17 @@
-<!-- english: 832d527e3338 -->
+<!-- english: d495c42064d9 -->
 
 # std.javascript no nível alto
 
-Módulos do JavaScript e do TypeScript podem ser usados na AION. Basta `import javascript.` antes do nome do módulo, para os que vêm com o Node, os pacotes do npm que você instalou e os seus próprios arquivos. Funciona do mesmo jeito nos níveis [médio](std-javascript-medium.md) e [baixo](std-javascript-low.md).
+Módulos do JavaScript e do TypeScript podem ser usados na Isimud. Basta `import javascript.` antes do nome do módulo, para os que vêm com o Node, os pacotes do npm que você instalou e os seus próprios arquivos. Funciona do mesmo jeito nos níveis [médio](std-javascript-medium.md) e [baixo](std-javascript-low.md).
 
-```aion
+```isimud
 ```
 
 ```output
 .png
 ```
 
-O primeiro uso inicia o Node do seu computador, que precisa ser o 20 ou mais novo: o programa que está na variável `AION_NODE`, ou então `node`. Quem roda o programa também precisa do Node.
+O primeiro uso inicia o Node do seu computador, que precisa ser o 20 ou mais novo: o programa que está na variável `ISIMUD_NODE`, ou então `node`. Quem roda o programa também precisa do Node.
 
 ## Formas de importar
 
@@ -21,11 +21,11 @@ O primeiro uso inicia o Node do seu computador, que precisa ser o 20 ou mais nov
 | `import javascript.fs.promises` | `promises.readFile(name)`, do módulo `fs/promises` |
 | `import javascript.lodash as _` | `_.chunk(items, 2)` |
 | `import javascript.date_fns` | O pacote `date-fns`, já que um nome aqui não pode ter `-` |
-| `import javascript.url.{URL}` | `URL("https://aion.dev")` |
+| `import javascript.url.{URL}` | `URL("https://example.com")` |
 | `import javascript.Math` | `Math.sqrt(2)`, como tudo que o JavaScript tem sem import |
 | `import javascript.prices` | O que o arquivo `prices.js` ou `prices.ts` exporta |
 
-Um nome é procurado entre os arquivos da pasta em que o programa roda, depois nos módulos do Node e nos pacotes de `node_modules`, e por último no que existe sem import. Um pacote é instalado ali com [`aion add javascript.lodash`](packages.md#packages-of-python-and-javascript) em um projeto, ou com `npm install lodash`. Para um nome que não dá para escrever, como `@scope/name`, existe [`javascript.load`](#functions-of-std-javascript). Uma pasta do seu projeto chamada `javascript` vem antes de tudo isso.
+Um nome é procurado entre os arquivos da pasta em que o programa roda, depois nos módulos do Node e nos pacotes de `node_modules`, e por último no que existe sem import. Um pacote é instalado ali com [`isimud add javascript.lodash`](packages.md#packages-of-python-and-javascript) em um projeto, ou com `npm install lodash`. Para um nome que não dá para escrever, como `@scope/name`, existe [`javascript.load`](#functions-of-std-javascript). Uma pasta do seu projeto chamada `javascript` vem antes de tudo isso.
 
 Se algo não está entre o que um módulo exporta, é procurado no que ele exporta por padrão. Chamar o módulo chama isso.
 
@@ -33,7 +33,7 @@ Se algo não está entre o que um módulo exporta, é procurado no que ele expor
 
 Arquivos que terminam em `.ts` também são módulos, com o Node 22.18 ou mais novo. O Node os roda sem verificar os tipos, o que é trabalho do `tsc`.
 
-```aion file=main.aion
+```isimud file=main.izu
 ```
 
 ```ts file=shop.ts
@@ -47,7 +47,7 @@ Ana 10.0
 
 O que o JavaScript dá fica lá, e aqui o tipo dele é `javascript.Object`. Atributos, métodos, índices, operadores e `for` fazem o que fazem lá:
 
-```aion
+```isimud
 ```
 
 ```output
@@ -75,7 +75,7 @@ O que o JavaScript dá fica lá, e aqui o tipo dele é `javascript.Object`. Atri
 
 `await` espera por uma promessa e dá o resultado dela, em qualquer função:
 
-```aion
+```isimud
 ~ "Waiting" => "Esperando"
 ~ "Done" => "Pronto"
 ```
@@ -87,11 +87,11 @@ Pronto
 
 O JavaScript só avança enquanto o programa espera algo dele. Um servidor escrito em JavaScript responde durante um `await`, e não enquanto o programa faz outra coisa. Quando o programa termina, o que o JavaScript ainda tem a fazer é feito antes.
 
-## Do JavaScript para a AION
+## Do JavaScript para a Isimud
 
-Onde o tipo é conhecido, um valor do JavaScript vira um da AION: uma variável com tipo, um argumento, um campo, ou o que uma função devolve.
+Onde o tipo é conhecido, um valor do JavaScript vira um da Isimud: uma variável com tipo, um argumento, um campo, ou o que uma função devolve.
 
-```aion
+```isimud
 ```
 
 ```output
@@ -110,7 +110,7 @@ Onde o tipo é conhecido, um valor do JavaScript vira um da AION: uma variável 
 
 Qualquer outro valor é um erro, que `try` trata: o texto `"12"` não vira um número sozinho. `int(x)` e `float(x)` o transformam, e `str(x)` escreve qualquer valor.
 
-## Da AION para o JavaScript
+## Da Isimud para o JavaScript
 
 Números, textos, `bool`, `null`, listas, mapas e tuplas podem ser argumentos, com valores do JavaScript no meio deles. Um mapa cujas chaves são textos vira um objeto, e qualquer outro um `Map`. Um número inteiro que um `number` não guarda com exatidão, acima de 9007199254740991, vira um `bigint`.
 
@@ -120,7 +120,7 @@ Structs, classes, funções e `decimal` não podem, e o compilador avisa. Para u
 
 Uma exceção do JavaScript é um [erro](errors.md) com o nome e a mensagem dela:
 
-```aion
+```isimud
 ~ "Not JSON" => "Não é JSON"
 ```
 

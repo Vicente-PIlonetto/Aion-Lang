@@ -1,8 +1,8 @@
-<!-- english: f8257dd01da3 -->
+<!-- english: f156047ac978 -->
 
 # Instalação
 
-O instalador coloca o comando `aion` em uma pasta do seu usuário, sem precisar de permissão de administrador. O AION também precisa do [clang](https://clang.llvm.org) 18 ou mais novo, que transforma seus programas em executáveis.
+O instalador coloca o comando `isimud` em uma pasta do seu usuário, sem precisar de permissão de administrador. O Isimud também precisa do [clang](https://clang.llvm.org) 18 ou mais novo, que transforma seus programas em executáveis.
 
 | Sistema | Situação |
 | --- | --- |
@@ -11,7 +11,7 @@ O instalador coloca o comando `aion` em uma pasta do seu usuário, sem precisar 
 | Windows | Testado a cada mudança |
 | Qualquer outro | Não testado |
 
-Há uma versão pronta para cada um dos sistemas testados. Em qualquer outro, [compile o AION a partir do código](#build-from-the-source).
+Há uma versão pronta para cada um dos sistemas testados. Em qualquer outro, [compile o Isimud a partir do código](#build-from-the-source).
 
 ## Linux e macOS
 
@@ -24,7 +24,7 @@ Há uma versão pronta para cada um dos sistemas testados. Em qualquer outro, [c
 | Arch | `sudo pacman -S clang` |
 | macOS | `xcode-select --install` |
 
-**2. Instale o AION.**
+**2. Instale o Isimud.**
 
 ```bash
 ```
@@ -33,9 +33,9 @@ Há uma versão pronta para cada um dos sistemas testados. Em qualquer outro, [c
 
 ## Windows
 
-**1. Baixe** o [aion-setup.exe](https://github.com/Vicente-PIlonetto/Aion-Lang/releases/latest/download/aion-setup.exe) e abra. Ele não é assinado, então o Windows pode avisar que o fornecedor é desconhecido. *Mais informações* mostra o botão para executar.
+**1. Baixe** o [isimud-setup.exe](https://github.com/Vicente-PIlonetto/Isimud/releases/latest/download/isimud-setup.exe) e abra. Ele não é assinado, então o Windows pode avisar que o fornecedor é desconhecido. *Mais informações* mostra o botão para executar.
 
-**2. Escolha o que instalar.** Se faltar o clang ou as ferramentas de C++ do Visual Studio, o instalador oferece baixá-los com o winget. O AION precisa dos dois para compilar programas.
+**2. Escolha o que instalar.** Se faltar o clang ou as ferramentas de C++ do Visual Studio, o instalador oferece baixá-los com o winget. O Isimud precisa dos dois para compilar programas.
 
 **3. Abra um terminal novo** e [confira se funciona](#check-that-it-works).
 
@@ -44,31 +44,31 @@ Para fazer o mesmo sem a janela, no PowerShell:
 ```powershell
 ```
 
-O AION procura o clang no `PATH` e na pasta onde o LLVM o instala.
+O Isimud procura o clang no `PATH` e na pasta onde o LLVM o instala.
 
 ## Confira se funciona
 
 ```bash
 ```
 
-Isso mostra `aion 0.9.0`. Agora salve isto como `hello.aion`:
+Isso mostra `isimud 0.9.0`. Agora salve isto como `hello.izu`:
 
-```aion
-println("Olá, AION!")
+```isimud
+println("Olá, Isimud!")
 ```
 
 ```output
-Olá, AION!
+Olá, Isimud!
 ```
 
-Depois execute com `aion run hello.aion`. Em seguida, [escolha um nível](levels.md#choose-one-to-learn) e escreva o primeiro programa.
+Depois execute com `isimud run hello.izu`. Em seguida, [escolha um nível](levels.md#choose-one-to-learn) e escreva o primeiro programa.
 
 ## O que o instalador muda
 
-- Coloca o compilador em `~/.aion/bin`. Para usar outra pasta, defina `AION_HOME` antes de executá-lo.
+- Coloca o compilador em `~/.isimud/bin`. Para usar outra pasta, defina `ISIMUD_HOME` antes de executá-lo.
 - Adiciona essa pasta ao seu `PATH`. No Linux e no macOS, é uma linha no arquivo de inicialização do seu shell: zsh, bash e fish têm o seu, e outros shells usam `~/.profile`. No Windows, é uma entrada no `PATH` do seu usuário.
 
-- O `aion-setup.exe` também dá aos arquivos `.aion` o ícone deles. Você pode dispensar isso e a mudança no `PATH`.
+- O `isimud-setup.exe` também dá aos arquivos `.izu` o ícone deles. Você pode dispensar isso e a mudança no `PATH`.
 
 A partir de uma cópia do repositório, `./install.sh --no-path`, ou `install.ps1 -NoPath` no Windows, não mexe no `PATH`.
 
@@ -83,7 +83,7 @@ No Windows, a última linha é `powershell -ExecutionPolicy Bypass -File install
 
 ## Configure o VS Code
 
-A extensão colore o código AION, mostra erros e tipos, sugere o que cabe onde você está e adiciona um botão que executa o arquivo aberto. Estas linhas baixam e instalam a extensão, em qualquer pasta. No Windows, no PowerShell:
+A extensão colore o código Isimud, mostra erros e tipos, sugere o que cabe onde você está e adiciona um botão que executa o arquivo aberto. Estas linhas baixam e instalam a extensão, em qualquer pasta. No Windows, no PowerShell:
 
 ```powershell
 ```
@@ -93,9 +93,9 @@ No Linux e no macOS:
 ```bash
 ```
 
-Sem terminal, baixe o [aion-lang.vsix](https://github.com/Vicente-PIlonetto/Aion-Lang/releases/latest/download/aion-lang.vsix), abra a aba Extensões do VS Code e escolha *Instalar do VSIX...* no menu `...` dela.
+Sem terminal, baixe o [isimud-lang.vsix](https://github.com/Vicente-PIlonetto/Isimud/releases/latest/download/isimud-lang.vsix), abra a aba Extensões do VS Code e escolha *Instalar do VSIX...* no menu `...` dela.
 
-Se a extensão não encontrar o compilador, coloque o caminho completo dele em `aion.path`, nas configurações.
+Se a extensão não encontrar o compilador, coloque o caminho completo dele em `isimud.path`, nas configurações.
 
 [Outros editores](editors.md) também funcionam.
 
@@ -106,9 +106,9 @@ No Linux, no macOS e no Windows:
 ```bash
 ```
 
-O comando baixa a versão mais nova e troca o compilador, depois de conferir que o novo funciona. Se algo falhar, o que você tem continua lá. `aion update --check` só diz se há uma versão mais nova. O [changelog](https://github.com/Vicente-PIlonetto/Aion-Lang/blob/main/CHANGELOG.md), em inglês, conta as novidades. Até a primeira versão estável, uma versão nova pode mudar como a linguagem funciona.
+O comando baixa a versão mais nova e troca o compilador, depois de conferir que o novo funciona. Se algo falhar, o que você tem continua lá. `isimud update --check` só diz se há uma versão mais nova. O [changelog](https://github.com/Vicente-PIlonetto/Isimud/blob/main/CHANGELOG.md), em inglês, conta as novidades. Até a primeira versão estável, uma versão nova pode mudar como a linguagem funciona.
 
-Se você compilou o AION a partir do código, o comando compila o código mais novo. Para passar a usar as versões prontas, instale uma como explicado acima.
+Se você compilou o Isimud a partir do código, o comando compila o código mais novo. Para passar a usar as versões prontas, instale uma como explicado acima.
 
 ## Remova
 
@@ -117,7 +117,7 @@ No Linux e no macOS:
 ```bash
 ```
 
-No Windows, se você usou o `aion-setup.exe`, remova o AION nas configurações, em *Aplicativos*. Se usou o PowerShell:
+No Windows, se você usou o `isimud-setup.exe`, remova o Isimud nas configurações, em *Aplicativos*. Se usou o PowerShell:
 
 ```powershell
 ```
@@ -126,13 +126,13 @@ Isso remove o compilador e a entrada no `PATH`.
 
 ## Se algo der errado
 
-**`aion` não é encontrado.** Abra um terminal novo, pois os que já estavam abertos continuam com o `PATH` antigo. Se você usa um shell diferente de zsh, bash ou fish, adicione `~/.aion/bin` ao `PATH` dele.
+**`isimud` não é encontrado.** Abra um terminal novo, pois os que já estavam abertos continuam com o `PATH` antigo. Se você usa um shell diferente de zsh, bash ou fish, adicione `~/.isimud/bin` ao `PATH` dele.
 
-**``cannot run `clang` ``.** O clang não está instalado ou tem outro nome. Instale-o, ou defina `AION_CLANG` com o nome ou o caminho completo dele:
+**``cannot run `clang` ``.** O clang não está instalado ou tem outro nome. Instale-o, ou defina `ISIMUD_CLANG` com o nome ou o caminho completo dele:
 
 ```bash
 ```
 
-**O `clang` é antigo demais.** O AION precisa do clang 18 ou mais novo, e o pacote do Debian 12 e do Ubuntu 22.04 é mais antigo. Instale um de [apt.llvm.org](https://apt.llvm.org) e defina `AION_CLANG` com o nome dele, como acima.
+**O `clang` é antigo demais.** O Isimud precisa do clang 18 ou mais novo, e o pacote do Debian 12 e do Ubuntu 22.04 é mais antigo. Instale um de [apt.llvm.org](https://apt.llvm.org) e defina `ISIMUD_CLANG` com o nome dele, como acima.
 
 **O clang não encontra o linker, ou um arquivo como `stdio.h`, no Windows.** Instale as ferramentas de C++ do Visual Studio, como explicado [acima](#windows).

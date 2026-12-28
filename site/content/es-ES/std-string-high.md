@@ -1,4 +1,4 @@
-<!-- english: 19fb8695435d -->
+<!-- english: 78c28191d434 -->
 
 # std.string en el nivel alto
 
@@ -28,7 +28,7 @@ Ninguna de ellas puede fallar.
 
 ## Busca
 
-```aion
+```isimud
 ~ "bread, milk, eggs" => "pan, leche, huevos"
 ~ "milk" => "leche"
 ~ "tea" => "té"
@@ -46,7 +46,7 @@ Las posiciones cuentan caracteres desde cero, así que `é` es uno como cualquie
 
 ## Corta y une
 
-```aion
+```isimud
 ~ "bread, milk, eggs" => "pan, leche, huevos"
 ~ " and " => " y "
 ```
@@ -61,7 +61,7 @@ pan y leche y huevos
 
 ## Cambia
 
-```aion
+```isimud
 ```
 
 ```output

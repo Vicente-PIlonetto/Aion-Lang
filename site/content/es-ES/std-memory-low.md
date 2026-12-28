@@ -1,4 +1,4 @@
-<!-- english: 45ffb95245af -->
+<!-- english: 4f275c4aa81c -->
 
 # std.memory en el nivel bajo
 
@@ -28,7 +28,7 @@ Las [listas](lists.md) y los textos toman y devuelven su memoria solos. Usa este
 
 `*T memory.alloc::<T>(count: i64)` da memoria para `count` valores uno al lado del otro, todos cero. Si no hay suficiente, el programa se detiene.
 
-```aion
+```isimud
 ```
 
 ```output
@@ -40,7 +40,7 @@ Escribe el `free` justo después del `alloc`, con [`defer`](pointers.md#defer). 
 
 `*T memory.try_alloc::<T>(count: i64)` hace lo mismo, pero da `null` cuando no hay suficiente memoria, para que el programa pueda seguir.
 
-```aion
+```isimud
 ```
 
 ```output
@@ -56,7 +56,7 @@ Después, la memoria pertenece a otro. Usar el puntero otra vez, o devolverla do
 
 El compilador sigue cada puntero dentro de su función. Usar memoria que todos los caminos ya liberaron, o liberarla dos veces, es un error:
 
-```aion error
+```isimud error
 ```
 
 ```output
@@ -64,7 +64,7 @@ El compilador sigue cada puntero dentro de su función. Usar memoria que todos l
 
 Lo que puede estar mal es una [advertencia](command-line.md#warnings), y el programa se ejecuta. Así es cuando solo algunos caminos liberaron la memoria, o cuando nada la libera:
 
-```aion
+```isimud
 ```
 
 ```output
@@ -76,7 +76,7 @@ No lo ve todo. No se sigue lo que hace una función con un puntero que recibe, n
 
 `*T memory.resize(pointer: *T, count: i64)` hace sitio para más o menos valores y conserva los que caben. Los nuevos son cero. Los valores pueden cambiar de lugar, así que usa solo el puntero que da. Con `null` funciona como `alloc`.
 
-```aion
+```isimud
 ```
 
 ```output
@@ -86,7 +86,7 @@ No lo ve todo. No se sigue lo que hace una función con un puntero que recibe, n
 
 `own []T memory.own::<T>(count: i64)` da `count` valores, todos cero, que se liberan cuando ya nadie los tiene. [Dueños](owners.md) explica cómo funcionan.
 
-```aion
+```isimud
 ```
 
 ```output
@@ -94,7 +94,7 @@ No lo ve todo. No se sigue lo que hace una función con un puntero que recibe, n
 
 `memory.resize(owner, count)` hace lugar para más o menos valores y `memory.free(owner)` los libera antes. Con un dueño, ninguno de los dos necesita `unsafe`:
 
-```aion
+```isimud
 ```
 
 ```output
@@ -104,7 +104,7 @@ No lo ve todo. No se sigue lo que hace una función con un puntero que recibe, n
 
 `own *T memory.new(value: T)` mueve un valor a una memoria solo suya, y da su dueño.
 
-```aion
+```isimud
 ```
 
 ```output
@@ -114,7 +114,7 @@ No lo ve todo. No se sigue lo que hace una función con un puntero que recibe, n
 
 `memory.take(place)` saca un dueño de una variable, de un campo o de un elemento, y deja `null` o ningún valor en su lugar.
 
-```aion
+```isimud
 ```
 
 ```output
@@ -128,7 +128,7 @@ No lo ve todo. No se sigue lo que hace una función con un puntero que recibe, n
 
 `memory.copy(from: *T, to: *T, count: i64)` copia valores de un lugar a otro, y los dos se pueden solapar.
 
-```aion
+```isimud
 ```
 
 ```output
@@ -138,7 +138,7 @@ No lo ve todo. No se sigue lo que hace una función con un puntero que recibe, n
 
 `i64 memory.size_of::<T>()` dice cuántos bytes ocupa un valor en la memoria. En una struct incluye el espacio que mantiene alineado cada campo.
 
-```aion
+```isimud
 ```
 
 ```output
@@ -148,7 +148,7 @@ No lo ve todo. No se sigue lo que hace una función con un puntero que recibe, n
 
 `T memory.read_volatile(from: *T)` y `memory.write_volatile(to: *T, value: T)` leen y escriben un número, `bool` o puntero exactamente una vez y en el orden escrito. El compilador puede omitir otras lecturas y escrituras que parecen inútiles, lo que es incorrecto para los registros de un dispositivo o un valor que cambia una interrupción.
 
-```aion
+```isimud
 ```
 
 ```output

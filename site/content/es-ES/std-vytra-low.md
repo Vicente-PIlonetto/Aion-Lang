@@ -1,4 +1,4 @@
-<!-- english: d7383a3af220 -->
+<!-- english: 639c494ccd5a -->
 
 # std.vytra en el nivel bajo
 
@@ -44,9 +44,9 @@ Lo que solo cambia el aspecto, como `hint`, `enabled` o `danger`, se puede omiti
 
 Una clase hecha a partir de `vytra.View` guarda los datos del programa, y su `view` dice qué muestra la ventana con esos datos ahora. Después de cada cosa que hace la persona, se llama de nuevo a `view`, y la ventana cambia solo lo que es diferente. Así no hay nada que actualizar a mano: cambia los datos, y la ventana los sigue.
 
-La ventana se abre con `aion run`. `aion test` ejecuta la prueba, que no necesita ventana:
+La ventana se abre con `isimud run`. `isimud test` ejecuta la prueba, que no necesita ventana:
 
-```aion test
+```isimud test
 ```
 
 ```output
@@ -56,7 +56,7 @@ La ventana se abre con `aion run`. `aion test` ejecuta la prueba, que no necesit
 
 Un campo muestra el `value` que le das. Guarda en `change` lo que escribió la persona, o el campo vuelve a lo que tenía. Ahí puedes cambiar el texto, por ejemplo para quitar espacios. Un `error` ocupa el lugar del `hint` y pone el campo en rojo.
 
-```aion test
+```isimud test
 ```
 
 ```output
@@ -66,7 +66,7 @@ Un campo muestra el `value` que le das. Guarda en `change` lo que escribió la p
 
 La ventana no responde mientras se ejecuta una función tuya. Da lo que tarda a un [hilo](threads.md), que anota hasta dónde llegó en un `Shared` y llama a `vytra.refresh`. Mientras tanto, la ventana sigue funcionando:
 
-```aion test
+```isimud test
 ```
 
 ```output

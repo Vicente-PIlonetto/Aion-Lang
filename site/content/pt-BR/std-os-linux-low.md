@@ -1,4 +1,4 @@
-<!-- english: c5cb64fa84f3 -->
+<!-- english: c5df3b553be9 -->
 
 # std.os.linux no nível baixo
 
@@ -38,7 +38,7 @@ Para o que só o Linux tem: os programas, os discos e o kernel dele. Importe-a c
 
 Em outros sistemas todas estas funções falham, o que lança um [erro](errors.md): a função que as chama tem `throws`, ou trata o erro com `try`. Um arquivo que usa o tipo `string` também precisa de [`std.string`](std-string-low.md). O programa ainda compila lá, então um mesmo programa pode servir para todos os sistemas. Pergunte antes a [`os.name()`](std-os-low.md):
 
-```aion
+```isimud
 ~ "Found this program: => "Este programa apareceu:
 ~ "This needs Linux" => "Isto precisa do Linux"
 ```

@@ -1,4 +1,4 @@
-<!-- english: fbe1fc5d1374 -->
+<!-- english: 9fd6f981302b -->
 
 # Constantes
 
@@ -6,7 +6,7 @@ Una constante es un nombre para un valor que nunca cambia. El valor se calcula d
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -14,7 +14,7 @@ Una constante es un nombre para un valor que nunca cambia. El valor se calcula d
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -22,7 +22,7 @@ Una constante es un nombre para un valor que nunca cambia. El valor se calcula d
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -42,7 +42,7 @@ Dar otro valor a una constante es un error:
 
 <!-- high -->
 
-```aion error
+```isimud error
 ```
 
 ```output
@@ -50,7 +50,7 @@ Dar otro valor a una constante es un error:
 
 <!-- medium -->
 
-```aion error
+```isimud error
 ```
 
 ```output
@@ -58,7 +58,7 @@ Dar otro valor a una constante es un error:
 
 <!-- low -->
 
-```aion error
+```isimud error
 ```
 
 ```output
@@ -72,7 +72,7 @@ Una función con `const` antes de `fn` puede dar el valor de una constante. El c
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -80,7 +80,7 @@ Una función con `const` antes de `fn` puede dar el valor de una constante. El c
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -88,7 +88,7 @@ Una función con `const` antes de `fn` puede dar el valor de una constante. El c
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -102,7 +102,7 @@ Un error en ella se encuentra antes de que exista el programa:
 
 <!-- high -->
 
-```aion error
+```isimud error
 ```
 
 ```output
@@ -110,7 +110,7 @@ Un error en ella se encuentra antes de que exista el programa:
 
 <!-- medium -->
 
-```aion error
+```isimud error
 ```
 
 ```output
@@ -118,7 +118,7 @@ Un error en ella se encuentra antes de que exista el programa:
 
 <!-- low -->
 
-```aion error
+```isimud error
 ```
 
 ```output
@@ -132,13 +132,13 @@ El resultado tiene que ser el mismo en todos los equipos y cualquier día. Por e
 
 <!-- high -->
 
-```aion error
+```isimud error
 ~ "Hello, {name}" => "Hola, {name}"
 ```
 
 ```output
 error: `println` cannot run while compiling
- --> main.aion:2:5
+ --> main.izu:2:5
   |
 2 |     println("Hola, {name}")
   |     ^^^^^^^^^^^^^^^^^^^^^^^
@@ -146,13 +146,13 @@ error: `println` cannot run while compiling
 
 <!-- medium -->
 
-```aion error
+```isimud error
 ~ "Hello, all {count}" => "Hola a los {count}"
 ```
 
 ```output
 error: `println` cannot run while compiling
- --> main.aion:4:5
+ --> main.izu:4:5
   |
 4 |     println("Hola a los {count}")
   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -160,7 +160,7 @@ error: `println` cannot run while compiling
 
 <!-- low -->
 
-```aion error
+```isimud error
 ```
 
 ```output
@@ -184,7 +184,7 @@ El nombre de una constante es un patrón:
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "small" => "pequeño"
 ~ "large" => "grande"
 ~ "other" => "otro"
@@ -196,7 +196,7 @@ pequeño otro
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "small" => "pequeño"
 ~ "large" => "grande"
 ~ "other" => "otro"
@@ -209,7 +209,7 @@ otro
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output

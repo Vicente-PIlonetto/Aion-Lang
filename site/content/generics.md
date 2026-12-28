@@ -4,7 +4,7 @@ A `list[int]` and a `list[string]` work the same way, only with other elements. 
 
 <!-- high -->
 
-```aion
+```isimud
 struct Pair[A, B]:
     left: A
     right: B
@@ -21,7 +21,7 @@ Pair(left: 30, right: "age")
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 import std.string
 
@@ -45,7 +45,7 @@ Pair(left: 30, right: "age")
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 struct Pair[A, B] {
@@ -79,7 +79,7 @@ They take types in the same way:
 
 <!-- high -->
 
-```aion
+```isimud
 class Stack[T]:
     private items: list[T] = []
     fn push(self, item: T): self.items.append(item)
@@ -98,7 +98,7 @@ second 1
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 import std.string
 
@@ -123,7 +123,7 @@ second 1
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 class Stack[T] {
@@ -153,7 +153,7 @@ A method can take types of its own. A call gives them after its name, or leaves 
 
 <!-- high -->
 
-```aion
+```isimud
 class Shelf[T]:
     items: list[T]
     fn with_label[L](self, label: L) -> (L, int): return (label, len(self.items))
@@ -170,7 +170,7 @@ println(shelf.with_label("books"))
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 import std.string
 
@@ -193,7 +193,7 @@ fn main() {
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 import std.string
 
@@ -222,7 +222,7 @@ A function may need more than any type gives it. After a `:` comes the [interfac
 
 <!-- high -->
 
-```aion
+```isimud
 interface Comparable[T]:
     fn is_less(self, other: T) -> bool
 
@@ -246,7 +246,7 @@ Leo
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 import std.string
 
@@ -277,7 +277,7 @@ Leo
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 interface Comparable[T] { fn bool is_less(self, other: T) }

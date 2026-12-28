@@ -1,10 +1,10 @@
-<!-- english: 134506cbb062 -->
+<!-- english: 4710820a9a23 -->
 
 # Ponteiros
 
 Um ponteiro guarda o endereço de um valor em vez do valor. Com um, uma função pode mudar uma variável de quem a chamou, e valores podem se ligar uns aos outros. Só o nível baixo tem ponteiros.
 
-```aion
+```isimud
 ```
 
 ```output
@@ -20,7 +20,7 @@ Um ponteiro pode levar a números, `bool`, outros ponteiros, [views](arrays.md#v
 
 O compilador não tem como saber se aquilo para onde um ponteiro aponta ainda existe. Por isso, tudo o que depende disso precisa ficar em um bloco `unsafe`, que marca onde olhar quando há um erro de memória:
 
-```aion error
+```isimud error
 ```
 
 ```output
@@ -43,7 +43,7 @@ Uma função que não pode garantir ser segura é declarada como `unsafe fn`. As
 
 `null` é um ponteiro para nada. Teste com `==`. Usá-lo para o programa e mostra a linha, em vez de continuar com lixo:
 
-```aion panic
+```isimud panic
 ```
 
 ```output
@@ -53,7 +53,7 @@ Uma função que não pode garantir ser segura é declarada como `unsafe fn`. As
 
 `p.x` é um atalho para `(*p).x`. Uma struct pode ter um ponteiro para o próprio tipo, o que forma uma corrente de valores:
 
-```aion
+```isimud
 ```
 
 ```output
@@ -63,7 +63,7 @@ Uma função que não pode garantir ser segura é declarada como `unsafe fn`. As
 
 `p[i]` é o valor `i` posições depois de `p`, e `p + i` é um ponteiro para ele. Um ponteiro não conhece tamanho, então o índice não é conferido. [Arrays e views](arrays.md) conferem os seus.
 
-```aion
+```isimud
 ```
 
 ```output
@@ -73,7 +73,7 @@ Uma função que não pode garantir ser segura é declarada como `unsafe fn`. As
 
 Arquivos de nível baixo podem ter variáveis fora das funções. Todas as funções do arquivo as compartilham, e elas duram tanto quanto o programa:
 
-```aion
+```isimud
 ```
 
 ```output
@@ -88,7 +88,7 @@ Arquivos de nível baixo podem ter variáveis fora das funções. Todas as funç
 
 `defer` executa uma instrução quando o bloco em que está termina: na última linha, por `return`, `break` ou `continue`, ou por um [erro](errors.md). Assim, o que precisa ser desfeito fica ao lado do que foi feito. Se houver vários, eles rodam do último para o primeiro.
 
-```aion
+```isimud
 ~ "open" => "abre"
 ~ "close" => "fecha"
 ~ "write" => "escreve"

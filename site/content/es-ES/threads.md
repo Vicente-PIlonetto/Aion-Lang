@@ -1,4 +1,4 @@
-<!-- english: 28eb2c3ff1f2 -->
+<!-- english: 0a4d82443b0a -->
 
 # Hilos
 
@@ -10,7 +10,7 @@ Un hilo ejecuta una parte del programa junto a las demás, en otro núcleo del p
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -18,7 +18,7 @@ Un hilo ejecuta una parte del programa junto a las demás, en otro núcleo del p
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -26,7 +26,7 @@ Un hilo ejecuta una parte del programa junto a las demás, en otro núcleo del p
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -34,7 +34,7 @@ Un hilo ejecuta una parte del programa junto a las demás, en otro núcleo del p
 
 <!-- all -->
 
-- Cualquier función o método de AION se puede ejecutar en un hilo. No necesita ninguna palabra especial donde se declara.
+- Cualquier función o método de Isimud se puede ejecutar en un hilo. No necesita ninguna palabra especial donde se declara.
 - Los argumentos se calculan antes de que empiece el hilo.
 - El tipo de una tarea lleva el del resultado entre corchetes, como en `Task[string]`, o `Task[void]` sin resultado.
 <!-- medium low -->
@@ -51,7 +51,7 @@ Para empezar varias, guarda las tareas en una lista:
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -59,7 +59,7 @@ Para empezar varias, guarda las tareas en una lista:
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -67,7 +67,7 @@ Para empezar varias, guarda las tareas en una lista:
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -81,7 +81,7 @@ Lo que recibe un hilo es una copia, también los objetos. Un cambio en un hilo n
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -89,7 +89,7 @@ Lo que recibe un hilo es una copia, también los objetos. Un cambio en un hilo n
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -97,7 +97,7 @@ Lo que recibe un hilo es una copia, también los objetos. Un cambio en un hilo n
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -118,7 +118,7 @@ El compilador no deja que un hilo use una variable de fuera de las funciones que
 
 <!-- high -->
 
-```aion error
+```isimud error
 ```
 
 ```output
@@ -126,7 +126,7 @@ El compilador no deja que un hilo use una variable de fuera de las funciones que
 
 <!-- medium -->
 
-```aion error
+```isimud error
 ```
 
 ```output
@@ -134,7 +134,7 @@ El compilador no deja que un hilo use una variable de fuera de las funciones que
 
 <!-- low -->
 
-```aion error
+```isimud error
 ```
 
 ```output
@@ -148,7 +148,7 @@ El compilador no deja que un hilo use una variable de fuera de las funciones que
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -156,7 +156,7 @@ El compilador no deja que un hilo use una variable de fuera de las funciones que
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -164,7 +164,7 @@ El compilador no deja que un hilo use una variable de fuera de las funciones que
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -182,7 +182,7 @@ Un `Channel` lleva valores de un hilo a otro, en el orden en que se enviaron. `f
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "{order} is ready" => "{order} está listo"
 ~ "soup" => "sopa"
 ~ "rice" => "arroz"
@@ -197,7 +197,7 @@ tarta está listo
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -205,7 +205,7 @@ tarta está listo
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -224,7 +224,7 @@ Un error no se pierde. Aparece donde se espera la tarea:
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "a name is missing" => "falta un nombre"
 ~ "data of {name}" => "datos de {name}"
 ~ "Sorry: {error}" => "Lo siento: {error}"
@@ -237,7 +237,7 @@ Lo siento: falta un nombre
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "the number is odd" => "el número es impar"
 ~ "Sorry: {error}" => "Lo siento: {error}"
 ```
@@ -248,7 +248,7 @@ Lo siento: el número es impar
 
 <!-- low -->
 
-```aion
+```isimud
 ~ "the number is odd" => "el número es impar"
 ~ "Sorry: {error}" => "Lo siento: {error}"
 ```

@@ -1,4 +1,4 @@
-<!-- english: 74d2862e84c9 -->
+<!-- english: 1e760c46867b -->
 
 # Estenda uma classe
 
@@ -6,7 +6,7 @@ Uma classe pode partir de outra. Ela recebe os campos e métodos daquela classe,
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "{self.name} says {self.sound()}" => "{self.name} faz {self.sound()}"
 ~ "woof" => "au"
 ~ "meow" => "miau"
@@ -21,7 +21,7 @@ Isso faz ...
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "{self.name} says {self.sound()}" => "{self.name} faz {self.sound()}"
 ~ "woof" => "au"
 ~ "meow" => "miau"
@@ -36,7 +36,7 @@ Isso faz ...
 
 <!-- low -->
 
-```aion
+```isimud
 ~ "{self.sides()} sides" => "{self.sides()} lados"
 ```
 
@@ -56,7 +56,7 @@ Um método que substitui outro ainda pode chamá-lo. Um `init` chama o da classe
 
 <!-- high -->
 
-```aion
+```isimud
 ~ ", from " => ", de "
 ~ "the art school" => "escola de artes"
 ```
@@ -67,7 +67,7 @@ Bia, de escola de artes
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ ", from " => ", de "
 ~ "the art school" => "escola de artes"
 ```
@@ -78,7 +78,7 @@ Bia, de escola de artes
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -92,7 +92,7 @@ Uma classe `abstract` não pode criar objetos por si só. Seus métodos `abstrac
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "{len(self.amounts)} sales" => "{len(self.amounts)} vendas"
 ~ "{sum(self.amounts)} in total" => "{sum(self.amounts)} no total"
 ~ "Monday" => "Segunda"
@@ -106,7 +106,7 @@ Uma classe `abstract` não pode criar objetos por si só. Seus métodos `abstrac
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "{len(self.amounts)} sales" => "{len(self.amounts)} vendas"
 ~ "Monday" => "Segunda"
 ```
@@ -118,7 +118,7 @@ Uma classe `abstract` não pode criar objetos por si só. Seus métodos `abstrac
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -130,7 +130,7 @@ Uma classe que esquece um deles é um erro:
 
 <!-- high -->
 
-```aion error
+```isimud error
 ```
 
 ```output
@@ -138,7 +138,7 @@ Uma classe que esquece um deles é um erro:
 
 <!-- medium -->
 
-```aion error
+```isimud error
 ```
 
 ```output
@@ -146,7 +146,7 @@ Uma classe que esquece um deles é um erro:
 
 <!-- low -->
 
-```aion error
+```isimud error
 ```
 
 ```output

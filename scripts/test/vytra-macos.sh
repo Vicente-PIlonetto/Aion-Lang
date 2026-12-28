@@ -2,11 +2,11 @@
 # Opens a window of `std.vytra` on macOS and presses keys in it, as `vytra.sh` does on Linux.
 # Needs a debug build, and a terminal that may control the computer (Privacy & Security,
 # Accessibility). Buttons get the focus with Tab only if the keyboard navigation of macOS is on.
-# If AION_TEST_PICTURES names a folder, it gets pictures of the screen.
+# If ISIMUD_TEST_PICTURES names a folder, it gets pictures of the screen.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")/../.." && pwd)
-aion=${AION:-$here/target/debug/aion}
+isimud=${ISIMUD:-$here/target/debug/isimud}
 folder=$(mktemp -d)
 output=$folder/output
 running=
@@ -18,7 +18,7 @@ clean() {
 trap clean EXIT
 
 picture() {
-    if [ -n "${AION_TEST_PICTURES:-}" ]; then screencapture -x "$AION_TEST_PICTURES/$1.png" || true; fi
+    if [ -n "${ISIMUD_TEST_PICTURES:-}" ]; then screencapture -x "$ISIMUD_TEST_PICTURES/$1.png" || true; fi
 }
 
 fail() {
@@ -45,7 +45,7 @@ press() {
 
 open_window() {
     for _ in $(seq 100); do
-        if [ "$(events "name of windows of (processes whose unix id is $running)" 2>&1)" = "AION test" ]; then
+        if [ "$(events "name of windows of (processes whose unix id is $running)" 2>&1)" = "Isimud test" ]; then
             events "set frontmost of (first process whose unix id is $running) to true"
             sleep 1
             return
@@ -57,7 +57,7 @@ open_window() {
     fail "there is no window"
 }
 
-"$aion" build "$here/scripts/test/window.aion" -o "$folder/form" > /dev/null
+"$isimud" build "$here/scripts/test/window.izu" -o "$folder/form" > /dev/null
 "$folder/form" > "$output" 2> "$output.errors" &
 running=$!
 

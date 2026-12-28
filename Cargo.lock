@@ -3,114 +3,123 @@
 version = 4
 
 [[package]]
-name = "aion-ast"
-version = "0.9.0"
-dependencies = [
- "aion-diagnostics",
-]
-
-[[package]]
 name = "aion-cli"
 version = "0.9.0"
 dependencies = [
- "aion-driver",
- "aion-packages",
- "aion-server",
+ "isimud-driver",
+ "isimud-packages",
+ "isimud-server",
 ]
 
 [[package]]
-name = "aion-codegen"
+name = "isimud-ast"
 version = "0.9.0"
 dependencies = [
- "aion-diagnostics",
- "aion-lexer",
- "aion-parser",
- "aion-sema",
+ "isimud-diagnostics",
 ]
 
 [[package]]
-name = "aion-convert"
+name = "isimud-cli"
 version = "0.9.0"
 dependencies = [
- "aion-ast",
- "aion-diagnostics",
- "aion-format",
- "aion-lexer",
- "aion-sema",
+ "isimud-driver",
+ "isimud-packages",
+ "isimud-server",
 ]
 
 [[package]]
-name = "aion-diagnostics"
-version = "0.9.0"
-
-[[package]]
-name = "aion-driver"
+name = "isimud-codegen"
 version = "0.9.0"
 dependencies = [
- "aion-ast",
- "aion-codegen",
- "aion-convert",
- "aion-diagnostics",
- "aion-format",
- "aion-lexer",
- "aion-mir",
- "aion-parser",
- "aion-sema",
+ "isimud-diagnostics",
+ "isimud-lexer",
+ "isimud-parser",
+ "isimud-sema",
 ]
 
 [[package]]
-name = "aion-format"
+name = "isimud-convert"
 version = "0.9.0"
 dependencies = [
- "aion-ast",
- "aion-lexer",
+ "isimud-ast",
+ "isimud-diagnostics",
+ "isimud-format",
+ "isimud-lexer",
+ "isimud-sema",
 ]
 
 [[package]]
-name = "aion-lexer"
+name = "isimud-diagnostics"
+version = "0.9.0"
+
+[[package]]
+name = "isimud-driver"
 version = "0.9.0"
 dependencies = [
- "aion-ast",
- "aion-diagnostics",
+ "isimud-ast",
+ "isimud-codegen",
+ "isimud-convert",
+ "isimud-diagnostics",
+ "isimud-format",
+ "isimud-lexer",
+ "isimud-mir",
+ "isimud-parser",
+ "isimud-sema",
 ]
 
 [[package]]
-name = "aion-mir"
+name = "isimud-format"
 version = "0.9.0"
 dependencies = [
- "aion-diagnostics",
- "aion-sema",
+ "isimud-ast",
+ "isimud-lexer",
 ]
 
 [[package]]
-name = "aion-packages"
+name = "isimud-lexer"
 version = "0.9.0"
 dependencies = [
- "aion-driver",
+ "isimud-ast",
+ "isimud-diagnostics",
 ]
 
 [[package]]
-name = "aion-parser"
+name = "isimud-mir"
 version = "0.9.0"
 dependencies = [
- "aion-ast",
- "aion-diagnostics",
- "aion-lexer",
+ "isimud-diagnostics",
+ "isimud-sema",
 ]
 
 [[package]]
-name = "aion-sema"
+name = "isimud-packages"
 version = "0.9.0"
 dependencies = [
- "aion-ast",
- "aion-diagnostics",
- "aion-lexer",
- "aion-parser",
+ "isimud-driver",
 ]
 
 [[package]]
-name = "aion-server"
+name = "isimud-parser"
 version = "0.9.0"
 dependencies = [
- "aion-driver",
+ "isimud-ast",
+ "isimud-diagnostics",
+ "isimud-lexer",
+]
+
+[[package]]
+name = "isimud-sema"
+version = "0.9.0"
+dependencies = [
+ "isimud-ast",
+ "isimud-diagnostics",
+ "isimud-lexer",
+ "isimud-parser",
+]
+
+[[package]]
+name = "isimud-server"
+version = "0.9.0"
+dependencies = [
+ "isimud-driver",
 ]

@@ -26,7 +26,7 @@ Takes memory from the system and gives it back. Import it with `import std.memor
 
 `*T memory.alloc::<T>(count: i64)` gives memory for `count` values side by side, all zero. If there is not enough, the program stops.
 
-```aion
+```isimud
 levelDefine: low
 
 import std.memory
@@ -53,7 +53,7 @@ Write the `free` right after the `alloc`, with [`defer`](pointers.md#defer). The
 
 `*T memory.try_alloc::<T>(count: i64)` does the same, but gives `null` when there is not enough memory, so that the program can go on.
 
-```aion
+```isimud
 levelDefine: low
 
 import std.memory
@@ -78,7 +78,7 @@ After it, the memory belongs to someone else. Using the pointer again, or giving
 
 The compiler follows each pointer through its function. Using memory that every path has freed, or freeing it twice, is an error:
 
-```aion error
+```isimud error
 levelDefine: low
 
 import std.memory
@@ -94,7 +94,7 @@ fn main() {
 
 ```output
 error: `numbers` is used after its memory was freed
- --> main.aion:9:17
+ --> main.izu:9:17
   |
 9 |         println(numbers[0])
   |                 ^^^^^^^^^^
@@ -103,7 +103,7 @@ error: `numbers` is used after its memory was freed
 
 What may be wrong is a [warning](command-line.md#warnings), and the program runs. So it is when only some paths freed the memory, or when nothing frees it:
 
-```aion
+```isimud
 levelDefine: low
 
 import std.memory
@@ -117,7 +117,7 @@ fn main() {
 ```output
 0
 warning: nothing frees the memory of `numbers`
- --> main.aion:6:25
+ --> main.izu:6:25
   |
 6 |     let numbers: *i32 = memory.alloc::<i32>(3)
   |                         ^^^^^^^^^^^^^^^^^^^^^^
@@ -130,7 +130,7 @@ It does not see everything. What a function does with a pointer that it is given
 
 `*T memory.resize(pointer: *T, count: i64)` makes room for more or fewer values and keeps the ones that fit. New ones are zero. The values can move, so use only the pointer it gives. With `null`, it works like `alloc`.
 
-```aion
+```isimud
 levelDefine: low
 
 import std.memory
@@ -172,7 +172,7 @@ fn main() {
 
 `own []T memory.own::<T>(count: i64)` gives `count` values, all zero, that are freed when nobody has them anymore. [Owners](owners.md) tells how they work.
 
-```aion
+```isimud
 levelDefine: low
 
 import std.memory
@@ -190,7 +190,7 @@ fn main() {
 
 `memory.resize(owner, count)` makes room for more or fewer values and `memory.free(owner)` frees them earlier. With an owner, neither needs `unsafe`:
 
-```aion
+```isimud
 levelDefine: low
 
 import std.memory
@@ -211,7 +211,7 @@ fn main() {
 
 `own *T memory.new(value: T)` moves a value to memory of its own, and gives its owner.
 
-```aion
+```isimud
 levelDefine: low
 
 import std.memory
@@ -232,7 +232,7 @@ fn main() {
 
 `memory.take(place)` moves an owner out of a variable, a field or an element, and leaves `null` or no values there.
 
-```aion
+```isimud
 levelDefine: low
 
 import std.memory
@@ -260,7 +260,7 @@ fn main() {
 
 `memory.copy(from: *T, to: *T, count: i64)` copies values from one place to another, which can overlap.
 
-```aion
+```isimud
 levelDefine: low
 
 import std.memory
@@ -281,7 +281,7 @@ fn main() {
 
 `i64 memory.size_of::<T>()` tells how many bytes a value takes in memory. In a struct, it includes the space that keeps each field aligned.
 
-```aion
+```isimud
 levelDefine: low
 
 import std.memory
@@ -306,7 +306,7 @@ fn main() {
 
 `T memory.read_volatile(from: *T)` and `memory.write_volatile(to: *T, value: T)` read and write a number, `bool` or pointer exactly once and in the order written. The compiler may leave out other reads and writes that seem useless, which is wrong for the registers of a device or a value that an interrupt changes.
 
-```aion
+```isimud
 levelDefine: low
 
 import std.memory

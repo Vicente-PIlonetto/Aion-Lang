@@ -1,4 +1,4 @@
-<!-- english: 97a6cf9b1874 -->
+<!-- english: 0a2ae8500d5b -->
 
 # Dueños
 
@@ -13,7 +13,7 @@ Se usan como las [vistas](arrays.md#views) y los [punteros](pointers.md): `nums[
 
 Guardar un dueño en otra variable, retornarlo o pasarlo a un parámetro con un tipo `own` lo entrega. La variable que lo tenía no puede usarse hasta que reciba otro valor:
 
-```aion error
+```isimud error
 ```
 
 ```output
@@ -27,7 +27,7 @@ La memoria se libera cuando termina el bloque de la variable, también con `retu
 
 La mayoría de las funciones solo miran un valor. `ref` se lo presta, y el dueño sigue donde estaba:
 
-```aion
+```isimud
 ```
 
 ```output
@@ -39,7 +39,7 @@ La mayoría de las funciones solo miran un valor. `ref` se lo presta, y el dueñ
 
 Mientras un préstamo todavía se usa más adelante, lo que presta no puede cambiar, entregarse ni llegar al final de su bloque. Mientras se usa un `ref var`, nada más puede usar lo que presta:
 
-```aion error
+```isimud error
 ```
 
 ```output
@@ -49,7 +49,7 @@ Mientras un préstamo todavía se usa más adelante, lo que presta no puede camb
 
 Una struct puede ser dueña de la siguiente, lo que forma una lista que se libera entera. Un dueño solo sale de un campo con [`memory.take`](std-memory-low.md#take), que deja `null` en su lugar:
 
-```aion
+```isimud
 ```
 
 ```output
@@ -59,7 +59,7 @@ Una struct puede ser dueña de la siguiente, lo que forma una lista que se liber
 
 El código que necesita un puntero, como para C, lo consigue en `unsafe`. `memory.release` da el puntero de un dueño, y desde entonces quien libera eres tú. `memory.adopt` crea un dueño con lo que dio `alloc`:
 
-```aion
+```isimud
 ```
 
 ```output

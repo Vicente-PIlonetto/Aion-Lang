@@ -24,10 +24,16 @@
   --string: light-dark(#3b6e22, #b5d6a0);
   --number: light-dark(#8a5410, #e8c08a);
   --type: light-dark(#1f6b6b, #a9d8d8);
+  /* Lapis lazuli and fired clay, which the seals and tablets of Sumer were made of. */
+  --clay: light-dark(#96552f, #cf9b74);
 }
 
 /* Clearer glass than Vytra UI has, so that the background shows through. */
 :root[data-vytra-theme] {
+  /* Straight corners everywhere. */
+  --vytra-radius-sm: 0px;
+  --vytra-radius-md: 0px;
+  --vytra-radius-lg: 0px;
   --vytra-glass: light-dark(rgba(255, 255, 255, .32), rgba(255, 255, 255, .02));
   --vytra-border: light-dark(rgba(16, 20, 28, .14), rgba(255, 255, 255, .18));
   --vytra-blur: 10px;
@@ -83,7 +89,6 @@ a:hover { text-decoration-thickness: 2px; }
 :focus-visible {
   outline: 2px solid var(--vytra-accent);
   outline-offset: 2px;
-  border-radius: 2px;
 }
 
 code, pre, .file { font-family: var(--mono); }
@@ -116,7 +121,6 @@ html::-webkit-scrollbar-track { background: var(--vytra-bg); }
   background: color-mix(in srgb, var(--vytra-accent) 35%, transparent);
   background-clip: padding-box;
   border: 3px solid transparent;
-  border-radius: 4px;
 }
 
 ::-webkit-scrollbar-thumb:hover { background-color: var(--vytra-accent); }
@@ -154,7 +158,6 @@ button { font: inherit; cursor: pointer; }
   /* More solid than other surfaces, as text scrolls behind it. */
   background: color-mix(in srgb, var(--vytra-glass-solid) 22%, transparent);
   border-width: 0 0 1px;
-  border-radius: 0;
   backdrop-filter: blur(18px);
   box-shadow: none;
 }
@@ -221,7 +224,7 @@ button { font: inherit; cursor: pointer; }
 
 .languages [aria-current]::after { content: "✓"; margin-left: auto; color: var(--vytra-accent); }
 
-#light { border-top: 1px solid var(--vytra-border); border-radius: 0; }
+#light { border-top: 1px solid var(--vytra-border); }
 
 #themes [aria-pressed="true"]::after { content: "✓"; margin-left: auto; color: var(--vytra-accent); }
 
@@ -273,7 +276,7 @@ button { font: inherit; cursor: pointer; }
 
 .code pre { padding: 1rem 1.15rem; }
 
-.code:has(+ .output), .code:has(+ .typed) { margin-bottom: 0; border-radius: 4px 4px 0 0; }
+.code:has(+ .output), .code:has(+ .typed) { margin-bottom: 0; }
 
 .output {
   margin: 0 0 1.25rem;
@@ -281,7 +284,6 @@ button { font: inherit; cursor: pointer; }
   background: var(--deep);
   border: 1px solid var(--vytra-border);
   border-top: 0;
-  border-radius: 0 0 4px 4px;
   color: var(--vytra-muted);
 }
 
@@ -314,7 +316,6 @@ button { font: inherit; cursor: pointer; }
   margin-left: -.5rem;
   padding: 2px;
   border: 1px solid var(--vytra-border);
-  border-radius: var(--vytra-radius-md);
 }
 
 .words::before {
@@ -323,7 +324,6 @@ button { font: inherit; cursor: pointer; }
   z-index: -1;
   inset: 2px 50% 2px 2px;
   background: var(--vytra-accent);
-  border-radius: var(--vytra-radius-sm);
   transition: transform .24s cubic-bezier(.2, .7, .3, 1);
 }
 
@@ -374,6 +374,25 @@ button { font: inherit; cursor: pointer; }
 .keyword { color: var(--vytra-accent); }
 .type { color: var(--type); }
 
+/* What a cylinder seal leaves when it rolls over clay. It rolls with the page, where that works. */
+
+.seal {
+  height: 4.5rem;
+  background: color-mix(in srgb, var(--clay) 80%, var(--vytra-bg));
+  -webkit-mask: url("seal.svg") 0 0 / auto 100% repeat-x;
+  mask: url("seal.svg") 0 0 / auto 100% repeat-x;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: scroll()) {
+    .seal { animation: roll linear both; animation-timeline: scroll(); }
+  }
+}
+
+@keyframes roll {
+  to { -webkit-mask-position-x: -40rem; mask-position: -40rem 0; }
+}
+
 /* Documentation */
 
 .docs {
@@ -405,14 +424,12 @@ button { font: inherit; cursor: pointer; }
   padding: .25rem;
   background: var(--vytra-glass);
   border: 1px solid var(--vytra-border);
-  border-radius: var(--vytra-radius-md);
 }
 
 .levels a {
   flex: 1;
   padding: .25rem .5rem;
   text-align: center;
-  border-radius: var(--vytra-radius-sm);
   color: var(--vytra-muted);
   font-size: .9375rem;
   text-decoration: none;
@@ -428,7 +445,6 @@ button { font: inherit; cursor: pointer; }
   z-index: -1;
   inset: 0;
   background: var(--vytra-accent);
-  border-radius: inherit;
   transform-origin: left;
 }
 
@@ -455,6 +471,17 @@ article h2 {
 
 article h3 { margin: 2rem 0 .5rem; font-size: 1.125rem; font-weight: 500; }
 
+/* A wedge, as the reed leaves in clay. */
+article h2::before {
+  content: "";
+  display: inline-block;
+  width: .5em;
+  height: .62em;
+  margin-right: .5em;
+  background: var(--clay);
+  clip-path: polygon(0 0, 100% 0, 58% 38%, 50% 100%, 42% 38%);
+}
+
 article h2 a, article h3 a { color: inherit; text-decoration: none; }
 
 article h2 a:hover, article h3 a:hover { text-decoration: underline; }
@@ -469,7 +496,6 @@ article li > ul { margin: .35rem 0 0; }
 
 article :not(pre) > code {
   padding: .1em .35em;
-  border-radius: 2px;
   background: var(--deep);
   font-size: .875em;
   overflow-wrap: break-word;
@@ -481,7 +507,7 @@ figcaption { color: var(--vytra-muted); font-size: .875rem; line-height: 1.5; }
 
 article figcaption { margin-top: .6rem; }
 
-article img { display: block; max-height: 34rem; width: auto; border-radius: 4px; }
+article img { display: block; max-height: 34rem; width: auto; }
 
 /* What shows while the next page loads. */
 
@@ -489,13 +515,13 @@ article img { display: block; max-height: 34rem; width: auto; border-radius: 4px
 
 .bones { max-width: 44rem; padding-top: 2.5rem; }
 
-.bones div { height: 1rem; margin-bottom: .75rem; border-radius: 2px; }
+.bones div { height: 1rem; margin-bottom: .75rem; }
 
 .bones .title { width: 45%; height: 2.5rem; margin-bottom: 1.5rem; }
 
 .bones .short { width: 60%; margin-bottom: 1.5rem; }
 
-.bones .block { height: 11rem; margin-bottom: 1.5rem; border-radius: 4px; }
+.bones .block { height: 11rem; margin-bottom: 1.5rem; }
 
 /* Activities */
 
@@ -515,7 +541,6 @@ article img { display: block; max-height: 34rem; width: auto; border-radius: 4px
   appearance: none;
   background: var(--deep);
   border: 0;
-  border-radius: 2px;
   overflow: hidden;
 }
 
@@ -544,7 +569,7 @@ article h2.done a::after { content: " ✓"; color: var(--vytra-accent); }
 
 .wanted { margin-bottom: .5rem; }
 
-.wanted + .output, .answer .output { border-top-width: 1px; border-radius: 4px; }
+.wanted + .output, .answer .output { border-top-width: 1px; }
 
 .hint, .solution, .answer { margin: .75rem 0; }
 
@@ -608,7 +633,6 @@ th { color: var(--vytra-muted); font-weight: 500; }
 /* Straight on the side of the mark of the current page, which would bend with a corner. */
 .pages .vytra-sidebar__item {
   min-height: 2.125rem;
-  border-radius: 0 var(--vytra-radius-md) var(--vytra-radius-md) 0;
 }
 
 .contents { display: none; }
@@ -683,11 +707,17 @@ th { color: var(--vytra-muted); font-weight: 500; }
 
 .intro figure { margin: 0; }
 
-.intro img { display: block; width: 100%; border-radius: 4px; }
+.intro img { display: block; width: 100%; }
 
 .intro figcaption { margin-top: .6rem; }
 
-/* Three steps down, from the language to the machine. */
+.intro figure img { max-width: 26rem; margin: 0 auto; }
+
+.intro figure figcaption { max-width: 30rem; margin: 1.25rem auto 0; }
+
+.home .seal { margin: 0 0 clamp(2.5rem, 5vw, 4rem); }
+
+/* The steps of a ziggurat, from the language down to the machine. */
 
 .descent { display: grid; gap: 1.25rem; }
 
@@ -711,9 +741,9 @@ th { color: var(--vytra-muted); font-weight: 500; }
 
   .descent figure { position: relative; }
 
-  .descent figure:nth-child(1) { grid-column: 1 / 7; }
+  .descent figure:nth-child(1) { grid-column: 4 / 10; }
   .descent figure:nth-child(2) { grid-column: 3 / 11; margin-top: -1px; }
-  .descent figure:nth-child(3) { grid-column: 6 / 13; margin-top: -1px; background: var(--deep); }
+  .descent figure:nth-child(3) { grid-column: 1 / 13; margin-top: -1px; background: var(--deep); }
 }
 
 .facts { display: grid; gap: 1rem; margin-top: 4rem; }
@@ -754,12 +784,11 @@ th { color: var(--vytra-muted); font-weight: 500; }
   article > .code + .output {
     align-self: stretch;
     border-top: 1px solid var(--vytra-border);
-    border-radius: 4px;
   }
 
   article > .code { margin-top: .25rem; }
 
-  article > .code:has(+ .output) { margin-bottom: 1.25rem; border-radius: 4px; }
+  article > .code:has(+ .output) { margin-bottom: 1.25rem; }
 
   /* Margins of the parts of a grid add up. */
   article h2 { margin-top: 1.75rem; }

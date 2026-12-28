@@ -1,4 +1,4 @@
-<!-- english: 1f9fbc2123f8 -->
+<!-- english: e32e6afc0096 -->
 
 # Control de flujo
 
@@ -14,7 +14,7 @@ Una condición siempre es un `bool`; los números no cuentan como verdadero o fa
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "cold" => "frío"
 ~ "mild" => "templado"
 ~ "hot" => "calor"
@@ -26,7 +26,7 @@ templado
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "cold" => "frío"
 ~ "mild" => "templado"
 ~ "hot" => "calor"
@@ -38,7 +38,7 @@ templado
 
 <!-- low -->
 
-```aion
+```isimud
 ~ "cold" => "frío"
 ~ "mild" => "templado"
 ~ "hot" => "calor"
@@ -64,7 +64,7 @@ Un `if` también puede dar un valor, en una línea:
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -72,7 +72,7 @@ Un `if` también puede dar un valor, en una línea:
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -80,7 +80,7 @@ Un `if` también puede dar un valor, en una línea:
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -94,7 +94,7 @@ Un `if` también puede dar un valor, en una línea:
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "included: {i}" => "incluido: {i}"
 ```
 
@@ -108,7 +108,7 @@ incluido: 2
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "included: {i}" => "incluido: {i}"
 ```
 
@@ -122,7 +122,7 @@ incluido: 2
 
 <!-- low -->
 
-```aion
+```isimud
 ~ "included: {i}" => "incluido: {i}"
 ```
 
@@ -141,7 +141,7 @@ incluido: 2
 
 `range` también existe, como en Python, y puede ir a saltos o hacia abajo:
 
-```aion
+```isimud
 ```
 
 ```output
@@ -149,7 +149,7 @@ incluido: 2
 
 El `for` de C también funciona. Tiene un inicio, una condición y lo que ocurre después de cada vuelta. `i++` suma 1, e `i--` resta 1:
 
-```aion
+```isimud
 ```
 
 ```output
@@ -163,7 +163,7 @@ Para contar a saltos o hacia abajo, usa el `for` de C. Tiene un inicio, una cond
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -171,7 +171,7 @@ Para contar a saltos o hacia abajo, usa el `for` de C. Tiene un inicio, una cond
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -185,7 +185,7 @@ Para contar a saltos o hacia abajo, usa el `for` de C. Tiene un inicio, una cond
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "{name} is {age}" => "{name} tiene {age}"
 ```
 
@@ -198,7 +198,7 @@ Leo tiene 25
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "{name} is {age}" => "{name} tiene {age}"
 ```
 
@@ -211,7 +211,7 @@ Leo tiene 25
 
 <!-- low -->
 
-```aion
+```isimud
 ~ "{number} times itself is {square}" => "{number} por sí mismo es {square}"
 ```
 
@@ -228,7 +228,7 @@ Un objeto puede dar sus valores de uno en uno, para que no tengan que estar junt
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -236,7 +236,7 @@ Un objeto puede dar sus valores de uno en uno, para que no tengan que estar junt
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -244,7 +244,7 @@ Un objeto puede dar sus valores de uno en uno, para que no tengan que estar junt
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -256,7 +256,7 @@ Un objeto puede dar sus valores de uno en uno, para que no tengan que estar junt
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "Reached 1 after {steps} steps" => "Llegó a 1 después de {steps} pasos"
 ```
 
@@ -266,7 +266,7 @@ Llegó a 1 después de 111 pasos
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "Reached 1 after {steps} steps" => "Llegó a 1 después de {steps} pasos"
 ```
 
@@ -276,7 +276,7 @@ Llegó a 1 después de 111 pasos
 
 <!-- low -->
 
-```aion
+```isimud
 ~ "Reached 1 after {steps} steps" => "Llegó a 1 después de {steps} pasos"
 ```
 
@@ -292,7 +292,7 @@ Llegó a 1 después de 111 pasos
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -300,7 +300,7 @@ Llegó a 1 después de 111 pasos
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -308,7 +308,7 @@ Llegó a 1 después de 111 pasos
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -322,7 +322,7 @@ Llegó a 1 después de 111 pasos
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -330,7 +330,7 @@ Llegó a 1 después de 111 pasos
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -338,7 +338,7 @@ Llegó a 1 después de 111 pasos
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -352,7 +352,7 @@ Escribe un nombre antes de un bucle, y `break` y `continue` pueden usarlo desde 
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "{a} times {b}" => "{a} por {b}"
 ```
 
@@ -362,7 +362,7 @@ Escribe un nombre antes de un bucle, y `break` y `continue` pueden usarlo desde 
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "{a} times {b}" => "{a} por {b}"
 ```
 
@@ -372,7 +372,7 @@ Escribe un nombre antes de un bucle, y `break` y `continue` pueden usarlo desde 
 
 <!-- low -->
 
-```aion
+```isimud
 ~ "{a} times {b}" => "{a} por {b}"
 ```
 
@@ -388,7 +388,7 @@ Escribe un nombre antes de un bucle, y `break` y `continue` pueden usarlo desde 
 
 El `else` después de un `for` o `while` se ejecuta cuando el bucle termina sin un `break`, como en Python.
 
-```aion
+```isimud
 ~ "found" => "encontrado"
 ~ "not there" => "no está"
 ```
@@ -405,7 +405,7 @@ no está
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "back to work" => "de vuelta al trabajo"
 ~ "day {day}" => "día {day}"
 ~ "weekend" => "fin de semana"
@@ -423,7 +423,7 @@ fin de semana
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "back to work" => "de vuelta al trabajo"
 ~ "day {day}" => "día {day}"
 ~ "weekend" => "fin de semana"
@@ -441,7 +441,7 @@ fin de semana
 
 <!-- low -->
 
-```aion
+```isimud
 ~ "back to work" => "de vuelta al trabajo"
 ~ "day {day}" => "día {day}"
 ~ "weekend" => "fin de semana"

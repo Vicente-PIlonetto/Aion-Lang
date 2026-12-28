@@ -1,4 +1,4 @@
-<!-- english: a81c3ca46d53 -->
+<!-- english: fb993baf597e -->
 
 # std.random en el nivel alto
 
@@ -21,7 +21,7 @@ Números que cambian cada vez, y elecciones. Impórtala con `import std.random`.
 
 `shuffled` y `sample` dejan la lista como estaba.
 
-```aion
+```isimud
 ~ "red" => "rojo"
 ~ "green" => "verde"
 ~ "blue" => "azul"
@@ -37,7 +37,7 @@ true
 
 Con una semilla, un programa obtiene los mismos números cada vez y en todos los sistemas, lo que ayuda a encontrar un error o a repetir una partida:
 
-```aion
+```isimud
 ```
 
 ```output

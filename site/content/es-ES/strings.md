@@ -1,4 +1,4 @@
-<!-- english: b622f36edca1 -->
+<!-- english: eedd84a216d3 -->
 
 # Textos
 
@@ -12,7 +12,7 @@ Un texto está en UTF-8, entre comillas dobles. Pon cualquier expresión entre `
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "Hello, {name}! Next year is {year + 1}." => "¡Hola, {name}! El año que viene es {year + 1}."
 ```
 
@@ -22,7 +22,7 @@ Un texto está en UTF-8, entre comillas dobles. Pon cualquier expresión entre `
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "Hello, {name}! Next year is {year + 1}." => "¡Hola, {name}! El año que viene es {year + 1}."
 ```
 
@@ -32,7 +32,7 @@ Un texto está en UTF-8, entre comillas dobles. Pon cualquier expresión entre `
 
 <!-- low -->
 
-```aion
+```isimud
 ~ "Hello, {name}! Next year is {year + 1}." => "¡Hola, {name}! El año que viene es {year + 1}."
 ```
 
@@ -46,7 +46,7 @@ Sin el import, el compilador dice qué falta:
 
 <!-- medium -->
 
-```aion error
+```isimud error
 ```
 
 ```output
@@ -54,7 +54,7 @@ Sin el import, el compilador dice qué falta:
 
 <!-- low -->
 
-```aion error
+```isimud error
 ```
 
 ```output
@@ -68,7 +68,7 @@ Sin el import, el compilador dice qué falta:
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -76,7 +76,7 @@ Sin el import, el compilador dice qué falta:
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -84,7 +84,7 @@ Sin el import, el compilador dice qué falta:
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -96,7 +96,7 @@ Solo se pueden unir textos con textos. Convierte otros valores en texto con `str
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -104,7 +104,7 @@ Solo se pueden unir textos con textos. Convierte otros valores en texto con `str
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -112,7 +112,7 @@ Solo se pueden unir textos con textos. Convierte otros valores en texto con `str
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -132,7 +132,7 @@ Solo se pueden unir textos con textos. Convierte otros valores en texto con `str
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "A brace: \{ and a crab: \u{1F980}" => "Una llave: \{ y un cangrejo: \u{1F980}"
 ```
 
@@ -142,7 +142,7 @@ Una llave: { y un cangrejo: 🦀
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "A brace: \{ and a crab: \u{1F980}" => "Una llave: \{ y un cangrejo: \u{1F980}"
 ```
 
@@ -152,7 +152,7 @@ Una llave: { y un cangrejo: 🦀
 
 <!-- low -->
 
-```aion
+```isimud
 ~ "A brace: \{ and a crab: \u{1F980}" => "Una llave: \{ y un cangrejo: \u{1F980}"
 ```
 
@@ -170,7 +170,7 @@ Un `char` es un carácter Unicode, entre comillas simples. Ocupa 4 bytes y ningu
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -180,7 +180,7 @@ Un `char` es un carácter Unicode, entre comillas simples. Ocupa 4 bytes y ningu
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -212,7 +212,7 @@ Un texto nunca cambia en su sitio, por lo que tu programa puede ver. Después de
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -220,7 +220,7 @@ Un texto nunca cambia en su sitio, por lo que tu programa puede ver. Después de
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -228,7 +228,7 @@ Un texto nunca cambia en su sitio, por lo que tu programa puede ver. Después de
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output

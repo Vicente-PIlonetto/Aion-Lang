@@ -6,8 +6,8 @@ Status: accepted and implemented, 2026-12-22.
 
 ### Targets
 
-`aion build kernel.aion --target x86_64-none` makes an ELF file for a machine without an
-operating system, and `aarch64-none` does so for 64-bit ARM. `aion check --target` reports what
+`isimud build kernel.izu --target x86_64-none` makes an ELF file for a machine without an
+operating system, and `aarch64-none` does so for 64-bit ARM. `isimud check --target` reports what
 such a program cannot use. The two are the ones that CI starts in QEMU.
 
 The program has no `main`. The machine starts it where the linker script or its assembly says,
@@ -53,7 +53,7 @@ var ticks: u64 = 0;
 
 ### Panics
 
-A panic calls `public extern "C" fn aion_panic(message: *u8, length: i64)`, if the program has
+A panic calls `public extern "C" fn isimud_panic(message: *u8, length: i64)`, if the program has
 one, and then stops the processor. A panic inside it stops the processor at once.
 
 ### Devices
@@ -83,5 +83,5 @@ one, and then stops the processor. A panic inside it stops the processor at once
 
 - The compiler does not measure the stack, so endless recursion overwrites what is below it. A
   kernel should leave a page there that cannot be written.
-- A wrong instruction or register is reported by clang, without the line in the AION file.
+- A wrong instruction or register is reported by clang, without the line in the Isimud file.
 - Building needs `ld.lld`, which comes with LLVM but not with the tools of Apple.

@@ -1,4 +1,4 @@
-<!-- english: 46db6634b759 -->
+<!-- english: bbf9319e4ea4 -->
 
 # Structs
 
@@ -6,7 +6,7 @@ Una struct agrupa valores bajo un nombre. Crea una dando un valor a cada campo, 
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -14,7 +14,7 @@ Una struct agrupa valores bajo un nombre. Crea una dando un valor a cada campo, 
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -22,7 +22,7 @@ Una struct agrupa valores bajo un nombre. Crea una dando un valor a cada campo, 
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -44,7 +44,7 @@ Asignar una struct, pasarla a una función o devolverla hace una copia. Cambiar 
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "a.x is {a.x} and b.x is {b.x}" => "a.x es {a.x} y b.x es {b.x}"
 ```
 
@@ -54,7 +54,7 @@ a.x es 1 y b.x es 10
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "a.x is {a.x} and b.x is {b.x}" => "a.x es {a.x} y b.x es {b.x}"
 ```
 
@@ -64,7 +64,7 @@ a.x es 1 y b.x es 10
 
 <!-- low -->
 
-```aion
+```isimud
 ~ "a.x is {a.x} and b.x is {b.x}" => "a.x es {a.x} y b.x es {b.x}"
 ```
 
@@ -84,7 +84,7 @@ Un campo puede ser otra struct. Llega a lo que contiene con más puntos:
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "sun" => "sol"
 ~ "{c.name} at ({c.center.x}, {c.center.y})" => "{c.name} en ({c.center.x}, {c.center.y})"
 ```
@@ -95,7 +95,7 @@ sol! en (2.5, 0.0)
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "({c.center.x}, {c.center.y}), radius {c.radius}" => "({c.center.x}, {c.center.y}), radio {c.radius}"
 ```
 
@@ -105,7 +105,7 @@ sol! en (2.5, 0.0)
 
 <!-- low -->
 
-```aion
+```isimud
 ~ "({c.center.x}, {c.center.y}), radius {c.radius}" => "({c.center.x}, {c.center.y}), radio {c.radius}"
 ```
 
@@ -123,7 +123,7 @@ Una struct no puede contenerse a sí misma, pues nunca terminaría. Puede conten
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -131,7 +131,7 @@ Una struct no puede contenerse a sí misma, pues nunca terminaría. Puede conten
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -139,7 +139,7 @@ Una struct no puede contenerse a sí misma, pues nunca terminaría. Puede conten
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -165,7 +165,7 @@ Pon `public` antes de una struct para usarla en otros archivos, y antes de cada 
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "from {Point(x: 0, y: 0)}" => "desde {Point(x: 0, y: 0)}"
 ```
 
@@ -176,7 +176,7 @@ desde Point(x: 0, y: 0)
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "from {Point(x: 0, y: 0)}" => "desde {Point(x: 0, y: 0)}"
 ```
 
@@ -187,7 +187,7 @@ desde Point(x: 0, y: 0)
 
 <!-- low -->
 
-```aion
+```isimud
 ~ "from {Point(x: 0, y: 0)}" => "desde {Point(x: 0, y: 0)}"
 ```
 
@@ -206,7 +206,7 @@ Una función dentro de una struct que recibe `self` es un método. Se llama sobr
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -214,7 +214,7 @@ Una función dentro de una struct que recibe `self` es un método. Se llama sobr
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -222,7 +222,7 @@ Una función dentro de una struct que recibe `self` es un método. Se llama sobr
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output

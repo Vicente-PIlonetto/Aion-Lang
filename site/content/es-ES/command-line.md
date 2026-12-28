@@ -1,49 +1,49 @@
-<!-- english: 4d3692b6113c -->
+<!-- english: 7cb3138f4dfa -->
 
 # Línea de comandos
 
 | Comando | Qué hace |
 | --- | --- |
-| `aion init` | Crea un [proyecto](#projects) en esta carpeta |
-| `aion new game` | Crea un proyecto en una carpeta nueva, `game` |
-| `aion run` | Compila y ejecuta el proyecto de esta carpeta |
-| `aion run main.aion` | Compila y ejecuta un programa |
-| `aion run main.aion one two` | Hace lo mismo y da al programa los [argumentos](std-env-high.md) `one` y `two` |
-| `aion build main.aion` | Escribe un ejecutable nativo en `build/main` |
-| `aion build main.aion -o app` | Escribe el ejecutable en `app` |
-| `aion build main.aion --release` | Tarda más en compilar, para un [programa más rápido](#release-builds) |
-| `aion build main.aion --small` | Escribe un [ejecutable pequeño](#small-programs) |
-| `aion profile main.aion` | Ejecuta un programa y anota [lo que más hace](#profiles) |
-| `aion run --release main.aion` | Hace lo mismo y lo ejecuta |
-| `aion build shapes.aion --shared` | Escribe una [biblioteca que C puede usar](c-and-rust.md#a-library-for-other-programs) en `build` |
-| `aion build kernel.aion --target x86_64-none` | Escribe un [programa sin un sistema](kernels.md) en `build/kernel.elf` |
-| `aion build main.aion --emit-llvm` | Muestra el LLVM IR en vez de generar el programa |
-| `aion build main.aion --emit-asm` | Escribe el ensamblador del procesador en `build/main.s`, o donde diga `-o`. `--release` muestra el código optimizado |
-| `aion debug main.aion` | Compila un programa y lo abre en un [depurador](debugging.md) |
-| `aion check main.aion` | Informa de los errores sin generar el programa |
-| `aion test` | Ejecuta las [pruebas](testing-high.md) del proyecto |
-| `aion test shapes.aion` | Ejecuta las de un archivo, o las de los archivos de una carpeta |
-| `aion bind sqlite3.h -o sqlite.aion` | Escribe en AION las [declaraciones de una cabecera de C](c-and-rust.md#declarations-from-a-header) |
-| `aion convert main.aion --to medium` | Escribe un archivo en [otro nivel](#change-the-level-of-a-file) |
-| `aion fmt` | Escribe los archivos del proyecto con los [espacios habituales](#format-code) |
-| `aion add ../shapes` | Usa un [paquete](packages.md), de una carpeta o de un repositorio Git. `aion remove shapes` lo deshace |
-| `aion add python.numpy` | Usa un [paquete de Python](packages.md#packages-of-python-and-javascript), o de npm con `javascript.lodash` |
-| `aion fetch` | Descarga los paquetes del proyecto. `--update` busca otros más recientes |
-| `aion clean` | Borra lo que generó el proyecto |
-| `aion lsp` | Inicia el servidor de lenguaje, con el que hablan los [editores](editors.md) |
-| `aion complete main.aion --at 3:14` | Enumera lo que se podría escribir en la línea 3, columna 14, para editores |
-| `aion` | Muestra la versión, tu sistema y los comandos |
-| `aion update` | Descarga la [versión más reciente](install.md#update) y la instala |
-| `aion update --check` | Solo dice si hay una versión más reciente |
-| `aion about` | Muestra la versión, tu sistema, la licencia y enlaces |
-| `aion --version` | Muestra solo la versión, para scripts |
-| `aion --help` | Muestra los comandos |
+| `isimud init` | Crea un [proyecto](#projects) en esta carpeta |
+| `isimud new game` | Crea un proyecto en una carpeta nueva, `game` |
+| `isimud run` | Compila y ejecuta el proyecto de esta carpeta |
+| `isimud run main.izu` | Compila y ejecuta un programa |
+| `isimud run main.izu one two` | Hace lo mismo y da al programa los [argumentos](std-env-high.md) `one` y `two` |
+| `isimud build main.izu` | Escribe un ejecutable nativo en `build/main` |
+| `isimud build main.izu -o app` | Escribe el ejecutable en `app` |
+| `isimud build main.izu --release` | Tarda más en compilar, para un [programa más rápido](#release-builds) |
+| `isimud build main.izu --small` | Escribe un [ejecutable pequeño](#small-programs) |
+| `isimud profile main.izu` | Ejecuta un programa y anota [lo que más hace](#profiles) |
+| `isimud run --release main.izu` | Hace lo mismo y lo ejecuta |
+| `isimud build shapes.izu --shared` | Escribe una [biblioteca que C puede usar](c-and-rust.md#a-library-for-other-programs) en `build` |
+| `isimud build kernel.izu --target x86_64-none` | Escribe un [programa sin un sistema](kernels.md) en `build/kernel.elf` |
+| `isimud build main.izu --emit-llvm` | Muestra el LLVM IR en vez de generar el programa |
+| `isimud build main.izu --emit-asm` | Escribe el ensamblador del procesador en `build/main.s`, o donde diga `-o`. `--release` muestra el código optimizado |
+| `isimud debug main.izu` | Compila un programa y lo abre en un [depurador](debugging.md) |
+| `isimud check main.izu` | Informa de los errores sin generar el programa |
+| `isimud test` | Ejecuta las [pruebas](testing-high.md) del proyecto |
+| `isimud test shapes.izu` | Ejecuta las de un archivo, o las de los archivos de una carpeta |
+| `isimud bind sqlite3.h -o sqlite.izu` | Escribe en Isimud las [declaraciones de una cabecera de C](c-and-rust.md#declarations-from-a-header) |
+| `isimud convert main.izu --to medium` | Escribe un archivo en [otro nivel](#change-the-level-of-a-file) |
+| `isimud fmt` | Escribe los archivos del proyecto con los [espacios habituales](#format-code) |
+| `isimud add ../shapes` | Usa un [paquete](packages.md), de una carpeta o de un repositorio Git. `isimud remove shapes` lo deshace |
+| `isimud add python.numpy` | Usa un [paquete de Python](packages.md#packages-of-python-and-javascript), o de npm con `javascript.lodash` |
+| `isimud fetch` | Descarga los paquetes del proyecto. `--update` busca otros más recientes |
+| `isimud clean` | Borra lo que generó el proyecto |
+| `isimud lsp` | Inicia el servidor de lenguaje, con el que hablan los [editores](editors.md) |
+| `isimud complete main.izu --at 3:14` | Enumera lo que se podría escribir en la línea 3, columna 14, para editores |
+| `isimud` | Muestra la versión, tu sistema y los comandos |
+| `isimud update` | Descarga la [versión más reciente](install.md#update) y la instala |
+| `isimud update --check` | Solo dice si hay una versión más reciente |
+| `isimud about` | Muestra la versión, tu sistema, la licencia y enlaces |
+| `isimud --version` | Muestra solo la versión, para scripts |
+| `isimud --help` | Muestra los comandos |
 
 Indica solo el archivo principal. El compilador encuentra los archivos que [importa](modules.md).
 
 ## Programas optimizados
 
-`--release` optimiza un programa, que entonces suele ir varias veces más rápido. En `aion run` va antes del archivo, pues lo que va después de él es para el programa.
+`--release` optimiza un programa, que entonces suele ir varias veces más rápido. En `isimud run` va antes del archivo, pues lo que va después de él es para el programa.
 
 Úsalo para lo que das a otros o mides. Las comprobaciones se mantienen: los enteros que se desbordan, los índices incorrectos y `null` siguen terminando el programa con un pánico. Una cosa puede cambiar: la memoria que [pides](std-memory-low.md) y nunca usas no se toma del sistema.
 
@@ -58,7 +58,7 @@ El compilador solo puede suponer qué partes de un programa se ejecutan a menudo
 ```bash
 ```
 
-`aion profile` ejecuta el programa con sus argumentos y anota lo que hace. Deja que haga lo que suele hacer, con datos típicos. El programa va más lento en esa ejecución. Haz un perfil nuevo de vez en cuando: uno de una versión anterior del programa sigue funcionando, pero lo que cambió desde entonces no gana nada con él.
+`isimud profile` ejecuta el programa con sus argumentos y anota lo que hace. Deja que haga lo que suele hacer, con datos típicos. El programa va más lento en esa ejecución. Haz un perfil nuevo de vez en cuando: uno de una versión anterior del programa sigue funcionando, pero lo que cambió desde entonces no gana nada con él.
 
 Necesita `llvm-profdata`, que viene con LLVM. Si tu sistema lo tiene en un paquete aparte, suele llamarse `llvm`.
 
@@ -68,37 +68,37 @@ Un programa grande se compila en varias partes a la vez. Las partes que no cambi
 
 ### Lo que se guarda
 
-El compilador guarda su runtime compilado y las partes de los programas grandes en una carpeta de tu usuario. Las partes ocupan ahí hasta 1 GB, y las de los programas optimizados, otro; después se borran las más antiguas. Puedes borrar esa carpeta en cualquier momento o elegir otra con `AION_CACHE`:
+El compilador guarda su runtime compilado y las partes de los programas grandes en una carpeta de tu usuario. Las partes ocupan ahí hasta 1 GB, y las de los programas optimizados, otro; después se borran las más antiguas. Puedes borrar esa carpeta en cualquier momento o elegir otra con `ISIMUD_CACHE`:
 
 | Sistema | Carpeta |
 | --- | --- |
-| Linux | `~/.cache/aion` |
-| macOS | `~/Library/Caches/aion` |
-| Windows | `%LOCALAPPDATA%\aion\cache` |
+| Linux | `~/.cache/isimud` |
+| macOS | `~/Library/Caches/isimud` |
+| Windows | `%LOCALAPPDATA%\isimud\cache` |
 
 ## Proyectos
 
-Un proyecto es una carpeta con un `aion.toml`. En ella y en las carpetas que contiene, `aion run`, `aion build`, `aion check`, `aion test` y `aion fmt` no necesitan un archivo:
+Un proyecto es una carpeta con un `isimud.toml`. En ella y en las carpetas que contiene, `isimud run`, `isimud build`, `isimud check`, `isimud test` y `isimud fmt` no necesitan un archivo:
 
 ```bash
 ```
 
-`aion new` crea estos archivos e inicia un repositorio Git si la carpeta no está en uno:
+`isimud new` crea estos archivos e inicia un repositorio Git si la carpeta no está en uno:
 
 | Archivo | Qué es |
 | --- | --- |
-| `aion.toml` | El nombre del proyecto y su archivo principal |
-| `src/main.aion` | El programa, que empieza con un saludo |
+| `isimud.toml` | El nombre del proyecto y su archivo principal |
+| `src/main.izu` | El programa, que empieza con un saludo |
 | `.gitignore` | Mantiene la carpeta `build` fuera de Git |
 
-`aion init` hace lo mismo en la carpeta en la que estás. No sobrescribe nada: un `src/main.aion` o `main.aion` que ya esté ahí pasa a ser el programa del proyecto.
+`isimud init` hace lo mismo en la carpeta en la que estás. No sobrescribe nada: un `src/main.izu` o `main.izu` que ya esté ahí pasa a ser el programa del proyecto.
 
-Este es el `aion.toml` entero al principio:
+Este es el `isimud.toml` entero al principio:
 
 ```toml
 ```
 
-El nombre es también el del ejecutable, que `aion build` escribe en `build/game`. También puede tener una `version`, como `"1.0.0"`, y [paquetes, C y Rust](packages.md). Para dar argumentos al programa, escríbelos después de `--`, como en `aion run -- one two`.
+El nombre es también el del ejecutable, que `isimud build` escribe en `build/game`. También puede tener una `version`, como `"1.0.0"`, y [paquetes, C y Rust](packages.md). Para dar argumentos al programa, escríbelos después de `--`, como en `isimud run -- one two`.
 
 | Opción de `init` y `new` | Qué hace |
 | --- | --- |
@@ -109,7 +109,7 @@ El nombre es también el del ejecutable, que `aion build` escribe en `build/game
 
 ## Da formato al código
 
-`aion fmt` escribe los archivos con los espacios, la sangría y las líneas vacías habituales. Acepta archivos y carpetas, y en un proyecto no necesita ninguno. Nada más cambia: las líneas se cortan donde tú las cortaste, y los comentarios se quedan. Los archivos con errores de sintaxis quedan como están.
+`isimud fmt` escribe los archivos con los espacios, la sangría y las líneas vacías habituales. Acepta archivos y carpetas, y en un proyecto no necesita ninguno. Nada más cambia: las líneas se cortan donde tú las cortaste, y los comentarios se quedan. Los archivos con errores de sintaxis quedan como están.
 
 | Opción | Qué hace |
 | --- | --- |
@@ -120,7 +120,7 @@ En VS Code, *Dar formato al documento* hace lo mismo.
 
 ## Cambia el nivel de un archivo
 
-`aion convert` escribe un archivo en otro [nivel](levels.md), `high`, `medium` o `low`, y el programa hace lo mismo que antes:
+`isimud convert` escribe un archivo en otro [nivel](levels.md), `high`, `medium` o `low`, y el programa hace lo mismo que antes:
 
 ```bash
 ```
@@ -134,33 +134,33 @@ No todo tiene un equivalente. Los punteros solo existen en el nivel low, por eje
 | `--to low` | Dice en qué nivel escribir |
 | `--stdin` | Lee el texto de la entrada estándar y muestra el resultado, para editores |
 
-En VS Code, *AION: Cambiar el nivel de este archivo* hace lo mismo.
+En VS Code, *Isimud: Cambiar el nivel de este archivo* hace lo mismo.
 
 ## Advertencias
 
 Un error impide generar el programa. Una advertencia habla de algo que puede estar mal, como [memoria que nada libera](std-memory-low.md#mistakes-that-the-compiler-finds), y el programa se genera y se ejecuta.
 
-Con `--strict`, `aion check`, `build`, `run` y `test` fallan si hay alguna, lo que es útil antes de publicar un programa. En `aion run`, la opción va antes del archivo. Las advertencias de los [paquetes](packages.md) que usas no se muestran.
+Con `--strict`, `isimud check`, `build`, `run` y `test` fallan si hay alguna, lo que es útil antes de publicar un programa. En `isimud run`, la opción va antes del archivo. Las advertencias de los [paquetes](packages.md) que usas no se muestran.
 
 ## Códigos de salida
 
 | Código | Significado |
 | --- | --- |
 | 0 | Todo fue bien |
-| 1 | El programa tiene errores o no se pudo generar, falló una prueba, `aion fmt --check` encontró algo, o hubo advertencias con `--strict` |
+| 1 | El programa tiene errores o no se pudo generar, falló una prueba, `isimud fmt --check` encontró algo, o hubo advertencias con `--strict` |
 | 2 | No se entendió el comando |
 | 101 | El programa terminó con un pánico |
 
-`aion run` termina con el código de salida del programa.
+`isimud run` termina con el código de salida del programa.
 
 ## Variables de entorno
 
-`AION_CLANG` indica qué clang usar. Sin ella, el compilador busca `clang` en tu `PATH`.
+`ISIMUD_CLANG` indica qué clang usar. Sin ella, el compilador busca `clang` en tu `PATH`.
 
-`AION_LANGUAGE` elige el idioma de los errores en los programas: `portuguese` o `spanish`. Un archivo con
+`ISIMUD_LANGUAGE` elige el idioma de los errores en los programas: `portuguese` o `spanish`. Un archivo con
 [palabras reservadas](levels.md#reserved-words-in-portuguese-and-spanish) en uno de ellos ya tiene los errores en ese idioma.
 
-`NO_COLOR`, con cualquier valor que no esté vacío, quita los colores de `aion` y `aion about`. Tampoco aparecen
+`NO_COLOR`, con cualquier valor que no esté vacío, quita los colores de `isimud` y `isimud about`. Tampoco aparecen
 cuando la salida va a un archivo u otro programa.
 
 ## Opciones de `check`
@@ -177,7 +177,7 @@ Las líneas y columnas empiezan en 1. Las columnas cuentan caracteres, y el fina
 
 ## Lo que muestra `complete`
 
-`aion complete` muestra cada sugerencia como una línea de JSON, con `label`, `kind`, `detail` y
+`isimud complete` muestra cada sugerencia como una línea de JSON, con `label`, `kind`, `detail` y
 `takesValues`. El `kind` es uno de `variable`, `function`, `method`, `struct`, `enum`, `variant`,
 `field`, `module`, `type` y `keyword`. El `detail` tiene el tipo o cómo se declara, y
 `takesValues` dice si una llamada necesita valores, o es `null` para lo que no se llama.

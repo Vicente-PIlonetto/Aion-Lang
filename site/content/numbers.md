@@ -10,7 +10,7 @@ Every type of number says its size: `i8`, `i16`, `i32`, `i64` and `i128` for who
 
 <!-- high -->
 
-```aion
+```isimud
 println(7 + 3 * 2)
 println(7 / 2)
 println(7 // 2)
@@ -28,7 +28,7 @@ println((7 + 3) * 2)
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 fn main() {
@@ -50,7 +50,7 @@ fn main() {
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 fn main() {
@@ -86,7 +86,7 @@ A result that does not fit its type never wraps around. The program stops and na
 
 <!-- high -->
 
-```aion panic
+```isimud panic
 level: u8 = 254
 level += 1
 println(level)
@@ -96,12 +96,12 @@ println(level)
 
 ```output
 255
-panic: integer overflow at main.aion:4:1
+panic: integer overflow at main.izu:4:1
 ```
 
 <!-- medium -->
 
-```aion panic
+```isimud panic
 levelDefine: medium
 
 fn main() {
@@ -115,12 +115,12 @@ fn main() {
 
 ```output
 255
-panic: integer overflow at main.aion:7:5
+panic: integer overflow at main.izu:7:5
 ```
 
 <!-- low -->
 
-```aion panic
+```isimud panic
 levelDefine: low
 
 fn main() {
@@ -134,7 +134,7 @@ fn main() {
 
 ```output
 255
-panic: integer overflow at main.aion:7:5
+panic: integer overflow at main.izu:7:5
 ```
 
 <!-- high -->
@@ -159,7 +159,7 @@ Both sides of an operator must have the same type.
 
 <!-- high -->
 
-```aion
+```isimud
 items = 3
 price = 2.5
 println(items * price)
@@ -171,7 +171,7 @@ println(items * price)
 
 <!-- medium -->
 
-```aion error
+```isimud error
 levelDefine: medium
 
 fn main() {
@@ -183,7 +183,7 @@ fn main() {
 
 ```output
 error: operator `*` cannot be applied to `int` and `float`
- --> main.aion:6:13
+ --> main.izu:6:13
   |
 6 |     println(items * price)
   |             ^^^^^^^^^^^^^
@@ -192,7 +192,7 @@ error: operator `*` cannot be applied to `int` and `float`
 
 <!-- low -->
 
-```aion error
+```isimud error
 levelDefine: low
 
 fn main() {
@@ -204,7 +204,7 @@ fn main() {
 
 ```output
 error: operator `*` cannot be applied to `i32` and `f64`
- --> main.aion:6:13
+ --> main.izu:6:13
   |
 6 |     println(items * price)
   |             ^^^^^^^^^^^^^
@@ -225,7 +225,7 @@ Convert one side with `as`:
 
 <!-- high -->
 
-```aion
+```isimud
 items = 3
 price = 2.5
 println(float(items) * price)
@@ -241,7 +241,7 @@ println(u8(200))
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 fn main() {
@@ -261,7 +261,7 @@ fn main() {
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 fn main() {
@@ -297,7 +297,7 @@ A text that holds a number can be converted too, such as what [someone types](st
 
 <!-- high -->
 
-```aion
+```isimud
 for text in ["42", "forty-two"]:
     try:
         println(int(text) + 1)
@@ -312,7 +312,7 @@ cannot convert "forty-two" to `int`
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 import std.string
@@ -335,7 +335,7 @@ cannot convert "forty-two" to `int`
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 import std.string
@@ -376,7 +376,7 @@ A `float` cannot hold most fractions exactly, so small errors add up. A `decimal
 
 <!-- high -->
 
-```aion
+```isimud
 println(0.1 + 0.2)
 
 price: decimal = 19.90
@@ -396,7 +396,7 @@ true
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 import std.math
@@ -422,7 +422,7 @@ true
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 import std.math
@@ -496,7 +496,7 @@ A `decimal` cannot be the key of a map, and `**` does not take one. A `const` ca
 
 <!-- high -->
 
-```aion
+```isimud
 println(u128(340282366920938463463374607431768211455))
 third: f32 = 1.0
 third /= 3
@@ -512,7 +512,7 @@ println(1.0 / 3)
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 fn main() {
@@ -532,7 +532,7 @@ fn main() {
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 fn main() {
@@ -564,7 +564,7 @@ High and medium files call `i64` and `f64` by the names `int` and `float`. They 
 
 <!-- high -->
 
-```aion
+```isimud
 println(1_000_000)
 println(0xff)
 println(0b1010)
@@ -582,7 +582,7 @@ println(1.5e3)
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 fn main() {
@@ -604,7 +604,7 @@ fn main() {
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 fn main() {
@@ -636,7 +636,7 @@ These operators work on the bits of whole numbers: `&` keeps those that both hav
 
 <!-- high -->
 
-```aion
+```isimud
 flags = 0b0101
 println(flags & 0b0100)
 println(flags | 0b0010)
@@ -653,7 +653,7 @@ println(1 << 4, 200 >> 3)
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 fn main() {
@@ -674,7 +674,7 @@ fn main() {
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 fn main() {

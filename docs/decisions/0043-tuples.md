@@ -4,7 +4,7 @@ Status: accepted and implemented, 2026-12-22.
 
 ## Context
 
-Writing known algorithms in AION showed what was missing. The most common need was a function with two
+Writing known algorithms in Isimud showed what was missing. The most common need was a function with two
 results, such as the smallest and largest value, and lists of pairs, such as the edges of a graph sorted
 by their cost. A struct for each of them is a lot to write.
 

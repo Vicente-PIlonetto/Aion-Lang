@@ -4,7 +4,7 @@ A tuple holds a few values together, each with a type of its own, without a name
 
 <!-- high -->
 
-```aion
+```isimud
 person = ("Ana", 30)
 println(person)
 println(person[0])
@@ -21,7 +21,7 @@ Ana is 30
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 import std.string
 
@@ -43,7 +43,7 @@ Ana is 30
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 fn main() {
@@ -72,7 +72,7 @@ A function can give more than one value:
 
 <!-- high -->
 
-```aion
+```isimud
 fn smallest_and_largest(items: list[int]):
     return min(items), max(items)
 
@@ -86,7 +86,7 @@ from 2 to 9
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 fn (int, int) divide(a: int, b: int) {
@@ -105,7 +105,7 @@ fn main() {
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 fn (i32, i32) divide(a: i32, b: i32) {
@@ -132,7 +132,7 @@ The type of a tuple is written like the tuple: `(int, string)`.
 
 The same works without a function. All values are found before any variable changes, so two variables can trade places:
 
-```aion
+```isimud
 a, b = 1, 2
 a, b = b, a
 println(a, b)
@@ -150,7 +150,7 @@ Tuples are compared by their first value, then by the next one if those are equa
 
 <!-- high -->
 
-```aion
+```isimud
 scores = [(7, "Leo"), (9, "Ana"), (7, "Bia")]
 scores.sort()
 for points, name in scores:
@@ -165,7 +165,7 @@ Ana: 9
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 import std.string
 
@@ -186,7 +186,7 @@ Ana: 9
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 fn main() {
@@ -212,7 +212,7 @@ Tuples of whole numbers, `bool` and `string` can be the keys of a [map](maps.md)
 
 <!-- high -->
 
-```aion
+```isimud
 board = {(0, 0): "X", (1, 1): "O"}
 row, column = 1, 1
 if (row, column) in board:
@@ -225,7 +225,7 @@ O
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 import std.string
 
@@ -243,7 +243,7 @@ false
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 fn main() {

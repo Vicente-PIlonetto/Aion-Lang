@@ -25,7 +25,7 @@ Status: accepted, 2026-12-22
 
 - A string counts its references and takes memory at run time. The low level is meant for
   code where that must be a choice, and the import makes it visible at the top of the file.
-- C programs can print a fixed text without a string type, and so can AION.
+- C programs can print a fixed text without a string type, and so can Isimud.
 
 ## Consequences
 

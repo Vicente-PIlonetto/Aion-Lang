@@ -1,4 +1,4 @@
-<!-- english: e382d2e700a1 -->
+<!-- english: 26e849bd6ec9 -->
 
 # std.time no nível médio
 
@@ -31,7 +31,7 @@ O relógio, esperas e datas. Importe-a com `import std.time`. Ela tem as mesmas 
 
 Um `DateTime` é uma struct, então pode ser copiado e comparado com `==`. Para movê-lo, mude o timestamp: um dia tem 86400 segundos.
 
-```aion
+```isimud
 ~ "%d/%m/%Y at %H:%M" => "%d/%m/%Y às %H:%M"
 ~ "weekday {party.weekday()}" => "dia da semana {party.weekday()}"
 ```
@@ -53,7 +53,7 @@ dia da semana 5
 
 Use `monotonic`, e não `now`, pois o sistema pode corrigir o relógio enquanto o programa roda:
 
-```aion
+```isimud
 ```
 
 ```output

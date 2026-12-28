@@ -5,21 +5,21 @@ through it. The rest is not implemented.
 
 ## Context
 
-A project should be able to combine AION with code in other languages instead of asking its
+A project should be able to combine Isimud with code in other languages instead of asking its
 authors to leave them. Later decisions, above all about memory and the build system, must
 leave room for that.
 
 ## Decision
 
-- The **C ABI** is the one boundary AION compiles to. Every other language is reached through
+- The **C ABI** is the one boundary Isimud compiles to. Every other language is reached through
   it, or through its own runtime, which is in turn called through the C ABI.
-- AION calls the compiler of each language. It never reimplements one.
+- Isimud calls the compiler of each language. It never reimplements one.
 - What a language needs belongs to an **adapter**: finding its tools, building its files, and
   describing its functions. Adapters work in the build system. The lexer, parser and type
   checker know only foreign functions with C types, not where they come from.
 - Declaring or calling a foreign function is unsafe, since the compiler cannot check it. A
   safe function may wrap it, and answers for that.
-- Foreign code is only built or run if the project asks for it. Importing an AION file never
+- Foreign code is only built or run if the project asks for it. Importing an Isimud file never
   runs code of another language while compiling.
 - An adapter is announced once tests run it in CI, together with the platforms they cover.
 
@@ -32,13 +32,13 @@ Each has to be specified and tested before the feature that needs it is announce
 | ABI | The C ABI of the target. Structs cross it only if declared to have the layout of C |
 | Types | Sized integers, `float`, `bool` and pointers cross as they are. Strings and enums need an explicit conversion |
 | Ownership | Whoever allocates frees. A value crosses as borrowed for the call unless its declaration says that it moves |
-| Lifetime | Foreign code keeps an AION value only through a handle that it releases |
+| Lifetime | Foreign code keeps an Isimud value only through a handle that it releases |
 | Failures | No exception, panic or unwinding crosses the boundary. Adapters turn them into values |
 | Threads | A foreign function is called from one thread unless declared safe for more. Reference counts are not atomic, as each thread has its own values (ADR 0047) |
 | Callbacks | Plain functions with the C ABI and a pointer to their data. They follow the rule for failures |
-| Async | Not before AION has its own model. Until then, foreign calls block |
+| Async | Not before Isimud has its own model. Until then, foreign calls block |
 | Runtimes | At most one of each per process, started on first use and owned by its adapter |
-| Symbols | AION names are mangled. Only exported functions have C names, and two equal ones are an error |
+| Symbols | Isimud names are mangled. Only exported functions have C names, and two equal ones are an error |
 | Security | Foreign code has all the rights of the process. Isolation needs another process or WebAssembly |
 
 ## Order
@@ -46,8 +46,8 @@ Each has to be specified and tested before the feature that needs it is announce
 Before the first stable version:
 
 1. Call C functions and link C libraries, static and dynamic.
-2. Export AION functions with the C ABI.
-3. Build the C files of a project with the clang that AION already needs.
+2. Export Isimud functions with the C ABI.
+3. Build the C files of a project with the clang that Isimud already needs.
 4. Rust, through `extern "C"` functions and a static library built by Cargo.
 
 After it, by what they need:

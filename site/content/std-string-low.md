@@ -30,7 +30,7 @@ Only `from_bytes` can fail, if the bytes are no text.
 
 At this level a file cannot use strings unless it has `import std.string`. That covers the type `string`, keeping a text in a variable, joining with `+`, comparing, and `{ }` inside a text that is not printed at once:
 
-```aion error
+```isimud error
 levelDefine: low
 
 fn main() {
@@ -41,7 +41,7 @@ fn main() {
 
 ```output
 error: strings need `import std.string` at this level
- --> main.aion:4:15
+ --> main.izu:4:15
   |
 4 |     let name: string = "Ana";
   |               ^^^^^^
@@ -50,7 +50,7 @@ error: strings need `import std.string` at this level
 
 Without it, a text can still be written, thrown as an [error](errors.md) and passed to a function. `println` writes the parts of a text one by one, without building a string in memory:
 
-```aion
+```isimud
 levelDefine: low
 
 fn main() {
@@ -68,7 +68,7 @@ fn main() {
 
 ## Search
 
-```aion
+```isimud
 levelDefine: low
 
 import std.string
@@ -93,7 +93,7 @@ Positions count characters from zero, so `é` is one like any other.
 
 ## Cut and join
 
-```aion
+```isimud
 levelDefine: low
 
 import std.string
@@ -117,7 +117,7 @@ bread and milk and eggs
 
 ## Change
 
-```aion
+```isimud
 levelDefine: low
 
 import std.string
@@ -142,7 +142,7 @@ A text never changes: each function returns a new one. `replace` changes every p
 
 ## From bytes
 
-```aion
+```isimud
 levelDefine: low
 
 import std.string

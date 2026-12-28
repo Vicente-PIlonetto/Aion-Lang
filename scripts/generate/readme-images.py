@@ -8,6 +8,7 @@ Colors, radii and fonts are the design tokens of Vytra UI
 compiler really prints for the program in ERROR_DEMO.
 """
 
+import re
 import subprocess
 import tempfile
 from html import escape
@@ -40,8 +41,8 @@ fn main() {
 
 def tile(t, x, y, w, h, fill=None):
     if fill:
-        return f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="4" fill="{fill}"/>'
-    return (f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="4" fill="{t["glass"]}" '
+        return f'<rect x="{x}" y="{y}" width="{w}" height="{h}" fill="{fill}"/>'
+    return (f'<rect x="{x}" y="{y}" width="{w}" height="{h}" fill="{t["glass"]}" '
             f'stroke="{t["line"]}" stroke-opacity="{t["line_opacity"]}"/>')
 
 
@@ -51,23 +52,22 @@ def text(x, y, content, size, fill, font=SANS, extra=""):
 
 
 def banner(t):
-    mark = [(70, 0, 1), (35, 42, 0.6), (105, 42, 0.6), (0, 84, 1), (70, 84, 0.6), (140, 84, 1)]
-    squares = "".join(
-        f'<rect x="{x}" y="{y}" width="28" height="28" rx="2" opacity="{o}"/>' for x, y, o in mark)
+    emblem = (ROOT / "assets/branding/svg/isimud-symbol-flat.svg").read_text(encoding="utf-8")
+    emblem = re.search(r' d="([^"]+)"', emblem)[1]
     # Steps going down from applications to the machine.
     steps = "".join(
-        f'<rect x="{136 + 28 * i}" y="{140 + 9 * i}" width="20" height="{64 - 9 * i}" rx="1" '
+        f'<rect x="{136 + 28 * i}" y="{140 + 9 * i}" width="20" height="{64 - 9 * i}" '
         f'fill="{t["accent"]}" opacity="{1 if i % 2 == 0 else 0.5}"/>' for i in range(7))
     caption = 'letter-spacing="1"'
-    return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" width="1200" height="300" role="img" aria-label="AION Lang. One language. Every level.">
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" width="1200" height="300" role="img" aria-label="Isimud. One language. Every level.">
 <defs><radialGradient id="glow" cx="0.15" cy="0.2" r="0.6">
 <stop offset="0" stop-color="{t['accent']}" stop-opacity="0.22"/>
 <stop offset="1" stop-color="{t['accent']}" stop-opacity="0"/>
 </radialGradient></defs>
-<rect width="1200" height="300" rx="8" fill="{t['bg']}"/>
-<rect width="1200" height="300" rx="8" fill="url(#glow)"/>
-<g transform="translate(64 40)" fill="{t['accent']}">{squares}</g>
-{text(64, 232, "AION Lang", 64, t["text"], extra='font-weight="300" letter-spacing="-1.5"')}
+<rect width="1200" height="300" fill="{t['bg']}"/>
+<rect width="1200" height="300" fill="url(#glow)"/>
+<path transform="translate(52 26) scale(.125)" fill="{t['accent']}" fill-rule="evenodd" d="{emblem}"/>
+{text(64, 232, "Isimud", 64, t["text"], extra='font-weight="300" letter-spacing="-1.5"')}
 {text(66, 268, "One language. Every level.", 18, t["muted"])}
 <g transform="translate(672 40)">
 {tile(t, 0, 0, 232, 104, t["accent"])}
@@ -91,9 +91,9 @@ def banner(t):
 
 def compiler_output():
     with tempfile.TemporaryDirectory() as temp:
-        (Path(temp) / "demo.aion").write_text(ERROR_DEMO)
-        compiler = ROOT / "target" / "debug" / "aion"
-        result = subprocess.run([compiler, "check", "demo.aion"], cwd=temp,
+        (Path(temp) / "demo.izu").write_text(ERROR_DEMO)
+        compiler = ROOT / "target" / "debug" / "isimud"
+        result = subprocess.run([compiler, "check", "demo.izu"], cwd=temp,
                                 capture_output=True, text=True)
     assert result.returncode == 1 and result.stderr.startswith("error:"), result
     return result.stderr.rstrip("\n").split("\n")
@@ -102,7 +102,7 @@ def compiler_output():
 def errors(t, lines):
     height = 92 + 24 * (len(lines) + 1)
     body = []
-    for i, line in enumerate(["$ aion check demo.aion", *lines]):
+    for i, line in enumerate(["$ isimud check demo.izu", *lines]):
         weight = ""
         if line.startswith("error:"):
             color, weight = t["danger"], 'font-weight="600"'
@@ -114,13 +114,13 @@ def errors(t, lines):
             color = t["text"]
         body.append(text(32, 84 + 24 * i, line, 15, color, MONO, f'xml:space="preserve" {weight}'))
     # The bar at the top echoes the tiles of the mark.
-    label = escape("Error messages printed by aion check: " + " ".join(
+    label = escape("Error messages printed by isimud check: " + " ".join(
         line for line in lines if line.startswith("error:")), quote=True)
     return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 {height}" width="840" height="{height}" role="img" aria-label="{label}">
-<rect x=".5" y=".5" width="839" height="{height - 1}" rx="8" fill="{t['bg']}" stroke="{t['line']}" stroke-opacity="{t['line_opacity']}"/>
-<path d="M.5 44V8.5a8 8 0 0 1 8-8h823a8 8 0 0 1 8 8V44z" fill="{t['glass']}"/>
+<rect x=".5" y=".5" width="839" height="{height - 1}" fill="{t['bg']}" stroke="{t['line']}" stroke-opacity="{t['line_opacity']}"/>
+<path d="M.5 44V.5h839V44z" fill="{t['glass']}"/>
 <path d="M1 44.5h838" stroke="{t['line']}" stroke-opacity="{t['line_opacity']}"/>
-<g fill="{t['accent']}"><rect x="32" y="17" width="10" height="10" rx="2"/><rect x="47" y="17" width="10" height="10" rx="2" opacity=".6"/><rect x="62" y="17" width="10" height="10" rx="2" opacity=".3"/></g>
+<g fill="{t['accent']}"><rect x="32" y="17" width="10" height="10"/><rect x="47" y="17" width="10" height="10" opacity=".6"/><rect x="62" y="17" width="10" height="10" opacity=".3"/></g>
 {chr(10).join(body)}
 </svg>
 """

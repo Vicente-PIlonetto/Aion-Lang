@@ -1,4 +1,4 @@
-<!-- english: fc9243b49ccd -->
+<!-- english: 3ce26ff61b79 -->
 
 # std.process no nível baixo
 
@@ -31,7 +31,7 @@ Inicia outros programas e encerra este. Importe-a com `import std.process`. Ela 
 
 Os argumentos são uma lista e chegam ao programa como estão. Nenhum shell os lê, então um texto digitado por um usuário não consegue iniciar outra coisa. O programa lê `input` e começa em `folder`:
 
-```aion
+```isimud
 ~ "pear\napple\n" => "uva\npera\n"
 ~ "it did not start" => "não iniciou"
 ```
@@ -47,7 +47,7 @@ não iniciou
 
 `process.shell("ls *.txt | wc -l")` executa um comando como se você o digitasse, com `|`, `*`, `>` e as variáveis do sistema. Dá um `Output`, como `run`:
 
-```aion
+```isimud
 ~ echo apple && echo pear => echo uva && echo pera
 ```
 

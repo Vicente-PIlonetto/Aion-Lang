@@ -2,46 +2,46 @@
 
 | Command | What it does |
 | --- | --- |
-| `aion init` | Makes a [project](#projects) in this folder |
-| `aion new game` | Makes a project in a new folder, `game` |
-| `aion run` | Compiles and runs the project of this folder |
-| `aion run main.aion` | Compiles and runs a program |
-| `aion run main.aion one two` | Does the same, and gives the program the [arguments](std-env-high.md) `one` and `two` |
-| `aion build main.aion` | Writes a native executable to `build/main` |
-| `aion build main.aion -o app` | Writes the executable to `app` |
-| `aion build main.aion --release` | Takes longer to compile, for a [faster program](#release-builds) |
-| `aion build main.aion --small` | Writes a [small executable](#small-programs) |
-| `aion profile main.aion` | Runs a program and notes [what it does most](#profiles) |
-| `aion run --release main.aion` | Does the same and runs it |
-| `aion build shapes.aion --shared` | Writes a [library that C can use](c-and-rust.md#a-library-for-other-programs) to `build` |
-| `aion build kernel.aion --target x86_64-none` | Writes a [program without a system](kernels.md) to `build/kernel.elf` |
-| `aion build main.aion --emit-llvm` | Prints the LLVM IR instead of building |
-| `aion build main.aion --emit-asm` | Writes the assembly of the processor to `build/main.s`, or where `-o` says. `--release` shows it optimized |
-| `aion debug main.aion` | Compiles a program and opens it in a [debugger](debugging.md) |
-| `aion check main.aion` | Reports errors without building |
-| `aion test` | Runs the [tests](testing-high.md) of the project |
-| `aion test shapes.aion` | Runs those of a file, or of the files in a folder |
-| `aion bind sqlite3.h -o sqlite.aion` | Writes the [declarations of a C header](c-and-rust.md#declarations-from-a-header) in AION |
-| `aion convert main.aion --to medium` | Writes a file at [another level](#change-the-level-of-a-file) |
-| `aion fmt` | Writes the files of the project with the [usual spaces](#format-code) |
-| `aion add ../shapes` | Uses a [package](packages.md), from a folder or a Git repository. `aion remove shapes` stops that |
-| `aion add python.numpy` | Uses a [package of Python](packages.md#packages-of-python-and-javascript), or of npm with `javascript.lodash` |
-| `aion fetch` | Downloads the packages of the project. `--update` looks for newer ones |
-| `aion clean` | Deletes what the project built |
-| `aion lsp` | Starts the language server, which [editors](editors.md) talk to |
-| `aion complete main.aion --at 3:14` | Lists what could be written at line 3, column 14, for editors |
-| `aion` | Shows the version, your system and the commands |
-| `aion update` | Gets the [newest version](install.md#update) and installs it |
-| `aion update --check` | Only says whether there is a newer version |
-| `aion about` | Shows the version, your system, the license and links |
-| `aion --version` | Shows only the version, for scripts |
-| `aion --help` | Shows the commands |
+| `isimud init` | Makes a [project](#projects) in this folder |
+| `isimud new game` | Makes a project in a new folder, `game` |
+| `isimud run` | Compiles and runs the project of this folder |
+| `isimud run main.izu` | Compiles and runs a program |
+| `isimud run main.izu one two` | Does the same, and gives the program the [arguments](std-env-high.md) `one` and `two` |
+| `isimud build main.izu` | Writes a native executable to `build/main` |
+| `isimud build main.izu -o app` | Writes the executable to `app` |
+| `isimud build main.izu --release` | Takes longer to compile, for a [faster program](#release-builds) |
+| `isimud build main.izu --small` | Writes a [small executable](#small-programs) |
+| `isimud profile main.izu` | Runs a program and notes [what it does most](#profiles) |
+| `isimud run --release main.izu` | Does the same and runs it |
+| `isimud build shapes.izu --shared` | Writes a [library that C can use](c-and-rust.md#a-library-for-other-programs) to `build` |
+| `isimud build kernel.izu --target x86_64-none` | Writes a [program without a system](kernels.md) to `build/kernel.elf` |
+| `isimud build main.izu --emit-llvm` | Prints the LLVM IR instead of building |
+| `isimud build main.izu --emit-asm` | Writes the assembly of the processor to `build/main.s`, or where `-o` says. `--release` shows it optimized |
+| `isimud debug main.izu` | Compiles a program and opens it in a [debugger](debugging.md) |
+| `isimud check main.izu` | Reports errors without building |
+| `isimud test` | Runs the [tests](testing-high.md) of the project |
+| `isimud test shapes.izu` | Runs those of a file, or of the files in a folder |
+| `isimud bind sqlite3.h -o sqlite.izu` | Writes the [declarations of a C header](c-and-rust.md#declarations-from-a-header) in Isimud |
+| `isimud convert main.izu --to medium` | Writes a file at [another level](#change-the-level-of-a-file) |
+| `isimud fmt` | Writes the files of the project with the [usual spaces](#format-code) |
+| `isimud add ../shapes` | Uses a [package](packages.md), from a folder or a Git repository. `isimud remove shapes` stops that |
+| `isimud add python.numpy` | Uses a [package of Python](packages.md#packages-of-python-and-javascript), or of npm with `javascript.lodash` |
+| `isimud fetch` | Downloads the packages of the project. `--update` looks for newer ones |
+| `isimud clean` | Deletes what the project built |
+| `isimud lsp` | Starts the language server, which [editors](editors.md) talk to |
+| `isimud complete main.izu --at 3:14` | Lists what could be written at line 3, column 14, for editors |
+| `isimud` | Shows the version, your system and the commands |
+| `isimud update` | Gets the [newest version](install.md#update) and installs it |
+| `isimud update --check` | Only says whether there is a newer version |
+| `isimud about` | Shows the version, your system, the license and links |
+| `isimud --version` | Shows only the version, for scripts |
+| `isimud --help` | Shows the commands |
 
 Give the main file only. The compiler finds the files it [imports](modules.md).
 
 ## Release builds
 
-`--release` optimizes a program, which then often runs several times faster. For `aion run` it goes before the file, as what follows the file is for the program.
+`--release` optimizes a program, which then often runs several times faster. For `isimud run` it goes before the file, as what follows the file is for the program.
 
 Use it for what you give to others or measure. The checks stay: integers that overflow, wrong indexes and `null` still end the program with a panic. One thing can differ: memory that you [ask for](std-memory-low.md) and never use is not taken from the system.
 
@@ -54,11 +54,11 @@ Use it for what you give to others or measure. The checks stay: integers that ov
 The compiler can only guess which parts of a program run often. A profile tells it, which makes some programs faster:
 
 ```bash
-aion profile main.aion one two
-aion build main.aion --release --profile build/main.profile
+isimud profile main.izu one two
+isimud build main.izu --release --profile build/main.profile
 ```
 
-`aion profile` runs the program with its arguments and notes what it does. Let it do what it usually does, with typical data. The program is slower during that run. Make a new profile now and then: one of an older version of the program still works, but what changed since then gets nothing from it.
+`isimud profile` runs the program with its arguments and notes what it does. Let it do what it usually does, with typical data. The program is slower during that run. Make a new profile now and then: one of an older version of the program still works, but what changed since then gets nothing from it.
 
 It needs `llvm-profdata`, which comes with LLVM. If your system has it in a package of its own, that is often `llvm`.
 
@@ -68,43 +68,43 @@ A large program is compiled in several parts at the same time. The parts that di
 
 ### What is kept
 
-The compiler keeps its compiled runtime and the parts of large programs in a folder of your user. The parts take up to 1 GB there, and those of release builds another one; then the oldest are deleted. You can delete that folder at any time, or choose another with `AION_CACHE`:
+The compiler keeps its compiled runtime and the parts of large programs in a folder of your user. The parts take up to 1 GB there, and those of release builds another one; then the oldest are deleted. You can delete that folder at any time, or choose another with `ISIMUD_CACHE`:
 
 | System | Folder |
 | --- | --- |
-| Linux | `~/.cache/aion` |
-| macOS | `~/Library/Caches/aion` |
-| Windows | `%LOCALAPPDATA%\aion\cache` |
+| Linux | `~/.cache/isimud` |
+| macOS | `~/Library/Caches/isimud` |
+| Windows | `%LOCALAPPDATA%\isimud\cache` |
 
 ## Projects
 
-A project is a folder with an `aion.toml`. In it and in the folders inside it, `aion run`, `aion build`, `aion check`, `aion test` and `aion fmt` need no file:
+A project is a folder with an `isimud.toml`. In it and in the folders inside it, `isimud run`, `isimud build`, `isimud check`, `isimud test` and `isimud fmt` need no file:
 
 ```bash
-aion new game
+isimud new game
 cd game
-aion run
+isimud run
 ```
 
-`aion new` makes these files, and starts a Git repository if the folder is not in one:
+`isimud new` makes these files, and starts a Git repository if the folder is not in one:
 
 | File | What it is |
 | --- | --- |
-| `aion.toml` | The name of the project and its main file |
-| `src/main.aion` | The program, which starts with a greeting |
+| `isimud.toml` | The name of the project and its main file |
+| `src/main.izu` | The program, which starts with a greeting |
 | `.gitignore` | Keeps the folder `build` out of Git |
 
-`aion init` does the same in the folder where you are. It overwrites nothing: a `src/main.aion` or `main.aion` that is already there becomes the program of the project.
+`isimud init` does the same in the folder where you are. It overwrites nothing: a `src/main.izu` or `main.izu` that is already there becomes the program of the project.
 
-This is the whole `aion.toml` at first:
+This is the whole `isimud.toml` at first:
 
 ```toml
 [package]
 name = "game"
-main = "src/main.aion"
+main = "src/main.izu"
 ```
 
-The name is also that of the executable, which `aion build` writes to `build/game`. It can also have a `version`, such as `"1.0.0"`, and [packages, C and Rust](packages.md). To give the program arguments, write them after `--`, as in `aion run -- one two`.
+The name is also that of the executable, which `isimud build` writes to `build/game`. It can also have a `version`, such as `"1.0.0"`, and [packages, C and Rust](packages.md). To give the program arguments, write them after `--`, as in `isimud run -- one two`.
 
 | Option of `init` and `new` | What it does |
 | --- | --- |
@@ -115,7 +115,7 @@ The name is also that of the executable, which `aion build` writes to `build/gam
 
 ## Format code
 
-`aion fmt` writes files with the usual spaces, indentation and empty lines. It takes files and folders, and in a project it needs neither. Nothing else changes: lines break where you broke them, and comments stay. Files with errors of syntax stay as they are.
+`isimud fmt` writes files with the usual spaces, indentation and empty lines. It takes files and folders, and in a project it needs neither. Nothing else changes: lines break where you broke them, and comments stay. Files with errors of syntax stay as they are.
 
 | Option | What it does |
 | --- | --- |
@@ -126,10 +126,10 @@ In VS Code, *Format Document* does the same.
 
 ## Change the level of a file
 
-`aion convert` writes a file at another [level](levels.md), `high`, `medium` or `low`, and the program does the same as before:
+`isimud convert` writes a file at another [level](levels.md), `high`, `medium` or `low`, and the program does the same as before:
 
 ```bash
-aion convert main.aion --to medium
+isimud convert main.izu --to medium
 ```
 
 It writes the types that a file leaves out, keeps the comments, and changes what would give another result, such as `7 / 2` and `items[-1]`. The other files stay as they are, since files of different levels [work together](levels.md#use-them-together).
@@ -141,33 +141,33 @@ Not everything has a counterpart. Pointers only exist at the low level, for exam
 | `--to low` | Says which level to write |
 | `--stdin` | Reads the text from standard input and prints the result, for editors |
 
-In VS Code, *AION: Change the Level of This File* does the same.
+In VS Code, *Isimud: Change the Level of This File* does the same.
 
 ## Warnings
 
 An error stops the build. A warning tells of something that may be wrong, such as [memory that nothing frees](std-memory-low.md#mistakes-that-the-compiler-finds), and the program is built and runs.
 
-With `--strict`, `aion check`, `build`, `run` and `test` fail if there are any, as you may want before you publish a program. In `aion run` it goes before the file. Warnings of the [packages](packages.md) that you use are not shown.
+With `--strict`, `isimud check`, `build`, `run` and `test` fail if there are any, as you may want before you publish a program. In `isimud run` it goes before the file. Warnings of the [packages](packages.md) that you use are not shown.
 
 ## Exit codes
 
 | Code | Meaning |
 | --- | --- |
 | 0 | Success |
-| 1 | The program has errors or could not be built, a test failed, `aion fmt --check` found something, or there were warnings with `--strict` |
+| 1 | The program has errors or could not be built, a test failed, `isimud fmt --check` found something, or there were warnings with `--strict` |
 | 2 | The command was not understood |
 | 101 | The program panicked |
 
-`aion run` ends with the exit code of the program.
+`isimud run` ends with the exit code of the program.
 
 ## Environment
 
-`AION_CLANG` names the clang to use. Without it, the compiler looks for `clang` in your `PATH`.
+`ISIMUD_CLANG` names the clang to use. Without it, the compiler looks for `clang` in your `PATH`.
 
-`AION_LANGUAGE` chooses the language for the errors in programs: `portuguese` or `spanish`. A file with
+`ISIMUD_LANGUAGE` chooses the language for the errors in programs: `portuguese` or `spanish`. A file with
 [reserved words](levels.md#reserved-words-in-portuguese-and-spanish) in one of them has its errors in that language anyway.
 
-`NO_COLOR`, with any value that is not empty, turns off the colors of `aion` and `aion about`. They also stay off
+`NO_COLOR`, with any value that is not empty, turns off the colors of `isimud` and `isimud about`. They also stay off
 when the output goes to a file or another program.
 
 ## Options of `check`
@@ -184,7 +184,7 @@ Lines and columns start at 1. Columns count characters, and the end is just afte
 
 ## What `complete` prints
 
-`aion complete` prints each suggestion as a line of JSON, with `label`, `kind`, `detail` and
+`isimud complete` prints each suggestion as a line of JSON, with `label`, `kind`, `detail` and
 `takesValues`. The `kind` is one of `variable`, `function`, `method`, `struct`, `enum`, `variant`,
 `field`, `module`, `type` and `keyword`. The `detail` has the type or how it is declared, and
 `takesValues` tells whether a call needs values, or is `null` for what is not called.

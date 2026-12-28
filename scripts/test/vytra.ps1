@@ -1,14 +1,14 @@
 # Opens a window of `std.vytra` and presses keys in it, as `vytra.sh` does on Linux.
 # Needs a debug build and WebView2. The window must be able to get the keys, so nothing else can use
-# the screen meanwhile. If AION_TEST_PICTURES names a folder, it gets
+# the screen meanwhile. If ISIMUD_TEST_PICTURES names a folder, it gets
 # pictures of the screen.
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path (Split-Path $PSScriptRoot)
-$aion = Join-Path $root 'target\debug\aion.exe'
-$folder = Join-Path ([IO.Path]::GetTempPath()) "aion-window-$PID"
+$isimud = Join-Path $root 'target\debug\isimud.exe'
+$folder = Join-Path ([IO.Path]::GetTempPath()) "isimud-window-$PID"
 New-Item -ItemType Directory $folder | Out-Null
-$program = Join-Path $folder 'aion-window-test.exe'
+$program = Join-Path $folder 'isimud-window-test.exe'
 $output = Join-Path $folder 'output.txt'
 $errors = Join-Path $folder 'errors.txt'
 
@@ -37,11 +37,11 @@ function Stop-Test($reason) {
 }
 
 function Save-Picture($name) {
-    if ($env:AION_TEST_PICTURES) {
+    if ($env:ISIMUD_TEST_PICTURES) {
         $size = [Windows.Forms.Screen]::PrimaryScreen.Bounds
         $picture = New-Object Drawing.Bitmap $size.Width, $size.Height
         [Drawing.Graphics]::FromImage($picture).CopyFromScreen($size.Location, [Drawing.Point]::Empty, $size.Size)
-        $picture.Save((Join-Path $env:AION_TEST_PICTURES "$name.png"))
+        $picture.Save((Join-Path $env:ISIMUD_TEST_PICTURES "$name.png"))
     }
 }
 
@@ -55,7 +55,7 @@ function Wait-Line($line) {
 
 function Open-Window {
     foreach ($i in 1..300) {
-        $window = [Window]::FindWindowW('AionVytra', 'AION test')
+        $window = [Window]::FindWindowW('IsimudVytra', 'Isimud test')
         if ($window -ne [IntPtr]::Zero -and [Window]::IsWindowVisible($window)) {
             [void][Window]::SetForegroundWindow($window)
             Start-Sleep -Milliseconds 700
@@ -70,7 +70,7 @@ function Open-Window {
 
 # The first dialog of a computer can take long to be ready.
 function Wait-Dialog {
-    $window = [Window]::FindWindowW('AionVytra', 'AION test')
+    $window = [Window]::FindWindowW('IsimudVytra', 'Isimud test')
     foreach ($i in 1..300) {
         $active = [Window]::GetForegroundWindow()
         if ($active -ne [IntPtr]::Zero -and $active -ne $window) {
@@ -89,7 +89,7 @@ function Send-Keys($keys) {
 
 $process = $null
 try {
-    & $aion build (Join-Path $PSScriptRoot 'window.aion') -o $program
+    & $isimud build (Join-Path $PSScriptRoot 'window.izu') -o $program
     if ($LASTEXITCODE -ne 0) { throw 'the program was not built' }
     $process = Start-Process $program -PassThru -NoNewWindow -RedirectStandardOutput $output -RedirectStandardError $errors
     # Without this, PowerShell forgets the exit code.
@@ -160,6 +160,6 @@ try {
     if ($process -and -not $process.HasExited) { $process.Kill(); $process.WaitForExit() }
     Start-Sleep -Milliseconds 500
     Remove-Item -Recurse -Force $folder -ErrorAction SilentlyContinue
-    $files = Join-Path $env:LOCALAPPDATA 'aion-window-test.exe.WebView2'
+    $files = Join-Path $env:LOCALAPPDATA 'isimud-window-test.exe.WebView2'
     Remove-Item -Recurse -Force $files -ErrorAction SilentlyContinue
 }

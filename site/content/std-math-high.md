@@ -40,7 +40,7 @@ Roots, logarithms, angles and whole numbers. Import it with `import std.math`. I
 | `math.E` | 2.718281828459045 |
 | `math.INFINITY` | Larger than any other number |
 
-```aion
+```isimud
 levelDefine: high
 
 import std.math
@@ -63,7 +63,7 @@ boxes for 25 eggs 3
 
 A root of a negative number does not exist. As with every number that has a fraction, that is no panic and no error: the result is `nan`, which `math.is_nan` finds.
 
-```aion
+```isimud
 levelDefine: high
 
 import std.math

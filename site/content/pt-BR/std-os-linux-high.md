@@ -1,4 +1,4 @@
-<!-- english: 56a61afb894c -->
+<!-- english: 272840a98933 -->
 
 # std.os.linux no nível alto
 
@@ -38,7 +38,7 @@ Para o que só o Linux tem: os programas, os discos e o kernel dele. Importe-a c
 
 Em outros sistemas todas estas funções falham, o que gera um [erro](errors.md). O programa ainda compila lá, então um mesmo programa pode servir para todos os sistemas. Pergunte antes a [`os.name()`](std-os-high.md):
 
-```aion
+```isimud
 ~ "Found this program: => "Este programa apareceu:
 ~ "This needs Linux" => "Isto precisa do Linux"
 ```

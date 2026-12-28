@@ -1,4 +1,4 @@
-<!-- english: 04e631fff6b3 -->
+<!-- english: 19a2163c7efa -->
 
 # Sintaxe do nível médio
 
@@ -6,7 +6,7 @@ Para programas que devem dizer o que pode mudar e onde cada bloco termina. Os ti
 
 ## Um programa inteiro
 
-```aion
+```isimud
 ~ "The final grade is {final_grade}" => "A nota final é {final_grade}"
 ```
 
@@ -25,7 +25,7 @@ A nota final é 8.0
 
 ## Variáveis
 
-```aion
+```isimud
 ```
 
 ```output
@@ -33,7 +33,7 @@ A nota final é 8.0
 
 ## Condições e laços
 
-```aion
+```isimud
 ~ "one" => "um"
 ~ "some" => "alguns"
 ~ "many" => "muitos"
@@ -51,7 +51,7 @@ muitos
 
 ## Constantes e escolhas
 
-```aion
+```isimud
 ~ "nothing" => "nada"
 ~ "little" => "pouco"
 ~ "enough" => "o bastante"
@@ -67,7 +67,7 @@ O valor de uma [constante](constants.md) é calculado durante a compilação. Um
 
 ## Seus próprios tipos
 
-```aion
+```isimud
 ```
 
 ```output
@@ -77,7 +77,7 @@ Os campos também podem ficar em uma linha, separados por vírgulas: `struct Poi
 
 ## Classes, interfaces e tipos entre colchetes
 
-```aion
+```isimud
 ```
 
 ```output
@@ -87,7 +87,7 @@ Os campos também podem ficar em uma linha, separados por vírgulas: `struct Poi
 
 ## Listas
 
-```aion
+```isimud
 ```
 
 ```output
@@ -95,7 +95,7 @@ Os campos também podem ficar em uma linha, separados por vírgulas: `struct Poi
 
 ## Mapas
 
-```aion
+```isimud
 ```
 
 ```output
@@ -103,7 +103,7 @@ Os campos também podem ficar em uma linha, separados por vírgulas: `struct Poi
 
 ## Erros
 
-```aion
+```isimud
 ~ "Sorry: {error}" => "Desculpe: {error}"
 ~ "the number is odd" => "o número é ímpar"
 ```
@@ -117,7 +117,7 @@ Uma função que pode falhar diz isso com `throws`. A página [Erros e pânicos]
 
 ## Threads
 
-```aion
+```isimud
 ```
 
 ```output

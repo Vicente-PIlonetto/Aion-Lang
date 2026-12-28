@@ -10,10 +10,10 @@ gives something else, such as `/`, `%` and `items[-1]` (ADR 0013, ADR 0016).
 
 ## Decision
 
-`aion convert main.aion --to low` writes a file at another level. The program does the same as before.
+`isimud convert main.izu --to low` writes a file at another level. The program does the same as before.
 
 - **It changes the text, and does not print the tree.** Each difference is an edit of the source, so comments, empty
-  lines and the order of things stay. `aion_format` then puts the spaces and the indentation right.
+  lines and the order of things stay. `isimud_format` then puts the spaces and the indentation right.
 - **It goes one level at a time**, from `high` over `medium` to `low` or back. Each step only knows two levels.
 - **Types come from the checker**, which notes what it found for each variable, parameter and expression. If a
   function without types is called with several, the command asks for a type of its own, as in `fn first[T](item: T)`.
@@ -22,7 +22,7 @@ gives something else, such as `/`, `%` and `items[-1]` (ADR 0013, ADR 0016).
 - **The result is checked before the file is replaced.** If it has errors, the file stays as it was, and the
   command shows them.
 
-This is a crate, `aion-convert`, after `aion-sema`. Editors use `aion convert --stdin`, and VS Code has a command for it.
+This is a crate, `isimud-convert`, after `isimud-sema`. Editors use `isimud convert --stdin`, and VS Code has a command for it.
 
 ## Alternatives
 

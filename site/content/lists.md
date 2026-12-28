@@ -4,7 +4,7 @@ A list holds any number of values of one type, in order:
 
 <!-- high -->
 
-```aion
+```isimud
 primes = [2, 3, 5]
 primes.append(7)
 println(primes)
@@ -25,7 +25,7 @@ for prime in primes:
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 fn main() {
@@ -51,7 +51,7 @@ fn main() {
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 fn main() {
@@ -97,7 +97,7 @@ The first element has the index 0, and the last one `len(list) - 1`:
 
 <!-- high -->
 
-```aion
+```isimud
 names = ["Ana", "Bia", "Caio"]
 println(names[0])
 println(names[-1])
@@ -114,7 +114,7 @@ Caio
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 fn main() {
@@ -135,7 +135,7 @@ fn main() {
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 fn main() {
@@ -164,18 +164,18 @@ An index that is not in the list stops the program, and so does a negative one:
 
 <!-- high -->
 
-```aion panic
+```isimud panic
 names = ["Ana", "Bia"]
 println(names[2])
 ```
 
 ```output
-panic: index out of range at main.aion:2:15
+panic: index out of range at main.izu:2:15
 ```
 
 <!-- medium -->
 
-```aion panic
+```isimud panic
 levelDefine: medium
 
 fn main() {
@@ -185,12 +185,12 @@ fn main() {
 ```
 
 ```output
-panic: index out of range at main.aion:5:20
+panic: index out of range at main.izu:5:20
 ```
 
 <!-- low -->
 
-```aion panic
+```isimud panic
 levelDefine: low
 
 fn main() {
@@ -200,7 +200,7 @@ fn main() {
 ```
 
 ```output
-panic: index out of range at main.aion:5:20
+panic: index out of range at main.izu:5:20
 ```
 
 <!-- all -->
@@ -218,7 +218,7 @@ panic: index out of range at main.aion:5:20
 
 <!-- high -->
 
-```aion
+```isimud
 queue = ["Ana", "Bia", "Caio"]
 queue.insert(0, "Davi")
 println(queue.pop())
@@ -235,7 +235,7 @@ Davi
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 fn main() {
@@ -256,7 +256,7 @@ fn main() {
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 fn main() {
@@ -285,7 +285,7 @@ The program stops if `pop` finds no element there, or if `remove` does not find 
 
 <!-- high -->
 
-```aion
+```isimud
 scores = [70, 95, 82]
 scores.sort()
 println(scores)
@@ -300,7 +300,7 @@ println(scores)
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 fn main() {
@@ -319,7 +319,7 @@ fn main() {
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 fn main() {
@@ -344,7 +344,7 @@ To sort by something else, such as a field, give a [function](functions.md) that
 
 <!-- high -->
 
-```aion
+```isimud
 struct Person:
     name: string
     age: int
@@ -364,7 +364,7 @@ Ana
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 import std.string
@@ -385,7 +385,7 @@ Ana
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 import std.string
@@ -412,7 +412,7 @@ Ana
 
 <!-- high -->
 
-```aion
+```isimud
 morning = ["coffee", "bread"]
 day = morning + ["soup"]
 day += ["tea", "cake"]
@@ -427,7 +427,7 @@ println(morning)
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 fn main() {
@@ -446,7 +446,7 @@ fn main() {
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 fn main() {
@@ -471,7 +471,7 @@ fn main() {
 
 <!-- high -->
 
-```aion
+```isimud
 colors = ["red", "green", "blue"]
 println(colors.contains("green"))
 println(colors.find("blue"))
@@ -488,7 +488,7 @@ true
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 fn main() {
@@ -509,7 +509,7 @@ true
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 fn main() {
@@ -542,7 +542,7 @@ true
 
 <!-- high -->
 
-```aion
+```isimud
 items = [10, 20, 30, 40, 50]
 println(items[1:3])
 println(items[:2])
@@ -557,7 +557,7 @@ println(items[-2:])
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 fn main() {
@@ -576,7 +576,7 @@ fn main() {
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 fn main() {
@@ -609,7 +609,7 @@ A position outside the list, or a negative one, stops the program.
 
 An empty list takes its type from what the function does with it:
 
-```aion
+```isimud
 squares = []
 for i in 1..=4:
     squares.append(i * i)
@@ -632,7 +632,7 @@ An empty list takes the type of the variable, as any other:
 
 <!-- high -->
 
-```aion
+```isimud
 scores: list[float] = []
 println(len(scores))
 ```
@@ -643,7 +643,7 @@ println(len(scores))
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 fn main() {
@@ -661,7 +661,7 @@ fn main() {
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 fn main() {
@@ -685,7 +685,7 @@ Like [structs](structs.md), lists are values. Changing a copy leaves the origina
 
 <!-- high -->
 
-```aion
+```isimud
 a = [1, 2]
 b = a
 b.append(3)
@@ -698,7 +698,7 @@ println("{a} {b}")
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 fn main() {
@@ -715,7 +715,7 @@ fn main() {
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 fn main() {
@@ -736,7 +736,7 @@ The same goes for functions. One that changes a list has to return it:
 
 <!-- high -->
 
-```aion
+```isimud
 items = with_total([10, 20])
 println(items)
 
@@ -753,7 +753,7 @@ fn with_total(items):
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 fn main() {
@@ -775,7 +775,7 @@ fn list[int] with_total(items: list[int]) {
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 fn main() {
@@ -807,7 +807,7 @@ The elements can be of any type, such as structs or other lists. A struct or enu
 
 <!-- high -->
 
-```aion
+```isimud
 enum Tree:
     Leaf(value: int)
     Branch(parts: list[Tree])
@@ -834,7 +834,7 @@ println(grid)
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 enum Tree {
@@ -869,7 +869,7 @@ fn int sum(tree: Tree) {
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 enum Tree {
@@ -910,7 +910,7 @@ A list can be made from another one in a single line. The `if` at the end is opt
 
 <!-- high -->
 
-```aion
+```isimud
 numbers = [1, 2, 3, 4, 5, 6]
 squares = [n * n for n in numbers]
 even = [n for n in numbers if n % 2 == 0]
@@ -925,7 +925,7 @@ println(even)
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 fn main() {
@@ -944,7 +944,7 @@ fn main() {
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 fn main() {
