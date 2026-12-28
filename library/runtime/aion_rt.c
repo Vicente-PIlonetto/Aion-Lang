@@ -14979,6 +14979,9 @@ static void vytra_menus(void) {
     cocoa_give(cocoa.app, "setMainMenu:", bar);
 }
 
+/* The system has it, but shows it only to programs that do not ask for POSIX. */
+extern int pthread_main_np(void);
+
 static _Bool vytra_is_first_thread(void) { return pthread_main_np() != 0; }
 
 static void vytra_make(const char *title, int width, int height, const char *theme,

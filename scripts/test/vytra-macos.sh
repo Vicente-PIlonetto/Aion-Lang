@@ -2,6 +2,7 @@
 # Opens a window of `std.vytra` on macOS and presses keys in it, as `vytra.sh` does on Linux.
 # Needs a debug build, and a terminal that may control the computer (Privacy & Security,
 # Accessibility). Buttons get the focus with Tab only if the keyboard navigation of macOS is on.
+# If it fails and AION_TEST_PICTURE names a file, it gets a picture of the screen.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")/../.." && pwd)
@@ -17,6 +18,7 @@ clean() {
 trap clean EXIT
 
 fail() {
+    if [ -n "${AION_TEST_PICTURE:-}" ]; then screencapture -x "$AION_TEST_PICTURE" || true; fi
     echo "error: $1" >&2
     cat "$output" "$output.errors" >&2
     exit 1

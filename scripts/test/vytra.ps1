@@ -1,6 +1,6 @@
 # Opens a window of `std.vytra` and presses keys in it, as `vytra.sh` does on Linux.
 # Needs a debug build and WebView2. The window must be able to get the keys, so nothing else can use
-# the screen meanwhile.
+# the screen meanwhile. If it fails and AION_TEST_PICTURE names a file, it gets a picture of the screen.
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path (Split-Path $PSScriptRoot)
@@ -11,7 +11,7 @@ $program = Join-Path $folder 'aion-window-test.exe'
 $output = Join-Path $folder 'output.txt'
 $errors = Join-Path $folder 'errors.txt'
 
-Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type @'
 using System;
 using System.Runtime.InteropServices;
@@ -31,6 +31,12 @@ function Get-Lines($path) {
 }
 
 function Stop-Test($reason) {
+    if ($env:AION_TEST_PICTURE) {
+        $size = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+        $picture = New-Object Drawing.Bitmap $size.Width, $size.Height
+        [Drawing.Graphics]::FromImage($picture).CopyFromScreen($size.Location, [Drawing.Point]::Empty, $size.Size)
+        $picture.Save($env:AION_TEST_PICTURE)
+    }
     throw "$reason`n$((Get-Lines $output) -join "`n")`n$((Get-Lines $errors) -join "`n")"
 }
 
