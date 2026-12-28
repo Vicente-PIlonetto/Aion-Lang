@@ -1,4 +1,4 @@
-<!-- english: 2448bfc75162 -->
+<!-- english: 3be24b14e3d6 -->
 
 # Exemplos
 
@@ -161,6 +161,16 @@ aion.dev 3
 Uma lista de coisas a fazer, em uma janela que acompanha os dados do programa. O teste dela a experimenta sem janela, e isto é o que `aion test` escreve. Como funciona está em [std.vytra](std-vytra-high.md).
 
 ```aion from=examples/high/window.aion test
+```
+
+```output
+```
+
+## Os tamanhos de uma pasta
+
+Uma janela que mostra o que ocupa mais espaço em uma pasta. Uma [thread](threads.md) lê os tamanhos, e a janela mostra cada um quando ele chega, com uma barra e um botão para parar.
+
+```aion from=examples/high/folder_sizes.aion test
 ```
 
 ```output

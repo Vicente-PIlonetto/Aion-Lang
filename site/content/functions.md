@@ -457,7 +457,7 @@ A function can be given to another one, or kept in a variable or an object. `fn 
 
 <!-- high -->
 
-A function without a name has its parameters and one expression, or one assignment to a field of an object, as in `fn(text): person.name = text`. If its place tells the types of the parameters, leave them out:
+A function without a name has its parameters and one expression, one assignment to a field of an object, as in `fn(text): person.name = text`, or one `append`, as in `fn(text): names.append(text)`. If its place tells the types of the parameters, leave them out:
 
 ```aion
 fn twice(change: fn int(int), n: int) -> int:

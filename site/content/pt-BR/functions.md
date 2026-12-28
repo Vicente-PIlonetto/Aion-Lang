@@ -1,4 +1,4 @@
-<!-- english: 9efb7a44c27b -->
+<!-- english: 993f9a4d4638 -->
 
 # Funções
 
@@ -252,7 +252,7 @@ Uma função pode ser passada para outra, ou guardada em uma variável ou em um 
 
 <!-- high -->
 
-Uma função sem nome tem os parâmetros e uma expressão, ou uma atribuição a um campo de um objeto, como em `fn(text): person.name = text`. Se o lugar dela já diz os tipos dos parâmetros, não precisa escrever:
+Uma função sem nome tem os parâmetros e uma expressão, uma atribuição a um campo de um objeto, como em `fn(text): person.name = text`, ou um `append`, como em `fn(text): names.append(text)`. Se o lugar dela já diz os tipos dos parâmetros, não precisa escrever:
 
 ```aion
 ```

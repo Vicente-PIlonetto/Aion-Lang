@@ -207,6 +207,9 @@ jobs:
             iconutil --convert iconset --output "$RUNNER_TEMP/$name.iconset" "assets/branding/icons/macos/$name.icns"
             ls "$RUNNER_TEMP/$name.iconset"
           done
+      # Tab goes to buttons only with this.
+      - run: defaults write -g AppleKeyboardUIMode -int 3
+      - run: scripts/test/vytra-macos.sh
 
   windows:
     runs-on: windows-latest
@@ -219,6 +222,9 @@ jobs:
       - run: cargo test --workspace --locked --no-fail-fast
       - name: Look at the welcome screen in a console
         run: cargo build --locked; if ($?) { scripts/test/welcome.ps1 }
+        shell: powershell
+      - name: Press keys in a window
+        run: scripts/test/vytra.ps1
         shell: powershell
       - name: Type in a console
         run: scripts/test/console.ps1
