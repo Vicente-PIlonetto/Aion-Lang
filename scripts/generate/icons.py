@@ -190,6 +190,23 @@ def save(path, data):
     print(f"{path.relative_to(ROOT)}: {path.stat().st_size} bytes")
 
 
+def seal():
+    """A part of the band that a cylinder seal leaves on clay: the emblem beside the name in
+    cuneiform, between two lines. It repeats, and the site gives it its color."""
+    def drawing(name, x, y, height):
+        text = (SVG / f"{name}.svg").read_text(encoding="utf-8")
+        _, _, width, tall = map(float, re.search(r'viewBox="([^"]+)"', text)[1].split())
+        scale = height / tall
+        paths = re.sub(r' fill="[^"]+"', "", "".join(re.findall(r"  <path.*\n", text)).strip())
+        return width * scale, f'  <g transform="translate({x:.1f} {y:.1f}) scale({scale:.4f})">{paths}</g>\n'
+
+    emblem, first = drawing("isimud-symbol-flat", 0, 12, 76)
+    name, second = drawing("isimud-cuneiform", emblem + 22, 27, 46)
+    width = emblem + name + 44
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width:.0f} 100" width="{width:.0f}" height="100">\n'
+            f'  <path d="M0 0H{width:.0f}V3H0ZM0 97H{width:.0f}V100H0Z"/>\n{first}{second}</svg>\n')
+
+
 def main():
     for name, draw in [("isimud", tile), ("isimud-file", document)]:
         save(ICONS / "windows" / f"{name}.ico", ico(draw))
@@ -207,6 +224,7 @@ def main():
     for theme, name in [("dark", "isimud-symbol-minimal"), ("light", "isimud-symbol-minimal-dark")]:
         save(VSCODE / f"file-{theme}.svg", (SVG / f"{name}.svg").read_bytes())
     save(SITE / "icon.svg", tile(32))
+    save(SITE / "seal.svg", seal())
 
     for size, name, width in [("full", "isimud-symbol-flat", 48), ("compact", "isimud-symbol-minimal", 24)]:
         blocks, ascii_ = text_art(name, width)

@@ -10,7 +10,7 @@
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")/../.." && pwd)
-isimud=${Isimud:-$here/target/debug/isimud}
+isimud=${ISIMUD:-$here/target/debug/isimud}
 
 build() {
     "$isimud" build "$here/scripts/test/window.izu" -o "$1" > /dev/null

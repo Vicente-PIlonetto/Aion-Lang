@@ -6,7 +6,7 @@
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")/../.." && pwd)
-isimud=${Isimud:-$here/target/debug/isimud}
+isimud=${ISIMUD:-$here/target/debug/isimud}
 folder=$(mktemp -d)
 output=$folder/output
 running=

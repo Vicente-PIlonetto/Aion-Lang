@@ -3,7 +3,7 @@
 # Isimud names the compiler, and QEMU_X86_64 and QEMU_AARCH64 the emulators.
 set -eu
 cd "$(dirname "$0")/../.."
-isimud=${Isimud:-target/debug/isimud}
+isimud=${ISIMUD:-target/debug/isimud}
 folder=$(mktemp -d)
 trap 'rm -r "$folder"' EXIT
 

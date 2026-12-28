@@ -97,7 +97,7 @@ def main():
     for name in ["isimud", "isimud-file"]:
         check_ico(BRANDING / f"icons/windows/{name}.ico")
         check_icns(BRANDING / f"icons/macos/{name}.icns")
-    check(len(vectors) == 13 and len(glass) == 1 and len(linux) == 16 and len(art) == 4,
+    check(len(vectors) == 14 and len(glass) == 1 and len(linux) == 16 and len(art) == 4,
           "files are missing")
     print("The brand files are fine")
 

@@ -19,6 +19,7 @@ those of [Vytra UI](https://github.com/Vicente-PIlonetto/VytraUI). All files are
 | `svg/isimud-symbol-flat.svg` | The emblem alone, on dark backgrounds |
 | `svg/isimud-symbol-dark.svg` | The emblem alone, on light backgrounds |
 | `svg/isimud-symbol-minimal.svg`, `-dark.svg` | The emblem at 32 pixels or less |
+| `svg/isimud-cuneiform.svg` | The name in the signs of Sumer, for ornaments |
 | `svg/isimud-file-icon.svg` | A document of Isimud, at 48 pixels or more |
 | `png/isimud-symbol-glass.png` | The frosted glass emblem, for presentations and marketing |
 | `icons/windows/*.ico` | Windows, from 16 to 256 pixels |
@@ -68,6 +69,9 @@ Checked at 16, 24, 32, 48, 64, 128 and 256 pixels on `#10141C` and on white:
 - The flat images were traced into straight lines, with both halves made equal.
 - The name is set in Inter. Its letters are paths, so the font is not needed. Inter is under the
   [SIL Open Font License](https://github.com/rsms/inter/blob/master/LICENSE.txt).
+- The name in cuneiform, 𒀭𒉽𒅊𒉣, has the signs of Noto Sans Cuneiform, which is under the same license.
+- The band of the site, `site/assets/seal.svg`, repeats the emblem and that name, as a cylinder seal
+  does when it rolls over clay.
 - The glass image only lost its background.
 - The text versions are the same SVG files, sampled at 48 columns, or at 24 for the minimal
   emblem. `blocks` uses the half blocks of Unicode and `ascii` only ASCII.
