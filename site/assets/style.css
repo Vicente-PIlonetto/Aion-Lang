@@ -717,7 +717,7 @@ th { color: var(--vytra-muted); font-weight: 500; }
 
 .home .seal { margin: 0 0 clamp(2.5rem, 5vw, 4rem); }
 
-/* The steps of a ziggurat, from the language down to the machine. */
+/* Steps from the language down to the machine. */
 
 .descent { display: grid; gap: 1.25rem; }
 
@@ -741,9 +741,9 @@ th { color: var(--vytra-muted); font-weight: 500; }
 
   .descent figure { position: relative; }
 
-  .descent figure:nth-child(1) { grid-column: 4 / 10; }
+  .descent figure:nth-child(1) { grid-column: 1 / 7; }
   .descent figure:nth-child(2) { grid-column: 3 / 11; margin-top: -1px; }
-  .descent figure:nth-child(3) { grid-column: 1 / 13; margin-top: -1px; background: var(--deep); }
+  .descent figure:nth-child(3) { grid-column: 6 / 13; margin-top: -1px; background: var(--deep); }
 }
 
 .facts { display: grid; gap: 1rem; margin-top: 4rem; }
