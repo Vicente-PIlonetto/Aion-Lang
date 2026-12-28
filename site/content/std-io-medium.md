@@ -20,7 +20,7 @@ All of them can fail, which throws an [error](errors.md). Handle it with `try` a
 
 `string io.input(prompt: string = "")` writes a question and returns the line typed as the answer. It is `print` and [`read_line`](std-io-medium.md#read-line) in one call:
 
-```aion
+```isimud
 levelDefine: medium
 
 import std.io
@@ -46,7 +46,7 @@ The question can be left out, as in `io.input()`.
 
 `string io.read_line()` waits for a line from the keyboard and returns it, without the line break. To get a number, convert the text:
 
-```aion
+```isimud
 levelDefine: medium
 
 import std.io
@@ -82,7 +82,7 @@ It is an error if there is no more input, as at the end of a file sent to the pr
 
 `string io.read_file(path: string)` returns the whole text of a file:
 
-```aion
+```isimud
 levelDefine: medium
 
 import std.io
@@ -106,7 +106,7 @@ A path starts from the directory where the program runs. `/` works on every syst
 
 `list[string] io.read_lines(path: string)` returns the lines of a file, without the line breaks:
 
-```aion
+```isimud
 levelDefine: medium
 
 import std.io
@@ -129,7 +129,7 @@ fn main() throws {
 
 `io.write_file(path: string, text: string)` creates a file with a text. If the file exists, the text replaces all it held.
 
-```aion
+```isimud
 levelDefine: medium
 
 import std.io
@@ -152,7 +152,7 @@ cannot write "missing/notes.txt": No such file or directory
 
 `io.append_file(path: string, text: string)` adds a text to the end of a file, and creates the file if it does not exist. It adds no line break by itself.
 
-```aion
+```isimud
 levelDefine: medium
 
 import std.io
@@ -173,7 +173,7 @@ done
 
 `io.delete_file(path: string)` deletes a file. It does not go to the trash. A folder is not deleted, and gives an error.
 
-```aion
+```isimud
 levelDefine: medium
 
 import std.io
@@ -197,7 +197,7 @@ cannot delete "old.txt": No such file or directory
 
 `list[string] io.list_folder(path: string)` returns the names of the files and folders in a folder, sorted, with capital letters before small ones. Use `"."` for the folder where the program runs.
 
-```aion
+```isimud
 levelDefine: medium
 
 import std.io
@@ -234,7 +234,7 @@ The names come without the path of the folder. To open one of them, put it back,
 | `io.walk(path)` | `list[string]` | The paths of all files in a folder and in those inside |
 | `io.current_folder()` | `string` | Where paths that are not absolute start |
 
-```aion
+```isimud
 levelDefine: medium
 
 import std.io

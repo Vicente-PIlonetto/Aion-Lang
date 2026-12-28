@@ -8,7 +8,7 @@ Some code should work with any struct or class: writing a value to a file, showi
 
 <!-- high -->
 
-```aion
+```isimud
 struct User:
     name: string
     age: int
@@ -31,7 +31,7 @@ User
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 struct Size {
@@ -59,7 +59,7 @@ Size
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 struct Header {
@@ -96,7 +96,7 @@ The compiler writes the rounds out, one after another, as if you had named each 
 
 <!-- high -->
 
-```aion error
+```isimud error
 struct User:
     name: string
     age: int
@@ -107,7 +107,7 @@ for field in fields(User(name: "Ana", age: 31)):
 
 ```output
 error: operator `/` cannot be applied to `string` and `int`
- --> main.aion:6:13
+ --> main.imud:6:13
   |
 6 |     println(field.value / 2)
   |             ^^^^^^^^^^^^^^^
@@ -116,7 +116,7 @@ error: operator `/` cannot be applied to `string` and `int`
 
 <!-- medium -->
 
-```aion error
+```isimud error
 levelDefine: medium
 import std.string
 
@@ -134,7 +134,7 @@ fn main() {
 
 ```output
 error: operator `/` cannot be applied to `string` and `int`
-  --> main.aion:11:17
+  --> main.imud:11:17
    |
 11 |         println(field.value / 2)
    |                 ^^^^^^^^^^^^^^^
@@ -143,7 +143,7 @@ error: operator `/` cannot be applied to `string` and `int`
 
 <!-- low -->
 
-```aion error
+```isimud error
 levelDefine: low
 
 struct Switch {
@@ -160,7 +160,7 @@ fn main() {
 
 ```output
 error: operator `/` cannot be applied to `bool` and `i32`
-  --> main.aion:10:17
+  --> main.imud:10:17
    |
 10 |         println(field.value / 2)
    |                 ^^^^^^^^^^^^^^^
@@ -173,7 +173,7 @@ To treat types differently, put the value in an [`any`](any.md) and ask with `ma
 
 <!-- high -->
 
-```aion
+```isimud
 struct User:
     name: string
     age: int
@@ -201,7 +201,7 @@ name: 'Ana', age: 31, is_admin: true
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 import std.string
 
@@ -232,7 +232,7 @@ age: 31
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 struct Switch {
@@ -268,7 +268,7 @@ A `for` over the fields only has those that you could name in the same place. Ou
 
 <!-- high -->
 
-```aion
+```isimud
 class Account:
     owner: string
     private balance: int = 100
@@ -291,7 +291,7 @@ inside: balance
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 import std.string
 
@@ -323,7 +323,7 @@ inside: balance
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 class Counter {
@@ -364,7 +364,7 @@ inside: total
 
 <!-- high -->
 
-```aion
+```isimud
 class Settings:
     values: map[string, string]
 
@@ -388,7 +388,7 @@ Server(host: "localhost", port: 8080)
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 import std.string
 
@@ -417,7 +417,7 @@ Server(host: "localhost", port: 8080)
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 import std.string
 

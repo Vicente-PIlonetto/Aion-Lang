@@ -30,11 +30,11 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends gdb
       - run: cargo test --workspace --locked
         env:
-          AION_TEST_GDB: 1
+          ISIMUD_TEST_GDB: 1
       - name: Programs compiled in parts
-        run: cargo test -p aion-cli --test cli --locked
+        run: cargo test -p isimud-cli --test cli --locked
         env:
-          AION_UNIT_SIZE: 1
+          ISIMUD_UNIT_SIZE: 1
       - name: Build the documentation and check its examples
         run: cargo build --locked && python3 site/build.py
       - run: python3 scripts/test/branding.py
@@ -59,15 +59,15 @@ jobs:
       - run: shellcheck scripts/clang-sanitized scripts/fuzz.sh
       - name: Memory and undefined behavior
         # The one left out asks for more memory than there is, which the sanitizer reports.
-        run: cargo test -p aion-cli --test cli --locked -- --skip memory_is_taken_and_given_back
+        run: cargo test -p isimud-cli --test cli --locked -- --skip memory_is_taken_and_given_back
         env:
-          AION_CLANG: ${{ github.workspace }}/scripts/clang-sanitized
+          ISIMUD_CLANG: ${{ github.workspace }}/scripts/clang-sanitized
           ASAN_OPTIONS: detect_stack_use_after_return=0
       - name: Data races
-        run: cargo test -p aion-cli --test cli --locked -- thread async task shared channel connect
+        run: cargo test -p isimud-cli --test cli --locked -- thread async task shared channel connect
         env:
-          AION_CLANG: ${{ github.workspace }}/scripts/clang-sanitized
-          AION_SANITIZE: thread
+          ISIMUD_CLANG: ${{ github.workspace }}/scripts/clang-sanitized
+          ISIMUD_SANITIZE: thread
       - name: Fuzz the compiler
         run: scripts/fuzz.sh 120 4
 
@@ -81,7 +81,7 @@ jobs:
         ports:
           - 3050:3050
         env:
-          FIREBIRD_USER: aion
+          FIREBIRD_USER: isimud
           FIREBIRD_PASSWORD: secret
           FIREBIRD_DATABASE: shop.fdb
           FIREBIRD_DATABASE_DEFAULT_CHARSET: UTF8
@@ -90,7 +90,7 @@ jobs:
         ports:
           - 5432:5432
         env:
-          POSTGRES_USER: aion
+          POSTGRES_USER: isimud
           POSTGRES_PASSWORD: secret
           POSTGRES_DB: shop
       mysql:
@@ -99,11 +99,11 @@ jobs:
           - 3306:3306
         env:
           MYSQL_ROOT_PASSWORD: secret
-          MYSQL_USER: aion
+          MYSQL_USER: isimud
           MYSQL_PASSWORD: secret
           MYSQL_DATABASE: shop
         options: >-
-          --health-cmd "mysqladmin ping -h 127.0.0.1 -u aion -psecret"
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -u isimud -psecret"
           --health-interval 5s --health-timeout 5s --health-retries 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -113,13 +113,13 @@ jobs:
       - run: |
           docker create --name firebird-files firebirdsql/firebird:5.0.3-noble
           sudo docker cp firebird-files:/opt/firebird /opt/firebird
-      - run: cargo test -p aion-cli --test cli --locked -- databases
+      - run: cargo test -p isimud-cli --test cli --locked -- databases
         env:
           # Ubuntu can have one of version 3, which does not know the newer types.
-          AION_FIREBIRD_LIBRARY: /opt/firebird/lib/libfbclient.so.2
-          AION_TEST_FIREBIRD: firebird://aion:secret@127.0.0.1//var/lib/firebird/data/shop.fdb
-          AION_TEST_POSTGRES: postgres://aion:secret@127.0.0.1/shop
-          AION_TEST_MYSQL: mysql://aion:secret@127.0.0.1/shop
+          ISIMUD_FIREBIRD_LIBRARY: /opt/firebird/lib/libfbclient.so.2
+          ISIMUD_TEST_FIREBIRD: firebird://isimud:secret@127.0.0.1//var/lib/firebird/data/shop.fdb
+          ISIMUD_TEST_POSTGRES: postgres://isimud:secret@127.0.0.1/shop
+          ISIMUD_TEST_MYSQL: mysql://isimud:secret@127.0.0.1/shop
 
   # A window of `std.vytra`, on a screen that nobody sees.
   window:
@@ -134,12 +134,12 @@ jobs:
       - run: cargo build --locked
       - run: scripts/test/vytra.sh
         env:
-          # Writes a comma in numbers, which AION must not.
-          AION_TEST_LOCALE: de_DE.UTF-8
+          # Writes a comma in numbers, which Isimud must not.
+          ISIMUD_TEST_LOCALE: de_DE.UTF-8
           # The runners do not allow the sandbox of WebKit, and the page is only that of the test.
           WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS: 1
 
-  # The oldest clang that AION promises to work with.
+  # The oldest clang that Isimud promises to work with.
   oldest-clang:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -148,9 +148,9 @@ jobs:
         with:
           persist-credentials: false
       - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends clang-18
-      - run: cargo test -p aion-cli --locked
+      - run: cargo test -p isimud-cli --locked
         env:
-          AION_CLANG: clang-18
+          ISIMUD_CLANG: clang-18
 
   # Apart, as each takes most of the time that a slow machine has.
   oldest-clang-release:
@@ -162,10 +162,10 @@ jobs:
           persist-credentials: false
       - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends clang-18
       - name: The same programs with --release
-        run: cargo test -p aion-cli --test cli --test foreign --locked
+        run: cargo test -p isimud-cli --test cli --test foreign --locked
         env:
-          AION_CLANG: clang-18
-          AION_TEST_RELEASE: 1
+          ISIMUD_CLANG: clang-18
+          ISIMUD_TEST_RELEASE: 1
 
   # Whether programs got much slower next to the same ones in Rust, or larger.
   performance:
@@ -203,7 +203,7 @@ jobs:
       - run: cargo build --locked && python3 scripts/test/welcome.py
       - name: Let macOS read the icons
         run: |
-          for name in aion aion-file; do
+          for name in isimud isimud-file; do
             iconutil --convert iconset --output "$RUNNER_TEMP/$name.iconset" "assets/branding/icons/macos/$name.icns"
             ls "$RUNNER_TEMP/$name.iconset"
           done

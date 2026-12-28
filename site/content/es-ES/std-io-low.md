@@ -30,7 +30,7 @@ Todas menos `stdin` y `stdout` pueden fallar, lo que lanza un [error](errors.md)
 
 `string io.input(prompt: string = "")` escribe una pregunta y devuelve la línea escrita como respuesta. Es `print` y [`read_line`](std-io-low.md#read-line) en una llamada:
 
-```aion
+```isimud
 ~ "Your name: " => "Tu nombre: "
 ~ "Hello, {name}!" => "¡Hola, {name}!"
 ```
@@ -48,7 +48,7 @@ La pregunta se puede omitir, como en `io.input()`.
 
 `string io.read_line()` espera una línea del teclado y la devuelve, sin el salto de línea. Para obtener un número, convierte el texto:
 
-```aion
+```isimud
 ~ "Your name: " => "Tu nombre: "
 ~ "Your age: " => "Tu edad: "
 ~ "{name} turns {age + 1} next year" => "{name} cumple {age + 1} el año que viene"
@@ -69,7 +69,7 @@ Es un error si no hay más entrada, como al final de un archivo enviado al progr
 
 `string io.read_file(path: string)` devuelve el texto entero de un archivo:
 
-```aion
+```isimud
 ~ "Using the defaults: {error}" => "Se usan los valores por defecto: {error}"
 ```
 
@@ -83,7 +83,7 @@ Una ruta parte de la carpeta en la que se ejecuta el programa. `/` funciona en t
 
 `list[string] io.read_lines(path: string)` devuelve las líneas de un archivo, sin los saltos de línea:
 
-```aion
+```isimud
 ~ "bread\nmilk\n" => "pan\nleche\n"
 ```
 
@@ -96,7 +96,7 @@ Una ruta parte de la carpeta en la que se ejecuta el programa. `/` funciona en t
 
 `io.write_file(path: string, text: string)` crea un archivo con un texto. Si el archivo existe, el texto reemplaza todo lo que contenía.
 
-```aion
+```isimud
 ~ "Buy bread" => "Comprar pan"
 ~ "Saved" => "Guardado"
 ```
@@ -108,7 +108,7 @@ Una ruta parte de la carpeta en la que se ejecuta el programa. `/` funciona en t
 
 `io.append_file(path: string, text: string)` añade un texto al final de un archivo, y crea el archivo si no existe. No añade un salto de línea por su cuenta.
 
-```aion
+```isimud
 ~ "started\n" => "empezado\n"
 ~ "done\n" => "terminado\n"
 ```
@@ -122,7 +122,7 @@ terminado
 
 `io.delete_file(path: string)` borra un archivo. No va a la papelera. Una carpeta no se borra, y da un error.
 
-```aion
+```isimud
 ```
 
 ```output
@@ -132,7 +132,7 @@ terminado
 
 `list[string] io.list_folder(path: string)` devuelve los nombres de los archivos y carpetas de una carpeta, en orden, con las mayúsculas antes que las minúsculas. Usa `"."` para la carpeta en la que se ejecuta el programa.
 
-```aion
+```isimud
 ```
 
 ```output
@@ -144,7 +144,7 @@ Los nombres vienen sin la ruta de la carpeta. Para abrir uno, vuelve a ponerla, 
 
 `io.File io.open(path: string)` abre un archivo para leerlo poco a poco, desde el principio. A diferencia de [`read_file`](std-io-low.md#read-file), esto funciona con archivos que no caben en la memoria o que no son texto. Este programa copia uno con un buffer de 4 KiB:
 
-```aion
+```isimud
 ~ "Buy bread\n" => "Comprar pan\n"
 ```
 
@@ -174,7 +174,7 @@ Una copia de un `io.File` es el mismo archivo abierto. Usarlo después de cerrar
 
 `i64 io.read(from: io.File, into: []u8)` pone los siguientes bytes de un archivo en una view y devuelve cuántos son. Pueden ser menos de los que caben en la view. Cero significa que el archivo terminó. De `stdin` da como mucho una línea cada vez, con su salto de línea.
 
-```aion
+```isimud
 ~ "You wrote: " => "Escribiste: "
 ```
 
@@ -209,7 +209,7 @@ Los bytes pueden ser cualquier cosa, también media letra al final de la view. N
 | `io.walk(path)` | `list[string]` | Las rutas de todos los archivos de una carpeta y de las que contiene |
 | `io.current_folder()` | `string` | De dónde parten las rutas que no son absolutas |
 
-```aion
+```isimud
 ```
 
 ```output

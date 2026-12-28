@@ -37,5 +37,5 @@ parent and its child or the nodes of a ring, never got there: their memory leake
 - A program that only builds trees of small objects, which is the worst case, took 0.45 s instead of 0.27 s on
   the machine where this was written, without optimization. Other programs only pay for a check of `visit` in each release.
 - Nothing is collected when a panic or `exit` ends the program, nor at the end of a program in C that uses a
-  library written in AION.
+  library written in Isimud.
 - Each thread has its own collector, as no object is in two threads (ADR 0047).

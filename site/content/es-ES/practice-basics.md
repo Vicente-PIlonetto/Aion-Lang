@@ -4,7 +4,7 @@
 
 Actividades cortas sobre variables, bucles y funciones. Las primeras preguntan qué muestra un programa. Las demás te piden que escribas uno.
 
-Escribe cada programa en un archivo e inícialo con `aion run`. Compara lo que muestra con lo que hay aquí, y solo entonces mira la solución. Hay otras buenas formas de escribir la mayoría.
+Escribe cada programa en un archivo e inícialo con `isimud run`. Compara lo que muestra con lo que hay aquí, y solo entonces mira la solución. Hay otras buenas formas de escribir la mayoría.
 
 Lo que terminas se guarda en este navegador.
 
@@ -12,7 +12,7 @@ Lo que terminas se guarda en este navegador.
 
 <!-- high -->
 
-```aion predict
+```isimud predict
 ```
 
 ```output
@@ -20,7 +20,7 @@ Lo que terminas se guarda en este navegador.
 
 <!-- medium -->
 
-```aion predict
+```isimud predict
 ```
 
 ```output
@@ -28,7 +28,7 @@ Lo que terminas se guarda en este navegador.
 
 <!-- low -->
 
-```aion predict
+```isimud predict
 ```
 
 ```output
@@ -40,7 +40,7 @@ Lo que terminas se guarda en este navegador.
 
 <!-- high -->
 
-```aion predict
+```isimud predict
 ```
 
 ```output
@@ -48,7 +48,7 @@ Lo que terminas se guarda en este navegador.
 
 <!-- medium -->
 
-```aion predict
+```isimud predict
 ```
 
 ```output
@@ -56,7 +56,7 @@ Lo que terminas se guarda en este navegador.
 
 <!-- low -->
 
-```aion predict
+```isimud predict
 ```
 
 ```output
@@ -68,7 +68,7 @@ Lo que terminas se guarda en este navegador.
 
 <!-- high -->
 
-```aion predict
+```isimud predict
 ~ "end {n}" => "fin {n}"
 ```
 
@@ -80,7 +80,7 @@ fin 12
 
 <!-- medium -->
 
-```aion predict
+```isimud predict
 ~ "end {n}" => "fin {n}"
 ```
 
@@ -92,7 +92,7 @@ fin 12
 
 <!-- low -->
 
-```aion predict
+```isimud predict
 ~ "end {n}" => "fin {n}"
 ```
 
@@ -114,7 +114,7 @@ Un cálculo puede ir dentro de las `{ }` de un texto.
 
 <!-- high -->
 
-```aion solution
+```isimud solution
 ~ "Hello, {name}! Next year you will be {age + 1}." => "¡Hola, {name}! El año que viene cumples {age + 1}."
 ```
 
@@ -124,7 +124,7 @@ Un cálculo puede ir dentro de las `{ }` de un texto.
 
 <!-- medium -->
 
-```aion solution
+```isimud solution
 ~ "Hello, {name}! Next year you will be {age + 1}." => "¡Hola, {name}! El año que viene cumples {age + 1}."
 ```
 
@@ -134,7 +134,7 @@ Un cálculo puede ir dentro de las `{ }` de un texto.
 
 <!-- low -->
 
-```aion solution
+```isimud solution
 ~ "Hello, {name}! Next year you will be {age + 1}." => "¡Hola, {name}! El año que viene cumples {age + 1}."
 ```
 
@@ -154,7 +154,7 @@ Suma todos los números pares del 1 al 100, con el 100 incluido.
 
 <!-- high -->
 
-```aion solution
+```isimud solution
 ```
 
 ```output
@@ -162,7 +162,7 @@ Suma todos los números pares del 1 al 100, con el 100 incluido.
 
 <!-- medium -->
 
-```aion solution
+```isimud solution
 ```
 
 ```output
@@ -170,7 +170,7 @@ Suma todos los números pares del 1 al 100, con el 100 incluido.
 
 <!-- low -->
 
-```aion solution
+```isimud solution
 ```
 
 ```output
@@ -188,7 +188,7 @@ Comprueba primero si es múltiplo de los dos. Después de un `if` verdadero, los
 
 <!-- high -->
 
-```aion solution
+```isimud solution
 ```
 
 ```output
@@ -196,7 +196,7 @@ Comprueba primero si es múltiplo de los dos. Después de un `if` verdadero, los
 
 <!-- medium -->
 
-```aion solution
+```isimud solution
 ```
 
 ```output
@@ -204,7 +204,7 @@ Comprueba primero si es múltiplo de los dos. Después de un `if` verdadero, los
 
 <!-- low -->
 
-```aion solution
+```isimud solution
 ```
 
 ```output
@@ -222,7 +222,7 @@ Con un parámetro de un tipo con fracción, `20` funciona como argumento.
 
 <!-- high -->
 
-```aion solution
+```isimud solution
 ```
 
 ```output
@@ -230,7 +230,7 @@ Con un parámetro de un tipo con fracción, `20` funciona como argumento.
 
 <!-- medium -->
 
-```aion solution
+```isimud solution
 ```
 
 ```output
@@ -238,7 +238,7 @@ Con un parámetro de un tipo con fracción, `20` funciona como argumento.
 
 <!-- low -->
 
-```aion solution
+```isimud solution
 ```
 
 ```output
@@ -256,7 +256,7 @@ Bastan dos variables: el número actual y el siguiente. Guarda su suma en una te
 
 <!-- high -->
 
-```aion solution
+```isimud solution
 ```
 
 ```output
@@ -264,7 +264,7 @@ Bastan dos variables: el número actual y el siguiente. Guarda su suma en una te
 
 <!-- medium -->
 
-```aion solution
+```isimud solution
 ```
 
 ```output
@@ -272,7 +272,7 @@ Bastan dos variables: el número actual y el siguiente. Guarda su suma en una te
 
 <!-- low -->
 
-```aion solution
+```isimud solution
 ```
 
 ```output

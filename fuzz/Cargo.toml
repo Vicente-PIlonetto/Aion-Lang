@@ -2,13 +2,13 @@
 [workspace]
 
 [package]
-name = "aion-fuzz"
+name = "isimud-fuzz"
 version = "0.0.0"
 edition = "2024"
 publish = false
 
 [dependencies]
-aion-driver = { path = "../crates/aion-driver" }
+isimud-driver = { path = "../crates/isimud-driver" }
 
 [profile.release]
 debug = "line-tables-only"

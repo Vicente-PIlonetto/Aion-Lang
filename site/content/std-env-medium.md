@@ -16,7 +16,7 @@ The functions are the same at the [high](std-env-high.md) and [low](std-env-low.
 
 `list[string] env.args()` returns what was written after the name of the program, without the name itself: Its elements are strings, so a file that names them also imports [`std.string`](std-string-medium.md).
 
-```aion
+```isimud
 levelDefine: medium
 
 import std.env
@@ -30,7 +30,7 @@ fn main() {
 ```
 
 ```arguments
-aion run main.aion Ana "João Silva"
+isimud run main.imud Ana "João Silva"
 ```
 
 ```output
@@ -38,7 +38,7 @@ Hello, Ana!
 Hello, João Silva!
 ```
 
-A program made with `aion build` gets them in the same way, as in `build/main Ana "João Silva"`.
+A program made with `isimud build` gets them in the same way, as in `build/main Ana "João Silva"`.
 
 - The list is empty if there are none. Check its length before taking an element.
 - To get a number from one, convert it: `int(env.args()[0])`. That can fail, as every conversion of a text can.
@@ -48,14 +48,14 @@ A program made with `aion build` gets them in the same way, as in `build/main An
 
 `env.get(name)` returns what a variable of the system holds, such as `PATH`. If there is none, it returns the second argument, or an empty text without one. `env.has(name)` tells whether there is one.
 
-```aion
+```isimud
 levelDefine: medium
 
 import std.env
 
 fn main() {
-    println(env.get("AION_COLOR", "blue"))
-    println(env.has("AION_COLOR"))
+    println(env.get("ISIMUD_COLOR", "blue"))
+    println(env.has("ISIMUD_COLOR"))
 }
 ```
 
@@ -70,16 +70,16 @@ A variable with an empty text is there: `has` gives `true` and `get` gives the e
 
 `env.set(name, value)` changes a variable, and `env.remove(name)` takes it away:
 
-```aion
+```isimud
 levelDefine: medium
 
 import std.env
 
 fn main() throws {
-    env.set("AION_COLOR", "green")
-    println(env.get("AION_COLOR", "blue"))
-    env.remove("AION_COLOR")
-    println(env.get("AION_COLOR", "blue"))
+    env.set("ISIMUD_COLOR", "green")
+    println(env.get("ISIMUD_COLOR", "blue"))
+    env.remove("ISIMUD_COLOR")
+    println(env.get("ISIMUD_COLOR", "blue"))
 }
 ```
 

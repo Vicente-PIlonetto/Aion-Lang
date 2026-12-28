@@ -18,7 +18,7 @@ For what only Windows has: the registry, its disks and its administrators. Impor
 
 On other systems all of these functions fail, which raises an [error](errors.md). The program still compiles there, so one program can be for all systems. Ask [`os.name()`](std-os-high.md) first. This one prints what Linux and macOS show:
 
-```aion
+```isimud
 levelDefine: high
 
 import std.os

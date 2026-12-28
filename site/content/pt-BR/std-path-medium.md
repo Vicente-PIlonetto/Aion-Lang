@@ -20,7 +20,7 @@ Só `absolute` pode falhar, o que lança um [erro](errors.md). Um arquivo que ci
 
 `/` separa pastas em todos os sistemas. No Windows, `\` também, e um caminho pode começar com um disco, como em `C:/music`.
 
-```aion
+```isimud
 ```
 
 ```output

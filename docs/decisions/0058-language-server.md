@@ -4,13 +4,13 @@ Status: accepted
 
 ## Context
 
-The VS Code extension ran `aion check` after each change and `aion complete` for each suggestion. Other editors would
+The VS Code extension ran `isimud check` after each change and `isimud complete` for each suggestion. Other editors would
 have needed the same work again, and neither command could tell the type of a name or where it comes from.
 
 ## Decision
 
-- `aion lsp` speaks the Language Server Protocol through standard input and output. It is part of the compiler, so both
-  always have the same version. The crate `aion-server` has the protocol, and reads and writes its JSON itself.
+- `isimud lsp` speaks the Language Server Protocol through standard input and output. It is part of the compiler, so both
+  always have the same version. The crate `isimud-server` has the protocol, and reads and writes its JSON itself.
 - The checker notes what each name means where it finds that out (`check/uses.rs`), and only if asked to. There is no
   second, simpler resolution of names that could disagree with the compiler. The types are looked at once checking
   ends, as many are found late.

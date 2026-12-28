@@ -6,7 +6,7 @@ Uma tupla guarda alguns valores juntos, cada um com o próprio tipo, sem dar nom
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "{name} is {age}" => "{name} tem {age} anos"
 ```
 
@@ -18,7 +18,7 @@ Ana tem 30 anos
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "{name} is {age}" => "{name} tem {age} anos"
 ```
 
@@ -30,7 +30,7 @@ Ana tem 30 anos
 
 <!-- low -->
 
-```aion
+```isimud
 ~ "{x} and {y}" => "{x} e {y}"
 ```
 
@@ -50,7 +50,7 @@ Uma função pode dar mais de um valor:
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "from {low} to {high}" => "de {low} a {high}"
 ```
 
@@ -60,7 +60,7 @@ de 2 a 9
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "{times} times, and {rest} left" => "{times} vezes, e sobram {rest}"
 ```
 
@@ -70,7 +70,7 @@ de 2 a 9
 
 <!-- low -->
 
-```aion
+```isimud
 ~ "{times} times, and {rest} left" => "{times} vezes, e sobram {rest}"
 ```
 
@@ -88,7 +88,7 @@ O tipo de uma tupla se escreve como a tupla: `(int, string)`.
 
 O mesmo funciona sem uma função. Todos os valores são calculados antes de qualquer variável mudar, então duas variáveis podem trocar de lugar:
 
-```aion
+```isimud
 ```
 
 ```output
@@ -102,7 +102,7 @@ Tuplas são comparadas pelo primeiro valor e, se forem iguais, pelo seguinte. Po
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -110,7 +110,7 @@ Tuplas são comparadas pelo primeiro valor e, se forem iguais, pelo seguinte. Po
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -118,7 +118,7 @@ Tuplas são comparadas pelo primeiro valor e, se forem iguais, pelo seguinte. Po
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -132,7 +132,7 @@ Tuplas de números inteiros, `bool` e `string` podem ser as chaves de um [mapa](
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -140,7 +140,7 @@ Tuplas de números inteiros, `bool` e `string` podem ser as chaves de um [mapa](
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -148,7 +148,7 @@ Tuplas de números inteiros, `bool` e `string` podem ser as chaves de um [mapa](
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output

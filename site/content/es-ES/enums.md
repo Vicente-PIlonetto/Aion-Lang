@@ -6,7 +6,7 @@ Un enum es un tipo cuyo valor es una de entre varias variantes. Cada variante pu
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -14,7 +14,7 @@ Un enum es un tipo cuyo valor es una de entre varias variantes. Cada variante pu
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -22,7 +22,7 @@ Un enum es un tipo cuyo valor es una de entre varias variantes. Cada variante pu
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -40,7 +40,7 @@ Un `match` tiene que tratar todas las variantes. Cuando añades una a un enum, e
 
 <!-- high -->
 
-```aion error
+```isimud error
 ~ "stop" => "para"
 ~ "go" => "sigue"
 ```
@@ -50,7 +50,7 @@ Un `match` tiene que tratar todas las variantes. Cuando añades una a un enum, e
 
 <!-- medium -->
 
-```aion error
+```isimud error
 ~ "stop" => "para"
 ~ "go" => "sigue"
 ```
@@ -60,7 +60,7 @@ Un `match` tiene que tratar todas las variantes. Cuando añades una a un enum, e
 
 <!-- low -->
 
-```aion error
+```isimud error
 ~ "stop" => "para"
 ~ "go" => "sigue"
 ```
@@ -84,7 +84,7 @@ Usa `else` para tratar todas las demás a la vez.
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "weekend" => "fin de semana"
 ~ "weekday" => "día laborable"
 ~ "no such day" => "ese día no existe"
@@ -99,7 +99,7 @@ Usa `else` para tratar todas las demás a la vez.
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "There is no day {day}" => "No hay día {day}"
 ```
 
@@ -113,7 +113,7 @@ No hay día 8
 
 <!-- low -->
 
-```aion
+```isimud
 ~ "There is no day {day}" => "No hay día {day}"
 ```
 
@@ -141,7 +141,7 @@ Pon `public` antes de un enum para usarlo en otros archivos. Todas sus variantes
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -149,7 +149,7 @@ Pon `public` antes de un enum para usarlo en otros archivos. Todas sus variantes
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -157,7 +157,7 @@ Pon `public` antes de un enum para usarlo en otros archivos. Todas sus variantes
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -177,7 +177,7 @@ Un rango como `1..10` encaja con todos los números que contiene. Con `if`, un c
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "nothing" => "nada"
 ~ "a few" => "algunos"
 ~ "many, and even" => "muchos, y par"
@@ -193,7 +193,7 @@ muchos
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "nothing" => "nada"
 ~ "a few" => "algunos"
 ~ "many, and even" => "muchos, y par"
@@ -209,7 +209,7 @@ muchos
 
 <!-- low -->
 
-```aion
+```isimud
 ~ "nothing" => "nada"
 ~ "a few" => "algunos"
 ~ "many, and even" => "muchos, y par"
@@ -233,7 +233,7 @@ Donde cabe un valor, `match` da el del caso que encaja.
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "weekend" => "fin de semana"
 ~ "work" => "trabajo"
 ```
@@ -244,7 +244,7 @@ fin de semana
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "weekend" => "fin de semana"
 ~ "work" => "trabajo"
 ```
@@ -255,7 +255,7 @@ fin de semana
 
 <!-- low -->
 
-```aion
+```isimud
 ~ "weekend" => "fin de semana"
 ~ "work" => "trabajo"
 ```

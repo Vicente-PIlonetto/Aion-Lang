@@ -9,11 +9,11 @@ const { pathToFileURL } = require("url");
 const { environmentFor, findCompiler, connect, convert, levelOf } = require("../compiler");
 const { MESSAGES, languageFor, message } = require("../messages");
 
-const EXE = process.platform === "win32" ? "aion.exe" : "aion";
+const EXE = process.platform === "win32" ? "isimud.exe" : "isimud";
 const BUILT = path.join(__dirname, "../../../target/debug", EXE);
 
 function folder(files = {}) {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "aion-vscode-"));
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "isimud-vscode-"));
   process.once("exit", () => fs.rmSync(directory, { recursive: true, force: true }));
   for (const [name, text] of Object.entries(files)) {
     fs.writeFileSync(path.join(directory, name), text, { mode: 0o755 });
@@ -27,12 +27,12 @@ test("finds the compiler in PATH, then where the installer puts it", () => {
   const env = { PATH: ["relative", folder(), inPath].join(path.delimiter) };
   assert.strictEqual(findCompiler("", env, home), path.join(inPath, EXE));
   assert.strictEqual(findCompiler("", { PATH: "" }, home), null);
-  fs.mkdirSync(path.join(home, ".aion/bin"), { recursive: true });
-  fs.writeFileSync(path.join(home, ".aion/bin", EXE), "", { mode: 0o755 });
-  assert.strictEqual(findCompiler("", { PATH: "" }, home), path.join(home, ".aion", "bin", EXE));
+  fs.mkdirSync(path.join(home, ".isimud/bin"), { recursive: true });
+  fs.writeFileSync(path.join(home, ".isimud/bin", EXE), "", { mode: 0o755 });
+  assert.strictEqual(findCompiler("", { PATH: "" }, home), path.join(home, ".imud", "bin", EXE));
   assert.strictEqual(findCompiler(path.join(inPath, EXE), {}, home), path.join(inPath, EXE));
   assert.strictEqual(findCompiler(path.join(home, "missing"), env, home), null);
-  assert.strictEqual(findCompiler("aion", env, home), null);
+  assert.strictEqual(findCompiler("isimud", env, home), null);
 });
 
 /// Starts the language server, and collects what it tells without being asked.
@@ -63,12 +63,12 @@ function start(compiler, args, env) {
 }
 
 const documentOf = (file, text) => ({
-  textDocument: { uri: pathToFileURL(file).href, languageId: "aion", version: 1, text },
+  textDocument: { uri: pathToFileURL(file).href, languageId: "isimud", version: 1, text },
 });
 
 test("talks to the language server", async () => {
-  const directory = folder({ "lib.aion": "public fn twice(x: int): return x * 2\n" });
-  const file = path.join(directory, "main.aion");
+  const directory = folder({ "lib.imud": "public fn twice(x: int): return x * 2\n" });
+  const file = path.join(directory, "main.imud");
   const { server, notice, end } = start(BUILT);
   const { capabilities } = await server.request("initialize", { capabilities: {} }).result;
   assert.strictEqual(capabilities.hoverProvider, true);
@@ -92,7 +92,7 @@ test("talks to the language server", async () => {
 });
 
 test("the errors are in the language of the settings", async () => {
-  const file = path.join(folder(), "main.aion");
+  const file = path.join(folder(), "main.imud");
   const { server, notice, end } = start(BUILT, ["lsp"], environmentFor("pt-BR", process.env));
   await server.request("initialize", { capabilities: {} }).result;
   server.notify("textDocument/didOpen", documentOf(file, "x = soma(1)\n"));
@@ -103,15 +103,15 @@ test("the errors are in the language of the settings", async () => {
 });
 
 test("without a chosen language, the variable of the system stays", () => {
-  const env = { PATH: "/bin", AION_LANGUAGE: "es" };
+  const env = { PATH: "/bin", ISIMUD_LANGUAGE: "es" };
   assert.deepStrictEqual(environmentFor("auto", env), env);
-  assert.deepStrictEqual(environmentFor("en", env), { PATH: "/bin", AION_LANGUAGE: "en" });
+  assert.deepStrictEqual(environmentFor("en", env), { PATH: "/bin", ISIMUD_LANGUAGE: "en" });
 });
 
 test("a compiler that has no server is an error", { skip: process.platform === "win32" }, async () => {
   const old = path.join(
-    folder({ aion: "#!/bin/sh\necho 'error: unknown command `lsp`' >&2\nexit 2\n" }),
-    "aion",
+    folder({ isimud: "#!/bin/sh\necho 'error: unknown command `lsp`' >&2\nexit 2\n" }),
+    "isimud",
   );
   const { server, end } = start(old);
   await assert.rejects(server.request("initialize", {}).result, /unknown command/);
@@ -170,7 +170,7 @@ test("each text of package.json exists in each language", () => {
 });
 
 test("writes a file at another level, or says why not", async () => {
-  const file = path.join(folder({ "a.aion": "old" }), "a.aion");
+  const file = path.join(folder({ "a.imud": "old" }), "a.imud");
   const made = await convert(BUILT, file, "for i in range(3): println(i)\n", "medium");
   assert.match(made, /^levelDefine: medium\n\nfn main\(\) \{\n {4}for i in 0\.\.3 \{ println\(i\) \}\n\}\n$/);
   assert.strictEqual(fs.readFileSync(file, "utf8"), "old");

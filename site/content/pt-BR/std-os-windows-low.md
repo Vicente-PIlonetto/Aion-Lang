@@ -20,7 +20,7 @@ Para o que só o Windows tem: o registro, os discos e os administradores dele. I
 
 Em outros sistemas todas estas funções falham, o que lança um [erro](errors.md): a função que as chama tem `throws`, ou trata o erro com `try`. Um arquivo que usa o tipo `string` também precisa de [`std.string`](std-string-low.md). O programa ainda compila lá, então um mesmo programa pode servir para todos os sistemas. Pergunte antes a [`os.name()`](std-os-low.md). Este mostra o que aparece no Linux e no macOS:
 
-```aion
+```isimud
 ~ "This needs Windows" => "Isto precisa do Windows"
 ```
 

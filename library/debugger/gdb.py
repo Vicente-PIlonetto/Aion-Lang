@@ -1,4 +1,4 @@
-"""Shows the strings, lists and maps of AION programs in gdb. `aion debug` loads it."""
+"""Shows the strings, lists and maps of Isimud programs in gdb. `isimud debug` loads it."""
 
 import gdb
 import gdb.printing
@@ -88,12 +88,12 @@ class Char:
         return "'" + escapes.get(code, chr(code)) + "'" if is_known else f"<no value: {code}>"
 
 
-PRINTERS = {"aion.string": Text, "aion.list": List, "aion.map": Map}
+PRINTERS = {"isimud.string": Text, "isimud.list": List, "isimud.map": Map}
 
 
 def printer_of(value):
     kind = value.type.strip_typedefs()
-    if kind.name == "aion.decimal":
+    if kind.name == "isimud.decimal":
         return Decimal(value)
     # Unlike the one of C, which has 1 byte.
     if kind.name == "char" and kind.sizeof == 4:
@@ -104,5 +104,5 @@ def printer_of(value):
     return printer(value) if printer else None
 
 
-printer_of.__name__ = "aion"
+printer_of.__name__ = "isimud"
 gdb.printing.register_pretty_printer(None, printer_of, replace=True)

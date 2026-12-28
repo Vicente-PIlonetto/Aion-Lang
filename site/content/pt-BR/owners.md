@@ -13,7 +13,7 @@ Eles são usados como [views](arrays.md#views) e [ponteiros](pointers.md): `nums
 
 Guardar um dono em outra variável, retorná-lo ou passá-lo a um parâmetro com tipo `own` o entrega. A variável que o tinha não pode ser usada até receber outro valor:
 
-```aion error
+```isimud error
 ```
 
 ```output
@@ -27,7 +27,7 @@ A memória é liberada quando o bloco da variável termina, também com `return`
 
 A maioria das funções só olha um valor. `ref` o empresta a elas, e o dono continua onde estava:
 
-```aion
+```isimud
 ```
 
 ```output
@@ -39,7 +39,7 @@ A maioria das funções só olha um valor. `ref` o empresta a elas, e o dono con
 
 Enquanto um empréstimo ainda é usado mais adiante, o que ele empresta não pode mudar, ser entregue nem chegar ao fim do seu bloco. Enquanto um `ref var` é usado, nada mais pode usar o que ele empresta:
 
-```aion error
+```isimud error
 ```
 
 ```output
@@ -49,7 +49,7 @@ Enquanto um empréstimo ainda é usado mais adiante, o que ele empresta não pod
 
 Uma struct pode ser dona da próxima, o que forma uma lista que é liberada inteira. Um dono só sai de um campo com [`memory.take`](std-memory-low.md#take), que deixa `null` no lugar:
 
-```aion
+```isimud
 ```
 
 ```output
@@ -59,7 +59,7 @@ Uma struct pode ser dona da próxima, o que forma uma lista que é liberada inte
 
 Código que precisa de um ponteiro, como para C, o consegue em `unsafe`. `memory.release` dá o ponteiro de um dono, e daí em diante quem libera é você. `memory.adopt` cria um dono com o que `alloc` deu:
 
-```aion
+```isimud
 ```
 
 ```output

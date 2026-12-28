@@ -12,7 +12,7 @@ A condition is always a `bool`; numbers do not count as true or false.
 
 <!-- high -->
 
-```aion
+```isimud
 temperature = 18
 if temperature < 10:
     println("cold")
@@ -28,7 +28,7 @@ mild
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 fn main() {
@@ -49,7 +49,7 @@ mild
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 fn main() {
@@ -84,7 +84,7 @@ An `if` can also give a value, in one line:
 
 <!-- high -->
 
-```aion
+```isimud
 age = 15
 price = 5 if age < 18 else 10
 println(price)
@@ -96,7 +96,7 @@ println(price)
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 fn main() {
@@ -112,7 +112,7 @@ fn main() {
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 fn main() {
@@ -134,7 +134,7 @@ fn main() {
 
 <!-- high -->
 
-```aion
+```isimud
 for i in 0..3:
     println(i)
 for i in 1..=2:
@@ -151,7 +151,7 @@ included: 2
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 fn main() {
@@ -174,7 +174,7 @@ included: 2
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 fn main() {
@@ -202,7 +202,7 @@ included: 2
 
 `range` is there too, as in Python, and can take steps or go down:
 
-```aion
+```isimud
 for i in range(10, 0, -4): println(i)
 ```
 
@@ -214,7 +214,7 @@ for i in range(10, 0, -4): println(i)
 
 The `for` of C works too. It has a start, a condition and what happens after each round. `i++` adds 1 and `i--` takes 1 away:
 
-```aion
+```isimud
 for i = 0; i < 3; i++:
     println(i)
 for a, b = 0, 1; a < 5; a, b = b, a + b:
@@ -240,7 +240,7 @@ To count in steps or down, use the `for` of C. It has a start, a condition and w
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 fn main() {
@@ -258,7 +258,7 @@ fn main() {
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 fn main() {
@@ -282,7 +282,7 @@ fn main() {
 
 <!-- high -->
 
-```aion
+```isimud
 for index, name in enumerate(["Ana", "Leo"]):
     println("{index}: {name}")
 
@@ -300,7 +300,7 @@ Leo is 25
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 import std.string
 
@@ -324,7 +324,7 @@ Leo is 25
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 fn main() {
@@ -352,7 +352,7 @@ An object can give its values one at a time, so they do not have to be in memory
 
 <!-- high -->
 
-```aion
+```isimud
 class Halves:
     value: int
     fn init(self, start: int): self.value = start * 2
@@ -373,7 +373,7 @@ for n in Halves(10): println(n)
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 class Halves {
@@ -400,7 +400,7 @@ fn main() {
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 class Halves {
@@ -431,7 +431,7 @@ fn main() {
 
 <!-- high -->
 
-```aion
+```isimud
 n = 27
 steps = 0
 while n != 1:
@@ -449,7 +449,7 @@ Reached 1 after 111 steps
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 fn main() {
@@ -473,7 +473,7 @@ Reached 1 after 111 steps
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 fn main() {
@@ -503,7 +503,7 @@ Reached 1 after 111 steps
 
 <!-- high -->
 
-```aion
+```isimud
 n = 0
 loop:
     n += 1
@@ -522,7 +522,7 @@ loop:
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 fn main() {
@@ -544,7 +544,7 @@ fn main() {
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 fn main() {
@@ -572,7 +572,7 @@ fn main() {
 
 <!-- high -->
 
-```aion
+```isimud
 n = 1
 do:
     n *= 3
@@ -588,7 +588,7 @@ while n < 20
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 fn main() {
@@ -608,7 +608,7 @@ fn main() {
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 fn main() {
@@ -634,7 +634,7 @@ Write a name before a loop, and `break` and `continue` can use it from inside ot
 
 <!-- high -->
 
-```aion
+```isimud
 search: for a in 1..10:
     for b in 1..10:
         if a * b == 42:
@@ -648,7 +648,7 @@ search: for a in 1..10:
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 fn main() {
@@ -669,7 +669,7 @@ fn main() {
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 fn main() {
@@ -696,7 +696,7 @@ fn main() {
 
 The `else` after a `for` or `while` runs when the loop ends without a `break`, as in Python.
 
-```aion
+```isimud
 names = ["Ana", "Bia"]
 for name in names:
     if name == "Caio":
@@ -718,7 +718,7 @@ not there
 
 <!-- high -->
 
-```aion
+```isimud
 for day in 1..=7:
     switch day:
         case 1: println("back to work")
@@ -738,7 +738,7 @@ weekend
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 fn main() {
@@ -764,7 +764,7 @@ weekend
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 fn main() {

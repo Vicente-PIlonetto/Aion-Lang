@@ -18,7 +18,7 @@ Only `absolute` can fail, which throws an [error](errors.md). A file that names 
 
 `/` separates folders on every system. On Windows, `\` does too, and a path can start with a disk, as in `C:/music`.
 
-```aion
+```isimud
 levelDefine: low
 
 import std.path

@@ -4,7 +4,7 @@
 
 Atividades sobre listas, mapas, structs, enums e erros.
 
-Escreva cada programa em um arquivo e inicie-o com `aion run`. Compare o que ele mostra com o que está aqui, e só então veja a solução. Há outros bons jeitos de escrever a maioria deles.
+Escreva cada programa em um arquivo e inicie-o com `isimud run`. Compare o que ele mostra com o que está aqui, e só então veja a solução. Há outros bons jeitos de escrever a maioria deles.
 
 O que você termina fica guardado neste navegador.
 
@@ -12,7 +12,7 @@ O que você termina fica guardado neste navegador.
 
 <!-- high -->
 
-```aion predict
+```isimud predict
 ```
 
 ```output
@@ -20,7 +20,7 @@ O que você termina fica guardado neste navegador.
 
 <!-- medium -->
 
-```aion predict
+```isimud predict
 ```
 
 ```output
@@ -28,7 +28,7 @@ O que você termina fica guardado neste navegador.
 
 <!-- low -->
 
-```aion predict
+```isimud predict
 ```
 
 ```output
@@ -42,7 +42,7 @@ Se isso surpreendeu você, a página [Listas](lists.md) explica o motivo.
 
 <!-- high -->
 
-```aion predict
+```isimud predict
 ```
 
 ```output
@@ -50,7 +50,7 @@ Se isso surpreendeu você, a página [Listas](lists.md) explica o motivo.
 
 <!-- medium -->
 
-```aion predict
+```isimud predict
 ```
 
 ```output
@@ -58,7 +58,7 @@ Se isso surpreendeu você, a página [Listas](lists.md) explica o motivo.
 
 <!-- low -->
 
-```aion predict
+```isimud predict
 ```
 
 ```output
@@ -70,7 +70,7 @@ Se isso surpreendeu você, a página [Listas](lists.md) explica o motivo.
 
 <!-- high -->
 
-```aion predict
+```isimud predict
 ~ "start" => "início"
 ~ "end" => "fim"
 ~ "caught: {error}" => "tratado: {error}"
@@ -88,7 +88,7 @@ depois
 
 <!-- medium -->
 
-```aion predict
+```isimud predict
 ~ "start" => "início"
 ~ "end" => "fim"
 ~ "caught: {error}" => "tratado: {error}"
@@ -106,7 +106,7 @@ depois
 
 <!-- low -->
 
-```aion predict
+```isimud predict
 ~ "start" => "início"
 ~ "end" => "fim"
 ~ "caught: {error}" => "tratado: {error}"
@@ -134,7 +134,7 @@ Comece com o primeiro elemento como o maior e troque-o quando aparecer um maior.
 
 <!-- high -->
 
-```aion solution
+```isimud solution
 ```
 
 ```output
@@ -142,7 +142,7 @@ Comece com o primeiro elemento como o maior e troque-o quando aparecer um maior.
 
 <!-- medium -->
 
-```aion solution
+```isimud solution
 ```
 
 ```output
@@ -150,7 +150,7 @@ Comece com o primeiro elemento como o maior e troque-o quando aparecer um maior.
 
 <!-- low -->
 
-```aion solution
+```isimud solution
 ```
 
 ```output
@@ -168,7 +168,7 @@ Conte quantas vezes cada nome está em `["ana", "bia", "ana", "caio", "ana", "bi
 
 <!-- high -->
 
-```aion solution
+```isimud solution
 ```
 
 ```output
@@ -176,7 +176,7 @@ Conte quantas vezes cada nome está em `["ana", "bia", "ana", "caio", "ana", "bi
 
 <!-- medium -->
 
-```aion solution
+```isimud solution
 ```
 
 ```output
@@ -184,7 +184,7 @@ Conte quantas vezes cada nome está em `["ana", "bia", "ana", "caio", "ana", "bi
 
 <!-- low -->
 
-```aion solution
+```isimud solution
 ```
 
 ```output
@@ -202,7 +202,7 @@ Multiplique o preço de cada item pela quantidade e some os resultados.
 
 <!-- high -->
 
-```aion solution
+```isimud solution
 ~ "bread" => "pão"
 ~ "apple" => "maçã"
 ```
@@ -212,7 +212,7 @@ Multiplique o preço de cada item pela quantidade e some os resultados.
 
 <!-- medium -->
 
-```aion solution
+```isimud solution
 ~ "bread" => "pão"
 ~ "apple" => "maçã"
 ```
@@ -222,7 +222,7 @@ Multiplique o preço de cada item pela quantidade e some os resultados.
 
 <!-- low -->
 
-```aion solution
+```isimud solution
 ~ "bread" => "pão"
 ~ "apple" => "maçã"
 ```
@@ -242,7 +242,7 @@ Teste o tamanho antes de dividir. Quem chama a função trata o erro.
 
 <!-- high -->
 
-```aion solution
+```isimud solution
 ~ "Sorry: {error}" => "Desculpe: {error}"
 ```
 
@@ -253,7 +253,7 @@ Desculpe: the list is empty
 
 <!-- medium -->
 
-```aion solution
+```isimud solution
 ~ "Sorry: {error}" => "Desculpe: {error}"
 ```
 
@@ -264,7 +264,7 @@ Desculpe: the list is empty
 
 <!-- low -->
 
-```aion solution
+```isimud solution
 ~ "Sorry: {error}" => "Desculpe: {error}"
 ```
 

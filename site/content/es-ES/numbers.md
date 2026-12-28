@@ -12,7 +12,7 @@ Todos los tipos de número dicen su tamaño: `i8`, `i16`, `i32`, `i64` e `i128` 
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -20,7 +20,7 @@ Todos los tipos de número dicen su tamaño: `i8`, `i16`, `i32`, `i64` e `i128` 
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -28,7 +28,7 @@ Todos los tipos de número dicen su tamaño: `i8`, `i16`, `i32`, `i64` e `i128` 
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -50,7 +50,7 @@ Un resultado que no cabe en su tipo nunca da la vuelta. El programa se detiene e
 
 <!-- high -->
 
-```aion panic
+```isimud panic
 ```
 
 ```output
@@ -58,7 +58,7 @@ Un resultado que no cabe en su tipo nunca da la vuelta. El programa se detiene e
 
 <!-- medium -->
 
-```aion panic
+```isimud panic
 ```
 
 ```output
@@ -66,7 +66,7 @@ Un resultado que no cabe en su tipo nunca da la vuelta. El programa se detiene e
 
 <!-- low -->
 
-```aion panic
+```isimud panic
 ```
 
 ```output
@@ -94,7 +94,7 @@ Los dos lados de un operador tienen que ser del mismo tipo.
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -102,7 +102,7 @@ Los dos lados de un operador tienen que ser del mismo tipo.
 
 <!-- medium -->
 
-```aion error
+```isimud error
 ```
 
 ```output
@@ -110,7 +110,7 @@ Los dos lados de un operador tienen que ser del mismo tipo.
 
 <!-- low -->
 
-```aion error
+```isimud error
 ```
 
 ```output
@@ -130,7 +130,7 @@ Convierte uno de los lados con `as`:
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -138,7 +138,7 @@ Convierte uno de los lados con `as`:
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -146,7 +146,7 @@ Convierte uno de los lados con `as`:
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -170,7 +170,7 @@ Un texto que contiene un número también se puede convertir, como el que [algui
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "forty-two" => "cuarenta y dos"
 ```
 
@@ -181,7 +181,7 @@ cannot convert "cuarenta y dos" to `int`
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "forty-two" => "cuarenta y dos"
 ```
 
@@ -192,7 +192,7 @@ cannot convert "cuarenta y dos" to `int`
 
 <!-- low -->
 
-```aion
+```isimud
 ~ "forty-two" => "cuarenta y dos"
 ```
 
@@ -221,7 +221,7 @@ Un `float` no puede guardar la mayoría de las fracciones con exactitud, así qu
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -229,7 +229,7 @@ Un `float` no puede guardar la mayoría de las fracciones con exactitud, así qu
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -237,7 +237,7 @@ Un `float` no puede guardar la mayoría de las fracciones con exactitud, así qu
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -293,7 +293,7 @@ Un `decimal` no puede ser la clave de un mapa, y `**` no lo acepta. Una `const` 
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -301,7 +301,7 @@ Un `decimal` no puede ser la clave de un mapa, y `**` no lo acepta. Una `const` 
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -309,7 +309,7 @@ Un `decimal` no puede ser la clave de un mapa, y `**` no lo acepta. Una `const` 
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -329,7 +329,7 @@ Los archivos de nivel alto y medio llaman `int` y `float` a `i64` y `f64`. Son l
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -337,7 +337,7 @@ Los archivos de nivel alto y medio llaman `int` y `float` a `i64` y `f64`. Son l
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -345,7 +345,7 @@ Los archivos de nivel alto y medio llaman `int` y `float` a `i64` y `f64`. Son l
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -363,7 +363,7 @@ Estos operadores trabajan con los bits de los números enteros: `&` conserva los
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -371,7 +371,7 @@ Estos operadores trabajan con los bits de los números enteros: `&` conserva los
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -379,7 +379,7 @@ Estos operadores trabajan con los bits de los números enteros: `&` conserva los
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output

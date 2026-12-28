@@ -11,7 +11,7 @@ Un kernel, o un programa para una máquina pequeña, funciona sin un sistema ope
 
 Esto escribe `build/kernel.elf`. Necesita `ld.lld`, que viene con LLVM. En macOS, instala LLVM o `lld`, pues las herramientas de Apple no lo tienen.
 
-`aion check kernel.aion --target x86_64-none` informa de lo que usa un programa y ahí no existe:
+`isimud check kernel.imud --target x86_64-none` informa de lo que usa un programa y ahí no existe:
 
 | Existe | No existe |
 | --- | --- |
@@ -29,7 +29,7 @@ No hay `main`. Cada máquina inicia un programa a su manera, así que un proyect
 ```rust
 ```
 
-La carpeta [`examples/kernel`](https://github.com/Vicente-PIlonetto/Aion-Lang/tree/main/examples/kernel) tiene un kernel pequeño para cada procesador, con estos archivos. Escriben en el puerto serie y apagan la máquina. Para iniciar uno en QEMU:
+La carpeta [`examples/kernel`](https://github.com/Vicente-PIlonetto/Isimud/tree/main/examples/kernel) tiene un kernel pequeño para cada procesador, con estos archivos. Escriben en el puerto serie y apagan la máquina. Para iniciar uno en QEMU:
 
 ```sh
 ```

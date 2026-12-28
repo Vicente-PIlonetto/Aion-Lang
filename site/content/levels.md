@@ -1,6 +1,6 @@
 # Levels
 
-AION can be written in three ways. The first line of a file chooses one:
+Isimud can be written in three ways. The first line of a file chooses one:
 
 | First line | Blocks | Variables |
 | --- | --- | --- |
@@ -26,7 +26,7 @@ Each level has its own lessons, with every example written for it. You need only
 
 High, for programs that are quick to write and read:
 
-```aion
+```isimud
 println(sum(4))
 
 fn sum(limit: int):
@@ -43,7 +43,7 @@ fn sum(limit: int):
 
 Medium, for when you want to say what can change:
 
-```aion
+```isimud
 levelDefine: medium
 
 fn main() {
@@ -67,7 +67,7 @@ fn int sum(limit: int) {
 
 Low, for code where the size of every value matters:
 
-```aion
+```isimud
 levelDefine: low
 
 fn main() {
@@ -95,13 +95,13 @@ The low level also has [pointers](pointers.md) and [arrays of a fixed size](arra
 
 Files of different levels can [import](modules.md) each other. Write most of a program at the high level and move only the parts that need it to another:
 
-```aion file=main.aion
+```isimud file=main.imud
 import colors
 
 println(colors.mix(200, 100))
 ```
 
-```aion file=colors.aion
+```isimud file=colors.imud
 levelDefine: low
 
 public fn u8 mix(a: u8, b: u8) {
@@ -114,7 +114,7 @@ public fn u8 mix(a: u8, b: u8) {
 150
 ```
 
-[`aion convert`](command-line.md#change-the-level-of-a-file) writes a file at another level for you.
+[`isimud convert`](command-line.md#change-the-level-of-a-file) writes a file at another level for you.
 
 ## What changes
 
@@ -150,7 +150,7 @@ In medium and low files, a variable lives until the end of the block that declar
 
 `import language.portuguese` or `import language.spanish` gives a file its reserved words in that language, at any level. It comes before other code:
 
-```aion
+```isimud
 import language.portuguese
 
 fn situação(nota: float):
@@ -168,7 +168,7 @@ recuperação
 reprovado
 ```
 
-The words in English still work there. They have no accents. If you write one, as in `senão`, it works too, and [`aion fmt`](command-line.md) takes it out. The names of types and of the library stay the same. The errors of the compiler are in the language of the file.
+The words in English still work there. They have no accents. If you write one, as in `senão`, it works too, and [`isimud fmt`](command-line.md) takes it out. The names of types and of the library stay the same. The errors of the compiler are in the language of the file.
 
 | English | Portuguese | Spanish |
 | --- | --- | --- |

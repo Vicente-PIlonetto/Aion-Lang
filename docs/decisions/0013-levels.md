@@ -11,7 +11,7 @@ Status: accepted, 2026-12-22
 - **High** resembles Python: blocks by indentation, `and`, `or`, `not`, `elif`, `pass`, `#`
   comments, variables created by assigning to them, and statements outside functions, which
   form the `main` of the program.
-- **Medium** is the way AION was written until now: braces, `let` and `var`.
+- **Medium** is the way Isimud was written until now: braces, `let` and `var`.
 - **Low** is medium with every variable type written. Pointers and manual memory will belong
   to it.
 - The level changes how a file is read. Types and checks are the same, and files of any level

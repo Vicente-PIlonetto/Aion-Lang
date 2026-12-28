@@ -6,7 +6,7 @@ Una interfaz enumera métodos. Una struct, un enum o una clase que la nombra tie
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -14,7 +14,7 @@ Una interfaz enumera métodos. Una struct, un enum o una clase que la nombra tie
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -22,7 +22,7 @@ Una interfaz enumera métodos. Una struct, un enum o una clase que la nombra tie
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -36,7 +36,7 @@ Dejarse un método es un error:
 
 <!-- high -->
 
-```aion error
+```isimud error
 ```
 
 ```output
@@ -44,7 +44,7 @@ Dejarse un método es un error:
 
 <!-- medium -->
 
-```aion error
+```isimud error
 ```
 
 ```output
@@ -52,7 +52,7 @@ Dejarse un método es un error:
 
 <!-- low -->
 
-```aion error
+```isimud error
 ```
 
 ```output
@@ -66,7 +66,7 @@ Un tipo puede tener varias interfaces, separadas por comas. En una clase van des
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "Name: {item.name()}" => "Nombre: {item.name()}"
 ~ "Price: {item.price()}" => "Precio: {item.price()}"
 ```
@@ -78,7 +78,7 @@ Precio: 1290
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "Size: {item.size()}" => "Tamaño: {item.size()}"
 ~ "Price: {item.price()}" => "Precio: {item.price()}"
 ```
@@ -90,7 +90,7 @@ Precio: 20
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output

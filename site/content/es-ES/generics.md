@@ -6,7 +6,7 @@ Una `list[int]` y una `list[string]` funcionan igual, solo que con otros element
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "age" => "edad"
 ```
 
@@ -16,7 +16,7 @@ Pair(left: 30, right: "edad")
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "age" => "edad"
 ```
 
@@ -26,7 +26,7 @@ Pair(left: 30, right: "edad")
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -44,7 +44,7 @@ Reciben tipos de la misma forma:
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "first" => "primero"
 ~ "second" => "segundo"
 ```
@@ -55,7 +55,7 @@ segundo 1
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "first" => "primero"
 ~ "second" => "segundo"
 ```
@@ -66,7 +66,7 @@ segundo 1
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -80,7 +80,7 @@ Un método puede recibir tipos propios. Una llamada los da después de su nombre
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "books" => "libros"
 ```
 
@@ -91,7 +91,7 @@ Un método puede recibir tipos propios. Una llamada los da después de su nombre
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "books" => "libros"
 ```
 
@@ -102,7 +102,7 @@ Un método puede recibir tipos propios. Una llamada los da después de su nombre
 
 <!-- low -->
 
-```aion
+```isimud
 ~ "books" => "libros"
 ```
 
@@ -119,7 +119,7 @@ Una función puede necesitar más de lo que da cualquier tipo. Después de un `:
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -127,7 +127,7 @@ Una función puede necesitar más de lo que da cualquier tipo. Después de un `:
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -135,7 +135,7 @@ Una función puede necesitar más de lo que da cualquier tipo. Después de un `:
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output

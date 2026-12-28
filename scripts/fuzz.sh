@@ -13,16 +13,16 @@ mkdir -p "$work/corpus" "$work/seeds"
 # The programs of the repository are where it starts.
 while IFS= read -r file; do
     cp "$file" "$work/seeds/$(echo "$file" | tr / _)"
-done < <(git ls-files '*.aion')
+done < <(git ls-files '*.imud')
 python3 - "$work/seeds" <<'PYTHON'
 import pathlib, re, sys
 
 for page in pathlib.Path("site/content").glob("*.md"):
     text = page.read_text(encoding="utf-8")
-    for number, program in enumerate(re.findall(r"^```aion[^\n]*\n(.*?)^```", text, re.M | re.S)):
-        pathlib.Path(sys.argv[1], f"{page.stem}-{number}.aion").write_text(program, encoding="utf-8")
+    for number, program in enumerate(re.findall(r"^```isimud[^\n]*\n(.*?)^```", text, re.M | re.S)):
+        pathlib.Path(sys.argv[1], f"{page.stem}-{number}.imud").write_text(program, encoding="utf-8")
 # Words that it would take long to find.
-words = set(re.findall(r'"([A-Za-z_]+)" =>', pathlib.Path("crates/aion-lexer/src/lib.rs").read_text()))
+words = set(re.findall(r'"([A-Za-z_]+)" =>', pathlib.Path("crates/isimud-lexer/src/lib.rs").read_text()))
 words |= {"levelDefine: low\n", "levelDefine: medium\n", "import std.", "import language.portuguese\n", "import language.spanish\n", "..=", "->", "=>", "**", "//="}
 lines = ['"' + word.replace("\n", "\\x0a") + '"' for word in sorted(words)]
 pathlib.Path(sys.argv[1], "..", "words.dict").write_text("\n".join(lines) + "\n")
@@ -42,7 +42,7 @@ rm -f job-*.log input-*
 processes=()
 # They share what they find through the folder. The mode of libFuzzer for this (`-fork`) can fail.
 for ((job = 1; job <= jobs; job++)); do
-    AION_FUZZ_INPUT="$work/input-$job" "$OLDPWD/target/fuzz/$target/release/aion-fuzz" corpus seeds -dict=words.dict -reload=5 \
+    ISIMUD_FUZZ_INPUT="$work/input-$job" "$OLDPWD/target/fuzz/$target/release/isimud-fuzz" corpus seeds -dict=words.dict -reload=5 \
         -max_total_time="$seconds" -timeout=10 -rss_limit_mb=2048 -max_len=4096 \
         -print_final_stats=1 -artifact_prefix="$work/broken-" >"job-$job.log" 2>&1 &
     processes+=($!)

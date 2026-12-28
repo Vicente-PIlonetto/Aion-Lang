@@ -6,7 +6,7 @@ Um mapa guarda um valor para cada chave, para que você possa encontrá-lo depoi
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -14,7 +14,7 @@ Um mapa guarda um valor para cada chave, para que você possa encontrá-lo depoi
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -22,7 +22,7 @@ Um mapa guarda um valor para cada chave, para que você possa encontrá-lo depoi
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -44,7 +44,7 @@ Ler uma chave que o mapa não tem para o programa:
 
 <!-- high -->
 
-```aion panic
+```isimud panic
 ```
 
 ```output
@@ -52,7 +52,7 @@ Ler uma chave que o mapa não tem para o programa:
 
 <!-- medium -->
 
-```aion panic
+```isimud panic
 ```
 
 ```output
@@ -60,7 +60,7 @@ Ler uma chave que o mapa não tem para o programa:
 
 <!-- low -->
 
-```aion panic
+```isimud panic
 ```
 
 ```output
@@ -72,7 +72,7 @@ Use `get` para dar outro valor nesse caso, ou pergunte antes com `contains`:
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "Bia is not there" => "Bia não está"
 ```
 
@@ -83,7 +83,7 @@ Bia não está
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "There is no room 205" => "Não há sala 205"
 ```
 
@@ -94,7 +94,7 @@ Não há sala 205
 
 <!-- low -->
 
-```aion
+```isimud
 ~ "There is no room 205" => "Não há sala 205"
 ```
 
@@ -109,7 +109,7 @@ Não há sala 205
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "tea" => "chá"
 ~ "cake" => "bolo"
 ```
@@ -120,7 +120,7 @@ Não há sala 205
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "tea" => "chá"
 ~ "cake" => "bolo"
 ```
@@ -131,7 +131,7 @@ Não há sala 205
 
 <!-- low -->
 
-```aion
+```isimud
 ~ "tea" => "chá"
 ~ "cake" => "bolo"
 ```
@@ -148,7 +148,7 @@ Não há sala 205
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "tea" => "chá"
 ~ "cake" => "bolo"
 ~ "{item} costs {prices[item]}" => "{item} custa {prices[item]}"
@@ -161,7 +161,7 @@ bolo custa 8.0
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "tea" => "chá"
 ~ "cake" => "bolo"
 ~ "{item} costs {prices[item]}" => "{item} custa {prices[item]}"
@@ -174,7 +174,7 @@ bolo custa 8.0
 
 <!-- low -->
 
-```aion
+```isimud
 ~ "tea" => "chá"
 ~ "cake" => "bolo"
 ~ "{item} costs {prices[item]}" => "{item} custa {prices[item]}"
@@ -209,7 +209,7 @@ O tipo de um mapa indica o tipo das chaves e o dos valores. As chaves podem ser 
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -217,7 +217,7 @@ O tipo de um mapa indica o tipo das chaves e o dos valores. As chaves podem ser 
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -225,7 +225,7 @@ O tipo de um mapa indica o tipo das chaves e o dos valores. As chaves podem ser 
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -251,7 +251,7 @@ Como uma lista, um mapa é copiado quando você o atribui ou o passa adiante, en
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "one" => "um"
 ~ "two" => "dois"
 ```
@@ -263,7 +263,7 @@ Como uma lista, um mapa é copiado quando você o atribui ou o passa adiante, en
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -271,7 +271,7 @@ Como uma lista, um mapa é copiado quando você o atribui ou o passa adiante, en
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output

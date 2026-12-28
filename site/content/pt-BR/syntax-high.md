@@ -6,7 +6,7 @@ O jeito de escrever a maioria dos programas, e o que um arquivo usa se não diss
 
 ## Um programa inteiro
 
-```aion
+```isimud
 ~ "The final grade is {final_grade}" => "A nota final é {final_grade}"
 ```
 
@@ -22,7 +22,7 @@ A nota final é 8.0
 
 ## Variáveis
 
-```aion
+```isimud
 ```
 
 ```output
@@ -32,7 +32,7 @@ Uma variável mantém o primeiro tipo. Escreva o tipo depois de `:` para escolhe
 
 ## Condições e laços
 
-```aion
+```isimud
 ~ "one" => "um"
 ~ "some" => "alguns"
 ~ "many" => "muitos"
@@ -50,7 +50,7 @@ muitos
 
 ## Constantes e escolhas
 
-```aion
+```isimud
 ~ "nothing" => "nada"
 ~ "little" => "pouco"
 ~ "enough" => "o bastante"
@@ -68,7 +68,7 @@ O valor de uma [constante](constants.md) é calculado durante a compilação. Um
 
 ## Seus próprios tipos
 
-```aion
+```isimud
 ```
 
 ```output
@@ -76,7 +76,7 @@ O valor de uma [constante](constants.md) é calculado durante a compilação. Um
 
 ## Classes, interfaces e tipos entre colchetes
 
-```aion
+```isimud
 ```
 
 ```output
@@ -86,7 +86,7 @@ O valor de uma [constante](constants.md) é calculado durante a compilação. Um
 
 ## Listas
 
-```aion
+```isimud
 ```
 
 ```output
@@ -94,7 +94,7 @@ O valor de uma [constante](constants.md) é calculado durante a compilação. Um
 
 ## Mapas
 
-```aion
+```isimud
 ```
 
 ```output
@@ -102,7 +102,7 @@ O valor de uma [constante](constants.md) é calculado durante a compilação. Um
 
 ## Erros
 
-```aion
+```isimud
 ~ "Sorry: {error}" => "Desculpe: {error}"
 ~ "{n} is odd" => "{n} é ímpar"
 ```
@@ -116,7 +116,7 @@ A página [Erros e pânicos](errors.md) os explica.
 
 ## Threads
 
-```aion
+```isimud
 ~ "one" => "um"
 ```
 
@@ -155,7 +155,7 @@ Do que tem mais prioridade ao que tem menos:
 
 Um bloco vem depois de um `:`. As linhas dele têm mais recuo que a linha que o começa, em espaços ou tabulações, e todas o mesmo. Um bloco de instruções simples também pode ficar na mesma linha. `pass` não faz nada, para um bloco que ficaria vazio.
 
-```aion
+```isimud
 ```
 
 ```output
@@ -163,7 +163,7 @@ Um bloco vem depois de um `:`. As linhas dele têm mais recuo que a linha que o 
 
 Uma quebra de linha termina uma instrução. Para continuar na linha seguinte, fique dentro de parênteses ou colchetes:
 
-```aion
+```isimud
 ~ "done" => "pronto"
 ```
 

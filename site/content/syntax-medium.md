@@ -4,7 +4,7 @@ For programs that should say what can change and where each block ends. Types ca
 
 ## A whole program
 
-```aion
+```isimud
 levelDefine: medium
 
 fn main() {
@@ -32,7 +32,7 @@ The final grade is 8.0
 
 ## Variables
 
-```aion
+```isimud
 levelDefine: medium
 
 fn main() {
@@ -50,7 +50,7 @@ fn main() {
 
 ## Conditions and loops
 
-```aion
+```isimud
 levelDefine: medium
 
 fn main() {
@@ -89,7 +89,7 @@ many
 
 ## Constants and choices
 
-```aion
+```isimud
 levelDefine: medium
 
 const LIMIT = square(3)
@@ -132,7 +132,7 @@ The value of a [constant](constants.md) is found while compiling. A `case` never
 
 ## Your own types
 
-```aion
+```isimud
 levelDefine: medium
 
 struct Point {
@@ -170,7 +170,7 @@ Fields can also go on one line, with commas between them: `struct Point { x: int
 
 ## Classes, interfaces and types in brackets
 
-```aion
+```isimud
 levelDefine: medium
 import std.string
 
@@ -200,7 +200,7 @@ fn main() {
 
 ## Lists
 
-```aion
+```isimud
 levelDefine: medium
 
 fn main() {
@@ -228,7 +228,7 @@ fn main() {
 
 ## Maps
 
-```aion
+```isimud
 levelDefine: medium
 
 import std.string
@@ -253,7 +253,7 @@ bia
 
 ## Errors
 
-```aion
+```isimud
 levelDefine: medium
 
 fn main() {
@@ -280,7 +280,7 @@ A function that can fail says so with `throws`. [Errors and panics](errors.md) e
 
 ## Threads
 
-```aion
+```isimud
 levelDefine: medium
 
 fn int double(n: int) { return n * 2 }

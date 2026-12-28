@@ -10,25 +10,25 @@ Um erro mostra o lugar, o motivo e, quando o compilador conhece uma, a correçã
 
 <!-- high -->
 
-```aion error
+```isimud error
 ~ "three" => "três"
 ```
 
 ```output
 error: field `lives` of `Player` has no value
- --> main.aion:5:10
+ --> main.imud:5:10
   |
 5 | player = Player(name: "Ana")
   |          ^^^^^^^^^^^^^^^^^^^
 
 error: expected `int`, found `string`
- --> main.aion:7:9
+ --> main.imud:7:9
   |
 7 | lives = "três"
   |         ^^^^^^
 
 error: unknown name `live`
- --> main.aion:8:9
+ --> main.imud:8:9
   |
 8 | println(live)
   |         ^^^^
@@ -36,25 +36,25 @@ error: unknown name `live`
 
 <!-- medium -->
 
-```aion error
+```isimud error
 ~ "three" => "três"
 ```
 
 ```output
 error: field `lives` of `Player` has no value
- --> main.aion:6:18
+ --> main.imud:6:18
   |
 6 |     let player = Player(level: 1)
   |                  ^^^^^^^^^^^^^^^^
 
 error: expected `int`, found `string`
- --> main.aion:8:13
+ --> main.imud:8:13
   |
 8 |     lives = "três"
   |             ^^^^^^
 
 error: unknown name `live`
- --> main.aion:9:13
+ --> main.imud:9:13
   |
 9 |     println(live)
   |             ^^^^
@@ -62,25 +62,25 @@ error: unknown name `live`
 
 <!-- low -->
 
-```aion error
+```isimud error
 ~ "three" => "três"
 ```
 
 ```output
 error: field `lives` of `Player` has no value
- --> main.aion:6:26
+ --> main.imud:6:26
   |
 6 |     let player: Player = Player(level: 1)
   |                          ^^^^^^^^^^^^^^^^
 
 error: expected `i32`, found `string`
- --> main.aion:8:13
+ --> main.imud:8:13
   |
 8 |     lives = "três"
   |             ^^^^^^
 
 error: unknown name `live`
- --> main.aion:9:13
+ --> main.imud:9:13
   |
 9 |     println(live)
   |             ^^^^
@@ -88,7 +88,7 @@ error: unknown name `live`
 
 <!-- all -->
 
-`aion check` informa os erros de um programa sem gerá-lo, o que é mais rápido.
+`isimud check` informa os erros de um programa sem gerá-lo, o que é mais rápido.
 
 ## Trate um erro
 
@@ -102,7 +102,7 @@ error: unknown name `live`
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "Sorry: {error}" => "Desculpe: {error}"
 ~ "the name is empty" => "o nome está vazio"
 ~ "Hello, {name}!" => "Olá, {name}!"
@@ -115,7 +115,7 @@ Desculpe: o nome está vazio
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "Sorry: {error}" => "Desculpe: {error}"
 ~ "the number is odd" => "o número é ímpar"
 ```
@@ -127,7 +127,7 @@ Desculpe: o número é ímpar
 
 <!-- low -->
 
-```aion
+```isimud
 ~ "Sorry: {error}" => "Desculpe: {error}"
 ~ "the number is odd" => "o número é ímpar"
 ```
@@ -158,14 +158,14 @@ Desculpe: o número é ímpar
 
 Um erro que nada trata para o programa, com o código de saída 101:
 
-```aion panic
+```isimud panic
 ~ "start" => "início"
 ~ "door {number} is locked" => "a porta {number} está trancada"
 ```
 
 ```output
 início
-unhandled error: a porta 3 está trancada at main.aion:5:5
+unhandled error: a porta 3 está trancada at main.imud:5:5
 ```
 
 <!-- medium low -->
@@ -174,7 +174,7 @@ O compilador aponta cada erro que poderia ser esquecido:
 
 <!-- medium -->
 
-```aion error
+```isimud error
 ~ "the number is odd" => "o número é ímpar"
 ```
 
@@ -183,7 +183,7 @@ O compilador aponta cada erro que poderia ser esquecido:
 
 <!-- low -->
 
-```aion error
+```isimud error
 ~ "the number is odd" => "o número é ímpar"
 ```
 
@@ -196,26 +196,26 @@ O compilador aponta cada erro que poderia ser esquecido:
 
 <!-- medium -->
 
-```aion panic
+```isimud panic
 ~ "start" => "início"
 ~ "there is no such door" => "essa porta não existe"
 ```
 
 ```output
 início
-unhandled error: essa porta não existe at main.aion:9:21
+unhandled error: essa porta não existe at main.imud:9:21
 ```
 
 <!-- low -->
 
-```aion panic
+```isimud panic
 ~ "start" => "início"
 ~ "there is no such door" => "essa porta não existe"
 ```
 
 ```output
 início
-unhandled error: essa porta não existe at main.aion:9:21
+unhandled error: essa porta não existe at main.imud:9:21
 ```
 
 <!-- all -->
@@ -232,7 +232,7 @@ Um texto basta para dizer ao usuário o que aconteceu. Quando o programa precisa
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "There is no {error.path}" => "Não há {error.path}"
 ~ "Ask {error.owner} to close {error.path}" => "Peça a {error.owner} para fechar {error.path}"
 ~ "Something else: {error}" => "Outra coisa: {error}"
@@ -247,7 +247,7 @@ Outra coisa: o disco está cheio
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "The smallest is {error.least}" => "O menor é {error.least}"
 ~ "The largest is {error.most}" => "O maior é {error.most}"
 ~ "Something else: {error}" => "Outra coisa: {error}"
@@ -262,7 +262,7 @@ Outra coisa: a loja está fechada
 
 <!-- low -->
 
-```aion
+```isimud
 ~ "The smallest is {error.least}" => "O menor é {error.least}"
 ~ "The largest is {error.most}" => "O maior é {error.most}"
 ~ "Something else: {error}" => "Outra coisa: {error}"
@@ -298,7 +298,7 @@ O bloco de `finally` roda seja como for que o `try` termine: sem erro, com um, o
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "sharing {total}" => "dividindo {total}"
 ~ "there is nobody" => "não há ninguém"
 ~ "{total / people} each" => "{total / people} para cada"
@@ -317,7 +317,7 @@ não é possível: não há ninguém
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "sharing {total}" => "dividindo {total}"
 ~ "there is nobody" => "não há ninguém"
 ~ "not possible: {error}" => "não é possível: {error}"
@@ -336,7 +336,7 @@ pronto
 
 <!-- low -->
 
-```aion
+```isimud
 ~ "sharing {total}" => "dividindo {total}"
 ~ "there is nobody" => "não há ninguém"
 ~ "not possible: {error}" => "não é possível: {error}"
@@ -373,7 +373,7 @@ Um pânico para o programa quando continuar daria um resultado errado:
 
 <!-- high -->
 
-```aion panic
+```isimud panic
 ```
 
 ```output
@@ -381,7 +381,7 @@ Um pânico para o programa quando continuar daria um resultado errado:
 
 <!-- medium -->
 
-```aion panic
+```isimud panic
 ```
 
 ```output
@@ -389,7 +389,7 @@ Um pânico para o programa quando continuar daria um resultado errado:
 
 <!-- low -->
 
-```aion panic
+```isimud panic
 ```
 
 ```output

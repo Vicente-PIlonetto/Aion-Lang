@@ -2,36 +2,36 @@
 
 # Un primer programa
 
-Crea un archivo llamado `hello.aion`:
+Crea un archivo llamado `hello.imud`:
 
 <!-- high -->
 
-```aion
-~ "Hello, AION!" => "¡Hola, AION!"
+```isimud
+~ "Hello, Isimud!" => "¡Hola, Isimud!"
 ```
 
 ```output
-¡Hola, AION!
+¡Hola, Isimud!
 ```
 
 <!-- medium -->
 
-```aion
-~ "Hello, AION!" => "¡Hola, AION!"
+```isimud
+~ "Hello, Isimud!" => "¡Hola, Isimud!"
 ```
 
 ```output
-¡Hola, AION!
+¡Hola, Isimud!
 ```
 
 <!-- low -->
 
-```aion
-~ "Hello, AION!" => "¡Hola, AION!"
+```isimud
+~ "Hello, Isimud!" => "¡Hola, Isimud!"
 ```
 
 ```output
-¡Hola, AION!
+¡Hola, Isimud!
 ```
 
 <!-- all -->
@@ -41,7 +41,7 @@ Ejecútalo:
 ```bash
 ```
 
-Para algo más grande, `aion new` crea una carpeta con todo lo que necesita un [proyecto](command-line.md#projects).
+Para algo más grande, `isimud new` crea una carpeta con todo lo que necesita un [proyecto](command-line.md#projects).
 
 <!-- high -->
 
@@ -59,7 +59,7 @@ Este programa cuenta los números primos hasta 30:
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "Found {count} primes" => "{count} números primos"
 ```
 
@@ -69,7 +69,7 @@ Este programa cuenta los números primos hasta 30:
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "Found {count} primes" => "{count} números primos"
 ```
 
@@ -79,7 +79,7 @@ Este programa cuenta los números primos hasta 30:
 
 <!-- low -->
 
-```aion
+```isimud
 ~ "Found {count} primes" => "{count} números primos"
 ```
 
@@ -125,11 +125,11 @@ Algunas cosas en las que fijarse:
 
 ## Guarda el ejecutable
 
-`aion run` compila y ejecuta de una vez. Para conservar el resultado, compílalo:
+`isimud run` compila y ejecuta de una vez. Para conservar el resultado, compílalo:
 
 ```bash
 ```
 
-El archivo en `build` es un ejecutable nativo. Funciona sin tener AION instalado.
+El archivo en `build` es un ejecutable nativo. Funciona sin tener Isimud instalado.
 
 Después de las primeras páginas sobre el lenguaje, prueba las [actividades](practice-basics.md) o lee algunos [programas completos](examples.md).

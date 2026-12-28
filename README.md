@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: light)" srcset="docs/images/banner-light.svg">
-    <img src="docs/images/banner-dark.svg" alt="AION Lang. One language. Every level." width="100%">
+    <img src="docs/images/banner-dark.svg" alt="Isimud. One language. Every level." width="100%">
   </picture>
 </p>
 
@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Vicente-PIlonetto/Aion-Lang/actions/workflows/ci.yml"><img alt="CI status" src="https://img.shields.io/github/actions/workflow/status/Vicente-PIlonetto/Aion-Lang/ci.yml?branch=main&style=flat-square&label=CI&labelColor=10141c"></a>
+  <a href="https://github.com/Vicente-PIlonetto/Isimud/actions/workflows/ci.yml"><img alt="CI status" src="https://img.shields.io/github/actions/workflow/status/Vicente-PIlonetto/Isimud/ci.yml?branch=main&style=flat-square&label=CI&labelColor=10141c"></a>
   <img alt="Version 0.9.0" src="https://img.shields.io/badge/version-0.9.0-8bbcea?style=flat-square&labelColor=10141c">
   <img alt="Written in Rust 1.85 or newer" src="https://img.shields.io/badge/Rust-1.85+-8bbcea?style=flat-square&labelColor=10141c&logo=rust&logoColor=f1f5f9">
   <img alt="LLVM backend" src="https://img.shields.io/badge/backend-LLVM-8bbcea?style=flat-square&labelColor=10141c&logo=llvm&logoColor=f1f5f9">
@@ -19,7 +19,7 @@
 </p>
 
 <p align="center">
-  <a href="https://vicente-pilonetto.github.io/Aion-Lang/">Documentation</a> ·
+  <a href="https://vicente-pilonetto.github.io/Isimud/">Documentation</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#what-works-today">What works</a> ·
   <a href="#how-it-compiles">How it compiles</a> ·
@@ -47,33 +47,33 @@ fn is_prime(n):
 ```
 
 Files can also start with `levelDefine: medium`, for braces and `let` or `var`, or `levelDefine: low`, where
-every `let` and `var` has its type written. Files of [different levels](https://vicente-pilonetto.github.io/Aion-Lang/levels.html)
+every `let` and `var` has its type written. Files of [different levels](https://vicente-pilonetto.github.io/Isimud/levels.html)
 work together in one program.
 
 ## Quick start
 
-You need clang 18 or newer. On Linux and macOS, this gets the newest release and adds `aion` to your `PATH`:
+You need clang 18 or newer. On Linux and macOS, this gets the newest release and adds `isimud` to your `PATH`:
 
 ```bash
-curl --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/Vicente-PIlonetto/Aion-Lang/main/install.sh | sh
+curl --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/Vicente-PIlonetto/Isimud/main/install.sh | sh
 ```
 
 On Windows, download and open
-[aion-setup.exe](https://github.com/Vicente-PIlonetto/Aion-Lang/releases/latest/download/aion-setup.exe). The
-[install page](https://vicente-pilonetto.github.io/Aion-Lang/install.html) covers each system, building from the source,
+[isimud-setup.exe](https://github.com/Vicente-PIlonetto/Isimud/releases/latest/download/isimud-setup.exe). The
+[install page](https://vicente-pilonetto.github.io/Isimud/install.html) covers each system, building from the source,
 updating and removing. Then, in a new terminal and in a copy of this repository:
 
 ```bash
-aion run examples/high/primes.aion     # compile and run
-aion build examples/hello.aion    # write build/hello
-aion check examples/hello.aion    # only report errors
-aion build --release examples/hello.aion    # optimized; --small for a small executable
-aion test                         # run the tests of a project
-aion fmt                          # format its files
-aion add ../shapes                # use a package
-aion add python.numpy             # use a package of Python, or of npm with javascript.lodash
-aion convert main.aion --to low    # write a file at another level
-aion debug examples/hello.aion    # stop at a line, with gdb
+isimud run examples/high/primes.imud     # compile and run
+isimud build examples/hello.imud    # write build/hello
+isimud check examples/hello.imud    # only report errors
+isimud build --release examples/hello.imud    # optimized; --small for a small executable
+isimud test                         # run the tests of a project
+isimud fmt                          # format its files
+isimud add ../shapes                # use a package
+isimud add python.numpy             # use a package of Python, or of npm with javascript.lodash
+isimud convert main.imud --to low    # write a file at another level
+isimud debug examples/hello.imud    # stop at a line, with gdb
 ```
 
 ## Errors that show the problem
@@ -84,7 +84,7 @@ reports several mistakes in one go and suggests a fix when it knows one.
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: light)" srcset="docs/images/errors-light.svg">
-    <img src="docs/images/errors-dark.svg" alt="Terminal running aion check: total is declared with let and cannot change, with the suggestion to use var, and operator + cannot be applied to int and bool" width="840">
+    <img src="docs/images/errors-dark.svg" alt="Terminal running isimud check: total is declared with let and cannot change, with the suggestion to use var, and operator + cannot be applied to int and bool" width="840">
   </picture>
 </p>
 
@@ -105,7 +105,7 @@ stop the program with a location too, instead of giving a wrong result.
 | **Threads** | `async`, `await`, `Shared`, `Channel` | Waiting for many connections at once |
 | **Platforms** | x86_64 Linux; macOS and Windows in CI | Everything else is untested |
 
-The compiler rejects what is missing with an error. `aion build --release` optimizes the
+The compiler rejects what is missing with an error. `isimud build --release` optimizes the
 executable, and [benchmarks](benchmarks/README.md) compare it with other languages.
 
 ## How it compiles
@@ -119,11 +119,11 @@ The compiler is a Cargo workspace with no external crates and no `unsafe` code.
 
 | Document | Contents |
 | --- | --- |
-| [Language guide](https://vicente-pilonetto.github.io/Aion-Lang/) | How to write AION, with tested examples |
-| [Practice](https://vicente-pilonetto.github.io/Aion-Lang/practice-basics-high.html) | Activities to learn it, with solutions |
+| [Language guide](https://vicente-pilonetto.github.io/Isimud/) | How to write Isimud, with tested examples |
+| [Practice](https://vicente-pilonetto.github.io/Isimud/practice-basics-high.html) | Activities to learn it, with solutions |
 | [Examples](examples) | Programs to read and change |
 | [Architecture](docs/architecture.md) | The stages and the decisions behind them |
-| [Grammar](docs/grammar/aion.ebnf) | The formal syntax |
+| [Grammar](docs/grammar/isimud.ebnf) | The formal syntax |
 | [Roadmap](docs/roadmap.md) | From 0.1 to the first stable version and beyond |
 | [Changelog](CHANGELOG.md) | What changed |
 

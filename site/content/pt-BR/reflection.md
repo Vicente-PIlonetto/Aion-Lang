@@ -10,7 +10,7 @@ Alguns códigos devem funcionar com qualquer struct ou classe: escrever um valor
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -18,7 +18,7 @@ Alguns códigos devem funcionar com qualquer struct ou classe: escrever um valor
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -26,7 +26,7 @@ Alguns códigos devem funcionar com qualquer struct ou classe: escrever um valor
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -44,7 +44,7 @@ O compilador escreve as voltas uma depois da outra, como se você tivesse citado
 
 <!-- high -->
 
-```aion error
+```isimud error
 ```
 
 ```output
@@ -52,7 +52,7 @@ O compilador escreve as voltas uma depois da outra, como se você tivesse citado
 
 <!-- medium -->
 
-```aion error
+```isimud error
 ```
 
 ```output
@@ -60,7 +60,7 @@ O compilador escreve as voltas uma depois da outra, como se você tivesse citado
 
 <!-- low -->
 
-```aion error
+```isimud error
 ```
 
 ```output
@@ -72,7 +72,7 @@ Para tratar os tipos de formas diferentes, coloque o valor em um [`any`](any.md)
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -80,7 +80,7 @@ Para tratar os tipos de formas diferentes, coloque o valor em um [`any`](any.md)
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -88,7 +88,7 @@ Para tratar os tipos de formas diferentes, coloque o valor em um [`any`](any.md)
 
 <!-- low -->
 
-```aion
+```isimud
 ~ "something else" => "outra coisa"
 ```
 
@@ -103,7 +103,7 @@ Um `for` sobre os campos só tem os que você poderia citar no mesmo lugar. Fora
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "inside: {field.name}" => "dentro: {field.name}"
 ~ "outside: {field.name}" => "fora: {field.name}"
 ```
@@ -116,7 +116,7 @@ dentro: balance
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "inside: {field.name}" => "dentro: {field.name}"
 ~ "outside: {field.name}" => "fora: {field.name}"
 ```
@@ -129,7 +129,7 @@ dentro: balance
 
 <!-- low -->
 
-```aion
+```isimud
 ~ "inside: {field.name}" => "dentro: {field.name}"
 ~ "outside: {field.name}" => "fora: {field.name}"
 ```
@@ -152,7 +152,7 @@ dentro: total
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -160,7 +160,7 @@ dentro: total
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -168,7 +168,7 @@ dentro: total
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output

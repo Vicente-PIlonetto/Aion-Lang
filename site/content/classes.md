@@ -4,7 +4,7 @@ A class makes objects: values with fields and with functions of their own, calle
 
 <!-- high -->
 
-```aion
+```isimud
 class Counter:
     name: string
     count: int = 0
@@ -24,7 +24,7 @@ println("{apples.count} {apples.name}")
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 import std.string
 
@@ -51,7 +51,7 @@ fn main() {
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 class Counter {
@@ -84,7 +84,7 @@ This is what sets a class apart from a [struct](structs.md). Another variable, a
 
 <!-- high -->
 
-```aion
+```isimud
 class Light:
     is_on: bool = false
 
@@ -103,7 +103,7 @@ true true false
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 class Light { is_on: bool = false }
@@ -124,7 +124,7 @@ true true false
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 class Light { is_on: bool = false }
@@ -153,7 +153,7 @@ true true false
 
 <!-- high -->
 
-```aion
+```isimud
 class Account:
     owner: string
     balance: float
@@ -179,7 +179,7 @@ a deposit cannot be negative
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 import std.string
 
@@ -205,7 +205,7 @@ Ana has 50.0
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 class Account {
@@ -238,7 +238,7 @@ A `private` member is for the methods of the class only. So nothing else can bri
 
 <!-- high -->
 
-```aion error
+```isimud error
 class Account:
     private balance: int = 0
 
@@ -252,7 +252,7 @@ account.balance = 1000000
 
 ```output
 error: field `balance` of `Account` is private
- --> main.aion:9:9
+ --> main.imud:9:9
   |
 9 | account.balance = 1000000
   |         ^^^^^^^
@@ -260,7 +260,7 @@ error: field `balance` of `Account` is private
 
 <!-- medium -->
 
-```aion error
+```isimud error
 levelDefine: medium
 
 class Account {
@@ -278,7 +278,7 @@ fn main() {
 
 ```output
 error: field `balance` of `Account` is private
-  --> main.aion:12:13
+  --> main.imud:12:13
    |
 12 |     account.balance = 1000000
    |             ^^^^^^^
@@ -286,7 +286,7 @@ error: field `balance` of `Account` is private
 
 <!-- low -->
 
-```aion error
+```isimud error
 levelDefine: low
 
 class Account {
@@ -304,7 +304,7 @@ fn main() {
 
 ```output
 error: field `balance` of `Account` is private
-  --> main.aion:12:13
+  --> main.imud:12:13
    |
 12 |     account.balance = 1000000
    |             ^^^^^^^
@@ -327,7 +327,7 @@ A function in a class that takes no `self` belongs to the class and not to an ob
 
 <!-- high -->
 
-```aion
+```isimud
 class Color:
     const MOST = 255
     red: int
@@ -348,7 +348,7 @@ println(fog.red, Color.MOST)
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 class Color {
@@ -375,7 +375,7 @@ fn main() {
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 class Color {
@@ -408,7 +408,7 @@ fn main() {
 
 <!-- high -->
 
-```aion
+```isimud
 class Node:
     value: int
     next: Node?
@@ -427,7 +427,7 @@ while at != null:
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 class Node {
@@ -452,7 +452,7 @@ fn main() {
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 class Node {
@@ -485,7 +485,7 @@ An object is freed as soon as nothing leads to it. `drop` runs right before, to 
 
 <!-- high -->
 
-```aion
+```isimud
 class Door:
     name: string
     fn drop(self): println("{self.name} closes")
@@ -506,7 +506,7 @@ outside
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 import std.string
 
@@ -534,7 +534,7 @@ outside
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 class Door {
@@ -561,4 +561,4 @@ outside
 
 <!-- all -->
 
-Objects can also lead back to themselves, such as a parent that has its children, which have their parent. AION finds and frees those too, but later: when there are many objects, or when the program ends. If the moment of a `drop` matters, set one side to `null` first.
+Objects can also lead back to themselves, such as a parent that has its children, which have their parent. Isimud finds and frees those too, but later: when there are many objects, or when the program ends. If the moment of a `drop` matters, set one side to `null` first.

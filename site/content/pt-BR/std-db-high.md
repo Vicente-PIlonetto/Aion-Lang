@@ -17,7 +17,7 @@ Lê e muda bancos de dados. Importe-a com `import std.db`. Ela tem as mesmas fun
 
 Todas, menos `close` e `none`, podem [falhar](errors.md), com o motivo que o banco de dados dá.
 
-```aion
+```isimud
 ~ "Pen" => "Caneta"
 ~ "Lamp" => "Luminária"
 ```
@@ -63,7 +63,7 @@ Uma chamada executa um comando.
 
 As linhas são lidas uma de cada vez, então uma tabela não precisa caber na memória. `all()` dá todas em uma lista, e `first()` dá a primeira ou falha se não houver nenhuma.
 
-```aion
+```isimud
 ```
 
 ```output
@@ -85,7 +85,7 @@ As linhas são lidas uma de cada vez, então uma tabela não precisa caber na me
 
 Ler um `NULL` falha. Todas, menos `bytes` e `is_null`, aceitam um segundo valor para dar no lugar dele:
 
-```aion
+```isimud
 ~ "Pen" => "Caneta"
 ~ "Lamp" => "Luminária"
 ```
@@ -102,7 +102,7 @@ Uma linha pode ser lida até a próxima ser lida. Guarde em variáveis o que voc
 
 Entre `begin` e `commit`, as mudanças andam juntas. `rollback` as desfaz, assim como fechar a conexão sem um `commit` ou um programa que termina:
 
-```aion
+```isimud
 ```
 
 ```output
@@ -120,7 +120,7 @@ Um endereço tem o usuário, a senha, o servidor e o banco de dados, que é um n
 
 Caracteres com um significado em um endereço são escritos com `%`, como `%40` para `@` e `%2F` para `/` em uma senha. Um erro nunca mostra a senha. Ela fica mais segura em uma variável do sistema, para `open_from`.
 
-O programa precisa da biblioteca cliente do Firebird: `libfbclient2` no Debian e no Ubuntu, `libfbclient` no Arch Linux, e `fbclient.dll` no Windows, que vem com o Firebird. Se ela estiver em outro lugar, coloque o caminho na variável `AION_FIREBIRD_LIBRARY`. O banco de dados já precisa existir. Uma biblioteca cliente da versão 3 funciona com servidores mais novos, mas não com os tipos que vieram na versão 4: `INT128`, `DECFLOAT`, `NUMERIC` com mais de 18 dígitos e fusos horários.
+O programa precisa da biblioteca cliente do Firebird: `libfbclient2` no Debian e no Ubuntu, `libfbclient` no Arch Linux, e `fbclient.dll` no Windows, que vem com o Firebird. Se ela estiver em outro lugar, coloque o caminho na variável `ISIMUD_FIREBIRD_LIBRARY`. O banco de dados já precisa existir. Uma biblioteca cliente da versão 3 funciona com servidores mais novos, mas não com os tipos que vieram na versão 4: `INT128`, `DECFLOAT`, `NUMERIC` com mais de 18 dígitos e fusos horários.
 
 | No Firebird | Leia com |
 | --- | --- |
@@ -150,7 +150,7 @@ Um endereço tem o usuário, a senha, o servidor e o nome do banco de dados. `po
 
 Como no Firebird, caracteres com um significado são escritos com `%`, e um erro nunca mostra a senha. O que é omitido, como a senha, pode vir das [variáveis do PostgreSQL](https://www.postgresql.org/docs/current/libpq-envars.html).
 
-O programa precisa da `libpq`, a biblioteca cliente: `libpq5` no Debian e no Ubuntu, `postgresql-libs` no Arch Linux, `brew install libpq` no macOS, e `libpq.dll` no Windows, que vem com o PostgreSQL. Se ela estiver em outro lugar, coloque o caminho na variável `AION_POSTGRES_LIBRARY`.
+O programa precisa da `libpq`, a biblioteca cliente: `libpq5` no Debian e no Ubuntu, `postgresql-libs` no Arch Linux, `brew install libpq` no macOS, e `libpq.dll` no Windows, que vem com o PostgreSQL. Se ela estiver em outro lugar, coloque o caminho na variável `ISIMUD_POSTGRES_LIBRARY`.
 
 | No PostgreSQL | Leia com |
 | --- | --- |
@@ -178,7 +178,7 @@ Um endereço tem o usuário, a senha, o servidor e o nome do banco de dados:
 
 Como nos outros servidores, caracteres com um significado são escritos com `%`, e um erro nunca mostra a senha.
 
-O programa precisa da biblioteca cliente do MySQL 8 ou mais novo, ou da do MariaDB, que funciona como ela: `libmysqlclient21` ou `libmysqlclient24` no Ubuntu, `libmariadb3` no Debian, `mariadb-libs` no Arch Linux, `brew install mysql-client` no macOS, e `libmysql.dll` no Windows, que vem com o MySQL. Se ela estiver em outro lugar, coloque o caminho na variável `AION_MYSQL_LIBRARY`.
+O programa precisa da biblioteca cliente do MySQL 8 ou mais novo, ou da do MariaDB, que funciona como ela: `libmysqlclient21` ou `libmysqlclient24` no Ubuntu, `libmariadb3` no Debian, `mariadb-libs` no Arch Linux, `brew install mysql-client` no macOS, e `libmysql.dll` no Windows, que vem com o MySQL. Se ela estiver em outro lugar, coloque o caminho na variável `ISIMUD_MYSQL_LIBRARY`.
 
 | No MySQL | Leia com |
 | --- | --- |

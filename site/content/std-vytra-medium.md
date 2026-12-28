@@ -42,9 +42,9 @@ What only changes the look, such as `hint`, `enabled` or `danger`, can be left o
 
 A class made from `vytra.View` keeps the data of the program, and its `view` tells what the window shows with that data now. After each thing that the person does, `view` is called again, and the window changes only what is different. So there is nothing to update by hand: change the data, and the window follows.
 
-The window opens with `aion run`. `aion test` runs the test, which needs no window:
+The window opens with `isimud run`. `isimud test` runs the test, which needs no window:
 
-```aion test
+```isimud test
 levelDefine: medium
 
 import std.string
@@ -73,7 +73,7 @@ fn main() throws {
 ```
 
 ```output
-main.aion
+main.imud
   ok      test_add
 
 1 passed
@@ -83,7 +83,7 @@ main.aion
 
 A field shows the `value` that you give it. Keep in `change` what the person wrote, or the field goes back to what it had. You can change the text there, such as to leave out spaces. An `error` takes the place of the `hint`, and makes the field red.
 
-```aion test
+```isimud test
 levelDefine: medium
 
 import std.string
@@ -122,7 +122,7 @@ fn main() throws {
 ```
 
 ```output
-main.aion
+main.imud
   ok      test_login
 
 1 passed
@@ -132,7 +132,7 @@ main.aion
 
 The window does not answer while a function of yours runs. Give what takes long to a [thread](threads.md), which notes how far it is in a `Shared` and calls `vytra.refresh`. The window goes on working meanwhile:
 
-```aion test
+```isimud test
 levelDefine: medium
 
 import std.time
@@ -179,7 +179,7 @@ fn main() throws {
 ```
 
 ```output
-main.aion
+main.imud
   ok      test_copy
 
 1 passed

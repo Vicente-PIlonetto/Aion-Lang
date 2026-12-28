@@ -4,7 +4,7 @@ The way to write most programs, and what a file uses if it does not say otherwis
 
 ## A whole program
 
-```aion
+```isimud
 levelDefine: high
 
 fn average(a: float, b: float, c: float):
@@ -26,7 +26,7 @@ The final grade is 8.0
 
 ## Variables
 
-```aion
+```isimud
 count = 1
 count += 1
 small: u8 = 200
@@ -41,7 +41,7 @@ A variable keeps its first type. Write the type after `:` to choose another one.
 
 ## Conditions and loops
 
-```aion
+```isimud
 for n in 1..=4:
     if n == 1:
         println("one")
@@ -72,7 +72,7 @@ many
 
 ## Constants and choices
 
-```aion
+```isimud
 const LIMIT = square(3)
 
 const fn square(n: int) -> int:
@@ -110,7 +110,7 @@ The value of a [constant](constants.md) is found while compiling. A `case` never
 
 ## Your own types
 
-```aion
+```isimud
 struct Point:
     x: int
     y: int
@@ -137,7 +137,7 @@ println("{p.x} {p.y}")
 
 ## Classes, interfaces and types in brackets
 
-```aion
+```isimud
 interface Shape:
     fn area(self) -> float
 
@@ -162,7 +162,7 @@ println(square.area(), first(["a", "b"]))
 
 ## Lists
 
-```aion
+```isimud
 items = [1, 2]
 items.append(3)
 items[0] = 10
@@ -186,7 +186,7 @@ println(len(empty))
 
 ## Maps
 
-```aion
+```isimud
 ages = {"ana": 30}
 ages["bia"] = 25
 ages["ana"] += 1
@@ -205,7 +205,7 @@ bia
 
 ## Errors
 
-```aion
+```isimud
 try:
     println(half(10))
     println(half(7))
@@ -226,7 +226,7 @@ Sorry: 7 is odd
 
 ## Threads
 
-```aion
+```isimud
 fn double(n): return n * 2
 
 task = async double(21)
@@ -275,7 +275,7 @@ From the one that binds tightest to the loosest:
 
 A block follows a `:`. Its lines have more indentation than the line that starts it, in spaces or tabs, and all the same. A block of simple statements can also stay on the same line. `pass` does nothing, for a block that would be empty.
 
-```aion
+```isimud
 for i in 0..3:
     if i == 1: continue
     println(i)
@@ -288,7 +288,7 @@ for i in 0..3:
 
 A line break ends a statement. To continue on the next line, stay inside parentheses or brackets:
 
-```aion
+```isimud
 total = (1 +
     2)
 println(total); println("done")

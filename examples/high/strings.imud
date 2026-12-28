@@ -1,0 +1,16 @@
+namespace examples.strings
+
+name = "Isimud"
+println("Hello, {name}! 6 * 7 = {6 * 7}")
+println(repeat("=", 16))
+
+countdown = ""
+for i in 0..3:
+    countdown += "{3 - i}... "
+println(countdown + "go!")
+
+fn repeat(text: string, times: int) -> string:
+    result = ""
+    for _i in 0..times:
+        result += text
+    return result

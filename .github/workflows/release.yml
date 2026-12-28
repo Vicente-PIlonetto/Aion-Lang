@@ -1,6 +1,6 @@
 name: Release
 
-# Packs AION for each system, installs it and tries it. A tag such as `v0.9.0` also leaves a draft of
+# Packs Isimud for each system, installs it and tries it. A tag such as `v0.9.0` also leaves a draft of
 # a release, which only the owner of the repository can publish.
 on:
   push:
@@ -26,10 +26,10 @@ jobs:
       - run: shellcheck scripts/test/release.sh
       # Without a C library to look for, it runs on any Linux.
       - run: rustup target add x86_64-unknown-linux-musl
-      - run: cargo build --release --locked -p aion-cli --target x86_64-unknown-linux-musl
-      - run: python3 scripts/package.py target/x86_64-unknown-linux-musl/release/aion linux-x86_64
+      - run: cargo build --release --locked -p isimud-cli --target x86_64-unknown-linux-musl
+      - run: python3 scripts/package.py target/x86_64-unknown-linux-musl/release/isimud linux-x86_64
       - run: scripts/test/release.sh
-      - run: python3 editors/vscode/package.py && cp build/aion-lang.vsix build/release/
+      - run: python3 editors/vscode/package.py && cp build/isimud-lang.vsix build/release/
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: linux
@@ -43,13 +43,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: cargo build --release --locked -p aion-cli
-      - run: python3 scripts/package.py target/release/aion macos-aarch64
+      - run: cargo build --release --locked -p isimud-cli
+      - run: python3 scripts/package.py target/release/isimud macos-aarch64
       - run: scripts/test/release.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: macos
-          path: build/release/aion-*
+          path: build/release/isimud-*
           if-no-files-found: error
 
   package-windows:
@@ -59,18 +59,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: cargo build --release --locked -p aion-cli
+      - run: cargo build --release --locked -p isimud-cli
         env:
           # Without the runtime of Visual C++, which not every Windows has.
           RUSTFLAGS: -C target-feature=+crt-static
-      - run: python scripts/package.py target/release/aion.exe windows-x86_64
-      - run: '& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp packaging\windows\aion.iss'
+      - run: python scripts/package.py target/release/isimud.exe windows-x86_64
+      - run: '& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp packaging\windows\isimud.iss'
       - run: scripts/test/release.ps1
         shell: powershell
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows
-          path: build/release/aion-*
+          path: build/release/isimud-*
           if-no-files-found: error
 
   draft:
@@ -90,7 +90,7 @@ jobs:
           cd release
           [ "v$(cat version.txt)" = "$TAG" ] || { echo "The tag $TAG is not version $(cat version.txt)."; exit 1; }
           sha256sum * > SHA256SUMS
-          gh release create "$TAG" --draft --verify-tag --title "AION ${TAG#v}" \
+          gh release create "$TAG" --draft --verify-tag --title "Isimud ${TAG#v}" \
             --notes "What is new: https://github.com/$GITHUB_REPOSITORY/blob/$TAG/CHANGELOG.md" -- *
         env:
           GH_TOKEN: ${{ github.token }}

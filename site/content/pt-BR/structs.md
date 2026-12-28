@@ -6,7 +6,7 @@ Uma struct agrupa valores sob um nome. Crie uma dando um valor a cada campo, em 
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -14,7 +14,7 @@ Uma struct agrupa valores sob um nome. Crie uma dando um valor a cada campo, em 
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -22,7 +22,7 @@ Uma struct agrupa valores sob um nome. Crie uma dando um valor a cada campo, em 
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -44,7 +44,7 @@ Atribuir uma struct, passá-la a uma função ou devolvê-la faz uma cópia. Mud
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "a.x is {a.x} and b.x is {b.x}" => "a.x é {a.x} e b.x é {b.x}"
 ```
 
@@ -54,7 +54,7 @@ a.x é 1 e b.x é 10
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "a.x is {a.x} and b.x is {b.x}" => "a.x é {a.x} e b.x é {b.x}"
 ```
 
@@ -64,7 +64,7 @@ a.x é 1 e b.x é 10
 
 <!-- low -->
 
-```aion
+```isimud
 ~ "a.x is {a.x} and b.x is {b.x}" => "a.x é {a.x} e b.x é {b.x}"
 ```
 
@@ -84,7 +84,7 @@ Um campo pode ser outra struct. Alcance o que há nela com mais pontos:
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "sun" => "sol"
 ~ "{c.name} at ({c.center.x}, {c.center.y})" => "{c.name} em ({c.center.x}, {c.center.y})"
 ```
@@ -95,7 +95,7 @@ sol! em (2.5, 0.0)
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "({c.center.x}, {c.center.y}), radius {c.radius}" => "({c.center.x}, {c.center.y}), raio {c.radius}"
 ```
 
@@ -105,7 +105,7 @@ sol! em (2.5, 0.0)
 
 <!-- low -->
 
-```aion
+```isimud
 ~ "({c.center.x}, {c.center.y}), radius {c.radius}" => "({c.center.x}, {c.center.y}), raio {c.radius}"
 ```
 
@@ -123,7 +123,7 @@ Uma struct não pode conter a si mesma, pois nunca teria fim. Ela pode guardar u
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -131,7 +131,7 @@ Uma struct não pode conter a si mesma, pois nunca teria fim. Ela pode guardar u
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -139,7 +139,7 @@ Uma struct não pode conter a si mesma, pois nunca teria fim. Ela pode guardar u
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -165,7 +165,7 @@ Coloque `public` antes de uma struct para usá-la em outros arquivos, e antes de
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "from {Point(x: 0, y: 0)}" => "a partir de {Point(x: 0, y: 0)}"
 ```
 
@@ -176,7 +176,7 @@ a partir de Point(x: 0, y: 0)
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "from {Point(x: 0, y: 0)}" => "a partir de {Point(x: 0, y: 0)}"
 ```
 
@@ -187,7 +187,7 @@ a partir de Point(x: 0, y: 0)
 
 <!-- low -->
 
-```aion
+```isimud
 ~ "from {Point(x: 0, y: 0)}" => "a partir de {Point(x: 0, y: 0)}"
 ```
 
@@ -206,7 +206,7 @@ Uma função dentro de uma struct que recebe `self` é um método. Ela é chamad
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -214,7 +214,7 @@ Uma função dentro de uma struct que recebe `self` é um método. Ela é chamad
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -222,7 +222,7 @@ Uma função dentro de uma struct que recebe `self` é um método. Ela é chamad
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output

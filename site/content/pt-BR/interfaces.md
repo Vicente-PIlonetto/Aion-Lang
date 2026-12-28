@@ -6,7 +6,7 @@ Uma interface lista métodos. Uma struct, um enum ou uma classe que a cita preci
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -14,7 +14,7 @@ Uma interface lista métodos. Uma struct, um enum ou uma classe que a cita preci
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -22,7 +22,7 @@ Uma interface lista métodos. Uma struct, um enum ou uma classe que a cita preci
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -36,7 +36,7 @@ Deixar um método de fora é um erro:
 
 <!-- high -->
 
-```aion error
+```isimud error
 ```
 
 ```output
@@ -44,7 +44,7 @@ Deixar um método de fora é um erro:
 
 <!-- medium -->
 
-```aion error
+```isimud error
 ```
 
 ```output
@@ -52,7 +52,7 @@ Deixar um método de fora é um erro:
 
 <!-- low -->
 
-```aion error
+```isimud error
 ```
 
 ```output
@@ -66,7 +66,7 @@ Um tipo pode ter várias interfaces, separadas por vírgulas. Em uma classe, ela
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "Name: {item.name()}" => "Nome: {item.name()}"
 ~ "Price: {item.price()}" => "Preço: {item.price()}"
 ~ "Dune" => "Duna"
@@ -79,7 +79,7 @@ Preço: 1290
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "Size: {item.size()}" => "Tamanho: {item.size()}"
 ~ "Price: {item.price()}" => "Preço: {item.price()}"
 ```
@@ -91,7 +91,7 @@ Preço: 20
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output

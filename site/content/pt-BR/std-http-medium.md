@@ -34,7 +34,7 @@ Pede páginas e arquivos a servidores da web, por `http` e `https`. Importe-a co
 
 Este programa tem um pequeno servidor próprio, para rodar sem a internet. Com `http.get("https://example.com")`, ele pediria a um de verdade:
 
-```aion
+```isimud
 ~ "You asked: {first}" => "Você pediu: {first}"
 ```
 
@@ -49,7 +49,7 @@ Um status como 404 não é um erro, pois a página dele também pode importar. O
 
 Cada função de um pedido dá um novo, então elas podem vir uma depois da outra:
 
-```aion
+```isimud
 ~ "You asked: {first}" => "Você pediu: {first}"
 ```
 
@@ -63,7 +63,7 @@ Um endereço só tem caracteres ASCII e nenhum espaço. `http.encode` escreve os
 
 `get` guarda o corpo na memória como texto, até 64 MiB. `download` o escreve em um arquivo, que pode ter qualquer tamanho e não precisa ser texto:
 
-```aion
+```isimud
 ~ "You asked: {first}" => "Você pediu: {first}"
 ```
 

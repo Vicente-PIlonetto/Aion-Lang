@@ -31,7 +31,7 @@ Ninguna de ellas puede fallar.
 
 En este nivel, un archivo solo puede usar textos si tiene `import std.string`. Eso incluye el tipo `string`, guardar un texto en una variable, unir con `+`, comparar, y `{ }` dentro de un texto que no se muestra al momento:
 
-```aion error
+```isimud error
 ~ "Hello, " => "Hola, "
 ```
 
@@ -40,7 +40,7 @@ En este nivel, un archivo solo puede usar textos si tiene `import std.string`. E
 
 Sin él, un texto todavía se puede escribir, lanzar como un [error](errors.md) y pasar a una función. `println` escribe las partes de un texto una a una, sin construir un texto en la memoria:
 
-```aion
+```isimud
 ~ "{n} times 2 is {n * 2}" => "{n} por 2 es {n * 2}"
 ```
 
@@ -52,7 +52,7 @@ Sin él, un texto todavía se puede escribir, lanzar como un [error](errors.md) 
 
 ## Busca
 
-```aion
+```isimud
 ~ "bread, milk, eggs" => "pan, leche, huevos"
 ~ "milk" => "leche"
 ~ "tea" => "té"
@@ -70,7 +70,7 @@ Las posiciones cuentan caracteres desde cero, así que `é` es uno como cualquie
 
 ## Corta y une
 
-```aion
+```isimud
 ~ "bread, milk, eggs" => "pan, leche, huevos"
 ~ " and " => " y "
 ```
@@ -85,7 +85,7 @@ pan y leche y huevos
 
 ## Cambia
 
-```aion
+```isimud
 ```
 
 ```output

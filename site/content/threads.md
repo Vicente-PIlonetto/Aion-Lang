@@ -8,7 +8,7 @@ A thread runs a part of the program next to the others, on another core of the p
 
 <!-- high -->
 
-```aion
+```isimud
 fn add_up(first: int, last: int) -> int:
     total = 0
     for n in range(first, last + 1): total += n
@@ -25,7 +25,7 @@ println(await low + await high)
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 fn int add_up(first: int, last: int) {
@@ -47,7 +47,7 @@ fn main() throws {
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 fn i64 add_up(first: i64, last: i64) {
@@ -69,7 +69,7 @@ fn main() throws {
 
 <!-- all -->
 
-- Any function or method of AION can run in a thread. It needs no special word where it is declared.
+- Any function or method of Isimud can run in a thread. It needs no special word where it is declared.
 - The arguments are evaluated before the thread starts.
 - The type of a task has that of the result in brackets, as in `Task[string]`, or `Task[void]` without a result.
 <!-- medium low -->
@@ -86,7 +86,7 @@ To start several, keep the tasks in a list:
 
 <!-- high -->
 
-```aion
+```isimud
 fn count_primes(first, last):
     found = 0
     for n in range(first, last):
@@ -112,7 +112,7 @@ for task in tasks: println(await task)
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 fn bool is_prime(n: int) {
@@ -147,7 +147,7 @@ fn main() throws {
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 fn bool is_prime(n: i32) {
@@ -188,7 +188,7 @@ What a thread gets is a copy, objects too. A change in one thread is not seen in
 
 <!-- high -->
 
-```aion
+```isimud
 class Player:
     name: string
     points: int
@@ -208,7 +208,7 @@ println(ana.points, later.points)
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 class Player {
@@ -236,7 +236,7 @@ fn main() throws {
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 class Player {
@@ -277,7 +277,7 @@ The compiler does not let a thread use a variable outside functions that can cha
 
 <!-- high -->
 
-```aion error
+```isimud error
 total = 0
 
 fn count():
@@ -289,7 +289,7 @@ await async count()
 
 ```output
 error: this runs in another thread, which cannot use `total`
- --> main.aion:7:7
+ --> main.imud:7:7
   |
 7 | await async count()
   |       ^^^^^^^^^^^^^
@@ -298,7 +298,7 @@ error: this runs in another thread, which cannot use `total`
 
 <!-- medium -->
 
-```aion error
+```isimud error
 levelDefine: medium
 
 var total = 0
@@ -310,7 +310,7 @@ fn main() throws { await async count() }
 
 ```output
 error: this runs in another thread, which cannot use `total`
- --> main.aion:7:26
+ --> main.imud:7:26
   |
 7 | fn main() throws { await async count() }
   |                          ^^^^^^^^^^^^^
@@ -319,7 +319,7 @@ error: this runs in another thread, which cannot use `total`
 
 <!-- low -->
 
-```aion error
+```isimud error
 levelDefine: low
 
 var total: i32 = 0
@@ -331,7 +331,7 @@ fn main() throws { await async count() }
 
 ```output
 error: this runs in another thread, which cannot use `total`
- --> main.aion:7:26
+ --> main.imud:7:26
   |
 7 | fn main() throws { await async count() }
   |                          ^^^^^^^^^^^^^
@@ -346,7 +346,7 @@ error: this runs in another thread, which cannot use `total`
 
 <!-- high -->
 
-```aion
+```isimud
 total = Shared(0)
 
 fn count():
@@ -364,7 +364,7 @@ println(total.get())
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 fn count(total: Shared[int]) {
@@ -389,7 +389,7 @@ fn main() throws {
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 fn count(total: Shared[i32]) {
@@ -424,7 +424,7 @@ A `Channel` takes values from one thread to another, in the order they were sent
 
 <!-- high -->
 
-```aion
+```isimud
 fn cook(orders, meals):
     for order in orders: meals.send("{order} is ready")
     meals.close()
@@ -446,7 +446,7 @@ cake is ready
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 fn squares(numbers: Channel[int], results: Channel[int]) {
@@ -473,7 +473,7 @@ fn main() {
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 fn squares(numbers: Channel[i32], results: Channel[i32]) {
@@ -511,7 +511,7 @@ An error does not get lost. It appears where the task is awaited:
 
 <!-- high -->
 
-```aion
+```isimud
 fn load(name):
     if name == "": raise "a name is missing"
     return "data of {name}"
@@ -528,7 +528,7 @@ Sorry: a name is missing
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 fn int half(n: int) throws {
@@ -552,7 +552,7 @@ Sorry: the number is odd
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 fn i32 half(n: i32) throws {

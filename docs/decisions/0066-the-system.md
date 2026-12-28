@@ -27,4 +27,4 @@ Status: accepted
 ## Consequences
 
 - What waits for the keyboard or a connection does not notice that it should stop.
-- `aion run` gets Ctrl+C from the terminal as well and ends before the program does.
+- `isimud run` gets Ctrl+C from the terminal as well and ends before the program does.

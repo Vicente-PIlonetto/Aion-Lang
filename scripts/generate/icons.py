@@ -24,7 +24,7 @@ SMALL = 32
 
 def tile(size):
     """The emblem on a dark square with round corners, which works on any background."""
-    name = "aion-symbol-minimal" if size <= SMALL else "aion-symbol-flat"
+    name = "isimud-symbol-minimal" if size <= SMALL else "isimud-symbol-flat"
     text = (SVG / f"{name}.svg").read_text(encoding="utf-8")
     x, y, width, height = map(float, re.search(r'viewBox="([^"]+)"', text)[1].split())
     # Small icons need every pixel, larger ones the margins that systems expect.
@@ -35,13 +35,13 @@ def tile(size):
     square = side - 2 * edge
     paths = "".join(re.findall(r"  <path.*\n", text))
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{left:.1f} {top:.1f} {side:.1f} {side:.1f}" '
-            f'role="img" aria-label="AION">\n  <rect x="{left + edge:.1f}" y="{top + edge:.1f}" '
+            f'role="img" aria-label="Isimud">\n  <rect x="{left + edge:.1f}" y="{top + edge:.1f}" '
             f'width="{square:.1f}" height="{square:.1f}" rx="{square * 0.22:.1f}" fill="{BACKGROUND}"/>\n'
             f"{paths}</svg>\n")
 
 
 def document(size):
-    name = "aion-symbol-minimal" if size <= SMALL else "aion-file-icon"
+    name = "isimud-symbol-minimal" if size <= SMALL else "isimud-file-icon"
     return (SVG / f"{name}.svg").read_text(encoding="utf-8")
 
 
@@ -180,24 +180,24 @@ def save(path, data):
 
 
 def main():
-    for name, draw in [("aion", tile), ("aion-file", document)]:
+    for name, draw in [("isimud", tile), ("isimud-file", document)]:
         save(ICONS / "windows" / f"{name}.ico", ico(draw))
         save(ICONS / "macos" / f"{name}.icns", icns(draw))
     # The folders and names of the icon themes of freedesktop.org.
     for size in [16, 24, 32, 48, 64, 128, 256, 512]:
         folder = ICONS / "linux" / "hicolor" / f"{size}x{size}"
-        save(folder / "apps" / "aion.png", png(tile(size), size))
-        save(folder / "mimetypes" / "text-x-aion.png", png(document(size), size))
+        save(folder / "apps" / "isimud.png", png(tile(size), size))
+        save(folder / "mimetypes" / "text-x-isimud.png", png(document(size), size))
     folder = ICONS / "linux" / "hicolor" / "scalable"
-    save(folder / "apps" / "aion.svg", tile(512))
-    save(folder / "mimetypes" / "text-x-aion.svg", document(512))
+    save(folder / "apps" / "isimud.svg", tile(512))
+    save(folder / "mimetypes" / "text-x-isimud.svg", document(512))
 
-    save(VSCODE / "aion.png", png(tile(256), 256))
-    for theme, name in [("dark", "aion-symbol-minimal"), ("light", "aion-symbol-minimal-dark")]:
+    save(VSCODE / "isimud.png", png(tile(256), 256))
+    for theme, name in [("dark", "isimud-symbol-minimal"), ("light", "isimud-symbol-minimal-dark")]:
         save(VSCODE / f"file-{theme}.svg", (SVG / f"{name}.svg").read_bytes())
     save(SITE / "icon.svg", tile(32))
 
-    for size, name, width in [("full", "aion-symbol-flat", 40), ("compact", "aion-symbol-minimal", 24)]:
+    for size, name, width in [("full", "isimud-symbol-flat", 40), ("compact", "isimud-symbol-minimal", 24)]:
         blocks, ascii_ = text_art(name, width)
         save(BRANDING / "terminal" / f"{size}-blocks.txt", blocks)
         save(BRANDING / "terminal" / f"{size}-ascii.txt", ascii_)

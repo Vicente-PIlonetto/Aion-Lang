@@ -1,43 +1,43 @@
 # A first program
 
-Create a file called `hello.aion`:
+Create a file called `hello.imud`:
 
 <!-- high -->
 
-```aion
-println("Hello, AION!")
+```isimud
+println("Hello, Isimud!")
 ```
 
 ```output
-Hello, AION!
+Hello, Isimud!
 ```
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 fn main() {
-    println("Hello, AION!")
+    println("Hello, Isimud!")
 }
 ```
 
 ```output
-Hello, AION!
+Hello, Isimud!
 ```
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 fn main() {
-    println("Hello, AION!")
+    println("Hello, Isimud!")
 }
 ```
 
 ```output
-Hello, AION!
+Hello, Isimud!
 ```
 
 <!-- all -->
@@ -45,10 +45,10 @@ Hello, AION!
 Run it:
 
 ```bash
-aion run hello.aion
+isimud run hello.imud
 ```
 
-For something larger, `aion new` makes a folder with all that a [project](command-line.md#projects) needs.
+For something larger, `isimud new` makes a folder with all that a [project](command-line.md#projects) needs.
 
 <!-- high -->
 
@@ -66,7 +66,7 @@ This program counts the primes up to 30:
 
 <!-- high -->
 
-```aion
+```isimud
 count = 0
 for n in 2..=30:
     if is_prime(n):
@@ -88,7 +88,7 @@ Found 10 primes
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 fn main() {
@@ -119,7 +119,7 @@ Found 10 primes
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 fn main() {
@@ -186,13 +186,13 @@ A few things to notice:
 
 ## Keep the executable
 
-`aion run` compiles and runs in one go. To keep the result, build it:
+`isimud run` compiles and runs in one go. To keep the result, build it:
 
 ```bash
-aion build hello.aion
+isimud build hello.imud
 ./build/hello
 ```
 
-The file in `build` is a native executable. It runs without AION installed.
+The file in `build` is a native executable. It runs without Isimud installed.
 
 After the first pages about the language, try the [activities](practice-basics.md), or read some [whole programs](examples.md).

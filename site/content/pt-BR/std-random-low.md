@@ -21,7 +21,7 @@ Números que mudam a cada vez, e escolhas. Importe-a com `import std.random`. El
 
 `shuffled` e `sample` deixam a lista como estava.
 
-```aion
+```isimud
 ```
 
 ```output
@@ -31,7 +31,7 @@ Números que mudam a cada vez, e escolhas. Importe-a com `import std.random`. El
 
 Com uma semente, um programa recebe os mesmos números a cada vez e em todos os sistemas, o que ajuda a encontrar um erro ou a repetir um jogo:
 
-```aion
+```isimud
 ```
 
 ```output

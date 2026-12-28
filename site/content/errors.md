@@ -8,7 +8,7 @@ An error shows the place, the reason and, when the compiler knows one, a fix. Th
 
 <!-- high -->
 
-```aion error
+```isimud error
 struct Player:
     name: string
     lives: int
@@ -21,19 +21,19 @@ println(live)
 
 ```output
 error: field `lives` of `Player` has no value
- --> main.aion:5:10
+ --> main.imud:5:10
   |
 5 | player = Player(name: "Ana")
   |          ^^^^^^^^^^^^^^^^^^^
 
 error: expected `int`, found `string`
- --> main.aion:7:9
+ --> main.imud:7:9
   |
 7 | lives = "three"
   |         ^^^^^^^
 
 error: unknown name `live`
- --> main.aion:8:9
+ --> main.imud:8:9
   |
 8 | println(live)
   |         ^^^^
@@ -41,7 +41,7 @@ error: unknown name `live`
 
 <!-- medium -->
 
-```aion error
+```isimud error
 levelDefine: medium
 
 struct Player { level: int, lives: int }
@@ -56,19 +56,19 @@ fn main() {
 
 ```output
 error: field `lives` of `Player` has no value
- --> main.aion:6:18
+ --> main.imud:6:18
   |
 6 |     let player = Player(level: 1)
   |                  ^^^^^^^^^^^^^^^^
 
 error: expected `int`, found `string`
- --> main.aion:8:13
+ --> main.imud:8:13
   |
 8 |     lives = "three"
   |             ^^^^^^^
 
 error: unknown name `live`
- --> main.aion:9:13
+ --> main.imud:9:13
   |
 9 |     println(live)
   |             ^^^^
@@ -76,7 +76,7 @@ error: unknown name `live`
 
 <!-- low -->
 
-```aion error
+```isimud error
 levelDefine: low
 
 struct Player { level: i32, lives: i32 }
@@ -91,19 +91,19 @@ fn main() {
 
 ```output
 error: field `lives` of `Player` has no value
- --> main.aion:6:26
+ --> main.imud:6:26
   |
 6 |     let player: Player = Player(level: 1)
   |                          ^^^^^^^^^^^^^^^^
 
 error: expected `i32`, found `string`
- --> main.aion:8:13
+ --> main.imud:8:13
   |
 8 |     lives = "three"
   |             ^^^^^^^
 
 error: unknown name `live`
- --> main.aion:9:13
+ --> main.imud:9:13
   |
 9 |     println(live)
   |             ^^^^
@@ -111,7 +111,7 @@ error: unknown name `live`
 
 <!-- all -->
 
-`aion check` reports the errors of a program without building it, which is quicker.
+`isimud check` reports the errors of a program without building it, which is quicker.
 
 ## Handle an error
 
@@ -125,7 +125,7 @@ error: unknown name `live`
 
 <!-- high -->
 
-```aion
+```isimud
 for text in ["ana", ""]:
     try:
         println(greeting(text))
@@ -144,7 +144,7 @@ Sorry: the name is empty
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 fn main() {
@@ -169,7 +169,7 @@ Sorry: the number is odd
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 fn main() {
@@ -213,7 +213,7 @@ Sorry: the number is odd
 
 An error that nothing handles stops the program, with exit code 101:
 
-```aion panic
+```isimud panic
 println("start")
 open_door(3)
 
@@ -223,7 +223,7 @@ fn open_door(number: int):
 
 ```output
 start
-unhandled error: door 3 is locked at main.aion:5:5
+unhandled error: door 3 is locked at main.imud:5:5
 ```
 
 <!-- medium low -->
@@ -232,7 +232,7 @@ The compiler points at each error that could be forgotten:
 
 <!-- medium -->
 
-```aion error
+```isimud error
 levelDefine: medium
 
 fn main() {
@@ -247,7 +247,7 @@ fn int half(n: int) throws {
 
 ```output
 error: `half` can fail, but nothing handles its error
- --> main.aion:4:13
+ --> main.imud:4:13
   |
 4 |     println(half(7))
   |             ^^^^^^^
@@ -256,7 +256,7 @@ error: `half` can fail, but nothing handles its error
 
 <!-- low -->
 
-```aion error
+```isimud error
 levelDefine: low
 
 fn main() {
@@ -271,7 +271,7 @@ fn i32 half(n: i32) throws {
 
 ```output
 error: `half` can fail, but nothing handles its error
- --> main.aion:4:13
+ --> main.imud:4:13
   |
 4 |     println(half(7))
   |             ^^^^^^^
@@ -284,7 +284,7 @@ error: `half` can fail, but nothing handles its error
 
 <!-- medium -->
 
-```aion panic
+```isimud panic
 levelDefine: medium
 
 fn main() throws {
@@ -299,12 +299,12 @@ fn open_door(number: int) throws {
 
 ```output
 start
-unhandled error: there is no such door at main.aion:9:21
+unhandled error: there is no such door at main.imud:9:21
 ```
 
 <!-- low -->
 
-```aion panic
+```isimud panic
 levelDefine: low
 
 fn main() throws {
@@ -319,7 +319,7 @@ fn open_door(number: i32) throws {
 
 ```output
 start
-unhandled error: there is no such door at main.aion:9:21
+unhandled error: there is no such door at main.imud:9:21
 ```
 
 <!-- all -->
@@ -336,7 +336,7 @@ A text is enough to tell the user what happened. When the program has to react t
 
 <!-- high -->
 
-```aion
+```isimud
 struct NotFound:
     path: string
 
@@ -368,7 +368,7 @@ Something else: the disk is full
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 struct TooSmall { least: int }
@@ -403,7 +403,7 @@ Something else: the store is closed
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 struct TooSmall { least: i32 }
@@ -459,7 +459,7 @@ The block of `finally` runs however the `try` ends: without an error, with one, 
 
 <!-- high -->
 
-```aion
+```isimud
 println(share(10, 2))
 println(share(10, 0))
 
@@ -485,7 +485,7 @@ not possible: there is nobody
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 fn main() {
@@ -519,7 +519,7 @@ done
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 fn main() {
@@ -571,7 +571,7 @@ A panic stops the program when going on would mean a wrong result:
 
 <!-- high -->
 
-```aion panic
+```isimud panic
 println(average(10, 0))
 
 fn average(total: int, count: int):
@@ -579,12 +579,12 @@ fn average(total: int, count: int):
 ```
 
 ```output
-panic: division by zero at main.aion:4:12
+panic: division by zero at main.imud:4:12
 ```
 
 <!-- medium -->
 
-```aion panic
+```isimud panic
 levelDefine: medium
 
 fn main() {
@@ -597,12 +597,12 @@ fn int average(total: int, count: int) {
 ```
 
 ```output
-panic: division by zero at main.aion:8:12
+panic: division by zero at main.imud:8:12
 ```
 
 <!-- low -->
 
-```aion panic
+```isimud panic
 levelDefine: low
 
 fn main() {
@@ -615,7 +615,7 @@ fn i32 average(total: i32, count: i32) {
 ```
 
 ```output
-panic: division by zero at main.aion:8:12
+panic: division by zero at main.imud:8:12
 ```
 
 <!-- all -->

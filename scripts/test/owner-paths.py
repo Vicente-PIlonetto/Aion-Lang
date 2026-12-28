@@ -16,7 +16,7 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-AION = Path(os.environ.get("AION", ROOT / "target/debug/aion")).resolve()
+Isimud = Path(os.environ.get("Isimud", ROOT / "target/debug/isimud")).resolve()
 FUNCTIONS, RUNS, ROUNDS = 30, 100, 40
 START = """levelDefine: low
 import std.memory
@@ -188,8 +188,8 @@ def problems(folder, functions):
     for index, _ in enumerate(functions):
         lines.append(f"try {{ test{index}(two(i as i32), memory.own::<i32>(2)) }} catch e{index} {{ }}")
     lines += ["}", "unsafe { println(sum) }", "}"]
-    Path(folder, "t.aion").write_text("\n".join(lines) + "\n")
-    command = [AION, "check", "--json", "t.aion"]
+    Path(folder, "t.imud").write_text("\n".join(lines) + "\n")
+    command = [Isimud, "check", "--json", "t.imud"]
     result = subprocess.run(command, cwd=folder, capture_output=True, text=True)
     found = [set() for _ in functions]
     for problem in map(json.loads, result.stdout.splitlines()):
@@ -201,7 +201,7 @@ def problems(folder, functions):
             raise SystemExit(f"error: another problem: {problem}")
         found[owner].add(line - firsts[owner])
     if result.returncode not in (0, 1) or (result.returncode and not any(found)):
-        raise SystemExit(f"error: `aion check` fails\n{result.stderr}")
+        raise SystemExit(f"error: `isimud check` fails\n{result.stderr}")
     return found
 
 
@@ -232,8 +232,8 @@ def accepted(seed, folder):
 
 
 def run(folder):
-    environment = dict(os.environ, AION_CLANG=str(ROOT / "scripts/clang-sanitized"))
-    command = [AION, "run", "t.aion"]
+    environment = dict(os.environ, ISIMUD_CLANG=str(ROOT / "scripts/clang-sanitized"))
+    command = [Isimud, "run", "t.imud"]
     return subprocess.run(command, cwd=folder, capture_output=True, text=True, env=environment)
 
 

@@ -2,7 +2,7 @@
 
 # Exemplos
 
-Programas inteiros, da pasta [`examples`](https://github.com/Vicente-PIlonetto/Aion-Lang/tree/main/examples) do repositório. Baixe-o, inicie um com `aion run examples/high/primes.aion` e mude-o para ver o que acontece.
+Programas inteiros, da pasta [`examples`](https://github.com/Vicente-PIlonetto/Isimud/tree/main/examples) do repositório. Baixe-o, inicie um com `isimud run examples/high/primes.imud` e mude-o para ver o que acontece.
 
 <!-- high -->
 
@@ -10,7 +10,7 @@ Programas inteiros, da pasta [`examples`](https://github.com/Vicente-PIlonetto/A
 
 Uma sequência, juntada em uma linha de texto.
 
-```aion from=examples/high/fibonacci.aion
+```isimud from=examples/high/fibonacci.imud
 ```
 
 ```output
@@ -20,7 +20,7 @@ Uma sequência, juntada em uma linha de texto.
 
 Uma struct, um enum e funções que recebem tipos entre colchetes.
 
-```aion from=examples/high/generics.aion
+```isimud from=examples/high/generics.imud
 ```
 
 ```output
@@ -30,7 +30,7 @@ Uma struct, um enum e funções que recebem tipos entre colchetes.
 
 Classes que estendem umas às outras, por trás de uma interface.
 
-```aion from=examples/high/shapes.aion
+```isimud from=examples/high/shapes.imud
 ```
 
 ```output
@@ -40,7 +40,7 @@ Classes que estendem umas às outras, por trás de uma interface.
 
 Classes que recebem tipos e estendem outra, e um limite para o que esses tipos podem fazer.
 
-```aion from=examples/high/containers.aion
+```isimud from=examples/high/containers.imud
 ```
 
 ```output
@@ -50,7 +50,7 @@ Classes que recebem tipos e estendem outra, e um limite para o que esses tipos p
 
 Uma função escreve qualquer struct, pois percorre os [campos](reflection.md). A tabela de escapes dela é calculada [durante a compilação](constants.md).
 
-```aion from=examples/algorithms/json.aion
+```isimud from=examples/algorithms/json.imud
 ```
 
 ```output
@@ -60,7 +60,7 @@ Uma função escreve qualquer struct, pois percorre os [campos](reflection.md). 
 
 Um jogo que lê do teclado e aguenta respostas que não são números.
 
-```aion from=examples/high/guess.aion
+```isimud from=examples/high/guess.imud
 ```
 
 ```input
@@ -73,7 +73,7 @@ Um jogo que lê do teclado e aguenta respostas que não são números.
 
 Uma lista de structs que comandos mudam.
 
-```aion from=examples/high/tasks.aion
+```isimud from=examples/high/tasks.imud
 ```
 
 ```input
@@ -86,7 +86,7 @@ Uma lista de structs que comandos mudam.
 
 Um mapa de cada palavra para quantas vezes ela aparece.
 
-```aion from=examples/high/word_count.aion
+```isimud from=examples/high/word_count.imud
 ```
 
 ```output
@@ -96,7 +96,7 @@ Um mapa de cada palavra para quantas vezes ela aparece.
 
 Erros que dizem por que algo é recusado.
 
-```aion from=examples/high/bank.aion
+```isimud from=examples/high/bank.imud
 ```
 
 ```output
@@ -106,7 +106,7 @@ Erros que dizem por que algo é recusado.
 
 Uma classe abstrata com um construtor, campos privados e uma fábrica, e dois tipos de conta que a estendem.
 
-```aion from=examples/high/bank_accounts.aion
+```isimud from=examples/high/bank_accounts.imud
 ```
 
 ```output
@@ -116,7 +116,7 @@ Uma classe abstrata com um construtor, campos privados e uma fábrica, e dois ti
 
 Structs a partir das linhas de uma consulta, e mudanças que acontecem juntas ou não acontecem.
 
-```aion from=examples/high/inventory.aion
+```isimud from=examples/high/inventory.imud
 ```
 
 ```output
@@ -126,7 +126,7 @@ Structs a partir das linhas de uma consulta, e mudanças que acontecem juntas ou
 
 O que entrou em um estoque e saiu dele em um período, no terminal e como um arquivo CSV. A variável `STOCK_DB` escolhe o banco de dados: SQLite, [Firebird](std-db-high.md#firebird), [PostgreSQL](std-db-high.md#postgresql) ou [MySQL](std-db-high.md#mysql).
 
-```aion from=examples/high/stock_report.aion
+```isimud from=examples/high/stock_report.imud
 ```
 
 ```output
@@ -136,7 +136,7 @@ O que entrou em um estoque e saiu dele em um período, no terminal e como um arq
 
 JSON lido para structs, e a média e a mediana de notas, com módulos que vêm com o Python. Como eles funcionam está em [std.python](std-python-high.md).
 
-```aion from=examples/high/python.aion
+```isimud from=examples/high/python.imud
 ```
 
 ```output
@@ -146,21 +146,21 @@ JSON lido para structs, e a média e a mediana de notas, com módulos que vêm c
 
 Dinheiro escrito como as pessoas de um país escrevem, as partes de um endereço, e dados que ficam menores, com o que vem com o Node. Como funciona está em [std.javascript](std-javascript-high.md).
 
-```aion from=examples/high/javascript.aion
+```isimud from=examples/high/javascript.imud
 ```
 
 ```output
 Coffee $1,234.50
 Rice $32.00
-aion.dev 3
+isimud.dev 3
 5000 true true
 ```
 
 ## Uma janela
 
-Uma lista de coisas a fazer, em uma janela que acompanha os dados do programa. O teste dela a experimenta sem janela, e isto é o que `aion test` escreve. Como funciona está em [std.vytra](std-vytra-high.md).
+Uma lista de coisas a fazer, em uma janela que acompanha os dados do programa. O teste dela a experimenta sem janela, e isto é o que `isimud test` escreve. Como funciona está em [std.vytra](std-vytra-high.md).
 
-```aion from=examples/high/window.aion test
+```isimud from=examples/high/window.imud test
 ```
 
 ```output
@@ -170,7 +170,7 @@ Uma lista de coisas a fazer, em uma janela que acompanha os dados do programa. O
 
 Uma janela que mostra o que ocupa mais espaço em uma pasta. Uma [thread](threads.md) lê os tamanhos, e a janela mostra cada um quando ele chega, com uma barra e um botão para parar.
 
-```aion from=examples/high/folder_sizes.aion test
+```isimud from=examples/high/folder_sizes.imud test
 ```
 
 ```output
@@ -180,7 +180,7 @@ Uma janela que mostra o que ocupa mais espaço em uma pasta. Uma [thread](thread
 
 Listas dentro de uma lista, e funções que trabalham com elas.
 
-```aion from=examples/high/life.aion
+```isimud from=examples/high/life.imud
 ```
 
 ```output
@@ -190,7 +190,7 @@ Listas dentro de uma lista, e funções que trabalham com elas.
 
 Uma função chamada em um laço.
 
-```aion from=examples/high/primes.aion
+```isimud from=examples/high/primes.imud
 ```
 
 ```output
@@ -200,7 +200,7 @@ Uma função chamada em um laço.
 
 Várias threads pegam trabalho de um canal e compartilham o melhor resultado até o momento.
 
-```aion from=examples/high/threads.aion
+```isimud from=examples/high/threads.imud
 ```
 
 ```output
@@ -210,7 +210,7 @@ Várias threads pegam trabalho de um canal e compartilham o melhor resultado at�
 
 Lê números até uma linha vazia e adiciona a média deles a um arquivo.
 
-```aion from=examples/high/input.aion
+```isimud from=examples/high/input.imud
 ```
 
 ```input
@@ -223,7 +223,7 @@ Lê números até uma linha vazia e adiciona a média deles a um arquivo.
 
 O menor programa.
 
-```aion from=examples/hello.aion
+```isimud from=examples/hello.imud
 ```
 
 ```output
@@ -233,7 +233,7 @@ O menor programa.
 
 Cálculos e o que vem primeiro neles.
 
-```aion from=examples/high/expressions.aion
+```isimud from=examples/high/expressions.imud
 ```
 
 ```output
@@ -243,7 +243,7 @@ Cálculos e o que vem primeiro neles.
 
 Tamanhos de números e como eles se convertem.
 
-```aion from=examples/high/numbers.aion
+```isimud from=examples/high/numbers.imud
 ```
 
 ```output
@@ -253,7 +253,7 @@ Tamanhos de números e como eles se convertem.
 
 Valores dentro de textos.
 
-```aion from=examples/high/strings.aion
+```isimud from=examples/high/strings.imud
 ```
 
 ```output
@@ -263,7 +263,7 @@ Valores dentro de textos.
 
 Parâmetros, resultados e funções que chamam a si mesmas.
 
-```aion from=examples/high/functions.aion
+```isimud from=examples/high/functions.imud
 ```
 
 ```output
@@ -273,7 +273,7 @@ Parâmetros, resultados e funções que chamam a si mesmas.
 
 Listas, e como percorrê-las.
 
-```aion from=examples/high/lists.aion
+```isimud from=examples/high/lists.imud
 ```
 
 ```output
@@ -283,7 +283,7 @@ Listas, e como percorrê-las.
 
 Valores com partes que têm nome.
 
-```aion from=examples/high/structs.aion
+```isimud from=examples/high/structs.imud
 ```
 
 ```output
@@ -293,7 +293,7 @@ Valores com partes que têm nome.
 
 Valores que são uma entre várias coisas.
 
-```aion from=examples/high/enums.aion
+```isimud from=examples/high/enums.imud
 ```
 
 ```output
@@ -303,13 +303,13 @@ Valores que são uma entre várias coisas.
 
 Erros que um programa trata.
 
-```aion from=examples/high/errors.aion
+```isimud from=examples/high/errors.imud
 ```
 
 ```output
 ```
 
-A pasta também tem um programa em [vários arquivos](https://github.com/Vicente-PIlonetto/Aion-Lang/tree/main/examples/modules).
+A pasta também tem um programa em [vários arquivos](https://github.com/Vicente-PIlonetto/Isimud/tree/main/examples/modules).
 
 <!-- medium -->
 
@@ -317,7 +317,7 @@ A pasta também tem um programa em [vários arquivos](https://github.com/Vicente
 
 A ordenação por inserção, escrita por inteiro.
 
-```aion from=examples/medium/sort.aion
+```isimud from=examples/medium/sort.imud
 ```
 
 ```output
@@ -327,7 +327,7 @@ A ordenação por inserção, escrita por inteiro.
 
 Calcula expressões, faz `*` antes de `+` e diz o que há de errado com as ruins.
 
-```aion from=examples/medium/calculator.aion
+```isimud from=examples/medium/calculator.imud
 ```
 
 ```output
@@ -339,7 +339,7 @@ Calcula expressões, faz `*` antes de `+` e diz o que há de errado com as ruins
 
 Memória que cresce com `memory.resize`, e `defer` para devolvê-la.
 
-```aion from=examples/low/stack.aion
+```isimud from=examples/low/stack.imud
 ```
 
 ```output
@@ -349,7 +349,7 @@ Memória que cresce com `memory.resize`, e `defer` para devolvê-la.
 
 Structs que levam umas às outras por ponteiros.
 
-```aion from=examples/low/linked_list.aion
+```isimud from=examples/low/linked_list.imud
 ```
 
 ```output
@@ -359,10 +359,10 @@ Structs que levam umas às outras por ponteiros.
 
 Percorre bytes com uma view.
 
-```aion from=examples/low/checksum.aion
+```isimud from=examples/low/checksum.imud
 ```
 
 ```output
 ```
 
-A pasta também tem [kernels pequenos](https://github.com/Vicente-PIlonetto/Aion-Lang/tree/main/examples/kernel) que rodam [sem um sistema](kernels.md).
+A pasta também tem [kernels pequenos](https://github.com/Vicente-PIlonetto/Isimud/tree/main/examples/kernel) que rodam [sem um sistema](kernels.md).

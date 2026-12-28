@@ -6,7 +6,7 @@ Para código donde importa el tipo de cada valor, como el código de sistemas. S
 
 ## Un programa completo
 
-```aion
+```isimud
 ~ "The final grade is {final_grade}" => "La nota final es {final_grade}"
 ```
 
@@ -25,7 +25,7 @@ La nota final es 8.0
 
 ## Variables
 
-```aion
+```isimud
 ```
 
 ```output
@@ -33,7 +33,7 @@ La nota final es 8.0
 
 Omitir un tipo es un error:
 
-```aion error
+```isimud error
 ```
 
 ```output
@@ -45,7 +45,7 @@ Los tipos son `i8`, `i16`, `i32`, `i64` e `i128`, los mismos con `u` para númer
 
 `as` convierte un número a otro tipo, y `parse` lee un número de un texto:
 
-```aion
+```isimud
 ```
 
 ```output
@@ -55,7 +55,7 @@ A diferencia de Rust, `as` detiene el programa si el valor no cabe en el tipo nu
 
 ## Condiciones y bucles
 
-```aion
+```isimud
 ~ "one" => "uno"
 ~ "some" => "algunos"
 ~ "many" => "muchos"
@@ -73,7 +73,7 @@ muchos
 
 ## Constantes y elecciones
 
-```aion
+```isimud
 ~ "nothing" => "nada"
 ~ "little" => "poco"
 ~ "enough" => "suficiente"
@@ -89,7 +89,7 @@ El valor de una [constante](constants.md) se calcula durante la compilación. Un
 
 ## Tus propios tipos
 
-```aion
+```isimud
 ```
 
 ```output
@@ -99,7 +99,7 @@ Los campos también pueden ir en una línea, separados por comas: `struct Point 
 
 ## Clases, interfaces y tipos entre corchetes
 
-```aion
+```isimud
 ```
 
 ```output
@@ -109,7 +109,7 @@ Los campos también pueden ir en una línea, separados por comas: `struct Point 
 
 ## Listas
 
-```aion
+```isimud
 ```
 
 ```output
@@ -117,7 +117,7 @@ Los campos también pueden ir en una línea, separados por comas: `struct Point 
 
 ## Mapas
 
-```aion
+```isimud
 ```
 
 ```output
@@ -125,7 +125,7 @@ Los campos también pueden ir en una línea, separados por comas: `struct Point 
 
 ## Errores
 
-```aion
+```isimud
 ~ "Sorry: {error}" => "Lo siento: {error}"
 ~ "the number is odd" => "el número es impar"
 ```
@@ -139,7 +139,7 @@ Una función que puede fallar lo dice con `throws`. [Errores y pánicos](errors.
 
 ## Punteros
 
-```aion
+```isimud
 ```
 
 ```output
@@ -151,7 +151,7 @@ Una función que puede fallar lo dice con `throws`. [Errores y pánicos](errors.
 
 `[T; n]` contiene `n` valores, y `[]T` lleva a cualquier cantidad de ellos. `b"text"` es una view de bytes:
 
-```aion
+```isimud
 ```
 
 ```output
@@ -163,7 +163,7 @@ Una función que puede fallar lo dice con `throws`. [Errores y pánicos](errors.
 
 Un bloque `extern "C"` declara funciones de C, y `extern "C" fn` crea una a la que C puede llamar. `fn i32(i32)` es el tipo de un puntero a una función:
 
-```aion
+```isimud
 ```
 
 ```output
@@ -173,7 +173,7 @@ Un bloque `extern "C"` declara funciones de C, y `extern "C" fn` crea una a la q
 
 ## Hilos
 
-```aion
+```isimud
 ```
 
 ```output

@@ -1,12 +1,12 @@
 {
-  "name": "aion-lang",
-  "displayName": "AION",
+  "name": "isimud-lang",
+  "displayName": "Isimud",
   "description": "%description%",
   "version": "0.9.0",
-  "publisher": "aion-lang",
-  "icon": "icons/aion.png",
+  "publisher": "isimud-lang",
+  "icon": "icons/isimud.png",
   "license": "MIT OR Apache-2.0",
-  "repository": { "type": "git", "url": "https://github.com/Vicente-PIlonetto/Aion-Lang" },
+  "repository": { "type": "git", "url": "https://github.com/Vicente-PIlonetto/Isimud" },
   "engines": { "vscode": "^1.75.0" },
   "categories": ["Programming Languages"],
   "main": "./extension.js",
@@ -14,45 +14,45 @@
   "capabilities": { "untrustedWorkspaces": { "supported": true } },
   "contributes": {
     "configurationDefaults": {
-      "[aion]": { "editor.formatOnType": true }
+      "[isimud]": { "editor.formatOnType": true }
     },
     "languages": [
       {
-        "id": "aion",
-        "aliases": ["AION", "aion"],
-        "extensions": [".aion"],
+        "id": "isimud",
+        "aliases": ["Isimud", "isimud"],
+        "extensions": [".imud"],
         "icon": { "light": "./icons/file-light.svg", "dark": "./icons/file-dark.svg" },
         "configuration": "./language-configuration.json"
       }
     ],
-    "breakpoints": [{ "language": "aion" }],
+    "breakpoints": [{ "language": "isimud" }],
     "grammars": [
-      { "language": "aion", "scopeName": "source.aion", "path": "./syntaxes/aion.tmLanguage.json" }
+      { "language": "isimud", "scopeName": "source.imud", "path": "./syntaxes/isimud.tmLanguage.json" }
     ],
     "commands": [
-      { "command": "aion.run", "title": "%run%", "category": "AION", "icon": "$(play)" },
-      { "command": "aion.convert", "title": "%convert%", "category": "AION" }
+      { "command": "isimud.run", "title": "%run%", "category": "Isimud", "icon": "$(play)" },
+      { "command": "isimud.convert", "title": "%convert%", "category": "Isimud" }
     ],
     "menus": {
       "editor/title/run": [
-        { "command": "aion.run", "when": "resourceLangId == aion", "group": "navigation" }
+        { "command": "isimud.run", "when": "resourceLangId == isimud", "group": "navigation" }
       ],
       "commandPalette": [
-        { "command": "aion.run", "when": "editorLangId == aion" },
-        { "command": "aion.convert", "when": "editorLangId == aion" }
+        { "command": "isimud.run", "when": "editorLangId == isimud" },
+        { "command": "isimud.convert", "when": "editorLangId == isimud" }
       ]
     },
-    "taskDefinitions": [{ "type": "aion" }],
+    "taskDefinitions": [{ "type": "isimud" }],
     "configuration": {
-      "title": "AION",
+      "title": "Isimud",
       "properties": {
-        "aion.path": {
+        "isimud.path": {
           "type": "string",
           "default": "",
           "scope": "machine",
           "description": "%path%"
         },
-        "aion.language": {
+        "isimud.language": {
           "type": "string",
           "enum": ["auto", "en", "pt-BR", "es-ES"],
           "enumItemLabels": ["%language.auto%", "English", "Português", "Español"],

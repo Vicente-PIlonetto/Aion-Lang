@@ -18,7 +18,7 @@ As funções são as mesmas nos níveis [médio](std-env-medium.md) e [baixo](st
 
 `env.args() -> list[string]` devolve o que foi escrito depois do nome do programa, sem o próprio nome:
 
-```aion
+```isimud
 ~ "nobody" => "ninguém"
 ~ "Hello, {name}!" => "Olá, {name}!"
 ```
@@ -31,7 +31,7 @@ Olá, Ana!
 Olá, João Silva!
 ```
 
-Um programa feito com `aion build` os recebe do mesmo jeito, como em `build/main Ana "João Silva"`.
+Um programa feito com `isimud build` os recebe do mesmo jeito, como em `build/main Ana "João Silva"`.
 
 - A lista fica vazia se não houver nenhum. Confira o tamanho antes de pegar um elemento.
 - Para obter um número de um deles, converta-o: `int(env.args()[0])`. Isso pode falhar, como toda conversão de um texto.
@@ -41,7 +41,7 @@ Um programa feito com `aion build` os recebe do mesmo jeito, como em `build/main
 
 `env.get(name)` devolve o que uma variável do sistema contém, como `PATH`. Se ela não existir, devolve o segundo argumento, ou um texto vazio sem ele. `env.has(name)` diz se ela existe.
 
-```aion
+```isimud
 ~ "blue" => "azul"
 ```
 
@@ -56,7 +56,7 @@ Uma variável com um texto vazio existe: `has` dá `true`, e `get`, o texto vazi
 
 `env.set(name, value)` muda uma variável, e `env.remove(name)` a remove:
 
-```aion
+```isimud
 ~ "green" => "verde"
 ~ "blue" => "azul"
 ```

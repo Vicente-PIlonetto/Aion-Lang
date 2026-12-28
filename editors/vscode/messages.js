@@ -3,16 +3,16 @@
 // editor reads by itself.
 "use strict";
 
-const SITE = "https://vicente-pilonetto.github.io/Aion-Lang/";
+const SITE = "https://vicente-pilonetto.github.io/Isimud/";
 
 const MESSAGES = {
   en: {
     install: "How to install",
     installPage: `${SITE}install.html`,
-    noCompiler: "The aion compiler was not found, so errors cannot be shown.",
-    wrongPath: 'There is no aion compiler at "{0}". Check the setting aion.path.',
-    tooOld: "This aion compiler is too old for the extension. Run: aion update",
-    ended: "The AION language server ended: {0}",
+    noCompiler: "The isimud compiler was not found, so errors cannot be shown.",
+    wrongPath: 'There is no isimud compiler at "{0}". Check the setting isimud.path.',
+    tooOld: "This isimud compiler is too old for the extension. Run: isimud update",
+    ended: "The Isimud language server ended: {0}",
     whichLevel: "To which level?",
     high: "Python-like, with types only where you want them",
     medium: "Between the two, with braces and types that are found",
@@ -23,10 +23,10 @@ const MESSAGES = {
   "pt-BR": {
     install: "Como instalar",
     installPage: `${SITE}pt-BR/install.html`,
-    noCompiler: "O compilador aion não foi encontrado, então os erros não podem ser mostrados.",
-    wrongPath: 'Não há um compilador aion em "{0}". Confira a configuração aion.path.',
-    tooOld: "Este compilador aion é antigo demais para a extensão. Execute: aion update",
-    ended: "O servidor de linguagem do AION parou: {0}",
+    noCompiler: "O compilador isimud não foi encontrado, então os erros não podem ser mostrados.",
+    wrongPath: 'Não há um compilador isimud em "{0}". Confira a configuração isimud.path.',
+    tooOld: "Este compilador isimud é antigo demais para a extensão. Execute: isimud update",
+    ended: "O servidor de linguagem do Isimud parou: {0}",
     whichLevel: "Para qual nível?",
     high: "Parecido com Python, com tipos só onde você quiser",
     medium: "Entre os dois, com chaves e tipos descobertos",
@@ -37,10 +37,10 @@ const MESSAGES = {
   "es-ES": {
     install: "Cómo instalar",
     installPage: `${SITE}es-ES/install.html`,
-    noCompiler: "No se encontró el compilador aion, así que no se pueden mostrar los errores.",
-    wrongPath: 'No hay ningún compilador aion en "{0}". Comprueba el ajuste aion.path.',
-    tooOld: "Este compilador aion es demasiado antiguo para la extensión. Ejecuta: aion update",
-    ended: "El servidor de lenguaje de AION terminó: {0}",
+    noCompiler: "No se encontró el compilador isimud, así que no se pueden mostrar los errores.",
+    wrongPath: 'No hay ningún compilador isimud en "{0}". Comprueba el ajuste isimud.path.',
+    tooOld: "Este compilador isimud es demasiado antiguo para la extensión. Ejecuta: isimud update",
+    ended: "El servidor de lenguaje de Isimud terminó: {0}",
     whichLevel: "¿A qué nivel?",
     high: "Parecido a Python, con tipos solo donde quieras",
     medium: "Entre los dos, con llaves y tipos deducidos",

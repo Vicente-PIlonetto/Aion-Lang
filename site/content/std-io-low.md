@@ -28,7 +28,7 @@ All of them but `stdin` and `stdout` can fail, which throws an [error](errors.md
 
 `string io.input(prompt: string = "")` writes a question and returns the line typed as the answer. It is `print` and [`read_line`](std-io-low.md#read-line) in one call:
 
-```aion
+```isimud
 levelDefine: low
 
 import std.io
@@ -54,7 +54,7 @@ The question can be left out, as in `io.input()`.
 
 `string io.read_line()` waits for a line from the keyboard and returns it, without the line break. To get a number, convert the text:
 
-```aion
+```isimud
 levelDefine: low
 
 import std.io
@@ -90,7 +90,7 @@ It is an error if there is no more input, as at the end of a file sent to the pr
 
 `string io.read_file(path: string)` returns the whole text of a file:
 
-```aion
+```isimud
 levelDefine: low
 
 import std.io
@@ -114,7 +114,7 @@ A path starts from the directory where the program runs. `/` works on every syst
 
 `list[string] io.read_lines(path: string)` returns the lines of a file, without the line breaks:
 
-```aion
+```isimud
 levelDefine: low
 
 import std.io
@@ -137,7 +137,7 @@ fn main() throws {
 
 `io.write_file(path: string, text: string)` creates a file with a text. If the file exists, the text replaces all it held.
 
-```aion
+```isimud
 levelDefine: low
 
 import std.io
@@ -160,7 +160,7 @@ cannot write "missing/notes.txt": No such file or directory
 
 `io.append_file(path: string, text: string)` adds a text to the end of a file, and creates the file if it does not exist. It adds no line break by itself.
 
-```aion
+```isimud
 levelDefine: low
 
 import std.io
@@ -181,7 +181,7 @@ done
 
 `io.delete_file(path: string)` deletes a file. It does not go to the trash. A folder is not deleted, and gives an error.
 
-```aion
+```isimud
 levelDefine: low
 
 import std.io
@@ -205,7 +205,7 @@ cannot delete "old.txt": No such file or directory
 
 `list[string] io.list_folder(path: string)` returns the names of the files and folders in a folder, sorted, with capital letters before small ones. Use `"."` for the folder where the program runs.
 
-```aion
+```isimud
 levelDefine: low
 
 import std.io
@@ -232,7 +232,7 @@ The names come without the path of the folder. To open one of them, put it back,
 
 `io.File io.open(path: string)` opens a file to read it piece by piece, from its start. Unlike [`read_file`](std-io-low.md#read-file), this works for files that do not fit in memory or that are not text. This program copies one with a buffer of 4 KiB:
 
-```aion
+```isimud
 levelDefine: low
 
 import std.io
@@ -288,7 +288,7 @@ A copy of an `io.File` is the same open file. Using it after it was closed is an
 
 `i64 io.read(from: io.File, into: []u8)` puts the next bytes of a file in a view and returns how many. That can be fewer than fit in the view. Zero means that the file ended. From `stdin` it gives at most one line at a time, with its line break.
 
-```aion
+```isimud
 levelDefine: low
 
 import std.io
@@ -335,7 +335,7 @@ The bytes can be anything, also half a letter at the end of the view. Nothing ch
 | `io.walk(path)` | `list[string]` | The paths of all files in a folder and in those inside |
 | `io.current_folder()` | `string` | Where paths that are not absolute start |
 
-```aion
+```isimud
 levelDefine: low
 
 import std.io

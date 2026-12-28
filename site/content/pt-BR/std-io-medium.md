@@ -22,7 +22,7 @@ Todas podem falhar, o que lança um [erro](errors.md). Trate-o com `try` e `catc
 
 `string io.input(prompt: string = "")` escreve uma pergunta e devolve a linha digitada como resposta. É `print` e [`read_line`](std-io-medium.md#read-line) em uma chamada:
 
-```aion
+```isimud
 ~ "Your name: " => "Seu nome: "
 ~ "Hello, {name}!" => "Olá, {name}!"
 ```
@@ -40,7 +40,7 @@ A pergunta pode ser omitida, como em `io.input()`.
 
 `string io.read_line()` espera uma linha do teclado e a devolve, sem a quebra de linha. Para obter um número, converta o texto:
 
-```aion
+```isimud
 ~ "Your name: " => "Seu nome: "
 ~ "Your age: " => "Sua idade: "
 ~ "{name} turns {age + 1} next year" => "{name} faz {age + 1} no ano que vem"
@@ -61,7 +61,7 @@ A saída não mostra o que foi digitado, `Ana` e `29`.
 
 `string io.read_file(path: string)` devolve o texto inteiro de um arquivo:
 
-```aion
+```isimud
 ~ "Using the defaults: {error}" => "Usando os valores padrão: {error}"
 ```
 
@@ -75,7 +75,7 @@ Um caminho parte da pasta em que o programa roda. `/` funciona em todos os siste
 
 `list[string] io.read_lines(path: string)` devolve as linhas de um arquivo, sem as quebras de linha:
 
-```aion
+```isimud
 ~ "bread\nmilk\n" => "pão\nleite\n"
 ```
 
@@ -88,7 +88,7 @@ Um caminho parte da pasta em que o programa roda. `/` funciona em todos os siste
 
 `io.write_file(path: string, text: string)` cria um arquivo com um texto. Se o arquivo existe, o texto substitui tudo o que ele tinha.
 
-```aion
+```isimud
 ~ "Buy bread" => "Comprar pão"
 ~ "Saved" => "Salvo"
 ```
@@ -100,7 +100,7 @@ Um caminho parte da pasta em que o programa roda. `/` funciona em todos os siste
 
 `io.append_file(path: string, text: string)` adiciona um texto ao fim de um arquivo, e cria o arquivo se ele não existir. Não adiciona uma quebra de linha por conta própria.
 
-```aion
+```isimud
 ~ "started\n" => "começou\n"
 ~ "done\n" => "terminou\n"
 ```
@@ -114,7 +114,7 @@ terminou
 
 `io.delete_file(path: string)` apaga um arquivo. Ele não vai para a lixeira. Uma pasta não é apagada e dá um erro.
 
-```aion
+```isimud
 ```
 
 ```output
@@ -124,7 +124,7 @@ terminou
 
 `list[string] io.list_folder(path: string)` devolve os nomes dos arquivos e pastas em uma pasta, em ordem, com letras maiúsculas antes das minúsculas. Use `"."` para a pasta em que o programa roda.
 
-```aion
+```isimud
 ```
 
 ```output
@@ -146,7 +146,7 @@ Os nomes vêm sem o caminho da pasta. Para abrir um deles, coloque-o de volta, c
 | `io.walk(path)` | `list[string]` | Os caminhos de todos os arquivos em uma pasta e nas que ficam dentro dela |
 | `io.current_folder()` | `string` | De onde partem os caminhos que não são absolutos |
 
-```aion
+```isimud
 ~ "la la" => "lá lá"
 ```
 

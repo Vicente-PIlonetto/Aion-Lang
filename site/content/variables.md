@@ -14,7 +14,7 @@ The first assignment to a name creates a variable, and later ones change it:
 
 <!-- high -->
 
-```aion
+```isimud
 name = "Ana"
 score = 10
 score = score + 5
@@ -28,7 +28,7 @@ Ana has 30 points
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 fn main() {
@@ -46,7 +46,7 @@ Ana has 30 points
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 fn main() {
@@ -68,7 +68,7 @@ Use `let` unless the variable has to change. Changing one is an error:
 
 <!-- medium -->
 
-```aion error
+```isimud error
 levelDefine: medium
 
 fn main() {
@@ -79,7 +79,7 @@ fn main() {
 
 ```output
 error: `score` is declared with `let` and cannot change
- --> main.aion:5:5
+ --> main.imud:5:5
   |
 5 |     score = 20
   |     ^^^^^
@@ -88,7 +88,7 @@ error: `score` is declared with `let` and cannot change
 
 <!-- low -->
 
-```aion error
+```isimud error
 levelDefine: low
 
 fn main() {
@@ -99,7 +99,7 @@ fn main() {
 
 ```output
 error: `score` is declared with `let` and cannot change
- --> main.aion:5:5
+ --> main.imud:5:5
   |
 5 |     score = 20
   |     ^^^^^
@@ -112,7 +112,7 @@ error: `score` is declared with `let` and cannot change
 
 <!-- high -->
 
-A variable keeps the type of its first value. AION is compiled, so a value of another type is an error before the program runs:
+A variable keeps the type of its first value. Isimud is compiled, so a value of another type is an error before the program runs:
 
 <!-- medium -->
 
@@ -124,14 +124,14 @@ A variable only takes values of its type. Another one is an error before the pro
 
 <!-- high -->
 
-```aion error
+```isimud error
 score = 10
 score = "ten"
 ```
 
 ```output
 error: expected `int`, found `string`
- --> main.aion:2:9
+ --> main.imud:2:9
   |
 2 | score = "ten"
   |         ^^^^^
@@ -139,7 +139,7 @@ error: expected `int`, found `string`
 
 <!-- medium -->
 
-```aion error
+```isimud error
 levelDefine: medium
 
 fn main() {
@@ -150,7 +150,7 @@ fn main() {
 
 ```output
 error: expected `int`, found `string`
- --> main.aion:5:13
+ --> main.imud:5:13
   |
 5 |     score = "ten"
   |             ^^^^^
@@ -158,7 +158,7 @@ error: expected `int`, found `string`
 
 <!-- low -->
 
-```aion error
+```isimud error
 levelDefine: low
 
 fn main() {
@@ -169,7 +169,7 @@ fn main() {
 
 ```output
 error: expected `i32`, found `string`
- --> main.aion:5:13
+ --> main.imud:5:13
   |
 5 |     score = "ten"
   |             ^^^^^
@@ -179,7 +179,7 @@ Leaving the type out is an error too:
 
 <!-- low -->
 
-```aion error
+```isimud error
 levelDefine: low
 
 fn main() {
@@ -189,7 +189,7 @@ fn main() {
 
 ```output
 error: variables need a type in low-level files
- --> main.aion:4:9
+ --> main.imud:4:9
   |
 4 |     var score = 10
   |         ^^^^^
@@ -214,7 +214,7 @@ A number written in the code takes the type of the variable:
 
 <!-- high -->
 
-```aion
+```isimud
 age: u8 = 42
 height: float = 1.7
 is_member: bool = true
@@ -228,7 +228,7 @@ println("{age}, {height}, {is_member}, {city}")
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 fn main() {
@@ -245,7 +245,7 @@ fn main() {
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 fn main() {
@@ -293,7 +293,7 @@ You can add your own types with [structs](structs.md) and [enums](enums.md).
 
 A variable can be used once every path to that line has given it a value. After an `if` with an `else`, it does not matter which block ran:
 
-```aion
+```isimud
 temperature = 18
 if temperature < 20:
     advice = "take a coat"
@@ -308,7 +308,7 @@ take a coat
 
 Without the `else`, there is a path with no value, and the compiler says so:
 
-```aion error
+```isimud error
 temperature = 18
 if temperature < 20:
     advice = "take a coat"
@@ -317,7 +317,7 @@ println(advice)
 
 ```output
 error: `advice` may have no value here
- --> main.aion:4:9
+ --> main.imud:4:9
   |
 4 | println(advice)
   |         ^^^^^^
@@ -334,7 +334,7 @@ A variable lives until the end of the block that declares it. To use a value aft
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 fn main() {
@@ -353,7 +353,7 @@ Heat for 3 hours
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 fn main() {
@@ -378,7 +378,7 @@ Heat for 3 hours
 
 A variable that gets its value outside functions is there for all functions of the file. They can read it and change what is in it. To give it another value, a function says `global` first; without that, the name is a variable of its own, which ends with the function:
 
-```aion
+```isimud
 count = 0
 names: list[string] = []
 
@@ -406,7 +406,7 @@ println(guess(), count)
 
 A `let` or `var` outside functions is there for all functions of the file and lasts as long as the program. One inside a function ends with it, and can have the same name:
 
-```aion
+```isimud
 levelDefine: medium
 
 let limit = 2
@@ -435,7 +435,7 @@ fn main() {
 
 A `let` or `var` outside functions is there for all functions of the file. Its value must be known while compiling, and using a `var` needs `unsafe`, as [Pointers](pointers.md#variables-outside-functions) explains:
 
-```aion
+```isimud
 levelDefine: low
 
 var count: i32 = 0

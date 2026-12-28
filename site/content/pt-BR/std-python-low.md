@@ -2,11 +2,11 @@
 
 # std.python no nível baixo
 
-Módulos do Python podem ser usados na AION. Basta `import python.` antes do nome do módulo, para os que vêm com o Python e os que você instalou. Funciona do mesmo jeito nos níveis [alto](std-python-high.md) e [médio](std-python-medium.md).
+Módulos do Python podem ser usados na Isimud. Basta `import python.` antes do nome do módulo, para os que vêm com o Python e os que você instalou. Funciona do mesmo jeito nos níveis [alto](std-python-high.md) e [médio](std-python-medium.md).
 
 Qualquer uso do Python pode falhar, então a função em volta dele tem `throws`, ou trata o erro com `try`. Um arquivo que compara textos também precisa de [`std.string`](std-string-low.md).
 
-```aion
+```isimud
 ```
 
 ```output
@@ -15,12 +15,12 @@ Qualquer uso do Python pode falhar, então a função em volta dele tem `throws`
 
 O primeiro uso inicia o Python do seu computador, que precisa ser o 3.8 ou mais novo. O programa o procura nesta ordem:
 
-1. O programa que está na variável `AION_PYTHON`.
+1. O programa que está na variável `ISIMUD_PYTHON`.
 2. O `.venv` do projeto em que o programa roda.
 3. O ambiente virtual em uso, se `VIRTUAL_ENV` tiver um.
 4. `python3`, depois `python`.
 
-Um pacote como o numpy é instalado com [`aion add python.numpy`](packages.md#packages-of-python-and-javascript) em um projeto, ou com `pip install numpy`, e então `import python.numpy as np` o encontra. Quem roda o programa também precisa do Python e do pacote. Arquivos como `prices.py` na pasta em que o programa roda também são módulos: `import python.prices`.
+Um pacote como o numpy é instalado com [`isimud add python.numpy`](packages.md#packages-of-python-and-javascript) em um projeto, ou com `pip install numpy`, e então `import python.numpy as np` o encontra. Quem roda o programa também precisa do Python e do pacote. Arquivos como `prices.py` na pasta em que o programa roda também são módulos: `import python.prices`.
 
 ## Formas de importar
 
@@ -31,13 +31,13 @@ Um pacote como o numpy é instalado com [`aion add python.numpy`](packages.md#pa
 | `import python.os.path` | `path.basename(name)` |
 | `import python.decimal.{Decimal}` | `Decimal("1.10")` |
 
-Se um módulo do Python e um da AION têm o mesmo nome, como `math`, dê outro nome a um deles com `as`. Uma pasta do seu projeto chamada `python` vem antes de tudo isso.
+Se um módulo do Python e um da Isimud têm o mesmo nome, como `math`, dê outro nome a um deles com `as`. Uma pasta do seu projeto chamada `python` vem antes de tudo isso.
 
 ## Valores do Python
 
 O que o Python dá fica no Python, e aqui o tipo dele é `python.Object`. Atributos, métodos, índices, operadores, comparações e `for` fazem o que fazem lá. Argumentos podem ter nomes, escritos `nome: valor`:
 
-```aion
+```isimud
 ```
 
 ```output
@@ -48,11 +48,11 @@ cat 2
 
 `len` também funciona. Outras, como `sum` e `sorted`, estão em `import python.builtins`. Uma comparação dá outro valor do Python, que `if` e `while` entendem como o Python: uma lista vazia é falsa. `x == null` diz se ele é `None`.
 
-## Do Python para a AION
+## Do Python para a Isimud
 
-Onde o tipo é conhecido, um valor do Python vira um da AION: uma variável com tipo, um argumento, um campo, ou o que uma função devolve.
+Onde o tipo é conhecido, um valor do Python vira um da Isimud: uma variável com tipo, um argumento, um campo, ou o que uma função devolve.
 
-```aion
+```isimud
 ```
 
 ```output
@@ -72,7 +72,7 @@ Onde o tipo é conhecido, um valor do Python vira um da AION: uma variável com 
 
 Qualquer outro valor é um erro, que `try` trata: o texto `"12"` não vira um número sozinho. `string(x)`, `i64(x)` e `f64(x)` o transformam como o Python faria.
 
-## Da AION para o Python
+## Da Isimud para o Python
 
 Números, textos, `bool`, `null`, `decimal`, listas, mapas e tuplas podem ser argumentos, com valores do Python no meio deles. Uma lista ou um mapa escritos na chamada podem misturar tipos, como em `json.dumps([1, "two", null])`. Structs, classes e funções não podem, e o compilador avisa.
 
@@ -80,7 +80,7 @@ Números, textos, `bool`, `null`, `decimal`, listas, mapas e tuplas podem ser ar
 
 Uma exceção do Python é um [erro](errors.md) com o nome e a mensagem dela:
 
-```aion
+```isimud
 ~ "Not JSON" => "Não é JSON"
 ```
 

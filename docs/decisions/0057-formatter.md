@@ -9,7 +9,7 @@ again from its syntax tree have to put back every comment, and need a rule for e
 
 ## Decision
 
-- `aion fmt` works on tokens. It changes the spaces and empty lines between them and nothing else: it neither breaks
+- `isimud fmt` works on tokens. It changes the spaces and empty lines between them and nothing else: it neither breaks
   nor joins lines, and does not touch strings and comments.
 - There are no options. A block has four spaces more than the line that opens it, and so has what is in brackets. There
   is at most one empty line. Operators with two sides have spaces around them, and those with one side none after them.

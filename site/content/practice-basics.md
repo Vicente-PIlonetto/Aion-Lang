@@ -2,7 +2,7 @@
 
 Short activities about variables, loops and functions. The first ones ask what a program prints. The others ask you to write one.
 
-Write each program in a file and start it with `aion run`. Compare what it prints with what is here, and only then look at the solution. There are other good ways to write most of them.
+Write each program in a file and start it with `isimud run`. Compare what it prints with what is here, and only then look at the solution. There are other good ways to write most of them.
 
 What you finish is kept in this browser.
 
@@ -10,7 +10,7 @@ What you finish is kept in this browser.
 
 <!-- high -->
 
-```aion predict
+```isimud predict
 total = 0
 for n in 1..5:
     if n % 2 == 0: total += n
@@ -26,7 +26,7 @@ for n in 1..5:
 
 <!-- medium -->
 
-```aion predict
+```isimud predict
 levelDefine: medium
 
 fn main() {
@@ -47,7 +47,7 @@ fn main() {
 
 <!-- low -->
 
-```aion predict
+```isimud predict
 levelDefine: low
 
 fn main() {
@@ -72,7 +72,7 @@ fn main() {
 
 <!-- high -->
 
-```aion predict
+```isimud predict
 println(7 / 2)
 println(7 // 2)
 println(7 % 2)
@@ -86,7 +86,7 @@ println(7 % 2)
 
 <!-- medium -->
 
-```aion predict
+```isimud predict
 levelDefine: medium
 
 fn main() {
@@ -104,7 +104,7 @@ fn main() {
 
 <!-- low -->
 
-```aion predict
+```isimud predict
 levelDefine: low
 
 fn main() {
@@ -126,7 +126,7 @@ fn main() {
 
 <!-- high -->
 
-```aion predict
+```isimud predict
 n = 0
 loop:
     n += 3
@@ -144,7 +144,7 @@ end 12
 
 <!-- medium -->
 
-```aion predict
+```isimud predict
 levelDefine: medium
 
 fn main() {
@@ -167,7 +167,7 @@ end 12
 
 <!-- low -->
 
-```aion predict
+```isimud predict
 levelDefine: low
 
 fn main() {
@@ -200,7 +200,7 @@ A calculation can go inside the `{ }` of a string.
 
 <!-- high -->
 
-```aion solution
+```isimud solution
 name = "Ana"
 age = 20
 println("Hello, {name}! Next year you will be {age + 1}.")
@@ -212,7 +212,7 @@ Hello, Ana! Next year you will be 21.
 
 <!-- medium -->
 
-```aion solution
+```isimud solution
 levelDefine: medium
 
 import std.string
@@ -230,7 +230,7 @@ Hello, Ana! Next year you will be 21.
 
 <!-- low -->
 
-```aion solution
+```isimud solution
 levelDefine: low
 
 import std.string
@@ -258,7 +258,7 @@ Add all even numbers from 1 to 100, with 100 included.
 
 <!-- high -->
 
-```aion solution
+```isimud solution
 total = 0
 for n in 1..=100:
     if n % 2 == 0: total += n
@@ -271,7 +271,7 @@ println(total)
 
 <!-- medium -->
 
-```aion solution
+```isimud solution
 levelDefine: medium
 
 fn main() {
@@ -289,7 +289,7 @@ fn main() {
 
 <!-- low -->
 
-```aion solution
+```isimud solution
 levelDefine: low
 
 fn main() {
@@ -317,7 +317,7 @@ Test for both first. After an `if` that was true, the ones after it are not trie
 
 <!-- high -->
 
-```aion solution
+```isimud solution
 for n in 1..=15:
     if n % 15 == 0:
         println("FizzBuzz")
@@ -349,7 +349,7 @@ FizzBuzz
 
 <!-- medium -->
 
-```aion solution
+```isimud solution
 levelDefine: medium
 
 fn main() {
@@ -387,7 +387,7 @@ FizzBuzz
 
 <!-- low -->
 
-```aion solution
+```isimud solution
 levelDefine: low
 
 fn main() {
@@ -435,7 +435,7 @@ With a parameter of a type with a fraction, `20` works as an argument.
 
 <!-- high -->
 
-```aion solution
+```isimud solution
 fn fahrenheit(celsius: float) -> float:
     return celsius * 1.8 + 32
 
@@ -452,7 +452,7 @@ println(fahrenheit(100))
 
 <!-- medium -->
 
-```aion solution
+```isimud solution
 levelDefine: medium
 
 fn main() {
@@ -474,7 +474,7 @@ fn float fahrenheit(celsius: float) {
 
 <!-- low -->
 
-```aion solution
+```isimud solution
 levelDefine: low
 
 fn main() {
@@ -506,7 +506,7 @@ Two variables are enough: the current number and the next one. Keep their sum in
 
 <!-- high -->
 
-```aion solution
+```isimud solution
 current = 0
 next = 1
 for _ in 0..10:
@@ -531,7 +531,7 @@ for _ in 0..10:
 
 <!-- medium -->
 
-```aion solution
+```isimud solution
 levelDefine: medium
 
 fn main() {
@@ -561,7 +561,7 @@ fn main() {
 
 <!-- low -->
 
-```aion solution
+```isimud solution
 levelDefine: low
 
 fn main() {

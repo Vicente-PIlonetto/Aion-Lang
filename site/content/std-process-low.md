@@ -29,7 +29,7 @@ Starts other programs, and ends this one. Import it with `import std.process`. I
 
 The arguments are a list and reach the program as they are. No shell reads them, so a text that a user typed cannot start something else. The program reads `input`, and starts in `folder`:
 
-```aion
+```isimud
 levelDefine: low
 
 import std.process
@@ -53,7 +53,7 @@ it did not start
 
 `process.shell("ls *.txt | wc -l")` runs a command as if you typed it, with `|`, `*`, `>` and the variables of the system. It gives an `Output`, as `run` does:
 
-```aion
+```isimud
 levelDefine: low
 
 import std.process

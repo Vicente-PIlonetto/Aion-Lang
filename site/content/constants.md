@@ -4,7 +4,7 @@ A constant is a name for a value that never changes. Its value is found while co
 
 <!-- high -->
 
-```aion
+```isimud
 const LIMIT = 3
 const NAMES = ["Ana", "Leo", "Rui"]
 const SECONDS = 24 * 60 * 60
@@ -23,7 +23,7 @@ Rui
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 const LIMIT = 3
@@ -47,7 +47,7 @@ Rui
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 const LIMIT: i32 = 3
@@ -83,14 +83,14 @@ Giving one another value is an error:
 
 <!-- high -->
 
-```aion error
+```isimud error
 const LIMIT = 3
 LIMIT = 4
 ```
 
 ```output
 error: `LIMIT` is a constant
- --> main.aion:2:1
+ --> main.imud:2:1
   |
 2 | LIMIT = 4
   | ^^^^^
@@ -99,7 +99,7 @@ error: `LIMIT` is a constant
 
 <!-- medium -->
 
-```aion error
+```isimud error
 levelDefine: medium
 
 const LIMIT = 3
@@ -111,7 +111,7 @@ fn main() {
 
 ```output
 error: `LIMIT` is a constant
- --> main.aion:6:5
+ --> main.imud:6:5
   |
 6 |     LIMIT = 4
   |     ^^^^^
@@ -120,7 +120,7 @@ error: `LIMIT` is a constant
 
 <!-- low -->
 
-```aion error
+```isimud error
 levelDefine: low
 
 const LIMIT: i32 = 3
@@ -132,7 +132,7 @@ fn main() {
 
 ```output
 error: `LIMIT` is a constant
- --> main.aion:6:5
+ --> main.imud:6:5
   |
 6 |     LIMIT = 4
   |     ^^^^^
@@ -147,7 +147,7 @@ A function with `const` before `fn` can give the value of a constant. The compil
 
 <!-- high -->
 
-```aion
+```isimud
 const PRIMES = primes(30)
 
 const fn primes(limit: int) -> list[int]:
@@ -171,7 +171,7 @@ println(primes(10))
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 const PRIMES = primes(30)
@@ -201,7 +201,7 @@ fn main() {
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 const SQUARES: [i32; 5] = squares()
@@ -234,7 +234,7 @@ A mistake in it is found before the program exists:
 
 <!-- high -->
 
-```aion error
+```isimud error
 const fn middle(values: list[int]) -> int:
     return values[len(values) // 2]
 
@@ -244,7 +244,7 @@ println(MIDDLE)
 
 ```output
 error: index out of range
- --> main.aion:2:19
+ --> main.imud:2:19
   |
 2 |     return values[len(values) // 2]
   |                   ^^^^^^^^^^^^^^^^
@@ -253,7 +253,7 @@ error: index out of range
 
 <!-- medium -->
 
-```aion error
+```isimud error
 levelDefine: medium
 
 const fn int middle(values: list[int]) {
@@ -269,7 +269,7 @@ fn main() {
 
 ```output
 error: index out of range
- --> main.aion:4:19
+ --> main.imud:4:19
   |
 4 |     return values[len(values) / 2]
   |                   ^^^^^^^^^^^^^^^
@@ -278,7 +278,7 @@ error: index out of range
 
 <!-- low -->
 
-```aion error
+```isimud error
 levelDefine: low
 
 const SIZE: u8 = doubled(200)
@@ -294,7 +294,7 @@ fn main() {
 
 ```output
 error: integer overflow
- --> main.aion:6:12
+ --> main.imud:6:12
   |
 6 |     return n * 2
   |            ^^^^^
@@ -309,7 +309,7 @@ The result must be the same on every computer and every day. So a `const fn` can
 
 <!-- high -->
 
-```aion error
+```isimud error
 const fn greet(name: string):
     println("Hello, {name}")
 
@@ -318,7 +318,7 @@ greet("Ana")
 
 ```output
 error: `println` cannot run while compiling
- --> main.aion:2:5
+ --> main.imud:2:5
   |
 2 |     println("Hello, {name}")
   |     ^^^^^^^^^^^^^^^^^^^^^^^^
@@ -326,7 +326,7 @@ error: `println` cannot run while compiling
 
 <!-- medium -->
 
-```aion error
+```isimud error
 levelDefine: medium
 
 const fn greet(count: int) {
@@ -340,7 +340,7 @@ fn main() {
 
 ```output
 error: `println` cannot run while compiling
- --> main.aion:4:5
+ --> main.imud:4:5
   |
 4 |     println("Hello, all {count}")
   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -348,7 +348,7 @@ error: `println` cannot run while compiling
 
 <!-- low -->
 
-```aion error
+```isimud error
 levelDefine: low
 
 const fn greet(count: i32) {
@@ -362,7 +362,7 @@ fn main() {
 
 ```output
 error: `println` cannot run while compiling
- --> main.aion:4:5
+ --> main.imud:4:5
   |
 4 |     println(count)
   |     ^^^^^^^^^^^^^^
@@ -386,7 +386,7 @@ The name of a constant is a pattern:
 
 <!-- high -->
 
-```aion
+```isimud
 const SMALL = 10
 const LARGE = 100
 
@@ -405,7 +405,7 @@ small other
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 const SMALL = 10
@@ -429,7 +429,7 @@ other
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 const SMALL: i32 = 10

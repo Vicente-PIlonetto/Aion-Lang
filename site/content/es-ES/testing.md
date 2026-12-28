@@ -10,32 +10,32 @@ Una prueba es código que usa una parte de tu programa y dice qué debería sali
 
 <!-- high -->
 
-```aion panic
+```isimud panic
 ~ "two numbers" => "dos números"
 ```
 
 ```output
-panic: assertion failed: average([1, 2]) == 2 (1.5 == 2.0): dos números at main.aion:5:1
+panic: assertion failed: average([1, 2]) == 2 (1.5 == 2.0): dos números at main.imud:5:1
 ```
 
 <!-- medium -->
 
-```aion panic
+```isimud panic
 ~ "an odd number" => "un número impar"
 ```
 
 ```output
-panic: assertion failed: half(9) == 5 (4 == 5): un número impar at main.aion:9:5
+panic: assertion failed: half(9) == 5 (4 == 5): un número impar at main.imud:9:5
 ```
 
 <!-- low -->
 
-```aion panic
+```isimud panic
 ~ "an odd number" => "un número impar"
 ```
 
 ```output
-panic: assertion failed: half(9) == 5 (4 == 5): un número impar at main.aion:9:5
+panic: assertion failed: half(9) == 5 (4 == 5): un número impar at main.imud:9:5
 ```
 
 <!-- all -->
@@ -48,7 +48,7 @@ Una prueba es una función cuyo nombre empieza con `test_`. No recibe ni devuelv
 
 <!-- high -->
 
-```aion test
+```isimud test
 ```
 
 ```output
@@ -56,7 +56,7 @@ Una prueba es una función cuyo nombre empieza con `test_`. No recibe ni devuelv
 
 <!-- medium -->
 
-```aion test
+```isimud test
 ```
 
 ```output
@@ -64,7 +64,7 @@ Una prueba es una función cuyo nombre empieza con `test_`. No recibe ni devuelv
 
 <!-- low -->
 
-```aion test
+```isimud test
 ```
 
 ```output
@@ -72,78 +72,78 @@ Una prueba es una función cuyo nombre empieza con `test_`. No recibe ni devuelv
 
 <!-- all -->
 
-`aion test` seguido del archivo las ejecuta y muestra esto. `aion run` no hace caso de las pruebas, así que pueden quedarse junto al código. El `main` del archivo no se ejecuta.
+`isimud test` seguido del archivo las ejecuta y muestra esto. `isimud run` no hace caso de las pruebas, así que pueden quedarse junto al código. El `main` del archivo no se ejecuta.
 
 Cada prueba se ejecuta en un proceso propio. Si una falla, las demás se ejecutan igualmente, y las variables de fuera de las funciones empiezan de nuevo en cada una. Lo que muestra una prueba solo aparece si falla:
 
 <!-- high -->
 
-```aion failing
+```isimud failing
 ~ "price of {count}" => "precio de {count}"
 ~ "ten cost less" => "diez cuestan menos"
 ~ "what is the price of nothing?" => "¿cuál es el precio de nada?"
 ```
 
 ```output
-main.aion
+main.imud
   ok      test_one
   failed  test_many
   failed  test_none
 
-test_many, in main.aion:
+test_many, in main.imud:
   precio de 10
-  panic: assertion failed: price(10) == 25 (30 == 25): diez cuestan menos at main.aion:7:17
+  panic: assertion failed: price(10) == 25 (30 == 25): diez cuestan menos at main.imud:7:17
 
-test_none, in main.aion:
-  unhandled error: ¿cuál es el precio de nada? at main.aion:9:17
+test_none, in main.imud:
+  unhandled error: ¿cuál es el precio de nada? at main.imud:9:17
 
 1 passed, 2 failed
 ```
 
 <!-- medium -->
 
-```aion failing
+```isimud failing
 ~ "price of {count}" => "precio de {count}"
 ~ "ten cost less" => "diez cuestan menos"
 ~ "what is the price of nothing?" => "¿cuál es el precio de nada?"
 ```
 
 ```output
-main.aion
+main.imud
   ok      test_one
   failed  test_many
   failed  test_none
 
-test_many, in main.aion:
+test_many, in main.imud:
   precio de 10
-  panic: assertion failed: price(10) == 25 (30 == 25): diez cuestan menos at main.aion:10:18
+  panic: assertion failed: price(10) == 25 (30 == 25): diez cuestan menos at main.imud:10:18
 
-test_none, in main.aion:
-  unhandled error: ¿cuál es el precio de nada? at main.aion:12:25
+test_none, in main.imud:
+  unhandled error: ¿cuál es el precio de nada? at main.imud:12:25
 
 1 passed, 2 failed
 ```
 
 <!-- low -->
 
-```aion failing
+```isimud failing
 ~ "price of {count}" => "precio de {count}"
 ~ "ten cost less" => "diez cuestan menos"
 ~ "what is the price of nothing?" => "¿cuál es el precio de nada?"
 ```
 
 ```output
-main.aion
+main.imud
   ok      test_one
   failed  test_many
   failed  test_none
 
-test_many, in main.aion:
+test_many, in main.imud:
   precio de 10
-  panic: assertion failed: price(10) == 25 (30 == 25): diez cuestan menos at main.aion:10:18
+  panic: assertion failed: price(10) == 25 (30 == 25): diez cuestan menos at main.imud:10:18
 
-test_none, in main.aion:
-  unhandled error: ¿cuál es el precio de nada? at main.aion:12:25
+test_none, in main.imud:
+  unhandled error: ¿cuál es el precio de nada? at main.imud:12:25
 
 1 passed, 2 failed
 ```
@@ -154,14 +154,14 @@ Una prueba falla si provoca un pánico, si termina con un error que nada trató 
 
 ## Pruebas de un proyecto
 
-En un [proyecto](command-line.md#projects), `aion test` no necesita un archivo. Ejecuta las pruebas de dos lugares:
+En un [proyecto](command-line.md#projects), `isimud test` no necesita un archivo. Ejecuta las pruebas de dos lugares:
 
 | Lugar | Para qué sirve |
 | --- | --- |
 | Los archivos del código, en `src` | Partes pequeñas, también funciones que solo puede usar su archivo |
 | La carpeta `tests` | Lo que ven los otros archivos. Estos archivos no son parte del programa |
 
-Los archivos de `tests` importan los módulos del programa como lo hace `src/main.aion`. Con un módulo `src/prices.aion`, este podría ser `tests/prices.aion`:
+Los archivos de `tests` importan los módulos del programa como lo hace `src/main.imud`. Con un módulo `src/prices.imud`, este podría ser `tests/prices.imud`:
 
 <!-- high -->
 
@@ -182,9 +182,9 @@ Los archivos de `tests` importan los módulos del programa como lo hace `src/mai
 
 | Comando | Qué hace |
 | --- | --- |
-| `aion test` | Ejecuta todas las pruebas del proyecto |
-| `aion test tests/prices.aion` | Ejecuta las de un archivo o carpeta |
-| `aion test --only total` | Ejecuta las que tienen `total` en su nombre |
-| `aion test --release` | Prueba el programa como lo genera [`--release`](command-line.md#release-builds) |
+| `isimud test` | Ejecuta todas las pruebas del proyecto |
+| `isimud test tests/prices.imud` | Ejecuta las de un archivo o carpeta |
+| `isimud test --only total` | Ejecuta las que tienen `total` en su nombre |
+| `isimud test --release` | Prueba el programa como lo genera [`--release`](command-line.md#release-builds) |
 
 El comando falla si falla una prueba, así que puede proteger cada cambio en un repositorio.

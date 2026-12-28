@@ -2,14 +2,14 @@
 
 # Módulos
 
-Cada arquivo é um módulo, encontrado pelo caminho. `import shapes` lê `shapes.aion` na mesma pasta do arquivo principal, e `import app.math` lê `app/math.aion`.
+Cada arquivo é um módulo, encontrado pelo caminho. `import shapes` lê `shapes.imud` na mesma pasta do arquivo principal, e `import app.math` lê `app/math.imud`.
 
 <!-- high -->
 
-```aion file=main.aion
+```isimud file=main.imud
 ```
 
-```aion file=shapes.aion
+```isimud file=shapes.imud
 ~ "square" => "quadrado"
 ```
 
@@ -19,11 +19,11 @@ quadrado: 16
 
 <!-- medium -->
 
-```aion file=main.aion
+```isimud file=main.imud
 ~ "The side is {garden.side} and the area {shapes.area(garden)}" => "O lado é {garden.side} e a área é {shapes.area(garden)}"
 ```
 
-```aion file=shapes.aion
+```isimud file=shapes.imud
 ```
 
 ```output
@@ -32,11 +32,11 @@ O lado é 4 e a área é 36
 
 <!-- low -->
 
-```aion file=main.aion
+```isimud file=main.imud
 ~ "The side is {garden.side} and the area {shapes.area(garden)}" => "O lado é {garden.side} e a área é {shapes.area(garden)}"
 ```
 
-```aion file=shapes.aion
+```isimud file=shapes.imud
 ```
 
 ```output
@@ -45,11 +45,11 @@ O lado é 4 e a área é 36
 
 <!-- high -->
 
-Outros arquivos só veem o que é `public`. Aqui, `main.aion` pode ler `garden.name`, mas não `garden.width`, e precisa chamar `square` para criar uma `Shape`.
+Outros arquivos só veem o que é `public`. Aqui, `main.imud` pode ler `garden.name`, mas não `garden.width`, e precisa chamar `square` para criar uma `Shape`.
 
 <!-- medium low -->
 
-Outros arquivos só veem o que é `public`. Aqui, `main.aion` pode ler `garden.side`, mas não `garden.border`, e precisa chamar `square` para criar uma `Shape`.
+Outros arquivos só veem o que é `public`. Aqui, `main.imud` pode ler `garden.side`, mas não `garden.border`, e precisa chamar `square` para criar uma `Shape`.
 
 <!-- all -->
 
@@ -75,10 +75,10 @@ Os caminhos partem da pasta do arquivo principal. Se esse arquivo estiver dentro
 
 <!-- high -->
 
-```aion file=src/app/main.aion
+```isimud file=src/app/main.imud
 ```
 
-```aion file=src/app/math.aion
+```isimud file=src/app/math.imud
 ```
 
 ```output
@@ -86,10 +86,10 @@ Os caminhos partem da pasta do arquivo principal. Se esse arquivo estiver dentro
 
 <!-- medium -->
 
-```aion file=src/app/main.aion
+```isimud file=src/app/main.imud
 ```
 
-```aion file=src/app/math.aion
+```isimud file=src/app/math.imud
 ```
 
 ```output
@@ -97,10 +97,10 @@ Os caminhos partem da pasta do arquivo principal. Se esse arquivo estiver dentro
 
 <!-- low -->
 
-```aion file=src/app/main.aion
+```isimud file=src/app/main.imud
 ```
 
-```aion file=src/app/math.aion
+```isimud file=src/app/math.imud
 ```
 
 ```output

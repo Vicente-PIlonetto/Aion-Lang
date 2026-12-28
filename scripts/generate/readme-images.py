@@ -59,7 +59,7 @@ def banner(t):
         f'<rect x="{136 + 28 * i}" y="{140 + 9 * i}" width="20" height="{64 - 9 * i}" rx="1" '
         f'fill="{t["accent"]}" opacity="{1 if i % 2 == 0 else 0.5}"/>' for i in range(7))
     caption = 'letter-spacing="1"'
-    return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" width="1200" height="300" role="img" aria-label="AION Lang. One language. Every level.">
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" width="1200" height="300" role="img" aria-label="Isimud. One language. Every level.">
 <defs><radialGradient id="glow" cx="0.15" cy="0.2" r="0.6">
 <stop offset="0" stop-color="{t['accent']}" stop-opacity="0.22"/>
 <stop offset="1" stop-color="{t['accent']}" stop-opacity="0"/>
@@ -67,7 +67,7 @@ def banner(t):
 <rect width="1200" height="300" rx="8" fill="{t['bg']}"/>
 <rect width="1200" height="300" rx="8" fill="url(#glow)"/>
 <g transform="translate(64 40)" fill="{t['accent']}">{squares}</g>
-{text(64, 232, "AION Lang", 64, t["text"], extra='font-weight="300" letter-spacing="-1.5"')}
+{text(64, 232, "Isimud", 64, t["text"], extra='font-weight="300" letter-spacing="-1.5"')}
 {text(66, 268, "One language. Every level.", 18, t["muted"])}
 <g transform="translate(672 40)">
 {tile(t, 0, 0, 232, 104, t["accent"])}
@@ -91,9 +91,9 @@ def banner(t):
 
 def compiler_output():
     with tempfile.TemporaryDirectory() as temp:
-        (Path(temp) / "demo.aion").write_text(ERROR_DEMO)
-        compiler = ROOT / "target" / "debug" / "aion"
-        result = subprocess.run([compiler, "check", "demo.aion"], cwd=temp,
+        (Path(temp) / "demo.imud").write_text(ERROR_DEMO)
+        compiler = ROOT / "target" / "debug" / "isimud"
+        result = subprocess.run([compiler, "check", "demo.imud"], cwd=temp,
                                 capture_output=True, text=True)
     assert result.returncode == 1 and result.stderr.startswith("error:"), result
     return result.stderr.rstrip("\n").split("\n")
@@ -102,7 +102,7 @@ def compiler_output():
 def errors(t, lines):
     height = 92 + 24 * (len(lines) + 1)
     body = []
-    for i, line in enumerate(["$ aion check demo.aion", *lines]):
+    for i, line in enumerate(["$ isimud check demo.imud", *lines]):
         weight = ""
         if line.startswith("error:"):
             color, weight = t["danger"], 'font-weight="600"'
@@ -114,7 +114,7 @@ def errors(t, lines):
             color = t["text"]
         body.append(text(32, 84 + 24 * i, line, 15, color, MONO, f'xml:space="preserve" {weight}'))
     # The bar at the top echoes the tiles of the mark.
-    label = escape("Error messages printed by aion check: " + " ".join(
+    label = escape("Error messages printed by isimud check: " + " ".join(
         line for line in lines if line.startswith("error:")), quote=True)
     return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 {height}" width="840" height="{height}" role="img" aria-label="{label}">
 <rect x=".5" y=".5" width="839" height="{height - 1}" rx="8" fill="{t['bg']}" stroke="{t['line']}" stroke-opacity="{t['line_opacity']}"/>

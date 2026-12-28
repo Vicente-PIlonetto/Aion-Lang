@@ -17,7 +17,7 @@ are in the same block of memory.
 
 - **Every access says which kind of memory it is for**: the start of a list, map or object, or a value. LLVM calls
   this TBAA. The two are never the same memory, as nothing in the language leads to the start of a list.
-- **The compiler writes the check that nothing shares a list**, `@aion.own`, instead of calling the runtime for it. After
+- **The compiler writes the check that nothing shares a list**, `@isimud.own`, instead of calling the runtime for it. After
   it, the count is 1 and the length is what it was, whichever way was taken, and LLVM can see so.
 
 The runtime does not say what its accesses are for, and neither does C, so LLVM takes those to be for either. Values of
@@ -51,5 +51,5 @@ What the same comparison showed, and this does not change:
 - `maps` takes 1.6 times the time of Rust. Maps keep the order in which keys came, so that finding one reads two places
   in memory instead of one (ADR 0062).
 - `fib` takes twice the time of C, which turns one of the two calls into a loop. The check for overflow does not allow
-  that. Rust with the same check takes no less time than AION.
+  that. Rust with the same check takes no less time than Isimud.
 - `graph` mostly waits for memory. A list has 32 bytes before its elements.

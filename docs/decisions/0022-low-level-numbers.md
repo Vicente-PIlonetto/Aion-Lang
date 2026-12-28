@@ -17,7 +17,7 @@ Status: accepted, 2026-12-22
 ## Differences from Rust
 
 - `as` stops the program if the value does not fit, where Rust would cut bits off or take the
-  nearest value. A silent change of the value is what the checks of AION exist to prevent.
+  nearest value. A silent change of the value is what the checks of Isimud exist to prevent.
 - `parse` fails with an error that `try` handles or `throws` passes on. There is no `Result`.
   It ignores spaces and line breaks around the number, as the other levels do.
 

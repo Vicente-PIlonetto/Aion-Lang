@@ -12,7 +12,7 @@ Uma string é um texto em UTF-8, entre aspas duplas. Coloque qualquer expressão
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "Hello, {name}! Next year is {year + 1}." => "Olá, {name}! O próximo ano é {year + 1}."
 ```
 
@@ -22,7 +22,7 @@ Olá, Ana! O próximo ano é 2027.
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "Hello, {name}! Next year is {year + 1}." => "Olá, {name}! O próximo ano é {year + 1}."
 ```
 
@@ -32,7 +32,7 @@ Olá, Ana! O próximo ano é 2027.
 
 <!-- low -->
 
-```aion
+```isimud
 ~ "Hello, {name}! Next year is {year + 1}." => "Olá, {name}! O próximo ano é {year + 1}."
 ```
 
@@ -46,7 +46,7 @@ Sem o import, o compilador diz o que falta:
 
 <!-- medium -->
 
-```aion error
+```isimud error
 ```
 
 ```output
@@ -54,7 +54,7 @@ Sem o import, o compilador diz o que falta:
 
 <!-- low -->
 
-```aion error
+```isimud error
 ```
 
 ```output
@@ -68,7 +68,7 @@ Sem o import, o compilador diz o que falta:
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -76,7 +76,7 @@ Sem o import, o compilador diz o que falta:
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -84,7 +84,7 @@ Sem o import, o compilador diz o que falta:
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -96,7 +96,7 @@ Só textos podem ser juntados a textos. Transforme outros valores em texto com `
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -104,7 +104,7 @@ Só textos podem ser juntados a textos. Transforme outros valores em texto com `
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -112,7 +112,7 @@ Só textos podem ser juntados a textos. Transforme outros valores em texto com `
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -132,7 +132,7 @@ Só textos podem ser juntados a textos. Transforme outros valores em texto com `
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "A brace: \{ and a crab: \u{1F980}" => "Uma chave: \{ e um caranguejo: \u{1F980}"
 ```
 
@@ -142,7 +142,7 @@ Uma chave: { e um caranguejo: 🦀
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "A brace: \{ and a crab: \u{1F980}" => "Uma chave: \{ e um caranguejo: \u{1F980}"
 ```
 
@@ -152,7 +152,7 @@ Uma chave: { e um caranguejo: 🦀
 
 <!-- low -->
 
-```aion
+```isimud
 ~ "A brace: \{ and a crab: \u{1F980}" => "Uma chave: \{ e um caranguejo: \u{1F980}"
 ```
 
@@ -170,7 +170,7 @@ Um `char` é um caractere Unicode, entre aspas simples. Ele ocupa 4 bytes e nenh
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -180,7 +180,7 @@ Um `char` é um caractere Unicode, entre aspas simples. Ele ocupa 4 bytes e nenh
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -212,7 +212,7 @@ Do ponto de vista do seu programa, um texto nunca muda no lugar. Depois de `b = 
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -220,7 +220,7 @@ Do ponto de vista do seu programa, um texto nunca muda no lugar. Depois de `b = 
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -228,7 +228,7 @@ Do ponto de vista do seu programa, um texto nunca muda no lugar. Depois de `b = 
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output

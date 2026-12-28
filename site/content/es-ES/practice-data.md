@@ -4,7 +4,7 @@
 
 Actividades sobre listas, mapas, structs, enums y errores.
 
-Escribe cada programa en un archivo e inícialo con `aion run`. Compara lo que muestra con lo que hay aquí, y solo entonces mira la solución. Hay otras buenas formas de escribir la mayoría.
+Escribe cada programa en un archivo e inícialo con `isimud run`. Compara lo que muestra con lo que hay aquí, y solo entonces mira la solución. Hay otras buenas formas de escribir la mayoría.
 
 Lo que terminas se guarda en este navegador.
 
@@ -12,7 +12,7 @@ Lo que terminas se guarda en este navegador.
 
 <!-- high -->
 
-```aion predict
+```isimud predict
 ```
 
 ```output
@@ -20,7 +20,7 @@ Lo que terminas se guarda en este navegador.
 
 <!-- medium -->
 
-```aion predict
+```isimud predict
 ```
 
 ```output
@@ -28,7 +28,7 @@ Lo que terminas se guarda en este navegador.
 
 <!-- low -->
 
-```aion predict
+```isimud predict
 ```
 
 ```output
@@ -42,7 +42,7 @@ Si esto te sorprendió, [Listas](lists.md) explica el motivo.
 
 <!-- high -->
 
-```aion predict
+```isimud predict
 ```
 
 ```output
@@ -50,7 +50,7 @@ Si esto te sorprendió, [Listas](lists.md) explica el motivo.
 
 <!-- medium -->
 
-```aion predict
+```isimud predict
 ```
 
 ```output
@@ -58,7 +58,7 @@ Si esto te sorprendió, [Listas](lists.md) explica el motivo.
 
 <!-- low -->
 
-```aion predict
+```isimud predict
 ```
 
 ```output
@@ -70,7 +70,7 @@ Si esto te sorprendió, [Listas](lists.md) explica el motivo.
 
 <!-- high -->
 
-```aion predict
+```isimud predict
 ~ "start" => "inicio"
 ~ "end" => "fin"
 ~ "caught: {error}" => "tratado: {error}"
@@ -88,7 +88,7 @@ después
 
 <!-- medium -->
 
-```aion predict
+```isimud predict
 ~ "start" => "inicio"
 ~ "end" => "fin"
 ~ "caught: {error}" => "tratado: {error}"
@@ -106,7 +106,7 @@ después
 
 <!-- low -->
 
-```aion predict
+```isimud predict
 ~ "start" => "inicio"
 ~ "end" => "fin"
 ~ "caught: {error}" => "tratado: {error}"
@@ -134,7 +134,7 @@ Empieza con el primer elemento como el mayor, y cámbialo cuando aparezca uno ma
 
 <!-- high -->
 
-```aion solution
+```isimud solution
 ```
 
 ```output
@@ -142,7 +142,7 @@ Empieza con el primer elemento como el mayor, y cámbialo cuando aparezca uno ma
 
 <!-- medium -->
 
-```aion solution
+```isimud solution
 ```
 
 ```output
@@ -150,7 +150,7 @@ Empieza con el primer elemento como el mayor, y cámbialo cuando aparezca uno ma
 
 <!-- low -->
 
-```aion solution
+```isimud solution
 ```
 
 ```output
@@ -168,7 +168,7 @@ Cuenta cuántas veces está cada nombre en `["ana", "bia", "ana", "caio", "ana",
 
 <!-- high -->
 
-```aion solution
+```isimud solution
 ```
 
 ```output
@@ -176,7 +176,7 @@ Cuenta cuántas veces está cada nombre en `["ana", "bia", "ana", "caio", "ana",
 
 <!-- medium -->
 
-```aion solution
+```isimud solution
 ```
 
 ```output
@@ -184,7 +184,7 @@ Cuenta cuántas veces está cada nombre en `["ana", "bia", "ana", "caio", "ana",
 
 <!-- low -->
 
-```aion solution
+```isimud solution
 ```
 
 ```output
@@ -202,7 +202,7 @@ Multiplica el precio de cada artículo por su cantidad, y suma los resultados.
 
 <!-- high -->
 
-```aion solution
+```isimud solution
 ~ "bread" => "pan"
 ~ "apple" => "manzana"
 ```
@@ -212,7 +212,7 @@ Multiplica el precio de cada artículo por su cantidad, y suma los resultados.
 
 <!-- medium -->
 
-```aion solution
+```isimud solution
 ~ "bread" => "pan"
 ~ "apple" => "manzana"
 ```
@@ -222,7 +222,7 @@ Multiplica el precio de cada artículo por su cantidad, y suma los resultados.
 
 <!-- low -->
 
-```aion solution
+```isimud solution
 ~ "bread" => "pan"
 ~ "apple" => "manzana"
 ```
@@ -242,7 +242,7 @@ Comprueba el tamaño antes de dividir. Quien llama trata el error.
 
 <!-- high -->
 
-```aion solution
+```isimud solution
 ~ "Sorry: {error}" => "Lo siento: {error}"
 ```
 
@@ -253,7 +253,7 @@ Lo siento: the list is empty
 
 <!-- medium -->
 
-```aion solution
+```isimud solution
 ~ "Sorry: {error}" => "Lo siento: {error}"
 ```
 
@@ -264,7 +264,7 @@ Lo siento: the list is empty
 
 <!-- low -->
 
-```aion solution
+```isimud solution
 ~ "Sorry: {error}" => "Lo siento: {error}"
 ```
 

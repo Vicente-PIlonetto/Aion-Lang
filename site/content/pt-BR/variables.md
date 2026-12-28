@@ -16,7 +16,7 @@ A primeira atribuição a um nome cria uma variável, e as seguintes a mudam:
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "{name} has {score} points" => "{name} tem {score} pontos"
 ```
 
@@ -26,7 +26,7 @@ Ana tem 30 pontos
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "Ana has {score} points" => "Ana tem {score} pontos"
 ```
 
@@ -36,7 +36,7 @@ Ana tem 30 pontos
 
 <!-- low -->
 
-```aion
+```isimud
 ~ "Ana has {score} points" => "Ana tem {score} pontos"
 ```
 
@@ -50,7 +50,7 @@ Use `let`, a não ser que a variável precise mudar. Mudar uma é um erro:
 
 <!-- medium -->
 
-```aion error
+```isimud error
 ```
 
 ```output
@@ -58,7 +58,7 @@ Use `let`, a não ser que a variável precise mudar. Mudar uma é um erro:
 
 <!-- low -->
 
-```aion error
+```isimud error
 ```
 
 ```output
@@ -70,7 +70,7 @@ Use `let`, a não ser que a variável precise mudar. Mudar uma é um erro:
 
 <!-- high -->
 
-Uma variável mantém o tipo do primeiro valor. O AION é compilado, então um valor de outro tipo é um erro antes de o programa rodar:
+Uma variável mantém o tipo do primeiro valor. O Isimud é compilado, então um valor de outro tipo é um erro antes de o programa rodar:
 
 <!-- medium -->
 
@@ -82,13 +82,13 @@ Uma variável só aceita valores do seu tipo. Outro valor é um erro antes de o 
 
 <!-- high -->
 
-```aion error
+```isimud error
 ~ "ten" => "dez"
 ```
 
 ```output
 error: expected `int`, found `string`
- --> main.aion:2:9
+ --> main.imud:2:9
   |
 2 | score = "dez"
   |         ^^^^^
@@ -96,13 +96,13 @@ error: expected `int`, found `string`
 
 <!-- medium -->
 
-```aion error
+```isimud error
 ~ "ten" => "dez"
 ```
 
 ```output
 error: expected `int`, found `string`
- --> main.aion:5:13
+ --> main.imud:5:13
   |
 5 |     score = "dez"
   |             ^^^^^
@@ -110,13 +110,13 @@ error: expected `int`, found `string`
 
 <!-- low -->
 
-```aion error
+```isimud error
 ~ "ten" => "dez"
 ```
 
 ```output
 error: expected `i32`, found `string`
- --> main.aion:5:13
+ --> main.imud:5:13
   |
 5 |     score = "dez"
   |             ^^^^^
@@ -126,7 +126,7 @@ Omitir o tipo também é um erro:
 
 <!-- low -->
 
-```aion error
+```isimud error
 ```
 
 ```output
@@ -150,7 +150,7 @@ Um número escrito no código assume o tipo da variável:
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -158,7 +158,7 @@ Um número escrito no código assume o tipo da variável:
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -166,7 +166,7 @@ Um número escrito no código assume o tipo da variável:
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -205,7 +205,7 @@ Você pode criar os seus tipos com [structs](structs.md) e [enums](enums.md).
 
 Uma variável pode ser usada quando todos os caminhos até aquela linha lhe deram um valor. Depois de um `if` com `else`, não importa qual bloco foi executado:
 
-```aion
+```isimud
 ~ "take a coat" => "leve um casaco"
 ~ "enjoy the sun" => "aproveite o sol"
 ```
@@ -216,7 +216,7 @@ leve um casaco
 
 Sem o `else`, há um caminho sem valor, e o compilador avisa:
 
-```aion error
+```isimud error
 ~ "take a coat" => "leve um casaco"
 ```
 
@@ -233,7 +233,7 @@ Uma variável vive até o fim do bloco que a declara. Para usar um valor depois 
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "Heat for {hours} hours" => "Aquecer por {hours} horas"
 ```
 
@@ -243,7 +243,7 @@ Aquecer por 3 horas
 
 <!-- low -->
 
-```aion
+```isimud
 ~ "Heat for {hours} hours" => "Aquecer por {hours} horas"
 ```
 
@@ -259,7 +259,7 @@ Aquecer por 3 horas
 
 Uma variável que recebe seu valor fora das funções está disponível para todas as funções do arquivo. Elas podem lê-la e mudar o que há dentro dela. Para lhe dar outro valor, uma função diz `global` antes; sem isso, o nome é uma variável própria da função, que acaba com ela:
 
-```aion
+```isimud
 ```
 
 ```output
@@ -269,7 +269,7 @@ Uma variável que recebe seu valor fora das funções está disponível para tod
 
 Um `let` ou `var` fora das funções está disponível para todas as funções do arquivo e dura tanto quanto o programa. Um que fica dentro de uma função acaba com ela, e pode ter o mesmo nome:
 
-```aion
+```isimud
 ```
 
 ```output
@@ -279,7 +279,7 @@ Um `let` ou `var` fora das funções está disponível para todas as funções d
 
 Um `let` ou `var` fora das funções está disponível para todas as funções do arquivo. Seu valor precisa ser conhecido durante a compilação, e usar um `var` exige `unsafe`, como explica a página [Ponteiros](pointers.md#variables-outside-functions):
 
-```aion
+```isimud
 ```
 
 ```output

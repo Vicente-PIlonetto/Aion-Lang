@@ -5,7 +5,7 @@ Status: accepted
 ## Context
 
 `std.net` sends everything as it is, and most servers of the web only answer over TLS. A mistake in cryptography
-stays invisible until somebody uses it, so AION does not write its own.
+stays invisible until somebody uses it, so Isimud does not write its own.
 
 ## Decision
 
@@ -25,7 +25,7 @@ stays invisible until somebody uses it, so AION does not write its own.
 - At least TLS 1.2.
 - If the other side ends without the message of TLS that says so, reading fails, as something may be missing.
 - `finish` is an error. Before TLS 1.3 the other side ends too, and Secure Transport cannot read after it.
-- `std.http` is written in AION with the other modules. A request is a value, and each function gives a changed copy.
+- `std.http` is written in Isimud with the other modules. A request is a value, and each function gives a changed copy.
   An answer such as 404 is no error, as the program often wants to read it.
 - Redirects are followed up to ten times, but never from `https` to `http`. Another server does not get
   `Authorization` or `Cookie`.

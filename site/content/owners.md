@@ -11,7 +11,7 @@ They are used like [views](arrays.md#views) and [pointers](pointers.md): `nums[0
 
 Storing an owner in another variable, returning it, or passing it to a parameter with an `own` type gives it away. The variable that had it cannot be used until it gets another value:
 
-```aion error
+```isimud error
 levelDefine: low
 
 import std.memory
@@ -30,7 +30,7 @@ fn main() {
 
 ```output
 error: `nums` was given away and cannot be used
-  --> main.aion:13:13
+  --> main.imud:13:13
    |
 13 |     println(nums[0])
    |             ^^^^
@@ -45,7 +45,7 @@ The memory is freed when the block of the variable ends, also with `return` or a
 
 Most functions only look at a value. `ref` lends it to them, and the owner stays where it was:
 
-```aion
+```isimud
 levelDefine: low
 
 import std.memory
@@ -78,7 +78,7 @@ fn main() {
 
 While a loan is still used later, what it lends cannot change, be given away or reach the end of its block. While a `ref var` is, nothing else can use what it lends:
 
-```aion error
+```isimud error
 levelDefine: low
 
 import std.memory
@@ -93,7 +93,7 @@ fn main() {
 
 ```output
 error: `nums` cannot change while `first` lends it
- --> main.aion:8:5
+ --> main.imud:8:5
   |
 8 |     nums = memory.own::<i32>(8)
   |     ^^^^
@@ -104,7 +104,7 @@ error: `nums` cannot change while `first` lends it
 
 A struct can own the next one, which makes a list that is freed as a whole. An owner only leaves a field with [`memory.take`](std-memory-low.md#take), which leaves `null` there:
 
-```aion
+```isimud
 levelDefine: low
 
 import std.memory
@@ -145,7 +145,7 @@ fn main() {
 
 Code that needs a pointer, as for C, gets it in `unsafe`. `memory.release` gives the pointer of an owner, and from then on you free it. `memory.adopt` makes an owner of what `alloc` gave:
 
-```aion
+```isimud
 levelDefine: low
 
 import std.memory

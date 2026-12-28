@@ -8,7 +8,7 @@ A test is code that uses a part of your program and says what should come out. Y
 
 <!-- high -->
 
-```aion panic
+```isimud panic
 fn average(numbers):
     return sum(numbers) / len(numbers)
 
@@ -17,12 +17,12 @@ assert(average([1, 2]) == 2, "two numbers")
 ```
 
 ```output
-panic: assertion failed: average([1, 2]) == 2 (1.5 == 2.0): two numbers at main.aion:5:1
+panic: assertion failed: average([1, 2]) == 2 (1.5 == 2.0): two numbers at main.imud:5:1
 ```
 
 <!-- medium -->
 
-```aion panic
+```isimud panic
 levelDefine: medium
 
 fn int half(n: int) {
@@ -36,12 +36,12 @@ fn main() {
 ```
 
 ```output
-panic: assertion failed: half(9) == 5 (4 == 5): an odd number at main.aion:9:5
+panic: assertion failed: half(9) == 5 (4 == 5): an odd number at main.imud:9:5
 ```
 
 <!-- low -->
 
-```aion panic
+```isimud panic
 levelDefine: low
 
 fn i32 half(n: i32) {
@@ -55,7 +55,7 @@ fn main() {
 ```
 
 ```output
-panic: assertion failed: half(9) == 5 (4 == 5): an odd number at main.aion:9:5
+panic: assertion failed: half(9) == 5 (4 == 5): an odd number at main.imud:9:5
 ```
 
 <!-- all -->
@@ -68,7 +68,7 @@ A test is a function whose name starts with `test_`. It takes nothing and gives 
 
 <!-- high -->
 
-```aion test
+```isimud test
 fn initials(name: string):
     result = ""
     for word in name.split(" "):
@@ -83,7 +83,7 @@ fn test_one_name():
 ```
 
 ```output
-main.aion
+main.imud
   ok      test_two_names
   ok      test_one_name
 
@@ -92,7 +92,7 @@ main.aion
 
 <!-- medium -->
 
-```aion test
+```isimud test
 levelDefine: medium
 
 fn int days_in(month: int) {
@@ -114,7 +114,7 @@ fn test_long_months() {
 ```
 
 ```output
-main.aion
+main.imud
   ok      test_short_months
   ok      test_long_months
 
@@ -123,7 +123,7 @@ main.aion
 
 <!-- low -->
 
-```aion test
+```isimud test
 levelDefine: low
 
 fn u32 checksum(data: []u8) {
@@ -142,7 +142,7 @@ fn test_letters() {
 ```
 
 ```output
-main.aion
+main.imud
   ok      test_empty
   ok      test_letters
 
@@ -151,13 +151,13 @@ main.aion
 
 <!-- all -->
 
-`aion test` followed by the file runs them, and prints this. `aion run` ignores tests, so they can stay next to the code. The `main` of the file does not run.
+`isimud test` followed by the file runs them, and prints this. `isimud run` ignores tests, so they can stay next to the code. The `main` of the file does not run.
 
 Each test runs in a process of its own. If one fails, the others still run, and variables outside functions start anew for each. What a test prints is only shown if it fails:
 
 <!-- high -->
 
-```aion failing
+```isimud failing
 fn price(count):
     println("price of {count}")
     return count * 3
@@ -170,24 +170,24 @@ fn test_none(): raise "what is the price of nothing?"
 ```
 
 ```output
-main.aion
+main.imud
   ok      test_one
   failed  test_many
   failed  test_none
 
-test_many, in main.aion:
+test_many, in main.imud:
   price of 10
-  panic: assertion failed: price(10) == 25 (30 == 25): ten cost less at main.aion:7:17
+  panic: assertion failed: price(10) == 25 (30 == 25): ten cost less at main.imud:7:17
 
-test_none, in main.aion:
-  unhandled error: what is the price of nothing? at main.aion:9:17
+test_none, in main.imud:
+  unhandled error: what is the price of nothing? at main.imud:9:17
 
 1 passed, 2 failed
 ```
 
 <!-- medium -->
 
-```aion failing
+```isimud failing
 levelDefine: medium
 
 fn int price(count: int) {
@@ -203,24 +203,24 @@ fn test_none() throws { throw "what is the price of nothing?" }
 ```
 
 ```output
-main.aion
+main.imud
   ok      test_one
   failed  test_many
   failed  test_none
 
-test_many, in main.aion:
+test_many, in main.imud:
   price of 10
-  panic: assertion failed: price(10) == 25 (30 == 25): ten cost less at main.aion:10:18
+  panic: assertion failed: price(10) == 25 (30 == 25): ten cost less at main.imud:10:18
 
-test_none, in main.aion:
-  unhandled error: what is the price of nothing? at main.aion:12:25
+test_none, in main.imud:
+  unhandled error: what is the price of nothing? at main.imud:12:25
 
 1 passed, 2 failed
 ```
 
 <!-- low -->
 
-```aion failing
+```isimud failing
 levelDefine: low
 
 fn i32 price(count: i32) {
@@ -236,17 +236,17 @@ fn test_none() throws { throw "what is the price of nothing?"; }
 ```
 
 ```output
-main.aion
+main.imud
   ok      test_one
   failed  test_many
   failed  test_none
 
-test_many, in main.aion:
+test_many, in main.imud:
   price of 10
-  panic: assertion failed: price(10) == 25 (30 == 25): ten cost less at main.aion:10:18
+  panic: assertion failed: price(10) == 25 (30 == 25): ten cost less at main.imud:10:18
 
-test_none, in main.aion:
-  unhandled error: what is the price of nothing? at main.aion:12:25
+test_none, in main.imud:
+  unhandled error: what is the price of nothing? at main.imud:12:25
 
 1 passed, 2 failed
 ```
@@ -257,14 +257,14 @@ A test fails if it panics, if it ends with an error that nothing handled, or if 
 
 ## Tests of a project
 
-In a [project](command-line.md#projects), `aion test` needs no file. It runs the tests of two places:
+In a [project](command-line.md#projects), `isimud test` needs no file. It runs the tests of two places:
 
 | Place | What it is good for |
 | --- | --- |
 | The source files, in `src` | Small parts, also functions that only their file can use |
 | The folder `tests` | What other files see. These files are not part of the program |
 
-The files in `tests` import the modules of the program as `src/main.aion` does. With a module `src/prices.aion`, this could be `tests/prices.aion`:
+The files in `tests` import the modules of the program as `src/main.imud` does. With a module `src/prices.imud`, this could be `tests/prices.imud`:
 
 <!-- high -->
 
@@ -303,9 +303,9 @@ fn test_total() {
 
 | Command | What it does |
 | --- | --- |
-| `aion test` | Runs all tests of the project |
-| `aion test tests/prices.aion` | Runs those of a file or folder |
-| `aion test --only total` | Runs those with `total` in their name |
-| `aion test --release` | Tests the program as [`--release`](command-line.md#release-builds) builds it |
+| `isimud test` | Runs all tests of the project |
+| `isimud test tests/prices.imud` | Runs those of a file or folder |
+| `isimud test --only total` | Runs those with `total` in their name |
+| `isimud test --release` | Tests the program as [`--release`](command-line.md#release-builds) builds it |
 
 The command fails if a test does, so it can guard each change in a repository.

@@ -4,7 +4,7 @@ Status: accepted, 2026-12-23
 
 ## Context
 
-[Benchmarks](https://github.com/Vicente-PIlonetto/Aion-Lang/blob/main/benchmarks/README.md) against C, Rust, Go and Python showed where time went: programs were
+[Benchmarks](https://github.com/Vicente-PIlonetto/Isimud/blob/main/benchmarks/README.md) against C, Rust, Go and Python showed where time went: programs were
 never optimized, clang compiled the runtime again for each of them, and a list that went to a function and came
 back was copied each time. Sorting half a million numbers with such a function did not end in a minute.
 
@@ -16,8 +16,8 @@ back was copied each time. Sorting half a million numbers with such a function d
   `-mlink-builtin-bitcode` of clang. This does what optimization across files (LTO) would, but needs no linker
   that knows LLVM, which many systems lack. It also compiles faster, as only the parts in use are compiled.
 - **The compiled runtime is kept** in a folder of the user. Its name comes from a hash of its source, the options,
-  the file of clang with its size and time, and the variables that change how clang works. With `AION_CLANG`
-  nothing is kept, as that can be a script that does anything. `AION_CACHE` chooses another folder.
+  the file of clang with its size and time, and the variables that change how clang works. With `ISIMUD_CLANG`
+  nothing is kept, as that can be a script that does anything. `ISIMUD_CACHE` chooses another folder.
 - **Values move** out of a variable that nothing reads afterwards: when it is returned, when only one place outside
   loops reads it, and in `items = change(items)`. The list then has one owner and is changed in place.
   - Not if the function can end with an error, as the variable keeps its value then.

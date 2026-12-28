@@ -4,7 +4,7 @@
 
 use std::path::Path;
 
-use aion_driver::{Error, Imports, Kind, OpenFiles, emit_llvm, format, outline, symbols};
+use isimud_driver::{Error, Imports, Kind, OpenFiles, emit_llvm, format, outline, symbols};
 
 /// The compiler has a thread with this much stack too.
 const STACK_SIZE: usize = 64 << 20;
@@ -23,7 +23,7 @@ pub unsafe extern "C" fn LLVMFuzzerTestOneInput(data: *const u8, size: usize) ->
         return -1;
     };
     // A stack overflow ends the process before libFuzzer can keep the input.
-    if let Some(file) = std::env::var_os("AION_FUZZ_INPUT") {
+    if let Some(file) = std::env::var_os("ISIMUD_FUZZ_INPUT") {
         std::fs::write(file, text).expect("the input can be kept");
     }
     let text = text.to_string();
@@ -31,7 +31,7 @@ pub unsafe extern "C" fn LLVMFuzzerTestOneInput(data: *const u8, size: usize) ->
         .stack_size(STACK_SIZE)
         .spawn(move || {
             // A folder that does not exist, so that imports find nothing.
-            let path = Path::new("/no/such/folder/main.aion");
+            let path = Path::new("/no/such/folder/main.imud");
             let mut open = OpenFiles::default();
             open.add(path, text);
             // What parses can be formatted, once and for all.

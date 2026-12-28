@@ -1,10 +1,10 @@
 # std.python at the medium level
 
-Modules of Python can be used from AION. `import python.` before the name of a module is all it takes, for those that come with Python and those that you installed. It works the same at the [high](std-python-high.md) and [low](std-python-low.md) levels.
+Modules of Python can be used from Isimud. `import python.` before the name of a module is all it takes, for those that come with Python and those that you installed. It works the same at the [high](std-python-high.md) and [low](std-python-low.md) levels.
 
 Any use of Python can fail, so the function around it has `throws`, or handles the error with `try`.
 
-```aion
+```isimud
 levelDefine: medium
 
 import python.statistics
@@ -21,12 +21,12 @@ fn main() throws {
 
 The first use starts the Python of your computer, which has to be 3.8 or newer. The program looks for it in this order:
 
-1. The program in the variable `AION_PYTHON`.
+1. The program in the variable `ISIMUD_PYTHON`.
 2. The `.venv` of the project that the program runs in.
 3. The virtual environment in use, if `VIRTUAL_ENV` has one.
 4. `python3`, then `python`.
 
-A package such as numpy is installed with [`aion add python.numpy`](packages.md#packages-of-python-and-javascript) in a project, or with `pip install numpy`, and then `import python.numpy as np` finds it. Whoever runs the program needs Python and the package too. Files such as `prices.py` in the folder where the program runs are modules too: `import python.prices`.
+A package such as numpy is installed with [`isimud add python.numpy`](packages.md#packages-of-python-and-javascript) in a project, or with `pip install numpy`, and then `import python.numpy as np` finds it. Whoever runs the program needs Python and the package too. Files such as `prices.py` in the folder where the program runs are modules too: `import python.prices`.
 
 ## Ways to import
 
@@ -37,13 +37,13 @@ A package such as numpy is installed with [`aion add python.numpy`](packages.md#
 | `import python.os.path` | `path.basename(name)` |
 | `import python.decimal.{Decimal}` | `Decimal("1.10")` |
 
-If a module of Python and one of AION have the same name, as `math` does, give one another name with `as`. A folder of your project named `python` comes before all of this.
+If a module of Python and one of Isimud have the same name, as `math` does, give one another name with `as`. A folder of your project named `python` comes before all of this.
 
 ## Values of Python
 
 What Python gives stays in Python, and its type here is `python.Object`. Attributes, methods, indexes, operators, comparisons and `for` do what they do there. Arguments can have names, written `name: value`:
 
-```aion
+```isimud
 levelDefine: medium
 
 import python.collections
@@ -67,11 +67,11 @@ cat 2
 
 `len` works too. Others, such as `sum` and `sorted`, are in `import python.builtins`. A comparison gives another value of Python, which `if` and `while` take as Python does: an empty list is false. `x == null` tells whether it is `None`.
 
-## From Python to AION
+## From Python to Isimud
 
-Where the type is known, a value of Python becomes one of AION: a variable with a type, an argument, a field, or what a function returns.
+Where the type is known, a value of Python becomes one of Isimud: a variable with a type, an argument, a field, or what a function returns.
 
-```aion
+```isimud
 levelDefine: medium
 
 import python.json
@@ -101,7 +101,7 @@ fn main() throws {
 
 Any other value is an error, which `try` handles: the text `"12"` does not become a number by itself. `string(x)`, `int(x)` and `float(x)` change it as Python would.
 
-## From AION to Python
+## From Isimud to Python
 
 Numbers, texts, `bool`, `null`, `decimal`, lists, maps and tuples can be arguments, with values of Python among them. A list or map written in the call can mix types, as in `json.dumps([1, "two", null])`. Structs, classes and functions cannot, and the compiler says so.
 
@@ -109,7 +109,7 @@ Numbers, texts, `bool`, `null`, `decimal`, lists, maps and tuples can be argumen
 
 An exception of Python is an [error](errors.md) with its name and message:
 
-```aion
+```isimud
 levelDefine: medium
 
 import python.json

@@ -26,7 +26,7 @@ None of them can fail.
 
 ## Search
 
-```aion
+```isimud
 levelDefine: high
 
 import std.string
@@ -49,7 +49,7 @@ Positions count characters from zero, so `é` is one like any other.
 
 ## Cut and join
 
-```aion
+```isimud
 levelDefine: high
 
 import std.string
@@ -71,7 +71,7 @@ bread and milk and eggs
 
 ## Change
 
-```aion
+```isimud
 levelDefine: high
 
 import std.string

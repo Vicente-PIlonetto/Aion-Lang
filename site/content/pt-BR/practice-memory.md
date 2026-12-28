@@ -4,13 +4,13 @@
 
 Atividades sobre ponteiros, arrays, views e `defer`. Só o nível baixo os tem.
 
-Escreva cada programa em um arquivo e inicie-o com `aion run`. Compare o que ele mostra com o que está aqui, e só então veja a solução. Há outros bons jeitos de escrever a maioria deles.
+Escreva cada programa em um arquivo e inicie-o com `isimud run`. Compare o que ele mostra com o que está aqui, e só então veja a solução. Há outros bons jeitos de escrever a maioria deles.
 
 O que você termina fica guardado neste navegador.
 
 ## Siga um ponteiro
 
-```aion predict
+```isimud predict
 ```
 
 ```output
@@ -18,7 +18,7 @@ O que você termina fica guardado neste navegador.
 
 ## Espere até o fim
 
-```aion predict
+```isimud predict
 ~ "first" => "primeiro"
 ~ "second" => "segundo"
 ~ "end of {n}" => "fim de {n}"
@@ -38,7 +38,7 @@ primeiro
 
 ## Mude por uma view
 
-```aion predict
+```isimud predict
 ```
 
 ```output
@@ -52,7 +52,7 @@ Escreva uma função `swap` que troca os valores de duas variáveis de quem a ch
 A função precisa dos endereços, então seus parâmetros são `*i32`. Guarde um valor em uma variável enquanto muda o primeiro.
 ```
 
-```aion solution
+```isimud solution
 ```
 
 ```output
@@ -66,7 +66,7 @@ Escreva uma função que recebe uma view e põe os elementos dela na ordem contr
 Troque o primeiro com o último, depois o segundo com o penúltimo, e pare no meio.
 ```
 
-```aion solution
+```isimud solution
 ```
 
 ```output
@@ -80,7 +80,7 @@ Pegue espaço para dez números com `std.memory`, preencha-o com os quadrados de
 Escreva o `defer` com `memory.free` logo depois de `memory.alloc`, para que não seja esquecido.
 ```
 
-```aion solution
+```isimud solution
 ```
 
 ```output

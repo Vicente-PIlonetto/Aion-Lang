@@ -4,7 +4,7 @@ A variable of the type `any` can hold a value of every type, and another one lat
 
 <!-- high -->
 
-```aion
+```isimud
 box: any = 42
 println(box)
 box = "text"
@@ -21,7 +21,7 @@ text
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 import std.string
 
@@ -43,7 +43,7 @@ text
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 fn main() {
@@ -68,7 +68,7 @@ Little can be done with an `any` before its type is known, as the compiler canno
 
 <!-- high -->
 
-```aion
+```isimud
 fn describe(value: any) -> string:
     match value:
         int as n: return "the number {n}, and {n + 1} comes next"
@@ -88,7 +88,7 @@ something else
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 import std.string
 
@@ -115,7 +115,7 @@ something else
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 fn i32 double(value: any) {

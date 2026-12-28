@@ -3,21 +3,21 @@
 #
 #     scripts/test/vytra.sh [program]
 #
-# If AION_TEST_PICTURE names a file, it gets a picture of the screen, with ImageMagick.
+# If ISIMUD_TEST_PICTURE names a file, it gets a picture of the screen, with ImageMagick.
 # Needs xvfb-run, openbox, xdotool and WebKitGTK 6.0. `program` is what `--build` wrote:
 #
 #     scripts/test/vytra.sh --build program
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")/../.." && pwd)
-aion=${AION:-$here/target/debug/aion}
+isimud=${Isimud:-$here/target/debug/isimud}
 
 build() {
-    "$aion" build "$here/scripts/test/window.aion" -o "$1" > /dev/null
+    "$isimud" build "$here/scripts/test/window.imud" -o "$1" > /dev/null
 }
 
 fail() {
-    if [ -n "${AION_TEST_PICTURE:-}" ]; then import -window root "$AION_TEST_PICTURE" || true; fi
+    if [ -n "${ISIMUD_TEST_PICTURE:-}" ]; then import -window root "$ISIMUD_TEST_PICTURE" || true; fi
     echo "error: $1" >&2
     cat "$output" "$output.errors" >&2
     exit 1
@@ -35,7 +35,7 @@ wait_for() {
 open_window() {
     for _ in $(seq 100); do
         # Only a window that is shown.
-        window=$(xdotool search --onlyvisible --name '^AION test$' 2> /dev/null | tail -1 || true)
+        window=$(xdotool search --onlyvisible --name '^Isimud test$' 2> /dev/null | tail -1 || true)
         if [ -n "$window" ]; then
             xdotool windowactivate --sync "$window"
             sleep 0.5
@@ -64,20 +64,20 @@ if [ "${1:-}" = --build ]; then
     build "$2"
     exit
 fi
-if [ -z "${AION_TEST_SCREEN:-}" ]; then
+if [ -z "${ISIMUD_TEST_SCREEN:-}" ]; then
     program=${1:-}
     if [ -z "$program" ]; then
         program=$(mktemp -d)/form
         build "$program"
     fi
     # A screen without a window manager gives no window the keys.
-    exec env AION_TEST_SCREEN=1 GDK_BACKEND=x11 xvfb-run -a -s "-screen 0 1000x760x24" "$0" "$program"
+    exec env ISIMUD_TEST_SCREEN=1 GDK_BACKEND=x11 xvfb-run -a -s "-screen 0 1000x760x24" "$0" "$program"
 fi
 
 output=$(mktemp)
 openbox > /dev/null 2>&1 &
 # A decimal comma must not reach the numbers of the program.
-LC_ALL=${AION_TEST_LOCALE:-C.UTF-8} "$1" > "$output" 2> "$output.errors" &
+LC_ALL=${ISIMUD_TEST_LOCALE:-C.UTF-8} "$1" > "$output" 2> "$output.errors" &
 running=$!
 
 # A window with every component, by the keyboard: past the parts of the sidebar, to the tabs.
@@ -114,7 +114,7 @@ xdotool key shift+End key Delete
 sleep 1
 xdotool key Return
 wait_for "picked $output.txt"
-if [ -n "${AION_TEST_PICTURE:-}" ]; then import -window root "$AION_TEST_PICTURE"; fi
+if [ -n "${ISIMUD_TEST_PICTURE:-}" ]; then import -window root "$ISIMUD_TEST_PICTURE"; fi
 xdotool key alt+F4
 wait_for 'closed parts'
 

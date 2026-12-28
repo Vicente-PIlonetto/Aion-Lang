@@ -94,7 +94,7 @@ def main():
     art = list((BRANDING / "terminal").glob("*.txt"))
     for path in art:
         check_text_art(path)
-    for name in ["aion", "aion-file"]:
+    for name in ["isimud", "isimud-file"]:
         check_ico(BRANDING / f"icons/windows/{name}.ico")
         check_icns(BRANDING / f"icons/macos/{name}.icns")
     check(len(vectors) == 13 and len(glass) == 2 and len(linux) == 16 and len(art) == 4,

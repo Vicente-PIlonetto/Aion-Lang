@@ -29,7 +29,7 @@ None of them can fail.
 
 At this level a file cannot use strings unless it has `import std.string`. That covers the type `string`, keeping a text in a variable, joining with `+`, comparing, and `{ }` inside a text that is not printed at once:
 
-```aion error
+```isimud error
 levelDefine: medium
 
 fn main() {
@@ -40,7 +40,7 @@ fn main() {
 
 ```output
 error: strings need `import std.string` at this level
- --> main.aion:4:9
+ --> main.imud:4:9
   |
 4 |     let name = "Ana"
   |         ^^^^
@@ -49,7 +49,7 @@ error: strings need `import std.string` at this level
 
 Without it, a text can still be written, thrown as an [error](errors.md) and passed to a function. `println` writes the parts of a text one by one, without building a string in memory:
 
-```aion
+```isimud
 levelDefine: medium
 
 fn main() {
@@ -67,7 +67,7 @@ fn main() {
 
 ## Search
 
-```aion
+```isimud
 levelDefine: medium
 
 import std.string
@@ -92,7 +92,7 @@ Positions count characters from zero, so `é` is one like any other.
 
 ## Cut and join
 
-```aion
+```isimud
 levelDefine: medium
 
 import std.string
@@ -116,7 +116,7 @@ bread and milk and eggs
 
 ## Change
 
-```aion
+```isimud
 levelDefine: medium
 
 import std.string

@@ -1,0 +1,19 @@
+[package]
+name = "isimud-sema"
+description = "Name resolution and type checking for Isimud"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+isimud-ast.workspace = true
+isimud-diagnostics.workspace = true
+
+[dev-dependencies]
+isimud-lexer.workspace = true
+isimud-parser.workspace = true

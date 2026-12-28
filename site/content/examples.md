@@ -1,6 +1,6 @@
 # Examples
 
-Whole programs, from the folder [`examples`](https://github.com/Vicente-PIlonetto/Aion-Lang/tree/main/examples) of the repository. Download it, start one with `aion run examples/high/primes.aion`, and change it to see what happens.
+Whole programs, from the folder [`examples`](https://github.com/Vicente-PIlonetto/Isimud/tree/main/examples) of the repository. Download it, start one with `isimud run examples/high/primes.imud`, and change it to see what happens.
 
 <!-- high -->
 
@@ -8,7 +8,7 @@ Whole programs, from the folder [`examples`](https://github.com/Vicente-PIlonett
 
 A sequence, joined into one line of text.
 
-```aion from=examples/high/fibonacci.aion
+```isimud from=examples/high/fibonacci.imud
 ```
 
 ```output
@@ -19,7 +19,7 @@ A sequence, joined into one line of text.
 
 A struct, an enum and functions that take types in brackets.
 
-```aion from=examples/high/generics.aion
+```isimud from=examples/high/generics.imud
 ```
 
 ```output
@@ -33,7 +33,7 @@ empty: nothing
 
 Classes that extend each other, behind an interface.
 
-```aion from=examples/high/shapes.aion
+```isimud from=examples/high/shapes.imud
 ```
 
 ```output
@@ -46,7 +46,7 @@ door of 8.0, open
 
 Classes that take types and extend another one, and a bound on what those types can do.
 
-```aion from=examples/high/containers.aion
+```isimud from=examples/high/containers.imud
 ```
 
 ```output
@@ -58,7 +58,7 @@ Classes that take types and extend another one, and a bound on what those types 
 
 One function writes every struct, as it goes through the [fields](reflection.md). Its table of escapes is found [while compiling](constants.md).
 
-```aion from=examples/algorithms/json.aion
+```isimud from=examples/algorithms/json.imud
 ```
 
 ```output
@@ -69,7 +69,7 @@ User {"name": "Ana", "age": 31, "scores": [9.5, 8.0], "address": {"street": "Rua
 
 A game that reads from the keyboard and survives answers that are no numbers.
 
-```aion from=examples/high/guess.aion
+```isimud from=examples/high/guess.imud
 ```
 
 ```input
@@ -91,7 +91,7 @@ Your guess: Yes! It took 3 guesses.
 
 A list of structs that commands change.
 
-```aion from=examples/high/tasks.aion
+```isimud from=examples/high/tasks.imud
 ```
 
 ```input
@@ -114,7 +114,7 @@ quit
 
 A map from each word to how often it is there.
 
-```aion from=examples/high/word_count.aion
+```isimud from=examples/high/word_count.imud
 ```
 
 ```output
@@ -127,7 +127,7 @@ dog: 2
 
 Errors that say why something is refused.
 
-```aion from=examples/high/bank.aion
+```isimud from=examples/high/bank.imud
 ```
 
 ```output
@@ -141,7 +141,7 @@ Took 70, 0 left
 
 An abstract class with a constructor, private fields and a factory, and two kinds of accounts that extend it.
 
-```aion from=examples/high/bank_accounts.aion
+```isimud from=examples/high/bank_accounts.imud
 ```
 
 ```output
@@ -154,7 +154,7 @@ Ana has only 149.0
 
 Structs from the rows of a query, and changes that happen together or not at all.
 
-```aion from=examples/high/inventory.aion
+```isimud from=examples/high/inventory.imud
 ```
 
 ```output
@@ -171,7 +171,7 @@ In January:
 
 What came into a stock and left it in a period, on the terminal and as a CSV file. The variable `STOCK_DB` chooses the database: SQLite, [Firebird](std-db-high.md#firebird), [PostgreSQL](std-db-high.md#postgresql) or [MySQL](std-db-high.md#mysql).
 
-```aion from=examples/high/stock_report.aion
+```isimud from=examples/high/stock_report.imud
 ```
 
 ```output
@@ -185,7 +185,7 @@ All of it is worth 819.77
 
 JSON read into structs, and the mean and median of grades, with modules that come with Python. How they work is in [std.python](std-python-high.md).
 
-```aion from=examples/high/python.aion
+```isimud from=examples/high/python.imud
 ```
 
 ```output
@@ -198,25 +198,25 @@ Bia 9.333333333333334 9.5
 
 Money written as people in a country do, the parts of an address, and data made smaller, with what comes with Node. How it works is in [std.javascript](std-javascript-high.md).
 
-```aion from=examples/high/javascript.aion
+```isimud from=examples/high/javascript.imud
 ```
 
 ```output
 Coffee $1,234.50
 Rice $32.00
-aion.dev 3
+isimud.dev 3
 5000 true true
 ```
 
 ## A window
 
-A list of things to do, in a window that follows the data of the program. Its test tries it without a window, and this is what `aion test` prints. How it works is in [std.vytra](std-vytra-high.md).
+A list of things to do, in a window that follows the data of the program. Its test tries it without a window, and this is what `isimud test` prints. How it works is in [std.vytra](std-vytra-high.md).
 
-```aion from=examples/high/window.aion test
+```isimud from=examples/high/window.imud test
 ```
 
 ```output
-main.aion
+main.imud
   ok      test_a_task_is_added_and_finished
 
 1 passed
@@ -226,11 +226,11 @@ main.aion
 
 A window that shows what takes the most room in a folder. A [thread](threads.md) reads the sizes, and the window shows each one as it comes, with a bar and a button to stop.
 
-```aion from=examples/high/folder_sizes.aion test
+```isimud from=examples/high/folder_sizes.imud test
 ```
 
 ```output
-main.aion
+main.imud
   ok      test_the_largest_comes_first
 
 1 passed
@@ -240,7 +240,7 @@ main.aion
 
 Lists inside a list, and functions that work on them.
 
-```aion from=examples/high/life.aion
+```isimud from=examples/high/life.imud
 ```
 
 ```output
@@ -271,7 +271,7 @@ Turn 2
 
 A function called in a loop.
 
-```aion from=examples/high/primes.aion
+```isimud from=examples/high/primes.imud
 ```
 
 ```output
@@ -292,7 +292,7 @@ A function called in a loop.
 
 Several threads take work from a channel, and share the best result so far.
 
-```aion from=examples/high/threads.aion
+```isimud from=examples/high/threads.imud
 ```
 
 ```output
@@ -303,7 +303,7 @@ Several threads take work from a channel, and share the best result so far.
 
 Reads numbers until an empty line, and adds their average to a file.
 
-```aion from=examples/high/input.aion
+```isimud from=examples/high/input.imud
 ```
 
 ```input
@@ -325,18 +325,18 @@ Average: 8.166666666666666
 
 The smallest program.
 
-```aion from=examples/hello.aion
+```isimud from=examples/hello.imud
 ```
 
 ```output
-Hello, AION!
+Hello, Isimud!
 ```
 
 ## In short: expressions
 
 Calculations and what comes first in them.
 
-```aion from=examples/high/expressions.aion
+```isimud from=examples/high/expressions.imud
 ```
 
 ```output
@@ -355,7 +355,7 @@ Olá, {mundo} 🦅
 
 Sizes of numbers and how they convert.
 
-```aion from=examples/high/numbers.aion
+```isimud from=examples/high/numbers.imud
 ```
 
 ```output
@@ -368,11 +368,11 @@ Sizes of numbers and how they convert.
 
 Values inside texts.
 
-```aion from=examples/high/strings.aion
+```isimud from=examples/high/strings.imud
 ```
 
 ```output
-Hello, AION! 6 * 7 = 42
+Hello, Isimud! 6 * 7 = 42
 ================
 3... 2... 1... go!
 ```
@@ -381,7 +381,7 @@ Hello, AION! 6 * 7 = 42
 
 Parameters, results and functions that call themselves.
 
-```aion from=examples/high/functions.aion
+```isimud from=examples/high/functions.imud
 ```
 
 ```output
@@ -393,7 +393,7 @@ false
 
 Lists, and going through them.
 
-```aion from=examples/high/lists.aion
+```isimud from=examples/high/lists.imud
 ```
 
 ```output
@@ -405,7 +405,7 @@ Bia: 9.0 from [8.0, 10.0]
 
 Values with named parts.
 
-```aion from=examples/high/structs.aion
+```isimud from=examples/high/structs.imud
 ```
 
 ```output
@@ -417,7 +417,7 @@ large: radius 2.0 at (11.0, 2.0)
 
 Values that are one of several things.
 
-```aion from=examples/high/enums.aion
+```isimud from=examples/high/enums.imud
 ```
 
 ```output
@@ -430,7 +430,7 @@ nothing
 
 Errors that a program handles.
 
-```aion from=examples/high/errors.aion
+```isimud from=examples/high/errors.imud
 ```
 
 ```output
@@ -440,7 +440,7 @@ Errors that a program handles.
 7 for 0: nobody to share with
 ```
 
-The folder also has a program in [several files](https://github.com/Vicente-PIlonetto/Aion-Lang/tree/main/examples/modules).
+The folder also has a program in [several files](https://github.com/Vicente-PIlonetto/Isimud/tree/main/examples/modules).
 
 <!-- medium -->
 
@@ -448,7 +448,7 @@ The folder also has a program in [several files](https://github.com/Vicente-PIlo
 
 Insertion sort, written out.
 
-```aion from=examples/medium/sort.aion
+```isimud from=examples/medium/sort.imud
 ```
 
 ```output
@@ -460,7 +460,7 @@ Insertion sort, written out.
 
 Works out expressions, does `*` before `+`, and says what is wrong with the bad ones.
 
-```aion from=examples/medium/calculator.aion
+```isimud from=examples/medium/calculator.imud
 ```
 
 ```output
@@ -476,7 +476,7 @@ Works out expressions, does `*` before `+`, and says what is wrong with the bad 
 
 Memory that grows with `memory.resize`, and `defer` to give it back.
 
-```aion from=examples/low/stack.aion
+```isimud from=examples/low/stack.imud
 ```
 
 ```output
@@ -488,7 +488,7 @@ Memory that grows with `memory.resize`, and `defer` to give it back.
 
 Structs that lead to each other through pointers.
 
-```aion from=examples/low/linked_list.aion
+```isimud from=examples/low/linked_list.imud
 ```
 
 ```output
@@ -500,7 +500,7 @@ Structs that lead to each other through pointers.
 
 Goes through bytes with a view.
 
-```aion from=examples/low/checksum.aion
+```isimud from=examples/low/checksum.imud
 ```
 
 ```output
@@ -508,4 +508,4 @@ Goes through bytes with a view.
 300417945
 ```
 
-The folder also has [small kernels](https://github.com/Vicente-PIlonetto/Aion-Lang/tree/main/examples/kernel) that run [without a system](kernels.md).
+The folder also has [small kernels](https://github.com/Vicente-PIlonetto/Isimud/tree/main/examples/kernel) that run [without a system](kernels.md).

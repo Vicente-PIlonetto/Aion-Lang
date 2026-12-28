@@ -4,7 +4,7 @@ A map keeps a value for each key, so that you can find it again:
 
 <!-- high -->
 
-```aion
+```isimud
 ages = {"Ana": 30, "Bia": 25}
 ages["Caio"] = 41
 println(ages["Ana"])
@@ -20,7 +20,7 @@ println(len(ages))
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 import std.string
@@ -42,7 +42,7 @@ fn main() {
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 import std.string
@@ -78,18 +78,18 @@ Reading a key that the map does not have stops the program:
 
 <!-- high -->
 
-```aion panic
+```isimud panic
 ages = {"Ana": 30}
 println(ages["Bia"])
 ```
 
 ```output
-panic: the map does not have this key at main.aion:2:14
+panic: the map does not have this key at main.imud:2:14
 ```
 
 <!-- medium -->
 
-```aion panic
+```isimud panic
 levelDefine: medium
 
 fn main() {
@@ -99,12 +99,12 @@ fn main() {
 ```
 
 ```output
-panic: the map does not have this key at main.aion:5:19
+panic: the map does not have this key at main.imud:5:19
 ```
 
 <!-- low -->
 
-```aion panic
+```isimud panic
 levelDefine: low
 
 fn main() {
@@ -114,7 +114,7 @@ fn main() {
 ```
 
 ```output
-panic: the map does not have this key at main.aion:5:19
+panic: the map does not have this key at main.imud:5:19
 ```
 
 <!-- all -->
@@ -123,7 +123,7 @@ Use `get` to give another value for that case, or ask first with `contains`:
 
 <!-- high -->
 
-```aion
+```isimud
 ages = {"Ana": 30}
 println(ages.get("Bia", 0))
 if not ages.contains("Bia"):
@@ -137,7 +137,7 @@ Bia is not there
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 fn main() {
@@ -156,7 +156,7 @@ There is no room 205
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 fn main() {
@@ -179,7 +179,7 @@ There is no room 205
 
 <!-- high -->
 
-```aion
+```isimud
 count = {}
 for word in ["tea", "cake", "tea"]:
     count[word] = count.get(word, 0) + 1
@@ -192,7 +192,7 @@ println(count)
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 import std.string
@@ -212,7 +212,7 @@ fn main() {
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 import std.string
@@ -238,7 +238,7 @@ fn main() {
 
 <!-- high -->
 
-```aion
+```isimud
 prices = {"tea": 3.5, "cake": 8.0}
 for item in prices:
     println("{item} costs {prices[item]}")
@@ -251,7 +251,7 @@ cake costs 8.0
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 import std.string
@@ -271,7 +271,7 @@ cake costs 8.0
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 import std.string
@@ -313,7 +313,7 @@ The type of a map names the type of its keys and that of its values. Keys can be
 
 <!-- high -->
 
-```aion
+```isimud
 scores: map[string, list[int]] = {}
 scores["Ana"] = [7, 9]
 scores["Ana"].append(10)
@@ -331,7 +331,7 @@ fn total(scores: map[string, list[int]], name: string) -> int:
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 import std.string
@@ -356,7 +356,7 @@ fn int total(scores: map[string, list[int]], name: string) {
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 import std.string
@@ -399,7 +399,7 @@ Like a list, a map is copied when you assign or pass it, so that changing one do
 
 <!-- high -->
 
-```aion
+```isimud
 first = {1: "one"}
 second = first
 second[2] = "two"
@@ -414,7 +414,7 @@ println(second)
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 fn main() {
@@ -433,7 +433,7 @@ fn main() {
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 fn main() {

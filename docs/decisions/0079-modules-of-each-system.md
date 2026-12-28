@@ -13,7 +13,7 @@ registry, and to run a command as someone would type it, which `process.run` lea
   settings of the kernel in one, the registry, disks and administrators in the other.
 - **They compile on every system** and fail on the wrong one with an error that `try` handles. One program can then ask
   `os.name()` and use both, and someone on Linux can check what they write for Windows.
-- **What Linux tells in files is read in AION.** Only signals need the runtime.
+- **What Linux tells in files is read in Isimud.** Only signals need the runtime.
 - **`process.shell(command)`** is a function of its own, not an option of `run`, so that the dangerous one is easy to
   find in a program. It uses `/bin/sh`, or the `cmd.exe` in the folder of the system, without the commands that the
   registry can add to each start of `cmd`.
@@ -22,7 +22,7 @@ registry, and to run a command as someone would type it, which `process.run` lea
 
 - **An error when the module is imported on another system.** It comes earlier, but a program for all systems would need
   parts that are only compiled on some, which the language does not have.
-- **All of the C headers of each system**, as ADR 0066 had in mind. `aion bind` already gives them to who needs them, and
+- **All of the C headers of each system**, as ADR 0066 had in mind. `isimud bind` already gives them to who needs them, and
   what it writes asks for `unsafe`.
 - **PowerShell on Windows.** It starts far more slowly, and reads the same commands in another way.
 

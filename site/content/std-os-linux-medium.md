@@ -36,7 +36,7 @@ For what only Linux has: its programs, disks and kernel. Import it with `import 
 
 On other systems all of these functions fail, which throws an [error](errors.md): the function that calls them has `throws`, or handles it with `try`. A file that names the type `string` also needs [`std.string`](std-string-medium.md). The program still compiles there, so one program can be for all systems. Ask [`os.name()`](std-os-medium.md) first:
 
-```aion
+```isimud
 levelDefine: medium
 
 import std.os

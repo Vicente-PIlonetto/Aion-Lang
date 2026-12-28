@@ -15,9 +15,9 @@ languages. Until now a program could only import its own files, and Rust code ha
   next to it. `main` stays for programs, and a project can have both.
 - `[dependencies]` names each package and where it is: `path` for a folder, `git` for a repository, with one of `tag`,
   `branch` and `rev`. The key is the name in imports, so a package can be renamed where it is used.
-- Files see the modules of their own package and the dependencies in its `aion.toml`, and nothing else. A module and a
+- Files see the modules of their own package and the dependencies in its `isimud.toml`, and nothing else. A module and a
   dependency with the same name are an error.
-- `aion.lock` has the commit of everything from Git. Only `aion fetch --update` looks for newer ones.
+- `isimud.lock` has the commit of everything from Git. Only `isimud fetch --update` looks for newer ones.
 - A program has one package of each name. Two sources or commits for the same name are an error, instead of a choice
   that nobody made.
 - There is no registry. It would need a server, accounts and moderation, and can be added as another kind of source.
@@ -40,12 +40,12 @@ languages. Until now a program could only import its own files, and Rust code ha
 
 ## Implementation
 
-The crate `aion-packages` does all of this, with a small reader for the TOML it needs. The compiler gets a list of
+The crate `isimud-packages` does all of this, with a small reader for the TOML it needs. The compiler gets a list of
 packages, each with its folder and which others it sees, and a list of things to link.
 
 ## Consequences
 
-- A project with only AION and C needs nothing but clang, and Git if it has packages from there.
+- A project with only Isimud and C needs nothing but clang, and Git if it has packages from there.
 - Packages cannot choose between versions of others, so libraries should ask for few of them.
-- A header that appears in an earlier folder than the one used before is not noticed. `aion clean` helps then.
+- A header that appears in an earlier folder than the one used before is not noticed. `isimud clean` helps then.
 - C++ and Rust for machines without an operating system are errors for now.

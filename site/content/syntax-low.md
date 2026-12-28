@@ -4,7 +4,7 @@ For code where the type of every value matters, such as systems code. It is clos
 
 ## A whole program
 
-```aion
+```isimud
 levelDefine: low
 
 fn main() {
@@ -32,7 +32,7 @@ The final grade is 8.0
 
 ## Variables
 
-```aion
+```isimud
 levelDefine: low
 
 fn main() {
@@ -50,7 +50,7 @@ fn main() {
 
 Leaving a type out is an error:
 
-```aion error
+```isimud error
 levelDefine: low
 
 fn main() {
@@ -60,7 +60,7 @@ fn main() {
 
 ```output
 error: variables need a type in low-level files
- --> main.aion:4:9
+ --> main.imud:4:9
   |
 4 |     var count = 1
   |         ^^^^^
@@ -73,7 +73,7 @@ The types are `i8`, `i16`, `i32`, `i64` and `i128`, the same with `u` for number
 
 `as` converts one number to another type, and `parse` reads a number from a text:
 
-```aion
+```isimud
 levelDefine: low
 
 fn main() {
@@ -100,7 +100,7 @@ Unlike in Rust, `as` stops the program if the value does not fit the new type, i
 
 ## Conditions and loops
 
-```aion
+```isimud
 levelDefine: low
 
 fn main() {
@@ -139,7 +139,7 @@ many
 
 ## Constants and choices
 
-```aion
+```isimud
 levelDefine: low
 
 const LIMIT: i32 = square(3)
@@ -182,7 +182,7 @@ The value of a [constant](constants.md) is found while compiling. A `case` never
 
 ## Your own types
 
-```aion
+```isimud
 levelDefine: low
 
 struct Point {
@@ -220,7 +220,7 @@ Fields can also go on one line, with commas between them: `struct Point { x: i32
 
 ## Classes, interfaces and types in brackets
 
-```aion
+```isimud
 levelDefine: low
 
 interface Shape { fn f64 area(self) }
@@ -250,7 +250,7 @@ fn main() {
 
 ## Lists
 
-```aion
+```isimud
 levelDefine: low
 
 fn main() {
@@ -278,7 +278,7 @@ fn main() {
 
 ## Maps
 
-```aion
+```isimud
 levelDefine: low
 
 import std.string
@@ -303,7 +303,7 @@ bia
 
 ## Errors
 
-```aion
+```isimud
 levelDefine: low
 
 fn main() {
@@ -330,7 +330,7 @@ A function that can fail says so with `throws`. [Errors and panics](errors.md) e
 
 ## Pointers
 
-```aion
+```isimud
 levelDefine: low
 
 fn void add(total: *i32, value: i32) {
@@ -359,7 +359,7 @@ true
 
 `[T; n]` holds `n` values and `[]T` leads to any number of them. `b"text"` is a view of bytes:
 
-```aion
+```isimud
 levelDefine: low
 
 fn main() {
@@ -385,7 +385,7 @@ fn main() {
 
 A block `extern "C"` declares functions of C, and `extern "C" fn` makes one that C can call. `fn i32(i32)` is the type of a pointer to a function:
 
-```aion
+```isimud
 levelDefine: low
 
 extern "C" {
@@ -412,7 +412,7 @@ fn main() {
 
 ## Threads
 
-```aion
+```isimud
 levelDefine: low
 
 fn i32 double(n: i32) { return n * 2 }

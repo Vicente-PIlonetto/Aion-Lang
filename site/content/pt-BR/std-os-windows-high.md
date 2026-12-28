@@ -20,7 +20,7 @@ Para o que só o Windows tem: o registro, os discos e os administradores dele. I
 
 Em outros sistemas todas estas funções falham, o que gera um [erro](errors.md). O programa ainda compila lá, então um mesmo programa pode servir para todos os sistemas. Pergunte antes a [`os.name()`](std-os-high.md). Este mostra o que aparece no Linux e no macOS:
 
-```aion
+```isimud
 ~ "This needs Windows" => "Isto precisa do Windows"
 ```
 

@@ -2,7 +2,7 @@
 
 An array holds a fixed number of values inside the variable itself. A view is a pointer together with a length, and gives access to values that are somewhere else. Only the low level has them.
 
-```aion
+```isimud
 levelDefine: low
 
 fn i64 sum(values: []u8) {
@@ -37,7 +37,7 @@ Both can hold numbers, `bool`, pointers, views, and arrays and structs of only t
 
 An array is copied as a whole, like a number: when it goes to another variable, into a function or into a struct. It takes no memory from the system, which makes it good for small buffers. One can take up to 256 KiB, as it is kept in the stack. For more, use [`memory.alloc`](std-memory-low.md#alloc).
 
-```aion
+```isimud
 levelDefine: low
 
 struct Packet {
@@ -67,7 +67,7 @@ false
 
 Indexes are checked. One outside the array stops the program and shows the line:
 
-```aion panic
+```isimud panic
 levelDefine: low
 
 fn main() {
@@ -81,7 +81,7 @@ fn main() {
 ```output
 1
 2
-panic: index out of range at main.aion:6:22
+panic: index out of range at main.imud:6:22
 ```
 
 `len(data)` gives the length, and `for value in data` goes through the values.
@@ -90,7 +90,7 @@ panic: index out of range at main.aion:6:22
 
 `data[1..3]` is a view of the second and third values of `data`. Each end can be left out, so `data[..]` is all of it. A view copies nothing: a change through it is a change of the original.
 
-```aion
+```isimud
 levelDefine: low
 
 fn void fill(values: []i32, with: i32) {
@@ -120,7 +120,7 @@ A pointer gives a view too, as in `p[0..count]`. Here the end is needed, since a
 
 `b"text"` is a view of the UTF-8 bytes of a text. It needs no [`std.string`](std-string-low.md). Braces have no meaning inside it.
 
-```aion
+```isimud
 levelDefine: low
 
 fn main() {

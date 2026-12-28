@@ -6,7 +6,7 @@ Status: accepted, 2026-12-23
 
 - `std.time`, `std.random`, `std.path`, `std.process` and `std.net` are new. `std.io` works with folders and
   `std.env` reads variables of the system.
-- What needs no system is written in AION, such as the calendar, and the runtime has the rest.
+- What needs no system is written in Isimud, such as the calendar, and the runtime has the rest.
 - **Time.** A moment is a `float` with seconds since 1970 in UTC. `monotonic` is a clock apart, since the
   other can go back. A `DateTime` is a struct with an offset. Names of months and other zones are left out.
 - **Random numbers** come from xoshiro256**, which starts from bits of the system. Each thread has a state of

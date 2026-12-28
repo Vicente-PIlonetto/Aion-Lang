@@ -9,7 +9,7 @@ the `inkwell` or `llvm-sys` crates) or by writing textual IR for an LLVM tool.
 
 ## Decision
 
-`aion-codegen` produces textual IR with no dependencies. `aion-driver` passes it
+`isimud-codegen` produces textual IR with no dependencies. `isimud-driver` passes it
 and the C runtime to `clang`, which generates machine code and links it.
 
 ## Consequences
@@ -23,4 +23,4 @@ and the C runtime to `clang`, which generates machine code and links it.
   end-to-end tests exist to catch them.
 - Starting a process per build costs time. Revisit this decision if that matters,
   or when a JIT or debug information calls for the API.
-- `aion_sema::hir` is independent of LLVM, so another backend can consume it.
+- `isimud_sema::hir` is independent of LLVM, so another backend can consume it.

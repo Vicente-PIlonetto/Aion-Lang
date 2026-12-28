@@ -1,4 +1,4 @@
-// Talks to the `aion` compiler. Knows nothing about the editor, so that Node
+// Talks to the `isimud` compiler. Knows nothing about the editor, so that Node
 // alone can test it.
 "use strict";
 
@@ -11,12 +11,12 @@ const path = require("path");
 /// puts it. Editors started from a menu may not have the PATH of the terminal.
 /// Always gives a full path, as some systems would also look in the current folder.
 function findCompiler(configured, env = process.env, home = os.homedir()) {
-  const name = process.platform === "win32" ? "aion.exe" : "aion";
+  const name = process.platform === "win32" ? "isimud.exe" : "isimud";
   if (configured) {
     return path.isAbsolute(configured) && isProgram(configured) ? configured : null;
   }
   const folders = (env.PATH || env.Path || "").split(path.delimiter).filter(path.isAbsolute);
-  folders.push(path.join(env.AION_HOME || path.join(home, ".aion"), "bin"));
+  folders.push(path.join(env.ISIMUD_HOME || path.join(home, ".imud"), "bin"));
   return folders.map((folder) => path.join(folder, name)).find(isProgram) || null;
 }
 
@@ -32,7 +32,7 @@ function isProgram(file) {
 /// The variables for the compiler, which speaks the language chosen in the settings. With `auto`
 /// it does as in a terminal.
 function environmentFor(chosen, env) {
-  return chosen === "auto" ? env : { ...env, AION_LANGUAGE: chosen };
+  return chosen === "auto" ? env : { ...env, ISIMUD_LANGUAGE: chosen };
 }
 
 /// Writes the text of a file at another level. Rejects with what the compiler says if it cannot.
@@ -52,7 +52,7 @@ function convert(compiler, file, text, level, env = process.env) {
       if (code === 0) {
         resolve(made);
       } else {
-        reject(new Error(trouble.trim() || `aion ended with code ${code}`));
+        reject(new Error(trouble.trim() || `isimud ended with code ${code}`));
       }
     });
   });
@@ -85,7 +85,7 @@ function connect(compiler, { args = ["lsp"], env = process.env, onNotice, onEnd 
     };
     child.on("error", finish);
     child.on("close", (code) => {
-      finish(new Error(trouble.trim() || `aion ended with code ${code}`));
+      finish(new Error(trouble.trim() || `isimud ended with code ${code}`));
     });
   });
   // It may end before it reads everything.

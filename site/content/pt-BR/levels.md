@@ -2,7 +2,7 @@
 
 # Níveis
 
-O AION pode ser escrito de três jeitos. A primeira linha de um arquivo escolhe um:
+O Isimud pode ser escrito de três jeitos. A primeira linha de um arquivo escolhe um:
 
 | Primeira linha | Blocos | Variáveis |
 | --- | --- | --- |
@@ -28,7 +28,7 @@ Cada nível tem as próprias lições, com todos os exemplos escritos para ele. 
 
 Alto, para programas rápidos de escrever e de ler:
 
-```aion
+```isimud
 ```
 
 ```output
@@ -36,7 +36,7 @@ Alto, para programas rápidos de escrever e de ler:
 
 Médio, para quando você quer dizer o que pode mudar:
 
-```aion
+```isimud
 ```
 
 ```output
@@ -44,7 +44,7 @@ Médio, para quando você quer dizer o que pode mudar:
 
 Baixo, para código em que o tamanho de cada valor importa:
 
-```aion
+```isimud
 ```
 
 ```output
@@ -56,16 +56,16 @@ O nível baixo também tem [ponteiros](pointers.md) e [arrays de tamanho fixo](a
 
 Arquivos de níveis diferentes podem [importar](modules.md) uns aos outros. Escreva a maior parte de um programa no nível alto e passe para outro só as partes que precisam:
 
-```aion file=main.aion
+```isimud file=main.imud
 ```
 
-```aion file=colors.aion
+```isimud file=colors.imud
 ```
 
 ```output
 ```
 
-[`aion convert`](command-line.md#change-the-level-of-a-file) escreve um arquivo em outro nível por você.
+[`isimud convert`](command-line.md#change-the-level-of-a-file) escreve um arquivo em outro nível por você.
 
 ## O que muda
 
@@ -101,13 +101,13 @@ Em arquivos de nível médio e baixo, uma variável vive até o fim do bloco que
 
 `import language.portuguese` ou `import language.spanish` dá a um arquivo as palavras reservadas nesse idioma, em qualquer nível. A linha vem antes do resto do código:
 
-```aion
+```isimud
 ```
 
 ```output
 ```
 
-As palavras em inglês continuam funcionando ali. Elas não têm acentos. Se você escrever um, como em `senão`, também funciona, e [`aion fmt`](command-line.md) o tira. Os nomes dos tipos e da biblioteca continuam os mesmos. Os erros do compilador ficam na língua do arquivo.
+As palavras em inglês continuam funcionando ali. Elas não têm acentos. Se você escrever um, como em `senão`, também funciona, e [`isimud fmt`](command-line.md) o tira. Os nomes dos tipos e da biblioteca continuam os mesmos. Os erros do compilador ficam na língua do arquivo.
 
 | Inglês | Português | Espanhol |
 | --- | --- | --- |

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prints the tables of upper and lower case letters in library/runtime/aion_rt.c.
+"""Prints the tables of upper and lower case letters in library/runtime/isimud_rt.c.
 
     python3 scripts/generate/case-table.py
 

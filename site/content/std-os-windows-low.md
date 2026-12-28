@@ -18,7 +18,7 @@ For what only Windows has: the registry, its disks and its administrators. Impor
 
 On other systems all of these functions fail, which throws an [error](errors.md): the function that calls them has `throws`, or handles it with `try`. A file that names the type `string` also needs [`std.string`](std-string-low.md). The program still compiles there, so one program can be for all systems. Ask [`os.name()`](std-os-low.md) first. This one prints what Linux and macOS show:
 
-```aion
+```isimud
 levelDefine: low
 
 import std.os

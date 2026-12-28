@@ -4,7 +4,7 @@ A struct groups values under one name. Create one by giving every field a value,
 
 <!-- high -->
 
-```aion
+```isimud
 struct Point:
     x: int
     y: int
@@ -19,7 +19,7 @@ println("{start.x}, {start.y}")
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 struct Point {
@@ -39,7 +39,7 @@ fn main() {
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 struct Point {
@@ -73,7 +73,7 @@ Assigning a struct, passing it to a function or returning it makes a copy. Chang
 
 <!-- high -->
 
-```aion
+```isimud
 struct Point:
     x: int
     y: int
@@ -90,7 +90,7 @@ a.x is 1 and b.x is 10
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 struct Point { x: int, y: int }
@@ -109,7 +109,7 @@ a.x is 1 and b.x is 10
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 struct Point { x: i32, y: i32 }
@@ -138,7 +138,7 @@ A field can be another struct. Reach into it with more dots:
 
 <!-- high -->
 
-```aion
+```isimud
 struct Point:
     x: float
     y: float
@@ -163,7 +163,7 @@ sun! at (2.5, 0.0)
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 struct Point { x: float, y: float }
@@ -190,7 +190,7 @@ fn describe(c: Circle) {
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 struct Point { x: f64, y: f64 }
@@ -225,7 +225,7 @@ A struct cannot contain itself, as it would never end. It can hold a [list](list
 
 <!-- high -->
 
-```aion
+```isimud
 struct Point:
     x: int
     y: int
@@ -246,7 +246,7 @@ true
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 struct Point { x: int, y: int }
@@ -269,7 +269,7 @@ true
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 struct Point { x: i32, y: i32 }
@@ -310,7 +310,7 @@ Put `public` before a struct to use it in other files, and before each field the
 
 <!-- high -->
 
-```aion
+```isimud
 struct Point:
     x: int
     y: int
@@ -326,7 +326,7 @@ from Point(x: 0, y: 0)
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 struct Point { x: int, y: int }
@@ -344,7 +344,7 @@ from Point(x: 0, y: 0)
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 struct Point { x: i32, y: i32 }
@@ -370,7 +370,7 @@ A function inside a struct that takes `self` is a method. It is called on a valu
 
 <!-- high -->
 
-```aion
+```isimud
 struct Box:
     width: float
     height: float
@@ -388,7 +388,7 @@ println(a.area(), a.is_larger(b))
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 struct Box {
@@ -411,7 +411,7 @@ fn main() {
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 struct Box {

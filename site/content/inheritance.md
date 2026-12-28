@@ -4,7 +4,7 @@ A class can start from another one. It gets the fields and methods of that class
 
 <!-- high -->
 
-```aion
+```isimud
 class Animal:
     name: string
     fn sound(self): return "..."
@@ -29,7 +29,7 @@ It says ...
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 import std.string
 
@@ -62,7 +62,7 @@ It says ...
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 class Shape {
@@ -101,7 +101,7 @@ A method that replaces another one can still call it. An `init` calls that of th
 
 <!-- high -->
 
-```aion
+```isimud
 class Person:
     name: string
     fn init(self, name: string): self.name = name
@@ -123,7 +123,7 @@ Bia, from the art school
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 import std.string
 
@@ -153,7 +153,7 @@ Bia, from the art school
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 class Device {
@@ -188,7 +188,7 @@ An `abstract` class cannot make objects itself. Its `abstract` methods have no b
 
 <!-- high -->
 
-```aion
+```isimud
 abstract class Report:
     title: string
     protected abstract fn lines(self) -> list[string]
@@ -213,7 +213,7 @@ Sales(title: "Monday", amounts: [20, 35]).show()
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 import std.string
 
@@ -244,7 +244,7 @@ fn main() {
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 abstract class Sensor {
@@ -273,7 +273,7 @@ A class that leaves one out is an error:
 
 <!-- high -->
 
-```aion error
+```isimud error
 abstract class Shape:
     abstract fn area(self) -> float
 
@@ -285,7 +285,7 @@ println(Square(side: 2).area())
 
 ```output
 error: `Square` has no method `area`, which `Shape` leaves to it
- --> main.aion:4:7
+ --> main.imud:4:7
   |
 4 | class Square(Shape):
   |       ^^^^^^
@@ -294,7 +294,7 @@ error: `Square` has no method `area`, which `Shape` leaves to it
 
 <!-- medium -->
 
-```aion error
+```isimud error
 levelDefine: medium
 
 abstract class Shape { abstract fn float area(self) }
@@ -306,7 +306,7 @@ fn main() {}
 
 ```output
 error: `Square` has no method `area`, which `Shape` leaves to it
- --> main.aion:5:7
+ --> main.imud:5:7
   |
 5 | class Square(Shape) { side: float }
   |       ^^^^^^
@@ -315,7 +315,7 @@ error: `Square` has no method `area`, which `Shape` leaves to it
 
 <!-- low -->
 
-```aion error
+```isimud error
 levelDefine: low
 
 abstract class Shape { abstract fn f64 area(self) }
@@ -327,7 +327,7 @@ fn main() {}
 
 ```output
 error: `Square` has no method `area`, which `Shape` leaves to it
- --> main.aion:5:7
+ --> main.imud:5:7
   |
 5 | class Square(Shape) { side: f64 }
   |       ^^^^^^

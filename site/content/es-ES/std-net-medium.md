@@ -35,7 +35,7 @@ Todas menos `close` pueden fallar, lo que lanza un [error](errors.md): la funci�
 
 Aquí los dos están en un programa. El servidor se ejecuta en otro [hilo](threads.md), y cada lado cierra su extremo:
 
-```aion
+```isimud
 ~ "Hello, {name}!\n" => "¡Hola, {name}!\n"
 ```
 

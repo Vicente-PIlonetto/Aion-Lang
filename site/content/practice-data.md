@@ -2,7 +2,7 @@
 
 Activities about lists, maps, structs, enums and errors.
 
-Write each program in a file and start it with `aion run`. Compare what it prints with what is here, and only then look at the solution. There are other good ways to write most of them.
+Write each program in a file and start it with `isimud run`. Compare what it prints with what is here, and only then look at the solution. There are other good ways to write most of them.
 
 What you finish is kept in this browser.
 
@@ -10,7 +10,7 @@ What you finish is kept in this browser.
 
 <!-- high -->
 
-```aion predict
+```isimud predict
 first = [1, 2, 3]
 second = first
 second[0] = 9
@@ -26,7 +26,7 @@ println(second)
 
 <!-- medium -->
 
-```aion predict
+```isimud predict
 levelDefine: medium
 
 fn main() {
@@ -46,7 +46,7 @@ fn main() {
 
 <!-- low -->
 
-```aion predict
+```isimud predict
 levelDefine: low
 
 fn main() {
@@ -72,7 +72,7 @@ If this surprised you, [Lists](lists.md) tells why.
 
 <!-- high -->
 
-```aion predict
+```isimud predict
 enum Order:
     Coffee(cups: int)
     Water
@@ -94,7 +94,7 @@ fn price(order: Order) -> int:
 
 <!-- medium -->
 
-```aion predict
+```isimud predict
 levelDefine: medium
 
 enum Order {
@@ -124,7 +124,7 @@ fn int price(order: Order) {
 
 <!-- low -->
 
-```aion predict
+```isimud predict
 levelDefine: low
 
 enum Order {
@@ -158,7 +158,7 @@ fn i32 price(order: Order) {
 
 <!-- high -->
 
-```aion predict
+```isimud predict
 try:
     println("start")
     check(3)
@@ -182,7 +182,7 @@ after
 
 <!-- medium -->
 
-```aion predict
+```isimud predict
 levelDefine: medium
 
 import std.string
@@ -214,7 +214,7 @@ after
 
 <!-- low -->
 
-```aion predict
+```isimud predict
 levelDefine: low
 
 import std.string
@@ -256,7 +256,7 @@ Start with the first element as the largest, and change it when a larger one com
 
 <!-- high -->
 
-```aion solution
+```isimud solution
 fn largest(numbers: list[int]) -> int:
     best = numbers[0]
     for n in numbers:
@@ -272,7 +272,7 @@ println(largest([4, 19, 7, 12]))
 
 <!-- medium -->
 
-```aion solution
+```isimud solution
 levelDefine: medium
 
 fn main() {
@@ -294,7 +294,7 @@ fn int largest(numbers: list[int]) {
 
 <!-- low -->
 
-```aion solution
+```isimud solution
 levelDefine: low
 
 fn main() {
@@ -326,7 +326,7 @@ Count how often each name is in `["ana", "bia", "ana", "caio", "ana", "bia"]`, a
 
 <!-- high -->
 
-```aion solution
+```isimud solution
 votes: map[string, int] = {}
 for name in ["ana", "bia", "ana", "caio", "ana", "bia"]:
     votes[name] = votes.get(name, 0) + 1
@@ -341,7 +341,7 @@ caio: 1
 
 <!-- medium -->
 
-```aion solution
+```isimud solution
 levelDefine: medium
 
 import std.string
@@ -363,7 +363,7 @@ caio: 1
 
 <!-- low -->
 
-```aion solution
+```isimud solution
 levelDefine: low
 
 import std.string
@@ -395,7 +395,7 @@ Multiply the price of each item by its amount, and add the results.
 
 <!-- high -->
 
-```aion solution
+```isimud solution
 struct Item:
     name: string
     price: int
@@ -413,7 +413,7 @@ Total: 1060
 
 <!-- medium -->
 
-```aion solution
+```isimud solution
 levelDefine: medium
 
 import std.string
@@ -441,7 +441,7 @@ Total: 1060
 
 <!-- low -->
 
-```aion solution
+```isimud solution
 levelDefine: low
 
 import std.string
@@ -479,7 +479,7 @@ Test the length before you divide. The caller handles the error.
 
 <!-- high -->
 
-```aion solution
+```isimud solution
 fn average(grades: list[float]) -> float:
     if len(grades) == 0: raise "the list is empty"
     total = 0.0
@@ -500,7 +500,7 @@ Sorry: the list is empty
 
 <!-- medium -->
 
-```aion solution
+```isimud solution
 levelDefine: medium
 
 fn main() {
@@ -527,7 +527,7 @@ Sorry: the list is empty
 
 <!-- low -->
 
-```aion solution
+```isimud solution
 levelDefine: low
 
 fn main() {

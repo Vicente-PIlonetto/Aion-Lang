@@ -2,7 +2,7 @@
 
 # Editores
 
-`aion lsp` conta a um editor o que o compilador sabe sobre o seu código. Qualquer editor que fale o [Language Server Protocol](https://microsoft.github.io/language-server-protocol/) pode usá-lo.
+`isimud lsp` conta a um editor o que o compilador sabe sobre o seu código. Qualquer editor que fale o [Language Server Protocol](https://microsoft.github.io/language-server-protocol/) pode usá-lo.
 
 ## O que funciona
 
@@ -15,7 +15,7 @@
 | Ir para a definição | Vai para onde um nome é declarado, em qualquer arquivo |
 | Encontrar referências | Encontra um nome no [projeto](command-line.md#projects) inteiro, ou nos arquivos abertos fora de um |
 | Estrutura | Lista os tipos, funções, constantes e variáveis de um arquivo |
-| Formatar | Escreve o arquivo como [`aion fmt`](command-line.md#format-code) |
+| Formatar | Escreve o arquivo como [`isimud fmt`](command-line.md#format-code) |
 | Nível | Escreve o arquivo em [outro nível](command-line.md#change-the-level-of-a-file), no VS Code |
 | Indentação | Leva `else`, `elif`, `except` e `finally` para o lugar enquanto você digita, e também a linha depois de um `return`, em arquivos high-level |
 
@@ -31,7 +31,7 @@ Há limites:
 
 A extensão também colore o código, adiciona um botão que executa o arquivo aberto e pode [parar em uma linha](debugging.md#vs-code). [Instale-a](install.md#set-up-vs-code) a partir do repositório.
 
-Ela procura o compilador no `PATH` e em `~/.aion/bin`. Depois de um `aion update`, recarregue a janela para usar a versão nova.
+Ela procura o compilador no `PATH` e em `~/.isimud/bin`. Depois de um `isimud update`, recarregue a janela para usar a versão nova.
 
 ## Neovim
 
@@ -42,6 +42,6 @@ Com o Neovim 0.11 ou mais novo, adicione isto ao `init.lua`:
 
 ## Outros editores
 
-Configure o editor para iniciar `aion lsp` em arquivos que terminam em `.aion`. Ele conversa pela entrada e saída padrão e não precisa de opções.
+Configure o editor para iniciar `isimud lsp` em arquivos que terminam em `.imud`. Ele conversa pela entrada e saída padrão e não precisa de opções.
 
-Foi testado com o VS Code e o Neovim. Se não funcionar no seu, [abra uma issue](https://github.com/Vicente-PIlonetto/Aion-Lang/issues).
+Foi testado com o VS Code e o Neovim. Se não funcionar no seu, [abra uma issue](https://github.com/Vicente-PIlonetto/Isimud/issues).

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Packs the extension into build/aion-lang.vsix, which VS Code can install."""
+"""Packs the extension into build/isimud-lang.vsix, which VS Code can install."""
 
 import json
 import zipfile
@@ -11,8 +11,8 @@ ROOT = HERE.parent.parent
 FILES = [
     "package.json", "package.nls.json", "package.nls.pt-br.json", "package.nls.es.json",
     "README.md", "extension.js", "compiler.js", "messages.js",
-    "language-configuration.json", "syntaxes/aion.tmLanguage.json",
-    "icons/aion.png", "icons/file-dark.svg", "icons/file-light.svg",
+    "language-configuration.json", "syntaxes/isimud.tmLanguage.json",
+    "icons/isimud.png", "icons/file-dark.svg", "icons/file-light.svg",
 ]
 TYPES = """<?xml version="1.0" encoding="utf-8"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
@@ -35,7 +35,7 @@ def manifest(package):
 <DisplayName>{escape(package["displayName"])}</DisplayName>
 <Description xml:space="preserve">{escape(package["description"])}</Description>
 <Categories>{escape(",".join(package["categories"]))}</Categories>
-<Icon>extension/icons/aion.png</Icon>
+<Icon>extension/icons/isimud.png</Icon>
 <Properties>
 <Property Id="Microsoft.VisualStudio.Code.Engine" Value={quoteattr(package["engines"]["vscode"])}/>
 </Properties>
@@ -44,7 +44,7 @@ def manifest(package):
 <Dependencies/>
 <Assets>
 <Asset Type="Microsoft.VisualStudio.Code.Manifest" Path="extension/package.json" Addressable="true"/>
-<Asset Type="Microsoft.VisualStudio.Services.Icons.Default" Path="extension/icons/aion.png" Addressable="true"/>
+<Asset Type="Microsoft.VisualStudio.Services.Icons.Default" Path="extension/icons/isimud.png" Addressable="true"/>
 <Asset Type="Microsoft.VisualStudio.Services.Content.Details" Path="extension/README.md" Addressable="true"/>
 </Assets>
 </PackageManifest>
@@ -55,7 +55,7 @@ def main():
     package = json.loads((HERE / "package.json").read_text(encoding="utf-8"))
     texts = json.loads((HERE / "package.nls.json").read_text(encoding="utf-8"))
     package["description"] = texts["description"]
-    target = ROOT / "build" / "aion-lang.vsix"
+    target = ROOT / "build" / "isimud-lang.vsix"
     target.parent.mkdir(exist_ok=True)
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("[Content_Types].xml", TYPES)

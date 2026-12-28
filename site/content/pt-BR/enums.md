@@ -6,7 +6,7 @@ Um enum é um tipo cujo valor é uma entre algumas variantes. Cada variante pode
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -14,7 +14,7 @@ Um enum é um tipo cujo valor é uma entre algumas variantes. Cada variante pode
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -22,7 +22,7 @@ Um enum é um tipo cujo valor é uma entre algumas variantes. Cada variante pode
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -40,7 +40,7 @@ Um `match` precisa tratar todas as variantes. Quando você adiciona uma a um enu
 
 <!-- high -->
 
-```aion error
+```isimud error
 ~ "stop" => "pare"
 ~ "go" => "siga"
 ```
@@ -50,7 +50,7 @@ Um `match` precisa tratar todas as variantes. Quando você adiciona uma a um enu
 
 <!-- medium -->
 
-```aion error
+```isimud error
 ~ "stop" => "pare"
 ~ "go" => "siga"
 ```
@@ -60,7 +60,7 @@ Um `match` precisa tratar todas as variantes. Quando você adiciona uma a um enu
 
 <!-- low -->
 
-```aion error
+```isimud error
 ~ "stop" => "pare"
 ~ "go" => "siga"
 ```
@@ -84,7 +84,7 @@ Use `else` para tratar todas as outras de uma vez.
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "weekend" => "fim de semana"
 ~ "weekday" => "dia útil"
 ~ "no such day" => "esse dia não existe"
@@ -99,7 +99,7 @@ Use `else` para tratar todas as outras de uma vez.
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "There is no day {day}" => "Não há dia {day}"
 ```
 
@@ -113,7 +113,7 @@ Não há dia 8
 
 <!-- low -->
 
-```aion
+```isimud
 ~ "There is no day {day}" => "Não há dia {day}"
 ```
 
@@ -141,7 +141,7 @@ Coloque `public` antes de um enum para usá-lo em outros arquivos. Todas as vari
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -149,7 +149,7 @@ Coloque `public` antes de um enum para usá-lo em outros arquivos. Todas as vari
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -157,7 +157,7 @@ Coloque `public` antes de um enum para usá-lo em outros arquivos. Todas as vari
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -177,7 +177,7 @@ Um intervalo como `1..10` combina com todos os números dentro dele. Com `if`, u
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "nothing" => "nada"
 ~ "a few" => "alguns"
 ~ "many, and even" => "muitos, e par"
@@ -193,7 +193,7 @@ muitos
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "nothing" => "nada"
 ~ "a few" => "alguns"
 ~ "many, and even" => "muitos, e par"
@@ -209,7 +209,7 @@ muitos
 
 <!-- low -->
 
-```aion
+```isimud
 ~ "nothing" => "nada"
 ~ "a few" => "alguns"
 ~ "many, and even" => "muitos, e par"
@@ -233,7 +233,7 @@ Onde cabe um valor, `match` dá o do caso que combina.
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "weekend" => "fim de semana"
 ~ "work" => "trabalho"
 ```
@@ -244,7 +244,7 @@ fim de semana
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "weekend" => "fim de semana"
 ~ "work" => "trabalho"
 ```
@@ -255,7 +255,7 @@ fim de semana
 
 <!-- low -->
 
-```aion
+```isimud
 ~ "weekend" => "fim de semana"
 ~ "work" => "trabalho"
 ```

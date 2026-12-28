@@ -2,44 +2,44 @@
 
 # O primeiro programa
 
-Crie um arquivo chamado `hello.aion`:
+Crie um arquivo chamado `hello.imud`:
 
 <!-- high -->
 
-```aion
-println("Olá, AION!")
+```isimud
+println("Olá, Isimud!")
 ```
 
 ```output
-Olá, AION!
+Olá, Isimud!
 ```
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 fn main() {
-    println("Olá, AION!")
+    println("Olá, Isimud!")
 }
 ```
 
 ```output
-Olá, AION!
+Olá, Isimud!
 ```
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 fn main() {
-    println("Olá, AION!")
+    println("Olá, Isimud!")
 }
 ```
 
 ```output
-Olá, AION!
+Olá, Isimud!
 ```
 
 <!-- all -->
@@ -49,7 +49,7 @@ Execute:
 ```bash
 ```
 
-Para algo maior, `aion new` cria uma pasta com tudo o que um [projeto](command-line.md#projects) precisa.
+Para algo maior, `isimud new` cria uma pasta com tudo o que um [projeto](command-line.md#projects) precisa.
 
 <!-- high -->
 
@@ -67,7 +67,7 @@ Este programa conta os números primos até 30:
 
 <!-- high -->
 
-```aion
+```isimud
 count = 0
 for n in 2..=30:
     if is_prime(n):
@@ -89,7 +89,7 @@ fn is_prime(n: int) -> bool:
 
 <!-- medium -->
 
-```aion
+```isimud
 levelDefine: medium
 
 fn main() {
@@ -120,7 +120,7 @@ fn bool is_prime(n: int) {
 
 <!-- low -->
 
-```aion
+```isimud
 levelDefine: low
 
 fn main() {
@@ -187,11 +187,11 @@ Alguns detalhes para notar:
 
 ## Guarde o executável
 
-`aion run` compila e executa de uma vez. Para guardar o resultado, use `build`:
+`isimud run` compila e executa de uma vez. Para guardar o resultado, use `build`:
 
 ```bash
 ```
 
-O arquivo em `build` é um executável nativo. Ele funciona sem o AION instalado.
+O arquivo em `build` é um executável nativo. Ele funciona sem o Isimud instalado.
 
 Depois das primeiras páginas sobre a linguagem, tente as [atividades](practice-basics.md) ou leia alguns [programas inteiros](examples.md).

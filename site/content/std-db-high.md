@@ -15,7 +15,7 @@ Reads and changes databases. Import it with `import std.db`. It has the same fun
 
 All but `close` and `none` can [fail](errors.md), with the reason that the database gives.
 
-```aion
+```isimud
 levelDefine: high
 
 import std.db
@@ -74,7 +74,7 @@ One call runs one statement.
 
 Rows are read one at a time, so a table does not have to fit in memory. `all()` gives all in a list, and `first()` gives the first one or fails if there is none.
 
-```aion
+```isimud
 levelDefine: high
 
 import std.db
@@ -114,7 +114,7 @@ City(name: "Braga", people: 193300)
 
 Reading a `NULL` fails. All but `bytes` and `is_null` take a second value to give in its place:
 
-```aion
+```isimud
 levelDefine: high
 
 import std.db
@@ -141,7 +141,7 @@ A row can be read until the next one is. Keep what you need from it in variables
 
 Between `begin` and `commit`, changes belong together. `rollback` undoes them, and so does closing the connection without a `commit`, or a program that ends:
 
-```aion
+```isimud
 levelDefine: high
 
 import std.db
@@ -183,7 +183,7 @@ An address has the user, the password, the server and the database, which is a n
 
 Letters with a meaning in an address are written with `%`, such as `%40` for `@` and `%2F` for `/` in a password. An error never shows the password. It is safer in a variable of the system, for `open_from`.
 
-The program needs the client library of Firebird: `libfbclient2` on Debian and Ubuntu, `libfbclient` on Arch Linux, and `fbclient.dll` on Windows, which comes with Firebird. If it is elsewhere, put its path in the variable `AION_FIREBIRD_LIBRARY`. The database has to exist already. A client library of version 3 works with newer servers, but not with the types that came in version 4: `INT128`, `DECFLOAT`, `NUMERIC` with more than 18 digits and time zones.
+The program needs the client library of Firebird: `libfbclient2` on Debian and Ubuntu, `libfbclient` on Arch Linux, and `fbclient.dll` on Windows, which comes with Firebird. If it is elsewhere, put its path in the variable `ISIMUD_FIREBIRD_LIBRARY`. The database has to exist already. A client library of version 3 works with newer servers, but not with the types that came in version 4: `INT128`, `DECFLOAT`, `NUMERIC` with more than 18 digits and time zones.
 
 | In Firebird | Read with |
 | --- | --- |
@@ -213,7 +213,7 @@ An address has the user, the password, the server and the name of the database. 
 
 As with Firebird, letters with a meaning are written with `%`, and an error never shows the password. What is left out, such as the password, can come from the [variables of PostgreSQL](https://www.postgresql.org/docs/current/libpq-envars.html).
 
-The program needs `libpq`, the client library: `libpq5` on Debian and Ubuntu, `postgresql-libs` on Arch Linux, `brew install libpq` on macOS, and `libpq.dll` on Windows, which comes with PostgreSQL. If it is elsewhere, put its path in the variable `AION_POSTGRES_LIBRARY`.
+The program needs `libpq`, the client library: `libpq5` on Debian and Ubuntu, `postgresql-libs` on Arch Linux, `brew install libpq` on macOS, and `libpq.dll` on Windows, which comes with PostgreSQL. If it is elsewhere, put its path in the variable `ISIMUD_POSTGRES_LIBRARY`.
 
 | In PostgreSQL | Read with |
 | --- | --- |
@@ -241,7 +241,7 @@ An address has the user, the password, the server and the name of the database:
 
 As with the other servers, letters with a meaning are written with `%`, and an error never shows the password.
 
-The program needs the client library of MySQL 8 or newer, or that of MariaDB, which works like it: `libmysqlclient21` or `libmysqlclient24` on Ubuntu, `libmariadb3` on Debian, `mariadb-libs` on Arch Linux, `brew install mysql-client` on macOS, and `libmysql.dll` on Windows, which comes with MySQL. If it is elsewhere, put its path in the variable `AION_MYSQL_LIBRARY`.
+The program needs the client library of MySQL 8 or newer, or that of MariaDB, which works like it: `libmysqlclient21` or `libmysqlclient24` on Ubuntu, `libmariadb3` on Debian, `mariadb-libs` on Arch Linux, `brew install mysql-client` on macOS, and `libmysql.dll` on Windows, which comes with MySQL. If it is elsewhere, put its path in the variable `ISIMUD_MYSQL_LIBRARY`.
 
 | In MySQL | Read with |
 | --- | --- |

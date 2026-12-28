@@ -12,7 +12,7 @@ Todo tipo de número diz o seu tamanho: `i8`, `i16`, `i32`, `i64` e `i128` para 
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -20,7 +20,7 @@ Todo tipo de número diz o seu tamanho: `i8`, `i16`, `i32`, `i64` e `i128` para 
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -28,7 +28,7 @@ Todo tipo de número diz o seu tamanho: `i8`, `i16`, `i32`, `i64` e `i128` para 
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -50,7 +50,7 @@ Um resultado que não cabe no seu tipo nunca dá a volta. O programa para e indi
 
 <!-- high -->
 
-```aion panic
+```isimud panic
 ```
 
 ```output
@@ -58,7 +58,7 @@ Um resultado que não cabe no seu tipo nunca dá a volta. O programa para e indi
 
 <!-- medium -->
 
-```aion panic
+```isimud panic
 ```
 
 ```output
@@ -66,7 +66,7 @@ Um resultado que não cabe no seu tipo nunca dá a volta. O programa para e indi
 
 <!-- low -->
 
-```aion panic
+```isimud panic
 ```
 
 ```output
@@ -94,7 +94,7 @@ Os dois lados de um operador precisam ter o mesmo tipo.
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -102,7 +102,7 @@ Os dois lados de um operador precisam ter o mesmo tipo.
 
 <!-- medium -->
 
-```aion error
+```isimud error
 ```
 
 ```output
@@ -110,7 +110,7 @@ Os dois lados de um operador precisam ter o mesmo tipo.
 
 <!-- low -->
 
-```aion error
+```isimud error
 ```
 
 ```output
@@ -130,7 +130,7 @@ Converta um dos lados com `as`:
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -138,7 +138,7 @@ Converta um dos lados com `as`:
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -146,7 +146,7 @@ Converta um dos lados com `as`:
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -170,7 +170,7 @@ Um texto que contém um número também pode ser convertido, como o que [alguém
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "forty-two" => "quarenta e dois"
 ```
 
@@ -181,7 +181,7 @@ cannot convert "quarenta e dois" to `int`
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "forty-two" => "quarenta e dois"
 ```
 
@@ -192,7 +192,7 @@ cannot convert "quarenta e dois" to `int`
 
 <!-- low -->
 
-```aion
+```isimud
 ~ "forty-two" => "quarenta e dois"
 ```
 
@@ -221,7 +221,7 @@ Um `float` não consegue guardar a maioria das frações com exatidão, então p
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -229,7 +229,7 @@ Um `float` não consegue guardar a maioria das frações com exatidão, então p
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -237,7 +237,7 @@ Um `float` não consegue guardar a maioria das frações com exatidão, então p
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -293,7 +293,7 @@ Um `decimal` não pode ser a chave de um mapa, e `**` não o aceita. Uma `const`
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -301,7 +301,7 @@ Um `decimal` não pode ser a chave de um mapa, e `**` não o aceita. Uma `const`
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -309,7 +309,7 @@ Um `decimal` não pode ser a chave de um mapa, e `**` não o aceita. Uma `const`
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -329,7 +329,7 @@ Arquivos de nível alto e médio chamam `i64` e `f64` de `int` e `float`. São o
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -337,7 +337,7 @@ Arquivos de nível alto e médio chamam `i64` e `f64` de `int` e `float`. São o
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -345,7 +345,7 @@ Arquivos de nível alto e médio chamam `i64` e `f64` de `int` e `float`. São o
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -363,7 +363,7 @@ Estes operadores trabalham com os bits de números inteiros: `&` mantém os que 
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -371,7 +371,7 @@ Estes operadores trabalham com os bits de números inteiros: `&` mantém os que 
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -379,7 +379,7 @@ Estes operadores trabalham com os bits de números inteiros: `&` mantém os que 
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output

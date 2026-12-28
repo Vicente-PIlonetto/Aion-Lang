@@ -15,7 +15,7 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-AION = Path(os.environ.get("AION", ROOT / "target/debug/aion")).resolve()
+Isimud = Path(os.environ.get("Isimud", ROOT / "target/debug/isimud")).resolve()
 FUNCTIONS, RUNS = 120, 300
 VARIABLES = "xyz"
 START = """levelDefine: low
@@ -192,8 +192,8 @@ def compare(seed):
     written = [Writer(choose, f"test{index}") for index in range(FUNCTIONS)]
     lines = START + [line for writer in written for line in writer.lines] + ["fn main() {}"]
     with tempfile.TemporaryDirectory() as folder:
-        Path(folder, "t.aion").write_text("\n".join(lines) + "\n")
-        command = [AION, "check", "--json", "t.aion"]
+        Path(folder, "t.imud").write_text("\n".join(lines) + "\n")
+        command = [Isimud, "check", "--json", "t.imud"]
         result = subprocess.run(command, cwd=folder, capture_output=True, text=True)
     said = {}
     for problem in map(json.loads, result.stdout.splitlines()):

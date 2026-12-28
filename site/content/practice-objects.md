@@ -2,7 +2,7 @@
 
 Activities about tuples, methods, classes, interfaces and types in brackets.
 
-Write each program in a file and start it with `aion run`. Compare what it prints with what is here, and only then look at the solution. There are other good ways to write most of them.
+Write each program in a file and start it with `isimud run`. Compare what it prints with what is here, and only then look at the solution. There are other good ways to write most of them.
 
 What you finish is kept in this browser.
 
@@ -10,7 +10,7 @@ What you finish is kept in this browser.
 
 <!-- high -->
 
-```aion predict
+```isimud predict
 struct Point:
     x: int
 
@@ -34,7 +34,7 @@ println(point.x, mover.x)
 
 <!-- medium -->
 
-```aion predict
+```isimud predict
 levelDefine: medium
 
 struct Point { x: int }
@@ -59,7 +59,7 @@ fn main() {
 
 <!-- low -->
 
-```aion predict
+```isimud predict
 levelDefine: low
 
 struct Point { x: i32 }
@@ -88,7 +88,7 @@ fn main() {
 
 <!-- high -->
 
-```aion predict
+```isimud predict
 class Machine:
     fn name(self): return "machine"
     fn start(self): println("the {self.name()} starts")
@@ -107,7 +107,7 @@ the robot starts
 
 <!-- medium -->
 
-```aion predict
+```isimud predict
 levelDefine: medium
 import std.string
 
@@ -133,7 +133,7 @@ the robot starts
 
 <!-- low -->
 
-```aion predict
+```isimud predict
 levelDefine: low
 
 class Machine {
@@ -168,7 +168,7 @@ Return a tuple. Start with the first element as both.
 
 <!-- high -->
 
-```aion solution
+```isimud solution
 fn ends(numbers: list[int]):
     low, high = numbers[0], numbers[0]
     for n in numbers:
@@ -186,7 +186,7 @@ from 4 to 19
 
 <!-- medium -->
 
-```aion solution
+```isimud solution
 levelDefine: medium
 
 fn (int, int) ends(numbers: list[int]) {
@@ -211,7 +211,7 @@ from 4 to 19
 
 <!-- low -->
 
-```aion solution
+```isimud solution
 levelDefine: low
 
 fn (i32, i32) ends(numbers: list[i32]) {
@@ -246,7 +246,7 @@ Make the balance `private`. The method to withdraw can return a `bool` that says
 
 <!-- high -->
 
-```aion solution
+```isimud solution
 class Account:
     private balance: int = 0
 
@@ -274,7 +274,7 @@ The balance is 70
 
 <!-- medium -->
 
-```aion solution
+```isimud solution
 levelDefine: medium
 
 class Account {
@@ -308,7 +308,7 @@ The balance is 70
 
 <!-- low -->
 
-```aion solution
+```isimud solution
 levelDefine: low
 
 class Account {
@@ -352,7 +352,7 @@ Keep the elements in a private list. `items.pop(0)` takes out the first one and 
 
 <!-- high -->
 
-```aion solution
+```isimud solution
 class Queue[T]:
     private items: list[T] = []
     fn enter(self, item: T): self.items.append(item)
@@ -374,7 +374,7 @@ println("{queue.size()} still waits")
 
 <!-- medium -->
 
-```aion solution
+```isimud solution
 levelDefine: medium
 
 class Queue[T] {
@@ -401,7 +401,7 @@ fn main() {
 
 <!-- low -->
 
-```aion solution
+```isimud solution
 levelDefine: low
 
 class Queue[T] {
@@ -438,7 +438,7 @@ The fields are `left: Node?` and `right: Node?`. To print in order, print what i
 
 <!-- high -->
 
-```aion solution
+```isimud solution
 class Node:
     value: int
     left: Node?
@@ -472,7 +472,7 @@ root.show()
 
 <!-- medium -->
 
-```aion solution
+```isimud solution
 levelDefine: medium
 
 class Node {
@@ -512,7 +512,7 @@ fn main() {
 
 <!-- low -->
 
-```aion solution
+```isimud solution
 levelDefine: low
 
 class Node {

@@ -38,7 +38,7 @@ Para lo que solo tiene Linux: sus programas, sus discos y su kernel. Impórtala 
 
 En otros sistemas todas estas funciones fallan, lo que lanza un [error](errors.md): la función que las llama tiene `throws`, o lo trata con `try`. Un archivo que nombra el tipo `string` también necesita [`std.string`](std-string-low.md). El programa se compila igualmente allí, así que un mismo programa puede servir para todos los sistemas. Pregunta antes a [`os.name()`](std-os-low.md):
 
-```aion
+```isimud
 ~ "Found this program: => "Apareció este programa:
 ~ "This needs Linux" => "Esto necesita Linux"
 ```

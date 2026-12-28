@@ -29,7 +29,7 @@ The clock, waiting, and dates. Import it with `import std.time`. It has the same
 
 A `DateTime` is a struct, so it can be copied and compared with `==`. To move it, change its timestamp: a day has 86400 seconds.
 
-```aion
+```isimud
 levelDefine: high
 
 import std.time
@@ -59,7 +59,7 @@ weekday 5
 
 Use `monotonic` and not `now`, as the system can correct its clock while the program runs:
 
-```aion
+```isimud
 levelDefine: high
 
 import std.time

@@ -10,25 +10,25 @@ Un error muestra el lugar, el motivo y, cuando el compilador conoce una, la solu
 
 <!-- high -->
 
-```aion error
+```isimud error
 ~ "three" => "tres"
 ```
 
 ```output
 error: field `lives` of `Player` has no value
- --> main.aion:5:10
+ --> main.imud:5:10
   |
 5 | player = Player(name: "Ana")
   |          ^^^^^^^^^^^^^^^^^^^
 
 error: expected `int`, found `string`
- --> main.aion:7:9
+ --> main.imud:7:9
   |
 7 | lives = "tres"
   |         ^^^^^^
 
 error: unknown name `live`
- --> main.aion:8:9
+ --> main.imud:8:9
   |
 8 | println(live)
   |         ^^^^
@@ -36,25 +36,25 @@ error: unknown name `live`
 
 <!-- medium -->
 
-```aion error
+```isimud error
 ~ "three" => "tres"
 ```
 
 ```output
 error: field `lives` of `Player` has no value
- --> main.aion:6:18
+ --> main.imud:6:18
   |
 6 |     let player = Player(level: 1)
   |                  ^^^^^^^^^^^^^^^^
 
 error: expected `int`, found `string`
- --> main.aion:8:13
+ --> main.imud:8:13
   |
 8 |     lives = "tres"
   |             ^^^^^^
 
 error: unknown name `live`
- --> main.aion:9:13
+ --> main.imud:9:13
   |
 9 |     println(live)
   |             ^^^^
@@ -62,25 +62,25 @@ error: unknown name `live`
 
 <!-- low -->
 
-```aion error
+```isimud error
 ~ "three" => "tres"
 ```
 
 ```output
 error: field `lives` of `Player` has no value
- --> main.aion:6:26
+ --> main.imud:6:26
   |
 6 |     let player: Player = Player(level: 1)
   |                          ^^^^^^^^^^^^^^^^
 
 error: expected `i32`, found `string`
- --> main.aion:8:13
+ --> main.imud:8:13
   |
 8 |     lives = "tres"
   |             ^^^^^^
 
 error: unknown name `live`
- --> main.aion:9:13
+ --> main.imud:9:13
   |
 9 |     println(live)
   |             ^^^^
@@ -88,7 +88,7 @@ error: unknown name `live`
 
 <!-- all -->
 
-`aion check` informa de los errores de un programa sin generarlo, lo que es más rápido.
+`isimud check` informa de los errores de un programa sin generarlo, lo que es más rápido.
 
 ## Trata un error
 
@@ -102,7 +102,7 @@ error: unknown name `live`
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "Sorry: {error}" => "Lo siento: {error}"
 ~ "the name is empty" => "el nombre está vacío"
 ~ "Hello, {name}!" => "¡Hola, {name}!"
@@ -115,7 +115,7 @@ Lo siento: el nombre está vacío
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "Sorry: {error}" => "Lo siento: {error}"
 ~ "the number is odd" => "el número es impar"
 ```
@@ -127,7 +127,7 @@ Lo siento: el número es impar
 
 <!-- low -->
 
-```aion
+```isimud
 ~ "Sorry: {error}" => "Lo siento: {error}"
 ~ "the number is odd" => "el número es impar"
 ```
@@ -158,14 +158,14 @@ Lo siento: el número es impar
 
 Un error que nada trata detiene el programa, con el código de salida 101:
 
-```aion panic
+```isimud panic
 ~ "start" => "inicio"
 ~ "door {number} is locked" => "la puerta {number} está cerrada con llave"
 ```
 
 ```output
 inicio
-unhandled error: la puerta 3 está cerrada con llave at main.aion:5:5
+unhandled error: la puerta 3 está cerrada con llave at main.imud:5:5
 ```
 
 <!-- medium low -->
@@ -174,7 +174,7 @@ El compilador señala cada error que se podría olvidar:
 
 <!-- medium -->
 
-```aion error
+```isimud error
 ~ "the number is odd" => "el número es impar"
 ```
 
@@ -183,7 +183,7 @@ El compilador señala cada error que se podría olvidar:
 
 <!-- low -->
 
-```aion error
+```isimud error
 ~ "the number is odd" => "el número es impar"
 ```
 
@@ -196,26 +196,26 @@ El compilador señala cada error que se podría olvidar:
 
 <!-- medium -->
 
-```aion panic
+```isimud panic
 ~ "start" => "inicio"
 ~ "there is no such door" => "esa puerta no existe"
 ```
 
 ```output
 inicio
-unhandled error: esa puerta no existe at main.aion:9:21
+unhandled error: esa puerta no existe at main.imud:9:21
 ```
 
 <!-- low -->
 
-```aion panic
+```isimud panic
 ~ "start" => "inicio"
 ~ "there is no such door" => "esa puerta no existe"
 ```
 
 ```output
 inicio
-unhandled error: esa puerta no existe at main.aion:9:21
+unhandled error: esa puerta no existe at main.imud:9:21
 ```
 
 <!-- all -->
@@ -232,7 +232,7 @@ Un texto basta para decir al usuario qué ha pasado. Cuando el programa tiene qu
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "There is no {error.path}" => "No hay {error.path}"
 ~ "Ask {error.owner} to close {error.path}" => "Pide a {error.owner} que cierre {error.path}"
 ~ "Something else: {error}" => "Otra cosa: {error}"
@@ -247,7 +247,7 @@ Otra cosa: el disco está lleno
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "The smallest is {error.least}" => "El menor es {error.least}"
 ~ "The largest is {error.most}" => "El mayor es {error.most}"
 ~ "Something else: {error}" => "Otra cosa: {error}"
@@ -262,7 +262,7 @@ Otra cosa: la tienda está cerrada
 
 <!-- low -->
 
-```aion
+```isimud
 ~ "The smallest is {error.least}" => "El menor es {error.least}"
 ~ "The largest is {error.most}" => "El mayor es {error.most}"
 ~ "Something else: {error}" => "Otra cosa: {error}"
@@ -298,7 +298,7 @@ El bloque de `finally` se ejecuta termine como termine el `try`: sin error, con 
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "sharing {total}" => "repartiendo {total}"
 ~ "there is nobody" => "no hay nadie"
 ~ "{total / people} each" => "{total / people} para cada uno"
@@ -317,7 +317,7 @@ no es posible: no hay nadie
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "sharing {total}" => "repartiendo {total}"
 ~ "there is nobody" => "no hay nadie"
 ~ "not possible: {error}" => "no es posible: {error}"
@@ -336,7 +336,7 @@ listo
 
 <!-- low -->
 
-```aion
+```isimud
 ~ "sharing {total}" => "repartiendo {total}"
 ~ "there is nobody" => "no hay nadie"
 ~ "not possible: {error}" => "no es posible: {error}"
@@ -373,7 +373,7 @@ Un pánico detiene el programa cuando seguir daría un resultado incorrecto:
 
 <!-- high -->
 
-```aion panic
+```isimud panic
 ```
 
 ```output
@@ -381,7 +381,7 @@ Un pánico detiene el programa cuando seguir daría un resultado incorrecto:
 
 <!-- medium -->
 
-```aion panic
+```isimud panic
 ```
 
 ```output
@@ -389,7 +389,7 @@ Un pánico detiene el programa cuando seguir daría un resultado incorrecto:
 
 <!-- low -->
 
-```aion panic
+```isimud panic
 ```
 
 ```output

@@ -10,7 +10,7 @@ choice for an optimized program.
 
 ## Decision
 
-**Units.** If the LLVM IR of a program has more than 2 MiB, `aion-codegen` divides its text by the files that functions
+**Units.** If the LLVM IR of a program has more than 2 MiB, `isimud-codegen` divides its text by the files that functions
 are in. Each unit has at least 1 MiB of functions and copies of what it needs: constants, types, and declarations of
 what is in other units. One clang per processor compiles them. Object files are kept in the cache under a hash of the
 text and the options, up to 1 GB.
@@ -23,7 +23,7 @@ text and the options, up to 1 GB.
 
 **`--small`** compiles with `-Oz`, and on Linux leaves out the names of functions.
 
-**`aion profile`** builds the program with counters, runs it and writes `build/<name>.profile`. `aion build --release
+**`isimud profile`** builds the program with counters, runs it and writes `build/<name>.profile`. `isimud build --release
 --profile` gives that to clang. Such a program is compiled as one.
 
 ## Alternatives
@@ -40,8 +40,8 @@ of each kind, or 2 with `--release`:
 
 | | As one | In units | After a change of one file |
 | --- | --- | --- | --- |
-| `aion build` | 5.1 s | 2.5 s | 1.5 s |
-| `aion build --release` | 54.1 s | 18.2 s | 4.2 s |
+| `isimud build` | 5.1 s | 2.5 s | 1.5 s |
+| `isimud build --release` | 54.1 s | 18.2 s | 4.2 s |
 
 Time and size of the benchmarks, medians of 15 runs in turns:
 

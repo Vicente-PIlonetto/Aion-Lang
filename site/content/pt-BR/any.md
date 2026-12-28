@@ -6,7 +6,7 @@ Uma variável do tipo `any` pode guardar um valor de qualquer tipo, e outro mais
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "text" => "texto"
 ~ "two" => "dois"
 ```
@@ -19,7 +19,7 @@ texto
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "text" => "texto"
 ~ "two" => "dois"
 ```
@@ -32,7 +32,7 @@ texto
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -46,7 +46,7 @@ Pouco se pode fazer com um `any` antes de saber o tipo, pois o compilador não c
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "the number {n}, and {n + 1} comes next" => "o número {n}, e depois vem {n + 1}"
 ~ "a text with {len(text)} letters" => "um texto com {len(text)} letras"
 ~ "something else" => "outra coisa"
@@ -61,7 +61,7 @@ outra coisa
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "the number {n}, and {n + 1} comes next" => "o número {n}, e depois vem {n + 1}"
 ~ "a text with {len(text)} letters" => "um texto com {len(text)} letras"
 ~ "something else" => "outra coisa"
@@ -76,7 +76,7 @@ outra coisa
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output

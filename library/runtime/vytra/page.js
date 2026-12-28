@@ -1,9 +1,9 @@
 // The page of a window of `std.vytra`. The program sends the whole tree each time, and only what is
 // different changes here, so that the focus, the cursor and the scroll stay where they are.
 "use strict";
-const aion = (() => {
+const isimud = (() => {
   const send = (text) => {
-    const host = window.webkit?.messageHandlers?.aion ?? window.chrome?.webview;
+    const host = window.webkit?.messageHandlers?.imud ?? window.chrome?.webview;
     host.postMessage(text);
   };
 
@@ -19,8 +19,8 @@ const aion = (() => {
     while (!isBusy && waiting.length > 0) {
       const one = waiting.shift();
       const { node, name, value } = one;
-      const number = node.aion[name];
-      if (node.isConnected && number !== undefined && !node.aion.disabled) {
+      const number = node.imud[name];
+      if (node.isConnected && number !== undefined && !node.imud.disabled) {
         isBusy = true;
         sent = one;
         send(version + " " + number + "\n" + value);
@@ -67,7 +67,7 @@ const aion = (() => {
 
   // The arrows go from one name to the next one, and choose it.
   const moveWith = (keys, node, list) => list.addEventListener("keydown", (event) => {
-    const { names, selected } = node.aion;
+    const { names, selected } = node.imud;
     const step = { [keys[0]]: -1, [keys[1]]: 1 }[event.key];
     const to = event.key === "Home" ? 0 : event.key === "End" ? names.length - 1
       : step && (selected + step + names.length) % names.length;
@@ -80,18 +80,18 @@ const aion = (() => {
   const toasts = document.body.appendChild(make("div", "vytra-toast-region"));
 
   // How each kind of element is made and changed. The names that a node gets here must not be those of
-  // the page, such as `title`, `before` and `part`. The node keeps in `aion` what it shows, and in
+  // the page, such as `title`, `before` and `part`. The node keeps in `isimud` what it shows, and in
   // `inside` where its children go.
   const kinds = {
     text: {
-      make: () => make("p", "aion-text"),
+      make: () => make("p", "isimud-text"),
       change(node, { text, muted }) {
         setText(node, text);
-        node.classList.toggle("aion-muted", !!muted);
+        node.classList.toggle("isimud-muted", !!muted);
       },
     },
     title: {
-      make: () => make("h1", "aion-title"),
+      make: () => make("h1", "isimud-title"),
       change: (node, { text }) => setText(node, text),
     },
     button: {
@@ -151,10 +151,10 @@ const aion = (() => {
     },
     checkbox: {
       make() {
-        const input = make("input", "aion-check__box");
+        const input = make("input", "isimud-check__box");
         input.type = "checkbox";
-        const label = make("label", "aion-check__label");
-        const node = labeled(make("div", "aion-check", input, label), input, label);
+        const label = make("label", "isimud-check__label");
+        const node = labeled(make("div", "isimud-check", input, label), input, label);
         input.addEventListener("change", () => ask(node, "change", String(input.checked)));
         return node;
       },
@@ -182,8 +182,8 @@ const aion = (() => {
     tabs: {
       make() {
         const list = make("div", "vytra-tabs");
-        const inside = make("div", "vytra-tabpanel aion-column");
-        const node = make("div", "aion-tabs", list, inside);
+        const inside = make("div", "vytra-tabpanel isimud-column");
+        const node = make("div", "isimud-tabs", list, inside);
         inside.id = "panel" + ++ids;
         list.setAttribute("role", "tablist");
         inside.setAttribute("role", "tabpanel");
@@ -210,10 +210,10 @@ const aion = (() => {
     sidebar: {
       make() {
         const heading = make("p", "vytra-sidebar__label");
-        const list = make("div", "aion-sidebar__items");
+        const list = make("div", "isimud-sidebar__items");
         const side = make("nav", "vytra-surface vytra-sidebar", heading, list);
-        const inside = make("main", "aion-column aion-main");
-        const node = make("div", "aion-sidebar", side, inside);
+        const inside = make("main", "isimud-column isimud-main");
+        const node = make("div", "isimud-sidebar", side, inside);
         return Object.assign(node, { heading, list, side, inside });
       },
       change(node, { text, names, selected }) {
@@ -244,7 +244,7 @@ const aion = (() => {
         const title = make("span", "vytra-list__title");
         const meta = make("span", "vytra-list__meta");
         const end = make("span", "vytra-list__end");
-        const place = make("div", "aion-item");
+        const place = make("div", "isimud-item");
         place.setAttribute("role", "listitem");
         const texts = make("span", "vytra-list__text", title, meta);
         return Object.assign(place, { parts: { title, meta, end, texts } });
@@ -287,7 +287,7 @@ const aion = (() => {
         label.id = "label" + ++ids;
         track.setAttribute("role", "progressbar");
         track.setAttribute("aria-labelledby", label.id);
-        const node = make("div", "aion-progress", make("div", "aion-progress__texts", label, part), track);
+        const node = make("div", "isimud-progress", make("div", "isimud-progress__texts", label, part), track);
         return Object.assign(node, { label, percent: part, bar, track });
       },
       change(node, { text, done }) {
@@ -300,7 +300,7 @@ const aion = (() => {
     loading: {
       make() {
         const label = make("span", "");
-        const node = make("div", "aion-loading", make("span", "vytra-spinner", ...["i", "i", "i"].map((tag) => make(tag, ""))), label);
+        const node = make("div", "isimud-loading", make("span", "vytra-spinner", ...["i", "i", "i"].map((tag) => make(tag, ""))), label);
         node.setAttribute("role", "status");
         return Object.assign(node, { label });
       },
@@ -309,7 +309,7 @@ const aion = (() => {
     modal: {
       make() {
         const heading = make("h2", "vytra-modal__title");
-        const inside = make("div", "aion-column");
+        const inside = make("div", "isimud-column");
         const box = make("div", "vytra-surface vytra-modal", heading, inside);
         const node = make("dialog", "vytra-modal-backdrop vytra-modal--fixed", box);
         heading.id = "heading" + ++ids;
@@ -353,7 +353,7 @@ const aion = (() => {
         // Not while the person is reading it.
         const start = () => {
           clearTimeout(node.timer);
-          if (!node.aion.danger) node.timer = setTimeout(end, 5000);
+          if (!node.imud.danger) node.timer = setTimeout(end, 5000);
         };
         const stop = () => clearTimeout(node.timer);
         close.addEventListener("click", end);
@@ -377,8 +377,8 @@ const aion = (() => {
         node.shown.remove();
       },
     },
-    row: { make: () => make("div", "aion-row"), change() {} },
-    column: { make: () => make("div", "aion-column"), change() {} },
+    row: { make: () => make("div", "isimud-row"), change() {} },
+    column: { make: () => make("div", "isimud-column"), change() {} },
     card: {
       make: () => make("section", "vytra-surface vytra-card"),
       change(node, { text }) {
@@ -397,7 +397,7 @@ const aion = (() => {
   };
 
   const change = (node, tree) => {
-    node.aion = tree;
+    node.imud = tree;
     kinds[tree.kind].change(node, tree);
     if (tree.tip) node.setAttribute("aria-description", tree.tip);
     else node.removeAttribute("aria-description");
@@ -407,8 +407,8 @@ const aion = (() => {
 
   // Those inside first, as some show things in other places.
   const leave = (node) => {
-    for (const child of (node.inside ?? node).children) if (child.aion) leave(child);
-    kinds[node.aion.kind].leave?.(node);
+    for (const child of (node.inside ?? node).children) if (child.imud) leave(child);
+    kinds[node.imud.kind].leave?.(node);
   };
 
   // Gives each child the node that showed it before: first those with the same text, then any of
@@ -416,11 +416,11 @@ const aion = (() => {
   const keyOf = ({ kind, lines, text }) => kind + (lines ? "s" : "") + "\n" + text;
   const isOwn = ["field", "checkbox", "choice", "toast", "modal"];
   const changeChildren = (parent, trees) => {
-    const olds = [...parent.children].filter((node) => node.aion);
+    const olds = [...parent.children].filter((node) => node.imud);
     if (olds.length === 0 && trees.length === 0) return;
     const same = new Map();
     for (const node of olds) {
-      const key = keyOf(node.aion);
+      const key = keyOf(node.imud);
       if (!same.has(key)) same.set(key, []);
       same.get(key).push(node);
     }
@@ -433,7 +433,7 @@ const aion = (() => {
     trees.forEach((tree, i) => {
       if (nodes[i] || isOwn.includes(tree.kind)) return;
       for (const node of free) {
-        if (node.aion.kind === tree.kind) {
+        if (node.imud.kind === tree.kind) {
           nodes[i] = node;
           free.delete(node);
           break;
@@ -462,13 +462,13 @@ const aion = (() => {
   }
 
   // The explanation of the element that the pointer or the focus is on. It stays in the window.
-  const tip = document.body.appendChild(make("div", "vytra-tooltip aion-tip"));
+  const tip = document.body.appendChild(make("div", "vytra-tooltip isimud-tip"));
   const showTip = (target) => {
     let node = target;
-    while (node && !node.aion?.tip) node = node.parentElement;
+    while (node && !node.imud?.tip) node = node.parentElement;
     tip.dataset.open = String(!!node);
     if (!node) return;
-    setText(tip, node.aion.tip);
+    setText(tip, node.imud.tip);
     // Over a modal too, which is over the rest of the page.
     const parent = node.closest("dialog") ?? document.body;
     if (tip.parentElement !== parent) parent.append(tip);
@@ -506,4 +506,4 @@ const aion = (() => {
     },
   };
 })();
-aion.start();
+isimud.start();

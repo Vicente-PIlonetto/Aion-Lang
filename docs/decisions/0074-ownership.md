@@ -97,7 +97,7 @@ What goes through other functions, fields or the address of the pointer is not f
 same memory on some paths only.
 
 - Warnings look like errors, with their place and a help, in the three languages. Editors show them in their own colour.
-- `--strict` makes `aion check`, `build`, `run` and `test` fail if there are any, for a CI.
+- `--strict` makes `isimud check`, `build`, `run` and `test` fail if there are any, for a CI.
 - Those of packages that a project uses are not shown, as who builds it cannot fix them.
 - Others, such as for variables that nothing uses, can come later.
 
@@ -108,13 +108,13 @@ Portuguese they are `dono` and `ref`; in Spanish, `propio` and `ref`.
 
 ### The MIR
 
-- A new crate, `aion-mir`, between `aion-sema` and `aion-codegen`. A function is a list of blocks. Each has simple
+- A new crate, `isimud-mir`, between `isimud-sema` and `isimud-codegen`. A function is a list of blocks. Each has simple
   statements (assign, move, lend, release, use) and ends by going to other blocks, returning or failing. Each statement
   keeps its place in the file.
 - It is made from the HIR. `defer`, `try` and leaving a loop become plain edges, so that a check follows every path
   without knowing about them.
 - Checks: which variables were moved or freed (forwards), and which loans are used later (backwards).
-- `aion check`, `aion build` and the language server all run it. In the first step only functions with pointers have a
+- `isimud check`, `isimud build` and the language server all run it. In the first step only functions with pointers have a
   MIR, so other programs take no longer to compile.
 - LLVM IR still comes from the HIR. A bug in the MIR can refuse a correct program or miss a mistake, but cannot make
   wrong code.
@@ -141,7 +141,7 @@ One PR each, with its tests, and the pages of the site in the three languages.
 
 1. Warnings, the MIR and the checks of pointers. Examples, library and benchmarks must still compile,
    except for real mistakes.
-2. `own` and `ref`, with `examples/low/stack.aion` and `linked_list.aion` rewritten, and the editors' support.
+2. `own` and `ref`, with `examples/low/stack.imud` and `linked_list.imud` rewritten, and the editors' support.
 3. Counting references less, using the MIR. Only what benchmarks show to be faster stays. None of it was, see
    [ADR 0078](0078-one-search-in-maps.md).
 
@@ -154,4 +154,4 @@ One PR each, with its tests, and the pages of the site in the three languages.
 - A generator writes random programs with owners and loans. Those that the compiler accepts must run without any report
   from the sanitizers.
 - The fuzzer of the compiler goes through the MIR.
-- The time of `aion check` on the generated program of ADR 0065 grows by at most 5%.
+- The time of `isimud check` on the generated program of ADR 0065 grows by at most 5%.

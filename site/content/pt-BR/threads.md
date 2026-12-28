@@ -10,7 +10,7 @@ Uma thread executa uma parte do programa ao lado das outras, em outro núcleo do
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -18,7 +18,7 @@ Uma thread executa uma parte do programa ao lado das outras, em outro núcleo do
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -26,7 +26,7 @@ Uma thread executa uma parte do programa ao lado das outras, em outro núcleo do
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -34,7 +34,7 @@ Uma thread executa uma parte do programa ao lado das outras, em outro núcleo do
 
 <!-- all -->
 
-- Qualquer função ou método de AION pode rodar em uma thread. Não precisa de nenhuma palavra especial onde é declarado.
+- Qualquer função ou método de Isimud pode rodar em uma thread. Não precisa de nenhuma palavra especial onde é declarado.
 - Os argumentos são calculados antes de a thread começar.
 - O tipo de uma tarefa tem o do resultado entre colchetes, como em `Task[string]`, ou `Task[void]` sem resultado.
 <!-- medium low -->
@@ -51,7 +51,7 @@ Para começar várias, guarde as tarefas em uma lista:
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -59,7 +59,7 @@ Para começar várias, guarde as tarefas em uma lista:
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -67,7 +67,7 @@ Para começar várias, guarde as tarefas em uma lista:
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -81,7 +81,7 @@ O que uma thread recebe é uma cópia, inclusive objetos. Uma mudança em uma th
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -89,7 +89,7 @@ O que uma thread recebe é uma cópia, inclusive objetos. Uma mudança em uma th
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -97,7 +97,7 @@ O que uma thread recebe é uma cópia, inclusive objetos. Uma mudança em uma th
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -118,7 +118,7 @@ O compilador não deixa uma thread usar uma variável de fora das funções que 
 
 <!-- high -->
 
-```aion error
+```isimud error
 ```
 
 ```output
@@ -126,7 +126,7 @@ O compilador não deixa uma thread usar uma variável de fora das funções que 
 
 <!-- medium -->
 
-```aion error
+```isimud error
 ```
 
 ```output
@@ -134,7 +134,7 @@ O compilador não deixa uma thread usar uma variável de fora das funções que 
 
 <!-- low -->
 
-```aion error
+```isimud error
 ```
 
 ```output
@@ -148,7 +148,7 @@ O compilador não deixa uma thread usar uma variável de fora das funções que 
 
 <!-- high -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -156,7 +156,7 @@ O compilador não deixa uma thread usar uma variável de fora das funções que 
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -164,7 +164,7 @@ O compilador não deixa uma thread usar uma variável de fora das funções que 
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -182,7 +182,7 @@ Um `Channel` leva valores de uma thread a outra, na ordem em que foram enviados.
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "{order} is ready" => "{order} está pronto"
 ~ "soup" => "sopa"
 ~ "rice" => "arroz"
@@ -197,7 +197,7 @@ bolo está pronto
 
 <!-- medium -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -205,7 +205,7 @@ bolo está pronto
 
 <!-- low -->
 
-```aion
+```isimud
 ```
 
 ```output
@@ -224,7 +224,7 @@ Um erro não se perde. Ele aparece onde a tarefa é esperada:
 
 <!-- high -->
 
-```aion
+```isimud
 ~ "a name is missing" => "falta um nome"
 ~ "data of {name}" => "dados de {name}"
 ~ "Sorry: {error}" => "Desculpe: {error}"
@@ -237,7 +237,7 @@ Desculpe: falta um nome
 
 <!-- medium -->
 
-```aion
+```isimud
 ~ "the number is odd" => "o número é ímpar"
 ~ "Sorry: {error}" => "Desculpe: {error}"
 ```
@@ -248,7 +248,7 @@ Desculpe: o número é ímpar
 
 <!-- low -->
 
-```aion
+```isimud
 ~ "the number is odd" => "o número é ímpar"
 ~ "Sorry: {error}" => "Desculpe: {error}"
 ```

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Packs an executable of AION as releases have it, and names its version.
+"""Packs an executable of Isimud as releases have it, and names its version.
 
-    scripts/package.py target/release/aion linux-x86_64
+    scripts/package.py target/release/isimud linux-x86_64
 
-This writes `aion-linux-x86_64.tar.gz` and `version.txt` to `build/release`. The names are the same
+This writes `isimud-linux-x86_64.tar.gz` and `version.txt` to `build/release`. The names are the same
 for every version, so that `releases/latest/download` leads to them.
 """
 
@@ -27,24 +27,24 @@ def main():
     manifest = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))
     version = manifest["workspace"]["package"]["version"]
 
-    program = "aion/bin/aion.exe" if system.startswith("windows") else "aion/bin/aion"
+    program = "isimud/bin/isimud.exe" if system.startswith("windows") else "isimud/bin/isimud"
     files = [(program, executable, 0o755)]
-    files += [(f"aion/{name}", (ROOT / name).read_bytes(), 0o644) for name in LICENSES]
+    files += [(f"isimud/{name}", (ROOT / name).read_bytes(), 0o644) for name in LICENSES]
     OUTPUT.mkdir(parents=True, exist_ok=True)
     (OUTPUT / "version.txt").write_text(version + "\n", encoding="utf-8", newline="\n")
     if system.startswith("windows"):
-        archive = OUTPUT / f"aion-{system}.zip"
+        archive = OUTPUT / f"isimud-{system}.zip"
         with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as pack:
             for name, content, _ in files:
                 pack.writestr(name, content)
     else:
-        archive = OUTPUT / f"aion-{system}.tar.gz"
+        archive = OUTPUT / f"isimud-{system}.tar.gz"
         with tarfile.open(archive, "w:gz") as pack:
             for name, content, mode in files:
                 entry = tarfile.TarInfo(name)
                 entry.size, entry.mode = len(content), mode
                 pack.addfile(entry, io.BytesIO(content))
-    print(f"Packed AION {version} in {archive.relative_to(ROOT)}")
+    print(f"Packed Isimud {version} in {archive.relative_to(ROOT)}")
 
 
 main()

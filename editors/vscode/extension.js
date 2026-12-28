@@ -16,13 +16,13 @@ let reasons = null;
 let server = null;
 
 function activate(context) {
-  diagnostics = vscode.languages.createDiagnosticCollection("aion");
+  diagnostics = vscode.languages.createDiagnosticCollection("isimud");
   const { workspace, window, languages } = vscode;
-  const files = { language: "aion", scheme: "file" };
+  const files = { language: "isimud", scheme: "file" };
   context.subscriptions.push(
     diagnostics,
-    vscode.commands.registerCommand("aion.run", runFile),
-    vscode.commands.registerCommand("aion.convert", convertFile),
+    vscode.commands.registerCommand("isimud.run", runFile),
+    vscode.commands.registerCommand("isimud.convert", convertFile),
     languages.registerCompletionItemProvider(files, { provideCompletionItems }, "."),
     languages.registerHoverProvider(files, { provideHover }),
     languages.registerDefinitionProvider(files, { provideDefinition }),
@@ -33,7 +33,7 @@ function activate(context) {
     languages.registerCodeActionsProvider(files, { provideCodeActions }),
     workspace.onDidOpenTextDocument(opened),
     workspace.onDidChangeTextDocument(({ document }) => {
-      if (isAion(document)) {
+      if (isIsimud(document)) {
         tell("didChange", {
           textDocument: { uri: document.uri.toString(), version: document.version },
           contentChanges: [{ text: document.getText() }],
@@ -43,10 +43,10 @@ function activate(context) {
         chooseComments(document);
       }
     }),
-    workspace.onDidSaveTextDocument((document) => isAion(document) && tell("didSave", about(document))),
-    workspace.onDidCloseTextDocument((document) => isAion(document) && tell("didClose", about(document))),
+    workspace.onDidSaveTextDocument((document) => isIsimud(document) && tell("didSave", about(document))),
+    workspace.onDidCloseTextDocument((document) => isIsimud(document) && tell("didClose", about(document))),
     workspace.onDidChangeConfiguration((change) => {
-      if (["aion.path", "aion.language"].some((name) => change.affectsConfiguration(name))) {
+      if (["isimud.path", "isimud.language"].some((name) => change.affectsConfiguration(name))) {
         warned = false;
         stop().then(openAll);
       }
@@ -59,12 +59,12 @@ function activate(context) {
   openAll();
 }
 
-function isAion(document) {
-  return document.languageId === "aion" && document.uri.scheme === "file";
+function isIsimud(document) {
+  return document.languageId === "isimud" && document.uri.scheme === "file";
 }
 
 function openFiles() {
-  return vscode.workspace.textDocuments.filter((document) => isAion(document) && !document.isClosed);
+  return vscode.workspace.textDocuments.filter((document) => isIsimud(document) && !document.isClosed);
 }
 
 /// Starts the server if there is a file for it.
@@ -75,7 +75,7 @@ function openAll() {
 }
 
 function opened(document) {
-  if (!isAion(document)) {
+  if (!isIsimud(document)) {
     return;
   }
   if (server) {
@@ -245,7 +245,7 @@ async function provideOnTypeFormattingEdits(document, position, ch, { tabSize, i
 }
 
 async function provideCodeActions(document, range, context, token) {
-  const known = context.diagnostics.filter(({ source, code }) => source === "aion" && code);
+  const known = context.diagnostics.filter(({ source, code }) => source === "isimud" && code);
   if (known.length === 0) {
     return [];
   }
@@ -267,7 +267,7 @@ async function provideCodeActions(document, range, context, token) {
 }
 
 function compilerOrWarn() {
-  const configured = vscode.workspace.getConfiguration("aion").get("path");
+  const configured = vscode.workspace.getConfiguration("isimud").get("path");
   const compiler = findCompiler(configured);
   if (!compiler) {
     warnOnce(
@@ -285,7 +285,7 @@ function say(name, value) {
 }
 
 function chosenLanguage() {
-  return vscode.workspace.getConfiguration("aion").get("language");
+  return vscode.workspace.getConfiguration("isimud").get("language");
 }
 
 async function warnOnce(text) {
@@ -301,7 +301,7 @@ async function warnOnce(text) {
 
 /// Lets the shortcut for comments write those of the file's level.
 function chooseComments(document) {
-  if (!isAion(document)) {
+  if (!isIsimud(document)) {
     return;
   }
   const comments =
@@ -313,13 +313,13 @@ function chooseComments(document) {
     if (chooseComments.registered) {
       chooseComments.registered.dispose();
     }
-    chooseComments.registered = vscode.languages.setLanguageConfiguration("aion", { comments });
+    chooseComments.registered = vscode.languages.setLanguageConfiguration("isimud", { comments });
   }
 }
 
 async function runFile() {
   const editor = vscode.window.activeTextEditor;
-  if (!editor || !isAion(editor.document)) {
+  if (!editor || !isIsimud(editor.document)) {
     return;
   }
   warned = false;
@@ -332,10 +332,10 @@ async function runFile() {
   const env = environmentFor(chosenLanguage(), {});
   const options = { cwd: path.dirname(file), env };
   const task = new vscode.Task(
-    { type: "aion" },
+    { type: "isimud" },
     folder || vscode.TaskScope.Workspace,
     `run ${path.basename(file)}`,
-    "aion",
+    "isimud",
     new vscode.ProcessExecution(compiler, ["run", file], options),
   );
   task.presentationOptions = { clear: true };
@@ -349,7 +349,7 @@ async function runFile() {
 /// Asks for another level and writes the file at it, as a change that can be undone.
 async function convertFile() {
   const editor = vscode.window.activeTextEditor;
-  if (!editor || !isAion(editor.document)) {
+  if (!editor || !isIsimud(editor.document)) {
     return;
   }
   warned = false;
@@ -381,7 +381,7 @@ async function convertFile() {
       warnOnce(say("tooOld"));
       return;
     }
-    reasons = reasons || vscode.window.createOutputChannel("AION");
+    reasons = reasons || vscode.window.createOutputChannel("Isimud");
     reasons.replace(error.message);
     const why = say("showWhy");
     const text = say("notConverted", path.basename(document.fileName));

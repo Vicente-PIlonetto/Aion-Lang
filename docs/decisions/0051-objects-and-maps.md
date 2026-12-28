@@ -32,7 +32,7 @@ with `[x] * n`. Measuring one change at a time showed why:
 ## Consequences
 
 - A thread can keep up to 4 MB that it does not use. It gives them back when it ends.
-- [The benchmarks](https://github.com/Vicente-PIlonetto/Aion-Lang/blob/main/benchmarks/README.md) have the numbers before and after.
+- [The benchmarks](https://github.com/Vicente-PIlonetto/Isimud/blob/main/benchmarks/README.md) have the numbers before and after.
 - Maps still take about twice the time of those in Rust, whose tables have one byte for each place and so fit in
   faster caches. Order costs a second look in memory.
 - Calls of small functions still pay for the check of the stack and of overflow. The first needs an analysis of all
