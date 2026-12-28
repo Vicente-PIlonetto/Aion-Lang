@@ -1,4 +1,4 @@
-<!-- english: 2333cff9f614 -->
+<!-- english: f8257dd01da3 -->
 
 # Instalación
 
@@ -83,10 +83,17 @@ En Windows, la última línea es `powershell -ExecutionPolicy Bypass -File insta
 
 ## Configura VS Code
 
-La extensión colorea el código de AION, muestra errores y tipos, sugiere lo que cabe donde estás y añade un botón que ejecuta el archivo abierto. Descarga [aion-lang.vsix](https://github.com/Vicente-PIlonetto/Aion-Lang/releases/latest/download/aion-lang.vsix) y ejecuta esto en su carpeta:
+La extensión colorea el código de AION, muestra errores y tipos, sugiere lo que cabe donde estás y añade un botón que ejecuta el archivo abierto. Estas líneas la descargan y la instalan, desde cualquier carpeta. En Windows, en PowerShell:
+
+```powershell
+```
+
+En Linux y macOS:
 
 ```bash
 ```
+
+Sin terminal, descarga [aion-lang.vsix](https://github.com/Vicente-PIlonetto/Aion-Lang/releases/latest/download/aion-lang.vsix), abre la vista Extensiones de VS Code y elige *Instalar desde VSIX...* en su menú `...`.
 
 Si la extensión no encuentra el compilador, pon su ruta completa en `aion.path`, en la configuración.
 

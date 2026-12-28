@@ -222,6 +222,20 @@ main.aion
 1 passed
 ```
 
+## The sizes of a folder
+
+A window that shows what takes the most room in a folder. A [thread](threads.md) reads the sizes, and the window shows each one as it comes, with a bar and a button to stop.
+
+```aion from=examples/high/folder_sizes.aion test
+```
+
+```output
+main.aion
+  ok      test_the_largest_comes_first
+
+1 passed
+```
+
 ## Game of Life
 
 Lists inside a list, and functions that work on them.

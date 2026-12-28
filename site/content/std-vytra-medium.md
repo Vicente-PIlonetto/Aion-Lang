@@ -2,24 +2,41 @@
 
 Programs with windows, drawn with [Vytra UI](https://github.com/Vicente-PIlonetto/VytraUI). Import it with `import std.vytra`. It has the same functions at the [high](std-vytra-high.md) and [low](std-vytra-low.md) levels.
 
-It opens windows on Linux for now. Windows and macOS come next.
+It opens windows on Linux, Windows and macOS.
 
 ![A window with a field, a button and a list of tasks, in dark colors](images/window.jpg "The window of the [example](examples.md) with a list of tasks.")
 
 | Function | Gives | |
 | --- | --- | --- |
-| `vytra.run(title, app, width, height, theme)` |  | Opens a window that shows `app`, and returns once the person closes it. It has 800 by 600 points if you do not say another size |
+| `vytra.run(title, app, width, height, theme, icon, glass)` |  | Opens a window that shows `app`, and returns once the person closes it. It has 800 by 600 points if you do not say another size |
 | `vytra.title(text)` | An element | The title of the window or of a part of it |
 | `vytra.text(text, muted)` | An element | A text. A muted one is less strong |
 | `vytra.button(label, click, primary, ghost, enabled)` | An element | Calls `click` when it is pressed |
-| `vytra.field(label, value, change, hint, error, placeholder, secret, enabled)` | An element | A line to write in. Calls `change` with the new text each time that it changes |
+| `vytra.field(label, value, change, hint, error, placeholder, secret, enabled, lines)` | An element | A line to write in, or several with `lines`. Calls `change` with the new text each time that it changes |
 | `field.on_enter(call)` | An element | The same field, which also calls a function when the person presses Enter |
 | `vytra.row(children)` | An element | Elements side by side. Those that do not fit go to the next line |
 | `vytra.column(children)` | An element | Elements one below the other |
 | `vytra.card(title, children)` | An element | A surface with a title, which can be empty |
+| `vytra.checkbox(label, checked, change, enabled)` | An element | Something that is on or off. Calls `change` with a `bool` |
+| `vytra.choice(label, names, selected, change, enabled)` | An element | One of several names. Calls `change` with the place of the chosen one, from 0 |
+| `vytra.tabs(names, selected, change, children)` | An element | Names that change what is shown below them. The children are those of the selected one |
+| `vytra.sidebar(names, selected, change, children, title)` | An element | The parts of a program, beside what the selected one shows |
+| `vytra.items(children)` | An element | A list of things, each made with `vytra.item` |
+| `vytra.item(title, text, end, selected)` | An element | One of them: its title, a line below it, and a short text at the end |
+| `vytra.badge(text, accent, danger)` | An element | A short text with a border, such as a state |
+| `vytra.progress(label, done)` | An element | How much is done, from `0.0` to `1.0` |
+| `vytra.loading(label)` | An element | Something that takes a time that nobody knows |
+| `vytra.modal(title, children, close)` | An element | A question that comes before the rest of the window. Calls `close` when the person presses Escape |
+| `vytra.toast(title, close, text, danger)` | An element | News in a corner. Calls `close` after some seconds, or when the person closes it. One with `danger` stays until then |
+| `element.on_click(call)` | An element | The same element, which calls a function when it is pressed. For an `item` |
+| `element.tip(text)` | An element | The same element, with a text that shows while the pointer is over it |
+| `vytra.choose_file(kinds)` | `string` | Asks for a file, and gives its path, or an empty text if the person gives up. `["png", "jpg"]` shows only those |
+| `vytra.choose_new_file(name)` | `string` | Asks where to write a file, which may exist already |
+| `vytra.choose_folder()` | `string` | Asks for a folder |
+| `vytra.refresh()` |  | Shows the view again, from any thread |
 | `vytra.Screen(app)` | `vytra.Screen` | What `app` shows, without a window, for tests |
 
-All after the first two of a button, and after the first three of a field, can be left out.
+What only changes the look, such as `hint`, `enabled` or `danger`, can be left out. A modal and a toast are shown while `view` gives them, so `close` is where the program notes that they are gone.
 
 ## A first window
 
@@ -111,19 +128,77 @@ main.aion
 1 passed
 ```
 
+## Long tasks
+
+The window does not answer while a function of yours runs. Give what takes long to a [thread](threads.md), which notes how far it is in a `Shared` and calls `vytra.refresh`. The window goes on working meanwhile:
+
+```aion test
+levelDefine: medium
+
+import std.time
+import std.vytra
+import std.string
+
+fn copy(done: Shared[int]) {
+    for part in 0..4 {
+        time.sleep(0.1)
+        lock count in done { count += 1 }
+        vytra.refresh()
+    }
+}
+
+class Copy(vytra.View) {
+    done: Shared[int]
+
+    fn init(self) { self.done = Shared(0) }
+
+    fn start(self) { async copy(self.done) }
+
+    fn vytra.Element view(self) {
+        let done = self.done.get()
+        var parts = [
+            vytra.progress("Copying", float(done) / 4.0),
+            vytra.button("Start", click: fn() { self.start() }, primary: true),
+        ]
+        if done == 4 { parts.append(vytra.text("All is copied")) }
+        return vytra.column(parts)
+    }
+}
+
+fn test_copy() throws {
+    let app = Copy()
+    let screen = vytra.Screen(app)
+    assert(!screen.texts().contains("All is copied"))
+    await async copy(app.done)
+    assert(vytra.Screen(app).texts().contains("All is copied"))
+}
+
+fn main() throws {
+    vytra.run("Copy", Copy(), width: 420, height: 240)
+}
+```
+
+```output
+main.aion
+  ok      test_copy
+
+1 passed
+```
+
 ## Themes
 
 `theme` is `"auto"`, which follows the system, `"dark"`, `"light"` or `"oled"`, with a black background.
 
+Corners are straight and surfaces are solid. With `glass: true`, what is behind a surface shows through it. The `icon` is the path of a PNG picture.
+
 ## Tests
 
-`vytra.Screen` does what a person would: `click(label)` presses a button, `write_in(label, text)` writes in a field, `enter(label)` presses Enter there, and `texts()` gives all texts from the first to the last. A button that is not there or is disabled is an [error](errors.md).
+`vytra.Screen` does what a person would: `click(label)` presses a button, `write_in(label, text)` writes in a field, `enter(label)` presses Enter there, `check(label, is_on)` changes a checkbox, `choose(name)` picks a tab, a part or a choice, `close(title)` closes a modal or a toast, `choose_next(path)` says what the next question for a file gives, and `texts()` gives all texts from the first to the last. A button that is not there or is disabled is an [error](errors.md).
 
 ## What to know
 
-- Linux needs WebKitGTK 6.0: `webkitgtk-6.0` on Arch, `libwebkitgtk-6.0-4` on Debian and Ubuntu, `webkitgtk6.0` on Fedora. If it is missing, `run` fails with an error that says so.
+- Linux needs WebKitGTK 6.0: `webkitgtk-6.0` on Arch, `libwebkitgtk-6.0-4` on Debian and Ubuntu, `webkitgtk6.0` on Fedora. Windows needs WebView2, which Windows 11 has. macOS needs nothing more. If it is missing, `run` fails with an error that says so.
 - The browser that is part of the system draws the window, so a program is small, but a simple window takes about 200 MB of memory.
-- The window does not answer while a function of yours runs. Keep them short.
 - The page of the window gets nothing from the network, and shows texts as they are, also those with `<` and `>`.
 - Only the first [thread](threads.md) of a program can open a window, one at a time.
 - An error that nothing handles in `click`, `change` or `view` closes the window and comes out of `run`.

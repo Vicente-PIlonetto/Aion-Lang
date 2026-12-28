@@ -144,3 +144,133 @@ println(screen.texts())
         ],
     );
 }
+
+const COMPONENTS: &str = r#"levelDefine: high
+import std.vytra
+
+class Settings(vytra.View):
+    part: int = 0
+    tab: int = 0
+    is_loud: bool = false
+    color: int = 1
+    notes: string = ""
+    is_asking: bool = false
+    said: list[string] = []
+    path: string = ""
+
+    fn open(self): self.path = vytra.choose_file(["png", "jpg"])
+
+    fn view(self):
+        parts = [
+            vytra.tabs(["Sound", "Look"], self.tab, fn(i): self.tab = i, [
+                vytra.checkbox("Loud", self.is_loud, fn(is_on): self.is_loud = is_on),
+            ] if self.tab == 0 else [
+                vytra.choice("Color", ["Red", "Green"], self.color, fn(i): self.color = i),
+            ]),
+            vytra.field("Notes", self.notes, fn(x): self.notes = x, lines: 3),
+            vytra.items([
+                vytra.item("Ana", "ana.txt", end: "2 KB", selected: true).on_click(fn(): self.said.append("ana")),
+                vytra.item("Bia"),
+            ]),
+            vytra.row([vytra.badge("New", accent: true), vytra.badge("Old")]),
+            vytra.progress("Copying", 0.25),
+            vytra.loading("Reading"),
+            vytra.button("Delete", click: fn(): self.is_asking = true).tip("There is no way back"),
+            vytra.button("Open", click: fn(): self.open()),
+            vytra.text("{self.is_loud} {self.color} {self.said} {self.path}"),
+        ]
+        if self.is_asking:
+            parts.append(vytra.modal("Delete it?", [
+                vytra.button("Yes", click: fn(): self.said.append("yes")),
+            ], fn(): self.is_asking = false))
+        for text in self.said:
+            parts.append(vytra.toast(text, fn(): self.said.pop(0)))
+        return vytra.sidebar(["Home", "About"], self.part, fn(i): self.part = i, parts)
+
+"#;
+
+fn components(test: &str, text: &str, wanted: &str) {
+    let text = format!("{COMPONENTS}{text}");
+    let out = with_files(test, &[("t.aion", &text)], &["run", "t.aion"]);
+    assert_eq!(stderr(&out), "");
+    assert_eq!(stdout(&out), wanted);
+}
+
+#[test]
+fn every_component_does_what_a_person_would() {
+    let text = r#"screen = vytra.Screen(Settings())
+screen.check("Loud", true)
+screen.choose("Look")
+screen.choose("Green")
+screen.choose("Red")
+screen.choose("About")
+screen.click("Ana")
+screen.click("Delete")
+screen.click("Yes")
+println("Delete it?" in screen.texts(), "yes" in screen.texts())
+screen.close("Delete it?")
+println("Delete it?" in screen.texts())
+screen.close("ana")
+println("true 0 [\"yes\"] " in screen.texts())
+"#;
+    components("vytra_components", text, "true true\nfalse\ntrue\n");
+}
+
+#[test]
+fn a_test_says_which_file_was_chosen() {
+    let text = r#"screen = vytra.Screen(Settings())
+screen.choose_next("/tmp/cat.png")
+screen.click("Open")
+println("false 1 [] /tmp/cat.png" in screen.texts())
+try: screen.click("Open")
+except e: println(e)
+"#;
+    components(
+        "vytra_files",
+        text,
+        "true\nthere is no window to choose a file in\n",
+    );
+}
+
+#[test]
+fn what_is_not_there_cannot_be_used() {
+    let text = r#"screen = vytra.Screen(Settings())
+for label in ["Blue", "Bia"]:
+    try: screen.choose(label)
+    except e: println(e)
+try: screen.click("Bia")
+except e: println(e)
+try: screen.close("Nothing")
+except e: println(e)
+"#;
+    components(
+        "vytra_components_errors",
+        text,
+        "the window has nothing to choose \"Blue\" in\nthe window has nothing to choose \"Bia\" in\nnothing happens when the item \"Bia\" is pressed\nthe window has nothing \"Nothing\" to close\n",
+    );
+}
+
+#[test]
+fn a_thread_can_ask_the_window_to_show_what_is_new() {
+    let text = r#"levelDefine: high
+import std.vytra
+
+fn work(done: Shared[int]):
+    for i in range(3):
+        lock n in done: n += 1
+        vytra.refresh()
+
+class Work(vytra.View):
+    done: Shared[int]
+    fn init(self): self.done = Shared(0)
+    fn view(self): return vytra.progress("Working", self.done.get() / 3)
+
+app = Work()
+await async work(app.done)
+screen = vytra.Screen(app)
+println(screen.texts(), app.done.get())
+"#;
+    let out = with_files("vytra_refresh", &[("t.aion", text)], &["run", "t.aion"]);
+    assert_eq!(stderr(&out), "");
+    assert_eq!(stdout(&out), "[\"Working\"] 3\n");
+}

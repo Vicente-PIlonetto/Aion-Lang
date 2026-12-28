@@ -3,6 +3,7 @@
 #
 #     scripts/test/vytra.sh [program]
 #
+# If AION_TEST_PICTURE names a file, it gets a picture of the screen, with ImageMagick.
 # Needs xvfb-run, openbox, xdotool and WebKitGTK 6.0. `program` is what `--build` wrote:
 #
 #     scripts/test/vytra.sh --build program
@@ -12,44 +13,11 @@ here=$(cd "$(dirname "$0")/../.." && pwd)
 aion=${AION:-$here/target/debug/aion}
 
 build() {
-    local folder
-    folder=$(mktemp -d)
-    cat > "$folder/main.aion" <<'AION'
-import std.vytra
-
-class Form(vytra.View):
-    count: int = 0
-    name: string = ""
-    is_warned: bool = false
-
-    fn add(self):
-        self.count += 1
-        println("count", self.count)
-        if self.count == 5: raise "too many"
-
-    fn rename(self, name: string):
-        self.name = name.upper()
-        # Something new above the field, which must keep the focus.
-        self.is_warned = len(name) > 2
-
-    fn view(self):
-        parts = [vytra.title("Form")]
-        if self.is_warned: parts.append(vytra.field("Other", "x", fn(x): println("other", x)))
-        parts.append(vytra.field("Name", self.name, fn(x): self.rename(x)).on_enter(fn(): println("name", self.name)))
-        parts.append(vytra.button("Off", click: fn(): println("off"), enabled: false))
-        parts.append(vytra.button("Add {self.count}", click: fn(): self.add()))
-        return vytra.column(parts)
-
-println("half", 0.5)
-vytra.run("AION test", Form(), theme: "dark")
-println("closed", float("1.5"))
-vytra.run("AION test", Form(), width: 300)
-AION
-    "$aion" build "$folder/main.aion" -o "$1" > /dev/null
-    rm -r "$folder"
+    "$aion" build "$here/scripts/test/window.aion" -o "$1" > /dev/null
 }
 
 fail() {
+    if [ -n "${AION_TEST_PICTURE:-}" ]; then import -window root "$AION_TEST_PICTURE" || true; fi
     echo "error: $1" >&2
     cat "$output" "$output.errors" >&2
     exit 1
@@ -79,6 +47,19 @@ open_window() {
     fail "there is no window"
 }
 
+# Waits until another window than that of the program has the keys.
+wait_for_dialog() {
+    for _ in $(seq 100); do
+        active=$(xdotool getactivewindow 2> /dev/null || true)
+        if [ -n "$active" ] && [ "$active" != "$window" ]; then
+            sleep 1
+            return
+        fi
+        sleep 0.1
+    done
+    fail "there is no dialog"
+}
+
 if [ "${1:-}" = --build ]; then
     build "$2"
     exit
@@ -90,7 +71,7 @@ if [ -z "${AION_TEST_SCREEN:-}" ]; then
         build "$program"
     fi
     # A screen without a window manager gives no window the keys.
-    exec env AION_TEST_SCREEN=1 GDK_BACKEND=x11 xvfb-run -a -s "-screen 0 900x700x24" "$0" "$program"
+    exec env AION_TEST_SCREEN=1 GDK_BACKEND=x11 xvfb-run -a -s "-screen 0 1000x760x24" "$0" "$program"
 fi
 
 output=$(mktemp)
@@ -98,6 +79,44 @@ openbox > /dev/null 2>&1 &
 # A decimal comma must not reach the numbers of the program.
 LC_ALL=${AION_TEST_LOCALE:-C.UTF-8} "$1" > "$output" 2> "$output.errors" &
 running=$!
+
+# A window with every component, by the keyboard: past the parts of the sidebar, to the tabs.
+open_window
+xdotool key Tab key Tab key Tab key Right
+wait_for 'tab 1'
+xdotool key Tab key space
+wait_for 'loud true'
+# Past the choice. The view changes with the work of a thread.
+xdotool key Tab key Tab key space
+wait_for 'started'
+wait_for 'worked'
+# What is behind a question gets no keys, and the focus comes back to where it was.
+xdotool key Tab key space
+wait_for 'asking'
+xdotool key space
+wait_for 'yes'
+xdotool key Escape
+wait_for 'gave up'
+xdotool key Tab key Tab key space
+wait_for 'item'
+# The toast goes away by itself.
+wait_for 'heard'
+echo text > "$output.txt"
+xdotool key shift+Tab key space
+wait_for_dialog
+# A slash opens the line for the path, which needs a moment before it takes the rest.
+xdotool type /
+sleep 2
+xdotool type --delay 50 "${output#/}.txt"
+sleep 1
+# What the dialog completed by itself can stay after it.
+xdotool key shift+End key Delete
+sleep 1
+xdotool key Return
+wait_for "picked $output.txt"
+if [ -n "${AION_TEST_PICTURE:-}" ]; then import -window root "$AION_TEST_PICTURE"; fi
+xdotool key alt+F4
+wait_for 'closed parts'
 
 open_window
 xdotool key Tab

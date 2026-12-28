@@ -96,7 +96,7 @@ In this order. Each part ends with programs that prove it and with a page that s
    [those of JavaScript and TypeScript](decisions/0081-javascript.md).
 4. **[VytraUI](https://github.com/Vicente-PIlonetto/VytraUI)** as the official way to make programs with windows on
    Windows, Linux and macOS, drawn by [the browser of the system](decisions/0083-windows-with-vytra-ui.md). Done: the
-   base, on Linux. Next come Windows and macOS, the other components, and long tasks that do not stop the window.
+   three systems, all the components, and long tasks that do not stop the window.
 5. **Platforms.** First parts of `aionWeb` for servers and browsers, and a design for Android and iOS.
 6. **Towards a compiler written in AION**: a specification, tests of conformance, and a list of what is missing. The
    compiler in Rust stays the one to trust until the other is proven. LLVM stays.
@@ -112,6 +112,8 @@ Also before the first stable version, whenever one fits the part being done:
 
 ### After the first stable version
 
+- Real programs written in AION, including first parts of
+  [Harpia Linux](https://github.com/Vicente-PIlonetto/harpia-linux).
 - More languages and platforms, as they are ready.
 - More of `aionWeb`, with VytraUI on the web.
 - The compiler written in AION, part by part: lexer and parser, types, optimizations, and at last itself.
@@ -138,8 +140,6 @@ It comes when it is solid, not on a date. Besides the versions before it:
 - A table of what works with each language and platform: stable, experimental or planned.
 - Python, JavaScript and TypeScript used from AION, programs with windows through VytraUI, and first parts of
   `aionWeb`, each proven by an example.
-- Real programs written in AION, including first parts of
-  [Harpia Linux](https://github.com/Vicente-PIlonetto/harpia-linux).
 
 ## Other languages
 

@@ -14065,6 +14065,240 @@ AionString *aion_rt_vytra_quote(AionString *text) {
     return result;
 }
 
+#if defined(__linux__) || defined(_WIN32) || defined(__APPLE__)
+/* The window of the program. Only the first thread uses it. */
+static struct {
+    _Bool is_open;
+    _Bool is_ready;
+    _Bool is_shown;
+    /* The page has shown the last tree. */
+    _Bool is_page_done;
+    /* The program knows what the page said since the last tree. */
+    _Bool is_heard;
+    /* Of the page behind everything, as CSS writes it. */
+    char color[64];
+    /* Of the last tree. The numbers of actions are those of one tree. */
+    int64_t version;
+    _Bool is_closed;
+    /* Why the window cannot go on, if it cannot. */
+    const char *problem;
+    /* What the page said last. */
+    _Bool has_message;
+    int64_t action;
+    AionString *text;
+} vytra;
+
+/* What each system does. `make` starts a window with a page, without showing it, or sets `problem`.
+ * `turn` waits until something happens to the window, and handles it. */
+static _Bool vytra_is_first_thread(void);
+static void vytra_make(const char *title, int width, int height, const char *theme,
+                       const char *icon, const char *page);
+static void vytra_turn(void);
+static void vytra_run_script(const AionString *script);
+static void vytra_present(void);
+static void vytra_end(void);
+/* Makes `turn` return. Any thread can call it. */
+static void vytra_wake(void);
+/* Asks for a file (0), a new file (1) or a folder (2). The caller frees the path, or gets NULL. */
+static char *vytra_pick(int what, char *kinds, const char *name);
+
+/* A thread has asked to show the view again. */
+static int vytra_is_old;
+/* `vytra_wake` has what it needs. */
+static int vytra_can_wake;
+
+static const char vytra_bad_icon[] = "the icon cannot be read: it must be a PNG picture";
+
+/* The page sends `ready` with its color once, and `shown` after each tree. An action is the version of the tree, a
+ * space, its number, a line break and a text. */
+static void vytra_hear(const char *text) {
+    if (strncmp(text, "ready ", 6) == 0) {
+        (void)snprintf(vytra.color, sizeof vytra.color, "%s", text + 6);
+        vytra.is_ready = 1;
+        return;
+    }
+    if (strcmp(text, "shown") == 0) {
+        vytra.is_page_done = 1;
+        return;
+    }
+    char *end = NULL;
+    if (strtoll(text, &end, 10) != vytra.version) {
+        /* The page sends it again, with the number that it has in the new tree. */
+        return;
+    }
+    vytra.action = strtoll(end, &end, 10);
+    aion_rt_string_release(vytra.text);
+    vytra.text = text_of(*end == '\n' ? end + 1 : end);
+    vytra.has_message = 1;
+}
+
+/* Lets the window work until it says something. Fails if it cannot go on. */
+static void vytra_run_until(const _Bool *is_done) {
+    while (!*is_done && !vytra.is_closed && vytra.problem == NULL) {
+        vytra_turn();
+    }
+    if (vytra.problem != NULL) {
+        failure = text_of(vytra.problem);
+    }
+}
+
+static void *vytra_memory(size_t size) {
+    void *memory = calloc(1, size);
+    if (memory == NULL) {
+        static const char message[] = "out of memory";
+        aion_rt_panic(message, sizeof message - 1);
+    }
+    return memory;
+}
+
+/* Ends a text with a zero byte for C. The caller frees it. */
+static char *vytra_text(AionString *text) {
+    char *copy = vytra_memory((size_t)text->length + 1);
+    memcpy(copy, text->bytes, (size_t)text->length);
+    aion_rt_string_release(text);
+    return copy;
+}
+
+void aion_rt_vytra_close(void) {
+    __atomic_store_n(&vytra_can_wake, 0, __ATOMIC_RELEASE);
+    vytra_end();
+    aion_rt_string_release(vytra.text);
+    memset(&vytra, 0, sizeof vytra);
+}
+
+void aion_rt_vytra_open(AionString *title, int64_t width, int64_t height, AionString *theme,
+                         AionString *icon, _Bool has_glass) {
+    const char *reason = NULL;
+    if (!vytra_is_first_thread()) {
+        reason = "only the first thread of a program can open a window";
+    } else if (vytra.is_open) {
+        reason = "the program already has a window";
+    }
+    if (reason != NULL) {
+        aion_rt_string_release(title);
+        aion_rt_string_release(theme);
+        aion_rt_string_release(icon);
+        failure = text_of(reason);
+        return;
+    }
+    vytra.is_open = 1;
+    char *title_text = vytra_text(title);
+    char *theme_text = vytra_text(theme);
+    char *icon_text = vytra_text(icon);
+    AionString *page = text_of("<!doctype html><html data-vytra-theme=\"");
+    page = aion_rt_string_append(page, text_of(theme_text));
+    page = aion_rt_string_append(
+        page, text_of(has_glass ? "\" data-aion-glass=\"" : ""));
+    /* Nothing comes from the network, and nothing goes there. */
+    page = aion_rt_string_append(
+        page, text_of("\"><meta charset=\"utf-8\"><meta http-equiv=\"Content-Security-Policy\" "
+                      "content=\"default-src 'none'; style-src 'unsafe-inline'; "
+                      "script-src 'unsafe-inline'\"><style>"));
+    page = aion_rt_string_append(page, text_of(aion_rt_vytra_style));
+    page = aion_rt_string_append(
+        page, text_of("</style><body class=\"vytra-root\"><div id=\"root\"></div><script>"));
+    page = aion_rt_string_append(page, text_of(aion_rt_vytra_script));
+    page = aion_rt_string_append(page, text_of("</script></body></html>"));
+    char *page_text = vytra_text(page);
+    vytra_make(title_text, (int)(width < 16384 ? width : 16384),
+               (int)(height < 16384 ? height : 16384), theme_text, icon_text,
+               page_text);
+    free(title_text);
+    free(theme_text);
+    free(icon_text);
+    vytra_run_until(&vytra.is_ready);
+    free(page_text);
+    if (failure != NULL) {
+        aion_rt_vytra_close();
+    } else {
+        __atomic_store_n(&vytra_can_wake, 1, __ATOMIC_RELEASE);
+    }
+}
+
+void aion_rt_vytra_show(AionString *tree) {
+    AionString *script = aion_rt_string_append(text_of("aion.show("), tree);
+    char end[64];
+    vytra.version++;
+    (void)snprintf(end, sizeof end, ",%lld,%d)", (long long)vytra.version, vytra.is_heard);
+    script = aion_rt_string_append(script, text_of(end));
+    vytra.is_heard = 0;
+    vytra.is_page_done = 0;
+    vytra_run_script(script);
+    aion_rt_string_release(script);
+    if (!vytra.is_shown) {
+        /* Not before, or an empty window would be seen. */
+        vytra.is_shown = 1;
+        vytra_present();
+    }
+}
+
+int64_t aion_rt_vytra_wait(void) {
+    /* What the program has written so far is seen while it waits. */
+    fflush(stdout);
+    while (vytra.problem == NULL) {
+        if (vytra.is_closed) {
+            return -1;
+        }
+        if (vytra.has_message) {
+            vytra.has_message = 0;
+            vytra.is_heard = 1;
+            return vytra.action;
+        }
+        /* Not faster than the page can show it. */
+        if (vytra.is_page_done && __atomic_exchange_n(&vytra_is_old, 0, __ATOMIC_ACQ_REL)) {
+            return -2;
+        }
+        vytra_turn();
+    }
+    failure = text_of(vytra.problem);
+    return -1;
+}
+
+void aion_rt_vytra_refresh(void) {
+    __atomic_store_n(&vytra_is_old, 1, __ATOMIC_RELEASE);
+    if (__atomic_load_n(&vytra_can_wake, __ATOMIC_ACQUIRE)) {
+        vytra_wake();
+    }
+}
+
+/* What a test chooses. */
+static AionString *vytra_answer = NULL;
+
+void aion_rt_vytra_answer(AionString *path) {
+    aion_rt_string_release(vytra_answer);
+    vytra_answer = path;
+}
+
+AionString *aion_rt_vytra_pick(int64_t what, AionString *kinds, AionString *name) {
+    AionString *result = vytra_answer;
+    vytra_answer = NULL;
+    if (result == NULL && !vytra_is_first_thread()) {
+        failure = text_of("only the first thread of a program can ask for a file");
+    } else if (result == NULL && !vytra.is_open) {
+        failure = text_of("there is no window to choose a file in");
+    }
+    if (result != NULL || failure != NULL) {
+        aion_rt_string_release(kinds);
+        aion_rt_string_release(name);
+        return result;
+    }
+    char *kinds_text = vytra_text(kinds);
+    char *name_text = vytra_text(name);
+    char *path = vytra_pick((int)what, kinds_text, name_text);
+    result = text_of(path == NULL ? "" : path);
+    free(path);
+    free(name_text);
+    free(kinds_text);
+    return result;
+}
+
+AionString *aion_rt_vytra_written(void) {
+    AionString *text = vytra.text != NULL ? vytra.text : text_of("");
+    vytra.text = NULL;
+    return text;
+}
+#endif
+
 #ifdef __linux__
 /* Of GTK 4 and WebKitGTK, loaded only by programs that open a window. */
 typedef struct {
@@ -14080,8 +14314,31 @@ typedef struct {
     F(void, gtk_window_set_child, (void *, void *))                                                \
     F(void, gtk_window_present, (void *))                                                          \
     F(void, gtk_window_destroy, (void *))                                                          \
+    F(void *, gtk_css_provider_new, (void))                                                        \
+    F(void, gtk_css_provider_load_from_data, (void *, const char *, ptrdiff_t))                    \
+    F(void, gtk_style_context_add_provider_for_display, (void *, void *, unsigned))                \
+    F(void *, gdk_display_get_default, (void))                                                     \
     F(void, g_set_prgname, (const char *))                                                         \
     F(void, g_free, (void *))                                                                      \
+    F(void, g_object_unref, (void *))                                                              \
+    F(void, g_main_context_wakeup, (void *))                                                       \
+    F(void *, g_list_append, (void *, void *))                                                     \
+    F(void, g_list_free, (void *))                                                                 \
+    F(char *, g_file_get_path, (void *))                                                           \
+    F(void *, gdk_pixbuf_new_from_file_at_size, (const char *, int, int, void **))                 \
+    F(void *, gdk_texture_new_for_pixbuf, (void *))                                                \
+    F(void, gdk_toplevel_set_icon_list, (void *, void *))                                          \
+    F(void *, gtk_native_get_surface, (void *))                                                    \
+    F(void *, gtk_file_chooser_native_new,                                                         \
+      (const char *, void *, int, const char *, const char *))                                     \
+    F(void, gtk_file_chooser_set_current_name, (void *, const char *))                             \
+    F(void, gtk_file_chooser_add_filter, (void *, void *))                                         \
+    F(void *, gtk_file_chooser_get_file, (void *))                                                 \
+    F(void *, gtk_file_filter_new, (void))                                                         \
+    F(void, gtk_file_filter_set_name, (void *, const char *))                                      \
+    F(void, gtk_file_filter_add_suffix, (void *, const char *))                                    \
+    F(void, gtk_native_dialog_set_modal, (void *, int))                                            \
+    F(void, gtk_native_dialog_show, (void *))                                                      \
     F(int, g_main_context_iteration, (void *, int))                                                \
     F(unsigned long, g_signal_connect_data,                                                        \
       (void *, const char *, void (*)(void), void *, void *, int))                                 \
@@ -14099,24 +14356,13 @@ typedef struct {
 
 static struct {
     _Bool is_loaded;
+    void *window;
+    void *view;
+    void *icon;
 #define DECLARE(result, name, parameters) result(*name) parameters;
     VYTRA_FUNCTIONS(DECLARE)
 #undef DECLARE
 } webkit;
-
-/* The window of the program. Only the first thread uses it. */
-static struct {
-    void *window;
-    void *view;
-    _Bool is_ready;
-    _Bool is_shown;
-    _Bool is_closed;
-    _Bool has_stopped;
-    /* What the page said last. */
-    _Bool has_message;
-    int64_t action;
-    AionString *text;
-} vytra;
 
 static _Bool load_webkit(void) {
     if (webkit.is_loaded) {
@@ -14144,20 +14390,11 @@ static _Bool load_webkit(void) {
     return has_all;
 }
 
-/* The page sends `ready` once, and then the number of an action, a line break and a text. */
 static void vytra_message(void *manager, void *value, void *data) {
     (void)manager;
     (void)data;
     char *text = webkit.jsc_value_to_string(value);
-    if (strcmp(text, "ready") == 0) {
-        vytra.is_ready = 1;
-    } else {
-        char *end = NULL;
-        vytra.action = strtoll(text, &end, 10);
-        aion_rt_string_release(vytra.text);
-        vytra.text = text_of(*end == '\n' ? end + 1 : end);
-        vytra.has_message = 1;
-    }
+    vytra_hear(text);
     webkit.g_free(text);
 }
 
@@ -14173,139 +14410,1081 @@ static void vytra_page_stopped(void *view, int reason, void *data) {
     (void)view;
     (void)reason;
     (void)data;
-    vytra.has_stopped = 1;
+    vytra.problem = "the page of the window stopped working";
 }
 
 static void vytra_connect(void *object, const char *signal, void (*call)(void)) {
     (void)webkit.g_signal_connect_data(object, signal, call, NULL, NULL, 0);
 }
 
-/* Lets the window work until it says something. Fails if its page stopped. */
-static void vytra_run_until(const _Bool *is_done) {
-    while (!*is_done && !vytra.is_closed && !vytra.has_stopped) {
-        (void)webkit.g_main_context_iteration(NULL, 1);
-    }
-    if (vytra.has_stopped) {
-        failure = text_of("the page of the window stopped working");
-    }
-}
+static _Bool vytra_is_first_thread(void) { return getpid() == gettid(); }
 
-/* Ends a text with a zero byte for C. The caller frees it. */
-static char *vytra_text(AionString *text) {
-    char *copy = malloc((size_t)text->length + 1);
-    if (copy == NULL) {
-        static const char message[] = "out of memory";
-        aion_rt_panic(message, sizeof message - 1);
-    }
-    memcpy(copy, text->bytes, (size_t)text->length);
-    copy[text->length] = 0;
-    aion_rt_string_release(text);
-    return copy;
-}
-
-void aion_rt_vytra_close(void) {
-    if (vytra.window != NULL) {
-        webkit.gtk_window_destroy(vytra.window);
-        /* What is left to do for it. */
-        while (webkit.g_main_context_iteration(NULL, 0)) {
-        }
-    }
-    aion_rt_string_release(vytra.text);
-    memset(&vytra, 0, sizeof vytra);
-}
-
-void aion_rt_vytra_open(AionString *title, int64_t width, int64_t height, AionString *theme) {
-    const char *reason = NULL;
-    if (getpid() != gettid()) {
-        reason = "only the first thread of a program can open a window";
-    } else if (vytra.window != NULL) {
-        reason = "the program already has a window";
-    } else if (!load_webkit()) {
-        reason = "WebKitGTK is not installed: look for `webkitgtk-6.0` or `libwebkitgtk-6.0-4` in "
-                 "the packages of the system";
-    } else {
-        webkit.g_set_prgname(program_invocation_short_name);
-        if (!webkit.gtk_init_check()) {
-            reason = "there is no screen to open a window on";
-        }
-    }
-    if (reason != NULL) {
-        aion_rt_string_release(title);
-        aion_rt_string_release(theme);
-        failure = text_of(reason);
+static void vytra_make(const char *title, int width, int height, const char *theme,
+                       const char *icon, const char *page) {
+    (void)theme;
+    if (!load_webkit()) {
+        vytra.problem = "WebKitGTK is not installed: look for `webkitgtk-6.0` or "
+                        "`libwebkitgtk-6.0-4` in the packages of the system";
         return;
     }
-    vytra.window = webkit.gtk_window_new();
-    vytra.view = webkit.webkit_web_view_new();
-    char *name = vytra_text(title);
-    webkit.gtk_window_set_title(vytra.window, name);
-    free(name);
-    webkit.gtk_window_set_default_size(vytra.window, (int)(width < 16384 ? width : 16384),
-                                       (int)(height < 16384 ? height : 16384));
-    webkit.gtk_window_set_child(vytra.window, vytra.view);
-    vytra_connect(vytra.window, "close-request", (void (*)(void))vytra_close_request);
-    vytra_connect(vytra.view, "web-process-terminated", (void (*)(void))vytra_page_stopped);
+    webkit.g_set_prgname(program_invocation_short_name);
+    if (!webkit.gtk_init_check()) {
+        vytra.problem = "there is no screen to open a window on";
+        return;
+    }
+    if (*icon != 0) {
+        /* X11 ignores one of more than 512 pixels, without a word. */
+        void *picture = webkit.gdk_pixbuf_new_from_file_at_size(icon, 256, 256, NULL);
+        if (picture == NULL) {
+            vytra.problem = vytra_bad_icon;
+            return;
+        }
+        webkit.icon = webkit.gdk_texture_new_for_pixbuf(picture);
+        webkit.g_object_unref(picture);
+    }
+    webkit.window = webkit.gtk_window_new();
+    webkit.view = webkit.webkit_web_view_new();
+    webkit.gtk_window_set_title(webkit.window, title);
+    webkit.gtk_window_set_default_size(webkit.window, width, height);
+    webkit.gtk_window_set_child(webkit.window, webkit.view);
+    vytra_connect(webkit.window, "close-request", (void (*)(void))vytra_close_request);
+    vytra_connect(webkit.view, "web-process-terminated", (void (*)(void))vytra_page_stopped);
     /* There are no other pages to keep in memory. */
-    webkit.webkit_web_context_set_cache_model(webkit.webkit_web_view_get_context(vytra.view), 0);
+    webkit.webkit_web_context_set_cache_model(webkit.webkit_web_view_get_context(webkit.view), 0);
     /* The page itself paints it. */
-    webkit.webkit_web_view_set_background_color(vytra.view, &(VytraColor){0, 0, 0, 0});
-    void *manager = webkit.webkit_web_view_get_user_content_manager(vytra.view);
+    webkit.webkit_web_view_set_background_color(webkit.view, &(VytraColor){0, 0, 0, 0});
+    void *manager = webkit.webkit_web_view_get_user_content_manager(webkit.view);
     vytra_connect(manager, "script-message-received::aion", (void (*)(void))vytra_message);
     (void)webkit.webkit_user_content_manager_register_script_message_handler(manager, "aion", NULL);
-    AionString *page = text_of("<!doctype html><html data-vytra-theme=\"");
-    page = aion_rt_string_append(page, theme);
-    /* Nothing comes from the network, and nothing goes there. */
-    page = aion_rt_string_append(
-        page, text_of("\"><meta charset=\"utf-8\"><meta http-equiv=\"Content-Security-Policy\" "
-                      "content=\"default-src 'none'; style-src 'unsafe-inline'; "
-                      "script-src 'unsafe-inline'\"><style>"));
-    page = aion_rt_string_append(page, text_of(aion_rt_vytra_style));
-    page = aion_rt_string_append(
-        page, text_of("</style><body class=\"vytra-root\"><div id=\"root\"></div><script>"));
-    page = aion_rt_string_append(page, text_of(aion_rt_vytra_script));
-    page = aion_rt_string_append(page, text_of("</script></body></html>"));
-    char *html = vytra_text(page);
-    webkit.webkit_web_view_load_html(vytra.view, html, NULL);
-    free(html);
-    vytra_run_until(&vytra.is_ready);
-    if (failure != NULL) {
-        aion_rt_vytra_close();
+    webkit.webkit_web_view_load_html(webkit.view, page, NULL);
+}
+
+static void vytra_turn(void) { (void)webkit.g_main_context_iteration(NULL, 1); }
+
+static void vytra_run_script(const AionString *script) {
+    webkit.webkit_web_view_evaluate_javascript(webkit.view, script->bytes,
+                                               (ptrdiff_t)script->length, NULL, NULL, NULL, NULL,
+                                               NULL);
+}
+
+static void vytra_wake(void) { webkit.g_main_context_wakeup(NULL); }
+
+static void vytra_present(void) {
+    /* The color of the page until it paints itself, and the straight corners of Vytra UI. */
+    char style[160];
+    (void)snprintf(style, sizeof style,
+                   "window, headerbar { border-radius: 0; } window { background: %s; }",
+                   vytra.color);
+    void *provider = webkit.gtk_css_provider_new();
+    webkit.gtk_css_provider_load_from_data(provider, style, -1);
+    enum { OF_A_PROGRAM = 600 };
+    webkit.gtk_style_context_add_provider_for_display(webkit.gdk_display_get_default(), provider,
+                                                      OF_A_PROGRAM);
+    webkit.g_object_unref(provider);
+    webkit.gtk_window_present(webkit.window);
+    if (webkit.icon != NULL) {
+        void *icons = webkit.g_list_append(NULL, webkit.icon);
+        webkit.gdk_toplevel_set_icon_list(webkit.gtk_native_get_surface(webkit.window), icons);
+        webkit.g_list_free(icons);
     }
 }
 
-void aion_rt_vytra_show(AionString *tree) {
-    AionString *call = aion_rt_string_append(text_of("aion.show("), tree);
-    call = aion_rt_string_append(call, text_of(")"));
-    webkit.webkit_web_view_evaluate_javascript(vytra.view, call->bytes, (ptrdiff_t)call->length,
-                                               NULL, NULL, NULL, NULL, NULL);
-    aion_rt_string_release(call);
-    if (!vytra.is_shown) {
-        /* Not before, or an empty window would be seen. */
-        vytra.is_shown = 1;
-        webkit.gtk_window_present(vytra.window);
+static int vytra_response;
+
+static void vytra_picked(void *dialog, int response, void *data) {
+    (void)dialog;
+    (void)data;
+    vytra_response = response;
+}
+
+static char *vytra_pick(int what, char *kinds, const char *name) {
+    enum { STILL_OPEN = 0, ACCEPTED = -3 };
+    void *dialog = webkit.gtk_file_chooser_native_new(NULL, webkit.window, what, NULL, NULL);
+    webkit.gtk_native_dialog_set_modal(dialog, 1);
+    if (what == 1) {
+        webkit.gtk_file_chooser_set_current_name(dialog, name);
+    }
+    if (*kinds != 0) {
+        void *filter = webkit.gtk_file_filter_new();
+        webkit.gtk_file_filter_set_name(filter, kinds);
+        char *rest = NULL;
+        for (char *kind = strtok_r(kinds, ";", &rest); kind != NULL;
+             kind = strtok_r(NULL, ";", &rest)) {
+            webkit.gtk_file_filter_add_suffix(filter, kind);
+        }
+        webkit.gtk_file_chooser_add_filter(dialog, filter);
+        webkit.g_object_unref(filter);
+    }
+    vytra_response = STILL_OPEN;
+    vytra_connect(dialog, "response", (void (*)(void))vytra_picked);
+    webkit.gtk_native_dialog_show(dialog);
+    while (vytra_response == STILL_OPEN && !vytra.is_closed && vytra.problem == NULL) {
+        vytra_turn();
+    }
+    char *result = NULL;
+    void *file = vytra_response == ACCEPTED ? webkit.gtk_file_chooser_get_file(dialog) : NULL;
+    if (file != NULL) {
+        char *path = webkit.g_file_get_path(file);
+        result = path == NULL ? NULL : strdup(path);
+        webkit.g_free(path);
+        webkit.g_object_unref(file);
+    }
+    webkit.g_object_unref(dialog);
+    return result;
+}
+
+static void vytra_end(void) {
+    if (webkit.window == NULL) {
+        return;
+    }
+    webkit.gtk_window_destroy(webkit.window);
+    webkit.window = webkit.view = NULL;
+    if (webkit.icon != NULL) {
+        webkit.g_object_unref(webkit.icon);
+        webkit.icon = NULL;
+    }
+    /* What is left to do for it. */
+    while (webkit.g_main_context_iteration(NULL, 0)) {
+    }
+}
+#elif defined(_WIN32)
+/* WebView2, which is part of Windows 11 and comes with Edge. Its interfaces are those of COM: an
+ * object starts with the address of a table of functions, whose places never change. */
+
+/* Calls the function at a place of the table of an object. */
+#define COM(object, place, types)                                                                  \
+    ((HRESULT(STDMETHODCALLTYPE *) types)(*(void ***)(object))[place])
+
+/* The places used here. The first three are the same in all. */
+enum {
+    COM_QUERY = 0,
+    COM_KEEP = 1,
+    COM_RELEASE = 2,
+    ENVIRONMENT_CREATE_CONTROLLER = 3,
+    CONTROLLER_PUT_VISIBLE = 4,
+    CONTROLLER_PUT_BOUNDS = 6,
+    CONTROLLER_MOVE_FOCUS = 12,
+    CONTROLLER_MOVED = 23,
+    CONTROLLER_CLOSE = 24,
+    CONTROLLER_GET_VIEW = 25,
+    CONTROLLER_PUT_BACKGROUND = 27,
+    VIEW_GET_SETTINGS = 3,
+    VIEW_NAVIGATE_TO_TEXT = 6,
+    VIEW_ADD_FAILED = 25,
+    VIEW_RUN_SCRIPT = 29,
+    VIEW_ADD_MESSAGE = 34,
+    SETTINGS_PUT_STATUS_BAR = 10,
+    SETTINGS_PUT_TOOLS = 12,
+    SETTINGS_PUT_BROWSER_KEYS = 24,
+    MESSAGE_GET_TEXT = 5,
+    FAILED_GET_KIND = 3,
+    DIALOG_SHOW = 3,
+    DIALOG_SET_TYPES = 4,
+    DIALOG_SET_OPTIONS = 9,
+    DIALOG_GET_OPTIONS = 10,
+    DIALOG_SET_NAME = 15,
+    DIALOG_GET_RESULT = 20,
+    ITEM_GET_NAME = 5,
+};
+
+typedef struct {
+    BYTE alpha, red, green, blue;
+} VytraColor;
+
+/* `--vytra-bg` of the themes. */
+#define VYTRA_DARK RGB(0x10, 0x14, 0x1C)
+#define VYTRA_LIGHT RGB(0xEE, 0xF2, 0xF7)
+
+static const GUID iid_unknown = {0, 0, 0, {0xC0, 0, 0, 0, 0, 0, 0, 0x46}};
+static const GUID iid_controller2 = {
+    0xC979903E, 0xD4CA, 0x4228, {0x92, 0xEB, 0x47, 0xEE, 0x3F, 0xA9, 0x6E, 0xAB}};
+static const GUID iid_settings3 = {
+    0xFDB5AB74, 0xAF33, 0x4854, {0x84, 0xF0, 0x0A, 0x63, 0x1D, 0xEB, 0x5E, 0xBA}};
+
+static const GUID iid_file_dialog = {
+    0x42F85136, 0xDB7E, 0x439C, {0x85, 0xF1, 0xE4, 0x07, 0x5D, 0x13, 0x5F, 0xC8}};
+static const GUID clsid_open_dialog = {
+    0xDC1C5A9C, 0xE88A, 0x4DDE, {0xA5, 0xA1, 0x60, 0xF8, 0x2A, 0x20, 0xAE, 0xF7}};
+static const GUID clsid_save_dialog = {
+    0xC0B4E2F3, 0xBA21, 0x4773, {0x8D, 0xBA, 0x33, 0x5E, 0xC9, 0x46, 0xEB, 0x8B}};
+
+/* What WebView2 calls: an object with one function of its own. */
+typedef struct {
+    const void *const *functions;
+    GUID kind;
+} VytraHandler;
+
+#define VYTRA_WINDOWS(F)                                                                           \
+    F(user32, ATOM, RegisterClassExW, (const WNDCLASSEXW *))                                       \
+    F(user32, HWND, CreateWindowExW,                                                               \
+      (DWORD, LPCWSTR, LPCWSTR, DWORD, int, int, int, int, HWND, HMENU, HINSTANCE, LPVOID))        \
+    F(user32, LRESULT, DefWindowProcW, (HWND, UINT, WPARAM, LPARAM))                               \
+    F(user32, BOOL, DestroyWindow, (HWND))                                                         \
+    F(user32, BOOL, ShowWindow, (HWND, int))                                                       \
+    F(user32, BOOL, SetForegroundWindow, (HWND))                                                   \
+    F(user32, BOOL, SetWindowPos, (HWND, HWND, int, int, int, int, UINT))                          \
+    F(user32, BOOL, GetClientRect, (HWND, LPRECT))                                                 \
+    F(user32, BOOL, AdjustWindowRectEx, (LPRECT, DWORD, BOOL, DWORD))                              \
+    F(user32, BOOL, GetMessageW, (LPMSG, HWND, UINT, UINT))                                        \
+    F(user32, BOOL, PeekMessageW, (LPMSG, HWND, UINT, UINT, UINT))                                 \
+    F(user32, BOOL, TranslateMessage, (const MSG *))                                               \
+    F(user32, LRESULT, DispatchMessageW, (const MSG *))                                            \
+    F(user32, HCURSOR, LoadCursorW, (HINSTANCE, LPCWSTR))                                          \
+    F(user32, HICON, LoadIconW, (HINSTANCE, LPCWSTR))                                              \
+    F(user32, BOOL, PostMessageW, (HWND, UINT, WPARAM, LPARAM))                                    \
+    F(user32, LRESULT, SendMessageW, (HWND, UINT, WPARAM, LPARAM))                                 \
+    F(user32, int, FillRect, (HDC, const RECT *, HBRUSH))                                          \
+    F(user32, HICON, CreateIconFromResourceEx, (PBYTE, DWORD, BOOL, DWORD, int, int, UINT))        \
+    F(user32, BOOL, DestroyIcon, (HICON))                                                          \
+    F(gdi32, HBRUSH, CreateSolidBrush, (COLORREF))                                                 \
+    F(gdi32, BOOL, DeleteObject, (HGDIOBJ))                                                        \
+    F(ole32, HRESULT, CoCreateInstance, (const GUID *, void *, DWORD, const GUID *, void **))      \
+    F(ole32, HRESULT, CoInitializeEx, (LPVOID, DWORD))                                             \
+    F(ole32, void, CoTaskMemFree, (LPVOID))
+
+typedef HRESULT(STDMETHODCALLTYPE *VytraStart)(BOOLEAN, int, LPCWSTR, void *, VytraHandler *);
+
+static struct {
+    _Bool is_loaded;
+    DWORD first_thread;
+    VytraStart start;
+    HWND window;
+    void *controller;
+    void *view;
+    wchar_t *page;
+    HBRUSH background;
+    HICON icon;
+#define DECLARE(library, result, name, parameters) result(WINAPI *name) parameters;
+    VYTRA_WINDOWS(DECLARE)
+#undef DECLARE
+    /* Only in Windows 10 and later. */
+    UINT(WINAPI *GetDpiForSystem)(void);
+    BOOL(WINAPI *SetProcessDpiAwarenessContext)(HANDLE);
+} webview;
+
+__attribute__((constructor)) static void note_first_thread(void) {
+    webview.first_thread = GetCurrentThreadId();
+}
+
+static _Bool vytra_is_first_thread(void) { return GetCurrentThreadId() == webview.first_thread; }
+
+static wchar_t *vytra_wide(const char *text, int64_t length) {
+    int count = MultiByteToWideChar(CP_UTF8, 0, text, (int)length, NULL, 0);
+    wchar_t *wide = vytra_memory(((size_t)count + 1) * sizeof *wide);
+    MultiByteToWideChar(CP_UTF8, 0, text, (int)length, wide, count);
+    return wide;
+}
+
+static HRESULT STDMETHODCALLTYPE handler_query(VytraHandler *self, const GUID *kind, void **found) {
+    if (memcmp(kind, &iid_unknown, sizeof *kind) == 0 ||
+        memcmp(kind, &self->kind, sizeof *kind) == 0) {
+        *found = self;
+        return S_OK;
+    }
+    *found = NULL;
+    return E_NOINTERFACE;
+}
+
+/* They are never freed, so nothing counts who uses them. */
+static ULONG STDMETHODCALLTYPE handler_count(VytraHandler *self) {
+    (void)self;
+    return 1;
+}
+
+static void vytra_fill(void) {
+    RECT area;
+    if (webview.controller != NULL && webview.GetClientRect(webview.window, &area)) {
+        (void)COM(webview.controller, CONTROLLER_PUT_BOUNDS, (void *, RECT))(webview.controller,
+                                                                             area);
     }
 }
 
-int64_t aion_rt_vytra_wait(void) {
-    /* What the program has written so far is seen while it waits. */
-    fflush(stdout);
-    vytra.has_message = 0;
-    vytra_run_until(&vytra.has_message);
-    return vytra.is_closed ? -1 : vytra.action;
+static LRESULT CALLBACK vytra_window(HWND window, UINT message, WPARAM first, LPARAM second) {
+    enum { DPI_CHANGED = 0x02E0 };
+    switch (message) {
+    case WM_CLOSE:
+        /* `close` ends the window. */
+        vytra.is_closed = 1;
+        return 0;
+    case WM_ERASEBKGND: {
+        /* The color of the page, until it paints itself. */
+        RECT area;
+        if (webview.background == NULL || !webview.GetClientRect(window, &area)) {
+            return 0;
+        }
+        webview.FillRect((HDC)first, &area, webview.background);
+        return 1;
+    }
+    case WM_SIZE:
+        vytra_fill();
+        return 0;
+    case WM_MOVE:
+        if (webview.controller != NULL) {
+            (void)COM(webview.controller, CONTROLLER_MOVED, (void *))(webview.controller);
+        }
+        return 0;
+    case WM_SETFOCUS:
+        if (webview.controller != NULL) {
+            (void)COM(webview.controller, CONTROLLER_MOVE_FOCUS, (void *, int))(webview.controller,
+                                                                                0);
+        }
+        return 0;
+    case DPI_CHANGED: {
+        const RECT *area = (const RECT *)second;
+        webview.SetWindowPos(window, NULL, area->left, area->top, area->right - area->left,
+                             area->bottom - area->top, SWP_NOZORDER | SWP_NOACTIVATE);
+        return 0;
+    }
+    default:
+        return webview.DefWindowProcW(window, message, first, second);
+    }
 }
 
-AionString *aion_rt_vytra_written(void) {
-    AionString *text = vytra.text != NULL ? vytra.text : text_of("");
-    vytra.text = NULL;
-    return text;
+static HRESULT STDMETHODCALLTYPE vytra_message(VytraHandler *self, void *view, void *event) {
+    (void)self;
+    (void)view;
+    wchar_t *wide = NULL;
+    if (COM(event, MESSAGE_GET_TEXT, (void *, wchar_t **))(event, &wide) == S_OK && wide != NULL) {
+        int size = WideCharToMultiByte(CP_UTF8, 0, wide, -1, NULL, 0, NULL, NULL);
+        char *text = vytra_memory((size_t)size + 1);
+        WideCharToMultiByte(CP_UTF8, 0, wide, -1, text, size, NULL, NULL);
+        vytra_hear(text);
+        free(text);
+        webview.CoTaskMemFree(wide);
+    }
+    return S_OK;
+}
+
+static HRESULT STDMETHODCALLTYPE vytra_failed(VytraHandler *self, void *view, void *event) {
+    (void)self;
+    (void)view;
+    enum { BROWSER_ENDED = 0, PAGE_ENDED = 1 };
+    int kind = BROWSER_ENDED;
+    (void)COM(event, FAILED_GET_KIND, (void *, int *))(event, &kind);
+    /* The others start again by themselves. */
+    if (kind == BROWSER_ENDED || kind == PAGE_ENDED) {
+        vytra.problem = "the page of the window stopped working";
+    }
+    return S_OK;
+}
+
+#define HANDLER(name, call, ...)                                                                   \
+    static const void *const name##_functions[] = {(const void *)handler_query,                    \
+                                                   (const void *)handler_count,                    \
+                                                   (const void *)handler_count,                    \
+                                                   (const void *)(call)};                          \
+    static VytraHandler name = {name##_functions, __VA_ARGS__}
+
+HANDLER(on_message, vytra_message,
+        {0x57213F19, 0x00E6, 0x49FA, {0x8E, 0x07, 0x89, 0x8E, 0xA0, 0x1E, 0xCB, 0xD2}});
+HANDLER(on_failed, vytra_failed,
+        {0x79E0AEA4, 0x990B, 0x42D9, {0xAA, 0x1D, 0x0F, 0xCC, 0x2E, 0x5B, 0xC7, 0xF1}});
+
+static const char no_webview[] = "WebView2 could not start";
+
+static HRESULT STDMETHODCALLTYPE vytra_controller(VytraHandler *self, HRESULT code,
+                                                  void *controller) {
+    (void)self;
+    if (FAILED(code) || controller == NULL) {
+        vytra.problem = no_webview;
+        return S_OK;
+    }
+    (void)COM(controller, COM_KEEP, (void *))(controller);
+    webview.controller = controller;
+    /* Until the window is. If it does not know when this changes, it paints nothing. */
+    (void)COM(controller, CONTROLLER_PUT_VISIBLE, (void *, BOOL))(controller, FALSE);
+    void *view = NULL;
+    (void)COM(controller, CONTROLLER_GET_VIEW, (void *, void **))(controller, &view);
+    if (view == NULL) {
+        vytra.problem = no_webview;
+        return S_OK;
+    }
+    webview.view = view;
+    void *newer = NULL;
+    if (COM(controller, COM_QUERY, (void *, const GUID *, void **))(controller, &iid_controller2,
+                                                                    &newer) == S_OK) {
+        /* The page itself paints it. */
+        (void)COM(newer, CONTROLLER_PUT_BACKGROUND, (void *, VytraColor))(newer,
+                                                                          (VytraColor){0, 0, 0, 0});
+        (void)COM(newer, COM_RELEASE, (void *))(newer);
+    }
+    void *settings = NULL;
+    if (COM(view, VIEW_GET_SETTINGS, (void *, void **))(view, &settings) == S_OK) {
+        (void)COM(settings, SETTINGS_PUT_STATUS_BAR, (void *, BOOL))(settings, FALSE);
+        (void)COM(settings, SETTINGS_PUT_TOOLS, (void *, BOOL))(settings, FALSE);
+        if (COM(settings, COM_QUERY, (void *, const GUID *, void **))(settings, &iid_settings3,
+                                                                      &newer) == S_OK) {
+            /* F5 would load the page again. */
+            (void)COM(newer, SETTINGS_PUT_BROWSER_KEYS, (void *, BOOL))(newer, FALSE);
+            (void)COM(newer, COM_RELEASE, (void *))(newer);
+        }
+        (void)COM(settings, COM_RELEASE, (void *))(settings);
+    }
+    int64_t token = 0;
+    (void)COM(view, VIEW_ADD_MESSAGE, (void *, VytraHandler *, int64_t *))(view, &on_message,
+                                                                           &token);
+    (void)COM(view, VIEW_ADD_FAILED, (void *, VytraHandler *, int64_t *))(view, &on_failed, &token);
+    vytra_fill();
+    if (FAILED(COM(view, VIEW_NAVIGATE_TO_TEXT, (void *, const wchar_t *))(view, webview.page))) {
+        vytra.problem = no_webview;
+    }
+    return S_OK;
+}
+
+HANDLER(on_controller, vytra_controller,
+        {0x6C4819F3, 0xC9B7, 0x4260, {0x81, 0x27, 0xC9, 0xF5, 0xBD, 0xE7, 0xF6, 0x8C}});
+
+static HRESULT STDMETHODCALLTYPE vytra_environment(VytraHandler *self, HRESULT code,
+                                                   void *environment) {
+    (void)self;
+    if (FAILED(code) || environment == NULL ||
+        FAILED(COM(environment, ENVIRONMENT_CREATE_CONTROLLER, (void *, HWND, VytraHandler *))(
+            environment, webview.window, &on_controller))) {
+        vytra.problem = no_webview;
+    }
+    return S_OK;
+}
+
+HANDLER(on_environment, vytra_environment,
+        {0x4E8A3389, 0xC9D8, 0x4BD2, {0xB6, 0xB5, 0x12, 0x4F, 0xEE, 0x6C, 0xC1, 0x4D}});
+
+/* Finds the WebView2 that is installed, as its own loader does, for all users or for this one. */
+static VytraStart find_webview2(void) {
+#if defined(__aarch64__) || defined(_M_ARM64)
+    static const wchar_t file[] = L"\\EBWebView\\arm64\\EmbeddedBrowserWebView.dll";
+#else
+    static const wchar_t file[] = L"\\EBWebView\\x64\\EmbeddedBrowserWebView.dll";
+#endif
+    static const wchar_t key[] = L"SOFTWARE\\Microsoft\\EdgeUpdate\\ClientState\\"
+                                 L"{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}";
+    const HKEY roots[] = {HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER};
+    for (size_t i = 0; i < sizeof roots / sizeof *roots; i++) {
+        HKEY found;
+        if (RegOpenKeyExW(roots[i], key, 0, KEY_READ | KEY_WOW64_32KEY, &found) != ERROR_SUCCESS) {
+            continue;
+        }
+        wchar_t path[1024];
+        DWORD size = sizeof path - sizeof file;
+        LSTATUS code = RegGetValueW(found, NULL, L"EBWebView", RRF_RT_REG_SZ, NULL, path, &size);
+        RegCloseKey(found);
+        if (code != ERROR_SUCCESS) {
+            continue;
+        }
+        wcscat(path, file);
+        HMODULE library = LoadLibraryExW(path, NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
+        void *start = library == NULL
+                          ? NULL
+                          : function_in(library, "CreateWebViewEnvironmentWithOptionsInternal");
+        if (start != NULL) {
+            VytraStart result;
+            memcpy(&result, &start, sizeof start);
+            return result;
+        }
+    }
+    return NULL;
+}
+
+static _Bool load_webview(void) {
+    if (webview.is_loaded) {
+        return 1;
+    }
+    void *user32 = load_library("user32.dll");
+    void *ole32 = load_library("ole32.dll");
+    void *gdi32 = load_library("gdi32.dll");
+    if (user32 == NULL || ole32 == NULL || gdi32 == NULL) {
+        return 0;
+    }
+    _Bool has_all = 1;
+    void *found;
+#define FIND(library, result, name, parameters)                                                    \
+    found = function_in(library, #name);                                                           \
+    memcpy(&webview.name, &found, sizeof found);                                                   \
+    has_all = has_all && found != NULL;
+    VYTRA_WINDOWS(FIND)
+#undef FIND
+    found = function_in(user32, "GetDpiForSystem");
+    memcpy(&webview.GetDpiForSystem, &found, sizeof found);
+    found = function_in(user32, "SetProcessDpiAwarenessContext");
+    memcpy(&webview.SetProcessDpiAwarenessContext, &found, sizeof found);
+    webview.start = find_webview2();
+    webview.is_loaded = has_all && webview.start != NULL;
+    return webview.is_loaded;
+}
+
+/* Gives the window the colors of its theme, before the page has them. */
+static void vytra_paint(const char *theme) {
+    BOOL is_dark = strcmp(theme, "light") != 0;
+    if (strcmp(theme, "auto") == 0) {
+        DWORD is_light = 1;
+        DWORD size = sizeof is_light;
+        (void)RegGetValueW(HKEY_CURRENT_USER,
+                           L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+                           L"AppsUseLightTheme", RRF_RT_REG_DWORD, NULL, &is_light, &size);
+        is_dark = !is_light;
+    }
+    webview.background = webview.CreateSolidBrush(strcmp(theme, "oled") == 0 ? RGB(0, 0, 0)
+                                                  : is_dark                  ? VYTRA_DARK
+                                                                             : VYTRA_LIGHT);
+    void *library = load_library("dwmapi.dll");
+    void *found = library == NULL ? NULL : function_in(library, "DwmSetWindowAttribute");
+    if (found != NULL) {
+        enum { USE_DARK_BORDER = 20, CORNERS = 33, STRAIGHT = 1 };
+        HRESULT(WINAPI * set)(HWND, DWORD, LPCVOID, DWORD);
+        memcpy(&set, &found, sizeof found);
+        (void)set(webview.window, USE_DARK_BORDER, &is_dark, sizeof is_dark);
+        /* As Vytra UI has them. Windows 10 has no others, and does not know this. */
+        const int corners = STRAIGHT;
+        (void)set(webview.window, CORNERS, &corners, sizeof corners);
+    }
+}
+
+static HICON vytra_icon(const char *path) {
+    wchar_t *name = vytra_wide(path, (int64_t)strlen(path));
+    FILE *file = _wfopen(name, L"rb");
+    free(name);
+    if (file == NULL) {
+        return NULL;
+    }
+    enum { MOST = 16 << 20 };
+    BYTE *bytes = vytra_memory(MOST);
+    size_t size = fread(bytes, 1, MOST, file);
+    fclose(file);
+    static const BYTE png[] = {0x89, 'P', 'N', 'G'};
+    HICON icon = NULL;
+    if (size > sizeof png && size < MOST && memcmp(bytes, png, sizeof png) == 0) {
+        icon = webview.CreateIconFromResourceEx(bytes, (DWORD)size, TRUE, 0x00030000, 0, 0, 0);
+    }
+    free(bytes);
+    return icon;
+}
+
+/* Where WebView2 keeps its files: a folder of the user for this program. The caller frees it. */
+static wchar_t *vytra_folder(void) {
+    wchar_t program[1024];
+    DWORD length = GetModuleFileNameW(NULL, program, 1024);
+    const wchar_t *name = length == 0 || length == 1024 ? NULL : wcsrchr(program, L'\\');
+    name = name == NULL ? L"\\AION" : name;
+    DWORD size = GetEnvironmentVariableW(L"LOCALAPPDATA", NULL, 0);
+    if (size == 0) {
+        return NULL;
+    }
+    static const wchar_t end[] = L".WebView2";
+    wchar_t *folder = vytra_memory((size + wcslen(name)) * sizeof *folder + sizeof end);
+    (void)GetEnvironmentVariableW(L"LOCALAPPDATA", folder, size);
+    wcscat(folder, name);
+    wcscat(folder, end);
+    return folder;
+}
+
+static void vytra_make(const char *title, int width, int height, const char *theme,
+                       const char *icon, const char *page) {
+    if (!load_webview()) {
+        vytra.problem = "WebView2 is not installed: get its `Evergreen` version from "
+                        "https://developer.microsoft.com/microsoft-edge/webview2";
+        return;
+    }
+    if (*icon != 0) {
+        webview.icon = vytra_icon(icon);
+        if (webview.icon == NULL) {
+            vytra.problem = vytra_bad_icon;
+            return;
+        }
+    }
+    if (webview.SetProcessDpiAwarenessContext != NULL) {
+        /* Sharp on each screen. */
+        (void)webview.SetProcessDpiAwarenessContext((HANDLE)(intptr_t)-4);
+    }
+    /* 2 is a thread with a window. */
+    (void)webview.CoInitializeEx(NULL, 2);
+    static const wchar_t kind[] = L"AionVytra";
+    HINSTANCE program = GetModuleHandleW(NULL);
+    WNDCLASSEXW class = {.cbSize = sizeof class,
+                         .lpfnWndProc = vytra_window,
+                         .hInstance = program,
+                         .lpszClassName = kind};
+    class.hCursor = webview.LoadCursorW(NULL, (LPCWSTR)(uintptr_t)32512);
+    /* The icon of the program, or that of any other. */
+    class.hIcon = webview.LoadIconW(program, (LPCWSTR)(uintptr_t)1);
+    if (class.hIcon == NULL) {
+        class.hIcon = webview.LoadIconW(NULL, (LPCWSTR)(uintptr_t)32512);
+    }
+    /* Fails if there was a window before, which is fine. */
+    (void)webview.RegisterClassExW(&class);
+    int dpi = webview.GetDpiForSystem == NULL ? 96 : (int)webview.GetDpiForSystem();
+    RECT area = {0, 0, MulDiv(width, dpi, 96), MulDiv(height, dpi, 96)};
+    (void)webview.AdjustWindowRectEx(&area, WS_OVERLAPPEDWINDOW, FALSE, 0);
+    wchar_t *name = vytra_wide(title, (int64_t)strlen(title));
+    webview.window = webview.CreateWindowExW(0, kind, name, WS_OVERLAPPEDWINDOW, CW_USEDEFAULT,
+                                             CW_USEDEFAULT, area.right - area.left,
+                                             area.bottom - area.top, NULL, NULL, program, NULL);
+    free(name);
+    if (webview.window == NULL) {
+        vytra.problem = "there is no screen to open a window on";
+        return;
+    }
+    vytra_paint(theme);
+    if (webview.icon != NULL) {
+        webview.SendMessageW(webview.window, WM_SETICON, ICON_SMALL, (LPARAM)webview.icon);
+        webview.SendMessageW(webview.window, WM_SETICON, ICON_BIG, (LPARAM)webview.icon);
+    }
+    webview.page = vytra_wide(page, (int64_t)strlen(page));
+    wchar_t *folder = vytra_folder();
+    if (FAILED(webview.start(TRUE, 0, folder, NULL, &on_environment))) {
+        vytra.problem = no_webview;
+    }
+    free(folder);
+}
+
+static void vytra_turn(void) {
+    MSG message;
+    if (webview.GetMessageW(&message, NULL, 0, 0) <= 0) {
+        vytra.is_closed = 1;
+        return;
+    }
+    webview.TranslateMessage(&message);
+    webview.DispatchMessageW(&message);
+}
+
+static void vytra_run_script(const AionString *script) {
+    wchar_t *wide = vytra_wide(script->bytes, script->length);
+    (void)COM(webview.view, VIEW_RUN_SCRIPT, (void *, const wchar_t *, void *))(webview.view, wide,
+                                                                                NULL);
+    free(wide);
+}
+
+static void vytra_present(void) {
+    webview.ShowWindow(webview.window, SW_SHOWNORMAL);
+    webview.SetForegroundWindow(webview.window);
+    vytra_fill();
+    (void)COM(webview.controller, CONTROLLER_PUT_VISIBLE, (void *, BOOL))(webview.controller, TRUE);
+    (void)COM(webview.controller, CONTROLLER_MOVE_FOCUS, (void *, int))(webview.controller, 0);
+}
+
+static void vytra_wake(void) { webview.PostMessageW(webview.window, WM_NULL, 0, 0); }
+
+static char *vytra_pick(int what, char *kinds, const char *name) {
+    enum { FOLDERS = 0x20, FILES_OF_THE_SYSTEM = 0x40, IN_THIS_PROCESS = 1 };
+    void *dialog = NULL;
+    if (FAILED(webview.CoCreateInstance(what == 1 ? &clsid_save_dialog : &clsid_open_dialog, NULL,
+                                        IN_THIS_PROCESS, &iid_file_dialog, &dialog))) {
+        return NULL;
+    }
+    DWORD options = 0;
+    (void)COM(dialog, DIALOG_GET_OPTIONS, (void *, DWORD *))(dialog, &options);
+    (void)COM(dialog, DIALOG_SET_OPTIONS, (void *, DWORD))(
+        dialog, options | FILES_OF_THE_SYSTEM | (what == 2 ? FOLDERS : 0));
+    if (what == 1 && *name != 0) {
+        wchar_t *wide = vytra_wide(name, (int64_t)strlen(name));
+        (void)COM(dialog, DIALOG_SET_NAME, (void *, const wchar_t *))(dialog, wide);
+        free(wide);
+    }
+    if (*kinds != 0) {
+        /* `png;jpg` becomes `*.png;*.jpg`. */
+        AionString *pattern = text_of("*.");
+        for (const char *at = kinds; *at != 0; at++) {
+            const char piece[] = {*at, 0};
+            pattern = aion_rt_string_append(pattern, text_of(*at == ';' ? ";*." : piece));
+        }
+        wchar_t *wide = vytra_wide(pattern->bytes, pattern->length);
+        aion_rt_string_release(pattern);
+        const wchar_t *const type[] = {wide, wide};
+        (void)COM(dialog, DIALOG_SET_TYPES, (void *, UINT, const void *))(dialog, 1, type);
+        free(wide);
+    }
+    char *result = NULL;
+    void *item = NULL;
+    if (COM(dialog, DIALOG_SHOW, (void *, HWND))(dialog, webview.window) == S_OK &&
+        COM(dialog, DIALOG_GET_RESULT, (void *, void **))(dialog, &item) == S_OK) {
+        wchar_t *path = NULL;
+        const int path_of_a_file = (int)0x80058000;
+        if (COM(item, ITEM_GET_NAME, (void *, int, wchar_t **))(item, path_of_a_file, &path) ==
+                S_OK &&
+            path != NULL) {
+            int size = WideCharToMultiByte(CP_UTF8, 0, path, -1, NULL, 0, NULL, NULL);
+            result = vytra_memory((size_t)size + 1);
+            WideCharToMultiByte(CP_UTF8, 0, path, -1, result, size, NULL, NULL);
+            webview.CoTaskMemFree(path);
+        }
+        (void)COM(item, COM_RELEASE, (void *))(item);
+    }
+    (void)COM(dialog, COM_RELEASE, (void *))(dialog);
+    return result;
+}
+
+static void vytra_end(void) {
+    if (webview.view != NULL) {
+        (void)COM(webview.view, COM_RELEASE, (void *))(webview.view);
+        webview.view = NULL;
+    }
+    if (webview.controller != NULL) {
+        (void)COM(webview.controller, CONTROLLER_CLOSE, (void *))(webview.controller);
+        (void)COM(webview.controller, COM_RELEASE, (void *))(webview.controller);
+        webview.controller = NULL;
+    }
+    if (webview.window != NULL) {
+        webview.DestroyWindow(webview.window);
+        webview.window = NULL;
+        MSG message;
+        while (webview.PeekMessageW(&message, NULL, 0, 0, PM_REMOVE)) {
+            webview.DispatchMessageW(&message);
+        }
+    }
+    free(webview.page);
+    webview.page = NULL;
+    if (webview.background != NULL) {
+        webview.DeleteObject(webview.background);
+        webview.background = NULL;
+    }
+    if (webview.icon != NULL) {
+        webview.DestroyIcon(webview.icon);
+        webview.icon = NULL;
+    }
+}
+#elif defined(__APPLE__)
+/* WKWebView, through the functions of Objective-C that C can call. */
+typedef struct {
+    double x, y;
+} VytraPoint;
+
+typedef struct {
+    double x, y, width, height;
+} VytraArea;
+
+#define VYTRA_OBJC(F)                                                                              \
+    F(void *, objc_getClass, (const char *))                                                       \
+    F(void *, objc_getProtocol, (const char *))                                                    \
+    F(void *, sel_registerName, (const char *))                                                    \
+    F(void *, objc_allocateClassPair, (void *, const char *, size_t))                              \
+    F(void, objc_registerClassPair, (void *))                                                      \
+    F(signed char, class_addMethod, (void *, void *, void (*)(void), const char *))                \
+    F(signed char, class_addProtocol, (void *, void *))                                            \
+    F(void *, objc_autoreleasePoolPush, (void))                                                    \
+    F(void, objc_autoreleasePoolPop, (void *))                                                     \
+    F(void, objc_msgSend, (void))
+
+static struct {
+    _Bool is_loaded;
+    void *app;
+    void *window;
+    void *view;
+    void *delegate;
+#define DECLARE(result, name, parameters) result(*name) parameters;
+    VYTRA_OBJC(DECLARE)
+#undef DECLARE
+} cocoa;
+
+/* Sends a message. The types must be exactly those of the method. */
+#define SEND(result, types, object, name, ...)                                                     \
+    ((result(*) types)cocoa.objc_msgSend)(object, cocoa.sel_registerName(name), __VA_ARGS__)
+#define CLASS(name) cocoa.objc_getClass(name)
+
+static void *cocoa_ask(void *object, const char *name) {
+    return ((void *(*)(void *, void *))cocoa.objc_msgSend)(object, cocoa.sel_registerName(name));
+}
+
+static void cocoa_give(void *object, const char *name, void *value) {
+    SEND(void, (void *, void *, void *), object, name, value);
+}
+
+static void cocoa_set(void *object, const char *name, signed char value) {
+    SEND(void, (void *, void *, signed char), object, name, value);
+}
+
+static void *cocoa_text(const char *text) {
+    return SEND(void *, (void *, void *, const char *), CLASS("NSString"),
+                "stringWithUTF8String:", text);
+}
+
+/* `turn` waits for an event of the window, so what the page says makes one. */
+static void cocoa_wake(void) {
+    enum { OF_THE_PROGRAM = 15 };
+    void *event =
+        SEND(void *,
+             (void *, void *, unsigned long, VytraPoint, unsigned long, double, long, void *, short,
+              long, long),
+             CLASS("NSEvent"),
+             "otherEventWithType:location:modifierFlags:timestamp:windowNumber:context:subtype:"
+             "data1:data2:",
+             OF_THE_PROGRAM, (VytraPoint){0, 0}, 0, 0, 0, NULL, 0, 0, 0);
+    SEND(void, (void *, void *, void *, signed char), cocoa.app, "postEvent:atStart:", event, 0);
+}
+
+static void vytra_message(void *self, void *name, void *controller, void *message) {
+    (void)self;
+    (void)name;
+    (void)controller;
+    vytra_hear((const char *)cocoa_ask(cocoa_ask(message, "body"), "UTF8String"));
+    cocoa_wake();
+}
+
+static signed char vytra_should_close(void *self, void *name, void *window) {
+    (void)self;
+    (void)name;
+    (void)window;
+    vytra.is_closed = 1;
+    cocoa_wake();
+    /* `close` ends the window. */
+    return 0;
+}
+
+static void vytra_page_stopped(void *self, void *name, void *view) {
+    (void)self;
+    (void)name;
+    (void)view;
+    vytra.problem = "the page of the window stopped working";
+    cocoa_wake();
+}
+
+static void vytra_woken(void *self, void *name, void *nothing) {
+    (void)self;
+    (void)name;
+    (void)nothing;
+    cocoa_wake();
+}
+
+/* Only the first thread can make events. */
+static void vytra_wake(void) {
+    SEND(void, (void *, void *, void *, void *, signed char), cocoa.delegate,
+         "performSelectorOnMainThread:withObject:waitUntilDone:", cocoa.sel_registerName("wake:"),
+         NULL, 0);
+}
+
+static _Bool load_cocoa(void) {
+    if (cocoa.is_loaded) {
+        return 1;
+    }
+    void *objc = load_library("/usr/lib/libobjc.A.dylib");
+    if (objc == NULL ||
+        load_library("/System/Library/Frameworks/AppKit.framework/AppKit") == NULL ||
+        load_library("/System/Library/Frameworks/WebKit.framework/WebKit") == NULL) {
+        return 0;
+    }
+    _Bool has_all = 1;
+    void *found;
+#define FIND(result, name, parameters)                                                             \
+    found = function_in(objc, #name);                                                              \
+    memcpy(&cocoa.name, &found, sizeof found);                                                     \
+    has_all = has_all && found != NULL;
+    VYTRA_OBJC(FIND)
+#undef FIND
+    if (!has_all) {
+        return 0;
+    }
+    void *class = cocoa.objc_allocateClassPair(CLASS("NSObject"), "AionVytra", 0);
+    if (class == NULL) {
+        return 0;
+    }
+    const struct {
+        const char *name;
+        void (*call)(void);
+        const char *types;
+    } methods[] = {
+        {"userContentController:didReceiveScriptMessage:", (void (*)(void))vytra_message, "v@:@@"},
+        {"windowShouldClose:", (void (*)(void))vytra_should_close, "c@:@"},
+        {"wake:", (void (*)(void))vytra_woken, "v@:@"},
+        {"webViewWebContentProcessDidTerminate:", (void (*)(void))vytra_page_stopped, "v@:@"},
+    };
+    for (size_t i = 0; i < sizeof methods / sizeof *methods; i++) {
+        (void)cocoa.class_addMethod(class, cocoa.sel_registerName(methods[i].name), methods[i].call,
+                                    methods[i].types);
+    }
+    void *protocol = cocoa.objc_getProtocol("WKScriptMessageHandler");
+    if (protocol != NULL) {
+        (void)cocoa.class_addProtocol(class, protocol);
+    }
+    cocoa.objc_registerClassPair(class);
+    cocoa.delegate = cocoa_ask(class, "new");
+    cocoa.app = cocoa_ask(CLASS("NSApplication"), "sharedApplication");
+    cocoa.is_loaded = cocoa.app != NULL;
+    return cocoa.is_loaded;
+}
+
+static void *vytra_menu(void *bar, const char *title) {
+    void *item = cocoa_ask(CLASS("NSMenuItem"), "new");
+    void *menu = SEND(void *, (void *, void *, void *), cocoa_ask(CLASS("NSMenu"), "alloc"),
+                      "initWithTitle:", cocoa_text(title));
+    cocoa_give(item, "setSubmenu:", menu);
+    cocoa_give(bar, "addItem:", item);
+    return menu;
+}
+
+/* macOS gives the keys of a program, such as those to copy and paste, only through its menu. */
+static void vytra_menus(void) {
+    void *bar = cocoa_ask(CLASS("NSMenu"), "new");
+    void *program = vytra_menu(bar, "");
+    void *edit = vytra_menu(bar, "Edit");
+    const struct {
+        void *menu;
+        const char *title, *action, *key;
+    } items[] = {
+        {program, "Close", "performClose:", "w"}, {program, "Quit", "performClose:", "q"},
+        {edit, "Undo", "undo:", "z"},             {edit, "Redo", "redo:", "Z"},
+        {edit, "Cut", "cut:", "x"},               {edit, "Copy", "copy:", "c"},
+        {edit, "Paste", "paste:", "v"},           {edit, "Select All", "selectAll:", "a"},
+    };
+    for (size_t i = 0; i < sizeof items / sizeof *items; i++) {
+        (void)SEND(void *, (void *, void *, void *, void *, void *), items[i].menu,
+                   "addItemWithTitle:action:keyEquivalent:", cocoa_text(items[i].title),
+                   cocoa.sel_registerName(items[i].action), cocoa_text(items[i].key));
+    }
+    cocoa_give(cocoa.app, "setMainMenu:", bar);
+}
+
+/* The system has it, but shows it only to programs that do not ask for POSIX. */
+extern int pthread_main_np(void);
+
+static _Bool vytra_is_first_thread(void) { return pthread_main_np() != 0; }
+
+static void vytra_make(const char *title, int width, int height, const char *theme,
+                       const char *icon, const char *page) {
+    if (!load_cocoa()) {
+        vytra.problem = "the WebKit of macOS could not start";
+        return;
+    }
+    void *pool = cocoa.objc_autoreleasePoolPush();
+    /* A program with a place in the Dock, although it is not in a bundle. */
+    (void)SEND(signed char, (void *, void *, long), cocoa.app, "setActivationPolicy:", 0);
+    if (*icon != 0) {
+        void *picture = SEND(void *, (void *, void *, void *), cocoa_ask(CLASS("NSImage"), "alloc"),
+                             "initWithContentsOfFile:", cocoa_text(icon));
+        if (picture == NULL) {
+            vytra.problem = vytra_bad_icon;
+            cocoa.objc_autoreleasePoolPop(pool);
+            return;
+        }
+        cocoa_give(cocoa.app, "setApplicationIconImage:", picture);
+        (void)cocoa_ask(picture, "release");
+    }
+    vytra_menus();
+    (void)cocoa_ask(cocoa.app, "finishLaunching");
+    enum { TITLED = 1, CLOSABLE = 2, MINIATURIZABLE = 4, RESIZABLE = 8, BUFFERED = 2 };
+    VytraArea area = {0, 0, width, height};
+    cocoa.window = SEND(void *, (void *, void *, VytraArea, unsigned long, unsigned long, signed char),
+                        cocoa_ask(CLASS("NSWindow"), "alloc"),
+                        "initWithContentRect:styleMask:backing:defer:", area,
+                        TITLED | CLOSABLE | MINIATURIZABLE | RESIZABLE, BUFFERED, 0);
+    void *settings = cocoa_ask(CLASS("WKWebViewConfiguration"), "new");
+    cocoa.view =
+        SEND(void *, (void *, void *, VytraArea, void *), cocoa_ask(CLASS("WKWebView"), "alloc"),
+             "initWithFrame:configuration:", area, settings);
+    if (cocoa.window == NULL || cocoa.view == NULL) {
+        vytra.problem = "there is no screen to open a window on";
+    } else {
+        cocoa_set(cocoa.window, "setReleasedWhenClosed:", 0);
+        cocoa_give(cocoa.window, "setTitle:", cocoa_text(title));
+        cocoa_give(cocoa.window, "setDelegate:", cocoa.delegate);
+        if (strcmp(theme, "auto") != 0) {
+            const char *name =
+                strcmp(theme, "light") == 0 ? "NSAppearanceNameAqua" : "NSAppearanceNameDarkAqua";
+            cocoa_give(cocoa.window, "setAppearance:",
+                       SEND(void *, (void *, void *, void *), CLASS("NSAppearance"),
+                            "appearanceNamed:", cocoa_text(name)));
+        }
+        SEND(void, (void *, void *, void *, void *),
+             cocoa_ask(cocoa_ask(cocoa.view, "configuration"), "userContentController"),
+             "addScriptMessageHandler:name:", cocoa.delegate, cocoa_text("aion"));
+        cocoa_give(cocoa.view, "setNavigationDelegate:", cocoa.delegate);
+        cocoa_give(cocoa.window, "setContentView:", cocoa.view);
+        /* Or macOS gives the focus to the first field. */
+        cocoa_give(cocoa.window, "setInitialFirstResponder:", cocoa.view);
+        (void)cocoa_ask(cocoa.window, "center");
+        (void)SEND(void *, (void *, void *, void *, void *), cocoa.view, "loadHTMLString:baseURL:",
+                   cocoa_text(page), NULL);
+    }
+    (void)cocoa_ask(settings, "release");
+    cocoa.objc_autoreleasePoolPop(pool);
+}
+
+/* Handles one event, and waits for it until a date. Says whether there was one. */
+static _Bool vytra_event(const char *until) {
+    void *pool = cocoa.objc_autoreleasePoolPush();
+    void *event = SEND(void *, (void *, void *, unsigned long, void *, void *, signed char),
+                       cocoa.app, "nextEventMatchingMask:untilDate:inMode:dequeue:", ~0UL,
+                       cocoa_ask(CLASS("NSDate"), until), cocoa_text("kCFRunLoopDefaultMode"), 1);
+    if (event != NULL) {
+        cocoa_give(cocoa.app, "sendEvent:", event);
+    }
+    cocoa.objc_autoreleasePoolPop(pool);
+    return event != NULL;
+}
+
+static void vytra_turn(void) { (void)vytra_event("distantFuture"); }
+
+static void vytra_run_script(const AionString *script) {
+    enum { UTF8 = 4 };
+    void *text = SEND(void *, (void *, void *, const char *, unsigned long, unsigned long),
+                      cocoa_ask(CLASS("NSString"), "alloc"), "initWithBytes:length:encoding:",
+                      script->bytes, (unsigned long)script->length, UTF8);
+    SEND(void, (void *, void *, void *, void *), cocoa.view,
+         "evaluateJavaScript:completionHandler:", text, NULL);
+    (void)cocoa_ask(text, "release");
+}
+
+static void vytra_present(void) {
+    (void)SEND(signed char, (void *, void *, void *), cocoa.window,
+               "makeFirstResponder:", cocoa.view);
+    cocoa_give(cocoa.window, "makeKeyAndOrderFront:", NULL);
+    cocoa_set(cocoa.app, "activateIgnoringOtherApps:", 1);
+}
+
+static char *vytra_pick(int what, char *kinds, const char *name) {
+    void *pool = cocoa.objc_autoreleasePoolPush();
+    void *panel = what == 1 ? cocoa_ask(CLASS("NSSavePanel"), "savePanel")
+                            : cocoa_ask(CLASS("NSOpenPanel"), "openPanel");
+    cocoa_set(panel, "setCanCreateDirectories:", 1);
+    if (what == 1) {
+        cocoa_give(panel, "setNameFieldStringValue:", cocoa_text(name));
+    } else {
+        cocoa_set(panel, "setCanChooseFiles:", what == 0);
+        cocoa_set(panel, "setCanChooseDirectories:", what == 2);
+    }
+    if (*kinds != 0) {
+        cocoa_give(panel, "setAllowedFileTypes:",
+                   SEND(void *, (void *, void *, void *), cocoa_text(kinds),
+                        "componentsSeparatedByString:", cocoa_text(";")));
+    }
+    char *result = NULL;
+    if ((long)(intptr_t)cocoa_ask(panel, "runModal") == 1) {
+        const char *path = cocoa_ask(cocoa_ask(cocoa_ask(panel, "URL"), "path"), "UTF8String");
+        result = path == NULL ? NULL : strdup(path);
+    }
+    /* The keys do not come back to the window by themselves. */
+    cocoa_give(panel, "orderOut:", NULL);
+    cocoa_give(cocoa.window, "makeKeyAndOrderFront:", NULL);
+    cocoa.objc_autoreleasePoolPop(pool);
+    return result;
+}
+
+static void vytra_end(void) {
+    if (cocoa.window != NULL) {
+        cocoa_give(cocoa.window, "setDelegate:", NULL);
+        (void)cocoa_ask(cocoa.window, "close");
+    }
+    if (cocoa.view != NULL) {
+        cocoa_give(cocoa.view, "setNavigationDelegate:", NULL);
+        cocoa_give(cocoa_ask(cocoa_ask(cocoa.view, "configuration"), "userContentController"),
+                   "removeScriptMessageHandlerForName:", cocoa_text("aion"));
+        (void)cocoa_ask(cocoa.view, "release");
+        cocoa.view = NULL;
+    }
+    if (cocoa.window != NULL) {
+        (void)cocoa_ask(cocoa.window, "release");
+        cocoa.window = NULL;
+        /* What is left to do for it. */
+        while (vytra_event("distantPast")) {
+        }
+    }
 }
 #else
-void aion_rt_vytra_open(AionString *title, int64_t width, int64_t height, AionString *theme) {
+void aion_rt_vytra_open(AionString *title, int64_t width, int64_t height, AionString *theme,
+                         AionString *icon, _Bool has_glass) {
     (void)width;
     (void)height;
+    (void)has_glass;
     aion_rt_string_release(title);
     aion_rt_string_release(theme);
-    failure = text_of("`std.vytra` opens windows only on Linux for now");
+    aion_rt_string_release(icon);
+    failure = text_of("`std.vytra` opens windows only on Linux, Windows and macOS");
 }
 
 void aion_rt_vytra_show(AionString *tree) { aion_rt_string_release(tree); }
@@ -14315,6 +15494,18 @@ int64_t aion_rt_vytra_wait(void) { return -1; }
 AionString *aion_rt_vytra_written(void) { return text_of(""); }
 
 void aion_rt_vytra_close(void) {}
+
+void aion_rt_vytra_refresh(void) {}
+
+void aion_rt_vytra_answer(AionString *path) { aion_rt_string_release(path); }
+
+AionString *aion_rt_vytra_pick(int64_t what, AionString *kinds, AionString *name) {
+    (void)what;
+    aion_rt_string_release(kinds);
+    aion_rt_string_release(name);
+    failure = text_of("there is no window to choose a file in");
+    return NULL;
+}
 #endif
 
 /* Returns the exit status of a program whose `main` returned. Output that

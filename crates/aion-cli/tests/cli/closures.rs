@@ -378,3 +378,35 @@ fn a_function_alone_is_a_forgotten_call() {
         "function `save` must be called",
     );
 }
+
+#[test]
+fn append_can_be_all_that_a_function_without_a_name_does() {
+    let text = "levelDefine: high
+
+class Bag:
+    things: list[string] = []
+    fn append(self, x: string):
+        self.things.append(\"own {x}\")
+        return len(self.things)
+
+class App:
+    names: list[string] = []
+    bag: Bag
+    fn init(self): self.bag = Bag()
+    fn calls(self) -> list[fn(string)]:
+        return [fn(x): self.names.append(x), fn(x): self.names.append(x + \"!\")]
+    fn count(self): return fn(x: string): self.bag.append(x)
+
+app = App()
+for call in app.calls(): call(\"Ana\")
+app.bag.append(\"first\")
+count = app.count()
+println(app.names, count(\"a\"), app.bag.things)
+";
+    let out = with_files("closure_append", &[("t.aion", text)], &["run", "t.aion"]);
+    assert_eq!(stderr(&out), "");
+    assert_eq!(
+        stdout(&out),
+        "[\"Ana\", \"Ana!\"] 2 [\"own first\", \"own a\"]\n"
+    );
+}

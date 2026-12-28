@@ -1,4 +1,10 @@
 /* How the elements of `std.vytra` are laid out in a window, with the tokens of Vytra UI. */
+/* Corners are straight, and surfaces solid unless the program asks for glass. */
+:root { --vytra-radius-sm: 0; --vytra-radius-md: 0; --vytra-radius-lg: 0; }
+/* What is under the pointer or chosen has some of the accent. */
+:root:not([data-aion-glass]) { --vytra-glass: color-mix(in srgb, var(--vytra-accent) 14%, var(--vytra-glass-solid)); }
+:root:not([data-aion-glass]) :is(.vytra-surface, .vytra-input, .aion-check__box:not(:checked), .vytra-badge:not(.vytra-badge--accent), .vytra-btn:not(.vytra-btn--primary, .vytra-btn--ghost, :hover)) { background-color: var(--vytra-glass-solid); }
+:root:not([data-aion-glass]) .vytra-surface { -webkit-backdrop-filter: none; backdrop-filter: none; }
 * { box-sizing: border-box; }
 html, body { height: 100%; }
 body { margin: 0; overflow: hidden; cursor: default; }
@@ -6,13 +12,53 @@ body { margin: 0; overflow: hidden; cursor: default; }
 #root:focus { outline: none; }
 .aion-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--vytra-space-sm) var(--vytra-space-md); }
 .aion-row > .vytra-field, .aion-row > .aion-column, .aion-row > .vytra-card { flex: 1 1 200px; }
-.aion-row > .vytra-card, .aion-row > .aion-column { align-self: stretch; }
+.aion-row > .vytra-card, .aion-row > .aion-column, .aion-row > .vytra-list { align-self: stretch; }
 .aion-column { display: flex; flex-direction: column; gap: var(--vytra-space-md); min-width: 0; }
 .vytra-card { min-width: 0; gap: var(--vytra-space-md); }
-.vytra-card > .vytra-btn, .aion-column > .vytra-btn { align-self: flex-start; }
+.vytra-card > .vytra-btn, .aion-column > .vytra-btn, .aion-column > .vytra-badge, .vytra-card > .vytra-badge { align-self: flex-start; }
 .vytra-input { width: 100%; min-width: 0; }
 .vytra-input:disabled { opacity: .45; cursor: not-allowed; }
 .aion-title { margin: 0; font-size: var(--vytra-text-title); line-height: 32px; font-weight: 500; }
 .aion-text { margin: 0; }
 .aion-title, .aion-text, .vytra-card__title { white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; }
 .aion-muted { color: var(--vytra-muted); }
+textarea.vytra-input { height: auto; min-height: 0; padding-block: 10px; resize: vertical; }
+select.vytra-input option { color: var(--vytra-text); background: var(--vytra-glass-solid); }
+.aion-check { display: flex; align-items: center; gap: var(--vytra-space-sm); }
+.aion-check__box {
+  appearance: none; display: grid; place-items: center; width: 20px; height: 20px; margin: 0; flex: none;
+  background: var(--vytra-glass); border: 1px solid var(--vytra-muted); border-radius: 0;
+}
+.aion-check__box:checked { background: var(--vytra-accent); border-color: var(--vytra-accent); }
+.aion-check__box:checked::before {
+  content: ""; width: 6px; height: 11px; margin-top: -3px; transform: rotate(45deg);
+  border: solid var(--vytra-on-accent); border-width: 0 2px 2px 0;
+}
+@media (forced-colors: active) { .aion-check__box { appearance: auto; } }
+.aion-check__box:focus-visible { outline: 2px solid var(--vytra-accent); outline-offset: 2px; }
+.aion-check__box:disabled, .aion-check__box:disabled + .aion-check__label { opacity: .45; }
+.aion-row > .aion-tabs, .aion-row > .vytra-list, .aion-row > .aion-progress { flex: 1 1 200px; }
+.aion-tabs { min-width: 0; }
+#root:has(> .aion-sidebar) { padding: 0; }
+.aion-sidebar { display: flex; height: 100%; }
+.aion-sidebar > .vytra-sidebar { flex: none; height: 100%; overflow: auto; border-width: 0 1px 0 0; }
+.aion-sidebar__items { display: flex; flex-direction: column; gap: var(--vytra-space-xs); }
+.aion-main { flex: 1; min-width: 0; padding: var(--vytra-space-md); overflow: auto; }
+.aion-main > * { flex: none; }
+.aion-item { display: flex; }
+.vytra-list__title { overflow-wrap: anywhere; }
+.aion-progress__texts { display: flex; justify-content: space-between; margin-bottom: var(--vytra-space-xs); }
+.aion-loading { display: flex; align-items: center; gap: var(--vytra-space-sm); }
+dialog.vytra-modal-backdrop { width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; border: 0; color: inherit; }
+dialog.vytra-modal-backdrop::backdrop { background: none; }
+.vytra-modal { max-height: 100%; overflow: auto; background: var(--vytra-glass-solid); }
+.aion-tip { position: fixed; left: 0; top: 0; bottom: auto; transform: none; z-index: 1100; }
+.aion-tip[data-open="true"] { transform: none; }
+@media (max-width: 560px) { .aion-sidebar > .vytra-sidebar { width: 160px; } }
+[hidden] { display: none !important; }
+select.vytra-input {
+  appearance: none; padding-right: 36px;
+  background-image: linear-gradient(45deg, transparent 50%, var(--vytra-muted) 50%), linear-gradient(-45deg, transparent 50%, var(--vytra-muted) 50%);
+  background-position: right 20px center, right 15px center;
+  background-size: 5px 5px; background-repeat: no-repeat;
+}

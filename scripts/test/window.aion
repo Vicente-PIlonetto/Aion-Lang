@@ -1,0 +1,112 @@
+# The program of the tests that open windows: `vytra.sh`, `vytra.ps1` and `vytra-macos.sh`.
+import std.env
+import std.time
+import std.vytra
+
+class Form(vytra.View):
+    count: int = 0
+    name: string = ""
+    is_warned: bool = false
+
+    fn add(self):
+        self.count += 1
+        println("count", self.count)
+        if self.count == 5: raise "too many"
+
+    fn rename(self, name: string):
+        self.name = name.upper()
+        # Something new above the field, which must keep the focus.
+        self.is_warned = len(name) > 2
+
+    fn view(self):
+        parts = [vytra.title("Form")]
+        if self.is_warned: parts.append(vytra.field("Other", "x", fn(x): println("other", x)))
+        parts.append(vytra.field("Name", self.name, fn(x): self.rename(x)).on_enter(fn(): println("name", self.name)))
+        parts.append(vytra.button("Off", click: fn(): println("off"), enabled: false))
+        parts.append(vytra.button("Add {self.count}", click: fn(): self.add()))
+        return vytra.column(parts)
+
+# Goes on while the window is used, and shows how far it is.
+fn work(done: Shared[int]):
+    for i in range(20):
+        time.sleep(0.05)
+        lock n in done: n += 1
+        vytra.refresh()
+
+class Parts(vytra.View):
+    part: int = 0
+    tab: int = 0
+    color: int = 0
+    is_loud: bool = false
+    is_asking: bool = false
+    is_told: bool = false
+    done: Shared[int]
+    has_said: bool = false
+
+    fn init(self): self.done = Shared(0)
+
+    fn turn(self, is_on: bool):
+        self.is_loud = is_on
+        println("loud", is_on)
+
+    fn show(self, tab: int):
+        self.tab = tab
+        println("tab", tab)
+
+    fn paint(self, color: int):
+        self.color = color
+        println("color", color)
+
+    fn start(self):
+        async work(self.done)
+        println("started")
+
+    fn ask(self):
+        self.is_asking = true
+        println("asking")
+
+    fn give_up(self):
+        self.is_asking = false
+        self.is_told = true
+        println("gave up")
+
+    fn hear(self):
+        self.is_told = false
+        println("heard")
+
+    fn pick(self): println("picked", vytra.choose_file(["txt"]))
+
+    fn view(self):
+        # The view is shown again because of the thread, and not only of the person.
+        if self.done.get() == 20 and not self.has_said:
+            self.has_said = true
+            println("worked")
+        parts = [
+            vytra.tabs(["One", "Two"], self.tab, fn(i): self.show(i), [
+                vytra.checkbox("Loud", self.is_loud, fn(is_on): self.turn(is_on)),
+                vytra.choice("Color", ["Red", "Green"], self.color, fn(i): self.paint(i)),
+            ] if self.tab == 1 else [vytra.text("Nothing here")]),
+            vytra.progress("Working", self.done.get() / 20),
+            vytra.row([
+                vytra.button("Work", click: fn(): self.start()).tip("In another thread"),
+                vytra.button("Ask", click: fn(): self.ask()),
+                vytra.button("Pick", click: fn(): self.pick()),
+            ]),
+            vytra.items([vytra.item("Ana", "ana.txt", end: "2 KB", selected: true), vytra.item("Bia").on_click(fn(): println("item"))]),
+            vytra.row([vytra.badge("New", accent: true), vytra.badge("Late", danger: true), vytra.loading("Reading")]),
+            vytra.field("Notes", "First line", fn(x): println("notes"), lines: 3),
+        ]
+        if self.is_asking:
+            parts.append(vytra.modal("Are you sure?", [
+                vytra.text("Escape closes this."),
+                vytra.button("Yes", click: fn(): println("yes")),
+            ], fn(): self.give_up()))
+        if self.is_told: parts.append(vytra.toast("Nothing was done", fn(): self.hear(), text: "It goes away by itself."))
+        return vytra.sidebar(["Home", "About"], self.part, fn(i): self.part = i, parts, title: "Parts")
+
+println("half", 0.5)
+vytra.run("AION test", Parts(), theme: "light", icon: env.get("AION_TEST_ICON"))
+println("closed parts")
+vytra.run("AION test", Form(), theme: "dark")
+println("closed", float("1.5"))
+vytra.run("AION test", Form(), width: 300)

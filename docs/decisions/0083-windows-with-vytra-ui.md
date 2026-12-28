@@ -10,7 +10,7 @@ fields that work with the keyboard and with screen readers.
 
 ## Decision
 
-- **The browser that the system has built in draws the window**: WebKitGTK on Linux, and later WKWebView on macOS and
+- **The browser that the system has built in draws the window**: WebKitGTK on Linux, WKWebView on macOS and
   WebView2 on Windows. The CSS of Vytra UI is used as it is. The library is loaded when the first window opens, so
   other programs neither need it nor get larger.
 - **A program tells what the window shows.** `view` gives a tree of elements, and is called again after each action. The
@@ -21,6 +21,12 @@ fields that work with the keyboard and with screen readers.
 - **`vytra.Screen` is a view without a window**, for tests. It uses the same tree and the same actions.
 - **Texts are never read as HTML**, and the page has a policy that lets it load nothing.
 - **The page is in `library/runtime/vytra`**, and the compiler adds it to the runtime.
+- **Corners are straight and surfaces are solid.** Transparency is for those who ask, with `glass: true`. The CSS of Vytra
+  UI stays as it is, and that of the page changes its tokens.
+- **Any thread can call `vytra.refresh`**, which shows the view again. So a long task goes to a thread, and says how far it
+  is through a `Shared`. Everything of the window itself stays in the first thread.
+- **Nothing of Microsoft or Apple is included.** WebView2 is found through the registry, and its interfaces and those of
+  macOS are called with declarations of our own.
 - **An assignment can be all that a function without a name does**, as in `fn(text): self.name = text`, since each field
   needs one.
 
@@ -36,6 +42,6 @@ fields that work with the keyboard and with screen readers.
 
 - A window with a text and a button takes 211 to 238 MB of memory on Linux, where one of GTK alone takes 54 to 104. It is
   shown after 0.2 to 0.3 seconds, and 0.7 the first time. An action takes less than a millisecond to go there and back.
-- The window does not answer while a function of the program runs. Long tasks are a later step.
+- The window does not answer while a function of the program runs, so what takes long needs a thread.
 - Only the first thread can open a window, as macOS asks for, and one at a time.
-- `scripts/test/vytra.sh` presses keys in a real window on a screen that nobody sees, also in CI.
+- `scripts/test/vytra.sh`, `vytra.ps1` and `vytra-macos.sh` press keys in a real window on each system, also in CI.

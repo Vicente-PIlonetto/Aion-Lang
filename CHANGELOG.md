@@ -13,10 +13,13 @@
   `std.javascript` runs lines of JavaScript (ADR 0081).
 - `aion add python.numpy` and `aion add javascript.lodash` install packages with pip and npm for the project, and note
   them in `aion.toml`. `python.lock` and `javascript.lock` keep the versions the same for everyone (ADR 0082).
-- `std.vytra` makes programs with windows, drawn with Vytra UI: texts, buttons, fields, rows, columns, cards and themes.
-  A program tells what the window shows with the data it has, and the window changes only what is different. Tests press
-  its buttons without a window. It opens windows on Linux for now (ADR 0083).
-- A function without a name can be an assignment at the high level, as in `fn(text): self.name = text`.
+- `std.vytra` makes programs with windows on Linux, Windows and macOS, drawn with Vytra UI: texts, buttons, fields,
+  checkboxes, choices, tabs, sidebars, lists, badges, progress, modals, toasts, cards and themes. A program tells what the
+  window shows with the data it has, and the window changes only what is different. It can ask for files and folders, and
+  a thread can show how far a long task is. Corners are straight, and surfaces are see-through only with `glass`. Tests
+  press its buttons without a window (ADR 0083).
+- A function without a name can be an assignment at the high level, as in `fn(text): self.name = text`, or an `append` to
+  a list.
 - `aion update` shows its steps with a bar, the time and where to read what is new, in the colors of the welcome
   screen. Outside a terminal it writes the same as before.
 - A use of Python or JavaScript whose failure nothing handles is one error with the name of the language, instead of
@@ -83,6 +86,8 @@
 
 ### Fixed
 
+- A class can have a method of its own called `append`.
+- The commands that install the VS Code extension work from any folder.
 - `aion update` and `install.sh` build next to the installation, so they no longer fail when the folder for temporary
   files is small.
 - In high-level files, a line in brackets can begin with `for`, `if` or `else`, as in a list made with `for` over several
