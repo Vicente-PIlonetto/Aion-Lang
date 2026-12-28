@@ -68,6 +68,20 @@ function Open-Window {
     Stop-Test 'there is no window'
 }
 
+# The first dialog of a computer can take long to be ready.
+function Wait-Dialog {
+    $window = [Window]::FindWindowW('AionVytra', 'AION test')
+    foreach ($i in 1..300) {
+        $active = [Window]::GetForegroundWindow()
+        if ($active -ne [IntPtr]::Zero -and $active -ne $window) {
+            Start-Sleep -Seconds 4
+            return
+        }
+        Start-Sleep -Milliseconds 100
+    }
+    Stop-Test 'there is no dialog'
+}
+
 function Send-Keys($keys) {
     [Windows.Forms.SendKeys]::SendWait($keys)
     Start-Sleep -Milliseconds 200
@@ -105,9 +119,12 @@ try {
     $text = Join-Path $folder 'pick.txt'
     [IO.File]::WriteAllText($text, 'text')
     Send-Keys '+{TAB} '
-    Start-Sleep -Seconds 3
+    Wait-Dialog
     # Its line for the name has the focus.
     Send-Keys ($text -replace '([+^%~(){}\[\]])', '{$1}')
+    # It may offer names below the line, which take the first Enter.
+    Start-Sleep -Seconds 1
+    Save-Picture 'dialog'
     Send-Keys '{ENTER}'
     Wait-Line "picked $text"
     Save-Picture 'parts'
