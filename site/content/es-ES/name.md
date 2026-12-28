@@ -1,21 +1,21 @@
-<!-- english: 4684b5e1b9cb -->
+<!-- english: 35ebb5058fc4 -->
 
 # El nombre
 
-En el mundo griego, Aion era el dios del tiempo sin fin. Cronos representaba el tiempo que pasa y se puede contar. Aion representaba el tiempo entero: las eras, el año que gira, la eternidad.
+En Sumeria, Isimud era el mensajero de Enki, el dios de la sabiduría y del agua dulce. Llevaba las palabras de Enki a los otros dioses y volvía con las respuestas. Los acadios lo llamaban Usmu. Es fácil encontrarlo en las imágenes antiguas: tiene dos caras, una a cada lado de la cabeza.
 
-![Mosaico de un dios joven de pie dentro de un anillo dorado decorado con los signos del zodiaco](images/aion-mosaic.jpg "Aion en el anillo del zodiaco. Detalle de un mosaico de suelo de una villa romana en Sentino, Italia, de alrededor del 200 al 250 d. C. Hoy en la Gliptoteca de Múnich. [Foto en Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Aion_mosaic_Glyptothek_Munich_W504.jpg), dominio público.")
+![Impresión de un sello: una diosa alada, un dios que sale de una montaña, un dios con corrientes de agua y peces y, a la derecha, un dios con dos caras](images/isimud-enki.jpg "Isimud, a la derecha, con una cara hacia cada lado. Delante de él está Enki, con corrientes de agua y peces. Detalle del Sello de Adda, de hacia 2300 a. C., hoy en el Museo Británico. [Foto en Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Ea_(Babilonian)_-_EnKi_(Sumerian).jpg), dominio público.")
 
-Los artistas lo mostraban dentro de un anillo que lleva el zodiaco, el círculo que el sol recorre en un año. En el mosaico sostiene el anillo con una mano, como si lo hiciera girar.
+La imagen más conocida de él está en el sello de un escriba llamado Adda. Es un pequeño cilindro de piedra verde. Al rodar sobre arcilla húmeda, dejaba la escena entera, tantas veces como hiciera falta.
 
-![Relieve en piedra de un dios con alas envuelto por una serpiente, dentro de una franja ovalada con los signos del zodiaco](images/modena-relief.jpg "Relieve de Módena, Italia, siglo II d. C. Muestra a Fanes, un dios de los comienzos cercano a Aion. [Foto en Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Modena_relief_of_the_Orphic_god_Phanes,_2nd_century_AD_(cropped).png), dominio público.")
+![Un pequeño cilindro de piedra verde junto a la larga tira de arcilla sobre la que rodó](images/adda-seal.jpg "El Sello de Adda y lo que deja en la arcilla. [Foto de Nic McPhee en Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Adda_Seal_Akkadian_Empire_2300_BC.jpg), [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/), reducida.")
 
-Otras imágenes de la época romana envuelven al dios en una serpiente. Los adoradores de Mitra tenían una con cabeza de león que sostiene llaves. Ningún texto antiguo que conservemos la explica con certeza, y Aion es uno de los nombres que le dan los estudiosos.
-
-![Dibujo de una estatua con cabeza de león y cuatro alas, envuelta por una serpiente y con llaves en las manos](images/ostia-statue.jpg "Estatua con cabeza de león de Ostia, cerca de Roma, en un dibujo publicado por Franz Cumont. [Imagen en Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Leontocephaline_at_Ostia_Antica_by_Franz_Cumont.jpg), dominio público.")
+En la historia de Inanna y Enki, la diosa se marcha con los poderes de la civilización, que Enki le dio cuando estaba borracho. Es Isimud a quien Enki envía tras su barco para pedir que los devuelva, y tiene que decírselo más de una vez.
 
 ## Por qué un lenguaje se llama así
 
-Un anillo que lo contiene todo, desde las estrellas hasta el suelo que pisa el dios, le va bien a un lenguaje que quiere llegar a todos los niveles, desde las aplicaciones hasta los kernels. "Un lenguaje. Todos los niveles." dice lo mismo con menos palabras.
+Un lenguaje lleva palabras entre dos lados que no se entienden: las personas y las máquinas. Este lo hace en tres niveles, desde aplicaciones hasta kernels, y un mensajero que mira hacia los dos lados le va bien. "Un lenguaje. Todos los niveles." dice lo mismo en menos palabras.
 
-También es un recordatorio sobre el ritmo. Los programas duran más que los planes de quienes los escriben, así que la primera versión estable llegará cuando sea sólida, y no antes. La [hoja de ruta](roadmap.md) muestra cuánto falta.
+El sello también le va bien. Un programa se escribe una vez y deja el mismo resultado cada vez que se ejecuta.
+
+Hasta la versión 0.9, el lenguaje se llamaba AION, por un dios griego del tiempo. Otro lenguaje ya tenía ese nombre.
