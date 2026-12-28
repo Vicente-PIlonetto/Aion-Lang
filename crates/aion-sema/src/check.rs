@@ -1550,6 +1550,14 @@ impl<'a> Checker<'a> {
             } => {
                 let span = value.span;
                 let is_inferred = self.is_inferred;
+                let can_be_void = self.is_pending() || self.result == Some(Type::Void);
+                if self.is_closure && self.is_high() && can_be_void {
+                    // As in `fn(): self.names.append("Ana")`.
+                    if let Some(statement) = self.append(value) {
+                        self.set_result(Type::Void);
+                        return statement;
+                    }
+                }
                 self.allow_null(value, None);
                 let written = value;
                 let value = self.expr(value, self.result.filter(|ty| *ty != Type::Void));

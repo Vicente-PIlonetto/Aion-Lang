@@ -79,7 +79,8 @@ const aion = (() => {
 
   const toasts = document.body.appendChild(make("div", "vytra-toast-region"));
 
-  // How each kind of element is made and changed. The node keeps in `aion` what it shows, and in
+  // How each kind of element is made and changed. The names that a node gets here must not be those of
+  // the page, such as `title`, `before` and `part`. The node keeps in `aion` what it shows, and in
   // `inside` where its children go.
   const kinds = {
     text: {
@@ -246,7 +247,7 @@ const aion = (() => {
         const place = make("div", "aion-item");
         place.setAttribute("role", "listitem");
         const texts = make("span", "vytra-list__text", title, meta);
-        return Object.assign(place, { title: "", parts: { title, meta, end, texts } });
+        return Object.assign(place, { parts: { title, meta, end, texts } });
       },
       change(node, { text, meta, end, selected, click }) {
         const { parts } = node;
@@ -287,11 +288,11 @@ const aion = (() => {
         track.setAttribute("role", "progressbar");
         track.setAttribute("aria-labelledby", label.id);
         const node = make("div", "aion-progress", make("div", "aion-progress__texts", label, part), track);
-        return Object.assign(node, { label, part, bar, track });
+        return Object.assign(node, { label, percent: part, bar, track });
       },
       change(node, { text, done }) {
         setText(node.label, text);
-        setText(node.part, done + "%");
+        setText(node.percent, done + "%");
         node.bar.style.width = done + "%";
         node.track.setAttribute("aria-valuenow", done);
       },
@@ -330,10 +331,10 @@ const aion = (() => {
         const before = document.activeElement;
         node.removeAttribute("open");
         node.showModal();
-        node.before ??= before;
+        node.cameFrom ??= before;
       },
       leave(node) {
-        if (node.before?.isConnected) node.before.focus();
+        if (node.cameFrom?.isConnected) node.cameFrom.focus();
       },
     },
     toast: {

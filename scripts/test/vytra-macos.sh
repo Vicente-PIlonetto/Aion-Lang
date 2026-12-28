@@ -2,7 +2,7 @@
 # Opens a window of `std.vytra` on macOS and presses keys in it, as `vytra.sh` does on Linux.
 # Needs a debug build, and a terminal that may control the computer (Privacy & Security,
 # Accessibility). Buttons get the focus with Tab only if the keyboard navigation of macOS is on.
-# If it fails and AION_TEST_PICTURE names a file, it gets a picture of the screen.
+# If AION_TEST_PICTURES names a folder, it gets pictures of the screen.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")/../.." && pwd)
@@ -17,8 +17,12 @@ clean() {
 }
 trap clean EXIT
 
+picture() {
+    if [ -n "${AION_TEST_PICTURES:-}" ]; then screencapture -x "$AION_TEST_PICTURES/$1.png" || true; fi
+}
+
 fail() {
-    if [ -n "${AION_TEST_PICTURE:-}" ]; then screencapture -x "$AION_TEST_PICTURE" || true; fi
+    picture failed
     echo "error: $1" >&2
     cat "$output" "$output.errors" >&2
     exit 1
@@ -33,6 +37,11 @@ wait_for() {
 }
 
 events() { osascript -e "tell application \"System Events\" to $1"; }
+
+press() {
+    local key
+    for key in "$@"; do events "key code $key"; done
+}
 
 open_window() {
     for _ in $(seq 100); do
@@ -52,7 +61,43 @@ open_window() {
 "$folder/form" > "$output" 2> "$output.errors" &
 running=$!
 
-tab=48 enter=36
+tab=48 enter=36 space=49 escape=53 right=124
+# A window with every component, by the keyboard: past the parts of the sidebar, to the tabs.
+open_window
+press "$tab" "$tab" "$tab" "$right"
+wait_for 'tab 1'
+press "$tab" "$space"
+wait_for 'loud true'
+# Past the choice. The view changes with the work of a thread.
+press "$tab" "$tab" "$space"
+wait_for 'started'
+wait_for 'worked'
+# What is behind a question gets no keys, and the focus comes back to where it was.
+press "$tab" "$space"
+wait_for 'asking'
+press "$space"
+wait_for 'yes'
+press "$escape"
+wait_for 'gave up'
+press "$tab" "$tab" "$space"
+wait_for 'item'
+# The toast goes away by itself.
+wait_for 'heard'
+echo text > "$folder/pick.txt"
+events "key code $tab using shift down"
+press "$space"
+sleep 3
+# A slash opens the line for the path.
+events "keystroke \"$folder/pick.txt\""
+sleep 1
+press "$enter"
+sleep 1
+press "$enter"
+wait_for "picked $(cd "$folder" && pwd -P)/pick.txt"
+picture parts
+events 'keystroke "w" using command down'
+wait_for 'closed parts'
+
 open_window
 events "key code $tab"
 events 'keystroke "ana \"x\" \\ <b>"'

@@ -447,3 +447,29 @@ println(box.size)
     let back = converted("convert_closure_assign_back", &medium, "high");
     assert!(back.contains("fn(x): box.size = "), "{back}");
 }
+
+#[test]
+fn a_function_without_a_name_keeps_its_append() {
+    let text = "levelDefine: high
+
+class Bag:
+    things: list[string] = []
+    fn append(self, x: string):
+        self.things.append(\"own {x}\")
+        return len(self.things)
+
+fn use(f: fn(string)): f(\"Ana\")
+
+bag = Bag()
+use(fn(x): bag.things.append(x))
+count = fn(x: string): bag.append(x)
+println(count(\"b\"), bag.things)
+";
+    let medium = converted("convert_closure_append", text, "medium");
+    assert!(
+        medium.contains("fn(x) { bag.things.append(x) }"),
+        "{medium}"
+    );
+    let back = converted("convert_closure_append_back", &medium, "high");
+    assert!(back.contains("fn(x): bag.things.append(x)"), "{back}");
+}

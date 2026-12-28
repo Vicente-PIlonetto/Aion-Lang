@@ -225,7 +225,7 @@ impl<'a> Checker<'a> {
     /// Checks a statement such as `items.append(1)`. Returns `None` if the
     /// expression is something else.
     pub(super) fn append(&mut self, expr: &ast::Expr) -> Option<Option<hir::Stmt>> {
-        if self.appends_in_guest(expr) {
+        if self.appends_in_guest(expr) || self.has_own_append(expr) {
             return None;
         }
         let (variable, steps, args, called) = match &expr.kind {
@@ -257,6 +257,29 @@ impl<'a> Checker<'a> {
             self.means_method(place.ty(), APPEND, called);
         }
         Some(self.append_to(place, args, expr.span))
+    }
+
+    /// Whether this calls the `append` of a class and not that of a list.
+    fn has_own_append(&mut self, expr: &ast::Expr) -> bool {
+        if !self.methods.values().any(|own| own.contains_key(APPEND)) {
+            return false;
+        }
+        let written;
+        let base = match &expr.kind {
+            ast::ExprKind::Call { path, callee, .. }
+                if callee.text == APPEND && !path.is_empty() =>
+            {
+                written = expression(path);
+                &written
+            }
+            ast::ExprKind::Method { base, name, .. } if name.text == APPEND => base,
+            _ => return false,
+        };
+        let (errors, locals) = (self.diagnostics.len(), self.locals.len());
+        let value = self.expr(base, None);
+        self.diagnostics.truncate(errors);
+        self.locals.truncate(locals);
+        value.is_some_and(|value| !matches!(value.ty, Type::List(_)))
     }
 
     fn append_to(

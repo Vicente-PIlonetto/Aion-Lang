@@ -3,6 +3,7 @@
 #
 #     scripts/test/vytra.sh [program]
 #
+# If AION_TEST_PICTURE names a file, it gets a picture of the screen, with ImageMagick.
 # Needs xvfb-run, openbox, xdotool and WebKitGTK 6.0. `program` is what `--build` wrote:
 #
 #     scripts/test/vytra.sh --build program
@@ -16,6 +17,7 @@ build() {
 }
 
 fail() {
+    if [ -n "${AION_TEST_PICTURE:-}" ]; then import -window root "$AION_TEST_PICTURE" || true; fi
     echo "error: $1" >&2
     cat "$output" "$output.errors" >&2
     exit 1
@@ -56,7 +58,7 @@ if [ -z "${AION_TEST_SCREEN:-}" ]; then
         build "$program"
     fi
     # A screen without a window manager gives no window the keys.
-    exec env AION_TEST_SCREEN=1 GDK_BACKEND=x11 xvfb-run -a -s "-screen 0 900x700x24" "$0" "$program"
+    exec env AION_TEST_SCREEN=1 GDK_BACKEND=x11 xvfb-run -a -s "-screen 0 1000x760x24" "$0" "$program"
 fi
 
 output=$(mktemp)
@@ -64,6 +66,39 @@ openbox > /dev/null 2>&1 &
 # A decimal comma must not reach the numbers of the program.
 LC_ALL=${AION_TEST_LOCALE:-C.UTF-8} "$1" > "$output" 2> "$output.errors" &
 running=$!
+
+# A window with every component, by the keyboard: past the parts of the sidebar, to the tabs.
+open_window
+xdotool key Tab key Tab key Tab key Right
+wait_for 'tab 1'
+xdotool key Tab key space
+wait_for 'loud true'
+# Past the choice. The view changes with the work of a thread.
+xdotool key Tab key Tab key space
+wait_for 'started'
+wait_for 'worked'
+# What is behind a question gets no keys, and the focus comes back to where it was.
+xdotool key Tab key space
+wait_for 'asking'
+xdotool key space
+wait_for 'yes'
+xdotool key Escape
+wait_for 'gave up'
+xdotool key Tab key Tab key space
+wait_for 'item'
+# The toast goes away by itself.
+wait_for 'heard'
+echo text > "$output.txt"
+xdotool key shift+Tab key space
+sleep 1.5
+# A slash opens the line for the path.
+xdotool type --delay 20 "$output.txt"
+sleep 0.5
+xdotool key Return
+wait_for "picked $output.txt"
+if [ -n "${AION_TEST_PICTURE:-}" ]; then import -window root "$AION_TEST_PICTURE"; fi
+xdotool key alt+F4
+wait_for 'closed parts'
 
 open_window
 xdotool key Tab

@@ -1,6 +1,7 @@
 # Opens a window of `std.vytra` and presses keys in it, as `vytra.sh` does on Linux.
 # Needs a debug build and WebView2. The window must be able to get the keys, so nothing else can use
-# the screen meanwhile. If it fails and AION_TEST_PICTURE names a file, it gets a picture of the screen.
+# the screen meanwhile. If AION_TEST_PICTURES names a folder, it gets
+# pictures of the screen.
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path (Split-Path $PSScriptRoot)
@@ -31,13 +32,17 @@ function Get-Lines($path) {
 }
 
 function Stop-Test($reason) {
-    if ($env:AION_TEST_PICTURE) {
+    Save-Picture 'failed'
+    throw "$reason`n$((Get-Lines $output) -join "`n")`n$((Get-Lines $errors) -join "`n")"
+}
+
+function Save-Picture($name) {
+    if ($env:AION_TEST_PICTURES) {
         $size = [Windows.Forms.Screen]::PrimaryScreen.Bounds
         $picture = New-Object Drawing.Bitmap $size.Width, $size.Height
         [Drawing.Graphics]::FromImage($picture).CopyFromScreen($size.Location, [Drawing.Point]::Empty, $size.Size)
-        $picture.Save($env:AION_TEST_PICTURE)
+        $picture.Save((Join-Path $env:AION_TEST_PICTURES "$name.png"))
     }
-    throw "$reason`n$((Get-Lines $output) -join "`n")`n$((Get-Lines $errors) -join "`n")"
 }
 
 function Wait-Line($line) {
@@ -75,6 +80,39 @@ try {
     $process = Start-Process $program -PassThru -NoNewWindow -RedirectStandardOutput $output -RedirectStandardError $errors
     # Without this, PowerShell forgets the exit code.
     [void]$process.Handle
+
+    # A window with every component, by the keyboard: past the parts of the sidebar, to the tabs.
+    Open-Window
+    Send-Keys '{TAB}{TAB}{TAB}{RIGHT}'
+    Wait-Line 'tab 1'
+    Send-Keys '{TAB} '
+    Wait-Line 'loud true'
+    # Past the choice. The view changes with the work of a thread.
+    Send-Keys '{TAB}{TAB} '
+    Wait-Line 'started'
+    Wait-Line 'worked'
+    # What is behind a question gets no keys, and the focus comes back to where it was.
+    Send-Keys '{TAB} '
+    Wait-Line 'asking'
+    Send-Keys ' '
+    Wait-Line 'yes'
+    Send-Keys '{ESC}'
+    Wait-Line 'gave up'
+    Send-Keys '{TAB}{TAB} '
+    Wait-Line 'item'
+    # The toast goes away by itself.
+    Wait-Line 'heard'
+    $text = Join-Path $folder 'pick.txt'
+    [IO.File]::WriteAllText($text, 'text')
+    Send-Keys '+{TAB} '
+    Start-Sleep -Seconds 3
+    # Its line for the name has the focus.
+    Send-Keys ($text -replace '([+^%~(){}\[\]])', '{$1}')
+    Send-Keys '{ENTER}'
+    Wait-Line "picked $text"
+    Save-Picture 'parts'
+    Send-Keys '%{F4}'
+    Wait-Line 'closed parts'
 
     Open-Window
     Send-Keys '{TAB}'

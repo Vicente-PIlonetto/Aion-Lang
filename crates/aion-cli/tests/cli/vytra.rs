@@ -184,7 +184,7 @@ class Settings(vytra.View):
                 vytra.button("Yes", click: fn(): self.said.append("yes")),
             ], fn(): self.is_asking = false))
         for text in self.said:
-            parts.append(vytra.toast(text, fn(): self.said.remove(0)))
+            parts.append(vytra.toast(text, fn(): self.said.pop(0)))
         return vytra.sidebar(["Home", "About"], self.part, fn(i): self.part = i, parts)
 
 "#;
