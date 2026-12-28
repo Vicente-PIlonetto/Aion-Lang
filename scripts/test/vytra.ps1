@@ -70,7 +70,7 @@ function Open-Window {
 
 # The first dialog of a computer can take long to be ready.
 function Wait-Dialog {
-    $window = [Window]::FindWindowW('AionVytra', 'AION test')
+    $window = [Window]::FindWindowW('IsimudVytra', 'Isimud test')
     foreach ($i in 1..300) {
         $active = [Window]::GetForegroundWindow()
         if ($active -ne [IntPtr]::Zero -and $active -ne $window) {

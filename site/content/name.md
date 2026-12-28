@@ -1,5 +1,3 @@
-<!-- english: 043724d5e72d -->
-
 # The name
 
 In Sumer, Isimud was the messenger of Enki, the god of wisdom and fresh water. He took the words of Enki to other gods and came back with the answers. The Akkadians called him Usmu, and the Hurrians Izzummi. He is easy to find in old images: he has two faces, one on each side of his head.
